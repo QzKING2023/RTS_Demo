@@ -25,6 +25,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -33,7 +35,7 @@ MonoBehaviour:
     MoveSpeed: 7
     MaxHealth: 1260
     MassCost: 315
-    EnergyCost: 1080
+    EnergyCost: 0
     BuildTime: 18
     OpticalRange: 10
     RadarRange: 0
@@ -92,6 +94,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -159,6 +163,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -226,6 +232,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -293,6 +301,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 4
   Turret:
     HasTurret: 0
@@ -360,6 +370,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -427,6 +439,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -494,6 +508,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -561,6 +577,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -628,6 +646,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -695,6 +715,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -737,73 +759,6 @@ MonoBehaviour:
     ShieldRecharge: 0
     ShieldCooldownTicks: 0
   WreckageFraction: 0.5
---- !u!114 &-4848858962160960136
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Engineer
-  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 306
-  DisplayName: Engineer
-  Faction: 2
-  Domain: 0
-  Role: 0
-  Tier: 1
-  Chassis:
-    ChassisRadius: 0.6
-    IsCommandCore: 0
-    IsStructure: 0
-    IsUniversalFactory: 0
-    Hover: 0
-    IsColonizerPod: 0
-    NodeKind: 0
-  Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
-  Combat:
-    MoveSpeed: 4
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 0
-    BuildTime: 6
-    OpticalRange: 10
-    RadarRange: 0
-    SonarRange: 0
-    DetonationDamage: 0
-    DetonationRadius: 0
-  Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
-    EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
-  Economy:
-    BuildPower: 1
-    WorkRange: 8
-    ReclaimRate: 6
-    ExtractionRate: 0
-    EnergyGeneration: 0
-    MassStorage: 0
-    EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
-  WreckageFraction: 0.5
 --- !u!114 &-4131867109607152000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -829,6 +784,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -837,7 +794,7 @@ MonoBehaviour:
     MoveSpeed: 4
     MaxHealth: 560
     MassCost: 140
-    EnergyCost: 480
+    EnergyCost: 0
     BuildTime: 12
     OpticalRange: 18
     RadarRange: 26
@@ -896,6 +853,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -963,6 +922,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -971,7 +932,7 @@ MonoBehaviour:
     MoveSpeed: 4
     MaxHealth: 1260
     MassCost: 315
-    EnergyCost: 1080
+    EnergyCost: 0
     BuildTime: 18
     OpticalRange: 10
     RadarRange: 0
@@ -1030,6 +991,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -1097,6 +1060,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -1164,6 +1129,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1231,6 +1198,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1298,6 +1267,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -1365,6 +1336,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1432,6 +1405,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 4
   Turret:
     HasTurret: 0
@@ -1499,6 +1474,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -1566,6 +1543,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1574,7 +1553,7 @@ MonoBehaviour:
     MoveSpeed: 4
     MaxHealth: 140
     MassCost: 35
-    EnergyCost: 120
+    EnergyCost: 0
     BuildTime: 6
     OpticalRange: 10
     RadarRange: 0
@@ -1633,6 +1612,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 2
   Turret:
     HasTurret: 0
@@ -1700,6 +1681,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 1
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1767,6 +1750,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -1866,9 +1851,11 @@ MonoBehaviour:
   - {fileID: -3646909147668843889}
   - {fileID: -4131867109607152000}
   - {fileID: -8859363198733972758}
-  - {fileID: -4848858962160960136}
   - {fileID: 7378707158965431264}
-  - {fileID: 7010798744489005018}
+  - {fileID: 7195912941662466546}
+  - {fileID: 9102272914154670271}
+  - {fileID: 6153949496615143140}
+  - {fileID: 6095596428085359074}
 --- !u!114 &127713456829097176
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1894,6 +1881,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -1961,6 +1950,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -2028,6 +2019,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 5
   Turret:
     HasTurret: 0
@@ -2095,6 +2088,8 @@ MonoBehaviour:
     IsUniversalFactory: 1
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2162,6 +2157,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2229,6 +2226,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2296,6 +2295,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 4
   Turret:
     HasTurret: 0
@@ -2363,6 +2364,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -2430,15 +2433,17 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 1
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 1.5
-    MaxHealth: 2240
+    MaxHealth: 560
     MassCost: 560
-    EnergyCost: 1920
+    EnergyCost: 0
     BuildTime: 24
     OpticalRange: 10
     RadarRange: 26
@@ -2497,6 +2502,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 3
   Turret:
     HasTurret: 0
@@ -2539,6 +2546,144 @@ MonoBehaviour:
     ShieldRecharge: 0
     ShieldCooldownTicks: 0
   WreckageFraction: 0.5
+--- !u!114 &6095596428085359074
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Bloom Titan
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 312
+  DisplayName: Bloom Titan
+  Faction: 2
+  Domain: 0
+  Role: 3
+  Tier: 4
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 2
+    MaxHealth: 3360
+    MassCost: 560
+    EnergyCost: 0
+    BuildTime: 24
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 22
+    Speed: 18
+    Gravity: 16
+    Damage: 190
+    SplashRadius: 2
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 30
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &6153949496615143140
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Lobe Guard
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 311
+  DisplayName: Lobe Guard
+  Faction: 2
+  Domain: 0
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 140
+    MassCost: 35
+    EnergyCost: 0
+    BuildTime: 6
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 16
+    Speed: 18
+    Gravity: 16
+    Damage: 95
+    SplashRadius: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
 --- !u!114 &6378544248564021899
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2564,6 +2709,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2631,6 +2778,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -2673,7 +2822,7 @@ MonoBehaviour:
     ShieldRecharge: 0
     ShieldCooldownTicks: 0
   WreckageFraction: 0.5
---- !u!114 &7010798744489005018
+--- !u!114 &7195912941662466546
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -2683,27 +2832,29 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Factory
+  m_Name: Skysnare
   m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 308
-  DisplayName: Factory
+  UnitId: 309
+  DisplayName: Skysnare
   Faction: 2
-  Domain: 0
-  Role: 0
+  Domain: 3
+  Role: 4
   Tier: 1
   Chassis:
     ChassisRadius: 0.6
     IsCommandCore: 0
-    IsStructure: 1
+    IsStructure: 0
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 0
+    MoveSpeed: 7
     MaxHealth: 140
     MassCost: 35
     EnergyCost: 0
@@ -2714,21 +2865,21 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 16
+    Speed: 18
     Gravity: 0
-    Damage: 0
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
   Economy:
-    BuildPower: 2
-    WorkRange: 12
+    BuildPower: 0
+    WorkRange: 0
     ReclaimRate: 0
     ExtractionRate: 0
     EnergyGeneration: 0
@@ -2750,10 +2901,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Mass Extractor
+  m_Name: Siphon Cyst
   m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
   UnitId: 307
-  DisplayName: Mass Extractor
+  DisplayName: Siphon Cyst
   Faction: 2
   Domain: 0
   Role: 0
@@ -2765,6 +2916,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 1
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2799,7 +2952,7 @@ MonoBehaviour:
     ReclaimRate: 0
     ExtractionRate: 4
     EnergyGeneration: 0
-    MassStorage: 100
+    MassStorage: 0
     EnergyStorage: 0
     EnergyUpkeep: 0
     ShieldRadius: 0
@@ -2832,6 +2985,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -2899,6 +3054,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -2966,6 +3123,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 1
@@ -3033,6 +3192,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -3100,6 +3261,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 1
   Turret:
     HasTurret: 1
@@ -3167,6 +3330,8 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 1
     IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
     NodeKind: 0
   Turret:
     HasTurret: 0
@@ -3188,6 +3353,75 @@ MonoBehaviour:
     Mode: 3
     EnergyPerShot: 10
     Range: 26
+    Speed: 18
+    Gravity: 0
+    Damage: 95
+    SplashRadius: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &9102272914154670271
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Deepmaw
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 310
+  DisplayName: Deepmaw
+  Faction: 2
+  Domain: 2
+  Role: 5
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 0
+    BuildTime: 12
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 20
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 16
     Speed: 18
     Gravity: 0
     Damage: 95

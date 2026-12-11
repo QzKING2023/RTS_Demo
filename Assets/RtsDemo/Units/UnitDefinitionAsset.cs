@@ -12,6 +12,7 @@ namespace RtsDemo.Units
         public bool IsStructure;
         public bool IsUniversalFactory;
         public bool Hover, IsColonizerPod;
+        public bool IsAmphibious, IsSiphonCyst;
         public LatticeNodeKind NodeKind;
     }
 

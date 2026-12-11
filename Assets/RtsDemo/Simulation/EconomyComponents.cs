@@ -14,7 +14,8 @@ namespace RtsDemo.Simulation
         public float MassSpent, EnergySpent;
         public double TotalMassGenerated, TotalMassReclaimed, TotalEnergyGenerated, ShieldDamageIntercepted;
         public double TotalMassRetoolLoss, TotalEnergyRetoolLoss;
-        public uint EnergyStallTicks;
+        public float MotherMassStored;
+        public uint EnergyStallTicks, DegenerationCount;
     }
 
     public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade }

@@ -78,6 +78,8 @@ namespace RtsDemo.Units
                 Validate(asset);
 
                 byte flags = 0;
+                if (asset.Chassis.IsAmphibious) flags |= UnitIdentity.AmphibiousFlag;
+                if (asset.Chassis.IsSiphonCyst) flags |= UnitIdentity.SiphonCystFlag;
                 if (asset.Chassis.Hover) flags |= 16;
                 if (asset.Chassis.IsColonizerPod) flags |= 32;
                 if (asset.Chassis.IsCommandCore)

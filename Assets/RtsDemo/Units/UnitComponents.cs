@@ -10,6 +10,10 @@ namespace RtsDemo.Units
     {
         public const byte CommandCoreFlag = 1 << 0;
         public const byte TurretFlag = 1 << 1;
+        public const byte AmphibiousFlag = 1 << 6;
+        public const byte SiphonCystFlag = 1 << 7;
+        public readonly bool IsAmphibious => (Flags & AmphibiousFlag) != 0;
+        public readonly bool IsSiphonCyst => (Flags & SiphonCystFlag) != 0;
 
         public LatticeNodeKind NodeKind;
         public readonly bool Hover => (Flags & 16) != 0;

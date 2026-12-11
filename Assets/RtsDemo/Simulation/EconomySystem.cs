@@ -36,7 +36,7 @@ namespace RtsDemo.Simulation
             public float2 Position;
             public float Power, Progress, Mass, Energy;
             public bool Valid;
-            public uint Subnet;
+            public uint Subnet, CystParentId;
             public int Hops;
         }
 
@@ -147,7 +147,7 @@ namespace RtsDemo.Simulation
                     seat.MassStorageCap += profile.MassStorage;
                     if (seat.UsesEnergy) seat.EnergyStorageCap += profile.EnergyStorage;
                     if (unit.Connection.Disconnected) continue;
-                    if (profile.ExtractionRate > 0 &&
+                    if (!unit.Definition.Identity.IsSiphonCyst && profile.ExtractionRate > 0 &&
                         depositClaims.TryGetValue((int2)math.floor(unit.Pose.Position / map.CellSize), out int claimant) &&
                         claimant == j)
                         seat.MassGeneration += profile.ExtractionRate;
@@ -372,6 +372,12 @@ namespace RtsDemo.Simulation
                         continue;
                     }
                     var target = participants[index];
+                    if (target.Definition.Identity.UnitId == 301)
+                    {
+                        order.Status = WorkStatus.Canceled;
+                        orders[i] = order;
+                        continue;
+                    }
                     request.Target = target.Entity;
                     request.Position = target.Pose.Position;
                     request.Definition = target.Definition;
@@ -427,6 +433,11 @@ namespace RtsDemo.Simulation
                     factories.TryGetComponent(unit.Entity, out var factory) && factory.ActiveModule != FactoryModuleKind.None &&
                     (!UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, request.Definition.Identity.Domain) ||
                     request.Definition.Identity.Tier > factory.BaseTier)) continue;
+                if (request.Definition.Identity.IsSiphonCyst)
+                {
+                    if (unit.Definition.Identity.UnitId != 301) continue;
+                    if (request.CystParentId == 0) request.CystParentId = unit.Id;
+                }
                 request.Power += profile.BuildPower;
                 requests[i] = request;
             }
@@ -655,10 +666,20 @@ namespace RtsDemo.Simulation
                     gate.ActiveOrderId = 0;
                     gates[request.Target] = gate;
                 }
+                var cyst = default(SiphonCystState);
+                if (request.Definition.Identity.IsSiphonCyst)
+                {
+                    var cell = AmalgamMechanics.Cell(order.Position, map.CellSize);
+                    if (request.CystParentId == 0 || !depositClaims.TryGetValue(cell, out int claim) || claim >= 0)
+                        continue;
+                    // The first eligible builder is the lowest SimId because participants are sorted.
+                    cyst = new SiphonCystState { ParentMotherId = request.CystParentId, DepositCell = cell };
+                    depositClaims[cell] = participants.Length;
+                }
                 var owner = seats[seatSlot];
                 var pose = new UnitPose { Position = order.Position, Elevation = elevation };
                 SimulationUnitFactory.Create(commands, request.Definition, pose,
-                    new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId);
+                    new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId, cyst: cyst);
                 participants.Add(new Participant { Alive = true, Pose = pose, Definition = request.Definition,
                     Owner = new UnitSeatTeam { SeatIndex = byte.MaxValue } });
                 if (request.Definition.Identity.IsCommandCore)

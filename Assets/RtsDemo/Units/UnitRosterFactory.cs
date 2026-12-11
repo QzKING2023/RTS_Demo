@@ -49,7 +49,11 @@ namespace RtsDemo.Units
                 Create(302, "Burrower", Faction.Amalgam, CombatDomain.Land, TacticalRole.MobileRaid, TechTier.T1, turret: false),
                 Create(303, "Breaker", Faction.Amalgam, CombatDomain.SeaSurface, TacticalRole.HeavyBreacher, TechTier.T3),
                 Create(304, "Feelers", Faction.Amalgam, CombatDomain.Submerged, TacticalRole.ReconSensor, TechTier.T2, turret: false),
-                Create(305, "Sporewing", Faction.Amalgam, CombatDomain.Air, TacticalRole.IndirectArtillery, TechTier.T3)
+                Create(305, "Sporewing", Faction.Amalgam, CombatDomain.Air, TacticalRole.IndirectArtillery, TechTier.T3),
+                Create(309, "Skysnare", Faction.Amalgam, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T1, turret: false),
+                Create(310, "Deepmaw", Faction.Amalgam, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T2, turret: false),
+                Create(311, "Lobe Guard", Faction.Amalgam, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false),
+                Create(312, "Bloom Titan", Faction.Amalgam, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.Experimental)
             };
             catalog.Definitions = WithEconomyDefinitions(catalog.Definitions);
             return catalog;
@@ -62,19 +66,21 @@ namespace RtsDemo.Units
             foreach (Faction faction in new[] { Faction.Atlas, Faction.Lattice, Faction.Amalgam })
             {
                 int first = 106 + 100 * (int)faction;
+                if (faction == Faction.Amalgam)
+                {
+                    Add(307, "Siphon Cyst", true, new EconomyProfile { ExtractionRate = 4 });
+                    continue;
+                }
                 Add(first, "Engineer", false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 });
                 Add(first + 1, "Mass Extractor", true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 });
                 Add(first + 2, faction == Faction.Atlas ? "Universal Factory" : faction == Faction.Lattice ? "War-Gate" : "Factory", true,
                     new EconomyProfile { BuildPower = 2, WorkRange = 12 });
-                if (faction != Faction.Amalgam)
+                Add(first + 3, "Generator", true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 });
+                Add(first + 4, "Shield Generator", true, new EconomyProfile
                 {
-                    Add(first + 3, "Generator", true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 });
-                    Add(first + 4, "Shield Generator", true, new EconomyProfile
-                    {
-                        EnergyUpkeep = 10, ShieldRadius = 8, ShieldHealth = 300,
-                        ShieldRecharge = 60, ShieldCooldownTicks = 90
-                    });
-                }
+                    EnergyUpkeep = 10, ShieldRadius = 8, ShieldHealth = 300,
+                    ShieldRecharge = 60, ShieldCooldownTicks = 90
+                });
 
                 void Add(int id, string name, bool structure, EconomyProfile economy)
                 {
@@ -84,7 +90,7 @@ namespace RtsDemo.Units
                     unit.Chassis.IsStructure = structure;
                     unit.Chassis.IsUniversalFactory = id == 108;
                     unit.Combat.MoveSpeed = structure ? 0 : 4;
-                    unit.Combat.EnergyCost = faction == Faction.Amalgam ? 0 : unit.Combat.EnergyCost;
+                    unit.Chassis.IsSiphonCyst = id == 307;
                     if (faction == Faction.Lattice)
                     {
                         unit.Chassis.Hover = !structure;
@@ -124,7 +130,7 @@ namespace RtsDemo.Units
                 MoveSpeed = id == 201 ? 0 : core ? 1.5f : domain == CombatDomain.Air ? 7f : 4f,
                 MaxHealth = 140 * rank * rank,
                 MassCost = 35 * rank * rank,
-                EnergyCost = 120 * rank * rank,
+                EnergyCost = faction == Faction.Amalgam ? 0 : 120 * rank * rank,
                 BuildTime = 6 * rank,
                 OpticalRange = recon ? 18 : 10,
                 RadarRange = recon || core ? 26 : 0,
@@ -144,6 +150,21 @@ namespace RtsDemo.Units
                     Range = 16, Speed = 18, Gravity = aa || torpedo ? 0 : 16, Damage = 95,
                     SplashRadius = id == 102 ? 2 : 0, TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
                 };
+            if (id == 301)
+            {
+                definition.Chassis.IsAmphibious = true;
+                definition.Combat.MaxHealth = 560;
+            }
+            if (id == 312)
+            {
+                definition.Chassis.ChassisRadius = 2;
+                definition.Combat.MoveSpeed = 2;
+                definition.Combat.MaxHealth = 3360;
+                definition.Weapon.Range = 22;
+                definition.Weapon.Damage = 190;
+                definition.Weapon.ReloadTicks = 30;
+                definition.Weapon.SplashRadius = 2;
+            }
             if (id >= 111 && id <= 122)
             {
                 definition.Weapon.Speed = torpedo ? 22 : 32;

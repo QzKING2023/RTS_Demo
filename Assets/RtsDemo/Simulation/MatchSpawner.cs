@@ -32,7 +32,7 @@ namespace RtsDemo.Simulation
                 foreach (var entry in seat.Loadout)
                 {
                     if (!catalog.TryGetById(entry.UnitId, out var def) || entry.Count < 1 ||
-                        def.Identity.Faction != seat.Faction)
+                        def.Identity.Faction != seat.Faction || def.Identity.IsSiphonCyst)
                         throw new ArgumentException("Invalid loadout.");
                     if (def.Identity.IsCommandCore) state.LiveCores += entry.Count;
                     for (int n = 0; n < entry.Count; n++)
@@ -74,6 +74,7 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<LatticeLink>(match);
             manager.AddBuffer<LaserLance>(match);
             manager.AddBuffer<DeploySubCoreCommand>(match);
+            manager.AddBuffer<AmalgamFissionCommand>(match);
             var economies = manager.AddBuffer<SeatEconomy>(match);
             for (int i = 0; i < seats.Length; i++)
             {
@@ -83,7 +84,8 @@ namespace RtsDemo.Simulation
                 {
                     SeatIndex = seat.SeatIndex, UsesEnergy = energy, MassThrottle = 1,
                     BaseMassCap = seat.MassStorageCap, BaseEnergyCap = energy ? seat.EnergyStorageCap : 0,
-                    MassStored = seat.StartingMass, EnergyStored = energy ? seat.StartingEnergy : 0
+                    MassStored = seat.StartingMass, EnergyStored = energy ? seat.StartingEnergy : 0,
+                    MotherMassStored = energy ? 0 : states[i].LiveCores * MotherMassRules.InitialMass
                 });
             }
             manager.AddBuffer<WorkOrder>(match);

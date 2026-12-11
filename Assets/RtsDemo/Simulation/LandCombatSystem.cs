@@ -12,6 +12,7 @@ namespace RtsDemo.Simulation
     public partial struct LandCombatSystem : ISystem
     {
         private NativeList<Body> bodies;
+        private NativeList<AmalgamMechanics.WreckContact> wreckContacts;
         private NativeList<int> fields, cores;
         private NativeList<MoveIntent> moves;
         private NativeList<int2> queue;
@@ -28,6 +29,7 @@ namespace RtsDemo.Simulation
             state.RequireForUpdate<MapBlueprintSingleton>();
             state.RequireForUpdate<UnitCatalogSingleton>();
             bodies = new(Allocator.Persistent);
+            wreckContacts = new(Allocator.Persistent);
             cores = new(Allocator.Persistent);
             moves = new(Allocator.Persistent);
             fields = new(Allocator.Persistent);
@@ -41,6 +43,7 @@ namespace RtsDemo.Simulation
         public void OnDestroy(ref SystemState state)
         {
             bodies.Dispose();
+            wreckContacts.Dispose();
             cores.Dispose();
             moves.Dispose();
             fields.Dispose();
@@ -67,6 +70,9 @@ namespace RtsDemo.Simulation
             grid.MaxRadius = 0;
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
+            var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
+            var cysts = SystemAPI.GetComponentLookup<SiphonCystState>(true);
+            bool hasMother = false;
             foreach (var (id, identity, hp, entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitIdentity>,RefRO<Health>>().WithEntityAccess())
             {
                 var b = new Body
@@ -82,10 +88,21 @@ namespace RtsDemo.Simulation
                 b.SensorsOffline = connections.TryGetComponent(entity,out var network) && network.Disconnected ||
                     consumers.TryGetComponent(entity,out var energy) &&
                     (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
+                if (b.IsMother)
+                {
+                    hasMother = true;
+                    b.Mother = mothers[b.Entity];
+                    b.InitialDegenerations = b.Mother.DegenerationCount;
+                    // Honor external Health writes, including an explicit kill, before economy actions.
+                    MotherMassRules.SetMass(ref b, b.Hp);
+                }
+                if (b.Def.Identity.IsSiphonCyst) b.Cyst = cysts[b.Entity];
                 bodies.Add(b);
                 grid.MaxRadius = math.max(grid.MaxRadius,b.Def.ChassisRadius);
             }
             bodies.AsArray().Sort();
+            var seats = SystemAPI.GetSingletonBuffer<SeatState>();
+            MatchResolution.ResolveDeaths(bodies,seats,ref match);
             if (grid.Buckets.Capacity < bodies.Length) grid.Buckets.Capacity = bodies.Length;
             cores.Clear();
             for (int i = 0; i < bodies.Length; i++)
@@ -102,7 +119,7 @@ namespace RtsDemo.Simulation
             }
             IntelQuery.Merge(ref map,grid,bodies);
             moves.Clear();
-            for (int i = 0; i < bodies.Length; i++)
+            for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var b = bodies[i];
                 if (b.Hp <= 0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed == 0) continue;
@@ -121,12 +138,10 @@ namespace RtsDemo.Simulation
             IntelQuery.Merge(ref map,grid,bodies);
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
-            var seats = SystemAPI.GetSingletonBuffer<SeatState>();
             bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
             var lances = SystemAPI.GetSingletonBuffer<LaserLance>();
             for (int i = lances.Length-1; i >= 0; i--)
                 if (match.Tick - lances[i].Tick >= 3) lances.RemoveAt(i);
-            MatchResolution.ResolveDeaths(bodies,seats,ref match);
             shieldBodies.Clear();
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -192,9 +207,30 @@ namespace RtsDemo.Simulation
                             linksBuffer.RemoveAt(k);
                 }
             }
-            SystemAPI.SetSingleton(match);
             var ecb = new EntityCommandBuffer(Allocator.Temp);
-            for (int i = 0; i < bodies.Length; i++)
+            int existingBodyCount = bodies.Length;
+            bool hasFissions = SystemAPI.TryGetSingletonBuffer<AmalgamFissionCommand>(out var fissions);
+            if (hasMother || hasFissions && fissions.Length != 0)
+            {
+                wreckContacts.Clear();
+                if (hasMother)
+                {
+                    foreach (var (id, pose, identity, wreck, entity) in SystemAPI.Query<RefRO<SimId>,
+                        RefRO<UnitPose>, RefRO<UnitIdentity>, RefRO<Wreckage>>().WithEntityAccess())
+                    {
+                        wreckContacts.Add(new AmalgamMechanics.WreckContact
+                        {
+                            Id = id.ValueRO.Value, Entity = entity, Position = pose.ValueRO.Position,
+                            Radius = catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).ChassisRadius,
+                            Mass = wreck.ValueRO.MassValue
+                        });
+                    }
+                }
+                AmalgamMechanics.Settle(bodies, wreckContacts, seats, economies, hasEconomy, fissions,
+                    hasFissions, ref catalog.Value, ref map, ref match, ref ecb);
+            }
+            SystemAPI.SetSingleton(match);
+            for (int i = 0; i < existingBodyCount; i++)
             {
                 var b = bodies[i];
                 SystemAPI.SetComponent(b.Entity,b.Pose);
@@ -251,6 +287,7 @@ namespace RtsDemo.Simulation
                 SystemAPI.SetComponent(b.Entity,b.Yaw);
                 SystemAPI.SetComponent(b.Entity,b.Weapon);
                 SystemAPI.SetComponent(b.Entity,new Health { Current = b.Hp });
+                if (b.IsMother) mothers[b.Entity] = b.Mother;
             }
             if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);
             ecb.Dispose();
@@ -260,13 +297,15 @@ namespace RtsDemo.Simulation
             if (layer != Entity.Null && state.EntityManager.Exists(layer)) ecb.DestroyEntity(layer);
         }
 
-        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover)
+        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover, bool amphibious)
         {
             int area = map.Size.x * map.Size.y;
-            for (int i = 0; i < goals.Length; i++) if (math.all(goals[i] == new int3(goal,hover ? -1 : (int)domain))) return i*area;
+            var key = new int3(goal, amphibious ? -2 : hover ? -1 : (int)domain);
+            for (int i = 0; i < goals.Length; i++)
+                if (math.all(goals[i] == key)) return i * area;
             int offset = fields.Length;
-            goals.Add(new int3(goal,hover ? -1 : (int)domain));
-            LandMovement.Integrate(ref map,goal,fields,offset,queue,domain,hover);
+            goals.Add(key);
+            LandMovement.Integrate(ref map,goal,fields,offset,queue,domain,hover,amphibious);
             return offset;
         }
         private int NavalApproach(ref MapBlueprintBlob map, Body ship, Body core)
@@ -330,14 +369,14 @@ namespace RtsDemo.Simulation
             }
             int slot = c.y*map.Size.x+c.x;
             int field = -1, best = int.MaxValue;
-            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,b.Def.Identity.Domain,b.Def.Identity.Hover);
+            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious);
             else for (int j = 0; j < cores.Length; j++)
             {
                 var enemy = bodies[cores[j]];
                 if (enemy.Owner.TeamIndex == b.Owner.TeamIndex) continue;
                 var goal = grid.Cell(enemy.Pose.Position);
                 int f;
-                if (DomainMovement.CanOccupy(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover)) f = Field(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover);
+                if (DomainMovement.CanOccupy(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) f = Field(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious);
                 else if (b.Def.Identity.Domain == CombatDomain.SeaSurface && Matches(b.Def.Weapon.TargetDomains,enemy.Def.Identity.Domain))
                     f = NavalApproach(ref map,b,enemy);
                 else continue;
@@ -363,7 +402,7 @@ namespace RtsDemo.Simulation
             for (int k = 0; k < 4; k++)
             {
                 int2 next = c + LandMovement.Direction(k);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover)) continue;
+                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) continue;
                 if (fields[field + next.y*map.Size.x+next.x] != current-1) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
@@ -373,7 +412,7 @@ namespace RtsDemo.Simulation
             for (int k = 0; k < 4; k++)
             {
                 int2 next = c + LandMovement.Direction((k + index) % 4);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover)) continue;
+                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) continue;
                 if (fields[field + next.y*map.Size.x+next.x] != current) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
@@ -458,7 +497,7 @@ namespace RtsDemo.Simulation
             else
             {
                 var victim = bodies[target];
-                victim.Hp -= shooter.Def.Weapon.Damage;
+                MatchResolution.Damage(ref victim, shooter.Def.Weapon.Damage);
                 bodies[target] = victim;
                 if (victim.Hp <= 0) MatchResolution.ResolveDeaths(bodies,seats,ref match);
             }

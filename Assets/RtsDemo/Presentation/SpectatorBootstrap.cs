@@ -190,7 +190,9 @@ namespace RtsDemo.Presentation
                 None = new[] { ComponentType.ReadOnly<UnitLayerLinks>() }
             });
             economyMeshes = new EconomyVisualMeshLibrary(GetUnitMaterial());
-            world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = Camera.main });
+            var camera = Camera.main;
+            world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = camera });
+            world.GetOrCreateSystemManaged<AmalgamOverlaySystem>().Bind(match,economyMeshes,camera);
             AttachNewUnits(manager);
         }
 
@@ -293,6 +295,7 @@ namespace RtsDemo.Presentation
                     unrenderedWrecks.Dispose();
                     unrenderedUnits.Dispose();
                     world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null,null);
+                    world.GetExistingSystemManaged<AmalgamOverlaySystem>()?.Bind(Entity.Null,null,null);
                     if (manager.Exists(match)) manager.DestroyEntity(match);
                 }
                 match = Entity.Null;

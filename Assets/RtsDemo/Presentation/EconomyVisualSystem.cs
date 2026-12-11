@@ -87,6 +87,111 @@ namespace RtsDemo.Presentation
         }
     }
 
+    public readonly struct MotherMassOverlayState
+    {
+        public readonly float RimRadius;
+        public readonly bool BadgeVisible, FeedingParticlesVisible;
+
+        internal MotherMassOverlayState(float rimRadius, bool badgeVisible, bool feedingParticlesVisible)
+        {
+            RimRadius = rimRadius;
+            BadgeVisible = badgeVisible;
+            FeedingParticlesVisible = feedingParticlesVisible;
+        }
+    }
+
+    [UpdateInGroup(typeof(PresentationSystemGroup))]
+    public partial class AmalgamOverlaySystem : SystemBase
+    {
+        private readonly Dictionary<uint, (float3 Socket, MotherMassOverlayState State)> mothers = new();
+        private readonly Dictionary<uint, uint> veins = new();
+        private Entity match;
+        private EconomyVisualMeshLibrary library;
+        private Camera boundCamera;
+
+        public void Bind(Entity owner, EconomyVisualMeshLibrary meshes, Camera camera)
+        {
+            match = owner;
+            library = meshes;
+            boundCamera = camera;
+            mothers.Clear();
+            veins.Clear();
+        }
+
+        public bool TryGetMotherVisual(uint motherId, out MotherMassOverlayState state)
+        {
+            bool visible = mothers.TryGetValue(motherId, out var mother);
+            state = mother.State;
+            return visible;
+        }
+
+        public bool TryGetBioVeinParent(uint cystId, out uint parentId) => veins.TryGetValue(cystId, out parentId);
+
+        protected override void OnUpdate()
+        {
+            mothers.Clear();
+            veins.Clear();
+            if (library == null || !EntityManager.Exists(match)) return;
+            var camera = boundCamera != null ? boundCamera : Camera.main;
+            if (camera == null) return;
+
+            uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
+            int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            bool hasZoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom);
+            bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            float orthoSize = hasZoom && zoom.OrthographicSize > 0 ? zoom.OrthographicSize : camera.orthographicSize;
+            float pixel = 2f * orthoSize / math.max(1, camera.pixelHeight);
+            float elapsed = (float)SystemAPI.Time.ElapsedTime;
+            bool hasMap = SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
+            float water = hasMap ? map.Blueprint.Value.WaterY : float.MinValue;
+            var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
+
+            foreach (var (id, owner, pose, hp, state, entity) in SystemAPI.Query<RefRO<SimId>,
+                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<MotherMassState>>().WithEntityAccess())
+            {
+                if (hp.ValueRO.Current <= 0 || !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel))
+                    continue;
+                var mother = state.ValueRO;
+                var point = OverlayPoint(pose.ValueRO, water);
+                float radius = MotherMassRules.Radius(mother.CurrentMass);
+                float rimRadius = mother.IsDegenerated ? radius : 0;
+                bool badgeVisible = mother.IsDegenerated && badges;
+                uint age = tick - mother.LastFedTick;
+                bool feeding = mother.LastFedTick != 0 && age <= 15;
+
+                if (rimRadius > 0)
+                    library.DrawDegenerationRim(camera, point + new float3(0, .08f, 0), rimRadius);
+                if (badgeVisible)
+                    library.DrawDegenerationBadge(camera, point + new float3(0, .1f, -radius - .5f));
+                if (feeding)
+                {
+                    float y = pose.ValueRO.Elevation;
+                    if (hasMap && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, mother.FeedPoint, out float ground))
+                        y = ground;
+                    var feedPoint = new float3(mother.FeedPoint.x, math.max(water, y), mother.FeedPoint.y);
+                    library.DrawFeedingParticles(camera, feedPoint, age / 15f, owner.ValueRO.SeatIndex);
+                }
+
+                mothers[id.ValueRO.Value] = (point + new float3(0, .5f * radius, 0),
+                    new MotherMassOverlayState(rimRadius, badgeVisible, feeding));
+            }
+
+            foreach (var (id, owner, pose, hp, binding, entity) in SystemAPI.Query<RefRO<SimId>,
+                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<SiphonCystState>>().WithEntityAccess())
+            {
+                uint parent = binding.ValueRO.ParentMotherId;
+                if (hp.ValueRO.Current <= 0 || !mothers.TryGetValue(parent, out var mother) ||
+                    !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel)) continue;
+                var socket = OverlayPoint(pose.ValueRO, water) + new float3(0, .4f, 0);
+                library.DrawBioVein(camera, socket, mother.Socket, 2f * pixel, elapsed, owner.ValueRO.SeatIndex);
+                veins[id.ValueRO.Value] = parent;
+            }
+        }
+
+        private static float3 OverlayPoint(UnitPose pose, float water) =>
+            new(pose.Position.x, math.max(water, pose.Elevation), pose.Position.y);
+    }
+
     [BurstCompile]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateBefore(typeof(UpdatePresentationSystemGroup))]
@@ -142,7 +247,7 @@ namespace RtsDemo.Presentation
             }
         }
 
-        private static bool Identified(int team, int ownerTeam, Entity unit, ComponentLookup<TeamIntel> intel) =>
+        internal static bool Identified(int team, int ownerTeam, Entity unit, ComponentLookup<TeamIntel> intel) =>
             team < 0 || team == ownerTeam ||
             (intel.TryGetComponent(unit, out var contact) && (contact.ForTeam(team).Mask & IntelMask.Optical) != 0);
 

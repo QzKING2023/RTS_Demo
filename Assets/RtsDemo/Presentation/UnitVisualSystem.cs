@@ -189,7 +189,10 @@ namespace RtsDemo.Presentation
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             bool hasMap = SystemAPI.TryGetSingleton<RtsDemo.Map.MapBlueprintSingleton>(out var map);
-            float pulse = .5f + math.frac((float)SystemAPI.Time.ElapsedTime);
+            float elapsed = (float)SystemAPI.Time.ElapsedTime;
+            float pulse = .5f + math.frac(elapsed);
+            float breathing = 1f + .03f * math.sin(2f * math.PI * 2.4f * elapsed);
+            var mothers = SystemAPI.GetComponentLookup<MotherMassState>(true);
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var writer = new LayerWriter
             {
@@ -209,7 +212,10 @@ namespace RtsDemo.Presentation
                 bool identified = friendly || (echo.Mask & IntelMask.Optical) != 0;
                 var unitZoom = zoom;
                 if (!identified) unitZoom.World25DAlpha = unitZoom.TacticalIconAlpha = 0;
-                var layerPose = new UnitLayerPose(definition, pose.ValueRO, turret.ValueRO, visual.ValueRO, unitZoom);
+                var unitVisual = visual.ValueRO;
+                if (mothers.TryGetComponent(entity, out var mother))
+                    unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
+                var layerPose = new UnitLayerPose(definition, pose.ValueRO, turret.ValueRO, unitVisual, unitZoom);
                 var color = new float4(seatPalette[seat.ValueRO.SeatIndex], 1f);
                 var layers = links.ValueRO;
                 writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);

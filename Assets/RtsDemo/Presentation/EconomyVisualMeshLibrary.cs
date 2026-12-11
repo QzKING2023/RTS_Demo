@@ -33,6 +33,7 @@ namespace RtsDemo.Presentation
         private readonly MaterialPropertyBlock properties = new();
         private readonly Dictionary<int,Mesh> labels = new();
         private readonly Mesh strip;
+        private readonly Mesh degenerationRim, degenerationBadge, feedingParticle;
         private static readonly int SeatColor = Shader.PropertyToID("_SeatColor");
         private static readonly int VisualParams = Shader.PropertyToID("_VisualParams");
 
@@ -43,9 +44,22 @@ namespace RtsDemo.Presentation
             var builder = new PaletteMeshBuilder(false);
             builder.Rect(0,-.5f,1,.5f,PaletteToken.UiTextPrimary,1);
             strip = builder.Build("Lattice beam strip");
+
+            var rim = new PaletteMeshBuilder(true);
+            var outer = PaletteMeshBuilder.Ellipse(Vector2.zero, Vector2.one * 1.12f, 64);
+            rim.Ring(outer, PaletteMeshBuilder.Scale(outer, .95f), PaletteToken.AlertDanger);
+            degenerationRim = rim.Build("Mother-Mass degeneration rim");
+            degenerationBadge = BuildLabel("↓ DEGENERATED", PaletteToken.AlertDanger, accentStart: 0);
+
+            var particle = new PaletteMeshBuilder(false);
+            particle.Fill(PaletteMeshBuilder.Ellipse(Vector2.zero, Vector2.one, 12), PaletteToken.AmalgamNucleus);
+            feedingParticle = particle.Build("Mother-Mass feeding particle");
         }
 
-        internal void DrawStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, byte seat)
+        internal void DrawStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, byte seat) =>
+            DrawTintedStrip(camera, start, end, width, alpha, Palette.ForSeat(seat));
+
+        private void DrawTintedStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, PaletteToken tint)
         {
             var axis = end - start;
             var side = Vector3.Cross(camera.transform.forward,axis).normalized;
@@ -55,7 +69,53 @@ namespace RtsDemo.Presentation
             matrix.SetColumn(1,side*width);
             matrix.SetColumn(2,Vector3.Cross(axis.normalized,side));
             matrix.SetColumn(3,new Vector4(start.x,start.y,start.z,1));
-            Draw(camera,strip,matrix,Palette.GetColor(Palette.ForSeat(seat)),alpha);
+            Draw(camera,strip,matrix,Palette.GetColor(tint),alpha);
+        }
+
+        internal void DrawBioVein(Camera camera, Vector3 start, Vector3 end, float width, float elapsed, byte seat)
+        {
+            const int dashCount = 12;
+            float phase = Mathf.Repeat(elapsed * 1.8f, 1f);
+            Vector3 offset = Vector3.Cross(Vector3.up, end - start).normalized * 1.2f + Vector3.up * .7f;
+            for (int i = -1; i < dashCount; i++)
+            {
+                float from = Mathf.Clamp01((i + phase) / dashCount);
+                float to = Mathf.Clamp01((i + phase + .58f) / dashCount);
+                if (from == to) continue;
+                Vector3 a = BioVeinPoint(start, end, offset, from);
+                Vector3 b = BioVeinPoint(start, end, offset, to);
+                DrawTintedStrip(camera, a, b, width, .85f, Palette.ForSeat(seat));
+            }
+        }
+
+        private static Vector3 BioVeinPoint(Vector3 start, Vector3 end, Vector3 offset, float t) =>
+            Vector3.LerpUnclamped(start, end, t) + (4f * t * (1f - t)) * offset;
+
+        internal void DrawDegenerationRim(Camera camera, Vector3 position, float radius)
+        {
+            var matrix = Matrix4x4.TRS(position, Quaternion.identity, Vector3.one * radius);
+            Draw(camera, degenerationRim, matrix, Palette.GetColor(PaletteToken.AlertDanger), 1);
+        }
+
+        internal void DrawDegenerationBadge(Camera camera, Vector3 position)
+        {
+            position.x -= degenerationBadge.bounds.center.x;
+            Draw(camera, degenerationBadge, Matrix4x4.Translate(position), Palette.GetColor(PaletteToken.AlertDanger), 1);
+        }
+
+        internal void DrawFeedingParticles(Camera camera, Vector3 feedPoint, float age, byte seat)
+        {
+            var rotation = camera.transform.rotation;
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = i * (2f * Mathf.PI / 6f);
+                float spread = .12f + age * (1f + i * .08f);
+                Vector3 position = feedPoint + new Vector3(Mathf.Cos(angle) * spread,
+                    .22f + 2f * age * (1f - age), Mathf.Sin(angle) * spread);
+                float scale = Mathf.Lerp(.13f, .05f, age);
+                Draw(camera, feedingParticle, Matrix4x4.TRS(position, rotation, Vector3.one * scale),
+                    Palette.GetColor(Palette.ForSeat(seat)), 1f - .85f * age);
+            }
         }
 
         internal void DrawNetworkBadge(Camera camera, Vector3 position, int hops)
@@ -252,14 +312,14 @@ namespace RtsDemo.Presentation
             return mesh.Build("Universal Factory badge");
         }
 
-        private static Mesh BuildLabel(string label, PaletteToken accent)
+        private static Mesh BuildLabel(string label, PaletteToken accent, int accentStart = 3)
         {
             const float pixel = .055f;
             var mesh = new PaletteMeshBuilder(true);
             for (int letter = 0; letter < label.Length; letter++)
             {
                 string rows = Glyph(label[letter]);
-                var token = letter < 3 ? PaletteToken.UiTextPrimary : accent;
+                var token = letter < accentStart ? PaletteToken.UiTextPrimary : accent;
                 for (int index = 0; index < rows.Length; index++)
                 {
                     if (rows[index] != '1') continue;
@@ -295,6 +355,7 @@ namespace RtsDemo.Presentation
             'S' => "111100111001111", 'C' => "111100100100111",
             'E' => "111100110100111", 'T' => "111010010010010",
             '%' => "101001010100101",
+            'G' => "111100101101111", '↓' => "010010010111010",
             _ => throw new ArgumentOutOfRangeException(nameof(character))
         };
 
@@ -374,6 +435,9 @@ namespace RtsDemo.Presentation
             foreach (var mesh in labels.Values) Release(mesh);
             labels.Clear();
             Release(strip);
+            Release(degenerationRim);
+            Release(degenerationBadge);
+            Release(feedingParticle);
 
             static void Release(Mesh mesh)
             {

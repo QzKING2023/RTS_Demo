@@ -197,7 +197,13 @@ namespace RtsDemo.Presentation
         private static Mesh BuildChassis(Faction faction, CombatDomain domain, bool isCommandCore)
         {
             var mesh = new PaletteMeshBuilder(onGround: true);
-            if (domain == CombatDomain.SeaSurface)
+            if (faction == Faction.Amalgam && domain == CombatDomain.SeaSurface)
+            {
+                var wake = PaletteMeshBuilder.Ellipse(new Vector2(0, -.18f), new Vector2(.92f, 1.15f), 64);
+                var innerWake = PaletteMeshBuilder.Ellipse(new Vector2(0, -.18f), new Vector2(.88f, 1.11f), 64);
+                mesh.Ring(wake, innerWake, PaletteToken.SubmergedHydroRing);
+            }
+            else if (domain == CombatDomain.SeaSurface)
             {
                 mesh.Fill(new Vector2[] { new(-.65f, -1.02f), new(0, -1.32f), new(0, -1.44f), new(-.72f, -1.1f) },
                     PaletteToken.SubmergedHydroRing);
@@ -263,6 +269,8 @@ namespace RtsDemo.Presentation
                 _ => OrganicContour(false, .42f)
             };
             mesh.Outlined(contour, .8f, PaletteToken.UnitInkOutline, PaletteToken.TurretHighlight);
+            if (faction == Faction.Amalgam)
+                mesh.Fill(OrganicContour(false, .19f), PaletteToken.AmalgamNucleus);
             return mesh.Build($"{faction} Turret");
         }
     }

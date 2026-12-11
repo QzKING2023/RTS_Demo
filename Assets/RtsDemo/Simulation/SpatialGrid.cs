@@ -21,6 +21,10 @@ namespace RtsDemo.Simulation
         public float PlateauY;
         public bool SensorsOffline;
         public bool Detonated;
+        public MotherMassState Mother;
+        public SiphonCystState Cyst;
+        public uint InitialDegenerations;
+        public readonly bool IsMother => Def.Identity.UnitId == 301;
         public readonly float CombatBaseY => Def.Identity.Domain == RtsDemo.Core.CombatDomain.Air
             ? math.max(Pose.Elevation, PlateauY) + 2f * Def.ChassisRadius : Pose.Elevation;
         public float Hp;

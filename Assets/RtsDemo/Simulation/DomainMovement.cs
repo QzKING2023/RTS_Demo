@@ -7,10 +7,10 @@ namespace RtsDemo.Simulation
 {
     public static class DomainMovement
     {
-        public static bool CanOccupy(ref MapBlueprintBlob map, int2 cell, CombatDomain domain, bool hover = false)
+        public static bool CanOccupy(ref MapBlueprintBlob map, int2 cell, CombatDomain domain, bool hover = false, bool amphibious = false)
         {
             if (!MapQuery.TryGetElevationTier(ref map, cell, out var tier)) return false;
-            if (hover) return true;
+            if (hover || amphibious) return true;
             return domain switch
             {
                 CombatDomain.Air => true,
@@ -20,11 +20,11 @@ namespace RtsDemo.Simulation
             };
         }
 
-        public static bool CanCross(ref MapBlueprintBlob map, int2 from, int2 to, CombatDomain domain, bool hover = false)
+        public static bool CanCross(ref MapBlueprintBlob map, int2 from, int2 to, CombatDomain domain, bool hover = false, bool amphibious = false)
         {
-            if (math.csum(math.abs(to-from)) != 1 || !CanOccupy(ref map,from,domain,hover) ||
-                !CanOccupy(ref map,to,domain,hover)) return false;
-            if (hover)
+            if (math.csum(math.abs(to-from)) != 1 || !CanOccupy(ref map,from,domain,hover,amphibious) ||
+                !CanOccupy(ref map,to,domain,hover,amphibious)) return false;
+            if (hover || amphibious)
             {
                 MapQuery.TryGetElevationTier(ref map,from,out var a);
                 MapQuery.TryGetElevationTier(ref map,to,out var b);
@@ -39,12 +39,12 @@ namespace RtsDemo.Simulation
         public static bool SharesMovementPlane(CombatDomain a, CombatDomain b) =>
             a == b || (a <= CombatDomain.SeaSurface && b <= CombatDomain.SeaSurface);
 
-        public static bool TryGetElevation(ref MapBlueprintBlob map, float2 position, CombatDomain domain, out float elevation, bool hover = false)
+        public static bool TryGetElevation(ref MapBlueprintBlob map, float2 position, CombatDomain domain, out float elevation, bool hover = false, bool amphibious = false)
         {
             elevation = 0;
-            if (!CanOccupy(ref map,(int2)math.floor(position/map.CellSize),domain,hover) ||
+            if (!CanOccupy(ref map,(int2)math.floor(position/map.CellSize),domain,hover,amphibious) ||
                 !MapQuery.TryGetSurfaceHeight(ref map,position,out float ground)) return false;
-            elevation = hover ? math.max(ground,map.WaterY) : domain switch
+            elevation = hover || amphibious ? math.max(ground,map.WaterY) : domain switch
             {
                 CombatDomain.Air => math.max(ground,map.WaterY),
                 CombatDomain.SeaSurface => map.WaterY,
@@ -59,8 +59,8 @@ namespace RtsDemo.Simulation
         {
             elevation = 0;
             if (!identity.IsUniversalFactory)
-                return Clear(ref map, position, position, radius, identity.Domain, identity.Hover) &&
-                    TryGetElevation(ref map, position, identity.Domain, out elevation, identity.Hover);
+                return Clear(ref map, position, position, radius, identity.Domain, identity.Hover, identity.IsAmphibious) &&
+                    TryGetElevation(ref map, position, identity.Domain, out elevation, identity.Hover, identity.IsAmphibious);
 
             int2 lo = (int2)math.floor((position - radius) / map.CellSize);
             int2 hi = (int2)math.floor((position + radius) / map.CellSize);
@@ -76,7 +76,7 @@ namespace RtsDemo.Simulation
             return true;
         }
 
-        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain, bool hover = false)
+        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain, bool hover = false, bool amphibious = false)
         {
             int2 lo = (int2)math.floor((math.min(from,to) - radius) / map.CellSize);
             int2 hi = (int2)math.floor((math.max(from,to) + radius) / map.CellSize);
@@ -84,9 +84,9 @@ namespace RtsDemo.Simulation
             for (int x = lo.x; x <= hi.x; x++)
             {
                 int2 c = new int2(x,z);
-                if (!CanOccupy(ref map,c,domain,hover) ||
-                    (x > lo.x && !CanCross(ref map,c,c - new int2(1,0),domain,hover)) ||
-                    (z > lo.y && !CanCross(ref map,c,c - new int2(0,1),domain,hover))) return false;
+                if (!CanOccupy(ref map,c,domain,hover,amphibious) ||
+                    (x > lo.x && !CanCross(ref map,c,c - new int2(1,0),domain,hover,amphibious)) ||
+                    (z > lo.y && !CanCross(ref map,c,c - new int2(0,1),domain,hover,amphibious))) return false;
             }
             return true;
         }

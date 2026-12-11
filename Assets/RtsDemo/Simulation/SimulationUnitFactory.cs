@@ -7,14 +7,19 @@ namespace RtsDemo.Simulation
     internal static class SimulationUnitFactory
     {
         public static void Create(EntityCommandBuffer commands, UnitDefinitionBlob definition,
-            UnitPose pose, UnitSeatTeam owner, uint id)
+            UnitPose pose, UnitSeatTeam owner, uint id, float splitMass = 0, SiphonCystState cyst = default)
         {
             var unit = commands.CreateEntity();
             commands.AddComponent(unit, definition.Identity);
             commands.AddComponent(unit, pose);
             commands.AddComponent(unit,new TeamIntel());
             commands.AddComponent(unit, owner);
-            commands.AddComponent(unit, new Health { Current = definition.Combat.MaxHealth });
+            float health = splitMass > 0 ? splitMass : definition.Combat.MaxHealth;
+            commands.AddComponent(unit, new Health { Current = health });
+            if (definition.Identity.UnitId == 301)
+                commands.AddComponent(unit, MotherMassRules.Create(health));
+            if (definition.Identity.IsSiphonCyst)
+                commands.AddComponent(unit, cyst);
             commands.AddComponent(unit, new SimId { Value = id });
             commands.AddComponent(unit, new UnitTurretYaw());
             commands.AddComponent(unit, new LandOrder());

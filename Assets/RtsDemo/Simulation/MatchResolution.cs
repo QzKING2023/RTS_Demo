@@ -46,7 +46,7 @@ namespace RtsDemo.Simulation
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
-                b.Hp -= impact.Damage;
+                Damage(ref b, impact.Damage);
                 bodies[impact.Victim] = b;
                 if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
                     ResolveDeaths(bodies, seats, ref match);
@@ -76,6 +76,14 @@ namespace RtsDemo.Simulation
             }
         }
 
+        internal static void Damage(ref Body body, float damage)
+        {
+            if (body.IsMother)
+                MotherMassRules.SetMass(ref body, body.Hp - damage);
+            else
+                body.Hp -= damage;
+        }
+
         internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats, ref MatchState match)
         {
             for (int i = 0; i < bodies.Length; i++)
@@ -94,8 +102,19 @@ namespace RtsDemo.Simulation
                         var other = bodies[j];
                         if (other.Hp <= 0 || math.distance(origin.Center, other.Center) > combat.DetonationRadius)
                             continue;
-                        other.Hp -= combat.DetonationDamage;
+                        Damage(ref other, combat.DetonationDamage);
                         bodies[j] = other;
+                    }
+                }
+                if (origin.IsMother)
+                {
+                    for (int j = 0; j < bodies.Length; j++)
+                    {
+                        var cyst = bodies[j];
+                        if (cyst.Hp <= 0 || !cyst.Def.Identity.IsSiphonCyst ||
+                            cyst.Cyst.ParentMotherId != origin.Id) continue;
+                        cyst.Hp = 0;
+                        bodies[j] = cyst;
                     }
                 }
                 if (origin.Def.Identity.IsCommandCore)
@@ -136,6 +155,8 @@ namespace RtsDemo.Simulation
             commands.AddComponent(b.Entity,new Wreckage { MassValue = b.Def.Combat.MassCost*b.Def.WreckageFraction });
             commands.RemoveComponent<TeamIntel>(b.Entity);
             commands.RemoveComponent<Health>(b.Entity);
+            if (b.IsMother) commands.RemoveComponent<MotherMassState>(b.Entity);
+            if (b.Def.Identity.IsSiphonCyst) commands.RemoveComponent<SiphonCystState>(b.Entity);
             if (b.Def.Identity.NodeKind != LatticeNodeKind.None)
                 commands.RemoveComponent<LatticeConnection>(b.Entity);
             if (b.Def.Identity.NodeKind == LatticeNodeKind.WarGate)
