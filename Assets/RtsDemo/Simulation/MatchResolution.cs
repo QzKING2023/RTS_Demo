@@ -96,6 +96,7 @@ namespace RtsDemo.Simulation
         public static void Convert(ref EntityCommandBuffer commands,Body b)
         {
             commands.AddComponent(b.Entity,new Wreckage { MassValue = b.Def.Combat.MassCost*b.Def.WreckageFraction });
+            commands.RemoveComponent<TeamIntel>(b.Entity);
             commands.RemoveComponent<Health>(b.Entity);
             commands.RemoveComponent<WeaponState>(b.Entity);
             commands.RemoveComponent<LandOrder>(b.Entity);

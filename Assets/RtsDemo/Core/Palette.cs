@@ -46,6 +46,7 @@ namespace RtsDemo.Core
         AmalgamNucleus,
         TacticalIconBorder,
         SubmergedHydroRing,
+        SonarContactPulse,
     }
 
     public static class Palette
@@ -92,6 +93,7 @@ namespace RtsDemo.Core
             PaletteToken.LatticeCoreBase => Rgba(0x162330FF),
             PaletteToken.AmalgamNucleus => Rgba(0xFFFFFFFF),
             PaletteToken.TacticalIconBorder => Rgba(0x090D14FF),
+            PaletteToken.SonarContactPulse => Rgba(0x38BDF8FF),
             PaletteToken.SubmergedHydroRing => Rgba(0x7DD3FCFF),
             _ => throw new ArgumentOutOfRangeException(nameof(token))
         };

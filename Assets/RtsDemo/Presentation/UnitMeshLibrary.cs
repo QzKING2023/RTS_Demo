@@ -35,7 +35,8 @@ namespace RtsDemo.Presentation
         private const int ChassisStart = FactionCount;
         private const int TurretStart = ChassisStart + FactionCount * DomainCount * 2;
         public const int TacticalIconStart = TurretStart + FactionCount;
-        public const int MeshCount = TacticalIconStart + TacticalIconMeshLibrary.MeshCount;
+        public const int ContactStart = TacticalIconStart + TacticalIconMeshLibrary.MeshCount;
+        public const int MeshCount = ContactStart + 4;
         public const int MaterialIndex = 0;
 
         private readonly Mesh[] meshes = new Mesh[MeshCount];
@@ -59,6 +60,21 @@ namespace RtsDemo.Presentation
                 }
             }
             TacticalIconMeshLibrary.Fill(meshes, TacticalIconStart);
+            var square = new Vector2[] { new(1,1), new(-1,1), new(-1,-1), new(1,-1) };
+            var radar = new PaletteMeshBuilder(false);
+            radar.Ring(square,PaletteMeshBuilder.Scale(square,.8f),PaletteToken.UiTextPrimary);
+            meshes[ContactStart] = radar.Build("Radar contact");
+            var heading = new PaletteMeshBuilder(false);
+            heading.Rect(0,-.08f,2,.08f,PaletteToken.UiTextPrimary);
+            meshes[ContactStart+1] = heading.Build("Radar velocity");
+            var sonar = new PaletteMeshBuilder(false);
+            var circle = PaletteMeshBuilder.Ellipse(Vector2.zero,Vector2.one,32);
+            sonar.Ring(circle,PaletteMeshBuilder.Scale(circle,.91f),PaletteToken.SonarContactPulse);
+            sonar.Ring(PaletteMeshBuilder.Scale(circle,.66f),PaletteMeshBuilder.Scale(circle,.58f),PaletteToken.SonarContactPulse);
+            meshes[ContactStart+2] = sonar.Build("Sonar pulse");
+            var diamond = new PaletteMeshBuilder(false);
+            diamond.Fill(new Vector2[] { new(.22f,0),new(0,.22f),new(-.22f,0),new(0,-.22f) },PaletteToken.SonarContactPulse);
+            meshes[ContactStart+3] = diamond.Build("Sonar center");
             RenderMeshes = new RenderMeshArray(new[] { material }, meshes);
         }
 
@@ -161,6 +177,7 @@ namespace RtsDemo.Presentation
                 Faction.Lattice => PaletteToken.LatticeCoreBase,
                 _ => PaletteToken.DormantGrey
             };
+            if (domain == CombatDomain.Submerged) hullColor = PaletteToken.TerrainShallows;
             mesh.Outlined(contour, .9f, PaletteToken.UnitInkOutline, hullColor);
 
             switch (faction)

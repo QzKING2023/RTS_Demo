@@ -24,6 +24,8 @@ namespace RtsDemo.Tests
                 int compiled = 1;
                 MarkManaged(ref compiled);
                 Result[0] = LandMovement.Clear(ref map,new float2(2),new float2(6,2),.25f) &&
+                    DomainMovement.Clear(ref map,new float2(2),new float2(6,2),.25f,CombatDomain.Air) &&
+                    !DomainMovement.Clear(ref map,new float2(2),new float2(6,2),.25f,CombatDomain.Submerged) &&
                     Ballistics.Solve(new float3(4,0,0),new WeaponProfile
                     { Mode = WeaponMode.Direct, Speed = 10, Gravity = 1 },out _,out _) ? compiled : 0;
             }

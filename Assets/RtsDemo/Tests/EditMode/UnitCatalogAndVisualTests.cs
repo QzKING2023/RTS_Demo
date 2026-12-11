@@ -285,6 +285,8 @@ namespace RtsDemo.Tests
             return definition;
         }
 
+        public void SetElapsedSeconds(double seconds) => world.SetTime(new Unity.Core.TimeData(seconds,1f/30));
+
         public void Update() => system.Update(world.Unmanaged);
 
         public void Dispose()

@@ -17,3 +17,5 @@
 *.lighting text eol=lf
 *.terrainlayer text eol=lf
 *.meta text eol=lf
+
+Assets/RtsDemo/Presentation/Palette.uss text eol=lf

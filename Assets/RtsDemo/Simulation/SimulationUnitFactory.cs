@@ -12,6 +12,7 @@ namespace RtsDemo.Simulation
             var unit = commands.CreateEntity();
             commands.AddComponent(unit, definition.Identity);
             commands.AddComponent(unit, pose);
+            commands.AddComponent(unit,new TeamIntel());
             commands.AddComponent(unit, owner);
             commands.AddComponent(unit, new Health { Current = definition.Combat.MaxHealth });
             commands.AddComponent(unit, new SimId { Value = id });

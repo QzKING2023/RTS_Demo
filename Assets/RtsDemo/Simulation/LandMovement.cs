@@ -7,37 +7,27 @@ namespace RtsDemo.Simulation
 {
     public static class LandMovement
     {
-        internal static bool Land(ref MapBlueprintBlob map, int2 c) =>
-            MapQuery.TryGetElevationTier(ref map, c, out var tier) && tier != ElevationTier.Seabed;
-
-        // Conservative swept footprint. Movement follows cardinal edges via cell centers.
-        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius)
-        {
-            int2 lo = (int2)math.floor((math.min(from,to) - radius) / map.CellSize);
-            int2 hi = (int2)math.floor((math.max(from,to) + radius) / map.CellSize);
-            for (int z = lo.y; z <= hi.y; z++)
-            for (int x = lo.x; x <= hi.x; x++)
-            {
-                int2 c = new int2(x,z);
-                if (!Land(ref map,c) ||
-                    (x > lo.x && !MapQuery.CanTraverse(ref map,c,c - new int2(1,0))) ||
-                    (z > lo.y && !MapQuery.CanTraverse(ref map,c,c - new int2(0,1)))) return false;
-            }
-            return true;
-        }
+        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius) =>
+            DomainMovement.Clear(ref map,from,to,radius,CombatDomain.Land);
 
         internal static int2 Direction(int n) => n switch
         { 0 => new int2(1,0), 1 => new int2(0,1), 2 => new int2(-1,0), _ => new int2(0,-1) };
 
         internal static void Integrate(ref MapBlueprintBlob map, int2 goal, NativeList<int> distance,
-            int offset, NativeList<int2> queue)
+            int offset, NativeList<int2> queue, CombatDomain domain)
         {
             int area = map.Size.x * map.Size.y;
             for (int i = 0; i < area; i++) distance.Add(-1);
-            if (!Land(ref map, goal)) return;
+            if (!DomainMovement.CanOccupy(ref map, goal, domain)) return;
             queue.Clear();
             queue.Add(goal);
             distance[offset + goal.y * map.Size.x + goal.x] = 0;
+            Flood(ref map,distance,offset,queue,domain);
+        }
+
+        internal static void Flood(ref MapBlueprintBlob map, NativeList<int> distance, int offset,
+            NativeList<int2> queue, CombatDomain domain)
+        {
             for (int head = 0; head < queue.Length; head++)
             {
                 var c = queue[head];
@@ -45,7 +35,7 @@ namespace RtsDemo.Simulation
                 for (int i = 0; i < 4; i++)
                 {
                     var next = c + Direction(i);
-                    if (!Land(ref map,next) || !MapQuery.CanTraverse(ref map,c,next)) continue;
+                    if (!DomainMovement.CanCross(ref map,c,next,domain)) continue;
                     int slot = offset + next.y * map.Size.x + next.x;
                     if (distance[slot] >= 0) continue;
                     distance[slot] = cost;
@@ -61,12 +51,13 @@ namespace RtsDemo.Simulation
             float2 dir = math.normalizesafe(destination - start);
             float step = math.min(b.Def.Combat.MoveSpeed / MatchState.TickRate, math.distance(start,destination));
             float2 end = start + dir * step;
-            if (step == 0 || !Clear(ref map,start,end,b.Def.ChassisRadius)) return false;
+            if (step == 0 || !DomainMovement.Clear(ref map,start,end,b.Def.ChassisRadius,b.Def.Identity.Domain)) return false;
             var nearby = grid.Query(math.min(start,end) - b.Def.ChassisRadius, math.max(start,end) + b.Def.ChassisRadius);
             while (nearby.Next(out int j))
             {
                 if (j == index) continue;
                 var other = bodies[j];
+                if (!DomainMovement.SharesMovementPlane(b.Def.Identity.Domain,other.Def.Identity.Domain)) continue;
                 float r = b.Def.ChassisRadius + other.Def.ChassisRadius;
                 var delta = other.Pose.Position - start;
                 float along = math.dot(delta,dir);
@@ -77,9 +68,10 @@ namespace RtsDemo.Simulation
             }
             if (step <= .00001f) return false;
             end = start + dir * step;
+            if (!DomainMovement.TryGetElevation(ref map,end,b.Def.Identity.Domain,out float elevation)) return false;
             grid.Relocate(index,start,end);
             b.Pose.Position = end;
-            MapQuery.TryGetSurfaceHeight(ref map,end,out b.Pose.Elevation);
+            b.Pose.Elevation = elevation;
             b.Pose.HeadingRadians = math.atan2(dir.x,dir.y);
             return true;
         }

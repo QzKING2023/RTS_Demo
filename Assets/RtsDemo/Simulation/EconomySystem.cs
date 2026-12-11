@@ -218,7 +218,6 @@ namespace RtsDemo.Simulation
                     request.Definition = target.Definition;
                 }
                 else if (!catalog.TryGetById(order.UnitId, out request.Definition) ||
-                    request.Definition.Identity.Domain != Core.CombatDomain.Land ||
                     request.Definition.Identity.Faction != faction ||
                     request.Definition.Identity.IsStructure != (order.Kind == WorkKind.Construction))
                 {
@@ -375,11 +374,11 @@ namespace RtsDemo.Simulation
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
                 float radius = request.Definition.ChassisRadius;
-                if (!LandMovement.Clear(ref map, order.Position, order.Position, radius) ||
-                    !MapQuery.TryGetSurfaceHeight(ref map, order.Position, out float elevation)) continue;
+                if (!DomainMovement.Clear(ref map, order.Position, order.Position, radius,request.Definition.Identity.Domain)) continue;
+                if (!DomainMovement.TryGetElevation(ref map,order.Position,request.Definition.Identity.Domain,out float elevation)) continue;
                 bool blocked = false;
                 foreach (var unit in participants)
-                    if (unit.Alive && Overlaps(order.Position, radius, unit.Pose.Position, unit.Definition.ChassisRadius))
+                    if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,request.Definition.Identity.Domain) && Overlaps(order.Position, radius, unit.Pose.Position, unit.Definition.ChassisRadius))
                     {
                         blocked = true;
                         break;

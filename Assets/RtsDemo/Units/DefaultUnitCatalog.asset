@@ -35,15 +35,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
+    Mode: 2
+    Range: 16
+    Speed: 18
+    Gravity: 16
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-7392422358907712225
 MonoBehaviour:
@@ -80,15 +82,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
     Gravity: 0
-    Damage: 0
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 8
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-6676496292621875483
 MonoBehaviour:
@@ -125,15 +129,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
+    Mode: 2
+    Range: 16
+    Speed: 18
+    Gravity: 16
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-5227121015125347947
 MonoBehaviour:
@@ -179,6 +185,8 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-4131867109607152000
 MonoBehaviour:
@@ -224,6 +232,8 @@ MonoBehaviour:
     TurnRate: 0
     MuzzleHeight: 0
     ReloadTicks: 0
+    TargetDomains: 0
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-3646909147668843889
 MonoBehaviour:
@@ -260,15 +270,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
+    Gravity: 16
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-3572962537110527001
 MonoBehaviour:
@@ -314,6 +326,8 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-3434929793775816286
 MonoBehaviour:
@@ -359,6 +373,8 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-2356593193381119474
 MonoBehaviour:
@@ -395,15 +411,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
     Gravity: 0
-    Damage: 0
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 8
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &-1799239832289632304
 MonoBehaviour:
@@ -449,6 +467,8 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &11400000
 MonoBehaviour:
@@ -513,15 +533,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 0
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
+    Gravity: 16
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &3028164243120020127
 MonoBehaviour:
@@ -558,15 +580,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 20
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
     Gravity: 0
-    Damage: 0
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 6
+    Waterborne: 1
   WreckageFraction: 0.5
 --- !u!114 &4216558515363927983
 MonoBehaviour:
@@ -612,6 +636,8 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5
 --- !u!114 &7881976175051403700
 MonoBehaviour:
@@ -648,15 +674,17 @@ MonoBehaviour:
     RadarRange: 0
     SonarRange: 20
   Weapon:
-    Mode: 0
-    Range: 0
-    Speed: 0
+    Mode: 1
+    Range: 16
+    Speed: 18
     Gravity: 0
-    Damage: 0
+    Damage: 95
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 6
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    TargetDomains: 6
+    Waterborne: 1
   WreckageFraction: 0.5
 --- !u!114 &8132576051966000290
 MonoBehaviour:
@@ -702,4 +730,6 @@ MonoBehaviour:
     TurnRate: 6
     MuzzleHeight: 0.7
     ReloadTicks: 18
+    TargetDomains: 3
+    Waterborne: 0
   WreckageFraction: 0.5

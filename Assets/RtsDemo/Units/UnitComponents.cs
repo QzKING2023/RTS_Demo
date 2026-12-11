@@ -54,9 +54,10 @@ namespace RtsDemo.Units
         public Entity ChassisEntity;
         public Entity TurretEntity;
         public Entity IconEntity;
+        public Entity RadarSquare, RadarHeading, SonarRings, SonarDiamond;
     }
 
-    public enum UnitLayerKind : byte { Shadow, Chassis, Turret, TacticalIcon }
+    public enum UnitLayerKind : byte { Shadow, Chassis, Turret, TacticalIcon, RadarSquare, RadarHeading, SonarRings, SonarDiamond }
 
     public struct UnitLayerTag : IComponentData
     {

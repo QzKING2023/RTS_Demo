@@ -41,6 +41,8 @@ namespace RtsDemo.Simulation
     {
         public uint ShotId, SourceId, LaunchTick;
         public byte Team;
+        public RtsDemo.Core.CombatDomainMask TargetDomains;
+        public bool Waterborne;
         public float3 Origin, Velocity;
         public float Gravity, Lifetime, Damage, SplashRadius;
     }

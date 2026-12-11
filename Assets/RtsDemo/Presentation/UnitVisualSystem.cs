@@ -49,6 +49,10 @@ namespace RtsDemo.Presentation
             manager.AddComponentData(unit,visual);
             manager.AddComponent<UnitLayerLinks>(unit);
             var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
+            using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
+            int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
+            bool identified = team < 0 || team == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
+                (manager.HasComponent<TeamIntel>(unit) && (manager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
             var layers = new UnitLayerLinks();
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
@@ -57,6 +61,11 @@ namespace RtsDemo.Presentation
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
                 UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
+
+            CreateLayer(ref layers.RadarSquare, UnitLayerKind.RadarSquare, UnitMeshLibrary.ContactStart + 0);
+            CreateLayer(ref layers.RadarHeading, UnitLayerKind.RadarHeading, UnitMeshLibrary.ContactStart + 1);
+            CreateLayer(ref layers.SonarRings, UnitLayerKind.SonarRings, UnitMeshLibrary.ContactStart + 2);
+            CreateLayer(ref layers.SonarDiamond, UnitLayerKind.SonarDiamond, UnitMeshLibrary.ContactStart + 3);
 
             void CreateLayer(ref Entity slot, UnitLayerKind kind, int meshIndex)
             {
@@ -70,7 +79,7 @@ namespace RtsDemo.Presentation
                 manager.SetComponentData(slot, layer.Transform);
                 manager.SetComponentData(slot, new LocalToWorld { Value = layer.Transform.ToMatrix() });
                 manager.SetComponentData(slot, seatColor);
-                manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(layer.Alpha, 0, 0, 0) });
+                manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(identified && kind <= UnitLayerKind.TacticalIcon ? layer.Alpha : 0, 0, 0, 0) });
             }
         }
 
@@ -83,6 +92,10 @@ namespace RtsDemo.Presentation
             DestroyLayer(links.ChassisEntity);
             DestroyLayer(links.TurretEntity);
             DestroyLayer(links.IconEntity);
+            DestroyLayer(links.RadarSquare);
+            DestroyLayer(links.RadarHeading);
+            DestroyLayer(links.SonarRings);
+            DestroyLayer(links.SonarDiamond);
             manager.DestroyEntity(unit);
 
             void DestroyLayer(Entity layer)
@@ -172,6 +185,10 @@ namespace RtsDemo.Presentation
         {
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
+            int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
+            bool hasMap = SystemAPI.TryGetSingleton<RtsDemo.Map.MapBlueprintSingleton>(out var map);
+            float pulse = .5f + math.frac((float)SystemAPI.Time.ElapsedTime);
             var writer = new LayerWriter
             {
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
@@ -180,12 +197,17 @@ namespace RtsDemo.Presentation
                 VisualParams = SystemAPI.GetComponentLookup<UnitVisualParams>()
             };
 
-            foreach (var (identity, seat, pose, turret, visual, links) in SystemAPI.Query<RefRO<UnitIdentity>,
+            foreach (var (identity, seat, pose, turret, visual, links, entity) in SystemAPI.Query<RefRO<UnitIdentity>,
                          RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<UnitTurretYaw>, RefRO<UnitVisualState>,
-                         RefRO<UnitLayerLinks>>())
+                         RefRO<UnitLayerLinks>>().WithEntityAccess())
             {
                 var definition = catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex);
-                var layerPose = new UnitLayerPose(definition, pose.ValueRO, turret.ValueRO, visual.ValueRO, zoom);
+                bool friendly = team < 0 || team == seat.ValueRO.TeamIndex;
+                IntelEcho echo = !friendly && intel.TryGetComponent(entity,out var contacts) ? contacts.ForTeam(team) : default;
+                bool identified = friendly || (echo.Mask & IntelMask.Optical) != 0;
+                var unitZoom = zoom;
+                if (!identified) unitZoom.World25DAlpha = unitZoom.TacticalIconAlpha = 0;
+                var layerPose = new UnitLayerPose(definition, pose.ValueRO, turret.ValueRO, visual.ValueRO, unitZoom);
                 var color = new float4(seatPalette[seat.ValueRO.SeatIndex], 1f);
                 var layers = links.ValueRO;
                 writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);
@@ -193,6 +215,27 @@ namespace RtsDemo.Presentation
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, layerPose.Get(UnitLayerKind.Turret), color);
                 writer.Apply(layers.IconEntity, layerPose.Get(UnitLayerKind.TacticalIcon), color);
+                bool sonar = !identified && (echo.Mask & IntelMask.Sonar) != 0;
+                bool radar = !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
+                var billboard = new quaternion(new float3x3(zoom.CameraRight,zoom.CameraUp,math.cross(zoom.CameraRight,zoom.CameraUp)));
+                float surface = 0;
+                if ((radar || sonar) && hasMap)
+                {
+                    RtsDemo.Map.MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value,echo.Position,out surface);
+                    surface = math.max(surface,map.Blueprint.Value.WaterY);
+                }
+                var marker = LocalTransform.FromPositionRotationScale(new float3(echo.Position.x,surface+.15f,echo.Position.y),
+                    billboard,zoom.IconWorldScale);
+                var neutral = new float4(1);
+                writer.Apply(layers.RadarSquare,(marker,radar ? 1f : 0f),neutral);
+                writer.Apply(layers.SonarDiamond,(marker,sonar ? 1f : 0f),neutral);
+                var heading = marker;
+                float3 velocity = new(echo.Velocity.x,0,echo.Velocity.y);
+                float2 projected = new(math.dot(velocity,zoom.CameraRight),math.dot(velocity,zoom.CameraUp));
+                heading.Rotation = math.mul(billboard,quaternion.RotateZ(math.atan2(projected.y,projected.x)));
+                writer.Apply(layers.RadarHeading,(heading,radar && math.lengthsq(projected)>0 ? 1f : 0f),neutral);
+                marker.Scale *= pulse;
+                writer.Apply(layers.SonarRings,(marker,sonar ? 1f : 0f),neutral);
             }
         }
 

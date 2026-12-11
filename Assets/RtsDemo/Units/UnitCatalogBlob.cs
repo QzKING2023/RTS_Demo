@@ -85,6 +85,13 @@ namespace RtsDemo.Units
                 if (asset.Turret.HasTurret)
                     flags |= UnitIdentity.TurretFlag;
                 Vector3 offset = asset.Turret.TurretOffset;
+                var weapon = asset.Weapon;
+                if (weapon.Mode != WeaponMode.None && weapon.TargetDomains == 0)
+                {
+                    weapon.Waterborne = asset.Role == Core.TacticalRole.AntiSub;
+                    weapon.TargetDomains = asset.Role == Core.TacticalRole.AAInterceptor ? Core.CombatDomainMask.Air :
+                        Core.CombatDomainMask.SeaSurface | (weapon.Waterborne ? Core.CombatDomainMask.Submerged : Core.CombatDomainMask.Land);
+                }
                 entries[i] = new UnitDefinitionBlob
                 {
                     Identity = new UnitIdentity
@@ -95,7 +102,7 @@ namespace RtsDemo.Units
                     DisplayName = new FixedString64Bytes(asset.DisplayName),
                     ChassisRadius = asset.Chassis.ChassisRadius,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
-                    Weapon = asset.Weapon, WreckageFraction = asset.WreckageFraction,
+                    Weapon = weapon, WreckageFraction = asset.WreckageFraction,
                     Combat = asset.Combat, Economy = asset.Economy
                 };
             }

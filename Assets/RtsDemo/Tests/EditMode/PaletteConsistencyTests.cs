@@ -21,7 +21,7 @@ namespace RtsDemo.Tests
             "UiSurfaceHeader=141B24 UiBorderHard=0B0E12 UiBorderSubtle=263240 UiTextPrimary=F8FAFC " +
             "UiTextSecondary=CBD5E1 UiTextMuted=94A3B8 RampStripe=FFFFFF47 UiHardShadow=0000006B " +
             "EnergyShieldRim=00E5FFAD EnergyShieldFill=00E5FF1C AtlasHullBase=232C36 LatticeCoreBase=162330 " +
-            "AmalgamNucleus=FFFFFF TacticalIconBorder=090D14 SubmergedHydroRing=7DD3FC";
+            "AmalgamNucleus=FFFFFF TacticalIconBorder=090D14 SubmergedHydroRing=7DD3FC SonarContactPulse=38BDF8";
 
         [Test]
         public void PaletteAndGeneratedStylesheetMatchArtBible()

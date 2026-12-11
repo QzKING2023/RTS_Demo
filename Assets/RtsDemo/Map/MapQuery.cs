@@ -63,7 +63,10 @@ namespace RtsDemo.Map
             TryGetBallisticTerrainHit(ref map, origin, velocity, gravity, duration, out _);
 
         public static bool TryGetBallisticTerrainHit(ref MapBlueprintBlob map, float3 origin, float3 velocity,
-            float gravity, float duration, out float time)
+            float gravity, float duration, out float time) => TryGetBallisticTerrainHit(ref map,origin,velocity,gravity,duration,false,out time);
+
+        public static bool TryGetBallisticTerrainHit(ref MapBlueprintBlob map, float3 origin, float3 velocity,
+            float gravity, float duration, bool waterborne, out float time)
         {
             time = 0;
             float2 start = origin.xz / map.CellSize;
@@ -80,6 +83,7 @@ namespace RtsDemo.Map
                 float exit = math.min(duration, math.cmin(next));
                 // Height above a flat or sloped cell is concave, so its minimum is at an endpoint.
                 time = enter;
+                if (waterborne && GetCell(ref map,cell).Tier > ElevationTier.Shallows) return true;
                 if (Hits(ref map, cell, start, speed, origin.y, velocity.y, gravity, enter))
                     return true;
                 time = exit;
@@ -98,7 +102,8 @@ namespace RtsDemo.Map
                     return true;
                 }
                 if (next.x == next.y && exit == next.x &&
-                    (Hits(ref map, cell + new int2(step.x, 0), start, speed, origin.y, velocity.y, gravity, exit) ||
+                    ((waterborne && (IsDry(ref map,cell + new int2(step.x,0)) || IsDry(ref map,cell + new int2(0,step.y)))) ||
+                     Hits(ref map, cell + new int2(step.x, 0), start, speed, origin.y, velocity.y, gravity, exit) ||
                      Hits(ref map, cell + new int2(0, step.y), start, speed, origin.y, velocity.y, gravity, exit)))
                     return true;
 
@@ -111,6 +116,9 @@ namespace RtsDemo.Map
             }
             return false;
         }
+
+        private static bool IsDry(ref MapBlueprintBlob map,int2 cell) =>
+            TryGetElevationTier(ref map,cell,out var tier) && tier > ElevationTier.Shallows;
 
         private static bool Hits(ref MapBlueprintBlob map, int2 cell, float2 start, float2 speed,
             float height, float rise, float gravity, float time) =>

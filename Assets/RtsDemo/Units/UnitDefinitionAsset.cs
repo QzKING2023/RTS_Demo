@@ -37,6 +37,8 @@ namespace RtsDemo.Units
     [Serializable]
     public struct WeaponProfile
     {
+        public RtsDemo.Core.CombatDomainMask TargetDomains;
+        public bool Waterborne;
         public WeaponMode Mode;
         public float Range, Speed, Gravity, Damage, SplashRadius, TurnRate, MuzzleHeight;
         public int ReloadTicks;

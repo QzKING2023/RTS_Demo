@@ -130,7 +130,8 @@ namespace RtsDemo.Simulation
             }
             else if (c > 0) return false;
             if (lo > hi) return false;
-            float bottom = body.Pose.Elevation, top = bottom + 2*body.Def.ChassisRadius;
+            float bottom = body.Center.y - body.Def.ChassisRadius, top = bottom + 2*body.Def.ChassisRadius;
+            if (body.Def.Identity.Domain == RtsDemo.Core.CombatDomain.SeaSurface) bottom -= body.Def.ChassisRadius * .5f;
             float y = origin.y + lo*(velocity.y-.5f*g*lo);
             if (y >= bottom && y <= top) { t = lo; return true; }
             float h = origin.y - (y < bottom ? bottom : top);

@@ -32,8 +32,8 @@ namespace RtsDemo.Simulation
                 foreach (var entry in seat.Loadout)
                 {
                     if (!catalog.TryGetById(entry.UnitId, out var def) || entry.Count < 1 ||
-                        def.Identity.Domain != CombatDomain.Land || def.Identity.Faction != seat.Faction)
-                        throw new ArgumentException("Invalid Land loadout.");
+                        def.Identity.Faction != seat.Faction)
+                        throw new ArgumentException("Invalid loadout.");
                     if (def.Identity.IsCommandCore) state.LiveCores += entry.Count;
                     for (int n = 0; n < entry.Count; n++)
                     {
@@ -46,14 +46,15 @@ namespace RtsDemo.Simulation
                             float distance = math.distancesq((float2)cell, seat.Anchor);
                             if (distance >= best) continue;
                             float2 center = ((float2)cell + .5f) * map.CellSize;
-                            if (!LandMovement.Clear(ref map, center, center, def.ChassisRadius)) continue;
-                            if (roster.Exists(r => math.distance(r.pose.Position, center) <
+                            if (!DomainMovement.Clear(ref map, center, center, def.ChassisRadius,def.Identity.Domain) ||
+                                !DomainMovement.TryGetElevation(ref map,center,def.Identity.Domain,out _)) continue;
+                            if (roster.Exists(r => DomainMovement.SharesMovementPlane(r.def.Identity.Domain,def.Identity.Domain) && math.distance(r.pose.Position, center) <
                                 r.def.ChassisRadius + def.ChassisRadius)) continue;
                             best = distance;
                             position = center;
                         }
                         if (!math.isfinite(best)) throw new ArgumentException("Formation does not fit.");
-                        MapQuery.TryGetSurfaceHeight(ref map, position, out float height);
+                        DomainMovement.TryGetElevation(ref map,position,def.Identity.Domain,out float height);
                         roster.Add((def, new UnitPose { Position = position, Elevation = height },
                             new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = team }));
                     }

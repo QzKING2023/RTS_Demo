@@ -65,6 +65,7 @@ namespace RtsDemo.Presentation
                 var manager = world.EntityManager;
                 blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
                 mapEntity = manager.CreateEntity(typeof(MapBlueprintSingleton));
+                manager.AddComponentData(mapEntity,new IntelObserverSingleton { TeamIndex = -1 });
                 manager.SetComponentData(mapEntity, new MapBlueprintSingleton { Blueprint = blob });
 
                 catalogBlob = CreateUnitCatalog();

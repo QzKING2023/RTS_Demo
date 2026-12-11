@@ -44,6 +44,15 @@ namespace RtsDemo.Tests
             Assert.That(Opacity(layers.Alarm), Is.EqualTo(1));
             Assert.That(Opacity(layers.Badge), Is.EqualTo(badgeOpacity));
             Assert.That(manager.GetComponentData<LocalTransform>(layers.Alarm).Scale, Is.EqualTo(8));
+            var observer = manager.CreateEntity(typeof(IntelObserverSingleton));
+            manager.SetComponentData(observer,new IntelObserverSingleton { TeamIndex=1 });
+            manager.SetComponentData(unit,new TeamIntel { Team1=new IntelEcho { Mask=IntelMask.Radar } });
+            f.UpdateVisuals();
+            Assert.That(Opacity(layers.Alarm),Is.Zero);
+            Assert.That(Opacity(layers.Badge),Is.Zero);
+            manager.SetComponentData(unit,new TeamIntel { Team1=new IntelEcho { Mask=IntelMask.Optical } });
+            f.UpdateVisuals();
+            Assert.That(Opacity(layers.Alarm),Is.EqualTo(1));
             var consumer = manager.GetComponentData<EnergyConsumer>(unit);
             consumer.Paused = true;
             manager.SetComponentData(unit, consumer);

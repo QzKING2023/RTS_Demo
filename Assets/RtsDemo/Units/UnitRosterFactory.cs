@@ -103,11 +103,15 @@ namespace RtsDemo.Units
                 SonarRange = sonar ? 20 : 0
             };
             if (core) definition.Economy = new EconomyProfile { BuildPower = 2, WorkRange = 10 };
-            if (domain == CombatDomain.Land)
+            bool torpedo = role == TacticalRole.AntiSub;
+            bool aa = role == TacticalRole.AAInterceptor;
+            if (id != 304)
                 definition.Weapon = new WeaponProfile
                 {
-                    Mode = id == 102 ? WeaponMode.Indirect : WeaponMode.Direct,
-                    Range = 16, Speed = 18, Gravity = 16, Damage = 95,
+                    TargetDomains = aa ? CombatDomainMask.Air : CombatDomainMask.SeaSurface | (torpedo ? CombatDomainMask.Submerged : CombatDomainMask.Land),
+                    Waterborne = torpedo,
+                    Mode = id == 102 || role == TacticalRole.IndirectArtillery ? WeaponMode.Indirect : WeaponMode.Direct,
+                    Range = 16, Speed = 18, Gravity = aa || torpedo ? 0 : 16, Damage = 95,
                     SplashRadius = id == 102 ? 2 : 0, TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
                 };
             return definition;

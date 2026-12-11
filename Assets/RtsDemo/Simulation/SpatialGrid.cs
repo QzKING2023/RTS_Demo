@@ -16,8 +16,14 @@ namespace RtsDemo.Simulation
         public UnitTurretYaw Yaw;
         public WeaponState Weapon;
         public LandOrder Order;
+        public TeamIntel Intel;
+        public float2 StartPosition;
+        public float PlateauY;
+        public bool SensorsOffline;
+        public readonly float CombatBaseY => Def.Identity.Domain == RtsDemo.Core.CombatDomain.Air
+            ? math.max(Pose.Elevation, PlateauY) + 2f * Def.ChassisRadius : Pose.Elevation;
         public float Hp;
-        public readonly float3 Center => new float3(Pose.Position.x, Pose.Elevation + Def.ChassisRadius, Pose.Position.y);
+        public readonly float3 Center => new float3(Pose.Position.x, CombatBaseY + (Def.Identity.Domain == RtsDemo.Core.CombatDomain.Submerged ? 0 : Def.ChassisRadius), Pose.Position.y);
         public int CompareTo(Body other) => Id.CompareTo(other.Id);
     }
 
