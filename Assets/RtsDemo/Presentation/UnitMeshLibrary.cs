@@ -18,7 +18,7 @@ namespace RtsDemo.Presentation
         public static UnitSeatColor FromSeat(byte seatIndex)
         {
             var color = Palette.GetColor(Palette.ForSeat(seatIndex));
-            return new UnitSeatColor { Value = new float4(color.r, color.g, color.b, color.a) / 255f };
+            return new UnitSeatColor { Value = Palette.ToFloat4(color) };
         }
     }
 

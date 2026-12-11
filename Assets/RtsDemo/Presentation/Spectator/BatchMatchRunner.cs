@@ -141,11 +141,11 @@ namespace RtsDemo.Presentation
         {
             config = request.ConfigFor(Completed);
             var map = config.BuildMap();
-            setup = config.BuildMatchSetup(map);
             world = new World("RTS Batch Match");
             var manager = world.EntityManager;
             SpectatorMatchRuntime.InstallMap(manager, map, ref mapBlob, ref mapEntity);
             SpectatorMatchRuntime.InstallCatalog(manager, catalog, ref catalogBlob, ref catalogEntity);
+            setup = config.BuildMatchSetup(map, catalogBlob);
             SpectatorMatchRuntime.Start(manager, setup, config, ref match);
             topology = world.CreateSystem(typeof(LatticeTopologySystem));
             ai = world.GetOrCreateSystemManaged<StrategicAiSystem>();

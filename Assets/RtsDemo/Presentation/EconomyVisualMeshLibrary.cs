@@ -423,7 +423,7 @@ namespace RtsDemo.Presentation
             {
                 if (glyphs[letter][pixel] != '1') continue;
                 float x = -.89f + (letter * 4 + pixel % 3) * .12f;
-                float z = -.3f + (pixel / 3) * .12f;
+                float z = -.3f + (4 - pixel / 3) * .12f;
                 mesh.Rect(x, z, x + .12f, z + .12f, PaletteToken.UiTextPrimary);
             }
             return mesh.Build("Lightning STALL badge");

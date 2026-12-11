@@ -536,7 +536,17 @@ namespace RtsDemo.AI
         internal static int2 Waypoint(DoctrineContext c,FriendlyUnit actor,int2 goal) =>
             c.Routes.Waypoint(c, actor, goal);
 
-        internal static void ManagePower(StrategicPlan p,DoctrineContext c,ushort generatorId=109)
+        internal static bool CanFundShield(StrategicPlan plan, DoctrineContext c, FriendlyUnit builder, ushort shieldId)
+        {
+            if (!plan.Shield || plan.Recovery || c.Planned(shieldId) != 0 ||
+                !c.Catalog.Value.TryGetById(shieldId, out var shield)) return false;
+            var economy = c.Observation.Economy;
+            float seconds = shield.Combat.BuildTime / (builder.Definition.Economy.BuildPower * c.Macro.BuildPowerMultiplier);
+            return economy.MassStored + (economy.MassGeneration - economy.MassDemand) * seconds >= shield.Combat.MassCost &&
+                economy.EnergyGeneration - economy.EnergyDemand >= shield.Combat.EnergyCost / seconds + shield.Economy.EnergyUpkeep;
+        }
+
+        internal static void ManagePower(StrategicPlan p,DoctrineContext c,ushort generatorId)
         {
             var economy=c.Observation.Economy;
             bool resumed=false;
@@ -588,11 +598,9 @@ namespace RtsDemo.AI
 
         internal static bool Pending(DoctrineContext c,ushort id) => c.Pending(id);
 
-        internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position)
+        internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,bool preferShallows=false)
         {
             position=default;
-            // Endgame War-Gates dedicated to light aircraft reserve their resources for the heavy lines.
-            if (c.Endgame && product.Identity.UnitId == 205) return false;
             float best=float.MaxValue;
             float range=actor.Definition.Economy.WorkRange;
             int radius=(int)math.ceil(range/c.Map.Value.CellSize);
@@ -603,7 +611,7 @@ namespace RtsDemo.AI
                 var pos=c.Center(cell);
                 float d=math.distance(pos,actor.Pose.Position);
                 if(d>range || !c.Free(product,pos)) continue;
-                if(product.Identity.IsUniversalFactory && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
+                if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;
                 if(d>=best) continue;
                 best=d; position=pos;

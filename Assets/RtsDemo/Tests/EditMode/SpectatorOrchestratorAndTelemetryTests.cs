@@ -17,14 +17,44 @@ namespace RtsDemo.Tests
     public class SpectatorOrchestratorAndTelemetryTests
     {
         [Test]
+        public void FundedConstructionReportsNegativeSeatAndTeamFlux()
+        {
+            var seats = new[] { StreamingEconomyTests.Seat(0,106,107), StreamingEconomyTests.Seat(4) };
+            seats[0].StartingMass = seats[0].StartingEnergy = 100;
+            using var world = new CombatTestWorld(seats, deposits: new[] { new int2(5,3) }, configure: asset =>
+            {
+                StreamingEconomyTests.Quiet(asset);
+                if (asset.UnitId == 101) asset.Economy.EnergyGeneration = 6;
+                if (asset.UnitId == 109)
+                {
+                    asset.Combat.BuildTime = 1;
+                    asset.Combat.MassCost = asset.Combat.EnergyCost = 30;
+                }
+            });
+            world.Place(world.Units[2],22,14);
+            world.Place(world.Units[1],14,14);
+            StreamingEconomyTests.AddOrder(world,1,WorkKind.Construction,109,new float2(14,18));
+            StreamingEconomyTests.Assign(world,1,1);
+            world.StepEconomy();
+            var snapshot = new SpectatorTelemetrySnapshot();
+            new SpectatorTelemetryCollector().Sample(world.Manager,world.Match,null,snapshot,0);
+            var seat = snapshot.Seats[0];
+            Assert.That(seat.NetMassPerSecond, Is.EqualTo(-26).Within(.001));
+            Assert.That(seat.NetEnergyPerSecond, Is.EqualTo(-24).Within(.001));
+            Assert.That(snapshot.TeamAlpha.NetMassPerSecond, Is.EqualTo(seat.NetMassPerSecond));
+            Assert.That(snapshot.TeamAlpha.NetEnergyPerSecond, Is.EqualTo(seat.NetEnergyPerSecond));
+        }
+
+        [Test]
         public void PresetsBuildPairedDrySpawns(
             [Values(1, 2, 3, 4)] int seatsPerTeam,
             [Values(MapPreset.TwinStraits, MapPreset.SplitBasin, MapPreset.HighCliffs)] MapPreset preset)
         {
             var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, preset, 123);
             var map = config.BuildMap();
-            var setup = config.BuildMatchSetup(map);
-            var repeated = config.BuildMatchSetup(config.BuildMap());
+            using var catalog = UnitCatalogAndVisualTests.BakeCatalog();
+            var setup = config.BuildMatchSetup(map, catalog);
+            var repeated = config.BuildMatchSetup(config.BuildMap(), catalog);
             Assert.That(setup.Seats.Length, Is.EqualTo(seatsPerTeam * 2));
             Assert.That(config.GetAiControlledSeatIndices().Count, Is.EqualTo(setup.Seats.Length));
             var anchors = new HashSet<int2>();
@@ -53,9 +83,13 @@ namespace RtsDemo.Tests
             config.SetSeatFaction(0, Faction.Amalgam);
             var clone = config.Clone();
             config.SetSeatFaction(0, Faction.Atlas);
-            var setup = clone.BuildMatchSetup(clone.BuildMap());
+            using var catalog = UnitCatalogAndVisualTests.BakeCatalog(asset =>
+            {
+                if (asset.Chassis.IsCommandCore) asset.UnitId += 500;
+            });
+            var setup = clone.BuildMatchSetup(clone.BuildMap(), catalog);
             Assert.That(setup.Seats[0].TeamIndex, Is.EqualTo(1));
-            Assert.That(setup.Seats[0].Loadout[0].UnitId, Is.EqualTo(301));
+            Assert.That(setup.Seats[0].Loadout[0].UnitId, Is.EqualTo(801));
             Assert.That(setup.Seats[2].TeamIndex, Is.EqualTo(0));
             clone.SetSeatTeam(4, 1);
             clone.AutoBalanceTeams();

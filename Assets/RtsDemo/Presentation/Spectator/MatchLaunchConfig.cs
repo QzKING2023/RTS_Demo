@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace RtsDemo.Presentation
@@ -161,7 +163,7 @@ namespace RtsDemo.Presentation
             return SymmetricMapGenerator.Generate(preset.Size, Seed ^ preset.SeedSalt, preset.Symmetry);
         }
 
-        public MatchSetup BuildMatchSetup(MapBlueprint map)
+        public MatchSetup BuildMatchSetup(MapBlueprint map, BlobAssetReference<UnitCatalogBlob> catalog)
         {
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (!Validate(out string error)) throw new InvalidOperationException(error);
@@ -181,13 +183,15 @@ namespace RtsDemo.Presentation
                 var anchor = anchors[slot];
                 if (seat.TeamIndex == 1)
                     anchor = MapSymmetryTransform.Apply(map.Symmetry, map.Size, anchor);
+                if (!catalog.Value.TryGetCommandCore(seat.Faction, out var core))
+                    throw new InvalidOperationException($"Catalog has no command core for {seat.Faction}.");
                 bool usesEnergy = seat.Faction != Faction.Amalgam;
                 setup.Seats[next++] = new SeatSetup
                 {
                     SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, OverrideTeam = true,
                     Faction = seat.Faction, Anchor = anchor, MassStorageCap = mass, StartingMass = mass,
                     EnergyStorageCap = usesEnergy ? energy : 0, StartingEnergy = usesEnergy ? energy : 0,
-                    Loadout = new[] { new StartingUnit { UnitId = (ushort)(101 + 100 * (int)seat.Faction), Count = 1 } }
+                    Loadout = new[] { new StartingUnit { UnitId = core.Identity.UnitId, Count = 1 } }
                 };
             }
             return setup;

@@ -14,6 +14,104 @@ namespace RtsDemo.Tests
         static CombatTestWorld Base(params ushort[] roster) => new CombatTestWorld(new[]{
             CombatTestWorld.Funded(0,4,4,roster),CombatTestWorld.Funded(4,28,4)},32,10);
 
+        [TestCase(1000f,1)]
+        [TestCase(30f,0)]
+        public void MacroShieldRequiresConstructionHeadroomAndIsLimitedPerSeat(float generation,int expected)
+        {
+            using var w=Base(101,106,109,107,108);
+            w.Manager.AddComponentData(w.Match,LargeMatchSettings.DefaultMacro);
+            w.EnableAi(1,0);
+            var economies=w.Economy;
+            var economy=economies[0];
+            economy.EnergyGeneration=generation;
+            economy.MassStored=200;
+            economies[0]=economy;
+            w.Manager.SetComponentData(w.Units.Last(),new RtsDemo.Units.TeamIntel {Team0=new RtsDemo.Units.IntelEcho {
+                Mask=RtsDemo.Units.IntelMask.Optical,Position=w.Pose(0).Position+new float2(8,0)}});
+            w.Ai.Update();
+            Assert.That(w.Orders.AsNativeArray().ToArray().Count(o=>o.Kind==WorkKind.Construction && o.UnitId==110),Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void MacroHotSwapRequiresEarlyOrderDecisiveLeadAndElapsedCooldown()
+        {
+            using var w=Base(101,108,108,109,109,109,109);
+            w.Manager.AddComponentData(w.Match,LargeMatchSettings.DefaultMacro);
+            w.EnableAi(1,0);
+            for(int i=1;i<=2;i++)
+            {
+                uint orderId=(uint)i;
+                w.Orders.Add(new WorkOrder {Id=orderId,SeatIndex=0,ProducerId=(uint)i+1,
+                    Kind=WorkKind.Production,UnitId=111,Progress=.05f,Position=w.Pose(i).Position+new float2(0,4)});
+                StreamingEconomyTests.Assign(w,i,orderId);
+                w.Manager.SetComponentData(w.Units[i],new UniversalFactoryState {BaseTier=TechTier.T1,
+                    ActiveModule=FactoryModuleKind.Land,ActiveOrderId=orderId});
+            }
+            var enemy=w.Units.Last();
+            var intel=new TeamIntel {Team0=new IntelEcho {Mask=IntelMask.Optical,Position=new float2(90,18)}};
+            var identity=w.Manager.GetComponentData<UnitIdentity>(enemy);
+            identity.Domain=CombatDomain.Air;
+            w.Manager.SetComponentData(enemy,identity);
+            w.Manager.SetComponentData(enemy,intel);
+            w.Ai.Update();
+            var commands=w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match);
+            Assert.That(commands.Length,Is.EqualTo(1));
+            Assert.That(commands[0].FactorySimId,Is.EqualTo(2));
+            Assert.That(commands[0].TargetModule,Is.EqualTo(FactoryModuleKind.Air));
+            uint replacement=commands[0].NewOrderId;
+            w.StepEconomy();
+            Assert.That(w.Manager.GetComponentData<UniversalFactoryState>(w.Units[1]).LastHotSwapTick,Is.EqualTo(1));
+            Assert.That(w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==2).Progress,Is.GreaterThan(.05f));
+
+            int landWeight=10;
+            w.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(Faction.Atlas,new AtlasFactionDoctrine(),p=>
+            {
+                System.Array.Clear(p.RoleWeights,0,p.RoleWeights.Length);
+                p.RoleWeights[(int)TacticalRole.DirectFrontline]=landWeight;
+                p.Domains=CombatDomainMask.Land;
+            }));
+            identity.Domain=CombatDomain.Land;
+            w.Manager.SetComponentData(enemy,identity);
+            Decide(420,.1f,0);
+            landWeight=0;
+            Decide(450,.1f,0); // Land preference alone leads by only four points.
+            landWeight=10;
+            Decide(450,.25f,0);
+            Decide(450,.1f,1);
+
+            void Decide(uint tick,float progress,int count)
+            {
+                var state=w.State;
+                state.Tick=tick;
+                w.Manager.SetComponentData(w.Match,state);
+                w.Manager.SetComponentData(enemy,intel);
+                var orders=w.Orders;
+                for(int i=0;i<orders.Length;i++)
+                {
+                    var order=orders[i];
+                    if(order.Id!=replacement) continue;
+                    order.Progress=progress;
+                    orders[i]=order;
+                    break;
+                }
+                w.Ai.Update();
+                Assert.That(w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Length,Is.EqualTo(count));
+            }
+        }
+
+        [Test]
+        public void UniversalFactoryConstructionPrefersReachableShallows()
+        {
+            var seat=CombatTestWorld.Funded(0,4,4,101,106,109);
+            using var w=new CombatTestWorld(new[]{seat,CombatTestWorld.Funded(4,25,4)},width:32,
+                terrain:(x,y)=>new MapCell(y>=6?ElevationTier.Shallows:ElevationTier.Plains));
+            w.Place(w.Units[0],18,18);
+            w.EnableAi(1,0);
+            w.Ai.Update();
+            var factory=w.Orders.AsNativeArray().ToArray().First(o=>o.UnitId==108);
+            Assert.That((int)math.floor(factory.Position.y/4),Is.GreaterThanOrEqualTo(6));
+        }
+
         [Test]
         public void OpeningBuildsInfrastructureAndExtractsMass()
         {

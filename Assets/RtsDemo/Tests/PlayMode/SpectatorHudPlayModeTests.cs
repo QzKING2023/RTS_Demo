@@ -527,12 +527,12 @@ namespace RtsDemo.Tests.PlayMode
                         MassStorageCap = 210f,
                         MassStored = 150f,
                         MassGeneration = 10f + i,
-                        MassSpent = 6f,
+                        MassSpent = 6f / MatchState.TickRate,
                         MassThrottle = 1f,
                         EnergyStorageCap = usesEnergy ? 720f : 0f,
                         EnergyStored = usesEnergy ? 540f : 0f,
                         EnergyGeneration = usesEnergy ? 36f : 0f,
-                        EnergySpent = usesEnergy ? 24f : 0f,
+                        EnergySpent = usesEnergy ? 24f / MatchState.TickRate : 0f,
                         MotherMassStored = usesEnergy ? 0f : 560f
                     }
                 };

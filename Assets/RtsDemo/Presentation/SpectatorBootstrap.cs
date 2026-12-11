@@ -115,7 +115,7 @@ namespace RtsDemo.Presentation
             config = config.Clone();
             if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
             var map = config.BuildMap();
-            LaunchRuntime(config, map, config.BuildMatchSetup(map));
+            LaunchRuntime(config, map, null);
         }
 
         private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup)
@@ -136,6 +136,7 @@ namespace RtsDemo.Presentation
                 PlaybackState.ApplyObserverIntel(manager);
 
                 SpectatorMatchRuntime.InstallCatalog(manager, unitCatalog, ref catalogBlob, ref catalogEntity);
+                if (config != null) setup ??= config.BuildMatchSetup(map, catalogBlob);
                 meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
 
                 var camera = Camera.main;
@@ -220,6 +221,7 @@ namespace RtsDemo.Presentation
             var camera = Camera.main;
             world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = camera });
             world.GetOrCreateSystemManaged<AmalgamOverlaySystem>().Bind(match,economyMeshes,camera);
+            world.GetOrCreateSystemManaged<ProjectileVisualSystem>().Bind(match, config, camera, GetUnitMaterial());
             AttachNewUnits(manager);
         }
 
@@ -245,18 +247,21 @@ namespace RtsDemo.Presentation
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
             foreach (var wreck in wrecks)
-            {
-                var pose = manager.GetComponentData<UnitPose>(wreck);
-                var id = manager.GetComponentData<UnitIdentity>(wreck);
-                var transform = LocalTransform.FromPositionRotationScale(new float3(pose.Position.x,pose.Elevation+.02f,pose.Position.y),
-                    quaternion.RotateY(pose.HeadingRadians),catalogBlob.Value.GetByIndex(id.CatalogIndex).ChassisRadius);
-                manager.AddComponentData(wreck,transform);
-                RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
-                    UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
-                var tint = Palette.GetColor(PaletteToken.WreckageNeutral);
-                manager.AddComponentData(wreck,new UnitSeatColor { Value = new float4(tint.r,tint.g,tint.b,1) });
-                manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
-            }
+                AttachWreck(manager, wreck, catalogBlob, meshLibrary);
+        }
+
+        public static void AttachWreck(EntityManager manager, Entity wreck, BlobAssetReference<UnitCatalogBlob> catalogBlob, UnitMeshLibrary meshLibrary)
+        {
+            var pose = manager.GetComponentData<UnitPose>(wreck);
+            var id = manager.GetComponentData<UnitIdentity>(wreck);
+            var transform = LocalTransform.FromPositionRotationScale(new float3(pose.Position.x,pose.Elevation+.02f,pose.Position.y),
+                quaternion.RotateY(pose.HeadingRadians),catalogBlob.Value.GetByIndex(id.CatalogIndex).ChassisRadius);
+            manager.AddComponentData(wreck,transform);
+            RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
+                UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
+            var tint = Palette.GetColor(PaletteToken.WreckageNeutral);
+            manager.AddComponentData(wreck,new UnitSeatColor { Value = Palette.ToFloat4(tint) });
+            manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
         }
 
         private void SpawnShowcase(EntityManager manager, MapBlueprint map)
@@ -351,6 +356,7 @@ namespace RtsDemo.Presentation
             if (world != null && world.IsCreated)
             {
                 var manager = world.EntityManager;
+                world.GetExistingSystemManaged<ProjectileVisualSystem>()?.Unbind();
                 ReleaseMatchEntities(manager);
                 if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))
                     manager.DestroyEntity(catalogEntity);

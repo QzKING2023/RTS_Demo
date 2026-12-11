@@ -1,5 +1,5 @@
 {
   "name": "RtsDemo.Core",
-  "references": [],
+  "references": ["Unity.Mathematics"],
   "noEngineReferences": false
 }

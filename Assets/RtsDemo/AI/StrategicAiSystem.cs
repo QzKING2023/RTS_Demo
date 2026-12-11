@@ -283,7 +283,7 @@ namespace RtsDemo.AI
                     }
                     else if(identity.IsUniversalFactory)
                         o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Factory.BaseTier);
-                    else if(!identity.IsStructure && (u.Definition.Weapon.Mode!=WeaponMode.None || identity.UnitId==304))
+                    else if(!identity.IsStructure && (u.Definition.Weapon.Mode!=WeaponMode.None || identity.Role==TacticalRole.ReconSensor))
                     { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
                 }
                 if(row.Connection.Disconnected) continue;

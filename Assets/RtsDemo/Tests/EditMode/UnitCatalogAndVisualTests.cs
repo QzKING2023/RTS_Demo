@@ -16,6 +16,35 @@ namespace RtsDemo.Tests
 {
     public class UnitCatalogAndVisualTests
     {
+        internal static BlobAssetReference<UnitCatalogBlob> BakeCatalog(Action<UnitDefinitionAsset> configure = null)
+        {
+            var asset = UnitRosterFactory.CreateDefaultCatalog();
+            try
+            {
+                foreach (var definition in asset.Definitions) configure?.Invoke(definition);
+                return UnitCatalogBlob.Create(asset, Allocator.Persistent);
+            }
+            finally { UnitVisualTestWorld.DestroyCatalog(asset); }
+        }
+
+        [Test]
+        public void RoleIndicesFollowBakedMetadataAndReportAbsentRoles()
+        {
+            using var catalog = BakeCatalog(asset =>
+            {
+                if (asset.UnitId == 101) asset.Chassis.IsCommandCore = false;
+                if (asset.UnitId == 301) asset.UnitId = 901;
+                if (asset.UnitId == 211) asset.UnitId = 812;
+            });
+            Assert.That(catalog.Value.TryGetCommandCore(Faction.Atlas, out _), Is.False);
+            Assert.That(catalog.Value.TryGetSubCore(Faction.Amalgam, out _), Is.False);
+            Assert.That(catalog.Value.TryGetCommandCore(Faction.Amalgam, out var mother), Is.True);
+            Assert.That(mother.Identity.IsMotherMass, Is.True);
+            Assert.That(mother.Identity.UnitId, Is.EqualTo(901));
+            Assert.That(catalog.Value.TryGetSubCore(Faction.Lattice, out var subCore), Is.True);
+            Assert.That(subCore.Identity.UnitId, Is.EqualTo(812));
+        }
+
         [Test]
         public void CatalogBakesUnmanagedDataInStableIdOrder()
         {

@@ -13,7 +13,7 @@ namespace RtsDemo.AI
 
         public void Apply(in StrategicPlan plan, DoctrineContext c)
         {
-            ManagePower(plan,c);
+            ManagePower(plan,c,109);
             bool restoringPower=Pending(c,109) && c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex &&
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
                 c.Manager.GetComponentData<EnergyConsumer>(u.Entity).Paused);
@@ -50,6 +50,8 @@ namespace RtsDemo.AI
                 int generators=c.Planned(109);
                 if(generators==0 || (p.Recovery || econ.EnergyGeneration<math.max(36, econ.EnergyDemand+24)) &&
                     !Pending(c,109)) id=109;
+                else if(c.OwnedTypes.Contains(108) && c.OwnedTypes.Contains(107) &&
+                    CanFundShield(p,c,u,110)) id=110;
                 else if(c.Planned(106)==0 && u.Definition.Identity.IsCommandCore) id=106;
                 else if(!p.Recovery && factories==0 && c.Planned(107)>0) id=108;
                 else if(c.Planned(106)<6 && u.Definition.Identity.IsCommandCore) id=106;
@@ -83,7 +85,7 @@ namespace RtsDemo.AI
                         return;
                     }
                 }
-                else if(!Site(c,u,def,out pos))
+                else if(!Site(c,u,def,out pos,preferShallows: def.Identity.IsUniversalFactory))
                 {
                     if(c.Large && def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
                     return;
@@ -170,7 +172,16 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if(c.Large && active) return;
+            bool macroSwap=c.Large && active;
+            int minimumUtility=int.MinValue;
+            if(macroSwap)
+            {
+                if(factorySlot!=0 || order.Kind!=WorkKind.Production || order.Status!=WorkStatus.Active ||
+                    order.Progress>=.25f || c.Observation.Contacts.Count==0 ||
+                    state.LastHotSwapTick!=0 && c.Tick-state.LastHotSwapTick<15*MatchState.TickRate ||
+                    !c.Catalog.Value.TryGetById(order.UnitId,out var current)) return;
+                minimumUtility=Utility(p,current)+8;
+            }
             int best=int.MinValue;
             UnitDefinitionBlob product=default;
             float2 exit=default;
@@ -184,8 +195,8 @@ namespace RtsDemo.AI
                 var e=c.Observation.Economy;
                 if(def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration) continue;
-                int utility=8*p.RoleWeights[(int)id.Role]+(int)id.Tier+
-                    (((int)p.Domains & (1<<(int)id.Domain))!=0?4:0);
+                int utility=Utility(p,def);
+                if(utility<minimumUtility) continue;
                 if(utility<=best || !Site(c,u,def,out var pos)) continue;
                 best=utility; product=def; exit=pos;
             }

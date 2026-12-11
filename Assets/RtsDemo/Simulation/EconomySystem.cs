@@ -192,7 +192,7 @@ namespace RtsDemo.Simulation
             }
 
             if (SystemAPI.TryGetSingletonBuffer<FactoryRetoolCommand>(out var retools))
-                ProcessRetools(retools, seats, economy, orders, ref catalog.Value, ref map, assignments, factories);
+                ProcessRetools(match.Tick + 1, retools, seats, economy, orders, ref catalog.Value, ref map, assignments, factories);
             IndexSeatOrders(orders);
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
@@ -248,7 +248,7 @@ namespace RtsDemo.Simulation
 
         private static bool BelongsTo(Participant unit, byte seat) => unit.Alive && unit.Owner.SeatIndex == seat;
 
-        private void ProcessRetools(DynamicBuffer<FactoryRetoolCommand> retools, DynamicBuffer<SeatState> seats,
+        private void ProcessRetools(uint tick, DynamicBuffer<FactoryRetoolCommand> retools, DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatEconomy> economy, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
             ref MapBlueprintBlob map, ComponentLookup<WorkAssignment> assignments,
             ComponentLookup<UniversalFactoryState> factories)
@@ -317,6 +317,7 @@ namespace RtsDemo.Simulation
 
                 if (replacing)
                 {
+                    if (oldIndex >= 0 && factory.ActiveModule != module) factory.LastHotSwapTick = tick;
                     var result = UniversalFactoryMath.ComputeRetool(investedMass, investedEnergy,
                         target.Combat.MassCost, seat.UsesEnergy ? target.Combat.EnergyCost : 0);
                     seat.TotalMassRetoolLoss += result.LostMass;
@@ -476,7 +477,7 @@ namespace RtsDemo.Simulation
                         continue;
                     }
                     var target = participants[index];
-                    if (target.Definition.Identity.UnitId == 301)
+                    if (target.Definition.Identity.IsMotherMass)
                     {
                         order.Status = WorkStatus.Canceled;
                         orders[i] = order;
@@ -552,7 +553,7 @@ namespace RtsDemo.Simulation
                     request.Definition.Identity.Tier > factory.BaseTier)) continue;
                 if (request.Definition.Identity.IsSiphonCyst)
                 {
-                    if (unit.Definition.Identity.UnitId != 301) continue;
+                    if (!unit.Definition.Identity.IsMotherMass) continue;
                     if (request.CystParentId == 0) request.CystParentId = unit.Id;
                 }
                 if (request.BuilderId == 0) request.BuilderId = unit.Id;

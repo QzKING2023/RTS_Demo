@@ -765,8 +765,8 @@ namespace RtsDemo.Presentation.UI
             int bravoTotal = Math.Max(data.TeamBravo.Seats, 0);
             int alphaAliveSeats = Math.Max(0, data.TeamAlpha.Seats - data.TeamAlpha.EliminatedSeats);
             int bravoAliveSeats = Math.Max(0, data.TeamBravo.Seats - data.TeamBravo.EliminatedSeats);
-            float alphaMassNet = data.TeamAlpha.MassGeneration - data.TeamAlpha.MassSpent;
-            float bravoMassNet = data.TeamBravo.MassGeneration - data.TeamBravo.MassSpent;
+            float alphaMassNet = data.TeamAlpha.NetMassPerSecond;
+            float bravoMassNet = data.TeamBravo.NetMassPerSecond;
 
             if (alphaCoresLabel != null)
                 SetText(alphaCoresLabel, FormattableString.Invariant($"{data.TeamAlpha.LiveCores} ({alphaAliveSeats}/{alphaTotal})"));
@@ -860,7 +860,7 @@ namespace RtsDemo.Presentation.UI
             UpdateAnomalyPill(card.AnomalyPill, seat);
 
             // Row 1: Mass (all factions)
-            float massNet = seat.Economy.MassGeneration - seat.Economy.MassSpent;
+            float massNet = seat.NetMassPerSecond;
             if (seat.Faction == Faction.Amalgam)
             {
                 float massFillRatio = Mathf.Clamp01(seat.Economy.MassGeneration / 24f);
@@ -894,7 +894,7 @@ namespace RtsDemo.Presentation.UI
 
                 float energyCap = Mathf.Max(1f, seat.Economy.EnergyStorageCap);
                 float energyPct = Mathf.Clamp01(seat.Economy.EnergyStored / energyCap) * 100f;
-                float energyNet = seat.Economy.EnergyGeneration - seat.Economy.EnergySpent;
+                float energyNet = seat.NetEnergyPerSecond;
                 SetText(card.SecondaryTag, "E");
                 SetWidth(card.SecondaryFill, energyPct);
                 ToggleClass(card.SecondaryFill, "resource-fill--energy", true);

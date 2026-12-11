@@ -16,7 +16,7 @@ namespace RtsDemo.Simulation
             commands.AddComponent(unit, owner);
             float health = splitMass > 0 ? splitMass : definition.Combat.MaxHealth;
             commands.AddComponent(unit, new Health { Current = health });
-            if (definition.Identity.UnitId == 301)
+            if (definition.Identity.IsMotherMass)
                 commands.AddComponent(unit, MotherMassRules.Create(health));
             if (definition.Identity.IsSiphonCyst)
                 commands.AddComponent(unit, cyst);

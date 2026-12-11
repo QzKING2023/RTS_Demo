@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Mathematics;
 
 namespace RtsDemo.Core
 {
@@ -47,10 +48,13 @@ namespace RtsDemo.Core
         TacticalIconBorder,
         SubmergedHydroRing,
         SonarContactPulse,
+        KineticTracer,
     }
 
     public static class Palette
     {
+        public static float4 ToFloat4(Color32 c) => new float4(c.r, c.g, c.b, c.a) / 255f;
+
         public static Color32 GetColor(PaletteToken token) => token switch
         {
             PaletteToken.TerrainSeabed => Rgba(0x12293DFF),
@@ -93,6 +97,7 @@ namespace RtsDemo.Core
             PaletteToken.LatticeCoreBase => Rgba(0x162330FF),
             PaletteToken.AmalgamNucleus => Rgba(0xFFFFFFFF),
             PaletteToken.TacticalIconBorder => Rgba(0x090D14FF),
+            PaletteToken.KineticTracer => Rgba(0xFDE047FF),
             PaletteToken.SonarContactPulse => Rgba(0x38BDF8FF),
             PaletteToken.SubmergedHydroRing => Rgba(0x7DD3FCFF),
             _ => throw new ArgumentOutOfRangeException(nameof(token))

@@ -65,6 +65,25 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ObservationCountsRenumberedUnarmedReconAndExcludesUnarmedEngineer()
+        {
+            var seat=CombatTestWorld.Funded(0,3,3,201,402,206);
+            seat.Faction=Faction.Lattice;
+            using var w=new CombatTestWorld(new[]{seat,CombatTestWorld.Seat(4,14,3,troops:0)},configure:a=>
+            {
+                if(a.UnitId==202) { a.UnitId=402; a.Weapon=default; }
+                if(a.UnitId==206) a.Weapon=default;
+            });
+            var observer=new Observer();
+            w.Ai.Registry.Register(observer);
+            w.EnableAi(18,0);
+            w.Ai.Update();
+            var observation=observer.Context.Observation;
+            Assert.That(observation.CombatCount,Is.EqualTo(1));
+            Assert.That(observation.RoleCounts[(int)TacticalRole.ReconSensor],Is.EqualTo(1));
+        }
+
+        [Test]
         public void HiddenChangesLeavePlanOrdersAndTimelineIdentical()
         {
             using var a=Observe(out var first);

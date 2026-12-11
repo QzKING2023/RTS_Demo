@@ -26,6 +26,7 @@ namespace RtsDemo.Units
         public TechTier Tier;
         public byte Flags;
 
+        public readonly bool IsMotherMass => Faction == Core.Faction.Amalgam && IsCommandCore;
         public readonly bool IsCommandCore => (Flags & CommandCoreFlag) != 0;
         public const byte StructureFlag = 4;
         public const byte UniversalFactoryFlag = 1 << 3;

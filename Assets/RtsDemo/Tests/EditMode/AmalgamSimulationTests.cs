@@ -12,6 +12,29 @@ namespace RtsDemo.Tests
     public class AmalgamSimulationTests
     {
         [Test]
+        public void RenumberedMotherSplitsAndRecordsChildDefinition()
+        {
+            var seats = Seats();
+            seats[0].Loadout[0].UnitId = 901;
+            using var f = new CombatTestWorld(seats, configure: asset =>
+            {
+                Quiet(asset);
+                if (asset.UnitId == 301) asset.UnitId = 901;
+            });
+            f.Manager.AddBuffer<DoctrineOutcome>(f.Match);
+            var command = Command(1, 901, new int2(7,4), 1, 32);
+            command.ProtectTierFloor = 1;
+            f.Manager.GetBuffer<AmalgamFissionCommand>(f.Match).Add(command);
+            f.StepFull();
+            var child = f.Find(f.State.NextSimId);
+            AssertMass(f, child, 32);
+            Assert.That(f.Manager.GetComponentData<UnitIdentity>(child).UnitId, Is.EqualTo(901));
+            var outcome = f.Manager.GetBuffer<DoctrineOutcome>(f.Match)[0];
+            Assert.That(outcome.Kind, Is.EqualTo(DoctrineOutcomeKind.Split));
+            Assert.That(outcome.Product, Is.EqualTo(901));
+        }
+
+        [Test]
         public void MotherMovementAndMassTraversesLandRampsAndWaterInBothDirections()
         {
             using var f = new CombatTestWorld(Seats(), terrain: (x, z) => x switch
@@ -64,6 +87,7 @@ namespace RtsDemo.Tests
             Assert.That(Mother(f, first).IsDegenerated, Is.False);
             Assert.That(f.Economy[0].TotalMassReclaimed, Is.EqualTo(420));
         }
+
 
         [Test]
         public void MotherMovementAndMassExternalKillPreemptsFeedingExtractionAndFission()

@@ -198,7 +198,6 @@ namespace RtsDemo.Tests
         private static void AssertAgainstSingleMatch(MatchLaunchConfig config, BatchMatchRecord record)
         {
             var map = config.BuildMap();
-            var setup = config.BuildMatchSetup(map);
             var mapBlob = MapBlueprintBlob.Create(map, Allocator.Persistent);
             BlobAssetReference<UnitCatalogBlob> catalog = default;
             try
@@ -215,6 +214,7 @@ namespace RtsDemo.Tests
                 var manager = world.EntityManager;
                 manager.AddComponentData(manager.CreateEntity(), new MapBlueprintSingleton { Blueprint = mapBlob });
                 manager.AddComponentData(manager.CreateEntity(), new UnitCatalogSingleton { Catalog = catalog });
+                var setup = config.BuildMatchSetup(map, catalog);
                 var match = MatchSpawner.Start(manager, setup);
                 StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
                 var group = world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();

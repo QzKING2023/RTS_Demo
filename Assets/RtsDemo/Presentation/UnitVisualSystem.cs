@@ -291,7 +291,7 @@ namespace RtsDemo.Presentation
                 if (dormant)
                 {
                     var grey = Palette.GetColor(PaletteToken.DormantGrey);
-                    color = new float4(grey.r,grey.g,grey.b,grey.a)/255f;
+                    color = Palette.ToFloat4(grey);
                 }
                 if (math.any(Colors[entity].Value != color))
                     Colors[entity] = new UnitSeatColor { Value = color };

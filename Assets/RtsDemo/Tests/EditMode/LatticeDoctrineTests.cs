@@ -8,6 +8,49 @@ namespace RtsDemo.Tests
 {
     public class LatticeDoctrineTests
     {
+        [TestCase(1000f,1)]
+        [TestCase(30f,0)]
+        public void MacroShieldRequiresConstructionHeadroomAndIsLimitedPerSeat(float generation,int expected)
+        {
+            using var w=Scenario(new ushort[]{206,209,207,208});
+            w.Manager.AddComponentData(w.Match,LargeMatchSettings.DefaultMacro);
+            var economies=w.Economy;
+            var economy=economies[0];
+            economy.EnergyGeneration=generation;
+            economy.MassStored=200;
+            economies[0]=economy;
+            w.Manager.SetComponentData(w.Units.Last(),new RtsDemo.Units.TeamIntel {Team0=new RtsDemo.Units.IntelEcho {
+                Mask=RtsDemo.Units.IntelMask.Optical,Position=w.Pose(0).Position+new float2(8,0)}});
+            w.Ai.Update();
+            Assert.That(w.Orders.AsNativeArray().ToArray().Count(o=>o.Kind==WorkKind.Construction && o.UnitId==210),Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void EndgameKeepsApexGateIdleWhileHeavyGateBuildsTesseract()
+        {
+            using var w=Scenario(new ushort[]{208,208,206,209});
+            w.Manager.AddComponentData(w.Match,LargeMatchSettings.DefaultMacro);
+            w.Ai.Registry.Register(new StrategicIntelTests.Observer());
+            w.Ai.Update();
+            // Begin at the endgame decision without simulating the full 4v4 mobilization.
+            typeof(StrategicAiSystem).GetField("assaultTick",System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).SetValue(w.Ai,1u);
+            var state=w.State;
+            state.Tick=80u*MatchState.TickRate;
+            w.Manager.SetComponentData(w.Match,state);
+            for(int i=1;i<=2;i++)
+            {
+                w.Place(w.Units[i],18+12*i,14);
+                w.Manager.SetComponentData(w.Units[i],new LatticeConnection {Hops=1});
+                w.Manager.SetComponentData(w.Units[i],new WarGateState {Tier=RtsDemo.Core.TechTier.Experimental});
+            }
+            w.Ai.Registry.Register(new LatticeFactionDoctrine());
+            w.Ai.Update();
+            var orders=w.Orders.AsNativeArray().ToArray();
+            Assert.That(orders.Any(o=>o.ProducerId==2 && o.UnitId==217 && o.Kind==WorkKind.Production),Is.True);
+            Assert.That(orders.Any(o=>o.ProducerId==3 && o.Kind==WorkKind.Production),Is.False);
+        }
+
         [Test]
         public void CoreOnlyOpeningEstablishesEconomy()
         {

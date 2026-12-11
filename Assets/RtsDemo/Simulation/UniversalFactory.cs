@@ -10,7 +10,7 @@ namespace RtsDemo.Simulation
     {
         public TechTier BaseTier;
         public FactoryModuleKind ActiveModule;
-        public uint ActiveOrderId;
+        public uint ActiveOrderId, LastHotSwapTick;
         public float RetoolProgress;
         public byte RetoolFlashTicks;
     }

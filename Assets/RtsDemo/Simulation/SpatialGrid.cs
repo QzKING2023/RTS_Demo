@@ -24,7 +24,7 @@ namespace RtsDemo.Simulation
         public MotherMassState Mother;
         public SiphonCystState Cyst;
         public uint InitialDegenerations;
-        public readonly bool IsMother => Def.Identity.UnitId == 301;
+        public readonly bool IsMother => Def.Identity.IsMotherMass;
         public readonly float CombatBaseY => Def.Identity.Domain == RtsDemo.Core.CombatDomain.Air
             ? math.max(Pose.Elevation, PlateauY) + 2f * Def.ChassisRadius : Pose.Elevation;
         public float Hp;

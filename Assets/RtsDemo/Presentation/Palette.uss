@@ -42,4 +42,5 @@
     --palette-tactical-icon-border: #090D14FF;
     --palette-submerged-hydro-ring: #7DD3FCFF;
     --palette-sonar-contact-pulse: #38BDF8FF;
+    --palette-kinetic-tracer: #FDE047FF;
 }

@@ -244,7 +244,7 @@ namespace RtsDemo.Simulation
             bodies.Add(new Body { Id = id, Def = target, Pose = pose, Owner = mother.Owner, Cyst = binding,
                 Hp = core ? cost : target.Combat.MaxHealth, Mother = core ? MotherMassRules.Create(cost) : default });
             if (!core) return;
-            if(outcomes.IsCreated && command.ProtectTierFloor!=0) outcomes.Add(new DoctrineOutcome { Kind=DoctrineOutcomeKind.Split, Actor=mother.Id, Seat=mother.Owner.SeatIndex, Product=301, Position=position });
+            if(outcomes.IsCreated && command.ProtectTierFloor!=0) outcomes.Add(new DoctrineOutcome { Kind=DoctrineOutcomeKind.Split, Actor=mother.Id, Seat=mother.Owner.SeatIndex, Product=target.Identity.UnitId, Position=position });
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = seats[i];

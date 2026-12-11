@@ -27,6 +27,23 @@ namespace RtsDemo.Units
     {
         private BlobArray<UnitDefinitionBlob> definitions;
 
+        private BlobArray<int> commandCores;
+        private BlobArray<int> subCores;
+
+        public bool TryGetCommandCore(Core.Faction faction, out UnitDefinitionBlob definition) =>
+            TryGetRole(ref commandCores, faction, out definition);
+
+        public bool TryGetSubCore(Core.Faction faction, out UnitDefinitionBlob definition) =>
+            TryGetRole(ref subCores, faction, out definition);
+
+        private bool TryGetRole(ref BlobArray<int> indices, Core.Faction faction, out UnitDefinitionBlob definition)
+        {
+            int slot = (int)faction;
+            int index = slot < indices.Length ? indices[slot] : -1;
+            definition = index >= 0 ? definitions[index] : default;
+            return index >= 0;
+        }
+
         public int Count => definitions.Length;
 
         public UnitDefinitionBlob GetByIndex(int index) => definitions[index];
@@ -70,12 +87,21 @@ namespace RtsDemo.Units
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<UnitCatalogBlob>();
             var entries = builder.Allocate(ref root.definitions, sorted.Length);
+            int factionCount = Enum.GetValues(typeof(Core.Faction)).Length;
+            var commandCores = builder.Allocate(ref root.commandCores, factionCount);
+            var subCores = builder.Allocate(ref root.subCores, factionCount);
+            for (int i = 0; i < factionCount; i++)
+                commandCores[i] = subCores[i] = -1;
             for (int i = 0; i < sorted.Length; i++)
             {
                 var asset = sorted[i];
                 if (i > 0 && sorted[i - 1].UnitId == asset.UnitId)
                     throw new ArgumentException($"Duplicate unit ID {asset.UnitId}.", nameof(catalog));
                 Validate(asset);
+
+                int faction = (int)asset.Faction;
+                if (asset.Chassis.IsCommandCore && commandCores[faction] < 0) commandCores[faction] = i;
+                if (asset.Chassis.NodeKind == LatticeNodeKind.SubCore && subCores[faction] < 0) subCores[faction] = i;
 
                 byte flags = 0;
                 if (asset.Chassis.IsAmphibious) flags |= UnitIdentity.AmphibiousFlag;

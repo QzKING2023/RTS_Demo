@@ -123,6 +123,25 @@ namespace RtsDemo.Tests
         private static void Deploy(CombatTestWorld f,int index,byte seat = 0) =>
             f.Manager.GetBuffer<DeploySubCoreCommand>(f.Match).Add(new DeploySubCoreCommand { PodId = Id(f,index),SeatIndex = seat });
 
+        [Test]
+        public void PodDeploysRenumberedSubCoreAndRecordsItsDefinition()
+        {
+            using var f = World(new ushort[] {212}, configure: asset =>
+            {
+                if (asset.UnitId == 211) asset.UnitId = 811;
+            });
+            Line(f,10,66);
+            f.Manager.AddBuffer<DoctrineOutcome>(f.Match);
+            Deploy(f,1);
+            f.StepFull();
+            var identity = f.Manager.GetComponentData<UnitIdentity>(f.Find(f.State.NextSimId));
+            Assert.That(identity.NodeKind,Is.EqualTo(LatticeNodeKind.SubCore));
+            Assert.That(identity.UnitId,Is.EqualTo(811));
+            var outcome = f.Manager.GetBuffer<DoctrineOutcome>(f.Match).AsNativeArray().ToArray()
+                .Single(entry => entry.Kind == DoctrineOutcomeKind.Deployment);
+            Assert.That(outcome.Product,Is.EqualTo(811));
+        }
+
         [TestCase("remote")] [TestCase("occupied")] [TestCase("water")] [TestCase("foreign")] [TestCase("overlap")]
         public void DeploymentIsAtomicAndConsumesOnlySuccessfulPod(string scenario)
         {

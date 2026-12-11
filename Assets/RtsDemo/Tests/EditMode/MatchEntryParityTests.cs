@@ -43,7 +43,7 @@ namespace RtsDemo.Tests
                 Entity mapEntity=default,catalogEntity=default,match=default;
                 Bind<InstallMap>("InstallMap")(Manager,map,ref mapBlob,ref mapEntity);
                 Bind<InstallCatalog>("InstallCatalog")(Manager,null,ref catalogBlob,ref catalogEntity);
-                Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map),config,ref match);
+                Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map,catalogBlob),config,ref match);
                 Match=match;
                 group=world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();
                 group.RateManager=null;

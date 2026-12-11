@@ -155,7 +155,6 @@ namespace RtsDemo.Simulation
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             if (requests.Length == 0) return;
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
-            if (!catalog.Value.TryGetById(211,out var core)) { requests.Clear(); return; }
             nodes.Clear();
             foreach (var (identity,id,hp,entity) in SystemAPI.Query<RefRO<UnitIdentity>,RefRO<SimId>,RefRO<Health>>().WithEntityAccess())
                 if (identity.ValueRO.IsColonizerPod && hp.ValueRO.Current > 0)
@@ -170,6 +169,8 @@ namespace RtsDemo.Simulation
                 foreach (var request in requests)
                     if (request.PodId == pod.Id && request.SeatIndex == owner.SeatIndex) requested = true;
                 if (!requested) continue;
+                var faction = SystemAPI.GetComponent<UnitIdentity>(pod.Entity).Faction;
+                if (!catalog.Value.TryGetSubCore(faction, out var core)) continue;
                 var pose = SystemAPI.GetComponent<UnitPose>(pod.Entity);
                 if (!DomainMovement.CanPlace(ref map,pose.Position,core.ChassisRadius,core.Identity,out pose.Elevation) ||
                     !MapQuery.TryGetElevationTier(ref map,(int2)math.floor(pose.Position/map.CellSize),out var tier) ||
@@ -188,7 +189,7 @@ namespace RtsDemo.Simulation
                 if (blocked || !livePrime) continue;
                 reserved.Add(pose.Position);
                 if(SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes))
-                    outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Deployment,Actor=pod.Id,Seat=owner.SeatIndex,Product=211,Position=pose.Position});
+                    outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Deployment,Actor=pod.Id,Seat=owner.SeatIndex,Product=core.Identity.UnitId,Position=pose.Position});
                 foreach (var (layer,entity) in SystemAPI.Query<RefRO<UnitLayerTag>>().WithEntityAccess())
                     if (layer.ValueRO.OwnerUnit == pod.Entity) commands.DestroyEntity(entity);
                 commands.DestroyEntity(pod.Entity);

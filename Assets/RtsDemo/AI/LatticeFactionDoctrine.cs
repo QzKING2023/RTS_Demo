@@ -65,6 +65,8 @@ namespace RtsDemo.AI
                 if(c.Planned(209)==0 || (p.Recovery || econ.EnergyGeneration<econ.EnergyDemand+24) &&
                     !DoctrinePlanning.Pending(c,209)) id=209;
                 else if(!p.Recovery && gates==0 && c.Planned(207)>0) id=208;
+                else if(c.OwnedTypes.Contains(208) && c.OwnedTypes.Contains(207) &&
+                    DoctrinePlanning.CanFundShield(p,c,u,210)) id=210;
                 else if(deposit.HasValue && c.Planned(207)<6 &&
                     (engineer || Anchored(c,c.Center(deposit.Value))))
                 {
@@ -233,7 +235,8 @@ namespace RtsDemo.AI
             if(p.Recovery) return;
             if(DoctrinePlanning.Active(c,u,out var active))
             {
-                if(active.Kind==WorkKind.Production && active.Progress>=1 && c.Catalog.Value.TryGetById(active.UnitId,out var blocked) &&
+                if(active.Kind==WorkKind.Production && active.Progress>=1 && !(c.Endgame && active.UnitId==205) &&
+                    c.Catalog.Value.TryGetById(active.UnitId,out var blocked) &&
                     !c.Free(blocked,active.Position,active.Id) && DoctrinePlanning.Site(c,u,blocked,out var alternate))
                 {
                     var orders=c.Manager.GetBuffer<WorkOrder>(c.Match);
@@ -262,7 +265,12 @@ namespace RtsDemo.AI
             }
             ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward?(ushort)212:(ushort)0;
             if(c.Large && c.Planned(206)<6 && (!forward || c.Planned(206)==0)) required=206;
-            if(c.Endgame) required=(ushort)strikeProduct;
+            if(c.Endgame)
+            {
+                // The light-aircraft line reserves resources for the heavy gates.
+                if(strikeProduct==205) return;
+                required=(ushort)strikeProduct;
+            }
             if(c.Large && (required==0 || c.Endgame) && c.MobileCount>=c.ProductionLimit) return;
             int best=int.MinValue;
             UnitDefinitionBlob product=default;

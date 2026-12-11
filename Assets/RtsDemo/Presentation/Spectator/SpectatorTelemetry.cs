@@ -16,6 +16,11 @@ namespace RtsDemo.Presentation
 
     public struct SeatTelemetrySnapshot
     {
+        public readonly float MassSpentPerSecond => Economy.MassSpent * MatchState.TickRate;
+        public readonly float NetMassPerSecond => Economy.MassGeneration - MassSpentPerSecond;
+        public readonly float EnergySpentPerSecond => Economy.EnergySpent * MatchState.TickRate;
+        public readonly float NetEnergyPerSecond => Economy.EnergyGeneration - EnergySpentPerSecond;
+
         public byte SeatIndex, TeamIndex;
         public Faction Faction;
         public bool Enabled, Eliminated;
@@ -31,6 +36,11 @@ namespace RtsDemo.Presentation
 
     public struct TeamTelemetrySnapshot
     {
+        public readonly float MassSpentPerSecond => MassSpent * MatchState.TickRate;
+        public readonly float NetMassPerSecond => MassGeneration - MassSpentPerSecond;
+        public readonly float EnergySpentPerSecond => EnergySpent * MatchState.TickRate;
+        public readonly float NetEnergyPerSecond => EnergyGeneration - EnergySpentPerSecond;
+
         public byte TeamIndex;
         public int Seats, EliminatedSeats, LiveCores, ActiveMobileUnits;
         public int ActiveLandUnits, ActiveSeaSurfaceUnits, ActiveSubmergedUnits, ActiveAirUnits;
