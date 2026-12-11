@@ -19,6 +19,8 @@ namespace RtsDemo.Units
 
         public readonly bool IsCommandCore => (Flags & CommandCoreFlag) != 0;
         public const byte StructureFlag = 4;
+        public const byte UniversalFactoryFlag = 1 << 3;
+        public readonly bool IsUniversalFactory => (Flags & UniversalFactoryFlag) != 0;
         public readonly bool IsStructure => (Flags & StructureFlag) != 0;
         public readonly bool HasTurret => (Flags & TurretFlag) != 0;
     }

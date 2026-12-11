@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Simulation;
@@ -122,15 +121,27 @@ namespace RtsDemo.Tests
             var expected = UnitRosterFactory.CreateDefaultCatalog();
             try
             {
-                Assert.That(serialized.Definitions.Length,Is.EqualTo(15));
-                foreach (var a in expected.Definitions)
+                Assert.That(serialized, Is.Not.Null);
+                var actualDefinitions = serialized.Definitions.OrderBy(definition => definition.UnitId).ToArray();
+                var expectedDefinitions = expected.Definitions.OrderBy(definition => definition.UnitId).ToArray();
+                Assert.That(actualDefinitions.Length, Is.EqualTo(expectedDefinitions.Length));
+                for (int i = 0; i < expectedDefinitions.Length; i++)
                 {
-                    var b = Array.Find(serialized.Definitions,x => x.UnitId == a.UnitId);
-                    if (a.UnitId % 100 > 5) continue;
-                    Assert.That(b.Weapon,Is.EqualTo(a.Weapon));
-                    Assert.That(b.Chassis.IsStructure,Is.EqualTo(a.Chassis.IsStructure));
-                    Assert.That(b.Combat,Is.EqualTo(a.Combat));
-                    Assert.That(b.WreckageFraction,Is.EqualTo(a.WreckageFraction));
+                    var actual = actualDefinitions[i];
+                    var definition = expectedDefinitions[i];
+                    string unit = $"Unit {definition.UnitId}";
+                    Assert.That(actual.UnitId, Is.EqualTo(definition.UnitId), unit);
+                    Assert.That(actual.DisplayName, Is.EqualTo(definition.DisplayName), unit);
+                    Assert.That(actual.Faction, Is.EqualTo(definition.Faction), unit);
+                    Assert.That(actual.Domain, Is.EqualTo(definition.Domain), unit);
+                    Assert.That(actual.Role, Is.EqualTo(definition.Role), unit);
+                    Assert.That(actual.Tier, Is.EqualTo(definition.Tier), unit);
+                    Assert.That(actual.Chassis, Is.EqualTo(definition.Chassis), unit);
+                    Assert.That(actual.Turret, Is.EqualTo(definition.Turret), unit);
+                    Assert.That(actual.Combat, Is.EqualTo(definition.Combat), unit);
+                    Assert.That(actual.Weapon, Is.EqualTo(definition.Weapon), unit);
+                    Assert.That(actual.Economy, Is.EqualTo(definition.Economy), unit);
+                    Assert.That(actual.WreckageFraction, Is.EqualTo(definition.WreckageFraction), unit);
                 }
             }
             finally { UnitVisualTestWorld.DestroyCatalog(expected); }

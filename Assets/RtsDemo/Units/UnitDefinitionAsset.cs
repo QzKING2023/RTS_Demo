@@ -10,6 +10,7 @@ namespace RtsDemo.Units
         public float ChassisRadius;
         public bool IsCommandCore;
         public bool IsStructure;
+        public bool IsUniversalFactory;
     }
 
     [Serializable]
@@ -30,6 +31,7 @@ namespace RtsDemo.Units
         public float OpticalRange;
         public float RadarRange;
         public float SonarRange;
+        public float DetonationDamage, DetonationRadius;
     }
 
     public enum WeaponMode : byte { None, Direct, Indirect }

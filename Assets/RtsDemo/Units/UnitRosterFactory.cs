@@ -18,6 +18,18 @@ namespace RtsDemo.Units
                 Create(103, "Broadside", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.IndirectArtillery, TechTier.T3),
                 Create(104, "Sounder", Faction.Atlas, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T2, turret: false),
                 Create(105, "Picket", Faction.Atlas, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T1, turret: false),
+                Create(111, "Linebacker", Faction.Atlas, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1),
+                Create(112, "Outrider", Faction.Atlas, CombatDomain.Land, TacticalRole.MobileRaid, TechTier.T1),
+                Create(113, "Surveyor", Faction.Atlas, CombatDomain.Land, TacticalRole.ReconSensor, TechTier.T1, turret: false),
+                Create(114, "Cutter", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.MobileRaid, TechTier.T1),
+                Create(115, "Hammer", Faction.Atlas, CombatDomain.Land, TacticalRole.IndirectArtillery, TechTier.T2),
+                Create(116, "Flakguard", Faction.Atlas, CombatDomain.Land, TacticalRole.AAInterceptor, TechTier.T2),
+                Create(117, "Depthguard", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.AntiSub, TechTier.T2),
+                Create(118, "Taskmaster", Faction.Atlas, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.T3),
+                Create(119, "Ironclad", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.HeavyBreacher, TechTier.T3),
+                Create(120, "Undertow", Faction.Atlas, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T3, turret: false),
+                Create(121, "Osprey", Faction.Atlas, CombatDomain.Air, TacticalRole.ReconSensor, TechTier.T3, turret: false),
+                Create(122, "Colossus", Faction.Atlas, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.Experimental),
 
                 Create(201, "Prime Core", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.Experimental, core: true),
                 Create(202, "Prism", Faction.Lattice, CombatDomain.Land, TacticalRole.ReconSensor, TechTier.T1, turret: false),
@@ -44,7 +56,8 @@ namespace RtsDemo.Units
                 int first = 106 + 100 * (int)faction;
                 Add(first, "Engineer", false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 });
                 Add(first + 1, "Mass Extractor", true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 });
-                Add(first + 2, "Factory", true, new EconomyProfile { BuildPower = 2, WorkRange = 12 });
+                Add(first + 2, faction == Faction.Atlas ? "Universal Factory" : "Factory", true,
+                    new EconomyProfile { BuildPower = 2, WorkRange = 12 });
                 if (faction != Faction.Amalgam)
                 {
                     Add(first + 3, "Generator", true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 });
@@ -61,6 +74,7 @@ namespace RtsDemo.Units
                     var unit = Create((ushort)id, name, faction, CombatDomain.Land, TacticalRole.DirectFrontline,
                         TechTier.T1, turret: false);
                     unit.Chassis.IsStructure = structure;
+                    unit.Chassis.IsUniversalFactory = id == 108;
                     unit.Combat.MoveSpeed = structure ? 0 : 4;
                     unit.Combat.EnergyCost = faction == Faction.Amalgam ? 0 : unit.Combat.EnergyCost;
                     unit.Weapon = default;
@@ -100,7 +114,9 @@ namespace RtsDemo.Units
                 BuildTime = 6 * rank,
                 OpticalRange = recon ? 18 : 10,
                 RadarRange = recon || core ? 26 : 0,
-                SonarRange = sonar ? 20 : 0
+                SonarRange = sonar ? 20 : 0,
+                DetonationDamage = id == 101 ? 450f : 0,
+                DetonationRadius = id == 101 ? 7f : 0
             };
             if (core) definition.Economy = new EconomyProfile { BuildPower = 2, WorkRange = 10 };
             bool torpedo = role == TacticalRole.AntiSub;
@@ -114,6 +130,21 @@ namespace RtsDemo.Units
                     Range = 16, Speed = 18, Gravity = aa || torpedo ? 0 : 16, Damage = 95,
                     SplashRadius = id == 102 ? 2 : 0, TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
                 };
+            if (id >= 111 && id <= 122)
+            {
+                definition.Weapon.Speed = torpedo ? 22 : 32;
+                definition.Weapon.Range = role == TacticalRole.IndirectArtillery ? 26 : id == 122 ? 22 : 16;
+                definition.Weapon.Damage = role == TacticalRole.ReconSensor ? 25 : 45 + 25 * rank;
+                definition.Weapon.ReloadTicks = role == TacticalRole.IndirectArtillery || id == 122 ? 30 : 18;
+                if (role == TacticalRole.MobileRaid) definition.Combat.MoveSpeed = 6f;
+                if (id == 122)
+                {
+                    definition.Chassis.ChassisRadius = 2f;
+                    definition.Combat.MoveSpeed = 2f;
+                    definition.Combat.MaxHealth *= 2f;
+                    definition.Weapon.SplashRadius = 2f;
+                }
+            }
             return definition;
         }
     }

@@ -20,6 +20,7 @@ namespace RtsDemo.Simulation
         public float2 StartPosition;
         public float PlateauY;
         public bool SensorsOffline;
+        public bool Detonated;
         public readonly float CombatBaseY => Def.Identity.Domain == RtsDemo.Core.CombatDomain.Air
             ? math.max(Pose.Elevation, PlateauY) + 2f * Def.ChassisRadius : Pose.Elevation;
         public float Hp;

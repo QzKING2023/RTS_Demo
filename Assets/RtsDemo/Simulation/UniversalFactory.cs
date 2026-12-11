@@ -1,0 +1,72 @@
+using RtsDemo.Core;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Simulation
+{
+    public enum FactoryModuleKind : byte { None, Land, Air, Naval }
+
+    public struct UniversalFactoryState : IComponentData
+    {
+        public TechTier BaseTier;
+        public FactoryModuleKind ActiveModule;
+        public uint ActiveOrderId;
+        public float RetoolProgress;
+        public byte RetoolFlashTicks;
+    }
+
+    public struct UniversalFactoryVisualLinks : IComponentData
+    {
+        public Entity GantryLand, GantryAir, GantryNaval, ProgressRing, BadgeBg;
+        public Entity LabelLand, LabelAir, LabelNaval, ProgressFill;
+        public Entity DigitHundreds, DigitTens, DigitOnes, PercentGlyph;
+    }
+
+    public struct FactoryRetoolCommand : IBufferElementData
+    {
+        public uint FactorySimId;
+        public FactoryModuleKind TargetModule;
+        public ushort TargetUnitId;
+        public uint NewOrderId;
+        public float2 ExitPosition;
+        public TechTier UpgradeBaseTier;
+    }
+
+    public struct RetoolResult
+    {
+        public float Progress, RetainedMass, RetainedEnergy, LostMass, LostEnergy;
+    }
+
+    public static class UniversalFactoryMath
+    {
+        public static bool ModuleMatchesDomain(FactoryModuleKind module, CombatDomain domain) =>
+            module != FactoryModuleKind.None && module == ModuleForDomain(domain);
+
+        public static FactoryModuleKind ModuleForDomain(CombatDomain domain) => domain switch
+        {
+            CombatDomain.Land => FactoryModuleKind.Land,
+            CombatDomain.Air => FactoryModuleKind.Air,
+            CombatDomain.SeaSurface or CombatDomain.Submerged => FactoryModuleKind.Naval,
+            _ => FactoryModuleKind.None
+        };
+
+        public static RetoolResult ComputeRetool(float investedMass, float investedEnergy,
+            float newMassCost, float newEnergyCost)
+        {
+            float massRatio = newMassCost > 0 ? investedMass / newMassCost : 1f;
+            float energyRatio = newEnergyCost > 0 ? investedEnergy / newEnergyCost : 1f;
+            float progress = math.saturate(math.min(massRatio, energyRatio));
+            if (progress >= 1f - 1e-6f) progress = 1f;
+            float retainedMass = progress * newMassCost;
+            float retainedEnergy = progress * newEnergyCost;
+            return new RetoolResult
+            {
+                Progress = progress,
+                RetainedMass = retainedMass,
+                RetainedEnergy = retainedEnergy,
+                LostMass = math.max(0f, investedMass - retainedMass),
+                LostEnergy = math.max(0f, investedEnergy - retainedEnergy)
+            };
+        }
+    }
+}

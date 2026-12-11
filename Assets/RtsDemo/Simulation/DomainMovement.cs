@@ -1,5 +1,6 @@
 using RtsDemo.Core;
 using RtsDemo.Map;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
@@ -38,6 +39,28 @@ namespace RtsDemo.Simulation
                 _ => ground
             };
             return domain != CombatDomain.Submerged || ground < map.WaterY;
+        }
+
+        public static bool CanPlace(ref MapBlueprintBlob map, float2 position, float radius,
+            UnitIdentity identity, out float elevation)
+        {
+            elevation = 0;
+            if (!identity.IsUniversalFactory)
+                return Clear(ref map, position, position, radius, identity.Domain) &&
+                    TryGetElevation(ref map, position, identity.Domain, out elevation);
+
+            int2 lo = (int2)math.floor((position - radius) / map.CellSize);
+            int2 hi = (int2)math.floor((position + radius) / map.CellSize);
+            for (int z = lo.y; z <= hi.y; z++)
+            for (int x = lo.x; x <= hi.x; x++)
+            {
+                var cell = new int2(x, z);
+                if (!CanOccupy(ref map, cell, CombatDomain.Land) &&
+                    !CanOccupy(ref map, cell, CombatDomain.SeaSurface)) return false;
+            }
+            if (!MapQuery.TryGetSurfaceHeight(ref map, position, out float ground)) return false;
+            elevation = math.max(ground, map.WaterY);
+            return true;
         }
 
         public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain)

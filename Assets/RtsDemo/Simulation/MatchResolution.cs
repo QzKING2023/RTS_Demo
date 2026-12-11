@@ -2,6 +2,7 @@ using System;
 using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
@@ -30,9 +31,7 @@ namespace RtsDemo.Simulation
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
             ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy, ref MatchState match)
         {
-            for (int i = 0; i < bodies.Length && !match.Finished; i++)
-                if (bodies[i].Hp <= 0 && bodies[i].Def.Identity.IsCommandCore)
-                    CoreLost(bodies,bodies[i].Owner,seats,ref match);
+            ResolveDeaths(bodies, seats, ref match);
             impacts.AsArray().Sort();
             for (int i = 0; i < impacts.Length && !match.Finished; i++)
             {
@@ -65,9 +64,40 @@ namespace RtsDemo.Simulation
                 }
                 b.Hp -= impact.Damage;
                 bodies[impact.Victim] = b;
-                if (b.Hp <= 0 && b.Def.Identity.IsCommandCore) CoreLost(bodies,b.Owner,seats,ref match);
+                if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
+                    ResolveDeaths(bodies, seats, ref match);
             }
         }
+
+        private static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats, ref MatchState match)
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var origin = bodies[i];
+                if (origin.Hp > 0 || origin.Detonated) continue;
+                var combat = origin.Def.Combat;
+                bool explodes = combat.DetonationDamage > 0 && combat.DetonationRadius > 0;
+                if (!explodes && !origin.Def.Identity.IsCommandCore) continue;
+                origin.Detonated = true;
+                bodies[i] = origin;
+                if (explodes)
+                {
+                    for (int j = 0; j < bodies.Length; j++)
+                    {
+                        var other = bodies[j];
+                        if (other.Hp <= 0 || math.distance(origin.Center, other.Center) > combat.DetonationRadius)
+                            continue;
+                        other.Hp -= combat.DetonationDamage;
+                        bodies[j] = other;
+                    }
+                }
+                if (origin.Def.Identity.IsCommandCore)
+                    CoreLost(bodies, origin.Owner, seats, ref match);
+                // Cascades can kill bodies earlier in the SimId-sorted list.
+                i = -1;
+            }
+        }
+
         private static void CoreLost(NativeList<Body> bodies,UnitSeatTeam owner,DynamicBuffer<SeatState> seats,
             ref MatchState match)
         {
@@ -90,6 +120,7 @@ namespace RtsDemo.Simulation
             }
             for (int i = 0; i < seats.Length; i++)
                 if (seats[i].TeamIndex == owner.TeamIndex && seats[i].LiveCores > 0) return;
+            if (match.Finished) return;
             match.Finished = true;
             match.WinningTeam = 1-owner.TeamIndex;
         }

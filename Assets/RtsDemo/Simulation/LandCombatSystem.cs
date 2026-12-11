@@ -170,6 +170,26 @@ namespace RtsDemo.Simulation
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
                     if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);
+                    if (SystemAPI.HasComponent<UniversalFactoryState>(b.Entity))
+                        ecb.RemoveComponent<UniversalFactoryState>(b.Entity);
+                    if (SystemAPI.HasComponent<UniversalFactoryVisualLinks>(b.Entity))
+                    {
+                        var links = SystemAPI.GetComponent<UniversalFactoryVisualLinks>(b.Entity);
+                        DestroyLayer(ref state, ref ecb, links.GantryLand);
+                        DestroyLayer(ref state, ref ecb, links.GantryAir);
+                        DestroyLayer(ref state, ref ecb, links.GantryNaval);
+                        DestroyLayer(ref state, ref ecb, links.ProgressRing);
+                        DestroyLayer(ref state, ref ecb, links.BadgeBg);
+                        DestroyLayer(ref state, ref ecb, links.LabelLand);
+                        DestroyLayer(ref state, ref ecb, links.LabelAir);
+                        DestroyLayer(ref state, ref ecb, links.LabelNaval);
+                        DestroyLayer(ref state, ref ecb, links.ProgressFill);
+                        DestroyLayer(ref state, ref ecb, links.DigitHundreds);
+                        DestroyLayer(ref state, ref ecb, links.DigitTens);
+                        DestroyLayer(ref state, ref ecb, links.DigitOnes);
+                        DestroyLayer(ref state, ref ecb, links.PercentGlyph);
+                        ecb.RemoveComponent<UniversalFactoryVisualLinks>(b.Entity);
+                    }
                     if (SystemAPI.HasComponent<EconomyVisualLinks>(b.Entity))
                     {
                         var links = SystemAPI.GetComponent<EconomyVisualLinks>(b.Entity);

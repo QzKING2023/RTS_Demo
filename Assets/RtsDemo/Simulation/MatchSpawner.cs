@@ -39,6 +39,7 @@ namespace RtsDemo.Simulation
                     {
                         float best = float.PositiveInfinity;
                         float2 position = default;
+                        float height = 0;
                         for (int z = 0; z < map.Size.y; z++)
                         for (int x = 0; x < map.Size.x; x++)
                         {
@@ -46,15 +47,15 @@ namespace RtsDemo.Simulation
                             float distance = math.distancesq((float2)cell, seat.Anchor);
                             if (distance >= best) continue;
                             float2 center = ((float2)cell + .5f) * map.CellSize;
-                            if (!DomainMovement.Clear(ref map, center, center, def.ChassisRadius,def.Identity.Domain) ||
-                                !DomainMovement.TryGetElevation(ref map,center,def.Identity.Domain,out _)) continue;
+                            if (!DomainMovement.CanPlace(ref map, center, def.ChassisRadius, def.Identity,
+                                out float elevation)) continue;
                             if (roster.Exists(r => DomainMovement.SharesMovementPlane(r.def.Identity.Domain,def.Identity.Domain) && math.distance(r.pose.Position, center) <
                                 r.def.ChassisRadius + def.ChassisRadius)) continue;
                             best = distance;
                             position = center;
+                            height = elevation;
                         }
                         if (!math.isfinite(best)) throw new ArgumentException("Formation does not fit.");
-                        DomainMovement.TryGetElevation(ref map,position,def.Identity.Domain,out float height);
                         roster.Add((def, new UnitPose { Position = position, Elevation = height },
                             new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = team }));
                     }
@@ -83,6 +84,7 @@ namespace RtsDemo.Simulation
                 });
             }
             manager.AddBuffer<WorkOrder>(match);
+            manager.AddBuffer<FactoryRetoolCommand>(match);
             using (var commands = new EntityCommandBuffer(Unity.Collections.Allocator.Temp))
             {
                 uint id = 0;

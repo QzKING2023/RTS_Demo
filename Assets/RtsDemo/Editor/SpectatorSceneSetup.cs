@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
 using RtsDemo.Units;
@@ -94,16 +95,74 @@ namespace RtsDemo.Editor
 
         private static UnitCatalogAsset EnsureDefaultCatalog()
         {
+            var expected = UnitRosterFactory.CreateDefaultCatalog();
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(DefaultCatalogPath);
-            if (catalog != null)
-                return catalog;
+            try
+            {
+                if (catalog == null)
+                {
+                    catalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
+                    catalog.name = expected.name;
+                    AssetDatabase.CreateAsset(catalog, DefaultCatalogPath);
+                }
 
-            catalog = UnitRosterFactory.CreateDefaultCatalog();
-            AssetDatabase.CreateAsset(catalog, DefaultCatalogPath);
-            foreach (var definition in catalog.Definitions)
-                AssetDatabase.AddObjectToAsset(definition, catalog);
-            EditorUtility.SetDirty(catalog);
-            return catalog;
+                var existing = AssetDatabase.LoadAllAssetsAtPath(DefaultCatalogPath).OfType<UnitDefinitionAsset>().ToArray();
+                var ordered = expected.Definitions.OrderBy(definition => definition.UnitId).ToArray();
+                for (int i = 0; i < ordered.Length; i++)
+                {
+                    var source = ordered[i];
+                    var current = Array.Find(existing, definition => definition.UnitId == source.UnitId);
+                    if (current == null)
+                        AssetDatabase.AddObjectToAsset(source, catalog);
+                    else
+                    {
+                        SyncDefinition(current, source);
+                        ordered[i] = current;
+                    }
+                }
+
+                bool referencesChanged = catalog.Definitions == null || !catalog.Definitions.SequenceEqual(ordered);
+                if (referencesChanged)
+                {
+                    catalog.Definitions = ordered;
+                    EditorUtility.SetDirty(catalog);
+                }
+                foreach (var stale in existing)
+                    if (!ordered.Any(definition => definition.UnitId == stale.UnitId))
+                        UnityEngine.Object.DestroyImmediate(stale, true);
+                return catalog;
+            }
+            finally
+            {
+                foreach (var definition in expected.Definitions)
+                    if (!EditorUtility.IsPersistent(definition))
+                        UnityEngine.Object.DestroyImmediate(definition);
+                UnityEngine.Object.DestroyImmediate(expected);
+            }
+        }
+
+        private static void SyncDefinition(UnitDefinitionAsset current, UnitDefinitionAsset source)
+        {
+            if (current.name == source.name && current.DisplayName == source.DisplayName &&
+                current.Faction == source.Faction && current.Domain == source.Domain && current.Role == source.Role &&
+                current.Tier == source.Tier && current.Chassis.Equals(source.Chassis) &&
+                current.Turret.Equals(source.Turret) && current.Combat.Equals(source.Combat) &&
+                current.Weapon.Equals(source.Weapon) && current.Economy.Equals(source.Economy) &&
+                current.WreckageFraction == source.WreckageFraction) return;
+
+            current.name = source.name;
+            current.DisplayName = source.DisplayName;
+            current.Faction = source.Faction;
+            current.Domain = source.Domain;
+            current.Role = source.Role;
+            current.Tier = source.Tier;
+            current.Chassis = source.Chassis;
+            current.Turret = source.Turret;
+            current.Combat = source.Combat;
+            current.Weapon = source.Weapon;
+            current.Economy = source.Economy;
+            current.WreckageFraction = source.WreckageFraction;
+            EditorUtility.SetDirty(current);
         }
 
         private static GameObject FindOrCreate(Scene scene, string name)

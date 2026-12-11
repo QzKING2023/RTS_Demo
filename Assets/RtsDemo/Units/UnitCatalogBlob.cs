@@ -82,6 +82,8 @@ namespace RtsDemo.Units
                     flags |= UnitIdentity.CommandCoreFlag;
                 if (asset.Chassis.IsStructure)
                     flags |= UnitIdentity.StructureFlag;
+                if (asset.Chassis.IsUniversalFactory)
+                    flags |= UnitIdentity.UniversalFactoryFlag;
                 if (asset.Turret.HasTurret)
                     flags |= UnitIdentity.TurretFlag;
                 Vector3 offset = asset.Turret.TurretOffset;
@@ -145,6 +147,9 @@ namespace RtsDemo.Units
             if (!math.all(math.isfinite(required) & (required > 0)) ||
                 !math.all(math.isfinite(costs) & (costs >= 0)) ||
                 !math.all(math.isfinite(ranges) & (ranges >= 0)) ||
+                !math.isfinite(stats.DetonationDamage) || stats.DetonationDamage < 0 ||
+                !math.isfinite(stats.DetonationRadius) || stats.DetonationRadius < 0 ||
+                (stats.DetonationDamage > 0 && stats.DetonationRadius <= 0) ||
                 (asset.Turret.HasTurret && !math.all(math.isfinite(new float3(offset.x, offset.y, offset.z)))))
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid chassis, turret, or combat data.", nameof(asset));
         }

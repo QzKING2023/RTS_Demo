@@ -1,4 +1,5 @@
 using System;
+using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Units;
 using Unity.Burst;
@@ -76,7 +77,8 @@ namespace RtsDemo.Simulation
             var manager = state.EntityManager;
             var health = SystemAPI.GetComponentLookup<Health>();
             var wrecks = SystemAPI.GetComponentLookup<Wreckage>();
-            var assignments = SystemAPI.GetComponentLookup<WorkAssignment>(true);
+            var assignments = SystemAPI.GetComponentLookup<WorkAssignment>();
+            var factories = SystemAPI.GetComponentLookup<UniversalFactoryState>();
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
 
@@ -85,6 +87,11 @@ namespace RtsDemo.Simulation
             {
                 bool alive = health.TryGetComponent(entity, out var hp) && hp.Current > 0;
                 if (!alive && !wrecks.HasComponent(entity)) continue;
+                if (alive && factories.TryGetComponent(entity, out var factory) && factory.RetoolFlashTicks > 0)
+                {
+                    factory.RetoolFlashTicks--;
+                    factories[entity] = factory;
+                }
                 participants.Add(new Participant
                 {
                     Id = id.ValueRO.Value, Entity = entity, Pose = pose.ValueRO, Alive = alive,
@@ -94,7 +101,6 @@ namespace RtsDemo.Simulation
                 });
             }
             participants.AsArray().Sort();
-            orders.AsNativeArray().Sort();
             byId.Clear();
             byId.Capacity = math.max(byId.Capacity, participants.Length);
             depositClaims.Clear();
@@ -109,6 +115,10 @@ namespace RtsDemo.Simulation
                 if (depositClaims.TryGetValue(cell, out int claimant) && claimant < 0)
                     depositClaims[cell] = i;
             }
+
+            if (SystemAPI.TryGetSingletonBuffer<FactoryRetoolCommand>(out var retools))
+                ProcessRetools(retools, seats, economy, orders, ref catalog.Value, ref map, assignments, factories);
+            orders.AsNativeArray().Sort();
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var reclaimedBySeat = new FixedList64Bytes<float>();
@@ -146,18 +156,158 @@ namespace RtsDemo.Simulation
                 seat.TotalEnergyGenerated += seat.EnergyGeneration * Step;
                 float mass = seat.MassStored + seat.MassGeneration * Step + reclaimed;
 
-                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health);
+                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
                 FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match);
                 economy[i] = seat;
             }
 
+            SyncFactories(orders, factories);
             SystemAPI.SetSingleton(match);
             if (!commands.IsEmpty) commands.Playback(manager);
         }
 
         private static bool BelongsTo(Participant unit, byte seat) => unit.Alive && unit.Owner.SeatIndex == seat;
+
+        private void ProcessRetools(DynamicBuffer<FactoryRetoolCommand> retools, DynamicBuffer<SeatState> seats,
+            DynamicBuffer<SeatEconomy> economy, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
+            ref MapBlueprintBlob map, ComponentLookup<WorkAssignment> assignments,
+            ComponentLookup<UniversalFactoryState> factories)
+        {
+            foreach (var command in retools)
+            {
+                if (!byId.TryGetValue(command.FactorySimId, out int index)) continue;
+                var unit = participants[index];
+                if (!unit.Alive || !unit.Definition.Identity.IsUniversalFactory ||
+                    !factories.TryGetComponent(unit.Entity, out var factory) ||
+                    command.UpgradeBaseTier > TechTier.Experimental || command.TargetModule > FactoryModuleKind.Naval)
+                    continue;
+                int seatSlot = 0;
+                while (seatSlot < seats.Length && seats[seatSlot].SeatIndex != unit.Owner.SeatIndex) seatSlot++;
+                if (seatSlot == seats.Length || seatSlot >= economy.Length || seats[seatSlot].LiveCores == 0) continue;
+                var seat = economy[seatSlot];
+                if (command.UpgradeBaseTier > factory.BaseTier) factory.BaseTier = command.UpgradeBaseTier;
+
+                var module = command.TargetModule;
+                var target = default(UnitDefinitionBlob);
+                float2 exit = math.all(command.ExitPosition == 0) ? unit.Pose.Position : command.ExitPosition;
+                bool replacing = command.TargetUnitId != 0;
+                if (replacing)
+                {
+                    if (!catalog.TryGetById(command.TargetUnitId, out target) ||
+                        target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
+                        target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier ||
+                        command.NewOrderId == 0 || FindUnsortedOrder(orders, command.NewOrderId) >= 0 ||
+                        !DomainMovement.CanPlace(ref map, exit, target.ChassisRadius, target.Identity, out _))
+                        continue;
+                    if (module == FactoryModuleKind.None)
+                        module = UniversalFactoryMath.ModuleForDomain(target.Identity.Domain);
+                    if (!UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain)) continue;
+                }
+                else if (module == FactoryModuleKind.None)
+                {
+                    factories[unit.Entity] = factory;
+                    continue;
+                }
+
+                int oldIndex = FindActiveProduction(orders, factory.ActiveOrderId, seat.SeatIndex);
+                if (oldIndex < 0)
+                    oldIndex = FindActiveProduction(orders, unit.Assignment.OrderId, seat.SeatIndex);
+                float investedMass = 0, investedEnergy = 0;
+                if (oldIndex >= 0)
+                {
+                    var oldOrder = orders[oldIndex];
+                    bool hasDefinition = catalog.TryGetById(oldOrder.UnitId, out var oldDefinition);
+                    if (replacing || !hasDefinition ||
+                        !UniversalFactoryMath.ModuleMatchesDomain(module, oldDefinition.Identity.Domain))
+                    {
+                        investedMass = oldOrder.InvestedMass;
+                        investedEnergy = oldOrder.InvestedEnergy;
+                        if (investedMass == 0 && investedEnergy == 0 && oldOrder.Progress > 0 && hasDefinition)
+                        {
+                            investedMass = oldOrder.Progress * oldDefinition.Combat.MassCost;
+                            if (seat.UsesEnergy) investedEnergy = oldOrder.Progress * oldDefinition.Combat.EnergyCost;
+                        }
+                        oldOrder.Status = WorkStatus.Canceled;
+                        orders[oldIndex] = oldOrder;
+                        unit.Assignment.OrderId = 0;
+                        factory.ActiveOrderId = 0;
+                        factory.RetoolProgress = 0;
+                    }
+                }
+
+                if (replacing)
+                {
+                    var result = UniversalFactoryMath.ComputeRetool(investedMass, investedEnergy,
+                        target.Combat.MassCost, seat.UsesEnergy ? target.Combat.EnergyCost : 0);
+                    seat.TotalMassRetoolLoss += result.LostMass;
+                    seat.TotalEnergyRetoolLoss += result.LostEnergy;
+                    orders.Add(new WorkOrder
+                    {
+                        Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.Production,
+                        Status = WorkStatus.Active, UnitId = command.TargetUnitId, Position = exit,
+                        Progress = result.Progress, InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
+                    });
+                    unit.Assignment.OrderId = command.NewOrderId;
+                    factory.ActiveOrderId = command.NewOrderId;
+                    factory.RetoolProgress = result.Progress;
+                    factory.RetoolFlashTicks = 30;
+                }
+                else
+                {
+                    seat.TotalMassRetoolLoss += investedMass;
+                    seat.TotalEnergyRetoolLoss += investedEnergy;
+                }
+
+                factory.ActiveModule = module;
+                factories[unit.Entity] = factory;
+                assignments[unit.Entity] = unit.Assignment;
+                participants[index] = unit;
+                economy[seatSlot] = seat;
+            }
+            retools.Clear();
+        }
+
+        private static int FindUnsortedOrder(DynamicBuffer<WorkOrder> orders, uint id)
+        {
+            for (int i = 0; i < orders.Length; i++)
+                if (orders[i].Id == id) return i;
+            return -1;
+        }
+
+        private static int FindActiveProduction(DynamicBuffer<WorkOrder> orders, uint id, byte seat)
+        {
+            if (id == 0) return -1;
+            int i = FindUnsortedOrder(orders, id);
+            if (i < 0) return -1;
+            var order = orders[i];
+            return order.SeatIndex == seat && order.Kind == WorkKind.Production && order.Status == WorkStatus.Active
+                ? i : -1;
+        }
+
+        private void SyncFactories(DynamicBuffer<WorkOrder> orders, ComponentLookup<UniversalFactoryState> factories)
+        {
+            foreach (var unit in participants)
+            {
+                if (!unit.Alive || unit.Entity == Entity.Null || !unit.Definition.Identity.IsUniversalFactory ||
+                    !factories.TryGetComponent(unit.Entity, out var factory)) continue;
+                uint orderId = unit.Assignment.OrderId;
+                int i = orderId == 0 ? -1 : FindOrder(orders, orderId);
+                factory.ActiveOrderId = 0;
+                factory.RetoolProgress = 0;
+                if (i >= 0)
+                {
+                    var order = orders[i];
+                    if (order.SeatIndex == unit.Owner.SeatIndex && order.Kind == WorkKind.Production)
+                    {
+                        if (order.Status == WorkStatus.Active) factory.ActiveOrderId = order.Id;
+                        if (order.Status != WorkStatus.Canceled) factory.RetoolProgress = order.Progress;
+                    }
+                }
+                factories[unit.Entity] = factory;
+            }
+        }
 
         private void Reclaim(ComponentLookup<Wreckage> wrecks, EntityCommandBuffer commands,
             ref FixedList64Bytes<float> reclaimedBySeat)
@@ -179,7 +329,7 @@ namespace RtsDemo.Simulation
         }
 
         private void PrepareOrders(SeatEconomy seat, Core.Faction faction, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
-            ComponentLookup<Health> health)
+            ComponentLookup<Health> health, ComponentLookup<UniversalFactoryState> factories)
         {
             requests.ResizeUninitialized(orders.Length);
             for (int i = 0; i < orders.Length; i++)
@@ -237,6 +387,10 @@ namespace RtsDemo.Simulation
                 var request = requests[i];
                 if (!request.Valid || math.distancesq(unit.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
+                if (orders[i].Kind == WorkKind.Production && unit.Definition.Identity.IsUniversalFactory &&
+                    factories.TryGetComponent(unit.Entity, out var factory) && factory.ActiveModule != FactoryModuleKind.None &&
+                    (!UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, request.Definition.Identity.Domain) ||
+                    request.Definition.Identity.Tier > factory.BaseTier)) continue;
                 request.Power += profile.BuildPower;
                 requests[i] = request;
             }
@@ -308,6 +462,8 @@ namespace RtsDemo.Simulation
                 seat.MassSpent += request.Mass * fraction;
                 if (request.Progress <= 0 || fraction <= 0) continue;
                 var order = orders[i];
+                order.InvestedMass += request.Mass * fraction;
+                order.InvestedEnergy += request.Energy * fraction;
                 if (order.Kind == WorkKind.Repair)
                 {
                     var hp = health[request.Target];
@@ -374,8 +530,8 @@ namespace RtsDemo.Simulation
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
                 float radius = request.Definition.ChassisRadius;
-                if (!DomainMovement.Clear(ref map, order.Position, order.Position, radius,request.Definition.Identity.Domain)) continue;
-                if (!DomainMovement.TryGetElevation(ref map,order.Position,request.Definition.Identity.Domain,out float elevation)) continue;
+                if (!DomainMovement.CanPlace(ref map, order.Position, radius, request.Definition.Identity,
+                    out float elevation)) continue;
                 bool blocked = false;
                 foreach (var unit in participants)
                     if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,request.Definition.Identity.Domain) && Overlaps(order.Position, radius, unit.Pose.Position, unit.Definition.ChassisRadius))

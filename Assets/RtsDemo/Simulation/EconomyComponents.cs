@@ -13,6 +13,7 @@ namespace RtsDemo.Simulation
         public float MassGeneration, EnergyGeneration, MassDemand, EnergyDemand, PendingRecoveryEnergyDemand;
         public float MassSpent, EnergySpent;
         public double TotalMassGenerated, TotalMassReclaimed, TotalEnergyGenerated, ShieldDamageIntercepted;
+        public double TotalMassRetoolLoss, TotalEnergyRetoolLoss;
         public uint EnergyStallTicks;
     }
 
@@ -29,6 +30,7 @@ namespace RtsDemo.Simulation
         public ushort UnitId;
         public float2 Position;
         public float Progress;
+        public float InvestedMass, InvestedEnergy;
         public int CompareTo(WorkOrder other) => Id.CompareTo(other.Id);
     }
 

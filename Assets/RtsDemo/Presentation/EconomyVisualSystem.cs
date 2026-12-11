@@ -13,54 +13,125 @@ namespace RtsDemo.Presentation
     [UpdateBefore(typeof(UpdatePresentationSystemGroup))]
     public partial struct EconomyVisualSystem : ISystem
     {
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SeatEconomy>();
-
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var seats = SystemAPI.GetSingletonBuffer<SeatEconomy>(true);
             uint stalledSeats = 0;
-            foreach (var seat in seats)
-                if (seat.EnergyStalled) stalledSeats |= 1u << seat.SeatIndex;
-            bool badges = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) &&
-                zoom.DiegeticBadgesVisible != 0;
+            if (SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var seats, true))
+                foreach (var seat in seats)
+                    if (seat.EnergyStalled) stalledSeats |= 1u << seat.SeatIndex;
+            bool hasZoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom);
+            bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            float worldAlpha = hasZoom ? zoom.World25DAlpha : 1f;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             var shields = SystemAPI.GetComponentLookup<EnergyShield>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
-            var transforms = SystemAPI.GetComponentLookup<LocalTransform>();
-            var matrices = SystemAPI.GetComponentLookup<LocalToWorld>();
-            var visuals = SystemAPI.GetComponentLookup<UnitVisualParams>();
+            var writer = new LayerWriter
+            {
+                Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
+                Matrices = SystemAPI.GetComponentLookup<LocalToWorld>(),
+                Visuals = SystemAPI.GetComponentLookup<UnitVisualParams>(),
+                Meshes = SystemAPI.GetComponentLookup<MaterialMeshInfo>()
+            };
             foreach (var (pose, owner, identity, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
                 RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithEntityAccess())
             {
-                bool identified = team < 0 || team == owner.ValueRO.TeamIndex ||
-                    (intel.TryGetComponent(entity,out var contact) && (contact.ForTeam(team).Mask & IntelMask.Optical) != 0);
+                bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
                 var position = new float3(pose.ValueRO.Position.x, pose.ValueRO.Elevation, pose.ValueRO.Position.y);
                 var layers = links.ValueRO;
                 if (shields.TryGetComponent(entity, out var shield))
                 {
                     var dome = LocalTransform.FromPositionRotationScale(position, quaternion.identity, shield.Radius);
-                    Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active, transforms, matrices, visuals);
-                    Apply(layers.Alarm, dome, identified && shield.Mode == ShieldMode.EnergyStalled, transforms, matrices, visuals);
+                    writer.Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active ? 1f : 0f);
+                    writer.Apply(layers.Alarm, dome, identified && shield.Mode == ShieldMode.EnergyStalled ? 1f : 0f);
                 }
                 bool stalled = identity.ValueRO.IsCommandCore
                     ? (stalledSeats & (1u << owner.ValueRO.SeatIndex)) != 0
                     : consumers.TryGetComponent(entity, out var consumer) && consumer.Stalled;
                 float3 badgeOffset = new(0, .04f, -1.6f);
-                Apply(layers.Badge, LocalTransform.FromPosition(position + badgeOffset),
-                    identified && badges && stalled, transforms, matrices, visuals);
+                writer.Apply(layers.Badge, LocalTransform.FromPosition(position + badgeOffset),
+                    identified && badges && stalled ? 1f : 0f);
+            }
+
+            foreach (var (pose, owner, factory, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
+                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithEntityAccess())
+            {
+                bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
+                UpdateFactory(pose.ValueRO, factory.ValueRO, links.ValueRO,
+                    identified ? worldAlpha : 0f, identified && badges, ref writer);
             }
         }
 
-        private static void Apply(Entity layer, LocalTransform transform, bool visible,
-            ComponentLookup<LocalTransform> transforms, ComponentLookup<LocalToWorld> matrices,
-            ComponentLookup<UnitVisualParams> visuals)
+        private static bool Identified(int team, int ownerTeam, Entity unit, ComponentLookup<TeamIntel> intel) =>
+            team < 0 || team == ownerTeam ||
+            (intel.TryGetComponent(unit, out var contact) && (contact.ForTeam(team).Mask & IntelMask.Optical) != 0);
+
+        private static void UpdateFactory(UnitPose pose, UniversalFactoryState factory, UniversalFactoryVisualLinks layers,
+            float worldAlpha, bool badges, ref LayerWriter writer)
         {
-            if (layer == Entity.Null) return;
-            transforms[layer] = transform;
-            matrices[layer] = new LocalToWorld { Value = transform.ToMatrix() };
-            visuals[layer] = new UnitVisualParams { Value = new float4(visible ? 1 : 0, 0, 0, 0) };
+            var position = new float3(pose.Position.x, pose.Elevation, pose.Position.y);
+            var heading = quaternion.RotateY(pose.HeadingRadians);
+            var berth = LocalTransform.FromPositionRotation(position + math.rotate(heading, new float3(.64f, .07f, 0)), heading);
+            var module = factory.ActiveModule;
+            writer.Apply(layers.GantryLand, berth, module == FactoryModuleKind.Land ? worldAlpha : 0f);
+            writer.Apply(layers.GantryAir, berth, module == FactoryModuleKind.Air ? worldAlpha : 0f);
+            writer.Apply(layers.GantryNaval, berth, module == FactoryModuleKind.Naval ? worldAlpha : 0f);
+
+            float progress = math.saturate(factory.RetoolProgress);
+            bool showRing = module != FactoryModuleKind.None &&
+                (factory.RetoolFlashTicks > 0 || (factory.ActiveOrderId != 0 && progress > 0f));
+            var ring = berth;
+            ring.Position.y += .015f;
+            float ringStrength = factory.RetoolFlashTicks > 0 ? 1f : math.lerp(.35f, 1f, progress);
+            writer.Apply(layers.ProgressRing, ring, showRing ? worldAlpha * ringStrength : 0f);
+
+            float badgeAlpha = badges && module != FactoryModuleKind.None ? 1f : 0f;
+            var badge = position + new float3(0, .045f, -2.43f);
+            writer.Apply(layers.BadgeBg, LocalTransform.FromPosition(badge), badgeAlpha);
+            var label = LocalTransform.FromPosition(badge + new float3(-1.07f, .025f, -.043f));
+            writer.Apply(layers.LabelLand, label, module == FactoryModuleKind.Land ? badgeAlpha : 0f);
+            writer.Apply(layers.LabelAir, label, module == FactoryModuleKind.Air ? badgeAlpha : 0f);
+            writer.Apply(layers.LabelNaval, label, module == FactoryModuleKind.Naval ? badgeAlpha : 0f);
+            var bar = LocalTransform.FromPosition(badge + new float3(-1.08f, .025f, -.155f));
+            writer.Apply(layers.ProgressFill, bar, progress > 0f ? badgeAlpha : 0f, 2.16f * progress);
+
+            int percent = (int)math.clamp(math.round(progress * 100f), 0f, 100f);
+            var digits = label;
+            digits.Position.x = badge.x + .23f;
+            writer.Digit(layers.DigitHundreds, digits, percent / 100, percent >= 100 ? badgeAlpha : 0f);
+            digits.Position.x += .22f;
+            writer.Digit(layers.DigitTens, digits, percent / 10 % 10, percent >= 10 ? badgeAlpha : 0f);
+            digits.Position.x += .22f;
+            writer.Digit(layers.DigitOnes, digits, percent % 10, badgeAlpha);
+            digits.Position.x += .22f;
+            writer.Apply(layers.PercentGlyph, digits, badgeAlpha);
+        }
+
+        private struct LayerWriter
+        {
+            public ComponentLookup<LocalTransform> Transforms;
+            public ComponentLookup<LocalToWorld> Matrices;
+            public ComponentLookup<UnitVisualParams> Visuals;
+            public ComponentLookup<MaterialMeshInfo> Meshes;
+
+            public void Apply(Entity layer, LocalTransform transform, float alpha, float width = 1f)
+            {
+                if (layer == Entity.Null) return;
+                Transforms[layer] = transform;
+                var matrix = transform.ToMatrix();
+                matrix.c0 *= width;
+                Matrices[layer] = new LocalToWorld { Value = matrix };
+                Visuals[layer] = new UnitVisualParams { Value = new float4(alpha, 0, 0, 0) };
+            }
+
+            public void Digit(Entity layer, LocalTransform transform, int digit, float alpha)
+            {
+                if (layer == Entity.Null) return;
+                var mesh = MaterialMeshInfo.FromRenderMeshArrayIndices(0, EconomyVisualMeshLibrary.DigitStartIndex + digit);
+                if (Meshes[layer].Mesh != mesh.Mesh) Meshes[layer] = mesh;
+                Apply(layer, transform, alpha);
+            }
         }
     }
 }

@@ -14,7 +14,19 @@ namespace RtsDemo.Presentation
 {
     public sealed class EconomyVisualMeshLibrary : IDisposable
     {
-        private readonly Mesh[] meshes = { BuildDome(false), BuildDome(true), BuildBadge() };
+        public const int GantryLandIndex = 3;
+        public const int GantryAirIndex = 4;
+        public const int GantryNavalIndex = 5;
+        public const int ProgressRingIndex = 6;
+        public const int FactoryBadgeBgIndex = 7;
+        public const int LabelLandIndex = 8;
+        public const int LabelAirIndex = 9;
+        public const int LabelNavalIndex = 10;
+        public const int ProgressFillIndex = 11;
+        public const int DigitStartIndex = 12;
+        public const int PercentGlyphIndex = DigitStartIndex + 10;
+
+        private readonly Mesh[] meshes = BuildMeshes();
         private readonly RenderMeshArray renderMeshes;
 
         public EconomyVisualMeshLibrary(Material material) => renderMeshes = new RenderMeshArray(new[] { material }, meshes);
@@ -24,23 +36,66 @@ namespace RtsDemo.Presentation
             bool shield = manager.HasComponent<EnergyShield>(unit);
             bool badge = identity.Faction != Faction.Amalgam &&
                 (identity.IsCommandCore || (identity.IsStructure && manager.HasComponent<EnergyConsumer>(unit)));
-            if (!shield && !badge) return;
-            manager.AddComponentData(unit, new EconomyVisualLinks
-            {
-                Dome = shield ? CreateLayer(manager, 0) : Entity.Null,
-                Alarm = shield ? CreateLayer(manager, 1) : Entity.Null,
-                Badge = badge ? CreateLayer(manager, 2) : Entity.Null
-            });
+            if (shield || badge)
+                manager.AddComponentData(unit, new EconomyVisualLinks
+                {
+                    Dome = shield ? CreateLayer(manager, 0) : Entity.Null,
+                    Alarm = shield ? CreateLayer(manager, 1) : Entity.Null,
+                    Badge = badge ? CreateLayer(manager, 2) : Entity.Null
+                });
+            if (identity.IsUniversalFactory || manager.HasComponent<UniversalFactoryState>(unit))
+                manager.AddComponentData(unit, new UniversalFactoryVisualLinks
+                {
+                    GantryLand = CreateLayer(manager, GantryLandIndex),
+                    GantryAir = CreateLayer(manager, GantryAirIndex),
+                    GantryNaval = CreateLayer(manager, GantryNavalIndex),
+                    ProgressRing = CreateLayer(manager, ProgressRingIndex),
+                    BadgeBg = CreateLayer(manager, FactoryBadgeBgIndex),
+                    LabelLand = CreateLayer(manager, LabelLandIndex),
+                    LabelAir = CreateLayer(manager, LabelAirIndex),
+                    LabelNaval = CreateLayer(manager, LabelNavalIndex),
+                    ProgressFill = CreateLayer(manager, ProgressFillIndex),
+                    DigitHundreds = CreateLayer(manager, DigitStartIndex + 1),
+                    DigitTens = CreateLayer(manager, DigitStartIndex),
+                    DigitOnes = CreateLayer(manager, DigitStartIndex),
+                    PercentGlyph = CreateLayer(manager, PercentGlyphIndex)
+                });
         }
 
         public static void Detach(EntityManager manager, Entity unit)
         {
-            if (!manager.Exists(unit) || !manager.HasComponent<EconomyVisualLinks>(unit)) return;
-            var links = manager.GetComponentData<EconomyVisualLinks>(unit);
-            if (links.Dome != Entity.Null && manager.Exists(links.Dome)) manager.DestroyEntity(links.Dome);
-            if (links.Alarm != Entity.Null && manager.Exists(links.Alarm)) manager.DestroyEntity(links.Alarm);
-            if (links.Badge != Entity.Null && manager.Exists(links.Badge)) manager.DestroyEntity(links.Badge);
-            manager.RemoveComponent<EconomyVisualLinks>(unit);
+            if (!manager.Exists(unit)) return;
+            if (manager.HasComponent<EconomyVisualLinks>(unit))
+            {
+                var links = manager.GetComponentData<EconomyVisualLinks>(unit);
+                DestroyLayer(links.Dome);
+                DestroyLayer(links.Alarm);
+                DestroyLayer(links.Badge);
+                manager.RemoveComponent<EconomyVisualLinks>(unit);
+            }
+            if (manager.HasComponent<UniversalFactoryVisualLinks>(unit))
+            {
+                var links = manager.GetComponentData<UniversalFactoryVisualLinks>(unit);
+                DestroyLayer(links.GantryLand);
+                DestroyLayer(links.GantryAir);
+                DestroyLayer(links.GantryNaval);
+                DestroyLayer(links.ProgressRing);
+                DestroyLayer(links.BadgeBg);
+                DestroyLayer(links.LabelLand);
+                DestroyLayer(links.LabelAir);
+                DestroyLayer(links.LabelNaval);
+                DestroyLayer(links.ProgressFill);
+                DestroyLayer(links.DigitHundreds);
+                DestroyLayer(links.DigitTens);
+                DestroyLayer(links.DigitOnes);
+                DestroyLayer(links.PercentGlyph);
+                manager.RemoveComponent<UniversalFactoryVisualLinks>(unit);
+            }
+
+            void DestroyLayer(Entity layer)
+            {
+                if (layer != Entity.Null && manager.Exists(layer)) manager.DestroyEntity(layer);
+            }
         }
 
         private Entity CreateLayer(EntityManager manager, int mesh)
@@ -50,6 +105,143 @@ namespace RtsDemo.Presentation
                 renderMeshes, MaterialMeshInfo.FromRenderMeshArrayIndices(0, mesh));
             return layer;
         }
+
+        private static Mesh[] BuildMeshes()
+        {
+            var result = new Mesh[PercentGlyphIndex + 1];
+            result[0] = BuildDome(false);
+            result[1] = BuildDome(true);
+            result[2] = BuildBadge();
+            result[GantryLandIndex] = BuildLandGantry();
+            result[GantryAirIndex] = BuildAirGantry();
+            result[GantryNavalIndex] = BuildNavalGantry();
+            result[ProgressRingIndex] = BuildProgressRing();
+            result[FactoryBadgeBgIndex] = BuildFactoryBadge();
+            result[LabelLandIndex] = BuildLabel("UF:LND", PaletteToken.MassDeposit);
+            result[LabelAirIndex] = BuildLabel("UF:AIR", PaletteToken.EnergyAccent);
+            result[LabelNavalIndex] = BuildLabel("UF:NAV", PaletteToken.SubmergedHydroRing);
+            var fill = new PaletteMeshBuilder(true);
+            fill.Rect(0f, -.04f, 1f, .04f, PaletteToken.MassDeposit);
+            result[ProgressFillIndex] = fill.Build("Factory progress fill");
+            for (int digit = 0; digit < 10; digit++)
+                result[DigitStartIndex + digit] = BuildLabel(((char)('0' + digit)).ToString(), PaletteToken.UiTextPrimary);
+            result[PercentGlyphIndex] = BuildLabel("%", PaletteToken.UiTextPrimary);
+            return result;
+        }
+
+        private static Mesh BuildLandGantry()
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            mesh.Outlined(new Vector2[] { new(-.19f, -.43f), new(.91f, -.43f), new(1.12f, -.22f),
+                new(1.12f, .22f), new(.91f, .43f), new(-.19f, .43f) },
+                .88f, PaletteToken.UnitInkOutline, PaletteToken.AtlasHullBase);
+            mesh.Rect(-.15f, -.31f, .96f, -.21f, PaletteToken.TurretHighlight);
+            mesh.Rect(-.15f, .21f, .96f, .31f, PaletteToken.TurretHighlight);
+            mesh.Rect(.10f, -.33f, .22f, .33f, PaletteToken.UnitInkOutline);
+            mesh.Rect(.16f, -.24f, .29f, .24f, PaletteToken.TurretHighlight);
+            for (int step = 0; step < 4; step++)
+            {
+                float x = .40f + step * .14f;
+                mesh.Rect(x, -.13f, x + .055f, .13f, PaletteToken.MassDeposit);
+            }
+            return mesh.Build("Universal Factory track bay");
+        }
+
+        private static Mesh BuildAirGantry()
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            mesh.Outlined(new Vector2[] { new(-.20f, -.40f), new(.32f, -.40f), new(1.44f, -.24f),
+                new(1.44f, .19f), new(1.15f, .31f), new(-.20f, .31f) },
+                .87f, PaletteToken.UnitInkOutline, PaletteToken.AtlasHullBase);
+            for (int stripe = 0; stripe < 3; stripe++)
+            {
+                float x = .08f + stripe * .20f;
+                mesh.Fill(new Vector2[] { new(x, -.20f), new(x + .06f, -.20f),
+                    new(x + .19f, .16f), new(x + .13f, .16f) }, PaletteToken.UiTextPrimary);
+            }
+            for (int beacon = 0; beacon < 2; beacon++)
+            {
+                float x = .82f + beacon * .21f;
+                mesh.Fill(new Vector2[] { new(x, -.12f), new(x + .16f, .02f), new(x, .16f) },
+                    PaletteToken.EnergyAccent);
+            }
+            return mesh.Build("Universal Factory flight deck");
+        }
+
+        private static Mesh BuildNavalGantry()
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            mesh.Rect(-.20f, -.48f, 1.23f, .48f, PaletteToken.UnitInkOutline);
+            mesh.Rect(-.16f, -.43f, 1.16f, .43f, PaletteToken.AtlasHullBase);
+            mesh.Rect(.10f, -.27f, 1.23f, .27f, PaletteToken.UiSurfaceInset);
+            mesh.Rect(.10f, -.27f, 1.23f, -.22f, PaletteToken.SubmergedHydroRing);
+            mesh.Rect(.10f, .22f, 1.23f, .27f, PaletteToken.SubmergedHydroRing);
+            mesh.Rect(.30f, .11f, .43f, .40f, PaletteToken.TurretHighlight);
+            mesh.Rect(.36f, .07f, .78f, .16f, PaletteToken.TurretHighlight);
+            mesh.Rect(.72f, -.04f, .78f, .12f, PaletteToken.SubmergedHydroRing);
+            return mesh.Build("Universal Factory slipway");
+        }
+
+        private static Mesh BuildProgressRing()
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            var center = new Vector2(.91f, 0);
+            mesh.Ring(PaletteMeshBuilder.Ellipse(center, new Vector2(.98f, .67f), 48),
+                PaletteMeshBuilder.Ellipse(center, new Vector2(.93f, .63f), 48), PaletteToken.EnergyShield);
+            mesh.Ring(PaletteMeshBuilder.Ellipse(center, new Vector2(.93f, .63f), 48),
+                PaletteMeshBuilder.Ellipse(center, new Vector2(.90f, .60f), 48), PaletteToken.EnergyAccent);
+            return mesh.Build("Universal Factory conversion ring");
+        }
+
+        private static Mesh BuildFactoryBadge()
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            mesh.Outlined(new Vector2[] { new(-1.07f, -.29f), new(1.07f, -.29f), new(1.22f, -.15f),
+                new(1.22f, .17f), new(1.07f, .30f), new(-1.07f, .30f), new(-1.22f, .17f), new(-1.22f, -.15f) },
+                .94f, PaletteToken.UnitInkOutline, PaletteToken.UiSurfacePrimary);
+            mesh.Rect(-1.08f, -.21f, 1.08f, -.10f, PaletteToken.UiSurfaceInset);
+            return mesh.Build("Universal Factory badge");
+        }
+
+        private static Mesh BuildLabel(string label, PaletteToken accent)
+        {
+            const float pixel = .055f;
+            var mesh = new PaletteMeshBuilder(true);
+            for (int letter = 0; letter < label.Length; letter++)
+            {
+                string rows = Glyph(label[letter]);
+                var token = letter < 3 ? PaletteToken.UiTextPrimary : accent;
+                for (int index = 0; index < rows.Length; index++)
+                {
+                    if (rows[index] != '1') continue;
+                    float x = (letter * 4 + index % 3) * pixel;
+                    float z = (4 - index / 3) * pixel;
+                    mesh.Rect(x, z, x + pixel, z + pixel, token);
+                }
+            }
+            var result = mesh.Build("Factory glyph " + label);
+            // All digits have the same bounds so mesh swaps preserve correct culling.
+            if (label.Length == 1)
+                result.bounds = new Bounds(new Vector3(1.5f * pixel, 0, 2.5f * pixel),
+                    new Vector3(3f * pixel, 0, 5f * pixel));
+            return result;
+        }
+
+        private static string Glyph(char character) => character switch
+        {
+            '0' => "111101101101111", '1' => "010110010010111",
+            '2' => "111001111100111", '3' => "111001111001111",
+            '4' => "101101111001001", '5' => "111100111001111",
+            '6' => "111100111101111", '7' => "111001001001001",
+            '8' => "111101111101111", '9' => "111101111001111",
+            'U' => "101101101101111", 'F' => "111100110100100",
+            ':' => "000010000010000", 'L' => "100100100100111",
+            'N' => "101111111111101", 'D' => "110101101101110",
+            'A' => "010101111101101", 'I' => "111010010010111",
+            'R' => "110101110101101", 'V' => "101101101101010",
+            '%' => "101001010100101",
+            _ => throw new ArgumentOutOfRangeException(nameof(character))
+        };
 
         private static Mesh BuildDome(bool alarm)
         {

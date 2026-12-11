@@ -20,8 +20,11 @@ namespace RtsDemo.Simulation
             commands.AddComponent(unit, new LandOrder());
             commands.AddComponent(unit, new WeaponState());
             var profile = definition.Economy;
-            if (profile.BuildPower > 0 || profile.ReclaimRate > 0 || definition.Identity.IsCommandCore)
+            if (profile.BuildPower > 0 || profile.ReclaimRate > 0 ||
+                definition.Identity.IsCommandCore || definition.Identity.IsUniversalFactory)
                 commands.AddComponent(unit, new WorkAssignment());
+            if (definition.Identity.IsUniversalFactory)
+                commands.AddComponent(unit, new UniversalFactoryState { BaseTier = definition.Identity.Tier });
             if (definition.Identity.Faction == Faction.Amalgam) return;
             if (profile.EnergyUpkeep > 0)
                 commands.AddComponent(unit, new EnergyConsumer());
