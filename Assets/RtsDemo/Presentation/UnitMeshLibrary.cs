@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -36,7 +37,8 @@ namespace RtsDemo.Presentation
         private const int TurretStart = ChassisStart + FactionCount * DomainCount * 2;
         public const int TacticalIconStart = TurretStart + FactionCount;
         public const int ContactStart = TacticalIconStart + TacticalIconMeshLibrary.MeshCount;
-        public const int MeshCount = ContactStart + 4;
+        public const int CrystalStart = ContactStart + 4;
+        public const int MeshCount = CrystalStart + 5;
         public const int MaterialIndex = 0;
 
         private readonly Mesh[] meshes = new Mesh[MeshCount];
@@ -75,6 +77,7 @@ namespace RtsDemo.Presentation
             var diamond = new PaletteMeshBuilder(false);
             diamond.Fill(new Vector2[] { new(.22f,0),new(0,.22f),new(-.22f,0),new(0,-.22f) },PaletteToken.SonarContactPulse);
             meshes[ContactStart+3] = diamond.Build("Sonar center");
+            for (int i = 0; i < 5; i++) meshes[CrystalStart+i] = BuildCrystal(i);
             RenderMeshes = new RenderMeshArray(new[] { material }, meshes);
         }
 
@@ -82,6 +85,43 @@ namespace RtsDemo.Presentation
 
         public static int GetChassisIndex(Faction faction, CombatDomain domain, bool isCommandCore) =>
             ChassisStart + ((int)faction * DomainCount + (int)domain) * 2 + (isCommandCore ? 1 : 0);
+
+        public static int GetChassisIndex(UnitIdentity identity)
+        {
+            if (identity.IsColonizerPod) return CrystalStart;
+            return identity.NodeKind switch
+            {
+                LatticeNodeKind.SubCore => CrystalStart+1,
+                LatticeNodeKind.Relay => CrystalStart+2,
+                LatticeNodeKind.WarGate => CrystalStart+3,
+                LatticeNodeKind.Facility => CrystalStart+4,
+                _ => GetChassisIndex(identity.Faction,identity.Domain,identity.IsCommandCore)
+            };
+        }
+
+        private static Vector2[] Dart() => new Vector2[] { new(0,1.2f),new(-.48f,-.84f),
+            new(0,-.45f),new(.48f,-.84f) };
+
+        private static Mesh BuildCrystal(int variant)
+        {
+            var mesh = new PaletteMeshBuilder(true);
+            var contour = variant == 0 ? Dart() : GetFactionSilhouetteContour(Faction.Lattice,true);
+            if (variant == 2)
+                for (int i = 0; i < contour.Length; i++) contour[i] = Vector2.Scale(contour[i],new Vector2(.33f,1.45f));
+            if (variant == 3)
+            {
+                mesh.Ring(contour,PaletteMeshBuilder.Scale(contour,.66f),PaletteToken.LatticeCoreBase);
+                mesh.Ring(PaletteMeshBuilder.Scale(contour,.79f),PaletteMeshBuilder.Scale(contour,.74f),
+                    PaletteToken.LatticeCoreBase,1);
+            }
+            else
+            {
+                mesh.Outlined(contour,.93f,PaletteToken.UnitInkOutline,PaletteToken.LatticeCoreBase);
+                mesh.Fill(PaletteMeshBuilder.Scale(contour,variant == 1 ? .6f : .36f),PaletteToken.LatticeCoreBase,1);
+                if (variant == 1) mesh.Fill(PaletteMeshBuilder.Scale(contour,.34f),PaletteToken.LatticeCoreBase);
+            }
+            return mesh.Build("Lattice " + new[] { "Pod", "Sub-Core", "Relay", "War-Gate", "Facility" }[variant]);
+        }
 
         public static int GetTurretIndex(Faction faction) => TurretStart + (int)faction;
 
@@ -170,14 +210,14 @@ namespace RtsDemo.Presentation
                 mesh.Ring(ripple, PaletteMeshBuilder.Scale(ripple, .96f), PaletteToken.SubmergedHydroRing);
             }
 
-            var contour = GetFactionSilhouetteContour(faction, isCommandCore);
+            var contour = faction == Faction.Lattice && domain == CombatDomain.Air ? Dart() : GetFactionSilhouetteContour(faction, isCommandCore);
             var hullColor = faction switch
             {
                 Faction.Atlas => PaletteToken.AtlasHullBase,
                 Faction.Lattice => PaletteToken.LatticeCoreBase,
                 _ => PaletteToken.DormantGrey
             };
-            if (domain == CombatDomain.Submerged) hullColor = PaletteToken.TerrainShallows;
+            if (domain == CombatDomain.Submerged && faction != Faction.Lattice) hullColor = PaletteToken.TerrainShallows;
             mesh.Outlined(contour, .9f, PaletteToken.UnitInkOutline, hullColor);
 
             switch (faction)
@@ -190,6 +230,8 @@ namespace RtsDemo.Presentation
                         mesh.Rect(-.23f, .46f, .23f, .59f, PaletteToken.TurretHighlight);
                     break;
                 case Faction.Lattice:
+                    if (isCommandCore)
+                        mesh.Ring(PaletteMeshBuilder.Scale(contour,.78f),PaletteMeshBuilder.Scale(contour,.65f),hullColor,1);
                     mesh.Fill(new Vector2[] { new(0, .78f), new(-.28f, .25f), new(0, .38f) }, hullColor, seatMask: 1f);
                     mesh.Fill(new Vector2[] { new(0, .78f), new(.28f, .25f), new(0, .38f) }, hullColor, seatMask: 1f);
                     mesh.Fill(new Vector2[] { new(0, .18f), new(-.18f, -.16f), new(0, -.08f), new(.18f, -.16f) },

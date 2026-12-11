@@ -42,23 +42,7 @@ namespace RtsDemo.Simulation
                 {
                     var shield = shields[b.Entity];
                     if (shield.Current <= 0 || impact.Time >= shield.PoweredSeconds) continue;
-                    float absorbed = Unity.Mathematics.math.min(shield.Current, impact.Damage);
-                    shield.Current -= absorbed;
-                    if (shield.Current <= 0)
-                    {
-                        shield.CooldownEndTick = match.Tick + Unity.Mathematics.math.max(1u, shield.CooldownTicks);
-                        shield.PoweredSeconds = 0;
-                        if (shield.Mode != ShieldMode.EnergyStalled) shield.Mode = ShieldMode.Collapsed;
-                    }
-                    shields[b.Entity] = shield;
-                    for (int seat = 0; hasEconomy && seat < economies.Length; seat++)
-                    {
-                        var economy = economies[seat];
-                        if (economy.SeatIndex != b.Owner.SeatIndex) continue;
-                        economy.ShieldDamageIntercepted += absorbed;
-                        economies[seat] = economy;
-                        break;
-                    }
+                    Absorb(b,impact.Damage,match.Tick,shields,economies,hasEconomy);
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
@@ -69,7 +53,30 @@ namespace RtsDemo.Simulation
             }
         }
 
-        private static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats, ref MatchState match)
+        internal static void Absorb(Body body, float damage, uint tick, ComponentLookup<EnergyShield> shields,
+            DynamicBuffer<SeatEconomy> economies, bool hasEconomy)
+        {
+            var shield = shields[body.Entity];
+            float absorbed = Unity.Mathematics.math.min(shield.Current, damage);
+            shield.Current -= absorbed;
+            if (shield.Current <= 0)
+            {
+                shield.CooldownEndTick = tick + Unity.Mathematics.math.max(1u, shield.CooldownTicks);
+                shield.PoweredSeconds = 0;
+                if (shield.Mode != ShieldMode.EnergyStalled) shield.Mode = ShieldMode.Collapsed;
+            }
+            shields[body.Entity] = shield;
+            for (int seat = 0; hasEconomy && seat < economies.Length; seat++)
+            {
+                var economy = economies[seat];
+                if (economy.SeatIndex != body.Owner.SeatIndex) continue;
+                economy.ShieldDamageIntercepted += absorbed;
+                economies[seat] = economy;
+                break;
+            }
+        }
+
+        internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats, ref MatchState match)
         {
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -129,6 +136,10 @@ namespace RtsDemo.Simulation
             commands.AddComponent(b.Entity,new Wreckage { MassValue = b.Def.Combat.MassCost*b.Def.WreckageFraction });
             commands.RemoveComponent<TeamIntel>(b.Entity);
             commands.RemoveComponent<Health>(b.Entity);
+            if (b.Def.Identity.NodeKind != LatticeNodeKind.None)
+                commands.RemoveComponent<LatticeConnection>(b.Entity);
+            if (b.Def.Identity.NodeKind == LatticeNodeKind.WarGate)
+                commands.RemoveComponent<WarGateState>(b.Entity);
             commands.RemoveComponent<WeaponState>(b.Entity);
             commands.RemoveComponent<LandOrder>(b.Entity);
             commands.RemoveComponent<UnitTurretYaw>(b.Entity);

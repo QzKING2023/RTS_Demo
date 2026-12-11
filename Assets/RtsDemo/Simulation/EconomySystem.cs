@@ -25,6 +25,7 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public WorkAssignment Assignment;
             public bool Alive;
+            public LatticeConnection Connection;
             public int CompareTo(Participant other) => Id.CompareTo(other.Id);
         }
 
@@ -35,6 +36,8 @@ namespace RtsDemo.Simulation
             public float2 Position;
             public float Power, Progress, Mass, Energy;
             public bool Valid;
+            public uint Subnet;
+            public int Hops;
         }
 
         private NativeList<Participant> participants;
@@ -75,6 +78,8 @@ namespace RtsDemo.Simulation
             var blueprint = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
             ref var map = ref blueprint.Value;
             var manager = state.EntityManager;
+            var gates = SystemAPI.GetComponentLookup<WarGateState>();
+            var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var health = SystemAPI.GetComponentLookup<Health>();
             var wrecks = SystemAPI.GetComponentLookup<Wreckage>();
             var assignments = SystemAPI.GetComponentLookup<WorkAssignment>();
@@ -94,6 +99,7 @@ namespace RtsDemo.Simulation
                 }
                 participants.Add(new Participant
                 {
+                    Connection = connections.TryGetComponent(entity,out var connection) ? connection : default,
                     Id = id.ValueRO.Value, Entity = entity, Pose = pose.ValueRO, Alive = alive,
                     Owner = alive ? SystemAPI.GetComponent<UnitSeatTeam>(entity) : default,
                     Definition = alive ? catalog.Value.GetByIndex(SystemAPI.GetComponent<UnitIdentity>(entity).CatalogIndex) : default,
@@ -139,12 +145,14 @@ namespace RtsDemo.Simulation
                     if (!BelongsTo(unit, seat.SeatIndex)) continue;
                     var profile = unit.Definition.Economy;
                     seat.MassStorageCap += profile.MassStorage;
+                    if (seat.UsesEnergy) seat.EnergyStorageCap += profile.EnergyStorage;
+                    if (unit.Connection.Disconnected) continue;
                     if (profile.ExtractionRate > 0 &&
                         depositClaims.TryGetValue((int2)math.floor(unit.Pose.Position / map.CellSize), out int claimant) &&
                         claimant == j)
                         seat.MassGeneration += profile.ExtractionRate;
                     if (!seat.UsesEnergy) continue;
-                    seat.EnergyStorageCap += profile.EnergyStorage;
+
                     seat.EnergyGeneration += profile.EnergyGeneration;
                     if (consumers.TryGetComponent(unit.Entity, out var consumer) && !consumer.Paused)
                         upkeep += profile.EnergyUpkeep;
@@ -156,10 +164,10 @@ namespace RtsDemo.Simulation
                 seat.TotalEnergyGenerated += seat.EnergyGeneration * Step;
                 float mass = seat.MassStored + seat.MassGeneration * Step + reclaimed;
 
-                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories);
+                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match);
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates);
                 economy[i] = seat;
             }
 
@@ -329,7 +337,8 @@ namespace RtsDemo.Simulation
         }
 
         private void PrepareOrders(SeatEconomy seat, Core.Faction faction, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
-            ComponentLookup<Health> health, ComponentLookup<UniversalFactoryState> factories)
+            ComponentLookup<Health> health, ComponentLookup<UniversalFactoryState> factories,
+            ComponentLookup<WarGateState> gates, ref MapBlueprintBlob map)
         {
             requests.ResizeUninitialized(orders.Length);
             for (int i = 0; i < orders.Length; i++)
@@ -367,6 +376,14 @@ namespace RtsDemo.Simulation
                     request.Position = target.Pose.Position;
                     request.Definition = target.Definition;
                 }
+                else if (order.Kind == WorkKind.GateUpgrade || faction == Faction.Lattice && order.Kind == WorkKind.Production)
+                {
+                    if (!PrepareGateOrder(ref order, ref request, ref catalog, ref map, orders, gates))
+                    {
+                        orders[i] = order;
+                        continue;
+                    }
+                }
                 else if (!catalog.TryGetById(order.UnitId, out request.Definition) ||
                     request.Definition.Identity.Faction != faction ||
                     request.Definition.Identity.IsStructure != (order.Kind == WorkKind.Construction))
@@ -375,16 +392,35 @@ namespace RtsDemo.Simulation
                     orders[i] = order;
                     continue;
                 }
+                if (faction == Faction.Lattice && order.Kind == WorkKind.Construction)
+                {
+                    var identity = request.Definition.Identity;
+                    bool anchored = false;
+                    foreach (var anchor in participants)
+                        if (BelongsTo(anchor,seat.SeatIndex) && !anchor.Connection.Disconnected &&
+                            LatticeNetwork.Backbone(anchor.Definition.Identity.NodeKind) &&
+                            LatticeNetwork.CanLink(ref map,anchor.Pose.Position,order.Position))
+                        { anchored = true; break; }
+                    if (!anchored || identity.IsCommandCore || identity.NodeKind == LatticeNodeKind.SubCore ||
+                        !DomainMovement.CanPlace(ref map,order.Position,request.Definition.ChassisRadius,identity,out _) ||
+                        Occupied(request.Definition,order.Position))
+                    {
+                        if (order.Progress == 0) order.Status = WorkStatus.Canceled;
+                        orders[i] = order;
+                        continue;
+                    }
+                }
                 request.Valid = true;
                 requests[i] = request;
             }
             foreach (var unit in participants)
             {
                 var profile = unit.Definition.Economy;
-                if (!BelongsTo(unit, seat.SeatIndex) || profile.BuildPower <= 0 || unit.Assignment.OrderId == 0) continue;
+                if (!BelongsTo(unit, seat.SeatIndex) || unit.Connection.Disconnected || profile.BuildPower <= 0 || unit.Assignment.OrderId == 0) continue;
                 int i = FindOrder(orders, unit.Assignment.OrderId);
                 if (i < 0) continue;
                 var request = requests[i];
+                if (request.Subnet != 0 && unit.Definition.Identity.IsStructure) continue;
                 if (!request.Valid || math.distancesq(unit.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
                 if (orders[i].Kind == WorkKind.Production && unit.Definition.Identity.IsUniversalFactory &&
@@ -398,6 +434,23 @@ namespace RtsDemo.Simulation
             {
                 var request = requests[i];
                 if (!request.Valid) continue;
+                if (request.Subnet != 0)
+                {
+                    float pool = 0;
+                    foreach (var member in participants)
+                    {
+                        if (!BelongsTo(member,seat.SeatIndex) || member.Connection.Disconnected ||
+                            member.Connection.SubnetId != request.Subnet || member.Assignment.WreckId != 0) continue;
+                        int assigned = FindOrder(orders, member.Assignment.OrderId);
+                        if (assigned >= 0 && orders[assigned].Status == WorkStatus.Active &&
+                            (orders[assigned].Kind == WorkKind.Construction || orders[assigned].Kind == WorkKind.Repair)) continue;
+                        pool += member.Definition.Economy.BuildPower;
+                    }
+                    int count = 0;
+                    foreach (var peer in requests)
+                        if (peer.Valid && peer.Subnet == request.Subnet) count++;
+                    request.Power = (pool/count + request.Power) * LatticeNetwork.Efficiency(request.Hops);
+                }
                 var stats = request.Definition.Combat;
                 float remaining = orders[i].Kind == WorkKind.Repair
                     ? math.saturate(1 - health[request.Target].Current / stats.MaxHealth)
@@ -407,6 +460,62 @@ namespace RtsDemo.Simulation
                 request.Energy = seat.UsesEnergy ? request.Progress * stats.EnergyCost : 0;
                 requests[i] = request;
             }
+        }
+
+        private bool PrepareGateOrder(ref WorkOrder order, ref Request request, ref UnitCatalogBlob catalog,
+            ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders, ComponentLookup<WarGateState> gates)
+        {
+            if (order.Id == 0 || !byId.TryGetValue(order.ProducerId,out int index) ||
+                !BelongsTo(participants[index],order.SeatIndex) || !gates.TryGetComponent(participants[index].Entity,out var gate))
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+            var producer = participants[index];
+            int active = FindOrder(orders,gate.ActiveOrderId);
+            if (gate.ActiveOrderId != order.Id && active >= 0 &&
+                (orders[active].Status == WorkStatus.Active || orders[active].Status == WorkStatus.Paused))
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+            if (order.Kind == WorkKind.GateUpgrade)
+            {
+                int rank = (int)order.UpgradeTier;
+                if (rank != (int)gate.Tier + 1 || rank > (int)TechTier.Experimental)
+                {
+                    order.Status = WorkStatus.Canceled;
+                    return false;
+                }
+                request.Definition = producer.Definition;
+                request.Definition.Combat.BuildTime = 6*rank;
+                request.Definition.Combat.MassCost = 35*rank*rank;
+                request.Definition.Combat.EnergyCost = 120*rank*rank;
+            }
+            else if (!catalog.TryGetById(order.UnitId,out request.Definition) ||
+                request.Definition.Identity.Faction != Faction.Lattice || request.Definition.Identity.IsStructure ||
+                request.Definition.Identity.Tier > gate.Tier ||
+                math.distance(producer.Pose.Position,order.Position) > producer.Definition.Economy.WorkRange ||
+                !DomainMovement.CanPlace(ref map,order.Position,request.Definition.ChassisRadius,request.Definition.Identity,out _))
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+            gate.ActiveOrderId = order.Id;
+            gates[producer.Entity] = gate;
+            request.Target = producer.Entity;
+            request.Position = producer.Pose.Position;
+            request.Subnet = producer.Connection.SubnetId;
+            request.Hops = producer.Connection.Hops;
+            return !producer.Connection.Disconnected && request.Subnet != 0;
+        }
+
+        private bool Occupied(UnitDefinitionBlob definition, float2 position)
+        {
+            foreach (var unit in participants)
+                if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,definition.Identity.Domain) &&
+                    Overlaps(position, definition.ChassisRadius,unit.Pose.Position,unit.Definition.ChassisRadius)) return true;
+            return false;
         }
 
         private static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)
@@ -504,8 +613,8 @@ namespace RtsDemo.Simulation
             foreach (var unit in participants)
             {
                 if (!BelongsTo(unit, seat.SeatIndex) || !consumers.TryGetComponent(unit.Entity, out var consumer)) continue;
-                consumer.Stalled = !consumer.Paused && seat.EnergyStalled;
-                consumer.PoweredSeconds = consumer.Paused ? 0 : seat.EnergyPoweredSeconds;
+                consumer.Stalled = !unit.Connection.Disconnected && !consumer.Paused && seat.EnergyStalled;
+                consumer.PoweredSeconds = unit.Connection.Disconnected || consumer.Paused ? 0 : seat.EnergyPoweredSeconds;
                 consumers[unit.Entity] = consumer;
                 if (!shields.TryGetComponent(unit.Entity, out var shield)) continue;
 
@@ -513,7 +622,7 @@ namespace RtsDemo.Simulation
                 if (!cooling && consumer.PoweredSeconds > 0)
                     shield.Current = math.min(shield.Max, shield.Current + shield.RechargeRate * consumer.PoweredSeconds);
                 shield.PoweredSeconds = !cooling && shield.Current > 0 ? consumer.PoweredSeconds : 0;
-                shield.Mode = consumer.Paused ? ShieldMode.Offline
+                shield.Mode = unit.Connection.Disconnected || consumer.Paused ? ShieldMode.Offline
                     : consumer.Stalled ? ShieldMode.EnergyStalled
                     : cooling || shield.Current <= 0 ? ShieldMode.Collapsed : ShieldMode.Active;
                 shields[unit.Entity] = shield;
@@ -521,7 +630,7 @@ namespace RtsDemo.Simulation
         }
 
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
-            EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match)
+            EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates)
         {
             for (int i = 0; i < orders.Length; i++)
             {
@@ -529,17 +638,23 @@ namespace RtsDemo.Simulation
                 var request = requests[i];
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
+                if (order.Kind == WorkKind.GateUpgrade)
+                {
+                    gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
+                    order.Status = WorkStatus.Complete;
+                    orders[i] = order;
+                    continue;
+                }
                 float radius = request.Definition.ChassisRadius;
                 if (!DomainMovement.CanPlace(ref map, order.Position, radius, request.Definition.Identity,
                     out float elevation)) continue;
-                bool blocked = false;
-                foreach (var unit in participants)
-                    if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,request.Definition.Identity.Domain) && Overlaps(order.Position, radius, unit.Pose.Position, unit.Definition.ChassisRadius))
-                    {
-                        blocked = true;
-                        break;
-                    }
-                if (blocked) continue;
+                if (Occupied(request.Definition,order.Position)) continue;
+                if (request.Subnet != 0)
+                {
+                    var gate = gates[request.Target];
+                    gate.ActiveOrderId = 0;
+                    gates[request.Target] = gate;
+                }
                 var owner = seats[seatSlot];
                 var pose = new UnitPose { Position = order.Position, Elevation = elevation };
                 SimulationUnitFactory.Create(commands, request.Definition, pose,

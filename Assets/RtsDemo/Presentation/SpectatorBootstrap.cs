@@ -170,7 +170,11 @@ namespace RtsDemo.Presentation
                     ushort core = (ushort)(101 + 100*(int)faction);
                     setup.Seats[i] = new SeatSetup { SeatIndex = (byte)(team*4+slot), Faction = faction,
                         Anchor = new int2((slot+1)*map.Size.x/(seatsPerTeam+1), team == 0 ? 1 : map.Size.y-2),
-                        Loadout = new[] { new StartingUnit { UnitId = core, Count = 1 },
+                        EnergyStorageCap = faction == Faction.Lattice ? 120 : 0,
+                        StartingEnergy = faction == Faction.Lattice ? 120 : 0,
+                        Loadout = faction == Faction.Lattice ? new[] { new StartingUnit { UnitId = core, Count = 1 },
+                            new StartingUnit { UnitId = 209, Count = 1 }, new StartingUnit { UnitId = 202, Count = 3 } }
+                            : new[] { new StartingUnit { UnitId = core, Count = 1 },
                             new StartingUnit { UnitId = (ushort)(core+1), Count = 3 } } };
                 }
             }
@@ -186,6 +190,7 @@ namespace RtsDemo.Presentation
                 None = new[] { ComponentType.ReadOnly<UnitLayerLinks>() }
             });
             economyMeshes = new EconomyVisualMeshLibrary(GetUnitMaterial());
+            world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = Camera.main });
             AttachNewUnits(manager);
         }
 
@@ -217,7 +222,7 @@ namespace RtsDemo.Presentation
                     quaternion.RotateY(pose.HeadingRadians),catalogBlob.Value.GetByIndex(id.CatalogIndex).ChassisRadius);
                 manager.AddComponentData(wreck,transform);
                 RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
-                    UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id.Faction,id.Domain,id.IsCommandCore)));
+                    UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
                 Color color = Palette.GetColor(PaletteToken.WreckageNeutral);
                 manager.AddComponentData(wreck,new UnitSeatColor { Value = new float4(color.r,color.g,color.b,1) });
                 manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
@@ -287,6 +292,7 @@ namespace RtsDemo.Presentation
                 {
                     unrenderedWrecks.Dispose();
                     unrenderedUnits.Dispose();
+                    world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null,null);
                     if (manager.Exists(match)) manager.DestroyEntity(match);
                 }
                 match = Entity.Null;

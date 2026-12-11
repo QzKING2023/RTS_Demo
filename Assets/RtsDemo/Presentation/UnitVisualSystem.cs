@@ -1,5 +1,6 @@
 using System;
 using RtsDemo.Core;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Burst;
 using Unity.Collections;
@@ -56,7 +57,7 @@ namespace RtsDemo.Presentation
             var layers = new UnitLayerLinks();
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
-                UnitMeshLibrary.GetChassisIndex(identity.Faction, identity.Domain, identity.IsCommandCore));
+                UnitMeshLibrary.GetChassisIndex(identity));
             if (identity.HasTurret)
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
@@ -189,6 +190,7 @@ namespace RtsDemo.Presentation
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             bool hasMap = SystemAPI.TryGetSingleton<RtsDemo.Map.MapBlueprintSingleton>(out var map);
             float pulse = .5f + math.frac((float)SystemAPI.Time.ElapsedTime);
+            var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var writer = new LayerWriter
             {
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
@@ -211,9 +213,10 @@ namespace RtsDemo.Presentation
                 var color = new float4(seatPalette[seat.ValueRO.SeatIndex], 1f);
                 var layers = links.ValueRO;
                 writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);
-                writer.Apply(layers.ChassisEntity, layerPose.Get(UnitLayerKind.Chassis), color);
+                bool dormant = connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
+                writer.Apply(layers.ChassisEntity, layerPose.Get(UnitLayerKind.Chassis), color,dormant);
                 if (layers.TurretEntity != Entity.Null)
-                    writer.Apply(layers.TurretEntity, layerPose.Get(UnitLayerKind.Turret), color);
+                    writer.Apply(layers.TurretEntity, layerPose.Get(UnitLayerKind.Turret), color,dormant);
                 writer.Apply(layers.IconEntity, layerPose.Get(UnitLayerKind.TacticalIcon), color);
                 bool sonar = !identified && (echo.Mask & IntelMask.Sonar) != 0;
                 bool radar = !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
@@ -246,13 +249,18 @@ namespace RtsDemo.Presentation
             public ComponentLookup<UnitSeatColor> Colors;
             public ComponentLookup<UnitVisualParams> VisualParams;
 
-            public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color)
+            public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color, bool dormant = false)
             {
                 Transforms[entity] = layer.Transform;
                 WorldTransforms[entity] = new LocalToWorld { Value = layer.Transform.ToMatrix() };
+                if (dormant)
+                {
+                    var grey = Palette.GetColor(PaletteToken.DormantGrey);
+                    color = new float4(grey.r,grey.g,grey.b,grey.a)/255f;
+                }
                 if (math.any(Colors[entity].Value != color))
                     Colors[entity] = new UnitSeatColor { Value = color };
-                VisualParams[entity] = new UnitVisualParams { Value = new float4(layer.Alpha, 0, 0, 0) };
+                VisualParams[entity] = new UnitVisualParams { Value = new float4(layer.Alpha, dormant ? 1 : 0, 0, 0) };
             }
         }
     }

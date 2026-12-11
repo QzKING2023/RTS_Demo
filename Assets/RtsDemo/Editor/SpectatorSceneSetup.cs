@@ -93,6 +93,12 @@ namespace RtsDemo.Editor
             }
         }
 
+        public static void SyncDefaultCatalog()
+        {
+            EnsureDefaultCatalog();
+            AssetDatabase.SaveAssets();
+        }
+
         private static UnitCatalogAsset EnsureDefaultCatalog()
         {
             var expected = UnitRosterFactory.CreateDefaultCatalog();

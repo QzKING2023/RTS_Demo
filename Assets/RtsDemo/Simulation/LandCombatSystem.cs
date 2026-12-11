@@ -65,6 +65,7 @@ namespace RtsDemo.Simulation
             grid.Buckets.Clear();
             grid.CellSize = map.CellSize;
             grid.MaxRadius = 0;
+            var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             foreach (var (id, identity, hp, entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitIdentity>,RefRO<Health>>().WithEntityAccess())
             {
@@ -78,7 +79,8 @@ namespace RtsDemo.Simulation
                 };
                 b.StartPosition = b.Pose.Position;
                 b.PlateauY = (int)ElevationTier.Plateau * map.TierHeight;
-                b.SensorsOffline = consumers.TryGetComponent(entity,out var energy) &&
+                b.SensorsOffline = connections.TryGetComponent(entity,out var network) && network.Disconnected ||
+                    consumers.TryGetComponent(entity,out var energy) &&
                     (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
                 bodies.Add(b);
                 grid.MaxRadius = math.max(grid.MaxRadius,b.Def.ChassisRadius);
@@ -119,12 +121,23 @@ namespace RtsDemo.Simulation
             IntelQuery.Merge(ref map,grid,bodies);
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
+            var seats = SystemAPI.GetSingletonBuffer<SeatState>();
+            bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
+            var lances = SystemAPI.GetSingletonBuffer<LaserLance>();
+            for (int i = lances.Length-1; i >= 0; i--)
+                if (match.Tick - lances[i].Tick >= 3) lances.RemoveAt(i);
+            MatchResolution.ResolveDeaths(bodies,seats,ref match);
             shieldBodies.Clear();
             for (int i = 0; i < bodies.Length; i++)
             {
                 var b = bodies[i];
-                if (shields.TryGetComponent(b.Entity, out var shield) && shield.PoweredSeconds > 0 && b.Hp > 0)
+                if (shields.TryGetComponent(b.Entity, out var shield) && shield.PoweredSeconds > 0 && b.Hp > 0 &&
+                    !(connections.TryGetComponent(b.Entity,out var connection) && connection.Disconnected))
                     shieldBodies.Add(i);
+            }
+            for (int i = 0; i < bodies.Length && !match.Finished; i++)
+            {
+                var b = bodies[i];
                 float3 origin = default, velocity = default;
                 float duration = 0;
                 int target = b.SensorsOffline ? -1 : Acquire(ref map,b,out origin,out velocity,out duration);
@@ -139,6 +152,18 @@ namespace RtsDemo.Simulation
                     b.Yaw.WorldYawRadians += math.clamp(diff,-limit,limit);
                     if (math.abs(diff) <= limit && match.Tick >= b.Weapon.NextFireTick)
                     {
+                        if (weapon.Mode == WeaponMode.Beam)
+                        {
+                            if (!hasEconomy || !SpendShot(economies,b.Owner.SeatIndex,weapon.EnergyPerShot))
+                            {
+                                bodies[i] = b;
+                                continue;
+                            }
+                            b.Weapon.NextFireTick = match.Tick + (uint)weapon.ReloadTicks;
+                            bodies[i] = b;
+                            FireBeam(b,target,origin,velocity,seats,economies,shields,lances,ref match);
+                            continue;
+                        }
                         shots.Add(new Projectile { ShotId = ++match.NextShotId, LaunchTick = match.Tick,
                             Team = b.Owner.TeamIndex, SourceId = b.Id, Origin = origin, Velocity = velocity,
                             TargetDomains = weapon.TargetDomains, Waterborne = weapon.Waterborne,
@@ -153,11 +178,20 @@ namespace RtsDemo.Simulation
             shotResults.ResizeUninitialized(shots.Length);
             for (int i = 0; i < shots.Length; i++)
                 shotResults[i] = (byte)(Fly(ref map,shots[i],i,match.Tick,shields) ? 1 : 0);
-            var seats = SystemAPI.GetSingletonBuffer<SeatState>();
-            bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
             MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ref match);
             for (int i = shots.Length-1; i >= 0; i--)
                 if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
+            if (SystemAPI.TryGetSingletonBuffer<LatticeLink>(out var linksBuffer))
+            {
+                for (int j = 0; j < bodies.Length; j++)
+                {
+                    var dead = bodies[j];
+                    if (dead.Hp > 0 || dead.Def.Identity.NodeKind == LatticeNodeKind.None) continue;
+                    for (int k = linksBuffer.Length-1; k >= 0; k--)
+                        if (linksBuffer[k].FromId == dead.Id || linksBuffer[k].ToId == dead.Id)
+                            linksBuffer.RemoveAt(k);
+                }
+            }
             SystemAPI.SetSingleton(match);
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             for (int i = 0; i < bodies.Length; i++)
@@ -226,13 +260,13 @@ namespace RtsDemo.Simulation
             if (layer != Entity.Null && state.EntityManager.Exists(layer)) ecb.DestroyEntity(layer);
         }
 
-        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain)
+        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover)
         {
             int area = map.Size.x * map.Size.y;
-            for (int i = 0; i < goals.Length; i++) if (math.all(goals[i] == new int3(goal,(int)domain))) return i*area;
+            for (int i = 0; i < goals.Length; i++) if (math.all(goals[i] == new int3(goal,hover ? -1 : (int)domain))) return i*area;
             int offset = fields.Length;
-            goals.Add(new int3(goal,(int)domain));
-            LandMovement.Integrate(ref map,goal,fields,offset,queue,domain);
+            goals.Add(new int3(goal,hover ? -1 : (int)domain));
+            LandMovement.Integrate(ref map,goal,fields,offset,queue,domain,hover);
             return offset;
         }
         private int NavalApproach(ref MapBlueprintBlob map, Body ship, Body core)
@@ -296,14 +330,14 @@ namespace RtsDemo.Simulation
             }
             int slot = c.y*map.Size.x+c.x;
             int field = -1, best = int.MaxValue;
-            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,b.Def.Identity.Domain);
+            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,b.Def.Identity.Domain,b.Def.Identity.Hover);
             else for (int j = 0; j < cores.Length; j++)
             {
                 var enemy = bodies[cores[j]];
                 if (enemy.Owner.TeamIndex == b.Owner.TeamIndex) continue;
                 var goal = grid.Cell(enemy.Pose.Position);
                 int f;
-                if (DomainMovement.CanOccupy(ref map,goal,b.Def.Identity.Domain)) f = Field(ref map,goal,b.Def.Identity.Domain);
+                if (DomainMovement.CanOccupy(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover)) f = Field(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover);
                 else if (b.Def.Identity.Domain == CombatDomain.SeaSurface && Matches(b.Def.Weapon.TargetDomains,enemy.Def.Identity.Domain))
                     f = NavalApproach(ref map,b,enemy);
                 else continue;
@@ -329,7 +363,7 @@ namespace RtsDemo.Simulation
             for (int k = 0; k < 4; k++)
             {
                 int2 next = c + LandMovement.Direction(k);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain)) continue;
+                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover)) continue;
                 if (fields[field + next.y*map.Size.x+next.x] != current-1) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
@@ -339,7 +373,7 @@ namespace RtsDemo.Simulation
             for (int k = 0; k < 4; k++)
             {
                 int2 next = c + LandMovement.Direction((k + index) % 4);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain)) continue;
+                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover)) continue;
                 if (fields[field + next.y*map.Size.x+next.x] != current) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
@@ -368,14 +402,66 @@ namespace RtsDemo.Simulation
                     (contact & (IntelMask.Optical | (weapon.Waterborne ? IntelMask.Sonar : IntelMask.Radar))) == 0) continue;
                 float3 aim = enemy.Center;
                 if (weapon.Waterborne && enemy.Def.Identity.Domain == CombatDomain.SeaSurface) aim.y = map.WaterY;
-                if (!Ballistics.Solve(aim-origin,weapon,out var v,out float t) ||
-                    MapQuery.TryGetBallisticTerrainHit(ref map,origin,v,weapon.Gravity,t,weapon.Waterborne,out _)) continue;
+                float3 v = aim-origin;
+                float t = 1;
+                bool beam = weapon.Mode == WeaponMode.Beam;
+                if (!beam && !Ballistics.Solve(v,weapon,out v,out t)) continue;
+                if (MapQuery.TryGetBallisticTerrainHit(ref map,origin,v,beam ? 0 : weapon.Gravity,t,weapon.Waterborne,out _)) continue;
                 best = j;
                 limit = dist;
                 velocity = v;
                 time = t;
             }
             return best;
+        }
+
+        private static bool SpendShot(DynamicBuffer<SeatEconomy> economies, byte seat, float cost)
+        {
+            for (int i = 0; i < economies.Length; i++)
+            {
+                var economy = economies[i];
+                if (economy.SeatIndex != seat) continue;
+                if (!economy.UsesEnergy || economy.EnergyStalled || economy.EnergyStored < cost) return false;
+                economy.EnergyStored -= cost;
+                economy.EnergySpent += cost;
+                economies[i] = economy;
+                return true;
+            }
+            return false;
+        }
+
+        private void FireBeam(Body shooter,int target,float3 origin,float3 segment,DynamicBuffer<SeatState> seats,
+            DynamicBuffer<SeatEconomy> economies,ComponentLookup<EnergyShield> shields,DynamicBuffer<LaserLance> lances,
+            ref MatchState match)
+        {
+            float fraction = 1;
+            int interceptor = -1;
+            foreach (int index in shieldBodies)
+            {
+                var body = bodies[index];
+                if (body.Hp <= 0 || body.Owner.TeamIndex == shooter.Owner.TeamIndex) continue;
+                var shield = shields[body.Entity];
+                if (shield.Current <= 0 || shield.PoweredSeconds <= 0) continue;
+                var center = new float3(body.Pose.Position.x,body.Pose.Elevation,body.Pose.Position.y);
+                if (Ballistics.DomeEntry(origin,segment,0,1,center,shield.Radius,out float entry) &&
+                    (entry < fraction || interceptor < 0 && entry == fraction))
+                {
+                    fraction = entry;
+                    interceptor = index;
+                }
+            }
+            lances.Add(new LaserLance { ShotId = ++match.NextShotId, Tick = match.Tick, SeatIndex = shooter.Owner.SeatIndex,
+                SourceId = shooter.Id, HitId = bodies[interceptor >= 0 ? interceptor : target].Id,
+                Start = origin, End = origin + segment*fraction });
+            if (interceptor >= 0)
+                MatchResolution.Absorb(bodies[interceptor],shooter.Def.Weapon.Damage,match.Tick,shields,economies,true);
+            else
+            {
+                var victim = bodies[target];
+                victim.Hp -= shooter.Def.Weapon.Damage;
+                bodies[target] = victim;
+                if (victim.Hp <= 0) MatchResolution.ResolveDeaths(bodies,seats,ref match);
+            }
         }
 
         private bool Fly(ref MapBlueprintBlob map,Projectile shot,int slot,uint tick,ComponentLookup<EnergyShield> shields)

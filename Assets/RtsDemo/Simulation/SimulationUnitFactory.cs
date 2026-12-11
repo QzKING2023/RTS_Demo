@@ -19,6 +19,12 @@ namespace RtsDemo.Simulation
             commands.AddComponent(unit, new UnitTurretYaw());
             commands.AddComponent(unit, new LandOrder());
             commands.AddComponent(unit, new WeaponState());
+            var kind = definition.Identity.NodeKind;
+            if (kind != LatticeNodeKind.None)
+                commands.AddComponent(unit, new LatticeConnection { Hops = kind == LatticeNodeKind.Prime ||
+                    kind == LatticeNodeKind.SubCore ? 0 : -1 });
+            if (kind == LatticeNodeKind.WarGate)
+                commands.AddComponent(unit, new WarGateState { Tier = TechTier.T1 });
             var profile = definition.Economy;
             if (profile.BuildPower > 0 || profile.ReclaimRate > 0 ||
                 definition.Identity.IsCommandCore || definition.Identity.IsUniversalFactory)

@@ -71,6 +71,9 @@ namespace RtsDemo.Simulation
             var buffer = manager.AddBuffer<SeatState>(match);
             foreach (var state in states) buffer.Add(state);
             manager.AddBuffer<Projectile>(match);
+            manager.AddBuffer<LatticeLink>(match);
+            manager.AddBuffer<LaserLance>(match);
+            manager.AddBuffer<DeploySubCoreCommand>(match);
             var economies = manager.AddBuffer<SeatEconomy>(match);
             for (int i = 0; i < seats.Length; i++)
             {

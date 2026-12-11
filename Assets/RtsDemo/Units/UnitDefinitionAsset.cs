@@ -11,6 +11,8 @@ namespace RtsDemo.Units
         public bool IsCommandCore;
         public bool IsStructure;
         public bool IsUniversalFactory;
+        public bool Hover, IsColonizerPod;
+        public LatticeNodeKind NodeKind;
     }
 
     [Serializable]
@@ -34,7 +36,7 @@ namespace RtsDemo.Units
         public float DetonationDamage, DetonationRadius;
     }
 
-    public enum WeaponMode : byte { None, Direct, Indirect }
+    public enum WeaponMode : byte { None, Direct, Indirect, Beam }
 
     [Serializable]
     public struct WeaponProfile
@@ -42,6 +44,7 @@ namespace RtsDemo.Units
         public RtsDemo.Core.CombatDomainMask TargetDomains;
         public bool Waterborne;
         public WeaponMode Mode;
+        public float EnergyPerShot;
         public float Range, Speed, Gravity, Damage, SplashRadius, TurnRate, MuzzleHeight;
         public int ReloadTicks;
     }

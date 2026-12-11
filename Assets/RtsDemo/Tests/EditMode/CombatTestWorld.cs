@@ -13,7 +13,7 @@ namespace RtsDemo.Tests
     internal sealed class CombatTestWorld : IDisposable
     {
         readonly World world = new World("Land combat EditMode");
-        readonly SystemHandle system, economy;
+        readonly SystemHandle system, economy, topology;
         readonly BlobAssetReference<MapBlueprintBlob> map;
         readonly BlobAssetReference<UnitCatalogBlob> catalog;
         public EntityManager Manager => world.EntityManager;
@@ -49,6 +49,7 @@ namespace RtsDemo.Tests
                 }
             }
             system = world.CreateSystem(typeof(LandCombatSystem));
+            topology = world.CreateSystem(typeof(LatticeTopologySystem));
             economy = world.CreateSystem(typeof(EconomySystem));
         }
         public static SeatSetup Seat(byte index,int x,int z,ushort core = 101,int cores = 1,int troops = 1)
@@ -71,6 +72,15 @@ namespace RtsDemo.Tests
             {
                 economy.Update(world.Unmanaged);
                 Step();
+            }
+        }
+
+        public void StepFull(int count = 1)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                topology.Update(world.Unmanaged);
+                StepEconomy();
             }
         }
 

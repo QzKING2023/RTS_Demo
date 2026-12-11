@@ -17,13 +17,14 @@ namespace RtsDemo.Simulation
         public uint EnergyStallTicks;
     }
 
-    public enum WorkKind : byte { Construction, Production, Repair }
+    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade }
     public enum WorkStatus : byte { Active, Paused, Canceled, Complete }
 
     // Order IDs are assigned by the command producer and must be unique within the match.
     public struct WorkOrder : IBufferElementData, IComparable<WorkOrder>
     {
-        public uint Id, TargetId;
+        public uint Id, TargetId, ProducerId;
+        public RtsDemo.Core.TechTier UpgradeTier;
         public byte SeatIndex;
         public WorkKind Kind;
         public WorkStatus Status;

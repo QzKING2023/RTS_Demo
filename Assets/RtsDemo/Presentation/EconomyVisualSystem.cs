@@ -1,6 +1,9 @@
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Burst;
+using UnityEngine;
+using System.Collections.Generic;
+using RtsDemo.Map;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -8,6 +11,82 @@ using Unity.Transforms;
 
 namespace RtsDemo.Presentation
 {
+    public sealed class LatticeOverlayRenderer
+    {
+        public EconomyVisualMeshLibrary Library;
+        public Camera Camera;
+    }
+
+    [UpdateInGroup(typeof(PresentationSystemGroup))]
+    public partial class LatticeOverlaySystem : SystemBase
+    {
+        private readonly Dictionary<uint,(float3 socket,byte seat)> visible = new();
+        private Entity lastMatch;
+        private uint lastTick;
+        private double tickTime;
+
+        private Entity match;
+        private LatticeOverlayRenderer renderer;
+
+        public void Bind(Entity owner, LatticeOverlayRenderer overlay)
+        {
+            match = owner;
+            renderer = overlay;
+        }
+
+        protected override void OnUpdate()
+        {
+            if (renderer == null) return;
+            if (!EntityManager.Exists(match))
+            {
+                renderer = null;
+                visible.Clear();
+                return;
+            }
+            var camera = renderer.Camera != null ? renderer.Camera : Camera.main;
+            if (camera == null) return;
+            var state = EntityManager.GetComponentData<MatchState>(match);
+            double now = SystemAPI.Time.ElapsedTime;
+            if (match != lastMatch || state.Tick != lastTick)
+            {
+                lastMatch = match;
+                lastTick = state.Tick;
+                tickTime = now;
+            }
+            bool hasZoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom);
+            float size = hasZoom && zoom.OrthographicSize > 0 ? zoom.OrthographicSize : camera.orthographicSize;
+            float pixel = 2 * math.max(.01f,size) / (camera.pixelHeight > 0 ? camera.pixelHeight : 1080);
+            bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            float water = SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map) ? map.Blueprint.Value.WaterY : float.MinValue;
+            var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
+            var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
+            visible.Clear();
+            foreach (var (id,owner,pose,hp,entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitSeatTeam>,RefRO<UnitPose>,RefRO<Health>>().WithEntityAccess())
+            {
+                if (hp.ValueRO.Current <= 0 || (team >= 0 && team != owner.ValueRO.TeamIndex &&
+                    (!intel.TryGetComponent(entity,out var contact) || (contact.ForTeam(team).Mask & IntelMask.Optical) == 0))) continue;
+                float3 point = new(pose.ValueRO.Position.x,math.max(water,pose.ValueRO.Elevation),pose.ValueRO.Position.y);
+                visible[id.ValueRO.Value] = (point + new float3(0,1,0),owner.ValueRO.SeatIndex);
+                if (badges && connections.TryGetComponent(entity,out var connection))
+                    renderer.Library.DrawNetworkBadge(camera,point + new float3(0,.06f,-2),connection.Hops);
+            }
+            foreach (var edge in EntityManager.GetBuffer<LatticeLink>(match,true))
+            {
+                if (!visible.TryGetValue(edge.FromId,out var a) || !visible.TryGetValue(edge.ToId,out var b)) continue;
+                float t = math.saturate((edge.Hops-1)*.5f);
+                renderer.Library.DrawStrip(camera,a.socket,b.socket,pixel*math.lerp(3.2f,1.6f,t),math.lerp(.88f,.48f,t),a.seat);
+            }
+            foreach (var shot in EntityManager.GetBuffer<LaserLance>(match,true))
+            {
+                uint age = state.Tick-shot.Tick;
+                if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
+                if (team >= 0 && !(visible.ContainsKey(shot.SourceId) && visible.ContainsKey(shot.HitId))) continue;
+                renderer.Library.DrawStrip(camera,shot.Start,shot.End,3*pixel,1,shot.SeatIndex);
+            }
+        }
+    }
+
     [BurstCompile]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateBefore(typeof(UpdatePresentationSystemGroup))]

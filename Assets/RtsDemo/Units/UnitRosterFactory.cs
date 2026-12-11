@@ -37,6 +37,14 @@ namespace RtsDemo.Units
                 Create(204, "Vector", Faction.Lattice, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T3, turret: false),
                 Create(205, "Apex", Faction.Lattice, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T2),
 
+                Create(211, "Sub-Core", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T2, turret: false),
+                Create(212, "Colonizer Pod", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T2, turret: false),
+                Create(213, "Lattice Relay", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false),
+                Create(214, "Dart", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false),
+                Create(215, "Secant", Faction.Lattice, CombatDomain.Land, TacticalRole.IndirectArtillery, TechTier.T2, turret: false),
+                Create(216, "Fracture", Faction.Lattice, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.T3, turret: false),
+                Create(217, "Tesseract", Faction.Lattice, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.Experimental, turret: false),
+
                 Create(301, "Mother-Mass", Faction.Amalgam, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.Experimental, core: true),
                 Create(302, "Burrower", Faction.Amalgam, CombatDomain.Land, TacticalRole.MobileRaid, TechTier.T1, turret: false),
                 Create(303, "Breaker", Faction.Amalgam, CombatDomain.SeaSurface, TacticalRole.HeavyBreacher, TechTier.T3),
@@ -56,7 +64,7 @@ namespace RtsDemo.Units
                 int first = 106 + 100 * (int)faction;
                 Add(first, "Engineer", false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 });
                 Add(first + 1, "Mass Extractor", true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 });
-                Add(first + 2, faction == Faction.Atlas ? "Universal Factory" : "Factory", true,
+                Add(first + 2, faction == Faction.Atlas ? "Universal Factory" : faction == Faction.Lattice ? "War-Gate" : "Factory", true,
                     new EconomyProfile { BuildPower = 2, WorkRange = 12 });
                 if (faction != Faction.Amalgam)
                 {
@@ -77,6 +85,12 @@ namespace RtsDemo.Units
                     unit.Chassis.IsUniversalFactory = id == 108;
                     unit.Combat.MoveSpeed = structure ? 0 : 4;
                     unit.Combat.EnergyCost = faction == Faction.Amalgam ? 0 : unit.Combat.EnergyCost;
+                    if (faction == Faction.Lattice)
+                    {
+                        unit.Chassis.Hover = !structure;
+                        unit.Chassis.NodeKind = id == 208 ? LatticeNodeKind.WarGate :
+                            structure ? LatticeNodeKind.Facility : LatticeNodeKind.None;
+                    }
                     unit.Weapon = default;
                     unit.Economy = economy;
                     units.Add(unit);
@@ -143,6 +157,37 @@ namespace RtsDemo.Units
                     definition.Combat.MoveSpeed = 2f;
                     definition.Combat.MaxHealth *= 2f;
                     definition.Weapon.SplashRadius = 2f;
+                }
+            }
+            if (faction == Faction.Lattice)
+            {
+                definition.Chassis.Hover = id is 202 or 203 or 212 or 214 or 215 or 216 or 217;
+                definition.Chassis.IsColonizerPod = id == 212;
+                definition.Chassis.NodeKind = id switch
+                {
+                    201 => LatticeNodeKind.Prime, 211 => LatticeNodeKind.SubCore,
+                    213 => LatticeNodeKind.Relay, _ => LatticeNodeKind.None
+                };
+                if (id is 211 or 213)
+                {
+                    definition.Chassis.IsStructure = true;
+                    definition.Combat.MoveSpeed = 0;
+                }
+                if (id == 211) definition.Economy = new EconomyProfile { BuildPower = 2, WorkRange = 10 };
+                if (id is 211 or 212 or 213) definition.Weapon = default;
+                else
+                {
+                    definition.Weapon.Mode = WeaponMode.Beam;
+                    definition.Weapon.Gravity = 0;
+                    definition.Weapon.EnergyPerShot = 5 * rank;
+                    if (id == 215) definition.Weapon.Range = 26;
+                    if (id == 217)
+                    {
+                        definition.Chassis.ChassisRadius = 2;
+                        definition.Combat.MoveSpeed = 2;
+                        definition.Combat.MaxHealth *= 2;
+                        definition.Weapon.Damage *= 2;
+                    }
                 }
             }
             return definition;

@@ -29,7 +29,56 @@ namespace RtsDemo.Presentation
         private readonly Mesh[] meshes = BuildMeshes();
         private readonly RenderMeshArray renderMeshes;
 
-        public EconomyVisualMeshLibrary(Material material) => renderMeshes = new RenderMeshArray(new[] { material }, meshes);
+        private readonly Material overlayMaterial;
+        private readonly MaterialPropertyBlock properties = new();
+        private readonly Dictionary<int,Mesh> labels = new();
+        private readonly Mesh strip;
+        private static readonly int SeatColor = Shader.PropertyToID("_SeatColor");
+        private static readonly int VisualParams = Shader.PropertyToID("_VisualParams");
+
+        public EconomyVisualMeshLibrary(Material material)
+        {
+            overlayMaterial = material;
+            renderMeshes = new RenderMeshArray(new[] { material }, meshes);
+            var builder = new PaletteMeshBuilder(false);
+            builder.Rect(0,-.5f,1,.5f,PaletteToken.UiTextPrimary,1);
+            strip = builder.Build("Lattice beam strip");
+        }
+
+        internal void DrawStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, byte seat)
+        {
+            var axis = end - start;
+            var side = Vector3.Cross(camera.transform.forward,axis).normalized;
+            if (side.sqrMagnitude == 0) return;
+            var matrix = Matrix4x4.identity;
+            matrix.SetColumn(0,axis);
+            matrix.SetColumn(1,side*width);
+            matrix.SetColumn(2,Vector3.Cross(axis.normalized,side));
+            matrix.SetColumn(3,new Vector4(start.x,start.y,start.z,1));
+            Draw(camera,strip,matrix,Palette.GetColor(Palette.ForSeat(seat)),alpha);
+        }
+
+        internal void DrawNetworkBadge(Camera camera, Vector3 position, int hops)
+        {
+            if (!labels.TryGetValue(hops,out var mesh))
+            {
+                int percent = Mathf.RoundToInt(100 * LatticeNetwork.Efficiency(hops));
+                string label = hops < 0 ? "\u2715 DISCONNECTED" : $"{hops}-HOP \u00b7 {percent}% BP";
+                mesh = BuildLabel(label,PaletteToken.UiTextPrimary);
+                labels.Add(hops,mesh);
+            }
+            position.x -= mesh.bounds.center.x;
+            Draw(camera,mesh,Matrix4x4.Translate(position),Palette.GetColor(PaletteToken.AmalgamNucleus),1);
+        }
+
+        private void Draw(Camera camera, Mesh mesh, Matrix4x4 matrix, Color tint, float alpha)
+        {
+            properties.SetVector(SeatColor,tint);
+            properties.SetVector(VisualParams,new Vector4(alpha,0,0,0));
+            var parameters = new RenderParams(overlayMaterial) { camera = camera, matProps = properties,
+                shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            Graphics.RenderMesh(parameters,mesh,0,matrix);
+        }
 
         public void Attach(EntityManager manager, Entity unit, UnitIdentity identity)
         {
@@ -239,6 +288,12 @@ namespace RtsDemo.Presentation
             'N' => "101111111111101", 'D' => "110101101101110",
             'A' => "010101111101101", 'I' => "111010010010111",
             'R' => "110101110101101", 'V' => "101101101101010",
+            ' ' => "000000000000000", '-' => "000000111000000",
+            '\u00b7' => "000000010000000", '\u2715' => "101101010101101",
+            'H' => "101101111101101", 'O' => "111101101101111",
+            'P' => "110101110100100", 'B' => "110101110101110",
+            'S' => "111100111001111", 'C' => "111100100100111",
+            'E' => "111100110100111", 'T' => "111010010010010",
             '%' => "101001010100101",
             _ => throw new ArgumentOutOfRangeException(nameof(character))
         };
@@ -315,9 +370,16 @@ namespace RtsDemo.Presentation
 
         public void Dispose()
         {
-            foreach (var mesh in meshes)
+            foreach (var mesh in meshes) Release(mesh);
+            foreach (var mesh in labels.Values) Release(mesh);
+            labels.Clear();
+            Release(strip);
+
+            static void Release(Mesh mesh)
+            {
                 if (Application.isPlaying) Object.Destroy(mesh);
                 else Object.DestroyImmediate(mesh);
+            }
         }
     }
 }

@@ -4,11 +4,16 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Units
 {
+    public enum LatticeNodeKind : byte { None, Prime, SubCore, Relay, Facility, WarGate }
+
     public struct UnitIdentity : IComponentData
     {
         public const byte CommandCoreFlag = 1 << 0;
         public const byte TurretFlag = 1 << 1;
 
+        public LatticeNodeKind NodeKind;
+        public readonly bool Hover => (Flags & 16) != 0;
+        public readonly bool IsColonizerPod => (Flags & 32) != 0;
         public ushort UnitId;
         public int CatalogIndex;
         public Faction Faction;

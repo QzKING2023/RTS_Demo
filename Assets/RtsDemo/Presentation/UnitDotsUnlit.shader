@@ -57,12 +57,13 @@ Shader "RtsDemo/UnitDotsUnlit"
                 output.positionCS = TransformObjectToHClip(input.positionOS);
                 #ifdef UNITY_DOTS_INSTANCING_ENABLED
                     float4 seat = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SeatColor);
-                    float alpha = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _VisualParams).x;
+                    float4 visual = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _VisualParams);
                 #else
                     float4 seat = _SeatColor;
-                    float alpha = _VisualParams.x;
+                    float4 visual = _VisualParams;
                 #endif
-                output.color = half4(lerp(input.color.rgb, seat.rgb, input.uv.x), input.color.a * alpha);
+                half3 active = lerp(input.color.rgb, seat.rgb, input.uv.x);
+                output.color = half4(lerp(active,seat.rgb,visual.y),input.color.a * visual.x);
                 return output;
             }
 
