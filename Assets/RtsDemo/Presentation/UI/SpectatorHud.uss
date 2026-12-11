@@ -1303,13 +1303,182 @@
     color: var(--palette-dormant-grey);
 }
 
-/* Charts Seam Slot (Issue #14) */
+.event-row--selected {
+    background-color: var(--palette-ui-surface-header);
+    border-color: var(--palette-energy-shield);
+}
+
+/* Painter2D Time-Series Charts (Issue #14) */
+
+.charts-toolbar-group {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.charts-toolbar-sep {
+    margin-left: 8px;
+    padding-left: 8px;
+    border-left-width: 1px;
+    border-left-color: var(--palette-ui-border-subtle);
+}
+
+.charts-toolbar-group--hidden {
+    display: none;
+}
 
 .analytics-charts-slot {
     flex-grow: 1;
+    flex-direction: column;
     background-color: var(--palette-ui-surface-inset);
     border-width: 1px;
     border-color: var(--palette-ui-border-subtle);
+    overflow: hidden;
+}
+
+.charts-readout-bar {
+    height: 22px;
+    flex-shrink: 0;
+    padding: 0 8px;
+    background-color: var(--palette-ui-surface-header);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--palette-ui-border-subtle);
+    flex-direction: row;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
+    overflow: hidden;
+}
+
+.charts-legend {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.charts-legend-chip {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.charts-legend-chip--hidden {
+    display: none;
+}
+
+.charts-legend-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    border-width: 1px;
+    border-color: var(--palette-unit-ink-outline);
+    margin-right: 4px;
+}
+
+.charts-swatch--mass {
+    background-color: var(--palette-mass-deposit);
+}
+
+.charts-swatch--energy {
+    background-color: var(--palette-energy-accent);
+}
+
+.charts-legend-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--palette-ui-text-secondary);
+    white-space: nowrap;
+}
+
+.charts-hover-readout {
+    font-size: 11px;
+    color: var(--palette-ui-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: 10px;
+    -unity-text-align: middle-right;
+    flex-grow: 1;
+}
+
+.charts-canvas {
+    flex-grow: 1;
+    min-height: 120px;
+    position: relative;
+    overflow: hidden;
+}
+
+.charts-axis-label {
+    position: absolute;
+    font-size: 10px;
+    color: var(--palette-ui-text-muted);
+    white-space: nowrap;
+}
+
+.charts-axis-label--left {
+    left: 4px;
+    width: 46px;
+    -unity-text-align: middle-right;
+}
+
+.charts-axis-label--right {
+    right: 4px;
+    width: 46px;
+    -unity-text-align: middle-left;
+}
+
+.charts-axis-label--x-start {
+    -unity-text-align: middle-left;
+}
+
+.charts-axis-label--x-mid {
+    width: 40px;
+    -unity-text-align: middle-center;
+}
+
+.charts-axis-label--x-end {
+    -unity-text-align: middle-right;
+}
+
+.charts-budget-tag {
+    color: var(--palette-alert-danger);
+    -unity-font-style: bold;
+    background-color: var(--palette-ui-surface-inset);
+    padding: 0 3px;
+}
+
+.charts-empty-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-text-align: middle-center;
+    font-size: 11px;
+    color: var(--palette-ui-text-muted);
+}
+
+.charts-milestone-bar {
+    height: 22px;
+    flex-shrink: 0;
+    padding: 0 8px;
+    background-color: var(--palette-ui-surface-header);
+    border-top-width: 1px;
+    border-top-color: var(--palette-ui-border-subtle);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.charts-milestone-status {
+    font-size: 10px;
+    color: var(--palette-ui-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-grow: 1;
+    margin-right: 8px;
+}
+
+.charts-milestone-link--hidden {
+    display: none;
 }

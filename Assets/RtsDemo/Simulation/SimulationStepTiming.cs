@@ -8,6 +8,7 @@ namespace RtsDemo.Simulation
     {
         public Entity Match;
         public int PeakInFlightProjectiles;
+        public int IntervalPeakInFlightProjectiles;
         internal long StartedAt;
         internal long AccumulatedTicks;
     }
@@ -51,8 +52,11 @@ namespace RtsDemo.Simulation
             metrics.AccumulatedTicks += Stopwatch.GetTimestamp() - metrics.StartedAt;
             metrics.StartedAt = 0;
             if (EntityManager.HasBuffer<Projectile>(metrics.Match))
-                metrics.PeakInFlightProjectiles = System.Math.Max(metrics.PeakInFlightProjectiles,
-                    EntityManager.GetBuffer<Projectile>(metrics.Match, true).Length);
+            {
+                int count = EntityManager.GetBuffer<Projectile>(metrics.Match, true).Length;
+                metrics.PeakInFlightProjectiles = System.Math.Max(metrics.PeakInFlightProjectiles, count);
+                metrics.IntervalPeakInFlightProjectiles = System.Math.Max(metrics.IntervalPeakInFlightProjectiles, count);
+            }
             EntityManager.SetComponentData(entity, metrics);
         }
     }
@@ -60,10 +64,15 @@ namespace RtsDemo.Simulation
     public static class SimulationStepTimingUtility
     {
         public static void ConsumeFrameMetrics(EntityManager manager, Entity match,
-            out double simEcsMs, out int peakInFlightProjectiles)
+            out double simEcsMs, out int peakInFlightProjectiles) =>
+            ConsumeFrameMetrics(manager, match, out simEcsMs, out peakInFlightProjectiles, out _);
+
+        public static void ConsumeFrameMetrics(EntityManager manager, Entity match,
+            out double simEcsMs, out int peakInFlightProjectiles, out int intervalPeakInFlightProjectiles)
         {
             simEcsMs = 0;
             peakInFlightProjectiles = 0;
+            intervalPeakInFlightProjectiles = 0;
             using var builder = new EntityQueryBuilder(Allocator.Temp).WithAllRW<SimulationStepTiming>();
             using var query = manager.CreateEntityQuery(builder);
             if (!query.TryGetSingletonEntity<SimulationStepTiming>(out var entity))
@@ -75,7 +84,9 @@ namespace RtsDemo.Simulation
 
             simEcsMs = metrics.AccumulatedTicks * (1000.0 / Stopwatch.Frequency);
             peakInFlightProjectiles = metrics.PeakInFlightProjectiles;
+            intervalPeakInFlightProjectiles = metrics.IntervalPeakInFlightProjectiles;
             metrics.AccumulatedTicks = 0;
+            metrics.IntervalPeakInFlightProjectiles = 0;
             manager.SetComponentData(entity, metrics);
         }
 
@@ -90,6 +101,7 @@ namespace RtsDemo.Simulation
             if (metrics.Match != match)
                 metrics = new SimulationStepTiming { Match = match };
             metrics.PeakInFlightProjectiles = 0;
+            metrics.IntervalPeakInFlightProjectiles = 0;
             manager.SetComponentData(entity, metrics);
         }
     }

@@ -20,6 +20,7 @@ namespace RtsDemo.Presentation
         public Faction Faction;
         public bool Enabled, Eliminated;
         public int LiveCores, ActiveMobileUnits, Factories, WarGates, DisconnectedNodes, MaxLatticeHops, Mothers, SiphonCysts;
+        public int ActiveLandUnits, ActiveSeaSurfaceUnits, ActiveSubmergedUnits, ActiveAirUnits;
         public uint EliminationTick;
         public TechTier FactoryTier, WarGateTier, MotherTier, MotherPeakTier;
         public FactoryModuleKind FactoryModule;
@@ -32,6 +33,7 @@ namespace RtsDemo.Presentation
     {
         public byte TeamIndex;
         public int Seats, EliminatedSeats, LiveCores, ActiveMobileUnits;
+        public int ActiveLandUnits, ActiveSeaSurfaceUnits, ActiveSubmergedUnits, ActiveAirUnits;
         public float MassStored, EnergyStored, MassGeneration, EnergyGeneration, MassDemand, EnergyDemand;
         public float MassStorageCap, EnergyStorageCap, MassSpent, EnergySpent, MotherMassStored;
         public SeatAnomalyFlags Anomalies;
@@ -42,6 +44,10 @@ namespace RtsDemo.Presentation
             if (seat.Eliminated) EliminatedSeats++;
             LiveCores += seat.LiveCores;
             ActiveMobileUnits += seat.ActiveMobileUnits;
+            ActiveLandUnits += seat.ActiveLandUnits;
+            ActiveSeaSurfaceUnits += seat.ActiveSeaSurfaceUnits;
+            ActiveSubmergedUnits += seat.ActiveSubmergedUnits;
+            ActiveAirUnits += seat.ActiveAirUnits;
             MassStored += seat.Economy.MassStored;
             MassStorageCap += seat.Economy.MassStorageCap;
             MassGeneration += seat.Economy.MassGeneration;
@@ -72,6 +78,7 @@ namespace RtsDemo.Presentation
     {
         public SeatTelemetrySnapshot[] Seats { get; } = new SeatTelemetrySnapshot[MatchLaunchConfig.SeatCount];
         public List<DoctrineEventEntry> DoctrineEvents { get; } = new();
+        public TelemetryTimeSeriesBuffer TimeSeries { get; set; }
         internal object DoctrineMatchToken;
         public TeamTelemetrySnapshot TeamAlpha, TeamBravo;
         public PerformanceTelemetrySnapshot Performance;
@@ -97,6 +104,12 @@ namespace RtsDemo.Presentation
         private string latestSummary;
         private object doctrineMatchToken = new();
         public SpectatorAnalyticsState Analytics { get; } = new();
+        public TelemetryTimeSeriesBuffer TimeSeries { get; }
+
+        public SpectatorTelemetryCollector(int timeSeriesCapacity = TelemetryTimeSeriesBuffer.DefaultCapacity)
+        {
+            TimeSeries = new TelemetryTimeSeriesBuffer(timeSeriesCapacity);
+        }
 
         public void ResetMatchTelemetry()
         {
@@ -106,6 +119,7 @@ namespace RtsDemo.Presentation
             latestSequence = 0;
             latestSummary = null;
             Analytics.Reset();
+            TimeSeries.Reset();
             doctrineMatchToken = new object();
         }
 
@@ -149,6 +163,7 @@ namespace RtsDemo.Presentation
             snapshot.Tick = state.Tick;
             snapshot.Finished = state.Finished;
             snapshot.WinningTeam = state.WinningTeam;
+            int intervalPeak = 0;
             if (hasMatch)
             {
                 SampleSeats(manager, match, snapshot.Seats);
@@ -163,7 +178,9 @@ namespace RtsDemo.Presentation
                 performance.ActiveMobileUnits = snapshot.TeamAlpha.ActiveMobileUnits + snapshot.TeamBravo.ActiveMobileUnits;
                 if (manager.HasBuffer<Projectile>(match))
                     performance.CurrentInFlightProjectiles = manager.GetBuffer<Projectile>(match, true).Length;
-                SimulationStepTimingUtility.ConsumeFrameMetrics(manager, match, out performance.SimEcsMs, out int tickPeak);
+                SimulationStepTimingUtility.ConsumeFrameMetrics(manager, match,
+                    out performance.SimEcsMs, out int tickPeak, out int intervalTickPeak);
+                intervalPeak = Math.Max(intervalTickPeak, performance.CurrentInFlightProjectiles);
                 peakProjectiles = Math.Max(peakProjectiles, Math.Max(tickPeak, performance.CurrentInFlightProjectiles));
                 performance.PeakInFlightProjectiles = peakProjectiles;
                 SampleDoctrine(manager, match);
@@ -179,6 +196,8 @@ namespace RtsDemo.Presentation
                 snapshot.DoctrineEvents.Add(entries[i]);
 
             snapshot.Performance = performance;
+            if (hasMatch) TimeSeries.RecordFrame(snapshot, intervalPeak);
+            snapshot.TimeSeries = TimeSeries;
             snapshot.HasDoctrineEvent = hasMatch && latestSummary != null;
             snapshot.LatestDoctrineSequence = snapshot.HasDoctrineEvent ? latestSequence : 0;
             snapshot.LatestDoctrineSummary = snapshot.HasDoctrineEvent ? latestSummary : string.Empty;
@@ -228,8 +247,18 @@ namespace RtsDemo.Presentation
                 ref var seat = ref seats[owner.SeatIndex];
                 if (!seat.Enabled) continue;
 
-                if (!manager.GetComponentData<UnitIdentity>(unit).IsStructure)
+                var identity = manager.GetComponentData<UnitIdentity>(unit);
+                if (!identity.IsStructure)
+                {
                     seat.ActiveMobileUnits++;
+                    switch (identity.Domain)
+                    {
+                        case CombatDomain.Land: seat.ActiveLandUnits++; break;
+                        case CombatDomain.SeaSurface: seat.ActiveSeaSurfaceUnits++; break;
+                        case CombatDomain.Submerged: seat.ActiveSubmergedUnits++; break;
+                        case CombatDomain.Air: seat.ActiveAirUnits++; break;
+                    }
+                }
                 if (manager.HasComponent<UniversalFactoryState>(unit))
                 {
                     var factory = manager.GetComponentData<UniversalFactoryState>(unit);

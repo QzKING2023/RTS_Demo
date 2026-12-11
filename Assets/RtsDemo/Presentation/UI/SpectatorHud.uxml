@@ -152,7 +152,32 @@
                     </ui:VisualElement>
 
                     <ui:VisualElement name="drawer-charts-header" class="drawer-filter-group drawer-filter-group--hidden">
-                        <ui:Label text="1 Hz TELEMETRY CHARTS · TEAM / 8-SEAT" class="drawer-filter-caption" />
+                        <ui:VisualElement class="charts-toolbar-group">
+                            <ui:Button name="chart-group-mass" text="MASS &amp; RECLAIM" class="hud-btn hud-btn--small hud-btn--active" />
+                            <ui:Button name="chart-group-energy" text="ENERGY &amp; MASS" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-group-forces" text="FORCES" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-group-combat" text="EXCHANGE" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-group-perf" text="PERF &amp; LOAD" class="hud-btn hud-btn--small" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="chart-mode-group" class="charts-toolbar-group charts-toolbar-sep">
+                            <ui:Button name="chart-mode-team" text="TEAMS" class="hud-btn hud-btn--small hud-btn--active" />
+                            <ui:Button name="chart-mode-seats" text="8 SEATS" class="hud-btn hud-btn--small" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="chart-submetric-group" class="charts-toolbar-group charts-toolbar-sep">
+                            <ui:Button name="chart-sub-primary" text="MASS/S" class="hud-btn hud-btn--small hud-btn--active" />
+                            <ui:Button name="chart-sub-secondary" text="RECLAIM" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-sub-tertiary" text="LOST M" class="hud-btn hud-btn--small charts-toolbar-group--hidden" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="chart-domain-group" class="charts-toolbar-group charts-toolbar-sep charts-toolbar-group--hidden">
+                            <ui:Button name="chart-domain-all" text="ALL" class="hud-btn hud-btn--small hud-btn--active" />
+                            <ui:Button name="chart-domain-land" text="LAND" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-domain-sea" text="SEA" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-domain-sub" text="SUB" class="hud-btn hud-btn--small" />
+                            <ui:Button name="chart-domain-air" text="AIR" class="hud-btn hud-btn--small" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="chart-perf-badge" class="charts-toolbar-group charts-toolbar-sep charts-toolbar-group--hidden">
+                            <ui:Label text="33.3 ms BUDGET · FRAME / ECS / UNITS / PROJ" class="drawer-filter-caption" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
 
                     <ui:VisualElement class="drawer-header-right">
@@ -199,11 +224,9 @@
                         <ui:ScrollView name="doctrine-events-scroll" class="doctrine-events-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden" />
                     </ui:VisualElement>
 
-                    <!-- PANE 3: Issue #14 Painter2D Charts Host Seam -->
+                    <!-- PANE 3: Issue #14 Painter2D Time-Series Charts -->
                     <ui:VisualElement name="drawer-charts-pane" class="drawer-pane drawer-pane--hidden">
-                        <ui:VisualElement name="analytics-charts-slot" class="analytics-charts-slot">
-                            <ui:Label name="analytics-charts-placeholder" text="1 Hz Painter2D Time-Series Charts Host (Issue #14 Seam)" class="analytics-drawer-placeholder" />
-                        </ui:VisualElement>
+                        <ui:VisualElement name="analytics-charts-slot" class="analytics-charts-slot" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

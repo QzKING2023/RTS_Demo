@@ -99,10 +99,17 @@ namespace RtsDemo.Presentation.UI
         public VisualElement Root { get; private set; }
         public VisualElement AnalyticsDrawerHost => analyticsDrawerHost;
         public VisualElement AnalyticsChartsSlot => analyticsDrawerView?.ChartsSlot;
+        public AnalyticsChartsView AnalyticsChartsView => analyticsDrawerView?.ChartsView;
         public VisualElement BatchRunnerSlot => batchRunnerSlot;
         public SpectatorTelemetrySnapshot LatestSnapshot => snapshot;
         public SpectatorAnalyticsState AnalyticsState => telemetryCollector.Analytics;
+        public TelemetryTimeSeriesBuffer TimeSeries => telemetryCollector.TimeSeries;
         public AnalyticsDrawerTab ActiveAnalyticsTab => analyticsDrawerView?.ActiveTab ?? AnalyticsDrawerTab.Ledger;
+        public TelemetryChartGroup ActiveChartGroup => analyticsDrawerView?.ActiveChartGroup ?? TelemetryChartGroup.MassAndReclaim;
+        public TelemetrySeriesViewMode ActiveChartViewMode => analyticsDrawerView?.ActiveChartViewMode ?? TelemetrySeriesViewMode.TeamAggregate;
+        public TelemetryDomainFilter ActiveChartDomainFilter => analyticsDrawerView?.ActiveChartDomainFilter ?? TelemetryDomainFilter.All;
+        public TelemetryChartSubMetric ActiveChartSubMetric => analyticsDrawerView?.ActiveChartSubMetric ?? TelemetryChartSubMetric.Primary;
+        public uint? HighlightedDoctrineEventSequence => analyticsDrawerView?.HighlightedEventSequence;
         public bool IsMatchmakerOpen => activePlayback?.MatchmakerOpen ?? false;
         public bool IsAnalyticsDrawerOpen => activePlayback?.AnalyticsDrawerOpen ?? false;
         public event Action<bool> AnalyticsDrawerToggled;
@@ -484,6 +491,7 @@ namespace RtsDemo.Presentation.UI
             analyticsDrawerView.CloseRequested += () => SetAnalyticsDrawerOpen(false);
             analyticsDrawerView.TabChanged += tab => AnalyticsTabChanged?.Invoke(tab);
             analyticsDrawerView.EventFocusRequested += OnDoctrineEventFocusRequested;
+            analyticsDrawerView.MilestonePinActivated += OnChartMilestonePinActivated;
         }
 
         private void WireControls()
@@ -981,6 +989,20 @@ namespace RtsDemo.Presentation.UI
 
         public void SelectLedgerCategory(LedgerCategoryView category) => analyticsDrawerView?.SelectLedgerCategory(category);
 
+        public void SelectChartGroup(TelemetryChartGroup group) => analyticsDrawerView?.SelectChartGroup(group);
+
+        public void SelectChartViewMode(TelemetrySeriesViewMode mode) => analyticsDrawerView?.SelectChartViewMode(mode);
+
+        public void SelectChartDomainFilter(TelemetryDomainFilter domain) => analyticsDrawerView?.SelectChartDomainFilter(domain);
+
+        public void SelectChartSubMetric(TelemetryChartSubMetric subMetric) => analyticsDrawerView?.SelectChartSubMetric(subMetric);
+
+        public bool HoverChartAtTime(double? matchTimeSeconds) =>
+            analyticsDrawerView != null && analyticsDrawerView.HoverChartAtTime(matchTimeSeconds);
+
+        public bool TryActivateChartMilestonePin(uint sequence) =>
+            analyticsDrawerView != null && analyticsDrawerView.TryActivateChartMilestone(sequence, out _);
+
         public void SetEventFeedFilters(Faction? faction, byte? seat, DoctrineEventFilterCategory category,
             bool keyMilestonesOnly = false) =>
             analyticsDrawerView?.SetEventFilters(faction, seat, category, keyMilestonesOnly);
@@ -989,6 +1011,7 @@ namespace RtsDemo.Presentation.UI
         {
             if (!telemetryCollector.Analytics.TryGetFocusTarget(sequence, out var worldPos))
                 return false;
+            analyticsDrawerView?.HighlightEvent(sequence);
             FocusWorldPosition(worldPos);
             var entries = telemetryCollector.Analytics.Entries;
             for (int i = entries.Count - 1; i >= 0; i--)
@@ -1000,6 +1023,13 @@ namespace RtsDemo.Presentation.UI
                 }
             }
             return true;
+        }
+
+        private void OnChartMilestonePinActivated(TimelineMilestonePin pin)
+        {
+            if (TryFocusDoctrineEvent(pin.Sequence)) return;
+            if (pin.HasLocation)
+                FocusWorldPosition(new Vector2(pin.WorldX, pin.WorldZ));
         }
 
         private void OnDoctrineEventFocusRequested(DoctrineEventEntry entry)

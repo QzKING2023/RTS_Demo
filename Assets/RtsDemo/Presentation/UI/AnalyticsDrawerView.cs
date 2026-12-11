@@ -52,6 +52,7 @@ namespace RtsDemo.Presentation.UI
         private ScrollView eventsScroll;
         private VisualElement chartsPane;
         private VisualElement chartsSlot;
+        private AnalyticsChartsView chartsView;
 
         private SpectatorAnalyticsState state;
         private SpectatorTelemetrySnapshot lastSnapshot;
@@ -60,14 +61,21 @@ namespace RtsDemo.Presentation.UI
         private Faction? filterFaction;
         private byte? filterSeat;
         private DoctrineEventFilterCategory filterCategory = DoctrineEventFilterCategory.All;
+        private uint? highlightedEventSequence;
         private int lastEventRenderVersion = -1;
         private int lastEventSourceCount = -1;
         private uint lastEventTailSequence;
         private int filterRevision;
 
         public VisualElement ChartsSlot => chartsSlot;
+        public AnalyticsChartsView ChartsView => chartsView;
         public AnalyticsDrawerTab ActiveTab => state?.Tab ?? AnalyticsDrawerTab.Ledger;
         public LedgerCategoryView ActiveLedgerCategory => state?.LedgerCategory ?? LedgerCategoryView.All;
+        public TelemetryChartGroup ActiveChartGroup => chartsView?.ActiveGroup ?? TelemetryChartGroup.MassAndReclaim;
+        public TelemetrySeriesViewMode ActiveChartViewMode => chartsView?.ActiveViewMode ?? TelemetrySeriesViewMode.TeamAggregate;
+        public TelemetryDomainFilter ActiveChartDomainFilter => chartsView?.ActiveDomainFilter ?? TelemetryDomainFilter.All;
+        public TelemetryChartSubMetric ActiveChartSubMetric => chartsView?.ActiveSubMetric ?? TelemetryChartSubMetric.Primary;
+        public uint? HighlightedEventSequence => highlightedEventSequence;
         public Faction? FilterFaction => filterFaction;
         public byte? FilterSeat => filterSeat;
         public DoctrineEventFilterCategory FilterCategory => filterCategory;
@@ -76,6 +84,7 @@ namespace RtsDemo.Presentation.UI
         public event Action CloseRequested;
         public event Action<AnalyticsDrawerTab> TabChanged;
         public event Action<DoctrineEventEntry> EventFocusRequested;
+        public event Action<TimelineMilestonePin> MilestonePinActivated;
 
         public AnalyticsDrawerView(VisualElement drawerHost, SpectatorAnalyticsState analyticsState, FontDefinition? monospaceFont)
         {
@@ -86,6 +95,9 @@ namespace RtsDemo.Presentation.UI
             if (host == null) return;
             QueryElements();
             BuildLedgerRows();
+            chartsView = new AnalyticsChartsView(chartsHeaderGroup, chartsSlot, monoFont);
+            chartsView.MilestoneActivated += OnMilestonePinActivated;
+            chartsView.ShowInFeedRequested += OnShowMilestoneInFeedRequested;
             WireControls();
             RefreshTabAndFilterVisuals();
         }
@@ -103,10 +115,31 @@ namespace RtsDemo.Presentation.UI
             filterSeat = null;
             filterCategory = DoctrineEventFilterCategory.All;
             keyMilestonesOnly = false;
+            highlightedEventSequence = null;
             filterRevision++;
             InvalidateEventFeed();
+            chartsView?.ResetView();
             RefreshTabAndFilterVisuals();
             if (lastSnapshot != null) RefreshEventFeed(force: true);
+        }
+
+        public void SelectChartGroup(TelemetryChartGroup group) => chartsView?.SelectChartGroup(group);
+        public void SelectChartViewMode(TelemetrySeriesViewMode mode) => chartsView?.SelectViewMode(mode);
+        public void SelectChartDomainFilter(TelemetryDomainFilter domain) => chartsView?.SelectDomainFilter(domain);
+        public void SelectChartSubMetric(TelemetryChartSubMetric subMetric) => chartsView?.SelectSubMetric(subMetric);
+        public bool HoverChartAtTime(double? matchTimeSeconds) => chartsView != null && chartsView.HoverAtTime(matchTimeSeconds);
+
+        public void HighlightEvent(uint? sequence)
+        {
+            highlightedEventSequence = sequence;
+            chartsView?.HighlightMilestone(sequence);
+            ApplyEventRowSelectionVisuals();
+        }
+
+        public bool TryActivateChartMilestone(uint sequence, out TimelineMilestonePin pin)
+        {
+            pin = default;
+            return chartsView != null && chartsView.TryActivateMilestone(sequence, out pin);
         }
 
         public void SelectTab(AnalyticsDrawerTab tab)
@@ -154,6 +187,7 @@ namespace RtsDemo.Presentation.UI
             BindMatchResult(data);
             BindLedger(data);
             RefreshEventFeed(force: false);
+            chartsView?.ApplySnapshot(data);
         }
 
         private void QueryElements()
@@ -536,6 +570,8 @@ namespace RtsDemo.Presentation.UI
             row.AddToClassList("event-row");
             if (hasLocation) row.AddToClassList("event-row--locatable");
             if (milestone) row.AddToClassList("event-row--milestone");
+            if (highlightedEventSequence.HasValue && highlightedEventSequence.Value == evt.Sequence)
+                row.AddToClassList("event-row--selected");
 
             var seatBar = new VisualElement { pickingMode = PickingMode.Ignore };
             seatBar.AddToClassList("event-seat-bar");
@@ -575,10 +611,43 @@ namespace RtsDemo.Presentation.UI
             if (!hasLocation) jumpTag.AddToClassList("event-jump-tag--none");
             row.Add(jumpTag);
 
-            if (hasLocation)
-                row.RegisterCallback<ClickEvent>(_ => EventFocusRequested?.Invoke(entry));
+            row.RegisterCallback<ClickEvent>(_ =>
+            {
+                HighlightEvent(evt.Sequence);
+                if (hasLocation) EventFocusRequested?.Invoke(entry);
+            });
 
             return row;
+        }
+
+        private void OnMilestonePinActivated(TimelineMilestonePin pin)
+        {
+            HighlightEvent(pin.Sequence);
+            MilestonePinActivated?.Invoke(pin);
+        }
+
+        private void OnShowMilestoneInFeedRequested(uint sequence)
+        {
+            filterFaction = null;
+            filterSeat = null;
+            filterCategory = DoctrineEventFilterCategory.All;
+            keyMilestonesOnly = false;
+            filterRevision++;
+            HighlightEvent(sequence);
+            SelectTab(AnalyticsDrawerTab.EventFeed);
+            RefreshEventFeed(force: true);
+            var row = eventsScroll?.Q<VisualElement>(FormattableString.Invariant($"doctrine-event-row-{sequence}"));
+            if (row != null) eventsScroll.ScrollTo(row);
+        }
+
+        private void ApplyEventRowSelectionVisuals()
+        {
+            if (eventsScroll == null) return;
+            string targetName = highlightedEventSequence.HasValue
+                ? FormattableString.Invariant($"doctrine-event-row-{highlightedEventSequence.Value}")
+                : null;
+            eventsScroll.Query<VisualElement>(className: "event-row").ForEach(row =>
+                ToggleClass(row, "event-row--selected", targetName != null && row.name == targetName));
         }
 
         private static string FormatEventDetail(in AiDoctrineEvent evt)
