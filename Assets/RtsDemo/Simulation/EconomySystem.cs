@@ -66,7 +66,7 @@ namespace RtsDemo.Simulation
             depositClaims.Dispose();
         }
 
-        [BurstCompile]
+        [BurstCompile(CompileSynchronously = true)]
         public void OnUpdate(ref SystemState state)
         {
             var match = SystemAPI.GetSingleton<MatchState>();

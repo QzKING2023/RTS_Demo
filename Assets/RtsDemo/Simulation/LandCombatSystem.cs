@@ -55,7 +55,7 @@ namespace RtsDemo.Simulation
             grid.Buckets.Dispose();
         }
 
-        [BurstCompile]
+        [BurstCompile(CompileSynchronously = true)]
         public void OnUpdate(ref SystemState state)
         {
             var match = SystemAPI.GetSingleton<MatchState>();
@@ -119,12 +119,16 @@ namespace RtsDemo.Simulation
             }
             IntelQuery.Merge(ref map,grid,bodies);
             moves.Clear();
+            SystemAPI.TryGetSingletonBuffer<AiControlledSeat>(out var controlled);
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var b = bodies[i];
                 if (b.Hp <= 0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed == 0) continue;
                 if (!b.Order.HasGoal && Acquire(ref map,b,out _,out _,out _) >= 0) continue;
-                PlanMove(ref map,i,b);
+                bool hold = false;
+                if (!b.Order.HasGoal && controlled.IsCreated)
+                    foreach (var seat in controlled) if (seat.SeatIndex == b.Owner.SeatIndex) hold = true;
+                if (!hold) PlanMove(ref map,i,b);
             }
             moves.AsArray().Sort();
             for (int m = 0; m < moves.Length; m++)

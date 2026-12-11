@@ -20,6 +20,25 @@ namespace RtsDemo.Tests
         public Entity Match { get; }
         public MatchState State => Manager.GetComponentData<MatchState>(Match);
         public Entity[] Units { get; }
+        public RtsDemo.AI.StrategicAiSystem Ai => world.GetOrCreateSystemManaged<RtsDemo.AI.StrategicAiSystem>();
+        public void EnableAi(uint seed, params byte[] seats) =>
+            RtsDemo.AI.StrategicAi.Attach(Manager,Match,seed,seats);
+        public void StepAiFull()
+        {
+            topology.Update(world.Unmanaged);
+            Ai.Update();
+            StepEconomy();
+        }
+        public RtsDemo.AI.AiDoctrineEvent[] Events =>
+            Manager.GetBuffer<RtsDemo.AI.AiDoctrineEvent>(Match).AsNativeArray().ToArray();
+        public static SeatSetup Funded(byte seat,int x,int y,params ushort[] roster)
+        {
+            var setup=Seat(seat,x,y,troops:0);
+            setup.StartingMass=setup.MassStorageCap=210;
+            setup.StartingEnergy=setup.EnergyStorageCap=720;
+            if(roster.Length>0) setup.Loadout=roster.Select(id=>new StartingUnit {UnitId=id,Count=1}).ToArray();
+            return setup;
+        }
         public CombatTestWorld(SeatSetup[] seats, int width = 16, int height = 8,
             Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0, int2[] deposits = null, bool reverseAllocation = false)
         {

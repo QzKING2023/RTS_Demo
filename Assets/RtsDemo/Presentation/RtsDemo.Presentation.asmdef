@@ -5,6 +5,7 @@
     "RtsDemo.Map",
     "RtsDemo.Units",
     "RtsDemo.Simulation",
+    "RtsDemo.AI",
     "Unity.Entities",
     "Unity.Entities.Graphics",
     "Unity.Transforms",

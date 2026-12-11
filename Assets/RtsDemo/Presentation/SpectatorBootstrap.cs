@@ -166,19 +166,17 @@ namespace RtsDemo.Presentation
                 for (int i = 0; i < setup.Seats.Length; i++)
                 {
                     int team = i / seatsPerTeam, slot = i % seatsPerTeam;
-                    var faction = (Faction)(i % 3);
-                    ushort core = (ushort)(101 + 100*(int)faction);
-                    setup.Seats[i] = new SeatSetup { SeatIndex = (byte)(team*4+slot), Faction = faction,
+                    setup.Seats[i] = new SeatSetup { SeatIndex = (byte)(team*4+slot), Faction = Faction.Atlas,
                         Anchor = new int2((slot+1)*map.Size.x/(seatsPerTeam+1), team == 0 ? 1 : map.Size.y-2),
-                        EnergyStorageCap = faction == Faction.Lattice ? 120 : 0,
-                        StartingEnergy = faction == Faction.Lattice ? 120 : 0,
-                        Loadout = faction == Faction.Lattice ? new[] { new StartingUnit { UnitId = core, Count = 1 },
-                            new StartingUnit { UnitId = 209, Count = 1 }, new StartingUnit { UnitId = 202, Count = 3 } }
-                            : new[] { new StartingUnit { UnitId = core, Count = 1 },
-                            new StartingUnit { UnitId = (ushort)(core+1), Count = 3 } } };
+                        MassStorageCap = 210, StartingMass = 210, EnergyStorageCap = 720, StartingEnergy = 720,
+                        Loadout = new[] { new StartingUnit { UnitId = 101, Count = 1 } } };
                 }
             }
             match = MatchSpawner.Start(manager,setup);
+            var controlled = new List<byte>();
+            foreach (var seat in setup.Seats)
+                if (seat.Faction == Faction.Atlas) controlled.Add(seat.SeatIndex);
+            RtsDemo.AI.StrategicAi.Attach(manager,match,seed,controlled);
             unrenderedWrecks = manager.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Wreckage>() },

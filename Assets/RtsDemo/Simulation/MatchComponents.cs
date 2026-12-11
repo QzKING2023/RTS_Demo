@@ -32,6 +32,7 @@ namespace RtsDemo.Simulation
         public int LiveCores;
         public uint EliminationTick;
     }
+    public struct AiControlledSeat : IBufferElementData { public byte SeatIndex; }
     public struct SimId : IComponentData { public uint Value; }
     public struct Health : IComponentData { public float Current; }
     public struct Wreckage : IComponentData { public float MassValue; }

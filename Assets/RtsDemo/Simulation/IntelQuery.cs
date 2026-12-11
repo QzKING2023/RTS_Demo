@@ -6,8 +6,12 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
-    internal static class IntelQuery
+    public static class IntelQuery
     {
+        public static bool OpticalVisible(ref MapBlueprintBlob map, float3 from, float3 to, float range) =>
+            range > 0 && math.distancesq(from.xz,to.xz) <= range * range &&
+            !MapQuery.IsBallisticPathBlocked(ref map,from,to-from,0,1);
+
         internal static void Merge(ref MapBlueprintBlob map, SpatialGrid grid, NativeList<Body> bodies)
         {
             for (int i = 0; i < bodies.Length; i++)
@@ -32,7 +36,7 @@ namespace RtsDemo.Simulation
                     IntelMask mask = IntelMask.None;
                     if (stats.OpticalRange > 0 && distance <= stats.OpticalRange &&
                         (domain != CombatDomain.Submerged || observer.Def.Identity.Domain == CombatDomain.Submerged) &&
-                        !MapQuery.IsBallisticPathBlocked(ref map,observer.Center,target.Center-observer.Center,0,1))
+                        OpticalVisible(ref map,observer.Center,target.Center,stats.OpticalRange))
                         mask |= IntelMask.Optical;
                     if (!observer.SensorsOffline && domain != CombatDomain.Submerged &&
                         stats.RadarRange > 0 && distance <= stats.RadarRange) mask |= IntelMask.Radar;

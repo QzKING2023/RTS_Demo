@@ -1,0 +1,4 @@
+{
+  "name": "RtsDemo.AI",
+  "references": ["RtsDemo.Core", "RtsDemo.Map", "RtsDemo.Units", "RtsDemo.Simulation", "Unity.Entities", "Unity.Collections"]
+}

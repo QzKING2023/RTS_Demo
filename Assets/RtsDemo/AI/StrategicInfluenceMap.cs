@@ -1,0 +1,39 @@
+using RtsDemo.Map;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    public sealed class StrategicInfluenceMap
+    {
+        readonly int2 size;
+        readonly uint[] lastSeen;
+        public readonly int[] Friendly, Threat;
+        public StrategicInfluenceMap(int2 size)
+        {
+            this.size = size;
+            lastSeen = new uint[size.x * size.y];
+            Friendly = new int[lastSeen.Length];
+            Threat = new int[lastSeen.Length];
+        }
+        public int Index(int2 cell) => cell.y * size.x + cell.x;
+        public void See(int2 cell, uint tick) => lastSeen[Index(cell)] = tick;
+        public bool Visible(int2 cell, uint tick) => lastSeen[Index(cell)] == tick;
+        public int2 Search(ref MapBlueprintBlob map, int2 home, uint seed)
+        {
+            var mirror = MapSymmetryTransform.Apply(map.Symmetry,size,home);
+            int2 best = home;
+            double min = double.PositiveInfinity;
+            for (int i = 0; i < lastSeen.Length; i++)
+            {
+                int2 cell = new int2(i % size.x,i / size.x);
+                if (!DomainAllowed(ref map,cell)) continue;
+                double score = lastSeen[i] * 1e8 + math.distancesq((float2)cell,mirror) +
+                    (math.hash(new uint2(seed,(uint)i)) & 255) / 256.0;
+                if (score < min) { min = score; best = cell; }
+            }
+            return best;
+        }
+        static bool DomainAllowed(ref MapBlueprintBlob map,int2 cell) =>
+            RtsDemo.Simulation.DomainMovement.CanOccupy(ref map,cell,RtsDemo.Core.CombatDomain.Land);
+    }
+}
