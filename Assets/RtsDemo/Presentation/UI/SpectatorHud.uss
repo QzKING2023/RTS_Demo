@@ -662,11 +662,13 @@
 
 .matchmaker-modal {
     width: 780px;
+    max-height: 94%;
     padding: 0;
     flex-direction: column;
 }
 
 .modal-header {
+    flex-shrink: 0;
     background-color: var(--palette-ui-surface-header);
     border-bottom-width: 1px;
     border-bottom-color: var(--palette-ui-border-subtle);
@@ -685,6 +687,11 @@
 .modal-body {
     padding: 12px 14px;
     flex-direction: column;
+}
+
+.modal-scroll {
+    flex-shrink: 1;
+    min-height: 0;
 }
 
 .modal-section {
@@ -779,11 +786,40 @@
 }
 
 .batch-runner-slot {
-    display: none;
-    margin-bottom: 8px;
+    padding: 8px;
+    background-color: var(--palette-ui-surface-inset);
+}
+
+.batch-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.batch-input, .batch-path, .batch-column {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 6px;
+}
+
+.batch-row .unity-base-field__label {
+    min-width: 48px;
+    color: var(--palette-ui-text-secondary);
+}
+
+.batch-column {
+    align-self: stretch;
+}
+
+.batch-text {
+    white-space: normal;
+    font-size: 11px;
+    color: var(--palette-ui-text-secondary);
 }
 
 .modal-footer {
+    flex-shrink: 0;
     background-color: var(--palette-ui-surface-header);
     border-top-width: 1px;
     border-top-color: var(--palette-ui-border-subtle);

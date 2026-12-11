@@ -1,10 +1,13 @@
 using System.Collections;
+using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
 using RtsDemo.Presentation.UI;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Core;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -297,6 +300,155 @@ namespace RtsDemo.Tests.PlayMode
                 Object.DestroyImmediate(fieldGo);
                 Object.DestroyImmediate(camGo);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator BatchMatchesLiveSpectatorAssassination()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(directory, "batch.json");
+            var field = new GameObject("Batch parity battlefield");
+            field.SetActive(false);
+            var renderer = field.AddComponent<BattlefieldRenderer>();
+            var bootstrap = field.AddComponent<SpectatorBootstrap>();
+            UnitCatalogAsset catalog = null;
+#if UNITY_EDITOR
+            catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(UnitCatalogPath);
+            renderer.SetMaterials(AssetDatabase.LoadAssetAtPath<Material>(OpaqueMatPath),
+                AssetDatabase.LoadAssetAtPath<Material>(OverlayMatPath));
+            bootstrap.SetUnitAssets(AssetDatabase.LoadAssetAtPath<Material>(UnitMaterialPath), catalog);
+#endif
+            try
+            {
+                Assert.That(catalog, Is.Not.Null);
+                bootstrap.SetDefaultMatchMode(true, 1);
+                field.SetActive(true);
+                var config = MatchLaunchConfig.CreateDefault(1);
+                config.SetSeatFaction(4, Faction.Lattice);
+                bootstrap.PlaybackState.IsPaused = true;
+                bootstrap.LaunchMatch(config);
+                using var batch = BatchMatchRunner.Start(new BatchMatchRequest(config, 1), path, catalog);
+                var world = bootstrap.ActiveWorld;
+                var group = world.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
+                var manager = world.EntityManager;
+                var state = manager.GetComponentData<MatchState>(bootstrap.ActiveMatch);
+                for (int tick = 0; tick < 36000 && (!state.Finished || batch.Status == BatchRunStatus.Running); tick += 512)
+                {
+                    var rateManager = group.RateManager;
+                    var time = world.Time;
+                    try
+                    {
+                        group.RateManager = null;
+                        for (int step = 0; step < 512 && !state.Finished; step++)
+                        {
+                            world.SetTime(new TimeData((state.Tick + 1d) / MatchState.TickRate, 1f / MatchState.TickRate));
+                            group.Update();
+                            state = manager.GetComponentData<MatchState>(bootstrap.ActiveMatch);
+                        }
+                    }
+                    finally
+                    {
+                        group.RateManager = rateManager;
+                        world.SetTime(time);
+                    }
+                    batch.Advance(512);
+                    if (!state.Finished || batch.Status == BatchRunStatus.Running) yield return null;
+                }
+
+                Assert.That(state.Finished, Is.True);
+                Assert.That(batch.Status, Is.EqualTo(BatchRunStatus.Completed), batch.Error?.ToString());
+                var record = BatchMatchLedger.Load(path).Records.Single();
+                Assert.That(record.WinningTeam, Is.EqualTo(state.WinningTeam));
+                Assert.That(record.DurationTicks, Is.EqualTo(state.Tick));
+                Assert.That(record.DurationSeconds, Is.EqualTo(state.MatchElapsedSeconds).Within(1e-9));
+            }
+            finally
+            {
+                Object.DestroyImmediate(field);
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator BatchModalKeepsFooterVisibleAndProgressSurvivesReload()
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N"))).FullName;
+            string ledger = Path.Combine(directory, "fixture.json");
+            var rows = Enumerable.Range(0, 8).Select(i =>
+                $"{{\"SeatIndex\":{i},\"TeamIndex\":{i / 4},\"Faction\":{i % 3},\"SpawnSide\":{i / 4},\"SpawnSlot\":{i % 4},\"Won\":{(i < 4 ? "true" : "false")}}}");
+            File.WriteAllText(ledger, $"{{\"Version\":1,\"Records\":[{{\"SeatsPerTeam\":4,\"DurationSeconds\":10,\"Seats\":[{string.Join(",", rows)}]}}]}}");
+            try
+            {
+                foreach (int height in new[] { 1080, 1200 })
+                {
+                    TearDown();
+                    var hud = CreateHudAtResolution(1920, height);
+                    yield return null;
+                    hud.OpenMatchmaker();
+                    hud.SetDraftSeatsPerTeam(4);
+                    hud.LoadBatchLedger(ledger);
+                    yield return null;
+                    yield return null;
+
+                    var root = hud.Root.worldBound;
+                    foreach (var name in new[] { "matchmaker-modal", "modal-balance-btn", "modal-launch-btn" })
+                    {
+                        var bounds = hud.Root.Q<VisualElement>(name).worldBound;
+                        Assert.That(bounds.width, Is.GreaterThan(0f), name);
+                        Assert.That(bounds.height, Is.GreaterThan(0f), name);
+                        Assert.That(bounds.xMin, Is.GreaterThanOrEqualTo(root.xMin), name);
+                        Assert.That(bounds.yMin, Is.GreaterThanOrEqualTo(root.yMin), name);
+                        Assert.That(bounds.xMax, Is.LessThanOrEqualTo(root.xMax), name);
+                        Assert.That(bounds.yMax, Is.LessThanOrEqualTo(root.yMax), name);
+                    }
+                    Assert.That(hud.BatchRunnerSlot.Q<Label>("batch-factions").text, Does.Contain("Atlas"));
+                    Assert.That(hud.BatchRunnerSlot.Q<Label>("batch-matchups").text, Does.Contain(" vs "));
+                    Assert.That(hud.BatchRunnerSlot.Q<Label>("batch-spawn-positions").text, Does.Contain("4v4"));
+
+                    hud.TogglePause();
+                    hud.StartDraftBatch(2, jsonPath: Path.Combine(directory, $"run-{height}.json"));
+                    hud.CloseMatchmaker();
+                    yield return null;
+                    yield return null;
+                    Assert.That(Time.timeScale, Is.Zero);
+                    var runner = hud.BatchRunner;
+                    uint tick = runner.CurrentTick;
+                    Assert.That(tick, Is.GreaterThan(0u));
+                    hud.OpenMatchmaker();
+                    var oldSlot = hud.BatchRunnerSlot;
+                    var panel = hud.GetComponent<PanelRenderer>();
+                    var original = panel.visualTreeAsset;
+                    var replacement = Object.Instantiate(original);
+                    try
+                    {
+                        panel.visualTreeAsset = replacement;
+                        yield return null;
+                        yield return null;
+                        Assert.That(hud.BatchRunnerSlot, Is.Not.SameAs(oldSlot));
+                        Assert.That(hud.BatchRunner, Is.SameAs(runner));
+                        Assert.That(runner.CurrentTick, Is.GreaterThan(tick));
+                        Assert.That(hud.BatchRunnerSlot.Query<Button>("batch-stop-btn").ToList().Count, Is.EqualTo(1));
+                        Assert.That(hud.BatchRunnerSlot.Q<Label>("batch-progress").text, Does.Contain("0 / 2"));
+                        var stop = hud.BatchRunnerSlot.Q<Button>("batch-stop-btn");
+                        using (var submit = NavigationSubmitEvent.GetPooled())
+                        {
+                            submit.target = stop;
+                            stop.SendEvent(submit);
+                        }
+                        Assert.That(runner.Status, Is.EqualTo(BatchRunStatus.Canceled));
+                        Assert.That(File.Exists(runner.JsonPath), Is.False);
+                        hud.LoadBatchLedger(ledger);
+                        hud.ExportBatchCsv(directory);
+                        Assert.That(File.ReadAllLines(Path.Combine(directory, "matches.csv")).Length, Is.EqualTo(9));
+                    }
+                    finally
+                    {
+                        panel.visualTreeAsset = original;
+                        Object.DestroyImmediate(replacement);
+                    }
+                }
+            }
+            finally { Directory.Delete(directory, true); }
         }
 
         private SpectatorHudController CreateHudAtResolution(int width, int height)

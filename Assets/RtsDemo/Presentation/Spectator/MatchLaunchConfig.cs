@@ -33,6 +33,7 @@ namespace RtsDemo.Presentation
         };
     }
 
+    [Serializable]
     public struct SeatLaunchSpec
     {
         public byte SeatIndex, TeamIndex;
@@ -197,11 +198,50 @@ namespace RtsDemo.Presentation
         {
             var anchors = new int2[SeatsPerTeam];
             var occupied = new HashSet<int2>();
-            bool acrossX = map.Symmetry == MapSymmetry.MirrorX;
+            var deposits = new HashSet<int2>();
+            var sideDeposits = new List<int2>();
+            bool acrossX = map.Symmetry != MapSymmetry.MirrorZ;
+            int half = (acrossX ? map.Size.x : map.Size.y) / 2;
+            for (int i = 0; i < map.MassDeposits.Length; i++)
+            {
+                var deposit = map.MassDeposits[i];
+                deposits.Add(deposit);
+                if (IsPlains(map[deposit]) && (acrossX ? deposit.x < half : deposit.y < half))
+                    sideDeposits.Add(deposit);
+            }
+            sideDeposits.Sort((a, b) =>
+            {
+                int cmp = (acrossX ? a.y : a.x).CompareTo(acrossX ? b.y : b.x);
+                return cmp != 0 ? cmp : (acrossX ? a.x : a.y).CompareTo(acrossX ? b.x : b.y);
+            });
+
+            float midAlong = sideDeposits.Count > 0
+                ? 0.5f * ((acrossX ? sideDeposits[0].y : sideDeposits[0].x) +
+                          (acrossX ? sideDeposits[^1].y : sideDeposits[^1].x))
+                : 0f;
+
             for (int i = 0; i < anchors.Length; i++)
             {
-                int along = (i + 1) * (acrossX ? map.Size.y : map.Size.x) / (SeatsPerTeam + 1);
-                var target = acrossX ? new int2(1, along) : new int2(along, 1);
+                int2 target;
+                if (sideDeposits.Count > 0)
+                {
+                    int depositIndex = sideDeposits.Count >= 4
+                        ? i switch { 0 => 1, 1 => sideDeposits.Count - 2, 2 => 0, _ => sideDeposits.Count - 1 }
+                        : i % sideDeposits.Count;
+                    var basis = sideDeposits[depositIndex];
+                    int basisAlong = acrossX ? basis.y : basis.x;
+                    int dir = basisAlong < midAlong ? -1 : 1;
+                    bool inner = sideDeposits.Count < 4 || (depositIndex > 0 && depositIndex < sideDeposits.Count - 1);
+                    int offset = dir * ((inner ? 2 : 1) + (i / sideDeposits.Count) * 3);
+                    target = acrossX ? new int2(basis.x - 1, basis.y + offset) : new int2(basis.x + offset, basis.y - 1);
+                    target = math.clamp(target, new int2(1, 1), map.Size - new int2(2, 2));
+                }
+                else
+                {
+                    int along = (i + 1) * (acrossX ? map.Size.y : map.Size.x) / (SeatsPerTeam + 1);
+                    target = acrossX ? new int2(1, along) : new int2(along, 1);
+                }
+
                 float best = float.PositiveInfinity;
                 for (int z = 1; z < map.Size.y - 1; z++)
                 for (int x = 1; x < map.Size.x - 1; x++)
@@ -210,7 +250,8 @@ namespace RtsDemo.Presentation
                     var partner = MapSymmetryTransform.Apply(map.Symmetry, map.Size, cell);
                     float distance = math.distancesq((float2)cell, target);
                     if (distance >= best || cell.Equals(partner) || occupied.Contains(cell) ||
-                        occupied.Contains(partner) || !IsPlains(map[cell]) || !IsPlains(map[partner]))
+                        occupied.Contains(partner) || deposits.Contains(cell) || deposits.Contains(partner) ||
+                        !IsPlains(map[cell]) || !IsPlains(map[partner]))
                         continue;
 
                     best = distance;

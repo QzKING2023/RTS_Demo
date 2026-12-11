@@ -38,8 +38,10 @@ namespace RtsDemo.Map
             SetOrbit(Axis(rim + 1, center), new MapCell(ElevationTier.Seabed, outward));
 
             var deposits = new List<int2>();
+            AddDeposit(Axis(4, center - 4));
             AddDeposit(Axis(4, center - 1));
             AddDeposit(Axis(4, center + 1));
+            AddDeposit(Axis(4, center + 4));
             AddDeposit(Axis(rim + 2, center - 1));
             AddDeposit(Axis(rim + 2, center + 1));
             var map = new MapBlueprint(size, 4, 2, 3, symmetry, cells, deposits.ToArray());

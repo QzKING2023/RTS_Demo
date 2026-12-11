@@ -42,6 +42,7 @@ namespace RtsDemo.Presentation
         private bool hasRenderQueries;
 
         public World ActiveWorld => world;
+        internal UnitCatalogAsset AuthoredCatalog => unitCatalog;
         public Entity ActiveMatch => match;
         public MatchLaunchConfig CurrentConfig { get; private set; }
         public SpectatorPlaybackState PlaybackState { get; } = new();
@@ -130,15 +131,11 @@ namespace RtsDemo.Presentation
             {
                 GetComponent<BattlefieldRenderer>().Build(map);
                 var manager = world.EntityManager;
-                blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
-                mapEntity = manager.CreateEntity(typeof(MapBlueprintSingleton));
-                manager.SetComponentData(mapEntity, new MapBlueprintSingleton { Blueprint = blob });
+                SpectatorMatchRuntime.InstallMap(manager, map, ref blob, ref mapEntity);
                 manager.AddComponent<IntelObserverSingleton>(mapEntity);
                 PlaybackState.ApplyObserverIntel(manager);
 
-                catalogBlob = CreateUnitCatalog();
-                catalogEntity = manager.CreateEntity(typeof(UnitCatalogSingleton));
-                manager.SetComponentData(catalogEntity, new UnitCatalogSingleton { Catalog = catalogBlob });
+                SpectatorMatchRuntime.InstallCatalog(manager, unitCatalog, ref catalogBlob, ref catalogEntity);
                 meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
 
                 var camera = Camera.main;
@@ -191,26 +188,6 @@ namespace RtsDemo.Presentation
                 terrainHeight + unitHeight, world);
         }
 
-        private BlobAssetReference<UnitCatalogBlob> CreateUnitCatalog()
-        {
-            var authored = unitCatalog != null ? unitCatalog : UnitRosterFactory.CreateDefaultCatalog();
-            var runtimeCatalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
-            int ownedStart = unitCatalog != null ? authored.Definitions.Length : 0;
-            try
-            {
-                runtimeCatalog.Definitions = UnitRosterFactory.WithEconomyDefinitions(authored.Definitions);
-                return UnitCatalogBlob.Create(runtimeCatalog, Allocator.Persistent);
-            }
-            finally
-            {
-                var definitions = runtimeCatalog.Definitions ?? authored.Definitions;
-                for (int i = ownedStart; i < definitions.Length; i++)
-                    Destroy(definitions[i]);
-                Destroy(runtimeCatalog);
-                if (unitCatalog == null) Destroy(authored);
-            }
-        }
-
         private Material GetUnitMaterial()
         {
             if (unitMaterial != null)
@@ -226,8 +203,7 @@ namespace RtsDemo.Presentation
 
         private void StartMatch(EntityManager manager, MatchSetup setup, MatchLaunchConfig config)
         {
-            match = MatchSpawner.Start(manager, setup);
-            RtsDemo.AI.StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
+            SpectatorMatchRuntime.Start(manager, setup, config, ref match);
             SimulationStepTimingUtility.ResetPeak(manager, match);
             unrenderedWrecks = manager.CreateEntityQuery(new EntityQueryDesc
             {

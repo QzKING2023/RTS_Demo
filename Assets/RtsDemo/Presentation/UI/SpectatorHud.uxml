@@ -244,31 +244,33 @@
                     <ui:Button name="modal-close-btn" text="✕" class="hud-btn hud-btn--icon" />
                 </ui:VisualElement>
 
-                <ui:VisualElement class="modal-body">
-                    <ui:VisualElement class="modal-section">
-                        <ui:VisualElement class="modal-group">
-                            <ui:Label text="SCALE" class="modal-label" />
-                            <ui:Button name="scale-1v1-btn" text="1v1" class="hud-btn" />
-                            <ui:Button name="scale-2v2-btn" text="2v2" class="hud-btn" />
-                            <ui:Button name="scale-3v3-btn" text="3v3" class="hud-btn" />
-                            <ui:Button name="scale-4v4-btn" text="4v4" class="hud-btn hud-btn--active" />
+                <ui:ScrollView name="matchmaker-scroll" class="modal-scroll" horizontal-scroller-visibility="Hidden">
+                    <ui:VisualElement class="modal-body">
+                        <ui:VisualElement class="modal-section">
+                            <ui:VisualElement class="modal-group">
+                                <ui:Label text="SCALE" class="modal-label" />
+                                <ui:Button name="scale-1v1-btn" text="1v1" class="hud-btn" />
+                                <ui:Button name="scale-2v2-btn" text="2v2" class="hud-btn" />
+                                <ui:Button name="scale-3v3-btn" text="3v3" class="hud-btn" />
+                                <ui:Button name="scale-4v4-btn" text="4v4" class="hud-btn hud-btn--active" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="modal-group">
+                                <ui:Label text="MAP" class="modal-label" />
+                                <ui:Button name="map-twinstraits-btn" text="Twin Straits" class="hud-btn hud-btn--active" />
+                                <ui:Button name="map-splitbasin-btn" text="Split Basin" class="hud-btn" />
+                                <ui:Button name="map-highcliffs-btn" text="High Cliffs" class="hud-btn" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="modal-group">
+                                <ui:Label text="SEED" class="modal-label" />
+                                <ui:TextField name="seed-field" value="42" class="seed-input tabular-num" />
+                                <ui:Button name="seed-random-btn" text="RND" class="hud-btn" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement class="modal-group">
-                            <ui:Label text="MAP" class="modal-label" />
-                            <ui:Button name="map-twinstraits-btn" text="Twin Straits" class="hud-btn hud-btn--active" />
-                            <ui:Button name="map-splitbasin-btn" text="Split Basin" class="hud-btn" />
-                            <ui:Button name="map-highcliffs-btn" text="High Cliffs" class="hud-btn" />
-                        </ui:VisualElement>
-                        <ui:VisualElement class="modal-group">
-                            <ui:Label text="SEED" class="modal-label" />
-                            <ui:TextField name="seed-field" value="42" class="seed-input tabular-num" />
-                            <ui:Button name="seed-random-btn" text="RND" class="hud-btn" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
 
-                    <ui:VisualElement name="seat-config-grid" class="seat-config-grid" />
-                    <ui:VisualElement name="batch-runner-slot" class="batch-runner-slot" />
-                </ui:VisualElement>
+                        <ui:VisualElement name="seat-config-grid" class="seat-config-grid" />
+                        <ui:VisualElement name="batch-runner-slot" class="batch-runner-slot" />
+                    </ui:VisualElement>
+                </ui:ScrollView>
 
                 <ui:VisualElement class="modal-footer">
                     <ui:Label name="modal-validation" text="" class="modal-validation" />

@@ -40,9 +40,16 @@ namespace RtsDemo.AI
         {
             if(DoctrinePlanning.Active(c,u,out _)) return;
             bool engineer=u.Definition.Identity.UnitId==206;
+            var econ=c.Observation.Economy;
+            if(engineer && econ.MassGeneration==0 && econ.MassStored<35 && c.Wrecks.Count>0)
+            {
+                var wreck=c.Wrecks[0];
+                c.Commands.Reclaim(u,wreck.id,wreck.cell);
+                c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,wreck.cell),AiObjectiveKind.Contest);
+                return;
+            }
             ushort id=0;
             int2 goal=p.Deposit??p.ObjectiveCell;
-            var econ=c.Observation.Economy;
             if(p.Shield && !DoctrinePlanning.Has(c,210)) id=210;
             else if(!DoctrinePlanning.Has(c,209) || (p.Power || econ.EnergyGeneration<36) &&
                 (p.Recovery || DoctrinePlanning.Has(c,208)) && !DoctrinePlanning.Pending(c,209)) id=209;

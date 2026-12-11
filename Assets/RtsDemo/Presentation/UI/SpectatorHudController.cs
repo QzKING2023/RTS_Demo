@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using Unity.Entities;
@@ -92,6 +93,7 @@ namespace RtsDemo.Presentation.UI
         private Button seedRandomBtn;
         private VisualElement seatConfigGrid;
         private VisualElement batchRunnerSlot;
+        private BatchRunnerView batchRunnerView;
         private Label modalValidationLabel;
         private Button modalBalanceBtn;
         private Button modalLaunchBtn;
@@ -101,6 +103,9 @@ namespace RtsDemo.Presentation.UI
         public VisualElement AnalyticsChartsSlot => analyticsDrawerView?.ChartsSlot;
         public AnalyticsChartsView AnalyticsChartsView => analyticsDrawerView?.ChartsView;
         public VisualElement BatchRunnerSlot => batchRunnerSlot;
+        public BatchMatchRunner BatchRunner { get; private set; }
+        public BatchMatchLedger BatchLedger { get; private set; }
+        internal string BatchLedgerPath { get; private set; }
         public SpectatorTelemetrySnapshot LatestSnapshot => snapshot;
         public SpectatorAnalyticsState AnalyticsState => telemetryCollector.Analytics;
         public TelemetryTimeSeriesBuffer TimeSeries => telemetryCollector.TimeSeries;
@@ -158,6 +163,7 @@ namespace RtsDemo.Presentation.UI
 
         private void OnDisable()
         {
+            CancelBatch();
             if (bootstrap != null)
                 bootstrap.MatchStarted -= OnBootstrapMatchStarted;
             SetCameraInputBlocked(false);
@@ -184,6 +190,15 @@ namespace RtsDemo.Presentation.UI
 
         private void Update()
         {
+            if (BatchRunner?.Status == BatchRunStatus.Running)
+            {
+                double deadline = Time.realtimeSinceStartupAsDouble + 0.008;
+                int completed = BatchRunner.Completed;
+                do BatchRunner.Advance(8);
+                while (BatchRunner.Status == BatchRunStatus.Running && BatchRunner.Completed == completed &&
+                    Time.realtimeSinceStartupAsDouble < deadline);
+                batchRunnerView?.Refresh();
+            }
             if (Root == null) return;
 
             if (Application.isPlaying)
@@ -213,6 +228,7 @@ namespace RtsDemo.Presentation.UI
             QueryElements(rootElement);
             BuildWingCards();
             BuildModalSeatRows();
+            batchRunnerView = BatchRunnerSlot == null ? null : new BatchRunnerView(this, BatchRunnerSlot);
             ApplyMonospaceFont(rootElement);
             BuildAnalyticsDrawer();
             WireControls();
@@ -1077,6 +1093,57 @@ namespace RtsDemo.Presentation.UI
         }
 
         public MatchLaunchConfig GetDraftConfig() => draftConfig.Clone();
+
+        public void StartDraftBatch(int matchCount, BatchSeedStrategy seedStrategy = BatchSeedStrategy.Incrementing,
+            BatchMapStrategy mapStrategy = BatchMapStrategy.Fixed, string jsonPath = null)
+        {
+            EnsureBatchIdle();
+            var config = GetDraftConfig();
+            if (seedField != null)
+            {
+                if (!uint.TryParse(seedField.value, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint seed))
+                    throw new ArgumentException("Enter an unsigned integer seed.");
+                config.Seed = seed;
+            }
+            var request = new BatchMatchRequest(config, matchCount, seedStrategy, mapStrategy);
+            jsonPath ??= Path.Combine(Application.persistentDataPath, "Batches", $"{Guid.NewGuid():N}.json");
+            BatchRunner?.Dispose();
+            BatchRunner = BatchMatchRunner.Start(request, jsonPath, bootstrap != null ? bootstrap.AuthoredCatalog : null);
+            BatchLedger = BatchRunner.Ledger;
+            BatchLedgerPath = BatchRunner.JsonPath;
+            batchRunnerView?.Refresh();
+        }
+
+        public void CancelBatch()
+        {
+            BatchRunner?.Dispose();
+            batchRunnerView?.Refresh();
+        }
+
+        public void RetryBatchSave()
+        {
+            BatchRunner?.RetrySave();
+            batchRunnerView?.Refresh();
+        }
+
+        public void ExportBatchCsv(string directory) => BatchLedger.ExportCsv(directory);
+
+        public void LoadBatchLedger(string path)
+        {
+            EnsureBatchIdle();
+            var ledger = BatchMatchLedger.Load(path);
+            BatchRunner?.Dispose();
+            BatchRunner = null;
+            BatchLedger = ledger;
+            BatchLedgerPath = Path.GetFullPath(path);
+            batchRunnerView?.Refresh();
+        }
+
+        private void EnsureBatchIdle()
+        {
+            if (BatchRunner?.Status is BatchRunStatus.Running or BatchRunStatus.SaveFailed)
+                throw new InvalidOperationException("Finish or stop the current batch first.");
+        }
 
         public void SetDraftSeatsPerTeam(int seatsPerTeam)
         {
