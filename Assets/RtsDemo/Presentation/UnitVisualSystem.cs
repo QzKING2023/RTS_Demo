@@ -22,59 +22,63 @@ namespace RtsDemo.Presentation
             if (!catalog.TryGetById(unitId, out var definition))
                 throw new ArgumentException($"Unknown unit ID {unitId}.", nameof(unitId));
 
-            var seatColor = UnitSeatColor.FromSeat(seatIndex);
-            var seat = new UnitSeatTeam { SeatIndex = seatIndex, TeamIndex = Palette.TeamForSeat(seatIndex) };
-            var identity = definition.Identity;
-            var turret = new UnitTurretYaw { WorldYawRadians = turretWorldYaw };
-            var visual = new UnitVisualState { VisualScale = 1f };
-            var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
-            var unit = manager.CreateEntity(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(UnitPose),
-                typeof(UnitTurretYaw), typeof(UnitVisualState), typeof(UnitLayerLinks));
+            var unit = manager.CreateEntity(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(UnitPose), typeof(UnitTurretYaw));
             try
             {
-                manager.SetComponentData(unit, identity);
-                manager.SetComponentData(unit, seat);
+                manager.SetComponentData(unit, definition.Identity);
+                manager.SetComponentData(unit, new UnitSeatTeam { SeatIndex = seatIndex, TeamIndex = Palette.TeamForSeat(seatIndex) });
                 manager.SetComponentData(unit, pose);
-                manager.SetComponentData(unit, turret);
-                manager.SetComponentData(unit, visual);
-
-                var layers = new UnitLayerLinks();
-                CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
-                CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
-                    UnitMeshLibrary.GetChassisIndex(identity.Faction, identity.Domain, identity.IsCommandCore));
-                if (identity.HasTurret)
-                    CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
-                CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
-                    UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
-
-                void CreateLayer(ref Entity slot, UnitLayerKind kind, int meshIndex)
-                {
-                    slot = manager.CreateEntity(typeof(LocalTransform), typeof(UnitRenderTransform),
-                        typeof(UnitSeatColor), typeof(UnitVisualParams), typeof(UnitLayerTag));
-                    manager.SetComponentData(unit, layers);
-                    manager.SetComponentData(slot, new UnitLayerTag { OwnerUnit = unit, Kind = kind });
-                    RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
-                        meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
-                    var layer = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom).Get(kind);
-                    manager.SetComponentData(slot, layer.Transform);
-                    manager.SetComponentData(slot, new LocalToWorld { Value = layer.Transform.ToMatrix() });
-                    manager.SetComponentData(slot, seatColor);
-                    manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(layer.Alpha, 0, 0, 0) });
-                }
+                manager.SetComponentData(unit, new UnitTurretYaw { WorldYawRadians = turretWorldYaw });
+                Attach(manager,unit,definition,meshLibrary);
             }
             catch
             {
-                DestroyUnit(manager, unit);
+                DestroyUnit(manager,unit);
                 throw;
             }
             return unit;
+        }
+
+        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary)
+        {
+            var identity = definition.Identity;
+            var seatColor = UnitSeatColor.FromSeat(manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex);
+            var pose = manager.GetComponentData<UnitPose>(unit);
+            var turret = manager.GetComponentData<UnitTurretYaw>(unit);
+            var visual = new UnitVisualState { VisualScale = 1f };
+            manager.AddComponentData(unit,visual);
+            manager.AddComponent<UnitLayerLinks>(unit);
+            var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
+            var layers = new UnitLayerLinks();
+            CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
+            CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
+                UnitMeshLibrary.GetChassisIndex(identity.Faction, identity.Domain, identity.IsCommandCore));
+            if (identity.HasTurret)
+                CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
+            CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
+                UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
+
+            void CreateLayer(ref Entity slot, UnitLayerKind kind, int meshIndex)
+            {
+                slot = manager.CreateEntity(typeof(LocalTransform), typeof(UnitRenderTransform),
+                    typeof(UnitSeatColor), typeof(UnitVisualParams), typeof(UnitLayerTag));
+                manager.SetComponentData(unit, layers);
+                manager.SetComponentData(slot, new UnitLayerTag { OwnerUnit = unit, Kind = kind });
+                RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
+                    meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
+                var layer = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom).Get(kind);
+                manager.SetComponentData(slot, layer.Transform);
+                manager.SetComponentData(slot, new LocalToWorld { Value = layer.Transform.ToMatrix() });
+                manager.SetComponentData(slot, seatColor);
+                manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(layer.Alpha, 0, 0, 0) });
+            }
         }
 
         public static void DestroyUnit(EntityManager manager, Entity unit)
         {
             if (!manager.Exists(unit))
                 return;
-            var links = manager.GetComponentData<UnitLayerLinks>(unit);
+            var links = manager.HasComponent<UnitLayerLinks>(unit) ? manager.GetComponentData<UnitLayerLinks>(unit) : default;
             DestroyLayer(links.ShadowEntity);
             DestroyLayer(links.ChassisEntity);
             DestroyLayer(links.TurretEntity);

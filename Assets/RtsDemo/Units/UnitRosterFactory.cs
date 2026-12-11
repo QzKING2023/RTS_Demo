@@ -47,7 +47,7 @@ namespace RtsDemo.Units
             definition.Domain = domain;
             definition.Role = role;
             definition.Tier = tier;
-            definition.Chassis = new UnitChassisConfig { ChassisRadius = core ? 1.3f : 0.45f + rank * 0.15f, IsCommandCore = core };
+            definition.Chassis = new UnitChassisConfig { ChassisRadius = core ? 1.3f : 0.45f + rank * 0.15f, IsCommandCore = core, IsStructure = id == 201 };
             definition.Turret = new UnitTurretConfig
             {
                 HasTurret = turret,
@@ -55,7 +55,7 @@ namespace RtsDemo.Units
             };
             definition.Combat = new UnitCombatStats
             {
-                MoveSpeed = core ? 1.5f : domain == CombatDomain.Air ? 7f : 4f,
+                MoveSpeed = id == 201 ? 0 : core ? 1.5f : domain == CombatDomain.Air ? 7f : 4f,
                 MaxHealth = 140 * rank * rank,
                 MassCost = 35 * rank * rank,
                 EnergyCost = 120 * rank * rank,
@@ -64,6 +64,13 @@ namespace RtsDemo.Units
                 RadarRange = recon || core ? 26 : 0,
                 SonarRange = sonar ? 20 : 0
             };
+            if (domain == CombatDomain.Land)
+                definition.Weapon = new WeaponProfile
+                {
+                    Mode = id == 102 ? WeaponMode.Indirect : WeaponMode.Direct,
+                    Range = 16, Speed = 18, Gravity = 16, Damage = 95,
+                    SplashRadius = id == 102 ? 2 : 0, TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
+                };
             return definition;
         }
     }

@@ -1,0 +1,46 @@
+using System;
+using RtsDemo.Core;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Simulation
+{
+    [Serializable] public struct StartingUnit { public ushort UnitId; public int Count; }
+    [Serializable] public struct SeatSetup
+    {
+        public byte SeatIndex, TeamIndex;
+        public bool OverrideTeam;
+        public Faction Faction;
+        public int2 Anchor;
+        public StartingUnit[] Loadout;
+    }
+    [Serializable] public class MatchSetup { public SeatSetup[] Seats; }
+    public struct MatchState : IComponentData
+    {
+        public const int TickRate = 30;
+        public uint Tick, NextShotId;
+        public bool Finished;
+        public int WinningTeam;
+        public readonly double MatchElapsedSeconds => Tick / (double)TickRate;
+    }
+    public struct SeatState : IBufferElementData
+    {
+        public byte SeatIndex, TeamIndex;
+        public Faction Faction;
+        public int LiveCores;
+        public uint EliminationTick;
+    }
+    public struct SimId : IComponentData { public uint Value; }
+    public struct Health : IComponentData { public float Current; }
+    public struct Wreckage : IComponentData { public float MassValue; }
+    public struct LandOrder : IComponentData { public bool HasGoal; public int2 GoalCell; }
+    public struct WeaponState : IComponentData { public uint TargetId, NextFireTick; }
+    public struct Projectile : IBufferElementData
+    {
+        public uint ShotId, SourceId, LaunchTick;
+        public byte Team;
+        public float3 Origin, Velocity;
+        public float Gravity, Lifetime, Damage, SplashRadius;
+    }
+}

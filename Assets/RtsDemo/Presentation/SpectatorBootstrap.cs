@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.Simulation;
+using Unity.Transforms;
+using Unity.Rendering;
 using RtsDemo.Map;
 using RtsDemo.Units;
 using Unity.Collections;
@@ -22,6 +25,11 @@ namespace RtsDemo.Presentation
         [SerializeField] private Material unitMaterial;
         [SerializeField] private UnitCatalogAsset unitCatalog;
 
+        [SerializeField] private bool playAssassination;
+        [SerializeField, Range(1,4)] private int seatsPerTeam = 1;
+        [SerializeField] private MatchSetup matchSetup;
+        private Entity match;
+        private EntityQuery unrenderedWrecks;
         private World world;
         private Entity mapEntity;
         private BlobAssetReference<MapBlueprintBlob> blob;
@@ -71,7 +79,8 @@ namespace RtsDemo.Presentation
                     ConfigureCameraBounds(zoomController, map);
                     zoomController.enabled = true;
                 }
-                SpawnShowcase(manager, map);
+                if (playAssassination) StartMatch(manager,map);
+                else SpawnShowcase(manager, map);
             }
             catch
             {
@@ -130,6 +139,60 @@ namespace RtsDemo.Presentation
                 throw new InvalidOperationException($"Missing shader {UnitShaderName}.");
             fallbackMaterial = new Material(shader);
             return fallbackMaterial;
+        }
+
+        private void StartMatch(EntityManager manager, MapBlueprint map)
+        {
+            var setup = matchSetup;
+            if (setup?.Seats == null || setup.Seats.Length == 0)
+            {
+                setup = new MatchSetup { Seats = new SeatSetup[2 * seatsPerTeam] };
+                for (int i = 0; i < setup.Seats.Length; i++)
+                {
+                    int team = i / seatsPerTeam, slot = i % seatsPerTeam;
+                    var faction = (Faction)(i % 3);
+                    ushort core = (ushort)(101 + 100*(int)faction);
+                    setup.Seats[i] = new SeatSetup { SeatIndex = (byte)(team*4+slot), Faction = faction,
+                        Anchor = new int2((slot+1)*map.Size.x/(seatsPerTeam+1), team == 0 ? 1 : map.Size.y-2),
+                        Loadout = new[] { new StartingUnit { UnitId = core, Count = 1 },
+                            new StartingUnit { UnitId = (ushort)(core+1), Count = 3 } } };
+                }
+            }
+            match = MatchSpawner.Start(manager,setup);
+            unrenderedWrecks = manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Wreckage>() },
+                None = new[] { ComponentType.ReadOnly<LocalTransform>() }
+            });
+            using var query = manager.CreateEntityQuery(typeof(SimId));
+            using var units = query.ToEntityArray(Allocator.Temp);
+            foreach (var unit in units)
+            {
+                showcaseUnits.Add(unit);
+                var identity = manager.GetComponentData<UnitIdentity>(unit);
+                UnitPresentationSpawner.Attach(manager,unit,catalogBlob.Value.GetByIndex(identity.CatalogIndex),meshLibrary);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (match == Entity.Null || world == null || !world.IsCreated) return;
+            var manager = world.EntityManager;
+            if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
+            using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
+            foreach (var wreck in wrecks)
+            {
+                var pose = manager.GetComponentData<UnitPose>(wreck);
+                var id = manager.GetComponentData<UnitIdentity>(wreck);
+                var transform = LocalTransform.FromPositionRotationScale(new float3(pose.Position.x,pose.Elevation+.02f,pose.Position.y),
+                    quaternion.RotateY(pose.HeadingRadians),catalogBlob.Value.GetByIndex(id.CatalogIndex).ChassisRadius);
+                manager.AddComponentData(wreck,transform);
+                RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
+                    UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id.Faction,id.Domain,id.IsCommandCore)));
+                Color color = Palette.GetColor(PaletteToken.WreckageNeutral);
+                manager.AddComponentData(wreck,new UnitSeatColor { Value = new float4(color.r,color.g,color.b,1) });
+                manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
+            }
         }
 
         private void SpawnShowcase(EntityManager manager, MapBlueprint map)
@@ -191,6 +254,12 @@ namespace RtsDemo.Presentation
             {
                 var manager = world.EntityManager;
                 manager.CompleteAllTrackedJobs();
+                if (match != Entity.Null)
+                {
+                    unrenderedWrecks.Dispose();
+                    if (manager.Exists(match)) manager.DestroyEntity(match);
+                }
+                match = Entity.Null;
                 foreach (var unit in showcaseUnits)
                     UnitPresentationSpawner.DestroyUnit(manager, unit);
                 if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))

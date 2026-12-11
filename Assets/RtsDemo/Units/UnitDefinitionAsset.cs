@@ -9,6 +9,7 @@ namespace RtsDemo.Units
     {
         public float ChassisRadius;
         public bool IsCommandCore;
+        public bool IsStructure;
     }
 
     [Serializable]
@@ -31,6 +32,16 @@ namespace RtsDemo.Units
         public float SonarRange;
     }
 
+    public enum WeaponMode : byte { None, Direct, Indirect }
+
+    [Serializable]
+    public struct WeaponProfile
+    {
+        public WeaponMode Mode;
+        public float Range, Speed, Gravity, Damage, SplashRadius, TurnRate, MuzzleHeight;
+        public int ReloadTicks;
+    }
+
     [CreateAssetMenu(menuName = "RTS Demo/Unit Definition")]
     public sealed class UnitDefinitionAsset : ScriptableObject
     {
@@ -43,5 +54,7 @@ namespace RtsDemo.Units
         public UnitChassisConfig Chassis;
         public UnitTurretConfig Turret;
         public UnitCombatStats Combat;
+        public WeaponProfile Weapon;
+        public float WreckageFraction = .5f;
     }
 }

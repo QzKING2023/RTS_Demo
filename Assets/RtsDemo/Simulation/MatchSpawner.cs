@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Simulation
+{
+    public static class MatchSpawner
+    {
+        public static Entity Start(EntityManager manager, MatchSetup setup)
+        {
+            using var mapQuery = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            using var catalogQuery = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            ref var map = ref mapQuery.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
+            ref var catalog = ref catalogQuery.GetSingleton<UnitCatalogSingleton>().Catalog.Value;
+            var seats = (SeatSetup[])setup.Seats.Clone();
+            Array.Sort(seats, (a,b) => a.SeatIndex.CompareTo(b.SeatIndex));
+            var roster = new List<(UnitDefinitionBlob def, UnitPose pose, UnitSeatTeam owner)>();
+            var states = new List<SeatState>();
+            var counts = new int[2];
+            foreach (var seat in seats)
+            {
+                byte team = Palette.TeamForSeat(seat.SeatIndex);
+                if (seat.OverrideTeam) team = seat.TeamIndex;
+                if (team > 1 || states.Exists(s => s.SeatIndex == seat.SeatIndex))
+                    throw new ArgumentException("Invalid team or duplicate seat.");
+                counts[team]++;
+                var state = new SeatState { SeatIndex = seat.SeatIndex, TeamIndex = team, Faction = seat.Faction };
+                foreach (var entry in seat.Loadout)
+                {
+                    if (!catalog.TryGetById(entry.UnitId, out var def) || entry.Count < 1 ||
+                        def.Identity.Domain != CombatDomain.Land || def.Identity.Faction != seat.Faction)
+                        throw new ArgumentException("Invalid Land loadout.");
+                    if (def.Identity.IsCommandCore) state.LiveCores += entry.Count;
+                    for (int n = 0; n < entry.Count; n++)
+                    {
+                        float best = float.PositiveInfinity;
+                        float2 position = default;
+                        for (int z = 0; z < map.Size.y; z++)
+                        for (int x = 0; x < map.Size.x; x++)
+                        {
+                            int2 cell = new int2(x,z);
+                            float distance = math.distancesq((float2)cell, seat.Anchor);
+                            if (distance >= best) continue;
+                            float2 center = ((float2)cell + .5f) * map.CellSize;
+                            if (!LandMovement.Clear(ref map, center, center, def.ChassisRadius)) continue;
+                            if (roster.Exists(r => math.distance(r.pose.Position, center) <
+                                r.def.ChassisRadius + def.ChassisRadius)) continue;
+                            best = distance;
+                            position = center;
+                        }
+                        if (!math.isfinite(best)) throw new ArgumentException("Formation does not fit.");
+                        MapQuery.TryGetSurfaceHeight(ref map, position, out float height);
+                        roster.Add((def, new UnitPose { Position = position, Elevation = height },
+                            new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = team }));
+                    }
+                }
+                if (state.LiveCores < 1 || (seat.Faction != Faction.Amalgam && state.LiveCores != 1))
+                    throw new ArgumentException("Invalid command core count.");
+                states.Add(state);
+            }
+            if (counts[0] != counts[1] || counts[0] < 1 || counts[0] > 4)
+                throw new ArgumentException("Expected two equal teams of one to four seats.");
+            var match = manager.CreateEntity(typeof(MatchState));
+            manager.SetComponentData(match, new MatchState { WinningTeam = -1 });
+            var buffer = manager.AddBuffer<SeatState>(match);
+            foreach (var state in states) buffer.Add(state);
+            manager.AddBuffer<Projectile>(match);
+            uint id = 0;
+            foreach (var item in roster)
+            {
+                var unit = manager.CreateEntity(typeof(UnitIdentity), typeof(UnitPose), typeof(UnitSeatTeam),
+                    typeof(Health), typeof(SimId), typeof(UnitTurretYaw), typeof(LandOrder), typeof(WeaponState));
+                manager.SetComponentData(unit, item.def.Identity);
+                manager.SetComponentData(unit, item.pose);
+                manager.SetComponentData(unit, item.owner);
+                manager.SetComponentData(unit, new Health { Current = item.def.Combat.MaxHealth });
+                manager.SetComponentData(unit, new SimId { Value = ++id });
+            }
+            var group = manager.World.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
+            if (group != null) group.Timestep = 1f / MatchState.TickRate;
+            return match;
+        }
+    }
+}

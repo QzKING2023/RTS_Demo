@@ -258,6 +258,10 @@ MonoBehaviour:
   symmetry: 2
   unitMaterial: {fileID: 2100000, guid: ed86fb251dbef87498af78785969d4cb, type: 2}
   unitCatalog: {fileID: 11400000, guid: ecee609db5ad37d49a143d0cfccf6af1, type: 2}
+  playAssassination: 0
+  seatsPerTeam: 1
+  matchSetup:
+    Seats: []
 --- !u!114 &1452576191
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -59,8 +59,13 @@ namespace RtsDemo.Map
 
         // Gravity is a nonnegative downward acceleration. The horizontal projection is a line.
         public static bool IsBallisticPathBlocked(ref MapBlueprintBlob map, float3 origin, float3 velocity,
-            float gravity, float duration)
+            float gravity, float duration) =>
+            TryGetBallisticTerrainHit(ref map, origin, velocity, gravity, duration, out _);
+
+        public static bool TryGetBallisticTerrainHit(ref MapBlueprintBlob map, float3 origin, float3 velocity,
+            float gravity, float duration, out float time)
         {
+            time = 0;
             float2 start = origin.xz / map.CellSize;
             float2 speed = velocity.xz / map.CellSize;
             int2 cell = (int2)math.floor(start);
@@ -74,9 +79,24 @@ namespace RtsDemo.Map
             {
                 float exit = math.min(duration, math.cmin(next));
                 // Height above a flat or sloped cell is concave, so its minimum is at an endpoint.
-                if (Hits(ref map, cell, start, speed, origin.y, velocity.y, gravity, enter) ||
-                    Hits(ref map, cell, start, speed, origin.y, velocity.y, gravity, exit))
+                time = enter;
+                if (Hits(ref map, cell, start, speed, origin.y, velocity.y, gravity, enter))
                     return true;
+                time = exit;
+                if (Hits(ref map, cell, start, speed, origin.y, velocity.y, gravity, exit))
+                {
+                    float span = exit - enter;
+                    float2 atEntry = start + speed * enter;
+                    float ground = Height(ref map, cell, atEntry);
+                    float clearance = origin.y + (velocity.y - .5f * gravity * enter) * enter - ground;
+                    float slope = math.dot(speed, (float2)MapSymmetryTransform.Offset(GetCell(ref map, cell).Ramp)) * map.TierHeight;
+                    float rise = velocity.y - gravity * enter - slope;
+                    float root = math.sqrt(rise * rise + 2 * gravity * clearance);
+                    // Use the conjugate when the shot is descending to avoid cancellation.
+                    float travel = rise > 0 && gravity > 0 ? (rise + root) / gravity : 2 * clearance / (root - rise);
+                    time = enter + math.clamp(travel, 0, span);
+                    return true;
+                }
                 if (next.x == next.y && exit == next.x &&
                     (Hits(ref map, cell + new int2(step.x, 0), start, speed, origin.y, velocity.y, gravity, exit) ||
                      Hits(ref map, cell + new int2(0, step.y), start, speed, origin.y, velocity.y, gravity, exit)))

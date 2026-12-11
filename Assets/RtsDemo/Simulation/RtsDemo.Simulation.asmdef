@@ -1,0 +1,11 @@
+{
+  "name": "RtsDemo.Simulation",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Units",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.Burst"
+  ]
+}

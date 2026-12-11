@@ -13,6 +13,8 @@ namespace RtsDemo.Units
         public float ChassisRadius;
         public float3 TurretOffset;
         public UnitCombatStats Combat;
+        public WeaponProfile Weapon;
+        public float WreckageFraction;
     }
 
     public struct UnitCatalogSingleton : IComponentData
@@ -77,6 +79,8 @@ namespace RtsDemo.Units
                 byte flags = 0;
                 if (asset.Chassis.IsCommandCore)
                     flags |= UnitIdentity.CommandCoreFlag;
+                if (asset.Chassis.IsStructure)
+                    flags |= UnitIdentity.StructureFlag;
                 if (asset.Turret.HasTurret)
                     flags |= UnitIdentity.TurretFlag;
                 Vector3 offset = asset.Turret.TurretOffset;
@@ -90,6 +94,7 @@ namespace RtsDemo.Units
                     DisplayName = new FixedString64Bytes(asset.DisplayName),
                     ChassisRadius = asset.Chassis.ChassisRadius,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
+                    Weapon = asset.Weapon, WreckageFraction = asset.WreckageFraction,
                     Combat = asset.Combat
                 };
             }
@@ -105,6 +110,15 @@ namespace RtsDemo.Units
                 !Enum.IsDefined(typeof(Core.TechTier), asset.Tier))
                 throw new ArgumentException($"Unit {asset.UnitId} has an invalid or missing identity.", nameof(asset));
 
+            var weapon = asset.Weapon;
+            if (!(asset.WreckageFraction >= 0 && asset.WreckageFraction <= 1) ||
+                !Enum.IsDefined(typeof(WeaponMode), weapon.Mode) ||
+                (weapon.Mode != WeaponMode.None && (!(weapon.ReloadTicks > 0) ||
+                !math.all(math.isfinite(new float4(weapon.Range, weapon.Speed, weapon.Gravity, weapon.Damage))) ||
+                !math.all(math.isfinite(new float3(weapon.TurnRate, weapon.MuzzleHeight, weapon.SplashRadius))) ||
+                weapon.Range <= 0 || weapon.Speed <= 0 || weapon.Gravity < 0 || weapon.Damage <= 0 ||
+                weapon.TurnRate <= 0 || weapon.MuzzleHeight <= 0 || weapon.SplashRadius < 0)))
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid weapon or wreckage data.", nameof(asset));
             var stats = asset.Combat;
             var required = new float3(asset.Chassis.ChassisRadius, stats.MaxHealth, stats.BuildTime);
             var costs = new float3(stats.MoveSpeed, stats.MassCost, stats.EnergyCost);

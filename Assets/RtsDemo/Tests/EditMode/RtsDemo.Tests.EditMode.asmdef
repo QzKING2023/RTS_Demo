@@ -6,6 +6,7 @@
     "RtsDemo.Presentation",
     "RtsDemo.Editor",
     "RtsDemo.Units",
+    "RtsDemo.Simulation",
     "Unity.Entities",
     "Unity.Entities.Graphics",
     "Unity.Transforms",
