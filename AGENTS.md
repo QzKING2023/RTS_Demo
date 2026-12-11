@@ -15,3 +15,7 @@ Uses the five default canonical triage labels (`needs-triage`, `needs-info`, `re
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` at the repo root and ADRs in `docs/adr/`). See `docs/agents/domain.md`.
+
+### Visual & UI direction
+
+Single-source palette tokens, 3-faction 2.5D silhouette grammar, `Strategic Zoom` icon matrix, and UI Toolkit spectator HUD / `Painter2D` analytics specs live in `docs/art-bible.md` and `docs/adr/0004-uitoolkit-spectator-hud-and-silhouette-faction-identity.md`.
