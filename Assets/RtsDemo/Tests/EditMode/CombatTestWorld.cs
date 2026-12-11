@@ -13,7 +13,7 @@ namespace RtsDemo.Tests
     internal sealed class CombatTestWorld : IDisposable
     {
         readonly World world = new World("Land combat EditMode");
-        readonly SystemHandle system;
+        readonly SystemHandle system, economy;
         readonly BlobAssetReference<MapBlueprintBlob> map;
         readonly BlobAssetReference<UnitCatalogBlob> catalog;
         public EntityManager Manager => world.EntityManager;
@@ -21,13 +21,13 @@ namespace RtsDemo.Tests
         public MatchState State => Manager.GetComponentData<MatchState>(Match);
         public Entity[] Units { get; }
         public CombatTestWorld(SeatSetup[] seats, int width = 16, int height = 8,
-            Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0)
+            Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0, int2[] deposits = null, bool reverseAllocation = false)
         {
             var cells = new MapCell[width*height];
             for (int i = 0; i < cells.Length; i++)
                 cells[i] = terrain?.Invoke(i%width,i/width) ?? new MapCell(ElevationTier.Plains);
             map = MapBlueprintBlob.Create(new MapBlueprint(new int2(width,height),4,2,3,MapSymmetry.MirrorX,
-                cells,Array.Empty<int2>()),Allocator.Persistent);
+                cells,deposits ?? Array.Empty<int2>()),Allocator.Persistent);
             var asset = UnitRosterFactory.CreateDefaultCatalog();
             foreach (var definition in asset.Definitions) configure?.Invoke(definition);
             catalog = UnitCatalogBlob.Create(asset,Allocator.Persistent);
@@ -39,7 +39,17 @@ namespace RtsDemo.Tests
             using var query = Manager.CreateEntityQuery(typeof(SimId));
             using var roots = query.ToEntityArray(Allocator.Temp);
             Units = roots.ToArray().OrderBy(e => Manager.GetComponentData<SimId>(e).Value).ToArray();
+            if (reverseAllocation)
+            {
+                for (int i = Units.Length - 1; i >= 0; i--)
+                {
+                    var original = Units[i];
+                    Units[i] = Manager.Instantiate(original);
+                    Manager.DestroyEntity(original);
+                }
+            }
             system = world.CreateSystem(typeof(LandCombatSystem));
+            economy = world.CreateSystem(typeof(EconomySystem));
         }
         public static SeatSetup Seat(byte index,int x,int z,ushort core = 101,int cores = 1,int troops = 1)
         {
@@ -52,6 +62,40 @@ namespace RtsDemo.Tests
         {
             for (int i = 0; i < count; i++) system.Update(world.Unmanaged);
         }
+        public DynamicBuffer<SeatEconomy> Economy => Manager.GetBuffer<SeatEconomy>(Match);
+        public DynamicBuffer<WorkOrder> Orders => Manager.GetBuffer<WorkOrder>(Match);
+
+        public void StepEconomy(int count = 1)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                economy.Update(world.Unmanaged);
+                Step();
+            }
+        }
+
+        public void UpdateVisuals()
+        {
+            var handle = world.GetOrCreateSystem(typeof(RtsDemo.Presentation.EconomyVisualSystem));
+            handle.Update(world.Unmanaged);
+        }
+
+        public void Place(Entity unit, float x, float z)
+        {
+            var pose = Manager.GetComponentData<UnitPose>(unit);
+            pose.Position = new float2(x, z);
+            Manager.SetComponentData(unit, pose);
+        }
+
+        public Entity Find(uint id)
+        {
+            using var query = Manager.CreateEntityQuery(typeof(SimId));
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            foreach (var entity in entities)
+                if (Manager.GetComponentData<SimId>(entity).Value == id) return entity;
+            return Entity.Null;
+        }
+
         public UnitPose Pose(int i) => Manager.GetComponentData<UnitPose>(Units[i]);
         public void Kill(int i) => Manager.SetComponentData(Units[i],new Health());
         public void Dispose()

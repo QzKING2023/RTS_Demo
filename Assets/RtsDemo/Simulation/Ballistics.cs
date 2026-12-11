@@ -1,4 +1,5 @@
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
@@ -29,6 +30,89 @@ namespace RtsDemo.Simulation
 
         public static float3 Position(float3 origin, float3 velocity, float gravity, float t) =>
             origin + t * velocity - new float3(0,.5f*gravity*t*t,0);
+
+        // Solve on the normalized tick interval so the quartic remains well-scaled.
+        public static bool DomeEntry(float3 origin, float3 velocity, float gravity, float duration,
+            float3 center, float radius, out float time)
+        {
+            time = 0;
+            double3 p = (double3)origin - center;
+            double3 v = (double3)velocity * duration;
+            double3 a = new(0, -.5 * gravity * duration * duration, 0);
+            double c0 = math.dot(p, p) - (double)radius * radius;
+            double c1 = 2 * math.dot(p, v);
+            double c2 = math.dot(v, v) + 2 * math.dot(p, a);
+            double c3 = 2 * math.dot(v, a);
+            double c4 = math.dot(a, a);
+            if (c4 == 0)
+            {
+                double discriminant = c1 * c1 - 4 * c2 * c0;
+                if (c0 < 0 || c1 >= 0 || discriminant <= 0) return false;
+                double root = 2 * c0 / (-c1 + math.sqrt(discriminant));
+                if (root > 1 || p.y + v.y * root < 0) return false;
+                time = (float)(root * duration);
+                return true;
+            }
+
+            // Roots of the second derivative split the cubic derivative into monotone intervals.
+            FixedList64Bytes<double> inflections = default, stationary = default;
+            double discriminant2 = 36 * c3 * c3 - 96 * c4 * c2;
+            if (discriminant2 > 0)
+            {
+                double delta = math.sqrt(discriminant2);
+                AddInterior(ref inflections, (-6 * c3 - delta) / (24 * c4));
+                AddInterior(ref inflections, (-6 * c3 + delta) / (24 * c4));
+            }
+            inflections.Add(1);
+            double left = 0;
+            var derivative = new double4(c1, 2 * c2, 3 * c3, 4 * c4);
+            foreach (double right in inflections)
+            {
+                double lo = Evaluate(derivative, 0, left), hi = Evaluate(derivative, 0, right);
+                if (lo < 0 && hi > 0 || lo > 0 && hi < 0)
+                    stationary.Add(Root(derivative, 0, left, right, lo < 0));
+                else if (hi == 0) AddInterior(ref stationary, right);
+                left = right;
+            }
+
+            var coefficients = new double4(c0, c1, c2, c3);
+            stationary.Add(1);
+            left = 0;
+            foreach (double right in stationary)
+            {
+                double lo = Evaluate(coefficients, c4, left), hi = Evaluate(coefficients, c4, right);
+                if (lo >= 0 && hi <= 0 && (lo > 0 || hi < 0))
+                {
+                    double root = lo == 0 ? left : hi == 0 ? right : Root(coefficients, c4, left, right, false);
+                    if (p.y + root * (v.y + a.y * root) >= 0 && Evaluate(derivative, 0, root) < 0)
+                    {
+                        time = (float)(root * duration);
+                        return true;
+                    }
+                }
+                left = right;
+            }
+            return false;
+        }
+
+        private static void AddInterior(ref FixedList64Bytes<double> values, double value)
+        {
+            if (value > 0 && value < 1) values.Add(value);
+        }
+
+        private static double Evaluate(double4 c, double quartic, double t) =>
+            (((quartic * t + c.w) * t + c.z) * t + c.y) * t + c.x;
+
+        private static double Root(double4 c, double quartic, double left, double right, bool leftNegative)
+        {
+            for (int i = 0; i < 44; i++)
+            {
+                double mid = (left + right) * .5;
+                if ((Evaluate(c, quartic, mid) < 0) == leftNegative) left = mid;
+                else right = mid;
+            }
+            return (left + right) * .5;
+        }
 
         internal static bool BodyHit(float3 origin, float3 velocity, float g, float duration, Body body, out float t)
         {

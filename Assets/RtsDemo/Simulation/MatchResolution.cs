@@ -9,14 +9,17 @@ namespace RtsDemo.Simulation
     {
         public float Time, Damage;
         public uint Shot;
-        public int Victim;
-        public Impact(float time,Projectile shot,int victim)
-        { Time = time; Damage = shot.Damage; Shot = shot.ShotId; Victim = victim; }
+        public int Victim, ShotSlot;
+        public bool Shield;
+        public Impact(float time,Projectile shot,int victim,int shotSlot,bool shield = false)
+        { Time = time; Damage = shot.Damage; Shot = shot.ShotId; Victim = victim; ShotSlot = shotSlot; Shield = shield; }
         public int CompareTo(Impact other)
         {
             int order = Time.CompareTo(other.Time);
             if (order != 0) return order;
             order = Shot.CompareTo(other.Shot);
+            if (order != 0) return order;
+            order = other.Shield.CompareTo(Shield);
             return order != 0 ? order : Victim.CompareTo(other.Victim);
         }
     }
@@ -24,7 +27,8 @@ namespace RtsDemo.Simulation
     internal static class MatchResolution
     {
         public static void Apply(NativeList<Body> bodies,NativeList<Impact> impacts,
-            DynamicBuffer<SeatState> seats,ref MatchState match)
+            DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
+            ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy, ref MatchState match)
         {
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
                 if (bodies[i].Hp <= 0 && bodies[i].Def.Identity.IsCommandCore)
@@ -34,7 +38,31 @@ namespace RtsDemo.Simulation
             {
                 var impact = impacts[i];
                 var b = bodies[impact.Victim];
-                if (b.Hp <= 0) continue;
+                if (b.Hp <= 0 || shotResults[impact.ShotSlot] == 2) continue;
+                if (impact.Shield)
+                {
+                    var shield = shields[b.Entity];
+                    if (shield.Current <= 0 || impact.Time >= shield.PoweredSeconds) continue;
+                    float absorbed = Unity.Mathematics.math.min(shield.Current, impact.Damage);
+                    shield.Current -= absorbed;
+                    if (shield.Current <= 0)
+                    {
+                        shield.CooldownEndTick = match.Tick + Unity.Mathematics.math.max(1u, shield.CooldownTicks);
+                        shield.PoweredSeconds = 0;
+                        if (shield.Mode != ShieldMode.EnergyStalled) shield.Mode = ShieldMode.Collapsed;
+                    }
+                    shields[b.Entity] = shield;
+                    for (int seat = 0; hasEconomy && seat < economies.Length; seat++)
+                    {
+                        var economy = economies[seat];
+                        if (economy.SeatIndex != b.Owner.SeatIndex) continue;
+                        economy.ShieldDamageIntercepted += absorbed;
+                        economies[seat] = economy;
+                        break;
+                    }
+                    shotResults[impact.ShotSlot] = 2;
+                    continue;
+                }
                 b.Hp -= impact.Damage;
                 bodies[impact.Victim] = b;
                 if (b.Hp <= 0 && b.Def.Identity.IsCommandCore) CoreLost(bodies,b.Owner,seats,ref match);

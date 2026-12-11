@@ -42,6 +42,15 @@ namespace RtsDemo.Units
         public int ReloadTicks;
     }
 
+    [Serializable]
+    public struct EconomyProfile
+    {
+        public float BuildPower, WorkRange, ReclaimRate, ExtractionRate;
+        public float EnergyGeneration, MassStorage, EnergyStorage, EnergyUpkeep;
+        public float ShieldRadius, ShieldHealth, ShieldRecharge;
+        public int ShieldCooldownTicks;
+    }
+
     [CreateAssetMenu(menuName = "RTS Demo/Unit Definition")]
     public sealed class UnitDefinitionAsset : ScriptableObject
     {
@@ -55,6 +64,7 @@ namespace RtsDemo.Units
         public UnitTurretConfig Turret;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;
+        public EconomyProfile Economy;
         public float WreckageFraction = .5f;
     }
 }

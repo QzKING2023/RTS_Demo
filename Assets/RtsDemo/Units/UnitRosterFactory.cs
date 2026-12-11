@@ -1,5 +1,6 @@
 using RtsDemo.Core;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace RtsDemo.Units
 {
@@ -30,7 +31,44 @@ namespace RtsDemo.Units
                 Create(304, "Feelers", Faction.Amalgam, CombatDomain.Submerged, TacticalRole.ReconSensor, TechTier.T2, turret: false),
                 Create(305, "Sporewing", Faction.Amalgam, CombatDomain.Air, TacticalRole.IndirectArtillery, TechTier.T3)
             };
+            catalog.Definitions = WithEconomyDefinitions(catalog.Definitions);
             return catalog;
+        }
+
+        // Existing authored rosters can opt into the default economy units without rewriting their assets.
+        public static UnitDefinitionAsset[] WithEconomyDefinitions(UnitDefinitionAsset[] authored)
+        {
+            var units = new List<UnitDefinitionAsset>(authored);
+            foreach (Faction faction in new[] { Faction.Atlas, Faction.Lattice, Faction.Amalgam })
+            {
+                int first = 106 + 100 * (int)faction;
+                Add(first, "Engineer", false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 });
+                Add(first + 1, "Mass Extractor", true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 });
+                Add(first + 2, "Factory", true, new EconomyProfile { BuildPower = 2, WorkRange = 12 });
+                if (faction != Faction.Amalgam)
+                {
+                    Add(first + 3, "Generator", true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 });
+                    Add(first + 4, "Shield Generator", true, new EconomyProfile
+                    {
+                        EnergyUpkeep = 10, ShieldRadius = 8, ShieldHealth = 300,
+                        ShieldRecharge = 60, ShieldCooldownTicks = 90
+                    });
+                }
+
+                void Add(int id, string name, bool structure, EconomyProfile economy)
+                {
+                    if (units.Exists(unit => unit.UnitId == id)) return;
+                    var unit = Create((ushort)id, name, faction, CombatDomain.Land, TacticalRole.DirectFrontline,
+                        TechTier.T1, turret: false);
+                    unit.Chassis.IsStructure = structure;
+                    unit.Combat.MoveSpeed = structure ? 0 : 4;
+                    unit.Combat.EnergyCost = faction == Faction.Amalgam ? 0 : unit.Combat.EnergyCost;
+                    unit.Weapon = default;
+                    unit.Economy = economy;
+                    units.Add(unit);
+                }
+            }
+            return units.ToArray();
         }
 
         private static UnitDefinitionAsset Create(ushort id, string name, Faction faction, CombatDomain domain,
@@ -64,6 +102,7 @@ namespace RtsDemo.Units
                 RadarRange = recon || core ? 26 : 0,
                 SonarRange = sonar ? 20 : 0
             };
+            if (core) definition.Economy = new EconomyProfile { BuildPower = 2, WorkRange = 10 };
             if (domain == CombatDomain.Land)
                 definition.Weapon = new WeaponProfile
                 {

@@ -69,16 +69,26 @@ namespace RtsDemo.Simulation
             var buffer = manager.AddBuffer<SeatState>(match);
             foreach (var state in states) buffer.Add(state);
             manager.AddBuffer<Projectile>(match);
-            uint id = 0;
-            foreach (var item in roster)
+            var economies = manager.AddBuffer<SeatEconomy>(match);
+            for (int i = 0; i < seats.Length; i++)
             {
-                var unit = manager.CreateEntity(typeof(UnitIdentity), typeof(UnitPose), typeof(UnitSeatTeam),
-                    typeof(Health), typeof(SimId), typeof(UnitTurretYaw), typeof(LandOrder), typeof(WeaponState));
-                manager.SetComponentData(unit, item.def.Identity);
-                manager.SetComponentData(unit, item.pose);
-                manager.SetComponentData(unit, item.owner);
-                manager.SetComponentData(unit, new Health { Current = item.def.Combat.MaxHealth });
-                manager.SetComponentData(unit, new SimId { Value = ++id });
+                var seat = seats[i];
+                bool energy = seat.Faction != Faction.Amalgam;
+                economies.Add(new SeatEconomy
+                {
+                    SeatIndex = seat.SeatIndex, UsesEnergy = energy, MassThrottle = 1,
+                    BaseMassCap = seat.MassStorageCap, BaseEnergyCap = energy ? seat.EnergyStorageCap : 0,
+                    MassStored = seat.StartingMass, EnergyStored = energy ? seat.StartingEnergy : 0
+                });
+            }
+            manager.AddBuffer<WorkOrder>(match);
+            using (var commands = new EntityCommandBuffer(Unity.Collections.Allocator.Temp))
+            {
+                uint id = 0;
+                foreach (var item in roster)
+                    SimulationUnitFactory.Create(commands,item.def,item.pose,item.owner,++id);
+                commands.Playback(manager);
+                manager.SetComponentData(match,new MatchState { WinningTeam = -1, NextSimId = id });
             }
             var group = manager.World.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
             if (group != null) group.Timestep = 1f / MatchState.TickRate;

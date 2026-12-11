@@ -29,13 +29,14 @@ namespace RtsDemo.Presentation
         [SerializeField, Range(1,4)] private int seatsPerTeam = 1;
         [SerializeField] private MatchSetup matchSetup;
         private Entity match;
-        private EntityQuery unrenderedWrecks;
+        private EntityQuery unrenderedWrecks, unrenderedUnits;
         private World world;
         private Entity mapEntity;
         private BlobAssetReference<MapBlueprintBlob> blob;
         private Entity catalogEntity;
         private BlobAssetReference<UnitCatalogBlob> catalogBlob;
         private UnitMeshLibrary meshLibrary;
+        private EconomyVisualMeshLibrary economyMeshes;
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
         private readonly List<Entity> showcaseUnits = new();
@@ -115,7 +116,21 @@ namespace RtsDemo.Presentation
         private BlobAssetReference<UnitCatalogBlob> CreateUnitCatalog()
         {
             if (unitCatalog != null)
-                return UnitCatalogBlob.Create(unitCatalog, Allocator.Persistent);
+            {
+                if (!playAssassination) return UnitCatalogBlob.Create(unitCatalog, Allocator.Persistent);
+                var runtimeCatalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
+                runtimeCatalog.Definitions = UnitRosterFactory.WithEconomyDefinitions(unitCatalog.Definitions);
+                try
+                {
+                    return UnitCatalogBlob.Create(runtimeCatalog, Allocator.Persistent);
+                }
+                finally
+                {
+                    for (int i = unitCatalog.Definitions.Length; i < runtimeCatalog.Definitions.Length; i++)
+                        Destroy(runtimeCatalog.Definitions[i]);
+                    Destroy(runtimeCatalog);
+                }
+            }
 
             var fallbackCatalog = UnitRosterFactory.CreateDefaultCatalog();
             try
@@ -164,13 +179,25 @@ namespace RtsDemo.Presentation
                 All = new[] { ComponentType.ReadOnly<Wreckage>() },
                 None = new[] { ComponentType.ReadOnly<LocalTransform>() }
             });
-            using var query = manager.CreateEntityQuery(typeof(SimId));
-            using var units = query.ToEntityArray(Allocator.Temp);
+            unrenderedUnits = manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<Health>() },
+                None = new[] { ComponentType.ReadOnly<UnitLayerLinks>() }
+            });
+            economyMeshes = new EconomyVisualMeshLibrary(GetUnitMaterial());
+            AttachNewUnits(manager);
+        }
+
+        private void AttachNewUnits(EntityManager manager)
+        {
+            if (unrenderedUnits.IsEmptyIgnoreFilter) return;
+            using var units = unrenderedUnits.ToEntityArray(Allocator.Temp);
             foreach (var unit in units)
             {
                 showcaseUnits.Add(unit);
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                UnitPresentationSpawner.Attach(manager,unit,catalogBlob.Value.GetByIndex(identity.CatalogIndex),meshLibrary);
+                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary);
+                economyMeshes.Attach(manager, unit, identity);
             }
         }
 
@@ -178,6 +205,7 @@ namespace RtsDemo.Presentation
         {
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
+            AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
             foreach (var wreck in wrecks)
@@ -257,11 +285,15 @@ namespace RtsDemo.Presentation
                 if (match != Entity.Null)
                 {
                     unrenderedWrecks.Dispose();
+                    unrenderedUnits.Dispose();
                     if (manager.Exists(match)) manager.DestroyEntity(match);
                 }
                 match = Entity.Null;
                 foreach (var unit in showcaseUnits)
+                {
+                    EconomyVisualMeshLibrary.Detach(manager, unit);
                     UnitPresentationSpawner.DestroyUnit(manager, unit);
+                }
                 if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))
                     manager.DestroyEntity(catalogEntity);
                 if (mapEntity != Entity.Null && manager.Exists(mapEntity))
@@ -273,6 +305,8 @@ namespace RtsDemo.Presentation
             if (blob.IsCreated)
                 blob.Dispose();
             meshLibrary?.Dispose();
+            economyMeshes?.Dispose();
+            economyMeshes = null;
             if (fallbackMaterial != null)
                 Destroy(fallbackMaterial);
 

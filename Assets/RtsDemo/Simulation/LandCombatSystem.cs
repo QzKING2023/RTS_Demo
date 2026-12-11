@@ -15,6 +15,8 @@ namespace RtsDemo.Simulation
         private NativeList<MoveIntent> moves;
         private NativeList<int2> queue, goals;
         private NativeList<Impact> impacts;
+        private NativeList<byte> shotResults;
+        private NativeList<int> shieldBodies;
         private SpatialGrid grid;
         private BlobAssetReference<MapBlueprintBlob> fieldMap;
 
@@ -30,6 +32,8 @@ namespace RtsDemo.Simulation
             queue = new(Allocator.Persistent);
             goals = new(Allocator.Persistent);
             impacts = new(Allocator.Persistent);
+            shotResults = new(Allocator.Persistent);
+            shieldBodies = new(Allocator.Persistent);
             grid.Buckets = new(64,Allocator.Persistent);
         }
         public void OnDestroy(ref SystemState state)
@@ -41,6 +45,8 @@ namespace RtsDemo.Simulation
             queue.Dispose();
             goals.Dispose();
             impacts.Dispose();
+            shotResults.Dispose();
+            shieldBodies.Dispose();
             grid.Buckets.Dispose();
         }
 
@@ -103,10 +109,19 @@ namespace RtsDemo.Simulation
                 bodies[i] = b;
             }
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
+            var shields = SystemAPI.GetComponentLookup<EnergyShield>();
+            var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
+            shieldBodies.Clear();
             for (int i = 0; i < bodies.Length; i++)
             {
                 var b = bodies[i];
-                int target = Acquire(ref map,b,out var origin,out var velocity,out float duration);
+                if (shields.TryGetComponent(b.Entity, out var shield) && shield.PoweredSeconds > 0 && b.Hp > 0)
+                    shieldBodies.Add(i);
+                bool offline = consumers.TryGetComponent(b.Entity, out var consumer) &&
+                    (consumer.Paused || (consumer.Stalled && consumer.PoweredSeconds <= 0));
+                float3 origin = default, velocity = default;
+                float duration = 0;
+                int target = offline ? -1 : Acquire(ref map,b,out origin,out velocity,out duration);
                 b.Weapon.TargetId = target < 0 ? 0 : bodies[target].Id;
                 if (target >= 0)
                 {
@@ -128,10 +143,14 @@ namespace RtsDemo.Simulation
                 bodies[i] = b;
             }
             impacts.Clear();
-            for (int i = shots.Length-1; i >= 0; i--)
-                if (Fly(ref map,shots[i],match.Tick)) shots.RemoveAtSwapBack(i);
+            shotResults.ResizeUninitialized(shots.Length);
+            for (int i = 0; i < shots.Length; i++)
+                shotResults[i] = (byte)(Fly(ref map,shots[i],i,match.Tick,shields) ? 1 : 0);
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
-            MatchResolution.Apply(bodies,impacts,seats,ref match);
+            bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
+            MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ref match);
+            for (int i = shots.Length-1; i >= 0; i--)
+                if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
             SystemAPI.SetSingleton(match);
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             for (int i = 0; i < bodies.Length; i++)
@@ -141,6 +160,17 @@ namespace RtsDemo.Simulation
                 if (b.Hp <= 0)
                 {
                     MatchResolution.Convert(ref ecb,b);
+                    if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
+                    if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
+                    if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);
+                    if (SystemAPI.HasComponent<EconomyVisualLinks>(b.Entity))
+                    {
+                        var links = SystemAPI.GetComponent<EconomyVisualLinks>(b.Entity);
+                        DestroyLayer(ref state,ref ecb,links.Dome);
+                        DestroyLayer(ref state,ref ecb,links.Alarm);
+                        DestroyLayer(ref state,ref ecb,links.Badge);
+                        ecb.RemoveComponent<EconomyVisualLinks>(b.Entity);
+                    }
                     if (SystemAPI.HasComponent<UnitLayerLinks>(b.Entity))
                     {
                         var links = SystemAPI.GetComponent<UnitLayerLinks>(b.Entity);
@@ -250,7 +280,7 @@ namespace RtsDemo.Simulation
             return best;
         }
 
-        private bool Fly(ref MapBlueprintBlob map,Projectile shot,uint tick)
+        private bool Fly(ref MapBlueprintBlob map,Projectile shot,int slot,uint tick,ComponentLookup<EnergyShield> shields)
         {
             float age = (tick-shot.LaunchTick)/(float)MatchState.TickRate;
             float dt = math.min(1f/MatchState.TickRate,shot.Lifetime-age);
@@ -269,17 +299,30 @@ namespace RtsDemo.Simulation
                     !Ballistics.BodyHit(start,v,shot.Gravity,dt,b,out float t)) continue;
                 if (t < hit || (t == hit && victim >= 0 && j < victim)) { hit = t; victim = j; }
             }
+            foreach (int index in shieldBodies)
+            {
+                var body = bodies[index];
+                if (body.Owner.TeamIndex == shot.Team) continue;
+                var shield = shields[body.Entity];
+                float2 from = math.min(start.xz, end.xz) - shield.Radius;
+                float2 to = math.max(start.xz, end.xz) + shield.Radius;
+                if (math.any(body.Pose.Position < from) || math.any(body.Pose.Position > to)) continue;
+                var center = new float3(body.Pose.Position.x,body.Pose.Elevation,body.Pose.Position.y);
+                if (Ballistics.DomeEntry(start,v,shot.Gravity,dt,center,shield.Radius,out float t) &&
+                    (t < hit || (t == hit && victim >= 0)) && t < shield.PoweredSeconds)
+                    impacts.Add(new Impact(t,shot,index,slot,true));
+            }
             if (victim < 0 && !terrain)
                 return age+dt >= shot.Lifetime || !MapQuery.TryGetSurfaceHeight(ref map,end.xz,out _);
             var point = Ballistics.Position(start,v,shot.Gravity,hit);
-            if (victim >= 0) impacts.Add(new Impact(hit,shot,victim));
+            if (victim >= 0) impacts.Add(new Impact(hit,shot,victim,slot));
             if (shot.SplashRadius > 0)
             {
                 candidates = grid.Query(point.xz-shot.SplashRadius,point.xz+shot.SplashRadius);
                 while (candidates.Next(out int j))
                     if (j != victim && bodies[j].Owner.TeamIndex != shot.Team &&
                         math.distance(point,bodies[j].Center) <= shot.SplashRadius)
-                        impacts.Add(new Impact(hit,shot,j));
+                        impacts.Add(new Impact(hit,shot,j,slot));
             }
             return true;
         }

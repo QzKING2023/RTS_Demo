@@ -13,13 +13,14 @@ namespace RtsDemo.Simulation
         public bool OverrideTeam;
         public Faction Faction;
         public int2 Anchor;
+        public float MassStorageCap, EnergyStorageCap, StartingMass, StartingEnergy;
         public StartingUnit[] Loadout;
     }
     [Serializable] public class MatchSetup { public SeatSetup[] Seats; }
     public struct MatchState : IComponentData
     {
         public const int TickRate = 30;
-        public uint Tick, NextShotId;
+        public uint Tick, NextShotId, NextSimId;
         public bool Finished;
         public int WinningTeam;
         public readonly double MatchElapsedSeconds => Tick / (double)TickRate;

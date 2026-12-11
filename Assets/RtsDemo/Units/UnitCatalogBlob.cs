@@ -14,6 +14,7 @@ namespace RtsDemo.Units
         public float3 TurretOffset;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;
+        public EconomyProfile Economy;
         public float WreckageFraction;
     }
 
@@ -95,11 +96,13 @@ namespace RtsDemo.Units
                     ChassisRadius = asset.Chassis.ChassisRadius,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
                     Weapon = asset.Weapon, WreckageFraction = asset.WreckageFraction,
-                    Combat = asset.Combat
+                    Combat = asset.Combat, Economy = asset.Economy
                 };
             }
             return builder.CreateBlobAssetReference<UnitCatalogBlob>(allocator);
         }
+
+        private static bool NonNegative(float4 values) => math.all(math.isfinite(values) & (values >= 0));
 
         private static void Validate(UnitDefinitionAsset asset)
         {
@@ -119,6 +122,14 @@ namespace RtsDemo.Units
                 weapon.Range <= 0 || weapon.Speed <= 0 || weapon.Gravity < 0 || weapon.Damage <= 0 ||
                 weapon.TurnRate <= 0 || weapon.MuzzleHeight <= 0 || weapon.SplashRadius < 0)))
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid weapon or wreckage data.", nameof(asset));
+            var economy = asset.Economy;
+            if (!NonNegative(new float4(economy.BuildPower, economy.WorkRange, economy.ReclaimRate, economy.ExtractionRate)) ||
+                !NonNegative(new float4(economy.EnergyGeneration, economy.MassStorage, economy.EnergyStorage, economy.EnergyUpkeep)) ||
+                !NonNegative(new float4(economy.ShieldRadius, economy.ShieldHealth, economy.ShieldRecharge, economy.ShieldCooldownTicks)) ||
+                (economy.ShieldHealth > 0 && (asset.Faction == Core.Faction.Amalgam ||
+                    economy.ShieldRadius <= 0 || economy.EnergyUpkeep <= 0 || economy.ShieldRecharge <= 0)))
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid economy or shield data.", nameof(asset));
+
             var stats = asset.Combat;
             var required = new float3(asset.Chassis.ChassisRadius, stats.MaxHealth, stats.BuildTime);
             var costs = new float3(stats.MoveSpeed, stats.MassCost, stats.EnergyCost);
