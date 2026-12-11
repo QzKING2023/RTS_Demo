@@ -1,0 +1,12 @@
+{
+  "name": "RtsDemo.Editor",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Presentation"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "noEngineReferences": false
+}

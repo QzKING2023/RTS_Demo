@@ -1,0 +1,9 @@
+{
+  "name": "RtsDemo.Presentation",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "Unity.Entities"
+  ],
+  "noEngineReferences": false
+}

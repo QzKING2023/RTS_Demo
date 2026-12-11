@@ -1,0 +1,26 @@
+{
+  "name": "RtsDemo.Tests.EditMode",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Presentation",
+    "RtsDemo.Editor",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.Burst",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": false
+}

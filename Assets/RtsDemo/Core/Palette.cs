@@ -1,0 +1,103 @@
+using System;
+using UnityEngine;
+
+namespace RtsDemo.Core
+{
+    public enum PaletteToken
+    {
+        TerrainSeabed,
+        TerrainShallows,
+        TerrainPlains,
+        TerrainPlateau,
+        TerrainCliffRim,
+        TerrainCliffShadow,
+        TerrainRamp,
+        TerrainGridLine,
+        MassDeposit,
+        EnergyAccent,
+        EnergyShield,
+        WreckageNeutral,
+        AlertDanger,
+        DormantGrey,
+        UnitInkOutline,
+        TurretHighlight,
+        SeatA1,
+        SeatB1,
+        SeatA2,
+        SeatB2,
+        SeatA3,
+        SeatB3,
+        SeatA4,
+        SeatB4,
+        UiSurfacePrimary,
+        UiSurfaceInset,
+        UiSurfaceHeader,
+        UiBorderHard,
+        UiBorderSubtle,
+        UiTextPrimary,
+        UiTextSecondary,
+        UiTextMuted,
+        RampStripe,
+        UiHardShadow,
+        EnergyShieldRim,
+        EnergyShieldFill,
+    }
+
+    public static class Palette
+    {
+        public static Color32 GetColor(PaletteToken token) => token switch
+        {
+            PaletteToken.TerrainSeabed => Rgba(0x12293DFF),
+            PaletteToken.TerrainShallows => Rgba(0x1D415EFF),
+            PaletteToken.TerrainPlains => Rgba(0x2F363DFF),
+            PaletteToken.TerrainPlateau => Rgba(0x434C55FF),
+            PaletteToken.TerrainCliffRim => Rgba(0x7C8B99FF),
+            PaletteToken.TerrainCliffShadow => Rgba(0x12161AFF),
+            PaletteToken.TerrainRamp => Rgba(0x55606BFF),
+            PaletteToken.TerrainGridLine => Rgba(0xFFFFFF0D),
+            PaletteToken.MassDeposit => Rgba(0x00E676FF),
+            PaletteToken.EnergyAccent => Rgba(0xFFC400FF),
+            PaletteToken.EnergyShield => Rgba(0x00E5FFFF),
+            PaletteToken.WreckageNeutral => Rgba(0x636E78FF),
+            PaletteToken.AlertDanger => Rgba(0xFF2A55FF),
+            PaletteToken.DormantGrey => Rgba(0x475569FF),
+            PaletteToken.UnitInkOutline => Rgba(0x0B0E12FF),
+            PaletteToken.TurretHighlight => Rgba(0xF1F5F9FF),
+            PaletteToken.SeatA1 => Rgba(0x00E5FFFF),
+            PaletteToken.SeatB1 => Rgba(0xFF6D00FF),
+            PaletteToken.SeatA2 => Rgba(0x00E676FF),
+            PaletteToken.SeatB2 => Rgba(0xFF2A55FF),
+            PaletteToken.SeatA3 => Rgba(0x448AFFFF),
+            PaletteToken.SeatB3 => Rgba(0xFFC400FF),
+            PaletteToken.SeatA4 => Rgba(0x1DE9B6FF),
+            PaletteToken.SeatB4 => Rgba(0xFF4081FF),
+            PaletteToken.UiSurfacePrimary => Rgba(0x131920ED),
+            PaletteToken.UiSurfaceInset => Rgba(0x0F141AFF),
+            PaletteToken.UiSurfaceHeader => Rgba(0x141B24FF),
+            PaletteToken.UiBorderHard => Rgba(0x0B0E12FF),
+            PaletteToken.UiBorderSubtle => Rgba(0x263240FF),
+            PaletteToken.UiTextPrimary => Rgba(0xF8FAFCFF),
+            PaletteToken.UiTextSecondary => Rgba(0xCBD5E1FF),
+            PaletteToken.UiTextMuted => Rgba(0x94A3B8FF),
+            PaletteToken.RampStripe => Rgba(0xFFFFFF47),
+            PaletteToken.UiHardShadow => Rgba(0x0000006B),
+            PaletteToken.EnergyShieldRim => WithAlpha(GetColor(PaletteToken.EnergyShield), 173),
+            PaletteToken.EnergyShieldFill => WithAlpha(GetColor(PaletteToken.EnergyShield), 28),
+            _ => throw new ArgumentOutOfRangeException(nameof(token))
+        };
+
+        public static PaletteToken ForTier(ElevationTier tier) => tier switch
+        {
+            ElevationTier.Seabed => PaletteToken.TerrainSeabed,
+            ElevationTier.Shallows => PaletteToken.TerrainShallows,
+            ElevationTier.Plains => PaletteToken.TerrainPlains,
+            ElevationTier.Plateau => PaletteToken.TerrainPlateau,
+            _ => throw new ArgumentOutOfRangeException(nameof(tier))
+        };
+
+        private static Color32 Rgba(uint rgba) =>
+            new((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8), (byte)rgba);
+
+        private static Color32 WithAlpha(Color32 color, byte alpha) => new(color.r, color.g, color.b, alpha);
+    }
+}

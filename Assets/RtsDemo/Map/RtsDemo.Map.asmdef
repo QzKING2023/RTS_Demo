@@ -1,0 +1,10 @@
+{
+  "name": "RtsDemo.Map",
+  "references": [
+    "RtsDemo.Core",
+    "Unity.Entities",
+    "Unity.Collections",
+    "Unity.Burst"
+  ],
+  "noEngineReferences": false
+}
