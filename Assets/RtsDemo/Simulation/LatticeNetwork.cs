@@ -15,6 +15,15 @@ namespace RtsDemo.Simulation
 
     public struct WarGateState : IComponentData { public TechTier Tier; public uint ActiveOrderId; }
     public struct DeploySubCoreCommand : IBufferElementData { public byte SeatIndex; public uint PodId; }
+    public enum DoctrineOutcomeKind : byte { Deployment, Split, Degeneration, Disconnection }
+    public struct DoctrineOutcome : IBufferElementData
+    {
+        public DoctrineOutcomeKind Kind;
+        public uint Actor;
+        public byte Seat;
+        public ushort Product;
+        public float2 Position;
+    }
     public struct LatticeLink : IBufferElementData { public uint FromId, ToId; public int Hops; }
     public struct LaserLance : IBufferElementData
     {

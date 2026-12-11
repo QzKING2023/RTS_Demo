@@ -31,24 +31,47 @@ namespace RtsDemo.AI
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|
                 (objective.HasValue?AiEventFields.Objective:0) });
         }
-        public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective)
+        public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective,float2? destination=null)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
-            if(previous.HasGoal && math.all(previous.GoalCell==goal)) return;
-            c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal});
+            if(actor.Definition.Combat.MoveSpeed>0 && actor.Definition.Identity.Domain!=CombatDomain.Air)
+            {
+                c.Movement.TryGetValue(actor.Id,out var progress);
+                if(progress.Tick==0 || c.Tick-progress.Tick>=15)
+                {
+                    bool blocked=progress.Tick!=0 && previous.HasGoal && !math.all(c.Cell(actor.Pose.Position)==previous.GoalCell) &&
+                        math.distancesq(actor.Pose.Position,progress.Position)<.04f;
+                    progress.Detour=blocked || progress.Detour && !math.all(c.Cell(actor.Pose.Position)==goal);
+                    progress.Position=actor.Pose.Position;
+                    progress.Tick=c.Tick;
+                    c.Movement[actor.Id]=progress;
+                }
+                if(progress.Detour)
+                {
+                    var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
+                    if(!math.all(waypoint==goal))
+                    {
+                        goal=waypoint;
+                        destination=c.Center(waypoint);
+                    }
+                }
+            }
+            if(previous.HasGoal && math.all(previous.GoalCell==goal) && previous.HasDestination==destination.HasValue &&
+                (!destination.HasValue || math.all(previous.Destination==destination.Value))) return;
+            c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
             Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective);
         }
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
-            WorkStatus status=WorkStatus.Active)
+            WorkStatus status=WorkStatus.Active,TechTier upgrade=0)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             uint id=NextId();
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
-                TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
+                UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
-            Emit(kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
-                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos);
+            Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
+                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)

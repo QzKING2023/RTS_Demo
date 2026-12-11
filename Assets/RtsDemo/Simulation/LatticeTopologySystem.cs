@@ -124,9 +124,17 @@ namespace RtsDemo.Simulation
             }
             var links = SystemAPI.GetSingletonBuffer<LatticeLink>();
             links.Clear();
+            SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
+            using var lost=new NativeList<uint>(Allocator.Temp);
             for (int i = 0; i < n; i++)
             {
                 var a = nodes[i];
+                var previous=SystemAPI.GetComponent<LatticeConnection>(a.Entity);
+                if(outcomes.IsCreated && a.Connection.Disconnected && !previous.Disconnected && !lost.Contains(previous.SubnetId))
+                {
+                    lost.Add(previous.SubnetId);
+                    outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Disconnection,Actor=a.Id,Seat=a.Seat,Position=a.Position});
+                }
                 SystemAPI.SetComponent(a.Entity,a.Connection);
                 if (a.Connection.Disconnected) continue;
                 for (int j = i+1; j < n; j++)
@@ -178,6 +186,8 @@ namespace RtsDemo.Simulation
                     if (math.distance(position,pose.Position) < 2*core.ChassisRadius) blocked = true;
                 if (blocked || !livePrime) continue;
                 reserved.Add(pose.Position);
+                if(SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes))
+                    outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Deployment,Actor=pod.Id,Seat=owner.SeatIndex,Product=211,Position=pose.Position});
                 foreach (var (layer,entity) in SystemAPI.Query<RefRO<UnitLayerTag>>().WithEntityAccess())
                     if (layer.ValueRO.OwnerUnit == pod.Entity) commands.DestroyEntity(entity);
                 commands.DestroyEntity(pod.Entity);

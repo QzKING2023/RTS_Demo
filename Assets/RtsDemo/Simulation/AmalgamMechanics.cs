@@ -31,6 +31,7 @@ namespace RtsDemo.Simulation
         public ushort UnitId;
         public int2 SpawnCell;
         public float SplitMass;
+        public byte ProtectTierFloor;
 
         public readonly int CompareTo(AmalgamFissionCommand other)
         {
@@ -47,6 +48,9 @@ namespace RtsDemo.Simulation
         public static TechTier TierFor(float mass) =>
             mass >= ExperimentalMass ? TechTier.Experimental : mass >= T3Mass ? TechTier.T3 :
             mass >= T2Mass ? TechTier.T2 : TechTier.T1;
+
+        public static float Floor(TechTier tier) => tier == TechTier.Experimental ? ExperimentalMass :
+            tier == TechTier.T3 ? T3Mass : tier == TechTier.T2 ? T2Mass : T1Mass;
 
         public static float Scale(float mass) => math.sqrt(math.max(0, mass) / InitialMass);
 
@@ -91,7 +95,7 @@ namespace RtsDemo.Simulation
 
         internal static void Settle(NativeList<Body> bodies, NativeList<WreckContact> wrecks,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economy, bool hasEconomy,
-            DynamicBuffer<AmalgamFissionCommand> fissions, bool hasFissions, ref UnitCatalogBlob catalog,
+            DynamicBuffer<AmalgamFissionCommand> fissions, bool hasFissions, DynamicBuffer<DoctrineOutcome> outcomes, ref UnitCatalogBlob catalog,
             ref MapBlueprintBlob map, ref MatchState match, ref EntityCommandBuffer commands)
         {
             if (hasEconomy)
@@ -145,7 +149,7 @@ namespace RtsDemo.Simulation
                     // Sequence is unique per issuer. Discard ambiguous duplicate commands.
                     if ((i > 0 && command.CompareTo(fissions[i - 1]) == 0) ||
                         (i + 1 < fissions.Length && command.CompareTo(fissions[i + 1]) == 0)) continue;
-                    Fission(command, bodies, seats, ref catalog, ref map, ref match, ref commands);
+                    Fission(command, bodies, seats, outcomes, ref catalog, ref map, ref match, ref commands);
                 }
                 fissions.Clear();
             }
@@ -192,7 +196,7 @@ namespace RtsDemo.Simulation
         }
 
         private static void Fission(AmalgamFissionCommand command, NativeList<Body> bodies,
-            DynamicBuffer<SeatState> seats, ref UnitCatalogBlob catalog, ref MapBlueprintBlob map,
+            DynamicBuffer<SeatState> seats, DynamicBuffer<DoctrineOutcome> outcomes, ref UnitCatalogBlob catalog, ref MapBlueprintBlob map,
             ref MatchState match, ref EntityCommandBuffer commands)
         {
             int index = Find(bodies, command.MotherSimId);
@@ -206,7 +210,7 @@ namespace RtsDemo.Simulation
             bool core = target.Identity.IsCommandCore;
             float cost = core ? command.SplitMass : target.Combat.MassCost;
             if (!math.isfinite(cost) || cost < MotherMassRules.T1Mass ||
-                mother.Hp - cost < MotherMassRules.T1Mass) return;
+                mother.Hp - cost < (command.ProtectTierFloor!=0 ? MotherMassRules.Floor(mother.Mother.CurrentTier) : MotherMassRules.T1Mass)) return;
 
             bool cyst = target.Identity.IsSiphonCyst;
             if (cyst && (!IsDeposit(ref map, command.SpawnCell) ||
@@ -235,6 +239,7 @@ namespace RtsDemo.Simulation
             bodies.Add(new Body { Id = id, Def = target, Pose = pose, Owner = mother.Owner, Cyst = binding,
                 Hp = core ? cost : target.Combat.MaxHealth, Mother = core ? MotherMassRules.Create(cost) : default });
             if (!core) return;
+            if(outcomes.IsCreated && command.ProtectTierFloor!=0) outcomes.Add(new DoctrineOutcome { Kind=DoctrineOutcomeKind.Split, Actor=mother.Id, Seat=mother.Owner.SeatIndex, Product=301, Position=position });
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = seats[i];

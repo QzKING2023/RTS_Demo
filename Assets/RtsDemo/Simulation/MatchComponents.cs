@@ -36,7 +36,7 @@ namespace RtsDemo.Simulation
     public struct SimId : IComponentData { public uint Value; }
     public struct Health : IComponentData { public float Current; }
     public struct Wreckage : IComponentData { public float MassValue; }
-    public struct LandOrder : IComponentData { public bool HasGoal; public int2 GoalCell; }
+    public struct LandOrder : IComponentData { public bool HasGoal; public int2 GoalCell; public bool HasDestination; public float2 Destination; }
     public struct WeaponState : IComponentData { public uint TargetId, NextFireTick; }
     public struct Projectile : IBufferElementData
     {

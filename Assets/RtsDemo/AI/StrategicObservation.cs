@@ -36,6 +36,7 @@ namespace RtsDemo.AI
         public TechTier FactoryTier;
         public int2 Home, Search;
         public int2? Deposit, Wreck;
+        public readonly List<int2> Deposits = new();
         public int CombatCount;
         public float CellSize;
         public StrategicInfluenceMap Influence;

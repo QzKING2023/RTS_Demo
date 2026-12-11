@@ -28,6 +28,7 @@ namespace RtsDemo.Tests
             topology.Update(world.Unmanaged);
             Ai.Update();
             StepEconomy();
+            world.GetOrCreateSystemManaged<RtsDemo.AI.DoctrineOutcomeSystem>().Update();
         }
         public RtsDemo.AI.AiDoctrineEvent[] Events =>
             Manager.GetBuffer<RtsDemo.AI.AiDoctrineEvent>(Match).AsNativeArray().ToArray();

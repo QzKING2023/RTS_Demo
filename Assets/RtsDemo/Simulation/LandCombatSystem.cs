@@ -214,6 +214,11 @@ namespace RtsDemo.Simulation
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             int existingBodyCount = bodies.Length;
             bool hasFissions = SystemAPI.TryGetSingletonBuffer<AmalgamFissionCommand>(out var fissions);
+            SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
+            if(outcomes.IsCreated)
+                foreach(var body in bodies)
+                    if(body.IsMother && body.Hp>0 && !mothers[body.Entity].IsDegenerated && body.Mother.IsDegenerated)
+                        outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Degeneration,Actor=body.Id,Seat=body.Owner.SeatIndex,Position=body.Pose.Position});
             if (hasMother || hasFissions && fissions.Length != 0)
             {
                 wreckContacts.Clear();
@@ -231,7 +236,7 @@ namespace RtsDemo.Simulation
                     }
                 }
                 AmalgamMechanics.Settle(bodies, wreckContacts, seats, economies, hasEconomy, fissions,
-                    hasFissions, ref catalog.Value, ref map, ref match, ref ecb);
+                    hasFissions, outcomes, ref catalog.Value, ref map, ref match, ref ecb);
             }
             SystemAPI.SetSingleton(match);
             for (int i = 0; i < existingBodyCount; i++)
@@ -389,7 +394,9 @@ namespace RtsDemo.Simulation
             }
             if (field < 0) return;
             int current = fields[field+slot];
-            if (current == 0 && b.Def.Identity.Domain == CombatDomain.SeaSurface)
+            if(current==0 && b.Order.HasDestination && math.all(grid.Cell(b.Order.Destination)==c))
+                moves.Add(new MoveIntent {Index=index,Field=-1,Destination=b.Order.Destination});
+            else if (current == 0 && b.Def.Identity.Domain == CombatDomain.SeaSurface)
                 moves.Add(new MoveIntent { Index=index, Field=-1, Destination=((float2)c+.5f)*map.CellSize });
             if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current });
         }

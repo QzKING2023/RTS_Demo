@@ -97,5 +97,44 @@ namespace RtsDemo.Tests
             Assert.That(w.Pose(1).Position,Is.EqualTo(before[0]));
             Assert.That(w.Pose(2).Position,Is.EqualTo(before[1]));
         }
+
+        internal sealed class PlanOverride : IFactionDoctrine
+        {
+            public Faction Faction {get;}
+            readonly IFactionDoctrine doctrine;
+            readonly System.Action<StrategicPlan> configure;
+            public StrategicObservation Observation;
+            public PlanOverride(Faction faction,IFactionDoctrine doctrine=null,System.Action<StrategicPlan> configure=null)
+            { Faction=faction; this.doctrine=doctrine; this.configure=configure; }
+            public void Apply(in StrategicPlan plan,DoctrineContext context)
+            {
+                Observation=context.Observation;
+                configure?.Invoke(plan);
+                doctrine?.Apply(plan,context);
+            }
+        }
+
+        [TestCase(Faction.Atlas,101,108),TestCase(Faction.Lattice,201,208),TestCase(Faction.Amalgam,301,301)]
+        public void FactoryTierUsesOwnedAvailableProducer(Faction faction,int core,int producer)
+        {
+            var seat=CombatTestWorld.Seat(0,3,3,(ushort)core,troops:0);
+            if(producer!=core)
+                seat.Loadout=seat.Loadout.Concat(new[]{new StartingUnit {UnitId=(ushort)producer,Count=1}}).ToArray();
+            using var w=new CombatTestWorld(new[]{seat,CombatTestWorld.Seat(4,14,3,troops:0)});
+            var observer=new PlanOverride(faction);
+            w.Ai.Registry.Register(observer);
+            w.EnableAi(8,0);
+            if(faction==Faction.Atlas) w.Manager.SetComponentData(w.Units[1],new UniversalFactoryState {BaseTier=TechTier.T3});
+            if(faction==Faction.Lattice)
+            {
+                w.Manager.SetComponentData(w.Units[1],new WarGateState {Tier=TechTier.T3});
+                w.Manager.SetComponentData(w.Units[1],new LatticeConnection {Hops=-1});
+                w.Ai.Update();
+                Assert.That((int)observer.Observation.FactoryTier,Is.Zero);
+                w.Manager.SetComponentData(w.Units[1],new LatticeConnection {Hops=1});
+            }
+            w.Ai.Update();
+            Assert.That(observer.Observation.FactoryTier,Is.EqualTo(faction==Faction.Amalgam?TechTier.Experimental:TechTier.T3));
+        }
     }
 }

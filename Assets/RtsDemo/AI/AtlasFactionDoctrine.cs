@@ -1,4 +1,5 @@
 using RtsDemo.Core;
+using static RtsDemo.AI.DoctrinePlanning;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -28,93 +29,6 @@ namespace RtsDemo.AI
                     c.Commands.Move(unit,goal,plan.Objective);
                 }
             }
-        }
-
-        static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target)
-        {
-            var start=c.Cell(u.Pose.Position);
-            if(math.all(start==target)) return start;
-            var id=u.Definition.Identity;
-            var visited=new System.Collections.Generic.HashSet<int2> {start};
-            var queue=new System.Collections.Generic.Queue<int2>();
-            queue.Enqueue(start);
-            int2 best=start;
-            float distance=math.distancesq((float2)start,target);
-            while(queue.Count>0)
-            {
-                var cell=queue.Dequeue();
-                for(int i=0;i<4;i++)
-                {
-                    var next=cell+new int2(i==0?1:i==1?-1:0,i==2?1:i==3?-1:0);
-                    if(!DomainMovement.CanCross(ref c.Map.Value,cell,next,id.Domain,id.Hover,id.IsAmphibious) ||
-                        !visited.Add(next)) continue;
-                    if(math.all(next==target)) return next;
-                    float d=math.distancesq((float2)next,target);
-                    if(d<distance) { best=next; distance=d; }
-                    queue.Enqueue(next);
-                }
-            }
-            return best;
-        }
-
-        static void ManagePower(StrategicPlan p,DoctrineContext c)
-        {
-            var economy=c.Observation.Economy;
-            bool resumed=false;
-            bool generatorPending=Pending(c,109);
-            foreach(var u in c.Allies)
-            {
-                if(u.Seat!=c.Seat.SeatIndex || !c.Manager.HasComponent<EnergyConsumer>(u.Entity)) continue;
-                var consumer=c.Manager.GetComponentData<EnergyConsumer>(u.Entity);
-                if(consumer.Paused==p.Recovery || !p.Recovery &&
-                    (generatorPending || resumed || economy.EnergyGeneration-economy.PendingRecoveryEnergyDemand<u.Definition.Economy.EnergyUpkeep)) continue;
-                consumer.Paused=p.Recovery;
-                c.Manager.SetComponentData(u.Entity,consumer);
-                c.Commands.Emit(p.Recovery?AiEventKind.DemandPaused:AiEventKind.DemandResumed,u.Id);
-                resumed=!p.Recovery;
-            }
-            var orders=c.Manager.GetBuffer<WorkOrder>(c.Match);
-            for(int i=0;i<orders.Length;i++)
-            {
-                var order=orders[i];
-                if(order.SeatIndex!=c.Seat.SeatIndex || order.Status>WorkStatus.Paused) continue;
-                bool pause=p.Recovery;
-                if(pause && order.UnitId==109 && !economy.EnergyStalled) continue;
-                if(pause==(order.Status==WorkStatus.Paused)) continue;
-                if(!pause && generatorPending)
-                {
-                    if(order.UnitId!=109 || !c.Catalog.Value.TryGetById(109,out var generator)) continue;
-                    var builder=c.Allies.Find(unit=>unit.Id==order.ProducerId);
-                    float power=builder.Definition.Economy.BuildPower;
-                    if(power<=0) continue;
-                    float seconds=(1-order.Progress)*generator.Combat.BuildTime/power;
-                    float surplus=math.max(0,economy.EnergyGeneration-economy.PendingRecoveryEnergyDemand);
-                    float reserve=(1-order.Progress)*generator.Combat.EnergyCost-seconds*surplus;
-                    if(economy.EnergyStored<math.min(economy.EnergyStorageCap,reserve)) continue;
-                }
-                if(!pause && (resumed || economy.EnergyStored<40 && economy.EnergyGeneration<=economy.PendingRecoveryEnergyDemand)) continue;
-                order.Status=pause?WorkStatus.Paused:WorkStatus.Active;
-                orders[i]=order;
-                c.Commands.Emit(pause?AiEventKind.DemandPaused:AiEventKind.DemandResumed,order:order.Id);
-                resumed=!pause;
-            }
-        }
-
-        static bool Has(DoctrineContext c,ushort id)
-        {
-            if(c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex && u.Definition.Identity.UnitId==id)) return true;
-            foreach(var o in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(o.SeatIndex==c.Seat.SeatIndex && o.UnitId==id && o.Status<=WorkStatus.Paused) return true;
-            return false;
-        }
-
-        static bool Active(DoctrineContext c,FriendlyUnit u,out WorkOrder order)
-        {
-            uint id=c.Assignment(u).OrderId;
-            foreach(var o in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(o.Id==id && o.Status<=WorkStatus.Paused) { order=o; return true; }
-            order=default;
-            return false;
         }
 
         static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
@@ -188,34 +102,6 @@ namespace RtsDemo.AI
                 }
                 c.Commands.Move(u,ReachableGoal(c,u,nearest),AiObjectiveKind.Scout);
             }
-        }
-
-        static bool Pending(DoctrineContext c,ushort id)
-        {
-            foreach(var order in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(order.SeatIndex==c.Seat.SeatIndex && order.UnitId==id && order.Status<=WorkStatus.Paused) return true;
-            return false;
-        }
-
-        static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position)
-        {
-            position=default;
-            float best=float.MaxValue;
-            float range=actor.Definition.Economy.WorkRange;
-            int radius=(int)math.ceil(range/c.Map.Value.CellSize);
-            for(int y=-radius;y<=radius;y++)
-            for(int x=-radius;x<=radius;x++)
-            {
-                var cell=c.Cell(actor.Pose.Position)+new int2(x,y);
-                var pos=c.Center(cell);
-                float d=math.distance(pos,actor.Pose.Position);
-                if(d>range || !c.Free(product,pos)) continue;
-                if(product.Identity.IsUniversalFactory && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
-                    && terrain<=ElevationTier.Shallows) d-=range;
-                if(d>=best) continue;
-                best=d; position=pos;
-            }
-            return best<float.MaxValue;
         }
 
         static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
