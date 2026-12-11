@@ -21,7 +21,7 @@ namespace RtsDemo.Editor
                 File.ReadAllText(PaletteUssGenerator.AssetPath) != PaletteUssGenerator.Generate())
                 issues.Add("Palette.uss is missing or does not match Palette.cs.");
 
-            foreach (string folder in new[] { "Core", "Map", "Presentation" })
+            foreach (string folder in new[] { "Core", "Map", "Presentation", "Units" })
             foreach (string file in Directory.EnumerateFiles("Assets/RtsDemo/" + folder, "*.cs", SearchOption.AllDirectories))
             {
                 if (Path.GetFileName(file) != "Palette.cs" &&

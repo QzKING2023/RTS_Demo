@@ -3,7 +3,13 @@
   "references": [
     "RtsDemo.Core",
     "RtsDemo.Map",
-    "Unity.Entities"
+    "RtsDemo.Units",
+    "Unity.Entities",
+    "Unity.Entities.Graphics",
+    "Unity.Transforms",
+    "Unity.Collections",
+    "Unity.Burst",
+    "Unity.InputSystem"
   ],
   "noEngineReferences": false
 }

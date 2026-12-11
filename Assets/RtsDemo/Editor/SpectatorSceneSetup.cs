@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
+using RtsDemo.Units;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -16,6 +17,7 @@ namespace RtsDemo.Editor
         public const string OpaqueShader = "RtsDemo/BattlefieldUnlitOpaque";
         public const string OverlayShader = "RtsDemo/BattlefieldUnlitOverlay";
         private const string PresentationPath = "Assets/RtsDemo/Presentation/";
+        private const string DefaultCatalogPath = "Assets/RtsDemo/Units/DefaultUnitCatalog.asset";
 
         [MenuItem("RTS Demo/Setup Spectator Battlefield")]
         public static void SetupAll()
@@ -23,6 +25,8 @@ namespace RtsDemo.Editor
             PaletteUssGenerator.WriteAsset();
             var opaque = WriteMaterial("BattlefieldUnlitOpaque");
             var overlay = WriteMaterial("BattlefieldUnlitOverlay");
+            var unitMaterial = WriteMaterial("UnitDotsUnlit");
+            var unitCatalog = EnsureDefaultCatalog();
             Scene previous = SceneManager.GetActiveScene();
             Scene scene = SceneManager.GetSceneByPath(ScenePath);
             bool opened = !scene.isLoaded;
@@ -52,6 +56,7 @@ namespace RtsDemo.Editor
                 var bootstrap = terrain.GetComponent<SpectatorBootstrap>();
                 if (bootstrap == null)
                     bootstrap = terrain.AddComponent<SpectatorBootstrap>();
+                bootstrap.SetUnitAssets(unitMaterial, unitCatalog);
                 var map = bootstrap.BuildPreview();
 
                 var cameraObject = FindOrCreate(scene, "Spectator Camera");
@@ -64,11 +69,14 @@ namespace RtsDemo.Editor
                 camera.backgroundColor = Palette.GetColor(PaletteToken.TerrainSeabed);
                 camera.allowHDR = false;
                 float width = map.Size.x * map.CellSize, depth = map.Size.y * map.CellSize;
-                camera.orthographicSize = Mathf.Max(depth, width / (4f / 3f)) * .55f;
                 var rotation = Quaternion.Euler(74, 0, 0);
                 cameraObject.transform.SetPositionAndRotation(
                     new Vector3(width * .5f, map.TierHeight, depth * .5f) - rotation * Vector3.forward * 180,
                     rotation);
+                var zoom = cameraObject.GetComponent<StrategicZoomController>();
+                if (zoom == null)
+                    zoom = cameraObject.AddComponent<StrategicZoomController>();
+                bootstrap.ConfigureCameraBounds(zoom, map);
 
                 if (!EditorSceneManager.SaveScene(scene, ScenePath))
                     throw new IOException("Could not save the Spectator scene.");
@@ -82,6 +90,20 @@ namespace RtsDemo.Editor
                 if (opened && !replaceUntitled)
                     EditorSceneManager.CloseScene(scene, true);
             }
+        }
+
+        private static UnitCatalogAsset EnsureDefaultCatalog()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(DefaultCatalogPath);
+            if (catalog != null)
+                return catalog;
+
+            catalog = UnitRosterFactory.CreateDefaultCatalog();
+            AssetDatabase.CreateAsset(catalog, DefaultCatalogPath);
+            foreach (var definition in catalog.Definitions)
+                AssetDatabase.AddObjectToAsset(definition, catalog);
+            EditorUtility.SetDirty(catalog);
+            return catalog;
         }
 
         private static GameObject FindOrCreate(Scene scene, string name)

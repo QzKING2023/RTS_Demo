@@ -1,0 +1,77 @@
+using RtsDemo.Core;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Units
+{
+    public struct UnitIdentity : IComponentData
+    {
+        public const byte CommandCoreFlag = 1 << 0;
+        public const byte TurretFlag = 1 << 1;
+
+        public ushort UnitId;
+        public int CatalogIndex;
+        public Faction Faction;
+        public CombatDomain Domain;
+        public TacticalRole Role;
+        public TechTier Tier;
+        public byte Flags;
+
+        public readonly bool IsCommandCore => (Flags & CommandCoreFlag) != 0;
+        public readonly bool HasTurret => (Flags & TurretFlag) != 0;
+    }
+
+    public struct UnitSeatTeam : IComponentData
+    {
+        public byte SeatIndex;
+        public byte TeamIndex;
+    }
+
+    public struct UnitPose : IComponentData
+    {
+        public float2 Position;
+        public float Elevation;
+        public float HeadingRadians;
+    }
+
+    public struct UnitTurretYaw : IComponentData
+    {
+        public float WorldYawRadians;
+    }
+
+    public struct UnitVisualState : IComponentData
+    {
+        public float VisualScale;
+        public float PulsePhase;
+        public byte Flags;
+    }
+
+    public struct UnitLayerLinks : IComponentData
+    {
+        public Entity ShadowEntity;
+        public Entity ChassisEntity;
+        public Entity TurretEntity;
+        public Entity IconEntity;
+    }
+
+    public enum UnitLayerKind : byte { Shadow, Chassis, Turret, TacticalIcon }
+
+    public struct UnitLayerTag : IComponentData
+    {
+        public Entity OwnerUnit;
+        public UnitLayerKind Kind;
+    }
+
+    public struct StrategicZoomSingleton : IComponentData
+    {
+        public float ZoomPercent;
+        public float World25DAlpha;
+        public float TacticalIconAlpha;
+        public byte DiegeticBadgesVisible;
+        public float IconWorldScale;
+        public float OrthographicSize;
+        public float3 CameraRight;
+        public float3 CameraUp;
+        public float3 CameraForward;
+    }
+}

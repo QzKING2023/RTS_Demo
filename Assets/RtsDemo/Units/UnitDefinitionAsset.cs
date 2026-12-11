@@ -1,0 +1,47 @@
+using System;
+using RtsDemo.Core;
+using UnityEngine;
+
+namespace RtsDemo.Units
+{
+    [Serializable]
+    public struct UnitChassisConfig
+    {
+        public float ChassisRadius;
+        public bool IsCommandCore;
+    }
+
+    [Serializable]
+    public struct UnitTurretConfig
+    {
+        public bool HasTurret;
+        public Vector3 TurretOffset;
+    }
+
+    [Serializable]
+    public struct UnitCombatStats
+    {
+        public float MoveSpeed;
+        public float MaxHealth;
+        public float MassCost;
+        public float EnergyCost;
+        public float BuildTime;
+        public float OpticalRange;
+        public float RadarRange;
+        public float SonarRange;
+    }
+
+    [CreateAssetMenu(menuName = "RTS Demo/Unit Definition")]
+    public sealed class UnitDefinitionAsset : ScriptableObject
+    {
+        public ushort UnitId;
+        public string DisplayName;
+        public Faction Faction;
+        public CombatDomain Domain;
+        public TacticalRole Role;
+        public TechTier Tier = TechTier.T1;
+        public UnitChassisConfig Chassis;
+        public UnitTurretConfig Turret;
+        public UnitCombatStats Combat;
+    }
+}

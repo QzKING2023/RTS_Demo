@@ -3,6 +3,7 @@
   "references": [
     "RtsDemo.Core",
     "RtsDemo.Map",
+    "RtsDemo.Units",
     "RtsDemo.Presentation"
   ],
   "includePlatforms": [

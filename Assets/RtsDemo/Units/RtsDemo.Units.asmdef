@@ -1,0 +1,13 @@
+{
+  "name": "RtsDemo.Units",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "Unity.Entities",
+    "Unity.Entities.Hybrid",
+    "Unity.Collections",
+    "Unity.Burst",
+    "Unity.Transforms"
+  ],
+  "noEngineReferences": false
+}

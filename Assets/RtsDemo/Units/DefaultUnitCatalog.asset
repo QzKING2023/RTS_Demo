@@ -1,0 +1,525 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-8859363198733972758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Sporewing
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 305
+  DisplayName: Sporewing
+  Faction: 2
+  Domain: 3
+  Role: 2
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.9
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 7
+    MaxHealth: 1260
+    MassCost: 315
+    EnergyCost: 1080
+    BuildTime: 18
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-7392422358907712225
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Picket
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 105
+  DisplayName: Picket
+  Faction: 0
+  Domain: 3
+  Role: 4
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 7
+    MaxHealth: 140
+    MassCost: 35
+    EnergyCost: 120
+    BuildTime: 6
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-6676496292621875483
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Broadside
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 103
+  DisplayName: Broadside
+  Faction: 0
+  Domain: 1
+  Role: 2
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.9
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 1260
+    MassCost: 315
+    EnergyCost: 1080
+    BuildTime: 18
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-5227121015125347947
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Prism
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 202
+  DisplayName: Prism
+  Faction: 1
+  Domain: 0
+  Role: 6
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 140
+    MassCost: 35
+    EnergyCost: 120
+    BuildTime: 6
+    OpticalRange: 18
+    RadarRange: 26
+    SonarRange: 0
+--- !u!114 &-4131867109607152000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Feelers
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 304
+  DisplayName: Feelers
+  Faction: 2
+  Domain: 2
+  Role: 6
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 480
+    BuildTime: 12
+    OpticalRange: 18
+    RadarRange: 26
+    SonarRange: 20
+--- !u!114 &-3646909147668843889
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Breaker
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 303
+  DisplayName: Breaker
+  Faction: 2
+  Domain: 1
+  Role: 3
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.9
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 1260
+    MassCost: 315
+    EnergyCost: 1080
+    BuildTime: 18
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-3572962537110527001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Commander
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 101
+  DisplayName: Commander
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 4
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 1
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 1.5
+    MaxHealth: 2240
+    MassCost: 560
+    EnergyCost: 1920
+    BuildTime: 24
+    OpticalRange: 10
+    RadarRange: 26
+    SonarRange: 0
+--- !u!114 &-3434929793775816286
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Bastion
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 102
+  DisplayName: Bastion
+  Faction: 0
+  Domain: 0
+  Role: 3
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 480
+    BuildTime: 12
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-2356593193381119474
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Apex
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 205
+  DisplayName: Apex
+  Faction: 1
+  Domain: 3
+  Role: 4
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 7
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 480
+    BuildTime: 12
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &-1799239832289632304
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Burrower
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 302
+  DisplayName: Burrower
+  Faction: 2
+  Domain: 0
+  Role: 1
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 140
+    MassCost: 35
+    EnergyCost: 120
+    BuildTime: 6
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5653a7b8b44d89f4fa9ead9e84b193b7, type: 3}
+  m_Name: DefaultUnitCatalog
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitCatalogAsset
+  Definitions:
+  - {fileID: -3572962537110527001}
+  - {fileID: -3434929793775816286}
+  - {fileID: -6676496292621875483}
+  - {fileID: 3028164243120020127}
+  - {fileID: -7392422358907712225}
+  - {fileID: 8132576051966000290}
+  - {fileID: -5227121015125347947}
+  - {fileID: 127713456829097176}
+  - {fileID: 7881976175051403700}
+  - {fileID: -2356593193381119474}
+  - {fileID: 4216558515363927983}
+  - {fileID: -1799239832289632304}
+  - {fileID: -3646909147668843889}
+  - {fileID: -4131867109607152000}
+  - {fileID: -8859363198733972758}
+--- !u!114 &127713456829097176
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Tangent
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 203
+  DisplayName: Tangent
+  Faction: 1
+  Domain: 1
+  Role: 1
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 480
+    BuildTime: 12
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+--- !u!114 &3028164243120020127
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Sounder
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 104
+  DisplayName: Sounder
+  Faction: 0
+  Domain: 2
+  Role: 5
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 560
+    MassCost: 140
+    EnergyCost: 480
+    BuildTime: 12
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 20
+--- !u!114 &4216558515363927983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Mother-Mass
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 301
+  DisplayName: Mother-Mass
+  Faction: 2
+  Domain: 0
+  Role: 0
+  Tier: 4
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 1
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 1.5
+    MaxHealth: 2240
+    MassCost: 560
+    EnergyCost: 1920
+    BuildTime: 24
+    OpticalRange: 10
+    RadarRange: 26
+    SonarRange: 0
+--- !u!114 &7881976175051403700
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Vector
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 204
+  DisplayName: Vector
+  Faction: 1
+  Domain: 2
+  Role: 5
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.9
+    IsCommandCore: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 1260
+    MassCost: 315
+    EnergyCost: 1080
+    BuildTime: 18
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 20
+--- !u!114 &8132576051966000290
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Prime Core
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 201
+  DisplayName: Prime Core
+  Faction: 1
+  Domain: 0
+  Role: 0
+  Tier: 4
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 1
+  Turret:
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
+  Combat:
+    MoveSpeed: 1.5
+    MaxHealth: 2240
+    MassCost: 560
+    EnergyCost: 1920
+    BuildTime: 24
+    OpticalRange: 10
+    RadarRange: 26
+    SonarRange: 0

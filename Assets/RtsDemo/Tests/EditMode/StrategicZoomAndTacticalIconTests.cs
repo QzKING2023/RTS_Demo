@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.Core;
+using RtsDemo.Editor;
+using RtsDemo.Presentation;
+using RtsDemo.Units;
+using Unity.Entities;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace RtsDemo.Tests
+{
+    public class StrategicZoomAndTacticalIconTests
+    {
+        [TestCase(1f, 0f, true)]
+        [TestCase(.6201f, 0f, true)]
+        [TestCase(.62f, 0f, true)]
+        [TestCase(.6199f, .000625f, true)]
+        [TestCase(.54f, .5f, true)]
+        [TestCase(.4601f, .999375f, true)]
+        [TestCase(.46f, 1f, true)]
+        [TestCase(.4599f, 1f, true)]
+        [TestCase(.4201f, 1f, true)]
+        [TestCase(.42f, 1f, false)]
+        [TestCase(.4199f, 1f, false)]
+        [TestCase(.15f, 1f, false)]
+        public void ZoomWeightsMatchBandAndBadgeBoundaries(float zoom, float iconAlpha, bool badgeVisible)
+        {
+            var weights = StrategicZoomMath.ComputeWeights(zoom);
+            Assert.That(weights.TacticalIconAlpha, Is.EqualTo(iconAlpha).Within(1e-6f));
+            Assert.That(weights.World25DAlpha, Is.EqualTo(1f - iconAlpha).Within(1e-6f));
+            Assert.That(weights.World25DAlpha + weights.TacticalIconAlpha, Is.EqualTo(1f));
+            Assert.That(weights.DiegeticBadgesVisible, Is.EqualTo(badgeVisible));
+        }
+
+        [Test]
+        public void CrossFadeIsStrictlyMonotonicAndComplementary()
+        {
+            var previous = StrategicZoomMath.ComputeWeights(.62f);
+            for (int i = 1; i <= 159; i++)
+            {
+                var current = StrategicZoomMath.ComputeWeights(.62f - i * .001f);
+                Assert.That(current.TacticalIconAlpha, Is.GreaterThan(previous.TacticalIconAlpha).And.LessThan(1f));
+                Assert.That(current.World25DAlpha, Is.LessThan(previous.World25DAlpha).And.GreaterThan(0f));
+                Assert.That(current.World25DAlpha + current.TacticalIconAlpha, Is.EqualTo(1f));
+                previous = current;
+            }
+        }
+
+        [Test]
+        public void ControllerFramesBothViewportsAndPublishesConstantPixelScale()
+        {
+            using var world = new World("Strategic zoom EditMode");
+            using var query = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StrategicZoomSingleton>());
+            var cameraObject = new GameObject("Strategic zoom test camera");
+            var wide = new RenderTexture(1600, 900, 0);
+            var tall = new RenderTexture(1280, 800, 0);
+            try
+            {
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.enabled = false;
+                cameraObject.transform.rotation = Quaternion.Euler(74f, 19f, 0f);
+                var controller = cameraObject.AddComponent<StrategicZoomController>();
+                var bounds = new Bounds(new Vector3(68f, 4.5f, 52f), new Vector3(136f, 9f, 104f));
+                camera.targetTexture = wide;
+                camera.aspect = (float)wide.width / wide.height;
+                controller.ConfigureBounds(bounds, world);
+                Assert.That(query.CalculateEntityCount(), Is.EqualTo(1));
+                var singleton = query.GetSingletonEntity();
+
+                foreach (var viewport in new[] { wide, tall })
+                {
+                    camera.targetTexture = viewport;
+                    camera.aspect = (float)viewport.width / viewport.height;
+                    controller.ApplyAndSync();
+                    Assert.That(camera.pixelHeight, Is.EqualTo(viewport.height));
+                    if (controller.ZoomPercent == StrategicZoomMath.MinZoom)
+                        AssertStrictFraming(camera, bounds);
+                    controller.SetZoom(StrategicZoomMath.MaxZoom);
+                    Vector3 oldFocus = controller.FocusPoint;
+                    controller.Pan(new Vector2(14f, -8f));
+                    Assert.That(Vector3.Distance(controller.FocusPoint, oldFocus), Is.GreaterThan(1f));
+
+                    foreach (float zoom in new[] { 1f, .62f, .54f, .46f, .15f })
+                    {
+                        controller.SetZoom(zoom);
+                        var published = query.GetSingleton<StrategicZoomSingleton>();
+                        var weights = StrategicZoomMath.ComputeWeights(zoom);
+                        Assert.That(query.GetSingletonEntity(), Is.EqualTo(singleton));
+                        Assert.That(published.ZoomPercent, Is.EqualTo(zoom));
+                        Assert.That(published.OrthographicSize, Is.EqualTo(camera.orthographicSize));
+                        Assert.That(published.World25DAlpha, Is.EqualTo(weights.World25DAlpha));
+                        Assert.That(published.TacticalIconAlpha, Is.EqualTo(weights.TacticalIconAlpha));
+                        Assert.That(published.DiegeticBadgesVisible, Is.EqualTo(weights.DiegeticBadgesVisible ? 1 : 0));
+                        float worldHeight = published.IconWorldScale * TacticalIconMeshLibrary.NominalHeight;
+                        Vector3 focus = controller.FocusPoint;
+                        float pixelHeight = camera.WorldToScreenPoint(focus + camera.transform.up * worldHeight).y -
+                            camera.WorldToScreenPoint(focus).y;
+                        Assert.That(pixelHeight, Is.EqualTo(28f).Within(.001f));
+                    }
+
+                    controller.Pan(new Vector2(1000f, -1000f));
+                    Assert.That(controller.FocusPoint, Is.EqualTo(bounds.center));
+                    AssertStrictFraming(camera, bounds);
+                }
+
+                controller.enabled = false;
+                Assert.That(query.CalculateEntityCount(), Is.Zero);
+            }
+            finally
+            {
+                Object.DestroyImmediate(cameraObject);
+                Object.DestroyImmediate(wide);
+                Object.DestroyImmediate(tall);
+            }
+        }
+
+        [Test]
+        public void IconClassificationCoversAllDomainsRolesAndCommandCores()
+        {
+            var domains = (CombatDomain[])Enum.GetValues(typeof(CombatDomain));
+            var roles = (TacticalRole[])Enum.GetValues(typeof(TacticalRole));
+            var roster = UnitRosterFactory.CreateDefaultCatalog();
+            try
+            {
+                var cores = roster.Definitions.Where(unit => unit.Chassis.IsCommandCore).ToArray();
+                Assert.That(cores.Select(core => core.Faction), Is.EquivalentTo(Enum.GetValues(typeof(Faction))));
+                foreach (var domain in domains)
+                foreach (var role in roles)
+                {
+                    var expected = domain switch
+                    {
+                        CombatDomain.Air => TacticalIconShape.AirChevron,
+                        CombatDomain.Submerged => TacticalIconShape.SubmergedKeel,
+                        _ => role switch
+                        {
+                            TacticalRole.IndirectArtillery => TacticalIconShape.ArtilleryDiamond,
+                            TacticalRole.ReconSensor => TacticalIconShape.ReconCircle,
+                            TacticalRole.AAInterceptor => TacticalIconShape.AaCrossbar,
+                            _ => TacticalIconShape.SurfaceHull
+                        }
+                    };
+                    Assert.That(TacticalIconClassifier.Classify(domain, role, false), Is.EqualTo(expected));
+                    foreach (var core in cores)
+                    {
+                        Assert.That(TacticalIconClassifier.Classify(domain, role, core.Chassis.IsCommandCore),
+                            Is.EqualTo(TacticalIconShape.CommandCoreStar), core.DisplayName);
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var definition in roster.Definitions)
+                    Object.DestroyImmediate(definition);
+                Object.DestroyImmediate(roster);
+            }
+        }
+
+        [Test]
+        public void EveryShapeAndTierBuildsUniqueSlotWithPaletteBorderAndTierGeometry()
+        {
+            var border = Palette.GetColor(PaletteToken.TacticalIconBorder);
+            var white = Palette.GetColor(PaletteToken.AmalgamNucleus);
+            const int offset = 2;
+            var meshes = new Mesh[offset + TacticalIconMeshLibrary.MeshCount];
+            try
+            {
+                TacticalIconMeshLibrary.Fill(meshes, offset);
+                var slots = new HashSet<int>();
+                foreach (TacticalIconShape shape in Enum.GetValues(typeof(TacticalIconShape)))
+                foreach (TechTier tier in Enum.GetValues(typeof(TechTier)))
+                {
+                    int slot = TacticalIconMeshLibrary.GetLocalIndex(shape, tier);
+                    Assert.That(slots.Add(slot), Is.True);
+                    Assert.That(UnitMeshLibrary.GetTacticalIconIndex(shape, tier), Is.EqualTo(UnitMeshLibrary.TacticalIconStart + slot));
+                    Mesh mesh = meshes[offset + slot];
+                    Assert.That(mesh.name, Is.EqualTo($"{shape} {tier}"));
+                    Assert.That(mesh.GetIndexCount(0), Is.GreaterThan(0));
+                    var points = mesh.vertices;
+                    var colors = mesh.colors32;
+                    var uv = mesh.uv;
+                    Assert.That(points.All(point => point.z == 0f), Is.True);
+                    foreach (var outline in TacticalIconMeshLibrary.GetOuterContour(shape))
+                    {
+                        Assert.That(Enumerable.Range(0, points.Length).Any(i =>
+                            (Vector2)points[i] == outline && colors[i].Equals(border) && uv[i].x == 0f), Is.True);
+                    }
+                    Assert.That(Enumerable.Range(0, points.Length).Any(i => colors[i].Equals(white) && uv[i].x == 1f), Is.True);
+
+                    bool experimental = tier == TechTier.Experimental;
+                    int pips = experimental ? 0 : (int)tier;
+                    Assert.That(TacticalIconMeshLibrary.DescribeTier(tier), Is.EqualTo((pips, experimental, experimental)));
+                    var marks = Enumerable.Range(0, points.Length)
+                        .Where(i => colors[i].Equals(white) && uv[i].x == 0f).ToArray();
+                    var bottomMarks = marks.Where(i => points[i].y < -.75f).ToArray();
+                    Assert.That(CountConnectedParts(mesh.triangles, bottomMarks), Is.EqualTo(experimental ? 1 : pips));
+                    var innerMarks = marks.Except(bottomMarks).ToArray();
+                    if (experimental)
+                    {
+                        float width = bottomMarks.Max(i => points[i].x) - bottomMarks.Min(i => points[i].x);
+                        Assert.That(width, Is.GreaterThan(1.5f));
+                        Assert.That(CountConnectedParts(mesh.triangles, innerMarks), Is.EqualTo(1));
+                        Assert.That(innerMarks.Min(i => ((Vector2)points[i]).magnitude), Is.GreaterThan(.1f));
+                        Assert.That(innerMarks.Max(i => ((Vector2)points[i]).magnitude), Is.LessThan(.3f));
+                    }
+                    else
+                        Assert.That(innerMarks, Is.Empty);
+                }
+                Assert.That(slots, Is.EquivalentTo(Enumerable.Range(0, 28)));
+                Assert.That(meshes.Take(offset).All(mesh => mesh == null), Is.True);
+            }
+            finally
+            {
+                foreach (var mesh in meshes)
+                    if (mesh != null)
+                        Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void SpectatorSetupIsIdempotentAndPassesBattlefieldAudit()
+        {
+            const string materialPath = "Assets/RtsDemo/Presentation/UnitDotsUnlit.mat";
+            const string catalogPath = "Assets/RtsDemo/Units/DefaultUnitCatalog.asset";
+            var previous = SceneManager.GetActiveScene();
+            var scene = SceneManager.GetSceneByPath(SpectatorSceneSetup.ScenePath);
+            bool opened = !scene.isLoaded;
+            if (opened && AssetDatabase.LoadAssetAtPath<SceneAsset>(SpectatorSceneSetup.ScenePath) != null)
+                scene = EditorSceneManager.OpenScene(SpectatorSceneSetup.ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                SpectatorSceneSetup.SetupAll();
+                if (!scene.isLoaded)
+                    scene = EditorSceneManager.OpenScene(SpectatorSceneSetup.ScenePath, OpenSceneMode.Additive);
+
+                var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+                var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(catalogPath);
+                Assert.That(material, Is.Not.Null);
+                Assert.That(material.shader.name, Is.EqualTo(SpectatorBootstrap.UnitShaderName));
+                Assert.That(catalog, Is.Not.Null);
+                Assert.That(catalog.Definitions, Is.Not.Empty);
+                var definitions = catalog.Definitions.ToArray();
+                Assert.That(definitions.All(definition => AssetDatabase.IsSubAsset(definition) &&
+                    AssetDatabase.GetAssetPath(definition) == catalogPath), Is.True);
+
+                var bootstrap = SceneComponents<SpectatorBootstrap>(scene).Single();
+                var zoom = SceneComponents<StrategicZoomController>(scene).Single();
+                SpectatorSceneSetup.SetupAll();
+                Assert.That(AssetDatabase.LoadAssetAtPath<Material>(materialPath), Is.SameAs(material));
+                Assert.That(AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(catalogPath), Is.SameAs(catalog));
+                Assert.That(AssetDatabase.LoadAllAssetsAtPath(catalogPath).OfType<UnitDefinitionAsset>(),
+                    Is.EquivalentTo(definitions));
+                Assert.That(SceneComponents<SpectatorBootstrap>(scene).Single(), Is.SameAs(bootstrap));
+                Assert.That(SceneComponents<StrategicZoomController>(scene).Single(), Is.SameAs(zoom));
+                Assert.That(zoom.GetComponent<Camera>(), Is.SameAs(SceneComponents<Camera>(scene).Single()));
+                var serialized = new SerializedObject(bootstrap);
+                Assert.That(serialized.FindProperty("unitMaterial").objectReferenceValue, Is.SameAs(material));
+                Assert.That(serialized.FindProperty("unitCatalog").objectReferenceValue, Is.SameAs(catalog));
+                Assert.That(BattlefieldAudit.Validate(), Is.Empty);
+            }
+            finally
+            {
+                if (previous.IsValid() && previous.isLoaded)
+                    SceneManager.SetActiveScene(previous);
+                if (opened && scene.isLoaded)
+                    EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        private static void AssertStrictFraming(Camera camera, Bounds bounds)
+        {
+            for (int x = 0; x < 2; x++)
+            for (int y = 0; y < 2; y++)
+            for (int z = 0; z < 2; z++)
+            {
+                var corner = new Vector3(x == 0 ? bounds.min.x : bounds.max.x,
+                    y == 0 ? bounds.min.y : bounds.max.y, z == 0 ? bounds.min.z : bounds.max.z);
+                var point = camera.WorldToViewportPoint(corner);
+                Assert.That(point.x, Is.GreaterThan(0f).And.LessThan(1f), corner.ToString());
+                Assert.That(point.y, Is.GreaterThan(0f).And.LessThan(1f), corner.ToString());
+                Assert.That(point.z, Is.GreaterThan(camera.nearClipPlane).And.LessThan(camera.farClipPlane), corner.ToString());
+            }
+        }
+
+        private static IEnumerable<T> SceneComponents<T>(Scene scene) where T : Component =>
+            scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>(true));
+
+        private static int CountConnectedParts(int[] triangles, int[] selected)
+        {
+            var components = selected.ToDictionary(index => index, index => index);
+
+            int Find(int vertex)
+            {
+                while (components[vertex] != vertex)
+                    vertex = components[vertex];
+                return vertex;
+            }
+
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+                if (!components.ContainsKey(a) || !components.ContainsKey(b) || !components.ContainsKey(c))
+                    continue;
+                components[Find(b)] = Find(a);
+                components[Find(c)] = Find(a);
+            }
+            return selected.Select(Find).Distinct().Count();
+        }
+    }
+}

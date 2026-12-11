@@ -1,0 +1,120 @@
+using System;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace RtsDemo.Units
+{
+    public struct UnitDefinitionBlob
+    {
+        public UnitIdentity Identity;
+        public FixedString64Bytes DisplayName;
+        public float ChassisRadius;
+        public float3 TurretOffset;
+        public UnitCombatStats Combat;
+    }
+
+    public struct UnitCatalogSingleton : IComponentData
+    {
+        public BlobAssetReference<UnitCatalogBlob> Catalog;
+    }
+
+    public struct UnitCatalogBlob
+    {
+        private BlobArray<UnitDefinitionBlob> definitions;
+
+        public int Count => definitions.Length;
+
+        public UnitDefinitionBlob GetByIndex(int index) => definitions[index];
+
+        public bool TryGetById(ushort unitId, out UnitDefinitionBlob definition)
+        {
+            int first = 0;
+            int last = definitions.Length - 1;
+            while (first <= last)
+            {
+                int middle = first + (last - first) / 2;
+                definition = definitions[middle];
+                if (definition.Identity.UnitId == unitId)
+                    return true;
+                if (definition.Identity.UnitId < unitId)
+                    first = middle + 1;
+                else
+                    last = middle - 1;
+            }
+
+            definition = default;
+            return false;
+        }
+
+        // The caller owns the result unless it transfers ownership to a baker.
+        public static BlobAssetReference<UnitCatalogBlob> Create(UnitCatalogAsset catalog, Allocator allocator)
+        {
+            if (catalog == null)
+                throw new ArgumentNullException(nameof(catalog));
+            if (catalog.Definitions == null || catalog.Definitions.Length == 0)
+                throw new ArgumentException("The unit catalog must contain definitions.", nameof(catalog));
+
+            var sorted = (UnitDefinitionAsset[])catalog.Definitions.Clone();
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                if (sorted[i] == null)
+                    throw new ArgumentException($"Missing unit definition at catalog slot {i}.", nameof(catalog));
+            }
+            Array.Sort(sorted, (left, right) => left.UnitId.CompareTo(right.UnitId));
+
+            using var builder = new BlobBuilder(Allocator.Temp);
+            ref var root = ref builder.ConstructRoot<UnitCatalogBlob>();
+            var entries = builder.Allocate(ref root.definitions, sorted.Length);
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                var asset = sorted[i];
+                if (i > 0 && sorted[i - 1].UnitId == asset.UnitId)
+                    throw new ArgumentException($"Duplicate unit ID {asset.UnitId}.", nameof(catalog));
+                Validate(asset);
+
+                byte flags = 0;
+                if (asset.Chassis.IsCommandCore)
+                    flags |= UnitIdentity.CommandCoreFlag;
+                if (asset.Turret.HasTurret)
+                    flags |= UnitIdentity.TurretFlag;
+                Vector3 offset = asset.Turret.TurretOffset;
+                entries[i] = new UnitDefinitionBlob
+                {
+                    Identity = new UnitIdentity
+                    {
+                        UnitId = asset.UnitId, CatalogIndex = i, Faction = asset.Faction,
+                        Domain = asset.Domain, Role = asset.Role, Tier = asset.Tier, Flags = flags
+                    },
+                    DisplayName = new FixedString64Bytes(asset.DisplayName),
+                    ChassisRadius = asset.Chassis.ChassisRadius,
+                    TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
+                    Combat = asset.Combat
+                };
+            }
+            return builder.CreateBlobAssetReference<UnitCatalogBlob>(allocator);
+        }
+
+        private static void Validate(UnitDefinitionAsset asset)
+        {
+            if (asset.UnitId == 0 || string.IsNullOrWhiteSpace(asset.DisplayName) ||
+                !Enum.IsDefined(typeof(Core.Faction), asset.Faction) ||
+                !Enum.IsDefined(typeof(Core.CombatDomain), asset.Domain) ||
+                !Enum.IsDefined(typeof(Core.TacticalRole), asset.Role) ||
+                !Enum.IsDefined(typeof(Core.TechTier), asset.Tier))
+                throw new ArgumentException($"Unit {asset.UnitId} has an invalid or missing identity.", nameof(asset));
+
+            var stats = asset.Combat;
+            var required = new float3(asset.Chassis.ChassisRadius, stats.MaxHealth, stats.BuildTime);
+            var costs = new float3(stats.MoveSpeed, stats.MassCost, stats.EnergyCost);
+            var ranges = new float3(stats.OpticalRange, stats.RadarRange, stats.SonarRange);
+            var offset = asset.Turret.TurretOffset;
+            if (!math.all(math.isfinite(required) & (required > 0)) ||
+                !math.all(math.isfinite(costs) & (costs >= 0)) ||
+                !math.all(math.isfinite(ranges) & (ranges >= 0)) ||
+                (asset.Turret.HasTurret && !math.all(math.isfinite(new float3(offset.x, offset.y, offset.z)))))
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid chassis, turret, or combat data.", nameof(asset));
+        }
+    }
+}

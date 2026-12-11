@@ -41,6 +41,11 @@ namespace RtsDemo.Core
         UiHardShadow,
         EnergyShieldRim,
         EnergyShieldFill,
+        AtlasHullBase,
+        LatticeCoreBase,
+        AmalgamNucleus,
+        TacticalIconBorder,
+        SubmergedHydroRing,
     }
 
     public static class Palette
@@ -83,6 +88,11 @@ namespace RtsDemo.Core
             PaletteToken.UiHardShadow => Rgba(0x0000006B),
             PaletteToken.EnergyShieldRim => WithAlpha(GetColor(PaletteToken.EnergyShield), 173),
             PaletteToken.EnergyShieldFill => WithAlpha(GetColor(PaletteToken.EnergyShield), 28),
+            PaletteToken.AtlasHullBase => Rgba(0x232C36FF),
+            PaletteToken.LatticeCoreBase => Rgba(0x162330FF),
+            PaletteToken.AmalgamNucleus => Rgba(0xFFFFFFFF),
+            PaletteToken.TacticalIconBorder => Rgba(0x090D14FF),
+            PaletteToken.SubmergedHydroRing => Rgba(0x7DD3FCFF),
             _ => throw new ArgumentOutOfRangeException(nameof(token))
         };
 
@@ -93,6 +103,25 @@ namespace RtsDemo.Core
             ElevationTier.Plains => PaletteToken.TerrainPlains,
             ElevationTier.Plateau => PaletteToken.TerrainPlateau,
             _ => throw new ArgumentOutOfRangeException(nameof(tier))
+        };
+
+        public static PaletteToken ForSeat(byte seatIndex) => seatIndex switch
+        {
+            0 => PaletteToken.SeatA1,
+            1 => PaletteToken.SeatA2,
+            2 => PaletteToken.SeatA3,
+            3 => PaletteToken.SeatA4,
+            4 => PaletteToken.SeatB1,
+            5 => PaletteToken.SeatB2,
+            6 => PaletteToken.SeatB3,
+            7 => PaletteToken.SeatB4,
+            _ => throw new ArgumentOutOfRangeException(nameof(seatIndex))
+        };
+
+        public static byte TeamForSeat(byte seatIndex) => seatIndex switch
+        {
+            < 8 => (byte)(seatIndex / 4),
+            _ => throw new ArgumentOutOfRangeException(nameof(seatIndex))
         };
 
         private static Color32 Rgba(uint rgba) =>
