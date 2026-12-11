@@ -21,6 +21,7 @@ namespace RtsDemo.Presentation
     public partial class LatticeOverlaySystem : SystemBase
     {
         private readonly Dictionary<uint,(float3 socket,byte seat)> visible = new();
+        private readonly HashSet<uint> endpoints = new();
         private Entity lastMatch;
         private uint lastTick;
         private double tickTime;
@@ -57,6 +58,22 @@ namespace RtsDemo.Presentation
             float size = hasZoom && zoom.OrthographicSize > 0 ? zoom.OrthographicSize : camera.orthographicSize;
             float pixel = 2 * math.max(.01f,size) / (camera.pixelHeight > 0 ? camera.pixelHeight : 1080);
             bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            var links = EntityManager.GetBuffer<LatticeLink>(match,true);
+            var lances = EntityManager.GetBuffer<LaserLance>(match,true);
+            if (!badges && links.Length == 0 && lances.Length == 0) return;
+            endpoints.Clear();
+            foreach (var edge in links)
+            {
+                endpoints.Add(edge.FromId);
+                endpoints.Add(edge.ToId);
+            }
+            foreach (var shot in lances)
+            {
+                uint age = state.Tick - shot.Tick;
+                if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
+                endpoints.Add(shot.SourceId);
+                endpoints.Add(shot.HitId);
+            }
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             float water = SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map) ? map.Blueprint.Value.WaterY : float.MinValue;
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
@@ -64,20 +81,22 @@ namespace RtsDemo.Presentation
             visible.Clear();
             foreach (var (id,owner,pose,hp,entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitSeatTeam>,RefRO<UnitPose>,RefRO<Health>>().WithEntityAccess())
             {
+                bool node = connections.TryGetComponent(entity,out var connection);
+                if (!node && !endpoints.Contains(id.ValueRO.Value)) continue;
                 if (hp.ValueRO.Current <= 0 || (team >= 0 && team != owner.ValueRO.TeamIndex &&
                     (!intel.TryGetComponent(entity,out var contact) || (contact.ForTeam(team).Mask & IntelMask.Optical) == 0))) continue;
                 float3 point = new(pose.ValueRO.Position.x,math.max(water,pose.ValueRO.Elevation),pose.ValueRO.Position.y);
                 visible[id.ValueRO.Value] = (point + new float3(0,1,0),owner.ValueRO.SeatIndex);
-                if (badges && connections.TryGetComponent(entity,out var connection))
+                if (badges && node)
                     renderer.Library.DrawNetworkBadge(camera,point + new float3(0,.06f,-2),connection.Hops);
             }
-            foreach (var edge in EntityManager.GetBuffer<LatticeLink>(match,true))
+            foreach (var edge in links)
             {
                 if (!visible.TryGetValue(edge.FromId,out var a) || !visible.TryGetValue(edge.ToId,out var b)) continue;
                 float t = math.saturate((edge.Hops-1)*.5f);
                 renderer.Library.DrawStrip(camera,a.socket,b.socket,pixel*math.lerp(3.2f,1.6f,t),math.lerp(.88f,.48f,t),a.seat);
             }
-            foreach (var shot in EntityManager.GetBuffer<LaserLance>(match,true))
+            foreach (var shot in lances)
             {
                 uint age = state.Tick-shot.Tick;
                 if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;

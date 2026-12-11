@@ -155,6 +155,9 @@ namespace RtsDemo.Presentation
         public MapBlueprint BuildMap()
         {
             var preset = MapPresetSpec.For(MapPreset);
+            if (SeatsPerTeam == 4)
+                return SymmetricMapGenerator.Generate(LargeMatchSettings.MapSize, Seed ^ preset.SeedSalt,
+                    preset.Symmetry, LargeMatchSettings.ExtraDepositPairs);
             return SymmetricMapGenerator.Generate(preset.Size, Seed ^ preset.SeedSalt, preset.Symmetry);
         }
 
@@ -163,7 +166,11 @@ namespace RtsDemo.Presentation
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (!Validate(out string error)) throw new InvalidOperationException(error);
 
-            var setup = new MatchSetup { Seats = new SeatSetup[2 * SeatsPerTeam] };
+            bool large = SeatsPerTeam == 4;
+            MatchSetup setup = large ? new LargeMatchSetup() : new MatchSetup();
+            setup.Seats = new SeatSetup[2 * SeatsPerTeam];
+            float mass = large ? LargeMatchSettings.StartingMass : 210;
+            float energy = large ? LargeMatchSettings.StartingEnergy : 720;
             var anchors = BuildAnchors(map);
             var teamSlots = new int[2];
             int next = 0;
@@ -178,8 +185,8 @@ namespace RtsDemo.Presentation
                 setup.Seats[next++] = new SeatSetup
                 {
                     SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, OverrideTeam = true,
-                    Faction = seat.Faction, Anchor = anchor, MassStorageCap = 210, StartingMass = 210,
-                    EnergyStorageCap = usesEnergy ? 720 : 0, StartingEnergy = usesEnergy ? 720 : 0,
+                    Faction = seat.Faction, Anchor = anchor, MassStorageCap = mass, StartingMass = mass,
+                    EnergyStorageCap = usesEnergy ? energy : 0, StartingEnergy = usesEnergy ? energy : 0,
                     Loadout = new[] { new StartingUnit { UnitId = (ushort)(101 + 100 * (int)seat.Faction), Count = 1 } }
                 };
             }
@@ -228,6 +235,8 @@ namespace RtsDemo.Presentation
                     int depositIndex = sideDeposits.Count >= 4
                         ? i switch { 0 => 1, 1 => sideDeposits.Count - 2, 2 => 0, _ => sideDeposits.Count - 1 }
                         : i % sideDeposits.Count;
+                    if (SeatsPerTeam == 4 && sideDeposits.Count > 4)
+                        depositIndex = (2 * i + 1) * sideDeposits.Count / 8;
                     var basis = sideDeposits[depositIndex];
                     int basisAlong = acrossX ? basis.y : basis.x;
                     int dir = basisAlong < midAlong ? -1 : 1;

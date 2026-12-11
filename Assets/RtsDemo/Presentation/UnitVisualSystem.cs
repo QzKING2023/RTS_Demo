@@ -4,6 +4,7 @@ using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -42,6 +43,13 @@ namespace RtsDemo.Presentation
 
         public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary)
         {
+            using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
+            int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
+            Attach(manager, unit, definition, meshLibrary, team);
+        }
+
+        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary, int observerTeam)
+        {
             var identity = definition.Identity;
             var seatColor = UnitSeatColor.FromSeat(manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex);
             var pose = manager.GetComponentData<UnitPose>(unit);
@@ -50,10 +58,8 @@ namespace RtsDemo.Presentation
             manager.AddComponentData(unit,visual);
             manager.AddComponent<UnitLayerLinks>(unit);
             var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
-            using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
-            int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
-            bool identified = team < 0 || team == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
-                (manager.HasComponent<TeamIntel>(unit) && (manager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
+            bool identified = observerTeam < 0 || observerTeam == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
+                (manager.HasComponent<TeamIntel>(unit) && (manager.GetComponentData<TeamIntel>(unit).ForTeam(observerTeam).Mask & IntelMask.Optical) != 0);
             var layers = new UnitLayerLinks();
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
@@ -78,9 +84,10 @@ namespace RtsDemo.Presentation
                     meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
                 var layer = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom).Get(kind);
                 manager.SetComponentData(slot, layer.Transform);
-                manager.SetComponentData(slot, new LocalToWorld { Value = layer.Transform.ToMatrix() });
+                float alpha = identified && kind <= UnitLayerKind.TacticalIcon ? layer.Alpha : 0;
+                manager.SetComponentData(slot, new LocalToWorld { Value = alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() });
                 manager.SetComponentData(slot, seatColor);
-                manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(identified && kind <= UnitLayerKind.TacticalIcon ? layer.Alpha : 0, 0, 0, 0) });
+                manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(alpha, 0, 0, 0) });
             }
         }
 
@@ -184,7 +191,6 @@ namespace RtsDemo.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            state.CompleteDependency();
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
@@ -203,22 +209,44 @@ namespace RtsDemo.Presentation
                 VisualParams = SystemAPI.GetComponentLookup<UnitVisualParams>()
             };
 
-            foreach (var (identity, seat, pose, turret, visual, links, entity) in SystemAPI.Query<RefRO<UnitIdentity>,
-                         RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<UnitTurretYaw>, RefRO<UnitVisualState>,
-                         RefRO<UnitLayerLinks>>().WithEntityAccess())
+            state.Dependency = new UpdateLayers
             {
-                var definition = catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex);
-                bool friendly = team < 0 || team == seat.ValueRO.TeamIndex;
+                catalog = catalog, zoom = zoom, team = team, intel = intel, hasMap = hasMap, map = map,
+                mothers = mothers, connections = connections, seatPalette = seatPalette,
+                pulse = pulse, breathing = breathing, writer = writer
+            }.ScheduleParallel(state.Dependency);
+        }
+
+        [BurstCompile]
+        private partial struct UpdateLayers : IJobEntity
+        {
+            public BlobAssetReference<UnitCatalogBlob> catalog;
+            public StrategicZoomSingleton zoom;
+            public RtsDemo.Map.MapBlueprintSingleton map;
+            public int team;
+            public bool hasMap;
+            public float pulse, breathing;
+            public FixedList128Bytes<float3> seatPalette;
+            [ReadOnly] public ComponentLookup<TeamIntel> intel;
+            [ReadOnly] public ComponentLookup<MotherMassState> mothers;
+            [ReadOnly] public ComponentLookup<LatticeConnection> connections;
+            public LayerWriter writer;
+
+            private void Execute(Entity entity, in UnitIdentity identity, in UnitSeatTeam seat, in UnitPose pose,
+                in UnitTurretYaw turret, in UnitVisualState visual, in UnitLayerLinks links)
+            {
+                var definition = catalog.Value.GetByIndex(identity.CatalogIndex);
+                bool friendly = team < 0 || team == seat.TeamIndex;
                 IntelEcho echo = !friendly && intel.TryGetComponent(entity,out var contacts) ? contacts.ForTeam(team) : default;
                 bool identified = friendly || (echo.Mask & IntelMask.Optical) != 0;
                 var unitZoom = zoom;
                 if (!identified) unitZoom.World25DAlpha = unitZoom.TacticalIconAlpha = 0;
-                var unitVisual = visual.ValueRO;
+                var unitVisual = visual;
                 if (mothers.TryGetComponent(entity, out var mother))
                     unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
-                var layerPose = new UnitLayerPose(definition, pose.ValueRO, turret.ValueRO, unitVisual, unitZoom);
-                var color = new float4(seatPalette[seat.ValueRO.SeatIndex], 1f);
-                var layers = links.ValueRO;
+                var layerPose = new UnitLayerPose(definition, pose, turret, unitVisual, unitZoom);
+                var color = new float4(seatPalette[seat.SeatIndex], 1f);
+                var layers = links;
                 writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);
                 bool dormant = connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
                 writer.Apply(layers.ChassisEntity, layerPose.Get(UnitLayerKind.Chassis), color,dormant);
@@ -251,15 +279,15 @@ namespace RtsDemo.Presentation
 
         private struct LayerWriter
         {
-            public ComponentLookup<LocalTransform> Transforms;
-            public ComponentLookup<LocalToWorld> WorldTransforms;
-            public ComponentLookup<UnitSeatColor> Colors;
-            public ComponentLookup<UnitVisualParams> VisualParams;
+            [NativeDisableParallelForRestriction] public ComponentLookup<LocalTransform> Transforms;
+            [NativeDisableParallelForRestriction] public ComponentLookup<LocalToWorld> WorldTransforms;
+            [NativeDisableParallelForRestriction] public ComponentLookup<UnitSeatColor> Colors;
+            [NativeDisableParallelForRestriction] public ComponentLookup<UnitVisualParams> VisualParams;
 
             public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color, bool dormant = false)
             {
                 Transforms[entity] = layer.Transform;
-                WorldTransforms[entity] = new LocalToWorld { Value = layer.Transform.ToMatrix() };
+                WorldTransforms[entity] = new LocalToWorld { Value = layer.Alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() };
                 if (dormant)
                 {
                     var grey = Palette.GetColor(PaletteToken.DormantGrey);

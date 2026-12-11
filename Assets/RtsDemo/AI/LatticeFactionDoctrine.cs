@@ -16,13 +16,21 @@ namespace RtsDemo.AI
         public void Apply(in StrategicPlan plan,DoctrineContext c)
         {
             DoctrinePlanning.ManagePower(plan,c,209);
+            int gateSlot=0;
             foreach(var u in c.Allies)
             {
                 if(u.Seat!=c.Seat.SeatIndex) continue;
                 var id=u.Definition.Identity;
-                if(id.IsColonizerPod) Deploy(plan,c,u);
-                else if(id.UnitId==208 && !Connection(c,u).Disconnected) Produce(plan,c,u);
-                else if(id.UnitId==201 || id.UnitId==211 || id.UnitId==206) Build(plan,c,u);
+                if(id.IsColonizerPod)
+                {
+                    if (!Deploy(plan,c,u) && c.Endgame && !DoctrinePlanning.Active(c,u,out _)) c.Maneuver(u,plan);
+                }
+                else if(id.UnitId==208 && !Connection(c,u).Disconnected) Produce(plan,c,u,gateSlot++);
+                else if(id.UnitId==201 || id.UnitId==211 || id.UnitId==206)
+                {
+                    if (!Build(plan,c,u) && c.Endgame && id.UnitId==206) c.Maneuver(u,plan);
+                }
+                else if(c.Large && !id.IsStructure) c.Maneuver(u,plan);
                 else if(!id.IsStructure)
                     c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,plan.ObjectiveCell),plan.Objective);
             }
@@ -36,9 +44,9 @@ namespace RtsDemo.AI
             return false;
         }
 
-        static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
+        static bool Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
         {
-            if(DoctrinePlanning.Active(c,u,out _)) return;
+            if(DoctrinePlanning.Active(c,u,out _)) return true;
             bool engineer=u.Definition.Identity.UnitId==206;
             var econ=c.Observation.Economy;
             if(engineer && econ.MassGeneration==0 && econ.MassStored<35 && c.Wrecks.Count>0)
@@ -46,14 +54,31 @@ namespace RtsDemo.AI
                 var wreck=c.Wrecks[0];
                 c.Commands.Reclaim(u,wreck.id,wreck.cell);
                 c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,wreck.cell),AiObjectiveKind.Contest);
-                return;
+                return true;
             }
             ushort id=0;
             int2 goal=p.Deposit??p.ObjectiveCell;
-            if(p.Shield && !DoctrinePlanning.Has(c,210)) id=210;
+            if(c.Large)
+            {
+                var deposit=c.Expansion(u,207);
+                int gates=c.Planned(208);
+                if(c.Planned(209)==0 || (p.Recovery || econ.EnergyGeneration<econ.EnergyDemand+24) &&
+                    !DoctrinePlanning.Pending(c,209)) id=209;
+                else if(!p.Recovery && gates==0 && c.Planned(207)>0) id=208;
+                else if(deposit.HasValue && c.Planned(207)<6 &&
+                    (engineer || Anchored(c,c.Center(deposit.Value))))
+                {
+                    goal=deposit.Value;
+                    id=Anchored(c,c.Center(goal))?(ushort)207:(ushort)213;
+                }
+                else if(!p.Recovery && gates<c.Macro.WarGatesPerSeat) id=208;
+                else if(!DoctrinePlanning.Pending(c,209) && c.Planned(209)<2+gates) id=209;
+                else return false;
+            }
+            else if(p.Shield && !DoctrinePlanning.Has(c,210)) id=210;
             else if(!DoctrinePlanning.Has(c,209) || (p.Power || econ.EnergyGeneration<36) &&
                 (p.Recovery || DoctrinePlanning.Has(c,208)) && !DoctrinePlanning.Pending(c,209)) id=209;
-            else if(p.Recovery) return;
+            else if(p.Recovery) return false;
             else if(p.Deposit.HasValue && Anchored(c,c.Center(goal)) && !DoctrinePlanning.Pending(c,207) &&
                 (engineer || math.distance(c.Center(goal),u.Pose.Position)<=u.Definition.Economy.WorkRange)) id=207;
             else if(!DoctrinePlanning.Has(c,208)) id=208;
@@ -66,29 +91,30 @@ namespace RtsDemo.AI
                     if(ally.Definition.Identity.NodeKind!=LatticeNodeKind.None && Connection(c,ally).Disconnected)
                     { goal=c.Cell(ally.Pose.Position); reconnect=true; break; }
                     if(ally.Health<ally.Definition.Combat.MaxHealth && math.distance(ally.Pose.Position,u.Pose.Position)<=u.Definition.Economy.WorkRange)
-                    { c.Commands.Work(u,WorkKind.Repair,ally.Definition,ally.Pose.Position,ally.Id); return; }
+                    { c.Commands.Work(u,WorkKind.Repair,ally.Definition,ally.Pose.Position,ally.Id); return true; }
                 }
-                if((!engineer && !reconnect) || DoctrinePlanning.Pending(c,213)) return;
+                if((!engineer && !reconnect) || DoctrinePlanning.Pending(c,213)) return false;
                 if(!Anchored(c,c.Center(goal))) id=213;
                 else if(engineer && !p.Deposit.HasValue && !DoctrinePlanning.Pending(c,208) &&
                     !c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.UnitId==208 &&
                         math.distance(a.Pose.Position,c.Center(goal))<=LatticeNetwork.LinkRange)) id=208;
-                else return;
+                else return false;
             }
-            if(!c.Catalog.Value.TryGetById(id,out var def)) return;
+            if(!c.Catalog.Value.TryGetById(id,out var def)) return false;
             float2 position;
             if(id==207) position=c.Center(goal);
             else if(id==213)
             {
-                if(!FirstRelay(c,def,goal,out position)) return;
+                if(!FirstRelay(c,def,goal,out position)) return false;
             }
             else
             {
-                var origin=engineer && id==208 && DoctrinePlanning.Has(c,208)?goal:c.Cell(u.Pose.Position);
+                var origin=!c.Large && engineer && id==208 && DoctrinePlanning.Has(c,208)?goal:c.Cell(u.Pose.Position);
                 float best=float.MaxValue;
                 position=default;
-                for(int y=-2;y<=2;y++)
-                for(int x=-2;x<=2;x++)
+                int radius=c.Large && engineer?LargeMatchSettings.ConstructionSearchRadius:2;
+                for(int y=-radius;y<=radius;y++)
+                for(int x=-radius;x<=radius;x++)
                 {
                     var cell=origin+new int2(x,y);
                     var site=c.Center(cell);
@@ -97,7 +123,7 @@ namespace RtsDemo.AI
                         c.Observation.Deposits.Contains(cell) || !c.Free(def,site) || !Anchored(c,site)) continue;
                     position=site;best=d;
                 }
-                if(best==float.MaxValue) return;
+                if(best==float.MaxValue) return false;
             }
             if(math.distance(position,u.Pose.Position)>u.Definition.Economy.WorkRange || math.all(c.Cell(position)==c.Cell(u.Pose.Position)))
             {
@@ -115,15 +141,21 @@ namespace RtsDemo.AI
                         float distance=math.distancesq(u.Pose.Position,c.Center(stance));
                         if(distance<nearest) {nearest=distance; approach=stance;}
                     }
-                    if(nearest<float.MaxValue) c.Commands.Move(u,approach,AiObjectiveKind.Contest,c.Center(approach));
+                    if(nearest<float.MaxValue)
+                    {
+                        c.Commands.Move(u,approach,AiObjectiveKind.Contest,c.Center(approach));
+                        return true;
+                    }
                 }
-                return;
+                return false;
             }
-            if(!c.Free(def,position)) return;
+            if(!c.Free(def,position)) return false;
             c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend);
             float draw=def.Combat.EnergyCost*u.Definition.Economy.BuildPower/def.Combat.BuildTime;
+            if(c.Large) draw*=c.Macro.BuildPowerMultiplier;
             bool defer=id==209 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
             c.Commands.Work(u,WorkKind.Construction,def,position,status:defer?WorkStatus.Paused:WorkStatus.Active);
+            return true;
         }
 
         static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position)
@@ -156,17 +188,25 @@ namespace RtsDemo.AI
         static FriendlyUnit ForwardGate(DoctrineContext c)
         {
             FriendlyUnit best=default;
-            int hops=1;
+            int hops=c.Large?-1:1;
             foreach(var u in c.Allies)
                 if(u.Seat==c.Seat.SeatIndex && u.Definition.Identity.UnitId==208 && Connection(c,u).Hops>hops)
                 {best=u;hops=Connection(c,u).Hops;}
             return best;
         }
 
-        static void Deploy(StrategicPlan p,DoctrineContext c,FriendlyUnit pod)
+        static bool Deploy(StrategicPlan p,DoctrineContext c,FriendlyUnit pod)
         {
+            if(c.Large && c.Catalog.Value.TryGetById(211,out var subCore) &&
+                MapQuery.TryGetElevationTier(ref c.Map.Value,c.Cell(pod.Pose.Position),out var ground) &&
+                ground>=ElevationTier.Plains && Anchored(c,pod.Pose.Position) &&
+                c.Free(subCore,pod.Pose.Position,ignoreActor:pod.Id))
+            {
+                c.Manager.GetBuffer<DeploySubCoreCommand>(c.Match).Add(new DeploySubCoreCommand {SeatIndex=pod.Seat,PodId=pod.Id});
+                return true;
+            }
             var gate=ForwardGate(c);
-            if(gate.Id==0 || !c.Catalog.Value.TryGetById(211,out var core)) return;
+            if(gate.Id==0 || !c.Catalog.Value.TryGetById(211,out var core)) return false;
             float best=float.MaxValue;
             int2 site=default;
             for(int y=-2;y<=2;y++)
@@ -175,19 +215,20 @@ namespace RtsDemo.AI
                 var cell=c.Cell(gate.Pose.Position)+new int2(x,y);
                 var pos=c.Center(cell);
                 float d=math.distancesq(pos,pod.Pose.Position);
-                if(d>=best || !MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain) || terrain<ElevationTier.Plains ||
+                if(d>=best || c.Large && !Anchored(c,pos) || !MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain) || terrain<ElevationTier.Plains ||
                     !c.Free(core,pos,ignoreActor:pod.Id) || !LatticeNetwork.CanLink(ref c.Map.Value,pos,gate.Pose.Position) ||
                     !math.all(DoctrinePlanning.ReachableGoal(c,pod,cell)==cell)) continue;
                 best=d;site=cell;
             }
-            if(best==float.MaxValue) return;
+            if(best==float.MaxValue) return false;
             if(math.all(site==c.Cell(pod.Pose.Position)) && c.Free(core,pod.Pose.Position,ignoreActor:pod.Id) &&
                 LatticeNetwork.CanLink(ref c.Map.Value,pod.Pose.Position,gate.Pose.Position))
                 c.Manager.GetBuffer<DeploySubCoreCommand>(c.Match).Add(new DeploySubCoreCommand {SeatIndex=pod.Seat,PodId=pod.Id});
             else c.Commands.Move(pod,site,p.Objective,c.Center(site));
+            return true;
         }
 
-        static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
+        static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u,int gateSlot)
         {
             if(p.Recovery) return;
             if(DoctrinePlanning.Active(c,u,out var active))
@@ -208,14 +249,21 @@ namespace RtsDemo.AI
                 return;
             }
             var gate=c.Manager.GetComponentData<WarGateState>(u.Entity);
-            bool forward=ForwardGate(c).Id!=0 && !DoctrinePlanning.Has(c,212);
+            bool forward=(!c.Large || gateSlot==0) && ForwardGate(c).Id!=0 && !DoctrinePlanning.Has(c,212) &&
+                (!c.Large || c.Planned(211)<math.min(LargeMatchSettings.SubCoreTarget,c.Planned(208)));
             var tier=forward && p.TargetTier<TechTier.T2?TechTier.T2:p.TargetTier;
-            if(gate.Tier<tier && (forward || c.Observation.CombatCount>=2))
+            if(c.Large) tier=forward || gateSlot==4?TechTier.T2:gateSlot==7?TechTier.T3:TechTier.T1;
+            int strikeProduct=gateSlot%4==1?205:217;
+            if(c.Endgame) tier=strikeProduct==217?TechTier.Experimental:TechTier.T2;
+            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2))
             {
                 c.Commands.Work(u,WorkKind.GateUpgrade,u.Definition,u.Pose.Position,upgrade:(TechTier)((int)gate.Tier+1));
                 return;
             }
             ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward?(ushort)212:(ushort)0;
+            if(c.Large && c.Planned(206)<6 && (!forward || c.Planned(206)==0)) required=206;
+            if(c.Endgame) required=(ushort)strikeProduct;
+            if(c.Large && (required==0 || c.Endgame) && c.MobileCount>=c.ProductionLimit) return;
             int best=int.MinValue;
             UnitDefinitionBlob product=default;
             float2 exit=default;

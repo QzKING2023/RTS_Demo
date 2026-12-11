@@ -35,6 +35,10 @@ namespace RtsDemo.Presentation.UI
         private Font osMonoFont;
         private FontAsset monoFontAsset;
         private bool pulseDimmed;
+        private SpectatorTelemetrySnapshot displayed;
+        private object displayedMatchToken;
+        private uint displayedTick;
+        private bool displayedFinished;
 
         // Top-left observer & meta
         private Label metaMapLabel;
@@ -171,6 +175,7 @@ namespace RtsDemo.Presentation.UI
 
         private void OnDestroy()
         {
+            telemetryCollector.ResetMatchTelemetry();
             if (callbackRegistered && panelRenderer != null)
             {
                 panelRenderer.UnregisterUIReloadCallback(OnUIReload);
@@ -222,6 +227,7 @@ namespace RtsDemo.Presentation.UI
         private void OnUIReload(PanelRenderer renderer, VisualElement rootElement, int version)
         {
             if (rootElement == null || version == uiVersion) return;
+            displayed = null;
             uiVersion = version;
             Root = rootElement;
 
@@ -229,8 +235,9 @@ namespace RtsDemo.Presentation.UI
             BuildWingCards();
             BuildModalSeatRows();
             batchRunnerView = BatchRunnerSlot == null ? null : new BatchRunnerView(this, BatchRunnerSlot);
-            ApplyMonospaceFont(rootElement);
+            EnsureMonospaceFont();
             BuildAnalyticsDrawer();
+            ApplyMonospaceFont(rootElement);
             WireControls();
 
             ApplyPlaybackState(activePlayback);
@@ -578,14 +585,27 @@ namespace RtsDemo.Presentation.UI
             if (modalLaunchBtn != null) modalLaunchBtn.clicked += () => LaunchDraftMatch();
         }
 
-        private void ApplyMonospaceFont(VisualElement root)
+        private void EnsureMonospaceFont()
         {
             if (monoFontAsset == null)
             {
                 osMonoFont = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Cascadia Mono", "Courier New" }, 14);
                 if (osMonoFont != null)
-                    monoFontAsset = FontAsset.CreateFontAsset(osMonoFont);
+                {
+                    monoFontAsset = FontAsset.CreateFontAsset(osMonoFont, 36, 4,
+                        UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
+                    if (monoFontAsset != null)
+                    {
+                        monoFontAsset.isMultiAtlasTexturesEnabled = true;
+                        monoFontAsset.TryAddCharacters(
+                            " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.:+-/%()[]|·×,!?_#<>=");
+                    }
+                }
             }
+        }
+
+        private void ApplyMonospaceFont(VisualElement root)
+        {
             if (monoFontAsset == null) return;
 
             var fontDef = FontDefinition.FromSDFFont(monoFontAsset);
@@ -665,6 +685,7 @@ namespace RtsDemo.Presentation.UI
             ToggleClass(modalBackdrop, "modal-backdrop--open", playback.MatchmakerOpen);
             ToggleClass(matchmakerBtn, "hud-btn--active", playback.MatchmakerOpen);
 
+            analyticsDrawerView?.SetOpen(playback.AnalyticsDrawerOpen);
             ToggleClass(analyticsDrawerHost, "analytics-drawer-host--open", playback.AnalyticsDrawerOpen);
             ToggleClass(analyticsBtn, "hud-btn--active", playback.AnalyticsDrawerOpen);
             if (analyticsPillBtn != null)
@@ -673,17 +694,71 @@ namespace RtsDemo.Presentation.UI
             SetCameraInputBlocked(playback.MatchmakerOpen);
         }
 
+        private static void SetText(Label label, string value)
+        {
+            if (label.text != value) label.text = value;
+        }
+
+        private static void SetWidth(VisualElement element, float percent)
+        {
+            StyleLength width = Length.Percent(percent);
+            if (element.style.width != width) element.style.width = width;
+        }
+
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
             if (Root == null || data == null) return;
 
+            bool updateMatch = data.DoctrineMatchToken == null || displayed != data ||
+                displayedMatchToken != data.DoctrineMatchToken || displayedTick != data.Tick || displayedFinished != data.Finished;
+            displayed = data;
+            displayedMatchToken = data.DoctrineMatchToken;
+            displayedTick = data.Tick;
+            displayedFinished = data.Finished;
+            if (updateMatch) BindMatchHud(data);
+
+            // Top-right Performance Telemetry Capsule
+            var perf = data.Performance;
+            bool overBudget = perf.ExceedsFrameBudget || perf.P95FrameMs > PerformanceTelemetrySnapshot.TargetFrameBudgetMs;
+            ToggleClass(perfCapsule, "perf-capsule--over-budget", overBudget);
+            if (perfFrameCaption != null)
+                SetText(perfFrameCaption, overBudget ? "FRAME · >33.3" : "FRAME · <=33.3");
+            if (perfFrameMsLabel != null)
+            {
+                SetText(perfFrameMsLabel, SpectatorFormatters.FormatMilliseconds(perf.CurrentFrameMs));
+                ToggleClass(perfFrameMsLabel, "perf-value--ok", !overBudget);
+                ToggleClass(perfFrameMsLabel, "perf-value--warn", overBudget);
+            }
+            if (perfEcsMsLabel != null)
+                SetText(perfEcsMsLabel, SpectatorFormatters.FormatMilliseconds(perf.SimEcsMs));
+            if (perfUnitsLabel != null)
+                SetText(perfUnitsLabel, perf.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture));
+            if (perfProjPeakLabel != null)
+                SetText(perfProjPeakLabel, perf.PeakInFlightProjectiles.ToString(CultureInfo.InvariantCulture));
+
+            // Bottom collapsed doctrine pill & Tab analytics replay drawer
+            if (doctrineFeedLabel != null)
+                SetText(doctrineFeedLabel, data.HasDoctrineEvent
+                    ? data.LatestDoctrineSummary
+                    : "Awaiting AI Faction Doctrine telemetry...");
+
+            analyticsDrawerView?.ApplySnapshot(data);
+            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.Finished))
+            {
+                analyticsDrawerView?.SelectTab(AnalyticsDrawerTab.Ledger);
+                SetAnalyticsDrawerOpen(true);
+            }
+        }
+
+        private void BindMatchHud(SpectatorTelemetrySnapshot data)
+        {
             int activeTeamSeats = Math.Max(data.TeamAlpha.Seats, data.TeamBravo.Seats);
             int displayScale = activeTeamSeats > 0 ? activeTeamSeats : (draftConfig?.SeatsPerTeam ?? 4);
             var mapSpec = MapPresetSpec.For(data.MapPreset);
             if (metaMapLabel != null)
-                metaMapLabel.text = FormattableString.Invariant($"{displayScale}v{displayScale} · {mapSpec.DisplayName}");
+                SetText(metaMapLabel, FormattableString.Invariant($"{displayScale}v{displayScale} · {mapSpec.DisplayName}"));
             if (metaSeedLabel != null)
-                metaSeedLabel.text = FormattableString.Invariant($"SEED {data.Seed}");
+                SetText(metaSeedLabel, FormattableString.Invariant($"SEED {data.Seed}"));
 
             // Top-center Tug-of-War Header
             int alphaTotal = Math.Max(data.TeamAlpha.Seats, 0);
@@ -694,48 +769,29 @@ namespace RtsDemo.Presentation.UI
             float bravoMassNet = data.TeamBravo.MassGeneration - data.TeamBravo.MassSpent;
 
             if (alphaCoresLabel != null)
-                alphaCoresLabel.text = FormattableString.Invariant($"{data.TeamAlpha.LiveCores} ({alphaAliveSeats}/{alphaTotal})");
+                SetText(alphaCoresLabel, FormattableString.Invariant($"{data.TeamAlpha.LiveCores} ({alphaAliveSeats}/{alphaTotal})"));
             if (alphaUnitsLabel != null)
-                alphaUnitsLabel.text = data.TeamAlpha.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture);
+                SetText(alphaUnitsLabel, data.TeamAlpha.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture));
             if (alphaMassNetLabel != null)
-                alphaMassNetLabel.text = SpectatorFormatters.FormatRate(alphaMassNet);
+                SetText(alphaMassNetLabel, SpectatorFormatters.FormatRate(alphaMassNet));
 
             if (bravoCoresLabel != null)
-                bravoCoresLabel.text = FormattableString.Invariant($"{data.TeamBravo.LiveCores} ({bravoAliveSeats}/{bravoTotal})");
+                SetText(bravoCoresLabel, FormattableString.Invariant($"{data.TeamBravo.LiveCores} ({bravoAliveSeats}/{bravoTotal})"));
             if (bravoUnitsLabel != null)
-                bravoUnitsLabel.text = data.TeamBravo.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture);
+                SetText(bravoUnitsLabel, data.TeamBravo.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture));
             if (bravoMassNetLabel != null)
-                bravoMassNetLabel.text = SpectatorFormatters.FormatRate(bravoMassNet);
+                SetText(bravoMassNetLabel, SpectatorFormatters.FormatRate(bravoMassNet));
 
             if (clockLabel != null)
-                clockLabel.text = SpectatorFormatters.FormatClock(data.MatchTimeSeconds);
+                SetText(clockLabel, SpectatorFormatters.FormatClock(data.MatchTimeSeconds));
 
             if (tugAlphaFill != null)
             {
                 float alphaPos = Mathf.Max(0f, data.TeamAlpha.MassGeneration);
                 float bravoPos = Mathf.Max(0f, data.TeamBravo.MassGeneration);
                 float ratio = alphaPos + bravoPos > 0.001f ? alphaPos / (alphaPos + bravoPos) : 0.5f;
-                tugAlphaFill.style.width = Length.Percent(Mathf.Clamp(ratio * 100f, 5f, 95f));
+                SetWidth(tugAlphaFill, Mathf.Clamp(ratio * 100f, 5f, 95f));
             }
-
-            // Top-right Performance Telemetry Capsule
-            var perf = data.Performance;
-            bool overBudget = perf.ExceedsFrameBudget || perf.P95FrameMs > PerformanceTelemetrySnapshot.TargetFrameBudgetMs;
-            ToggleClass(perfCapsule, "perf-capsule--over-budget", overBudget);
-            if (perfFrameCaption != null)
-                perfFrameCaption.text = overBudget ? "FRAME · >33.3" : "FRAME · <=33.3";
-            if (perfFrameMsLabel != null)
-            {
-                perfFrameMsLabel.text = SpectatorFormatters.FormatMilliseconds(perf.CurrentFrameMs);
-                ToggleClass(perfFrameMsLabel, "perf-value--ok", !overBudget);
-                ToggleClass(perfFrameMsLabel, "perf-value--warn", overBudget);
-            }
-            if (perfEcsMsLabel != null)
-                perfEcsMsLabel.text = SpectatorFormatters.FormatMilliseconds(perf.SimEcsMs);
-            if (perfUnitsLabel != null)
-                perfUnitsLabel.text = perf.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture);
-            if (perfProjPeakLabel != null)
-                perfProjPeakLabel.text = perf.PeakInFlightProjectiles.ToString(CultureInfo.InvariantCulture);
 
             // Dual-wing 8-seat cards (Alpha -> Left Wing, Bravo -> Right Wing)
             int alphaSlot = 0, bravoSlot = 0;
@@ -761,23 +817,10 @@ namespace RtsDemo.Presentation.UI
                 {
                     string winner = data.WinningTeam == 0 ? "TEAM ALPHA VICTORY"
                         : data.WinningTeam == 1 ? "TEAM BRAVO VICTORY" : "MATCH CONCLUDED";
-                    victoryTitle.text = FormattableString.Invariant($"{winner} · {SpectatorFormatters.FormatClock(data.MatchTimeSeconds)}");
+                    SetText(victoryTitle, FormattableString.Invariant($"{winner} · {SpectatorFormatters.FormatClock(data.MatchTimeSeconds)}"));
                     ToggleClass(victoryTitle, "victory-title--alpha", data.WinningTeam == 0);
                     ToggleClass(victoryTitle, "victory-title--bravo", data.WinningTeam == 1);
                 }
-            }
-
-            // Bottom collapsed doctrine pill & Tab analytics replay drawer
-            if (doctrineFeedLabel != null)
-                doctrineFeedLabel.text = data.HasDoctrineEvent
-                    ? data.LatestDoctrineSummary
-                    : "Awaiting AI Faction Doctrine telemetry...";
-
-            analyticsDrawerView?.ApplySnapshot(data);
-            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.Finished))
-            {
-                analyticsDrawerView?.SelectTab(AnalyticsDrawerTab.Ledger);
-                SetAnalyticsDrawerOpen(true);
             }
         }
 
@@ -809,10 +852,10 @@ namespace RtsDemo.Presentation.UI
                 Faction.Amalgam => "AMALGAM",
                 _ => "UNKNOWN"
             };
-            card.TitleLabel.text = FormattableString.Invariant($"S{seat.SeatIndex + 1} · {factionName}");
+            SetText(card.TitleLabel, FormattableString.Invariant($"S{seat.SeatIndex + 1} · {factionName}"));
 
             TechTier tier = ResolveSeatTier(seat);
-            card.TierPill.text = tier == TechTier.Experimental ? "EXP" : SpectatorFormatters.FormatTier(tier);
+            SetText(card.TierPill, tier == TechTier.Experimental ? "EXP" : SpectatorFormatters.FormatTier(tier));
 
             UpdateAnomalyPill(card.AnomalyPill, seat);
 
@@ -821,19 +864,19 @@ namespace RtsDemo.Presentation.UI
             if (seat.Faction == Faction.Amalgam)
             {
                 float massFillRatio = Mathf.Clamp01(seat.Economy.MassGeneration / 24f);
-                card.MassTag.text = "M+";
-                card.MassFill.style.width = Length.Percent(massFillRatio * 100f);
-                card.MassReadout.text = SpectatorFormatters.FormatRate(seat.Economy.MassGeneration);
+                SetText(card.MassTag, "M+");
+                SetWidth(card.MassFill, massFillRatio * 100f);
+                SetText(card.MassReadout, SpectatorFormatters.FormatRate(seat.Economy.MassGeneration));
                 ToggleClass(card.MassReadout, "resource-readout--mass-pos", seat.Economy.MassGeneration > 0.01f);
                 ToggleClass(card.MassReadout, "resource-readout--deficit", false);
 
                 // Row 2: Amalgam Mother-Mass Biomass Pool (no Energy system)
                 float bioFillRatio = Mathf.Clamp01(seat.Economy.MotherMassStored / (MotherMassRules.InitialMass * 2f));
-                card.SecondaryTag.text = "BIO";
-                card.SecondaryFill.style.width = Length.Percent(bioFillRatio * 100f);
+                SetText(card.SecondaryTag, "BIO");
+                SetWidth(card.SecondaryFill, bioFillRatio * 100f);
                 ToggleClass(card.SecondaryFill, "resource-fill--energy", false);
                 ToggleClass(card.SecondaryFill, "resource-fill--biomass", true);
-                card.SecondaryReadout.text = FormattableString.Invariant($"{seat.Economy.MotherMassStored:0} M");
+                SetText(card.SecondaryReadout, FormattableString.Invariant($"{seat.Economy.MotherMassStored:0} M"));
                 ToggleClass(card.SecondaryReadout, "resource-readout--energy-pos", false);
                 ToggleClass(card.SecondaryReadout, "resource-readout--deficit", (seat.Anomalies & SeatAnomalyFlags.Degeneration) != 0);
                 ToggleClass(card.SecondaryReadout, "resource-readout--biomass", (seat.Anomalies & SeatAnomalyFlags.Degeneration) == 0);
@@ -842,28 +885,28 @@ namespace RtsDemo.Presentation.UI
             {
                 float massCap = Mathf.Max(1f, seat.Economy.MassStorageCap);
                 float massPct = Mathf.Clamp01(seat.Economy.MassStored / massCap) * 100f;
-                card.MassTag.text = "M";
-                card.MassFill.style.width = Length.Percent(massPct);
-                card.MassReadout.text = FormattableString.Invariant(
-                    $"{seat.Economy.MassStored:0} · {SpectatorFormatters.FormatRate(massNet)}");
+                SetText(card.MassTag, "M");
+                SetWidth(card.MassFill, massPct);
+                SetText(card.MassReadout, FormattableString.Invariant(
+                    $"{seat.Economy.MassStored:0} · {SpectatorFormatters.FormatRate(massNet)}"));
                 ToggleClass(card.MassReadout, "resource-readout--mass-pos", massNet >= 0f);
                 ToggleClass(card.MassReadout, "resource-readout--deficit", massNet < 0f);
 
                 float energyCap = Mathf.Max(1f, seat.Economy.EnergyStorageCap);
                 float energyPct = Mathf.Clamp01(seat.Economy.EnergyStored / energyCap) * 100f;
                 float energyNet = seat.Economy.EnergyGeneration - seat.Economy.EnergySpent;
-                card.SecondaryTag.text = "E";
-                card.SecondaryFill.style.width = Length.Percent(energyPct);
+                SetText(card.SecondaryTag, "E");
+                SetWidth(card.SecondaryFill, energyPct);
                 ToggleClass(card.SecondaryFill, "resource-fill--energy", true);
                 ToggleClass(card.SecondaryFill, "resource-fill--biomass", false);
-                card.SecondaryReadout.text = FormattableString.Invariant(
-                    $"{seat.Economy.EnergyStored:0} · {SpectatorFormatters.FormatRate(energyNet)}");
+                SetText(card.SecondaryReadout, FormattableString.Invariant(
+                    $"{seat.Economy.EnergyStored:0} · {SpectatorFormatters.FormatRate(energyNet)}"));
                 ToggleClass(card.SecondaryReadout, "resource-readout--biomass", false);
                 ToggleClass(card.SecondaryReadout, "resource-readout--energy-pos", !seat.Economy.EnergyStalled && energyNet >= 0f);
                 ToggleClass(card.SecondaryReadout, "resource-readout--deficit", seat.Economy.EnergyStalled || energyNet < 0f);
             }
 
-            card.StatusLabel.text = FormatFactionStatusLine(seat);
+            SetText(card.StatusLabel, FormatFactionStatusLine(seat));
         }
 
         private static void HideSeatCard(SeatCardRefs card)
@@ -923,7 +966,7 @@ namespace RtsDemo.Presentation.UI
             ToggleClass(pill, "anomaly-pill--mass-stall", styleClass == "anomaly-pill--mass-stall");
             ToggleClass(pill, "anomaly-pill--disconnected", styleClass == "anomaly-pill--disconnected");
             ToggleClass(pill, "anomaly-pill--degeneration", styleClass == "anomaly-pill--degeneration");
-            if (text != null) pill.text = text;
+            if (text != null) SetText(pill, text);
         }
 
         private static string FormatFactionStatusLine(in SeatTelemetrySnapshot seat)

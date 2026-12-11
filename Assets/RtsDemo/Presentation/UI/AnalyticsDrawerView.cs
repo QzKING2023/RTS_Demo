@@ -157,7 +157,7 @@ namespace RtsDemo.Presentation.UI
             if (state == null) return;
             state.LedgerCategory = category;
             RefreshTabAndFilterVisuals();
-            if (lastSnapshot != null) BindLedger(lastSnapshot);
+            if (open && lastSnapshot != null) BindLedger(lastSnapshot);
         }
 
         public void SetEventFilters(Faction? faction, byte? seat, DoctrineEventFilterCategory category, bool milestonesOnly = false)
@@ -172,20 +172,43 @@ namespace RtsDemo.Presentation.UI
             RefreshEventFeed(force: true);
         }
 
+        private bool open;
+        private object ledgerMatchToken;
+        private uint ledgerTick;
+        private bool ledgerFinished;
+
+        public void SetOpen(bool value)
+        {
+            if (open == value) return;
+            open = value;
+            ledgerMatchToken = null;
+            if (open && lastSnapshot != null) ApplySnapshot(lastSnapshot);
+        }
+
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
             if (host == null || data == null) return;
             lastSnapshot = data;
 
             // Sync standalone snapshots (e.g. unit/PlayMode tests) into state when not already present.
-            if (data.DoctrineEvents != null)
+            if (data.DoctrineEvents != null && data.DoctrineEvents.Count > 0 &&
+                (state.Entries.Count == 0 || state.Entries[state.Entries.Count - 1].Event.Sequence !=
+                    data.DoctrineEvents[data.DoctrineEvents.Count - 1].Event.Sequence))
             {
                 for (int i = 0; i < data.DoctrineEvents.Count; i++)
                     state.AppendEvent(data.DoctrineEvents[i].Event);
             }
 
-            BindMatchResult(data);
-            BindLedger(data);
+            if (!open) return;
+            if (data.DoctrineMatchToken == null || ledgerMatchToken != data.DoctrineMatchToken ||
+                ledgerTick != data.Tick || ledgerFinished != data.Finished)
+            {
+                BindMatchResult(data);
+                BindLedger(data);
+                ledgerMatchToken = data.DoctrineMatchToken;
+                ledgerTick = data.Tick;
+                ledgerFinished = data.Finished;
+            }
             RefreshEventFeed(force: false);
             chartsView?.ApplySnapshot(data);
         }
@@ -518,6 +541,7 @@ namespace RtsDemo.Presentation.UI
 
         private void RefreshEventFeed(bool force)
         {
+            if (!open) return;
             if (eventsScroll == null || state == null) return;
             var entries = state.Entries;
             int count = entries.Count;

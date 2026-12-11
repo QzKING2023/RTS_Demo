@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Core;
+using Unity.Entities;
+
+namespace RtsDemo.Tests
+{
+    // EditMode cannot launch the MonoBehaviour. Bind the same internal runtime entry methods
+    // called by SpectatorBootstrap, without changing the runtime assembly's public surface.
+    internal sealed class SpectatorEntryFixture : IDisposable
+    {
+        delegate void InstallMap(EntityManager manager,MapBlueprint map,ref BlobAssetReference<MapBlueprintBlob> blob,ref Entity entity);
+        delegate void InstallCatalog(EntityManager manager,UnitCatalogAsset catalog,ref BlobAssetReference<UnitCatalogBlob> blob,ref Entity entity);
+        delegate void StartMatch(EntityManager manager,MatchSetup setup,MatchLaunchConfig config,ref Entity match);
+        static T Bind<T>(string method) where T:Delegate =>
+            (T)typeof(SpectatorBootstrap).Assembly.GetType("RtsDemo.Presentation.SpectatorMatchRuntime",true)
+                .GetMethod(method,BindingFlags.Static|BindingFlags.NonPublic).CreateDelegate(typeof(T));
+
+        readonly World world=new World("Spectator entry parity");
+        readonly FixedStepSimulationSystemGroup group;
+        BlobAssetReference<MapBlueprintBlob> mapBlob;
+        BlobAssetReference<UnitCatalogBlob> catalogBlob;
+        public Entity Match { get; }
+        public EntityManager Manager=>world.EntityManager;
+        public MatchState State=>Manager.GetComponentData<MatchState>(Match);
+
+        public SpectatorEntryFixture(MatchLaunchConfig config)
+        {
+            try
+            {
+                var map=config.BuildMap();
+                Entity mapEntity=default,catalogEntity=default,match=default;
+                Bind<InstallMap>("InstallMap")(Manager,map,ref mapBlob,ref mapEntity);
+                Bind<InstallCatalog>("InstallCatalog")(Manager,null,ref catalogBlob,ref catalogEntity);
+                Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map),config,ref match);
+                Match=match;
+                group=world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();
+                group.RateManager=null;
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(LatticeTopologySystem)));
+                group.AddSystemToUpdateList(world.GetOrCreateSystemManaged<StrategicAiSystem>());
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(EconomySystem)));
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(LandCombatSystem)));
+                group.AddSystemToUpdateList(world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>());
+                group.SortSystems();
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public void Step()
+        {
+            uint tick=State.Tick+1;
+            world.SetTime(new TimeData(tick/(double)MatchState.TickRate,1f/MatchState.TickRate));
+            group.Update();
+            Assert.That(State.Tick,Is.EqualTo(tick));
+        }
+
+        public void AssertAssassination()
+        {
+            var state=State;
+            Assert.That(state.Finished,Is.True,$"Match did not finish by tick {state.Tick}.");
+            Assert.That(state.WinningTeam,Is.InRange(0,1));
+            var seats=Manager.GetBuffer<SeatState>(Match).AsNativeArray().ToArray();
+            Assert.That(seats.Any(s=>s.TeamIndex==state.WinningTeam && s.LiveCores>0),Is.True);
+            Assert.That(seats.Where(s=>s.TeamIndex!=state.WinningTeam).All(s=>s.LiveCores==0 && s.EliminationTick>0),Is.True);
+        }
+
+        public void Dispose()
+        {
+            world.Dispose();
+            if(mapBlob.IsCreated) mapBlob.Dispose();
+            if(catalogBlob.IsCreated) catalogBlob.Dispose();
+        }
+    }
+
+    public class MatchEntryParityTests
+    {
+        internal sealed class Evidence
+        {
+            readonly HashSet<byte> harvested=new();
+            readonly HashSet<ushort> products=new();
+            readonly HashSet<AiEventKind> events=new();
+            int read;
+
+            public void Observe(EntityManager manager,Entity match,uint tick)
+            {
+                if(tick<=1800)
+                    foreach(var row in manager.GetBuffer<SeatEconomy>(match,true))
+                        if(row.TotalMassGenerated>0) harvested.Add(row.SeatIndex);
+                var log=manager.GetBuffer<AiDoctrineEvent>(match,true);
+                while(read<log.Length) events.Add(log[read++].EventKind);
+                using var query=manager.CreateEntityQuery(ComponentType.ReadOnly<UnitIdentity>());
+                using var identities=query.ToComponentDataArray<UnitIdentity>(Allocator.Temp);
+                foreach(var id in identities) products.Add(id.UnitId);
+            }
+
+            public void Verify(MatchLaunchConfig config)
+            {
+                var seats=config.Seats.Where(s=>s.Enabled).ToArray();
+                CollectionAssert.AreEquivalent(seats.Select(s=>s.SeatIndex).ToArray(),harvested.ToArray(),
+                    "Every seat must start harvesting within the first simulation minute.");
+                if(seats.Any(s=>s.Faction==Faction.Atlas))
+                {
+                    Assert.That(products.Contains(108) && events.Contains(AiEventKind.FactoryRetooled),Is.True,"Atlas factory retool");
+                    Assert.That(products.Any(id=>id>=102 && id<=105 || id>=111 && id<=122),Is.True,"Atlas combat production");
+                }
+                if(seats.Any(s=>s.Faction==Faction.Lattice))
+                {
+                    if(config.SeatsPerTeam==4)
+                        Assert.That(products.Contains(208) && products.Contains(213) && products.Contains(211),Is.True,"Lattice gate, relay and deployed sub-core");
+                    else
+                        Assert.That(products.Contains(208) && (products.Contains(213) || products.Contains(211) || products.Contains(212)),Is.True,"Lattice gate and network expansion");
+                }
+                if(seats.Any(s=>s.Faction==Faction.Amalgam))
+                {
+                    if(config.SeatsPerTeam==4)
+                        Assert.That(products.Contains(307) && events.Contains(AiEventKind.MotherMassFission),Is.True,"Amalgam cyst and mother split");
+                    else
+                        Assert.That(products.Contains(307) && products.Any(id=>id>=302 && id<=312 && id!=307),Is.True,"Amalgam cyst and combat fission");
+                }
+            }
+        }
+
+        internal static void AssertBatchParity(MatchLaunchConfig config, SpectatorEntryFixture game, Evidence spectator)
+        {
+            var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+            try
+            {
+                using var batch=BatchMatchRunner.Start(new BatchMatchRequest(config,1),path);
+                var evidence=new Evidence();
+                // The runner releases the world on finish. Read intermediate mechanics while it is live.
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                var worldField=typeof(BatchMatchRunner).GetField("world",flags);
+                var matchField=typeof(BatchMatchRunner).GetField("match",flags);
+                for(int ticks=0;ticks<36000 && batch.Status==BatchRunStatus.Running;ticks+=30)
+                {
+                    batch.Advance(30);
+                    if(batch.Status==BatchRunStatus.Running)
+                        evidence.Observe(((World)worldField.GetValue(batch)).EntityManager,(Entity)matchField.GetValue(batch),batch.CurrentTick);
+                }
+                Assert.That(batch.Status,Is.EqualTo(BatchRunStatus.Completed),batch.Error?.ToString());
+                var record=batch.Ledger.Records.Single();
+                Assert.That(record.WinningTeam,Is.EqualTo(game.State.WinningTeam));
+                Assert.That(record.DurationTicks,Is.EqualTo(game.State.Tick));
+                Assert.That(record.Seats.Where(s=>!s.Won).All(s=>s.Eliminated && s.LiveCoresRemaining==0 && s.EliminationTick>0),Is.True);
+                spectator.Verify(config);
+                evidence.Verify(config);
+            }
+            finally { if(File.Exists(path)) File.Delete(path); }
+        }
+
+        [Timeout(360000)]
+        [TestCase(1,0)] [TestCase(1,1)] [TestCase(1,2)]
+        [TestCase(2,0)] [TestCase(3,0)]
+        public void BothEntriesHarvestExpandAndResolveTheSameAssassination(int size,int rotation)
+        {
+            var config=MatchLaunchConfig.CreateDefault(size,MapPreset.TwinStraits,42);
+            if(size<=2)
+                foreach(var s in config.Seats.Where(s=>s.Enabled).ToArray())
+                    config.SetSeatFaction(s.SeatIndex,(Faction)((rotation+s.SeatIndex%4+s.TeamIndex)%3));
+            var spectator=new Evidence();
+            using var game=new SpectatorEntryFixture(config);
+            while(!game.State.Finished && game.State.Tick<36000)
+            {
+                game.Step();
+                if(game.State.Tick%30==0 || game.State.Finished)
+                    spectator.Observe(game.Manager,game.Match,game.State.Tick);
+            }
+            game.AssertAssassination();
+            AssertBatchParity(config,game,spectator);
+        }
+    }
+}

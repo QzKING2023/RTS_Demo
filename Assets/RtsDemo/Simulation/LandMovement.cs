@@ -44,7 +44,7 @@ namespace RtsDemo.Simulation
             }
         }
 
-        internal static bool Advance(ref MapBlueprintBlob map, ref SpatialGrid grid, NativeList<Body> bodies,
+        internal static bool Advance(ref MapBlueprintBlob map, ref SpatialGrid grid, NativeArray<Body> bodies,
             int index, ref Body b, float2 destination)
         {
             var start = b.Pose.Position;
@@ -64,12 +64,14 @@ namespace RtsDemo.Simulation
                 if (along <= 0) continue;
                 float perpendicular = math.lengthsq(delta - along * dir);
                 if (perpendicular < r*r)
+                {
                     step = math.min(step, math.max(0, along - math.sqrt(r*r-perpendicular) - .0001f));
+                    if (step <= .00001f) return false;
+                }
             }
             if (step <= .00001f) return false;
             end = start + dir * step;
             if (!DomainMovement.TryGetElevation(ref map,end,b.Def.Identity.Domain,out float elevation,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) return false;
-            grid.Relocate(index,start,end);
             b.Pose.Position = end;
             b.Pose.Elevation = elevation;
             b.Pose.HeadingRadians = math.atan2(dir.x,dir.y);

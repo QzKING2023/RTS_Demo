@@ -34,44 +34,89 @@ namespace RtsDemo.Simulation
 
     internal struct SpatialGrid
     {
-        public NativeParallelMultiHashMap<int2,int> Buckets;
+        public NativeArray<int> Heads, Next;
+        private NativeArray<int> previous;
+        public int2 Size;
         public float CellSize, MaxRadius;
-        public int2 Cell(float2 p) => (int2)math.floor(p / CellSize);
-        public Candidates Query(float2 min, float2 max) => new Candidates
+
+        public void Reset(int2 size, int capacity, float cellSize, float radius)
         {
-            Grid = Buckets, Min = Cell(min - MaxRadius), Max = Cell(max + MaxRadius),
-            Cell = Cell(min - MaxRadius)
-        };
-        public struct Candidates
-        {
-            internal NativeParallelMultiHashMap<int2,int> Grid;
-            internal int2 Min, Max, Cell;
-            private NativeParallelMultiHashMapIterator<int2> iterator;
-            private bool active;
-            public bool Next(out int index)
-            {
-                if (active && Grid.TryGetNextValue(out index, ref iterator)) return true;
-                while (Cell.y <= Max.y)
-                {
-                    int2 key = Cell;
-                    if (++Cell.x > Max.x) { Cell.x = Min.x; Cell.y++; }
-                    active = Grid.TryGetFirstValue(key, out index, out iterator);
-                    if (active) return true;
-                }
-                index = -1;
-                return false;
-            }
+            Size = size;
+            CellSize = cellSize;
+            MaxRadius = radius;
+            Resize(ref Heads, size.x * size.y);
+            Resize(ref Next, capacity);
+            Resize(ref previous, capacity);
+            for (int i = 0; i < size.x * size.y; i++) Heads[i] = -1;
         }
+
+        static void Resize(ref NativeArray<int> array, int required)
+        {
+            if (array.IsCreated && array.Length >= required) return;
+            if (array.IsCreated) array.Dispose();
+            array = new NativeArray<int>(math.ceilpow2(math.max(1, required)), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        }
+
+        public void Dispose()
+        {
+            if (Heads.IsCreated) Heads.Dispose();
+            if (Next.IsCreated) Next.Dispose();
+            if (previous.IsCreated) previous.Dispose();
+        }
+
+        public int2 Cell(float2 p) => (int2)math.floor(p / CellSize);
+        int Slot(int2 cell)
+        {
+            cell = math.clamp(cell, 0, Size - 1);
+            return cell.y * Size.x + cell.x;
+        }
+
+        public void Add(int2 cell, int index)
+        {
+            int slot = Slot(cell), first = Heads[slot];
+            Next[index] = first;
+            previous[index] = -1;
+            if (first >= 0) previous[first] = index;
+            Heads[slot] = index;
+        }
+
         public void Relocate(int index, float2 from, float2 to)
         {
-            int2 previous = Cell(from), next = Cell(to);
-            if (math.all(previous == next)) return;
-            if (Buckets.TryGetFirstValue(previous, out int value, out var it))
-                do
+            int old = Slot(Cell(from));
+            var dest = Cell(to);
+            if (old == Slot(dest)) return;
+            int before = previous[index], after = Next[index];
+            if (before < 0) Heads[old] = after;
+            else Next[before] = after;
+            if (after >= 0) previous[after] = before;
+            Add(dest, index);
+        }
+
+        public Candidates Query(float2 min, float2 max) => QueryCells(Cell(min-MaxRadius), Cell(max+MaxRadius));
+        public Candidates QueryCells(int2 min, int2 max)
+        {
+            min = math.clamp(min, 0, Size-1);
+            max = math.clamp(max, 0, Size-1);
+            return new Candidates { Heads = Heads, Links = Next, Width = Size.x, Min = min, Max = max, Cell = min, Cursor = -1 };
+        }
+
+        public struct Candidates
+        {
+            internal NativeArray<int> Heads, Links;
+            internal int Width, Cursor;
+            internal int2 Min, Max, Cell;
+            public bool Next(out int index)
+            {
+                while (Cursor < 0 && Cell.y <= Max.y)
                 {
-                    if (value == index) { Buckets.Remove(it); break; }
-                } while (Buckets.TryGetNextValue(out value, ref it));
-            Buckets.Add(next, index);
+                    Cursor = Heads[Cell.y * Width + Cell.x];
+                    if (++Cell.x > Max.x) { Cell.x = Min.x; Cell.y++; }
+                }
+                index = Cursor;
+                if (index < 0) return false;
+                Cursor = Links[index];
+                return true;
+            }
         }
     }
 }

@@ -7,14 +7,20 @@ namespace RtsDemo.Map
 {
     public static class SymmetricMapGenerator
     {
-        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry)
+        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry) =>
+            Generate(size, seed, symmetry, 0);
+
+        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, int extraDepositPairs)
         {
             if (math.any(size < 16))
                 throw new ArgumentOutOfRangeException(nameof(size), "Both battlefield dimensions must be at least 16.");
 
+            if (extraDepositPairs < 0) throw new ArgumentOutOfRangeException(nameof(extraDepositPairs));
             var random = Unity.Mathematics.Random.CreateFromIndex(seed == uint.MaxValue ? 0 : seed + 1);
             var cells = new MapCell[checked(size.x * size.y)];
             int rim = 5 + random.NextInt(math.max(1, math.cmin(size) / 6 - 1));
+            if (size.x >= 60) rim = math.min(14, math.cmin(size) / 3);
+            else if (extraDepositPairs > 0) rim = math.max(rim, math.cmin(size) / 4);
             for (int z = 0; z < size.y; z++)
             for (int x = 0; x < size.x; x++)
             {
@@ -44,6 +50,20 @@ namespace RtsDemo.Map
             AddDeposit(Axis(4, center + 4));
             AddDeposit(Axis(rim + 2, center - 1));
             AddDeposit(Axis(rim + 2, center + 1));
+            // Fill evenly spaced rows on the home plains before moving to the next row inland.
+            int remaining = extraDepositPairs;
+            for (int across = 2; remaining > 0 && across < rim; across += 2)
+            for (int along = 2; remaining > 0 && along < alongLength - 2; along += 3)
+            {
+                var p = Axis(across, along);
+                var cell = cells[p.y * size.x + p.x];
+                if (cell.Tier != ElevationTier.Plains || cell.Ramp != RampDirection.None || deposits.Contains(p))
+                    continue;
+                AddDeposit(p);
+                remaining--;
+            }
+            if (remaining > 0)
+                throw new ArgumentOutOfRangeException(nameof(extraDepositPairs), "Expansion deposits exceed the available plains.");
             var map = new MapBlueprint(size, 4, 2, 3, symmetry, cells, deposits.ToArray());
             var errors = MapValidator.Validate(map);
             if (errors.Count > 0)

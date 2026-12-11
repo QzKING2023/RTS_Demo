@@ -96,7 +96,7 @@ namespace RtsDemo.Simulation
         internal static void Settle(NativeList<Body> bodies, NativeList<WreckContact> wrecks,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economy, bool hasEconomy,
             DynamicBuffer<AmalgamFissionCommand> fissions, bool hasFissions, DynamicBuffer<DoctrineOutcome> outcomes, ref UnitCatalogBlob catalog,
-            ref MapBlueprintBlob map, ref MatchState match, ref EntityCommandBuffer commands, DynamicBuffer<SeatLedger> ledger)
+            ref MapBlueprintBlob map, ref MatchState match, ref EntityCommandBuffer commands, DynamicBuffer<SeatLedger> ledger,float extractionMultiplier)
         {
             if (hasEconomy)
             {
@@ -108,7 +108,7 @@ namespace RtsDemo.Simulation
                     seat.MotherMassStored = 0;
                     economy[i] = seat;
                 }
-                FeedCysts(bodies, economy, ref map);
+                FeedCysts(bodies, economy, ref map, extractionMultiplier);
             }
 
             wrecks.AsArray().Sort();
@@ -169,7 +169,7 @@ namespace RtsDemo.Simulation
         }
 
         private static void FeedCysts(NativeList<Body> bodies, DynamicBuffer<SeatEconomy> economy,
-            ref MapBlueprintBlob map)
+            ref MapBlueprintBlob map,float extractionMultiplier)
         {
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -183,7 +183,7 @@ namespace RtsDemo.Simulation
                     !math.all(Cell(cyst.Pose.Position, map.CellSize) == cell) || !IsDeposit(ref map, cell) ||
                     DepositBlocked(bodies, cell, map.CellSize, i)) continue;
 
-                float rate = cyst.Def.Economy.ExtractionRate;
+                float rate = cyst.Def.Economy.ExtractionRate * extractionMultiplier;
                 float amount = rate * EconomySystem.Step;
                 MotherMassRules.SetMass(ref mother, mother.Hp + amount);
                 bodies[parent] = mother;

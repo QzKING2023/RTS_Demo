@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace RtsDemo.Presentation
+{
+    public sealed class BenchmarkArguments
+    {
+        public bool Enabled;
+        public int Width = 2560, Height = 1600, TargetUnits = 3000;
+        public uint Seed = 42;
+        public float DurationSeconds = 60, TimeoutSeconds = 600;
+        public string ReportPath, ScreenshotDir;
+        public readonly List<string> Errors = new();
+
+        public static BenchmarkArguments Parse(params string[] tokens)
+        {
+            var a = new BenchmarkArguments { Enabled = Array.IndexOf(tokens, "-benchmark4v4") >= 0 };
+            if (!a.Enabled) return a;
+            var seen = new HashSet<string>();
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string key = tokens[i];
+                if (i == 0 && !key.StartsWith("-")) continue; // executable
+                if (!seen.Add(key)) { a.Errors.Add("Duplicate argument " + key); continue; }
+                if (key == "-benchmark4v4") continue;
+                if (i + 1 == tokens.Length || tokens[i+1].StartsWith("-"))
+                { a.Errors.Add("Missing value for " + key); continue; }
+                string v = tokens[++i];
+                bool valid;
+                switch (key)
+                {
+                    case "-width": valid = Positive(v, out a.Width); break;
+                    case "-height": valid = Positive(v, out a.Height); break;
+                    case "-targetUnits": valid = Positive(v, out a.TargetUnits); break;
+                    case "-seed": valid = uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out a.Seed) && a.Seed > 0; break;
+                    case "-duration": valid = Seconds(v, out a.DurationSeconds); break;
+                    case "-timeoutSeconds": valid = Seconds(v, out a.TimeoutSeconds); break;
+                    case "-report":
+                    case "-screenshotDir":
+                        try
+                        {
+                            if (string.IsNullOrWhiteSpace(v)) throw new ArgumentException();
+                            string path = Path.GetFullPath(v);
+                            if (key == "-report") a.ReportPath = path; else a.ScreenshotDir = path;
+                            valid = true;
+                        }
+                        catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
+                        { valid = false; }
+                        break;
+                    default: a.Errors.Add("Unknown option " + key); continue;
+                }
+                if (!valid) a.Errors.Add("Invalid value for " + key + ": " + v);
+            }
+            if (a.ReportPath == null) a.Errors.Add("Missing -report");
+            if (a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
+            return a;
+        }
+
+        static bool Positive(string s, out int v) =>
+            int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v) && v > 0;
+        static bool Seconds(string s, out float v) =>
+            float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0 && !float.IsInfinity(v);
+    }
+}

@@ -17,14 +17,17 @@ namespace RtsDemo.AI
             bool restoringPower=Pending(c,109) && c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex &&
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
                 c.Manager.GetComponentData<EnergyConsumer>(u.Entity).Paused);
+            int factorySlot=0;
             foreach (var unit in c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex) continue;
                 var id = unit.Definition.Identity;
-                if (id.IsUniversalFactory) { if(!restoringPower) Produce(plan,c,unit); }
-                else if (id.IsCommandCore || id.UnitId == 106) { if(!restoringPower) Build(plan,c,unit); }
+                if (id.IsUniversalFactory) { if(!restoringPower) Produce(plan,c,unit,factorySlot); factorySlot++; }
+                else if (c.Endgame && !id.IsStructure) c.Maneuver(unit,plan);
+                else if (id.IsCommandCore || id.UnitId == 106) { if(c.Large || !restoringPower) Build(plan,c,unit); }
                 else if (!id.IsStructure)
                 {
+                    if(c.Large) { c.Maneuver(unit,plan); continue; }
                     var goal = ReachableGoal(c,unit,plan.ObjectiveCell);
                     c.Commands.Move(unit,goal,plan.Objective);
                 }
@@ -36,7 +39,25 @@ namespace RtsDemo.AI
             if(Active(c,u,out _)) return;
             var econ=c.Observation.Economy;
             ushort id=0;
-            if(!Has(c,109)) id=109;
+            var deposit=p.Deposit;
+            if(c.Large)
+            {
+                deposit=c.Expansion(u,107);
+                if(u.Definition.Identity.IsCommandCore && deposit.HasValue &&
+                    math.distance(c.Center(deposit.Value),u.Pose.Position)>u.Definition.Economy.WorkRange)
+                    deposit=null;
+                int factories=c.Planned(108);
+                int generators=c.Planned(109);
+                if(generators==0 || (p.Recovery || econ.EnergyGeneration<math.max(36, econ.EnergyDemand+24)) &&
+                    !Pending(c,109)) id=109;
+                else if(c.Planned(106)==0 && u.Definition.Identity.IsCommandCore) id=106;
+                else if(!p.Recovery && factories==0 && c.Planned(107)>0) id=108;
+                else if(c.Planned(106)<6 && u.Definition.Identity.IsCommandCore) id=106;
+                else if(deposit.HasValue && c.Planned(107)<6) id=107;
+                else if(!p.Recovery && factories<c.Macro.FactoriesPerSeat) id=108;
+                else if(!Pending(c,109) && generators<2+factories) id=109;
+            }
+            else if(!Has(c,109)) id=109;
             else if(!p.Recovery && p.Deposit.HasValue && (!Has(c,107) || u.Definition.Identity.UnitId==106)) id=107;
             else if(!p.Recovery && !Has(c,106)) id=106;
             else if(!p.Recovery && !Has(c,108)) id=108;
@@ -48,12 +69,12 @@ namespace RtsDemo.AI
                 float2 pos;
                 if(id==107)
                 {
-                    pos=c.Center(p.Deposit.Value);
+                    pos=c.Center(deposit.Value);
                     if(math.distance(pos,u.Pose.Position)>u.Definition.Economy.WorkRange)
                     {
                         if(!u.Definition.Identity.IsCommandCore)
                         {
-                            var stance=ReachableGoal(c,u,p.Deposit.Value+new int2(1,0));
+                            var stance=ReachableGoal(c,u,deposit.Value+new int2(1,0));
                             c.Commands.Move(u,stance,AiObjectiveKind.Contest);
                             return;
                         }
@@ -62,7 +83,11 @@ namespace RtsDemo.AI
                         return;
                     }
                 }
-                else if(!Site(c,u,def,out pos)) return;
+                else if(!Site(c,u,def,out pos))
+                {
+                    if(c.Large && def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
+                    return;
+                }
                 if(!c.Free(def,pos))
                 {
                     if(id==107 && math.distance(pos,u.Pose.Position)<def.ChassisRadius+u.Definition.ChassisRadius &&
@@ -72,6 +97,7 @@ namespace RtsDemo.AI
                 }
                 c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend);
                 float draw=def.Combat.EnergyCost*u.Definition.Economy.BuildPower/def.Combat.BuildTime;
+                if(c.Large) draw*=c.Macro.BuildPowerMultiplier;
                 bool defer=id==109 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
                 c.Commands.Work(u,def.Identity.IsStructure?WorkKind.Construction:WorkKind.Production,def,pos,
                     status:defer?WorkStatus.Paused:WorkStatus.Active);
@@ -94,21 +120,45 @@ namespace RtsDemo.AI
                 float best=float.MaxValue;
                 for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
                 {
-                    var deposit=c.Map.Value.MassDeposits[i];
-                    if(c.Observation.Influence.Visible(deposit,c.Tick) ||
-                        !DomainMovement.CanOccupy(ref c.Map.Value,deposit,CombatDomain.Land)) continue;
-                    float d=math.distancesq(c.Center(deposit),u.Pose.Position);
-                    if(d<best) { best=d; nearest=deposit; }
+                    var cell=c.Map.Value.MassDeposits[i];
+                    if(c.Observation.Influence.Visible(cell,c.Tick) ||
+                        !DomainMovement.CanOccupy(ref c.Map.Value,cell,CombatDomain.Land)) continue;
+                    float d=math.distancesq(c.Center(cell),u.Pose.Position);
+                    if(d<best) { best=d; nearest=cell; }
                 }
                 c.Commands.Move(u,ReachableGoal(c,u,nearest),AiObjectiveKind.Scout);
             }
         }
 
-        static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
+        // Walk to a legal work stance when all sites within the builder's current reach are full.
+        static void ApproachConstructionSite(DoctrineContext c,FriendlyUnit builder,UnitDefinitionBlob product)
         {
-            if(p.Recovery) return;
+            var origin=c.Cell(builder.Pose.Position);
+            for(int ring=1;ring<=LargeMatchSettings.ConstructionSearchRadius;ring++)
+            for(int y=-ring;y<=ring;y++)
+            for(int x=-ring;x<=ring;x++)
+            {
+                if(math.max(math.abs(x),math.abs(y))!=ring) continue;
+                var site=origin+new int2(x,y);
+                if(c.Observation.Deposits.Contains(site) || !c.Free(product,c.Center(site))) continue;
+                for(int d=0;d<4;d++)
+                {
+                    var stance=site+new int2(d==0?1:d==1?-1:0,d==2?1:d==3?-1:0);
+                    if(!c.Free(builder.Definition,c.Center(stance),ignoreActor:builder.Id) ||
+                        math.any(ReachableGoal(c,builder,stance)!=stance)) continue;
+                    c.Commands.Move(builder,stance,AiObjectiveKind.Contest,c.Center(stance));
+                    return;
+                }
+            }
+        }
+
+        static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u,int factorySlot)
+        {
+            if(p.Recovery || c.Large && c.MobileCount>=c.ProductionLimit) return;
             var state=c.Factory(u);
-            if(p.TargetTier>state.BaseTier)
+            var targetTier=c.Large ? (factorySlot==7?TechTier.T3:factorySlot==4?TechTier.T2:TechTier.T1) : p.TargetTier;
+            if(c.Endgame) targetTier=TechTier.Experimental;
+            if(targetTier>state.BaseTier)
             {
                 c.Commands.Retool(u,default,u.Pose.Position,(TechTier)((int)state.BaseTier+1));
                 return;
@@ -120,6 +170,7 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
+            if(c.Large && active) return;
             int best=int.MinValue;
             UnitDefinitionBlob product=default;
             float2 exit=default;
@@ -129,6 +180,7 @@ namespace RtsDemo.AI
                 var id=def.Identity;
                 if(id.Faction!=Faction.Atlas || id.IsCommandCore || id.IsStructure || def.Weapon.Mode==WeaponMode.None ||
                     id.Tier>state.BaseTier) continue;
+                if(c.Endgame && id.UnitId!=122) continue;
                 var e=c.Observation.Economy;
                 if(def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration) continue;

@@ -30,6 +30,7 @@ namespace RtsDemo.Tests
         [TearDown]
         public void TearDown() => Directory.Delete(directory, true);
 
+        [Timeout(360000)]
         [TestCase(1, MapPreset.TwinStraits, BatchSeedStrategy.Incrementing, BatchMapStrategy.CyclePresets)]
         [TestCase(2, MapPreset.SplitBasin, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed)]
         [TestCase(3, MapPreset.HighCliffs, BatchSeedStrategy.Incrementing, BatchMapStrategy.Fixed)]

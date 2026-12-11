@@ -1,0 +1,78 @@
+using RtsDemo.Presentation.UI;
+using RtsDemo.Units;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace RtsDemo.Presentation
+{
+    public static class BenchmarkLayoutAudit
+    {
+        public static LayoutAuditResult Layout(SpectatorHudController hud, bool victory = false)
+        {
+            var result = new LayoutAuditResult();
+            var root = hud.Root;
+            if (root == null) { result.Errors.Add("Missing HUD root"); return result; }
+            void Check(string name)
+            {
+                var e = root.Q(name);
+                if (e == null) { result.Errors.Add("Missing " + name); return; }
+                var r = e.worldBound;
+                if (!(r.width > 0 && r.height > 0)) result.Errors.Add("Empty " + name);
+                for (var parent = e; parent != null; parent = parent.parent)
+                {
+                    var style = parent.resolvedStyle;
+                    if (style.display == DisplayStyle.None || style.visibility != Visibility.Visible || style.opacity <= 0)
+                    { result.Errors.Add("Hidden " + name); break; }
+                    if (parent != root && (parent == e || style.overflow == Overflow.Visible)) continue;
+                    var b = parent.worldBound;
+                    if (r.xMin < b.xMin || r.yMin < b.yMin || r.xMax > b.xMax || r.yMax > b.yMax)
+                    { result.Errors.Add("Clipped " + name); break; }
+                }
+            }
+            if (victory) { Check("victory-banner"); Check("victory-title"); }
+            else
+            {
+                string[] panels = { "observer-capsule", "top-header", "perf-capsule", "left-wing", "right-wing" };
+                Check("top-bar"); Check("analytics-pill-btn");
+                for (int i = 0; i < panels.Length; i++)
+                {
+                    Check(panels[i]);
+                    for (int j = 0; j < i; j++)
+                        if (root.Q(panels[i]) is VisualElement a && root.Q(panels[j]) is VisualElement b && a.worldBound.Overlaps(b.worldBound))
+                            result.Errors.Add(panels[i] + " overlaps " + panels[j]);
+                }
+                foreach (var team in new[] { "alpha", "bravo" })
+                    for (int i = 0; i < 4; i++)
+                    {
+                        string card = $"seat-card-{team}-{i}";
+                        Check(card);
+                        foreach (var resource in new[] { "-mass", "-secondary" })
+                        { Check(card + resource + "-row"); Check(card + resource + "-readout"); }
+                    }
+            }
+            result.Passed = result.Errors.Count == 0;
+            return result;
+        }
+
+        public static FramingAuditResult Framing(Camera camera, StrategicZoomSingleton zoom, Bounds bounds, bool full)
+        {
+            float scale = camera.pixelHeight / (2 * camera.orthographicSize);
+            var r = new FramingAuditResult { PixelsPerWorldUnit = scale, MinimumViewportMargin = 1,
+                IconHeightPixels = zoom.IconWorldScale * TacticalIconMeshLibrary.NominalHeight * scale };
+            bool depth = true;
+            for (int i = 0; i < 8; i++)
+            {
+                var p = camera.WorldToViewportPoint(bounds.center + Vector3.Scale(bounds.extents,
+                    new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1)));
+                r.MinimumViewportMargin = Mathf.Min(r.MinimumViewportMargin, Mathf.Min(p.x, 1-p.x), Mathf.Min(p.y, 1-p.y));
+                depth &= p.z >= camera.nearClipPlane && p.z <= camera.farClipPlane;
+            }
+            r.Passed = camera.orthographic && (full
+                ? zoom.ZoomPercent == StrategicZoomMath.MinZoom && zoom.TacticalIconAlpha == 1 && zoom.World25DAlpha == 0 &&
+                    depth && r.MinimumViewportMargin > 0 && Mathf.Abs(r.IconHeightPixels - 28) < .5f
+                : zoom.ZoomPercent == StrategicZoomMath.MaxZoom && zoom.World25DAlpha == 1 && zoom.TacticalIconAlpha == 0 &&
+                    scale >= 2 && scale < camera.pixelHeight / 4f);
+            return r;
+        }
+    }
+}

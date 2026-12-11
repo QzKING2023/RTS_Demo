@@ -9,13 +9,7 @@ namespace RtsDemo.AI
     {
         readonly DoctrineContext c;
         internal DoctrineCommands(DoctrineContext context) { c=context; }
-        uint NextId()
-        {
-            uint id=0;
-            foreach(var o in c.Manager.GetBuffer<WorkOrder>(c.Match)) id=math.max(id,o.Id);
-            foreach(var r in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match)) id=math.max(id,r.NewOrderId);
-            return checked(id+1);
-        }
+        uint NextId() => c.Orders.NextId(c);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
             float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null)
         {

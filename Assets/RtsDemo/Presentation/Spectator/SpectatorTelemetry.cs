@@ -98,6 +98,11 @@ namespace RtsDemo.Presentation
         private readonly double[] frames = new double[FrameWindow];
         private readonly double[] sortedFrames = new double[FrameWindow];
         private int frameCount, nextFrame, peakProjectiles;
+        private EntityQuery unitQuery;
+        private bool hasQuery, hasAggregate;
+        private uint aggregateTick;
+        private readonly SeatTelemetrySnapshot[] cachedSeats = new SeatTelemetrySnapshot[MatchLaunchConfig.SeatCount];
+        private TeamTelemetrySnapshot cachedAlpha, cachedBravo;
         private Entity previousMatch;
         private World previousWorld;
         private uint latestSequence;
@@ -115,6 +120,8 @@ namespace RtsDemo.Presentation
         {
             frameCount = nextFrame = peakProjectiles = 0;
             previousMatch = Entity.Null;
+            if (hasQuery && previousWorld != null && previousWorld.IsCreated) unitQuery.Dispose();
+            hasQuery = hasAggregate = false;
             previousWorld = null;
             latestSequence = 0;
             latestSummary = null;
@@ -149,32 +156,48 @@ namespace RtsDemo.Presentation
             Array.Sort(sortedFrames, 0, frameCount);
             performance.P95FrameMs = sortedFrames[(int)Math.Ceiling(.95 * frameCount) - 1];
 
-            for (byte i = 0; i < snapshot.Seats.Length; i++)
-            {
-                var spec = config == null ? default : config.Seats[i];
-                snapshot.Seats[i] = new SeatTelemetrySnapshot
-                {
-                    SeatIndex = i, TeamIndex = spec.TeamIndex, Faction = spec.Faction
-                };
-            }
-
             bool hasMatch = match != Entity.Null && manager.HasComponent<MatchState>(match);
             var state = hasMatch ? manager.GetComponentData<MatchState>(match) : new MatchState { WinningTeam = -1 };
             snapshot.Tick = state.Tick;
             snapshot.Finished = state.Finished;
             snapshot.WinningTeam = state.WinningTeam;
+            if (!hasAggregate || aggregateTick != state.Tick || !hasMatch)
+            {
+                for (byte i = 0; i < snapshot.Seats.Length; i++)
+                {
+                    var spec = config == null ? default : config.Seats[i];
+                    snapshot.Seats[i] = new SeatTelemetrySnapshot
+                    {
+                        SeatIndex = i, TeamIndex = spec.TeamIndex, Faction = spec.Faction
+                    };
+                }
+
+                if (hasMatch)
+                {
+                    SampleSeats(manager, match, snapshot.Seats);
+                    SampleUnits(manager, snapshot.Seats);
+                    foreach (var seat in snapshot.Seats)
+                    {
+                        if (!seat.Enabled) continue;
+                        if (seat.TeamIndex == 0) snapshot.TeamAlpha.Add(seat);
+                        else snapshot.TeamBravo.Add(seat);
+                    }
+                }
+                Array.Copy(snapshot.Seats, cachedSeats, cachedSeats.Length);
+                cachedAlpha = snapshot.TeamAlpha;
+                cachedBravo = snapshot.TeamBravo;
+                aggregateTick = state.Tick;
+                hasAggregate = hasMatch;
+            }
+            else
+            {
+                Array.Copy(cachedSeats, snapshot.Seats, cachedSeats.Length);
+                snapshot.TeamAlpha = cachedAlpha;
+                snapshot.TeamBravo = cachedBravo;
+            }
             int intervalPeak = 0;
             if (hasMatch)
             {
-                SampleSeats(manager, match, snapshot.Seats);
-                SampleUnits(manager, snapshot.Seats);
-                foreach (var seat in snapshot.Seats)
-                {
-                    if (!seat.Enabled) continue;
-                    if (seat.TeamIndex == 0) snapshot.TeamAlpha.Add(seat);
-                    else snapshot.TeamBravo.Add(seat);
-                }
-
                 performance.ActiveMobileUnits = snapshot.TeamAlpha.ActiveMobileUnits + snapshot.TeamBravo.ActiveMobileUnits;
                 if (manager.HasBuffer<Projectile>(match))
                     performance.CurrentInFlightProjectiles = manager.GetBuffer<Projectile>(match, true).Length;
@@ -234,65 +257,96 @@ namespace RtsDemo.Presentation
             }
         }
 
-        private static void SampleUnits(EntityManager manager, SeatTelemetrySnapshot[] seats)
+        private void SampleUnits(EntityManager manager, SeatTelemetrySnapshot[] seats)
         {
-            using var builder = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<SimId, UnitIdentity, UnitSeatTeam, Health>().WithNone<Wreckage>();
-            using var query = manager.CreateEntityQuery(builder);
-            using var units = query.ToEntityArray(Allocator.Temp);
-            foreach (var unit in units)
+            if (!hasQuery)
             {
-                if (manager.GetComponentData<Health>(unit).Current <= 0) continue;
-                var owner = manager.GetComponentData<UnitSeatTeam>(unit);
-                ref var seat = ref seats[owner.SeatIndex];
-                if (!seat.Enabled) continue;
+                using var builder = new EntityQueryBuilder(Allocator.Temp)
+                    .WithAll<SimId, UnitIdentity, UnitSeatTeam, Health>().WithNone<Wreckage>();
+                unitQuery = manager.CreateEntityQuery(builder);
+                hasQuery = true;
+            }
+            manager.CompleteDependencyBeforeRO<Health>();
+            var healthHandle = manager.GetComponentTypeHandle<Health>(true);
+            manager.CompleteDependencyBeforeRO<UnitSeatTeam>();
+            var ownersHandle = manager.GetComponentTypeHandle<UnitSeatTeam>(true);
+            manager.CompleteDependencyBeforeRO<UnitIdentity>();
+            var identitiesHandle = manager.GetComponentTypeHandle<UnitIdentity>(true);
+            manager.CompleteDependencyBeforeRO<UniversalFactoryState>();
+            var factoriesHandle = manager.GetComponentTypeHandle<UniversalFactoryState>(true);
+            manager.CompleteDependencyBeforeRO<WarGateState>();
+            var gatesHandle = manager.GetComponentTypeHandle<WarGateState>(true);
+            manager.CompleteDependencyBeforeRO<LatticeConnection>();
+            var connectionsHandle = manager.GetComponentTypeHandle<LatticeConnection>(true);
+            manager.CompleteDependencyBeforeRO<MotherMassState>();
+            var mothersHandle = manager.GetComponentTypeHandle<MotherMassState>(true);
+            manager.CompleteDependencyBeforeRO<SiphonCystState>();
+            var cystsHandle = manager.GetComponentTypeHandle<SiphonCystState>(true);
+            using var chunks = unitQuery.ToArchetypeChunkArray(Allocator.Temp);
+            foreach (var chunk in chunks)
+            {
+                var health = chunk.GetNativeArray(ref healthHandle);
+                var owners = chunk.GetNativeArray(ref ownersHandle);
+                var identities = chunk.GetNativeArray(ref identitiesHandle);
+                var factories = chunk.GetNativeArray(ref factoriesHandle);
+                var gates = chunk.GetNativeArray(ref gatesHandle);
+                var connections = chunk.GetNativeArray(ref connectionsHandle);
+                var mothers = chunk.GetNativeArray(ref mothersHandle);
+                var cysts = chunk.GetNativeArray(ref cystsHandle);
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    if (health[i].Current <= 0) continue;
+                    var owner = owners[i];
+                    ref var seat = ref seats[owner.SeatIndex];
+                    if (!seat.Enabled) continue;
 
-                var identity = manager.GetComponentData<UnitIdentity>(unit);
-                if (!identity.IsStructure)
-                {
-                    seat.ActiveMobileUnits++;
-                    switch (identity.Domain)
+                    var identity = identities[i];
+                    if (!identity.IsStructure)
                     {
-                        case CombatDomain.Land: seat.ActiveLandUnits++; break;
-                        case CombatDomain.SeaSurface: seat.ActiveSeaSurfaceUnits++; break;
-                        case CombatDomain.Submerged: seat.ActiveSubmergedUnits++; break;
-                        case CombatDomain.Air: seat.ActiveAirUnits++; break;
+                        seat.ActiveMobileUnits++;
+                        switch (identity.Domain)
+                        {
+                            case CombatDomain.Land: seat.ActiveLandUnits++; break;
+                            case CombatDomain.SeaSurface: seat.ActiveSeaSurfaceUnits++; break;
+                            case CombatDomain.Submerged: seat.ActiveSubmergedUnits++; break;
+                            case CombatDomain.Air: seat.ActiveAirUnits++; break;
+                        }
                     }
-                }
-                if (manager.HasComponent<UniversalFactoryState>(unit))
-                {
-                    var factory = manager.GetComponentData<UniversalFactoryState>(unit);
-                    if (seat.Factories++ == 0 || factory.BaseTier > seat.FactoryTier)
+                    if (factories.Length != 0)
                     {
-                        seat.FactoryTier = factory.BaseTier;
-                        seat.FactoryModule = factory.ActiveModule;
+                        var factory = factories[i];
+                        if (seat.Factories++ == 0 || factory.BaseTier > seat.FactoryTier)
+                        {
+                            seat.FactoryTier = factory.BaseTier;
+                            seat.FactoryModule = factory.ActiveModule;
+                        }
                     }
-                }
-                if (manager.HasComponent<WarGateState>(unit))
-                {
-                    seat.WarGates++;
-                    var gate = manager.GetComponentData<WarGateState>(unit);
-                    if (gate.Tier > seat.WarGateTier) seat.WarGateTier = gate.Tier;
-                }
-                if (manager.HasComponent<LatticeConnection>(unit))
-                {
-                    var connection = manager.GetComponentData<LatticeConnection>(unit);
-                    if (connection.Disconnected)
+                    if (gates.Length != 0)
                     {
-                        seat.DisconnectedNodes++;
-                        seat.Anomalies |= SeatAnomalyFlags.Disconnected;
+                        seat.WarGates++;
+                        var gate = gates[i];
+                        if (gate.Tier > seat.WarGateTier) seat.WarGateTier = gate.Tier;
                     }
-                    else seat.MaxLatticeHops = Math.Max(seat.MaxLatticeHops, connection.Hops);
+                    if (connections.Length != 0)
+                    {
+                        var connection = connections[i];
+                        if (connection.Disconnected)
+                        {
+                            seat.DisconnectedNodes++;
+                            seat.Anomalies |= SeatAnomalyFlags.Disconnected;
+                        }
+                        else seat.MaxLatticeHops = Math.Max(seat.MaxLatticeHops, connection.Hops);
+                    }
+                    if (mothers.Length != 0)
+                    {
+                        seat.Mothers++;
+                        var mother = mothers[i];
+                        if (mother.CurrentTier > seat.MotherTier) seat.MotherTier = mother.CurrentTier;
+                        if (mother.PeakTier > seat.MotherPeakTier) seat.MotherPeakTier = mother.PeakTier;
+                        if (mother.IsDegenerated) seat.Anomalies |= SeatAnomalyFlags.Degeneration;
+                    }
+                    if (cysts.Length != 0) seat.SiphonCysts++;
                 }
-                if (manager.HasComponent<MotherMassState>(unit))
-                {
-                    seat.Mothers++;
-                    var mother = manager.GetComponentData<MotherMassState>(unit);
-                    if (mother.CurrentTier > seat.MotherTier) seat.MotherTier = mother.CurrentTier;
-                    if (mother.PeakTier > seat.MotherPeakTier) seat.MotherPeakTier = mother.PeakTier;
-                    if (mother.IsDegenerated) seat.Anomalies |= SeatAnomalyFlags.Degeneration;
-                }
-                if (manager.HasComponent<SiphonCystState>(unit)) seat.SiphonCysts++;
             }
         }
 

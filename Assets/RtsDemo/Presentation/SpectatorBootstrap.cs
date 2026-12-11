@@ -226,11 +226,13 @@ namespace RtsDemo.Presentation
         private void AttachNewUnits(EntityManager manager)
         {
             if (unrenderedUnits.IsEmptyIgnoreFilter) return;
+            using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
+            int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
             using var units = unrenderedUnits.ToEntityArray(Allocator.Temp);
             foreach (var unit in units)
             {
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary);
+                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team);
                 economyMeshes.Attach(manager, unit, identity);
             }
         }

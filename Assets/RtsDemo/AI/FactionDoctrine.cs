@@ -35,6 +35,40 @@ namespace RtsDemo.AI
         internal bool Detour;
     }
 
+    internal sealed class DecisionOrders
+    {
+        internal readonly List<int> Active = new();
+        int ordersRead, retoolsRead;
+        uint maximum;
+
+        internal void Reset()
+        {
+            Active.Clear();
+            ordersRead = retoolsRead = 0;
+            maximum = 0;
+        }
+
+        internal void Refresh(DynamicBuffer<WorkOrder> orders)
+        {
+            while (ordersRead < orders.Length)
+            {
+                int index = ordersRead++;
+                var order = orders[index];
+                maximum = math.max(maximum, order.Id);
+                if (order.Status <= WorkStatus.Paused) Active.Add(index);
+            }
+        }
+
+        internal uint NextId(DoctrineContext c)
+        {
+            Refresh(c.Manager.GetBuffer<WorkOrder>(c.Match));
+            var retools = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
+            while (retoolsRead < retools.Length)
+                maximum = math.max(maximum, retools[retoolsRead++].NewOrderId);
+            return checked(maximum + 1);
+        }
+    }
+
     public sealed class DoctrineContext
     {
         internal EntityManager Manager;
@@ -52,110 +86,455 @@ namespace RtsDemo.AI
         public float2 Center(int2 cell) => ((float2)cell + .5f) * Map.Value.CellSize;
         public UniversalFactoryState Factory(FriendlyUnit u) => Manager.GetComponentData<UniversalFactoryState>(u.Entity);
         public WorkAssignment Assignment(FriendlyUnit u) => Manager.GetComponentData<WorkAssignment>(u.Entity);
+        internal readonly HashSet<int2> Structures = new();
+        internal readonly HashSet<ushort> OwnedTypes = new();
+        readonly HashSet<byte> alliedSeats = new();
+        readonly HashSet<ushort> pendingTypes = new();
+        readonly Dictionary<uint,int> activeOrders = new();
+        readonly Dictionary<int2,List<Footprint>> footprints = new();
+        internal TerrainRoutes Routes;
+        internal DecisionOrders Orders;
+        internal Dictionary<Entity,EnergyConsumer> PowerChanges;
+        internal bool Large;
+        internal LargeMatchMacroConfig Macro;
+        internal uint AssaultTick;
+        internal bool Endgame => Large && AssaultTick!=0 && Tick-AssaultTick>=80*MatchState.TickRate;
+        internal int ProductionLimit => Macro.TargetMobilesPerSeat+(Endgame?64:12);
+        internal uint FocusCoreId = uint.MaxValue;
+        internal int2 FocusCoreCell;
+        int2? assaultLane;
+
+        internal int2 AssaultLane()
+        {
+            if(assaultLane.HasValue) return assaultLane.Value;
+            if (Endgame)
+            {
+                if (FocusCoreId != uint.MaxValue) return FocusCoreCell;
+                // All four seats share team intel. Sweep unvisited mirrored sectors, then fog-of-war search.
+                foreach (var ally in Allies)
+                    if (ally.Definition.Identity.IsCommandCore)
+                    {
+                        var sector = MapSymmetryTransform.Apply(Map.Value.Symmetry,Map.Value.Size,Cell(ally.Pose.Position));
+                        if (!Observation.Influence.Visible(sector, Tick))
+                        {
+                            assaultLane = sector;
+                            return sector;
+                        }
+                    }
+                assaultLane = Observation.Search;
+                return assaultLane.Value;
+            }
+            var mirror=MapSymmetryTransform.Apply(Map.Value.Symmetry,Map.Value.Size,Observation.Home);
+            var goal=mirror;
+            float best=float.PositiveInfinity;
+            foreach(var contact in Observation.Contacts)
+            {
+                if(!contact.Core || contact.Health<=0 || (contact.Echo.Mask & IntelMask.Optical)==0) continue;
+                var cell=Cell(contact.Echo.Position);
+                float distance=math.distancesq((float2)cell,mirror);
+                if(distance<best) { best=distance; goal=cell; }
+            }
+            if(float.IsPositiveInfinity(best) && Observation.Influence.Visible(mirror,Tick))
+                goal=Observation.Search;
+            assaultLane=goal;
+            return goal;
+        }
+        internal int MobileCount;
+        internal uint HomeCoreId;
+        readonly Dictionary<byte,FriendlyUnit> homeCores=new();
+
+        internal bool InExpansionArea(int2 cell)
+        {
+            if(!homeCores.TryGetValue(Seat.SeatIndex,out var home)) return false;
+            float distance=math.distancesq(Center(cell),home.Pose.Position);
+            foreach(var pair in homeCores)
+            {
+                if(pair.Key==Seat.SeatIndex) continue;
+                float other=math.distancesq(Center(cell),pair.Value.Pose.Position);
+                if(other<distance || other==distance && pair.Key<Seat.SeatIndex) return false;
+            }
+            return true;
+        }
+        readonly Dictionary<ushort,int> plannedCounts=new();
+        int indexedOrders;
+
+        internal int Planned(ushort id)
+        {
+            IndexOrders();
+            return plannedCounts.TryGetValue(id,out var count)?count:0;
+        }
+
+        void CountProduct(ushort id)
+        {
+            plannedCounts.TryGetValue(id,out var count);
+            plannedCounts[id]=count+1;
+        }
+
+        internal int2? Expansion(FriendlyUnit builder,ushort extractor)
+        {
+            if(!Catalog.Value.TryGetById(extractor,out var def)) return null;
+            float best=float.PositiveInfinity;
+            int2? result=null;
+            foreach(var cell in Observation.Deposits)
+            {
+                float distance=math.distancesq(builder.Pose.Position,Center(cell));
+                if(distance>=best || !InExpansionArea(cell) || !Free(def,Center(cell),ignoreActor:builder.Id)) continue;
+                if(builder.Definition.Identity.IsStructure && distance>math.pow(builder.Definition.Economy.WorkRange,2)) continue;
+                result=cell;
+                best=distance;
+            }
+            return result;
+        }
+
+        internal void Maneuver(FriendlyUnit unit,StrategicPlan plan)
+        {
+            bool staging=AssaultTick==0 || Tick-AssaultTick<75*MatchState.TickRate && unit.Id%2!=0;
+            int2 goal;
+            if(staging)
+            {
+                int across=Map.Value.Symmetry==MapSymmetry.MirrorZ?1:0;
+                goal=Observation.Home;
+                int inward=goal[across]<Map.Value.Size[across]/2?1:-1;
+                var domain=unit.Definition.Identity.Domain;
+                bool naval=domain==CombatDomain.SeaSurface || domain==CombatDomain.Submerged;
+                goal[across]=naval ? Map.Value.Size[across]/2 : goal[across]+inward*3;
+                goal[1-across]+=(unit.Id%2==0?2:-2);
+                goal=math.clamp(goal,new int2(1),Map.Value.Size-2);
+            }
+            else goal=AssaultLane();
+            goal=DoctrinePlanning.ReachableGoal(this,unit,goal);
+            var prior=Manager.GetComponentData<LandOrder>(unit.Entity);
+            if(prior.HasGoal && math.all(prior.GoalCell==goal)) return;
+            Commands.Move(unit,goal,staging?AiObjectiveKind.Defend:AiObjectiveKind.Assault);
+        }
+        float maxRadius;
+
+        struct Footprint
+        {
+            public float2 Position;
+            public float Radius;
+            public CombatDomain Domain;
+            public uint Actor, Order;
+        }
+
+        void IndexFootprint(float2 position,float radius,CombatDomain domain,uint actor=0,uint order=0)
+        {
+            var cell=Cell(position);
+            if(!footprints.TryGetValue(cell,out var bucket)) footprints.Add(cell,bucket=new());
+            bucket.Add(new Footprint {Position=position, Radius=radius, Domain=domain, Actor=actor, Order=order});
+            maxRadius=math.max(maxRadius,radius);
+        }
+
+        internal void IndexObservation()
+        {
+            foreach(var u in Allies)
+            {
+                var identity=u.Definition.Identity;
+                alliedSeats.Add(u.Seat);
+                // Allies are SimId-sorted. Later sub-cores and splits do not move sector boundaries.
+                if(Large && identity.IsCommandCore && !homeCores.ContainsKey(u.Seat))
+                {
+                    homeCores.Add(u.Seat,u);
+                    if(u.Seat==Seat.SeatIndex) HomeCoreId=u.Id;
+                }
+                if(u.Seat==Seat.SeatIndex)
+                {
+                    OwnedTypes.Add(identity.UnitId);
+                    if(Large) { CountProduct(identity.UnitId); if(!identity.IsStructure) MobileCount++; }
+                }
+                if(identity.IsStructure) Structures.Add(Cell(u.Pose.Position));
+                IndexFootprint(u.Pose.Position,u.Definition.ChassisRadius,identity.Domain,actor:u.Id);
+            }
+            foreach(var contact in Observation.Contacts)
+            {
+                if((contact.Echo.Mask & IntelMask.Optical)==0) continue;
+                if(contact.Structure) Structures.Add(Cell(contact.Echo.Position));
+                IndexFootprint(contact.Echo.Position,.6f,contact.Domain);
+            }
+        }
+
+        // Commands append orders during the decision. Power management only toggles active/paused.
+        void IndexOrders()
+        {
+            var orders=Manager.GetBuffer<WorkOrder>(Match);
+            Orders.Refresh(orders);
+            while(indexedOrders<Orders.Active.Count)
+            {
+                int index=Orders.Active[indexedOrders++];
+                var o=orders[index];
+                if(o.Status>WorkStatus.Paused) continue;
+                activeOrders[o.Id]=index;
+                if(o.SeatIndex==Seat.SeatIndex)
+                {
+                    pendingTypes.Add(o.UnitId);
+                    if(Large && (o.Kind==WorkKind.Construction || o.Kind==WorkKind.Production)) CountProduct(o.UnitId);
+                }
+                if(o.Kind!=WorkKind.Repair && alliedSeats.Contains(o.SeatIndex) && Catalog.Value.TryGetById(o.UnitId,out var def))
+                    IndexFootprint(o.Position,def.ChassisRadius,def.Identity.Domain,order:o.Id);
+            }
+        }
+
+        internal bool Pending(ushort id)
+        {
+            IndexOrders();
+            return pendingTypes.Contains(id);
+        }
+
+        internal bool Active(uint id,out WorkOrder order)
+        {
+            IndexOrders();
+            if(activeOrders.TryGetValue(id,out int index))
+            {
+                order=Manager.GetBuffer<WorkOrder>(Match)[index];
+                return true;
+            }
+            order=default;
+            return false;
+        }
+
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0)
         {
             if (!DomainMovement.CanPlace(ref Map.Value,pos,def.ChassisRadius,def.Identity,out _)) return false;
-            foreach (var u in Allies)
-                if (u.Id!=ignoreActor && DomainMovement.SharesMovementPlane(def.Identity.Domain,u.Definition.Identity.Domain) &&
-                    math.distance(pos,u.Pose.Position)<def.ChassisRadius+u.Definition.ChassisRadius) return false;
-            foreach (var o in Manager.GetBuffer<WorkOrder>(Match))
+            IndexOrders();
+            float reach=def.ChassisRadius+maxRadius;
+            var min=Cell(pos-reach);
+            var max=Cell(pos+reach);
+            for(int y=min.y;y<=max.y;y++)
+            for(int x=min.x;x<=max.x;x++)
             {
-                if (o.Id==ignoreOrder || o.Kind==WorkKind.Repair || o.Status>WorkStatus.Paused) continue;
-                bool allied = Allies.Exists(a=>a.Seat==o.SeatIndex);
-                if (allied && Catalog.Value.TryGetById(o.UnitId,out var other) &&
-                    DomainMovement.SharesMovementPlane(def.Identity.Domain,other.Identity.Domain) &&
-                    math.distance(pos,o.Position)<def.ChassisRadius+other.ChassisRadius) return false;
+                if(!footprints.TryGetValue(new int2(x,y),out var bucket)) continue;
+                foreach(var item in bucket)
+                {
+                    if(ignoreActor!=0 && item.Actor==ignoreActor || ignoreOrder!=0 && item.Order==ignoreOrder) continue;
+                    if(DomainMovement.SharesMovementPlane(def.Identity.Domain,item.Domain) &&
+                        math.distance(pos,item.Position)<def.ChassisRadius+item.Radius) return false;
+                }
             }
-            foreach (var contact in Observation.Contacts)
-                if ((contact.Echo.Mask & IntelMask.Optical)!=0 &&
-                    DomainMovement.SharesMovementPlane(def.Identity.Domain,contact.Domain) &&
-                    math.distance(pos,contact.Echo.Position)<def.ChassisRadius+0.6f) return false;
             return true;
         }
     }
-    internal static class DoctrinePlanning
+    // Owned by one AI world and invalidated when its blueprint changes.
+    internal sealed class TerrainRoutes
     {
-        internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target)
+        readonly BlobAssetReference<MapBlueprintBlob> map;
+        readonly Dictionary<(CombatDomain,bool,bool),int[]> profiles=new();
+        readonly Dictionary<(CombatDomain,bool,bool,int,int2), (int2 cell,int[] tied)> fallback=new();
+        readonly int[] queue, distances;
+        readonly int width;
+        public TerrainRoutes(BlobAssetReference<MapBlueprintBlob> map)
         {
-            var start=c.Cell(u.Pose.Position);
-            if(math.all(start==target)) return start;
-            var id=u.Definition.Identity;
-            var visited=new System.Collections.Generic.HashSet<int2> {start};
-            var queue=new System.Collections.Generic.Queue<int2>();
-            queue.Enqueue(start);
-            int2 best=start;
-            float distance=math.distancesq((float2)start,target);
-            while(queue.Count>0)
+            this.map=map;
+            width=map.Value.Size.x;
+            queue=new int[width*map.Value.Size.y];
+            distances=new int[queue.Length];
+        }
+        int Index(int2 p)=>p.y*width+p.x;
+        int2 Cell(int i)=>new int2(i%width,i/width);
+        static int2 Step(int i)=>new int2(i==0?1:i==1?-1:0,i==2?1:i==3?-1:0);
+
+        readonly Dictionary<(CombatDomain,bool,bool),byte[]> crossings = new();
+        readonly Dictionary<(int2,int),int> outside = new();
+        static readonly int2[] steps = { new(1,0), new(0,1), new(-1,0), new(0,-1) };
+        DoctrineContext occupancyOwner;
+        int[] counts, heads, nextAlly, visited, parent;
+        int stamp;
+
+        static int Plane(CombatDomain domain) => domain <= CombatDomain.SeaSurface ? 0 :
+            domain == CombatDomain.Submerged ? 1 : 2;
+        bool Inside(int2 cell) => math.all(cell >= 0) && math.all(cell < map.Value.Size);
+
+        void IndexAllies(DoctrineContext c)
+        {
+            if (occupancyOwner == c) return;
+            occupancyOwner = c;
+            counts ??= new int[3 * queue.Length];
+            heads ??= new int[counts.Length];
+            if (nextAlly == null || nextAlly.Length < c.Allies.Count)
+                nextAlly = new int[math.ceilpow2(math.max(1,c.Allies.Count))];
+            System.Array.Clear(counts,0,counts.Length);
+            outside.Clear();
+            for (int i = 0; i < c.Allies.Count; i++)
             {
-                var cell=queue.Dequeue();
-                for(int i=0;i<4;i++)
+                var ally = c.Allies[i];
+                var cell = c.Cell(ally.Pose.Position);
+                int plane = Plane(ally.Definition.Identity.Domain);
+                if (!Inside(cell))
                 {
-                    var next=cell+new int2(i==0?1:i==1?-1:0,i==2?1:i==3?-1:0);
-                    if(!DomainMovement.CanCross(ref c.Map.Value,cell,next,id.Domain,id.Hover,id.IsAmphibious) ||
-                        !visited.Add(next)) continue;
-                    if(math.all(next==target)) return next;
-                    float d=math.distancesq((float2)next,target);
-                    if(d<distance) { best=next; distance=d; }
-                    queue.Enqueue(next);
+                    outside.TryGetValue((cell,plane),out int head);
+                    nextAlly[i] = head;
+                    outside[(cell,plane)] = i + 1;
+                    continue;
+                }
+                int slot = plane * queue.Length + Index(cell);
+                nextAlly[i] = counts[slot]++ == 0 ? 0 : heads[slot];
+                heads[slot] = i + 1;
+            }
+        }
+
+        internal int2 Waypoint(DoctrineContext c, FriendlyUnit actor, int2 goal)
+        {
+            var start = c.Cell(actor.Pose.Position);
+            var id = actor.Definition.Identity;
+            if (id.Domain == CombatDomain.Air || id.IsStructure || math.all(start == goal)) return goal;
+            IndexAllies(c);
+            int plane = Plane(id.Domain), offset = plane * queue.Length;
+            int same = 0;
+            if (!Inside(start)) outside.TryGetValue((start,plane),out same);
+            else if (counts[offset + Index(start)] > 0) same = heads[offset + Index(start)];
+            int blockedDirections = 0;
+            for (; same != 0; same = nextAlly[same-1])
+            {
+                var ally = c.Allies[same-1];
+                if (ally.Id == actor.Id) continue;
+                var dir = math.normalizesafe(ally.Pose.Position-actor.Pose.Position);
+                for (int d = 0; d < 4; d++)
+                    if (math.dot(c.Center(start+steps[d])-actor.Pose.Position,dir)>0) blockedDirections |= 1 << d;
+            }
+            bool congested = blockedDirections != 0;
+            for (int y = -2; y <= 2 && !congested; y++)
+                for (int x = -2; x <= 2 && !congested; x++)
+                {
+                    if (x == 0 && y == 0) continue;
+                    var cell = start + new int2(x,y);
+                    congested = Inside(cell) ? counts[offset+Index(cell)] > 0 : outside.ContainsKey((cell,plane));
+                }
+            if (!congested) return goal;
+            if (!Inside(start)) return start;
+
+            // The immutable blueprint gives every unit with this movement profile the same edges.
+            var profile = (id.Domain,id.Hover,id.IsAmphibious);
+            if (!crossings.TryGetValue(profile,out var edges))
+            {
+                edges = new byte[queue.Length];
+                crossings.Add(profile,edges);
+                for (int i = 0; i < edges.Length; i++)
+                    for (int d = 0; d < 4; d++)
+                        if (DomainMovement.CanCross(ref map.Value,Cell(i),Cell(i)+steps[d],id.Domain,id.Hover,id.IsAmphibious))
+                            edges[i] |= (byte)(1 << d);
+            }
+            visited ??= new int[queue.Length];
+            parent ??= new int[queue.Length];
+            if (stamp == int.MaxValue) { System.Array.Clear(visited,0,visited.Length); stamp = 0; }
+            stamp++;
+            for (int d = 0; d < 4; d++)
+                if ((blockedDirections & (1 << d)) != 0 && Inside(start+steps[d]))
+                    visited[Index(start+steps[d])] = stamp;
+            int source = Index(start), nearest = source, tail = 1;
+            visited[source] = stamp;
+            queue[0] = source;
+            float best = math.distancesq((float2)start,goal);
+            for (int head = 0; head < tail && best > 0; head++)
+            {
+                int from = queue[head];
+                var cell = Cell(from);
+                for (int d = 0; d < 4; d++)
+                {
+                    if ((edges[from] & (1 << d)) == 0) continue;
+                    var next = cell + steps[d];
+                    int index = Index(next);
+                    if (visited[index] == stamp || counts[offset+index] != 0) continue;
+                    visited[index] = stamp;
+                    parent[index] = from;
+                    queue[tail++] = index;
+                    float distance = math.distancesq((float2)next,goal);
+                    if (distance < best) { nearest = index; best = distance; }
                 }
             }
-            return best;
+            int turn = nearest;
+            for (int cell = nearest; cell != source; cell = parent[cell])
+            {
+                int previous = parent[cell];
+                if (previous != source && cell-previous != previous-parent[previous]) turn = previous;
+            }
+            return Cell(turn);
         }
+
+        public int2 Resolve(int2 start,int2 target,UnitIdentity id)
+        {
+            if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
+            if(id.Domain==CombatDomain.Air) return math.clamp(target,int2.zero,map.Value.Size-1);
+            var profile=(id.Domain,id.Hover,id.IsAmphibious);
+            if(!profiles.TryGetValue(profile,out var components))
+            {
+                components=new int[queue.Length];
+                profiles.Add(profile,components);
+                for(int root=0;root<components.Length;root++)
+                {
+                    if(components[root]!=0 || !DomainMovement.CanOccupy(ref map.Value,Cell(root),id.Domain,id.Hover,id.IsAmphibious)) continue;
+                    components[root]=root+1;
+                    queue[0]=root;
+                    int tail=1;
+                    for(int head=0;head<tail;head++)
+                    {
+                        var from=Cell(queue[head]);
+                        for(int d=0;d<4;d++)
+                        {
+                            var next=from+Step(d);
+                            if(!DomainMovement.CanCross(ref map.Value,from,next,id.Domain,id.Hover,id.IsAmphibious)) continue;
+                            int n=Index(next);
+                            if(components[n]!=0) continue;
+                            components[n]=root+1;
+                            queue[tail++]=n;
+                        }
+                    }
+                }
+            }
+            int source=Index(start), component=components[source];
+            if(component==0) return start;
+            if(math.all(target>=0) && math.all(target<map.Value.Size) && components[Index(target)]==component) return target;
+            var key=(id.Domain,id.Hover,id.IsAmphibious,component,target);
+            if(!fallback.TryGetValue(key,out var result))
+            {
+                float best=float.PositiveInfinity;
+                int tail=0;
+                for(int i=0;i<components.Length;i++)
+                {
+                    if(components[i]!=component) continue;
+                    float distance=math.distancesq((float2)Cell(i),target);
+                    if(distance>best) continue;
+                    if(distance<best) { tail=0; best=distance; }
+                    queue[tail++]=i;
+                }
+                result=(Cell(queue[0]),null);
+                if(tail>1)
+                {
+                    // Original BFS breaks geometric ties by path length, then by the first
+                    // differing step (+X,-X,+Y,-Y). Compute those answers for every start.
+                    var answers=new int[queue.Length];
+                    System.Array.Fill(distances,-1);
+                    for(int i=0;i<tail;i++) { distances[queue[i]]=0; answers[queue[i]]=queue[i]; }
+                    for(int head=0;head<tail;head++)
+                    {
+                        int i=queue[head];
+                        var cell=Cell(i);
+                        bool selected=distances[i]==0;
+                        for(int d=0;d<4;d++)
+                        {
+                            var next=cell+Step(d);
+                            if(!DomainMovement.CanCross(ref map.Value,cell,next,id.Domain,id.Hover,id.IsAmphibious)) continue;
+                            int n=Index(next);
+                            if(distances[n]<0) { distances[n]=distances[i]+1; queue[tail++]=n; }
+                            else if(!selected && distances[n]==distances[i]-1)
+                            { answers[i]=answers[n]; selected=true; }
+                        }
+                    }
+                    result.tied=answers;
+                }
+                fallback.Add(key,result);
+            }
+            return result.tied==null?result.cell:Cell(result.tied[source]);
+        }
+    }
+
+    internal static class DoctrinePlanning
+    {
+        internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
+            c.Routes.Resolve(c.Cell(u.Pose.Position),target,u.Definition.Identity);
 
         // The simulation's distance field describes terrain. Give it the first straight
         // leg of an open route when friendly bodies obstruct the approach.
-        internal static int2 Waypoint(DoctrineContext c,FriendlyUnit actor,int2 goal)
-        {
-            var start=c.Cell(actor.Pose.Position);
-            var identity=actor.Definition.Identity;
-            if(identity.Domain==CombatDomain.Air || identity.IsStructure || math.all(start==goal)) return goal;
-            var blocked=new HashSet<int2>();
-            bool congested=false;
-            foreach(var ally in c.Allies)
-            {
-                if(ally.Id==actor.Id || !DomainMovement.SharesMovementPlane(identity.Domain,ally.Definition.Identity.Domain)) continue;
-                var cell=c.Cell(ally.Pose.Position);
-                if(math.all(cell==start))
-                {
-                    var dir=math.normalizesafe(ally.Pose.Position-actor.Pose.Position);
-                    for(int i=0;i<4;i++)
-                    {
-                        var step=new int2(i==0?1:i==2?-1:0,i==1?1:i==3?-1:0);
-                        if(math.dot(c.Center(start+step)-actor.Pose.Position,dir)>0) { blocked.Add(start+step); congested=true; }
-                    }
-                    continue;
-                }
-                blocked.Add(cell);
-                if(math.cmax(math.abs(cell-start))<=2) congested=true;
-            }
-            if(!congested) return goal;
-            var queue=new Queue<int2>();
-            var parents=new Dictionary<int2,int2> { [start]=start };
-            var nearest=start;
-            float best=math.distancesq((float2)start,goal);
-            queue.Enqueue(start);
-            while(queue.Count>0 && best>0)
-            {
-                var cell=queue.Dequeue();
-                for(int i=0;i<4;i++)
-                {
-                    var next=cell+new int2(i==0?1:i==2?-1:0,i==1?1:i==3?-1:0);
-                    if(blocked.Contains(next) || parents.ContainsKey(next) ||
-                        !DomainMovement.CanCross(ref c.Map.Value,cell,next,identity.Domain,identity.Hover,identity.IsAmphibious)) continue;
-                    parents.Add(next,cell);
-                    queue.Enqueue(next);
-                    float distance=math.distancesq((float2)next,goal);
-                    if(distance<best) {nearest=next;best=distance;}
-                }
-            }
-            var turn=nearest;
-            for(var cell=nearest; !math.all(cell==start); cell=parents[cell])
-            {
-                var parent=parents[cell];
-                if(!math.all(parent==start) && !math.all(cell-parent==parent-parents[parent])) turn=parent;
-            }
-            return turn;
-        }
+        internal static int2 Waypoint(DoctrineContext c,FriendlyUnit actor,int2 goal) =>
+            c.Routes.Waypoint(c, actor, goal);
 
         internal static void ManagePower(StrategicPlan p,DoctrineContext c,ushort generatorId=109)
         {
@@ -170,11 +549,13 @@ namespace RtsDemo.AI
                     (generatorPending || resumed || economy.EnergyGeneration-economy.PendingRecoveryEnergyDemand<u.Definition.Economy.EnergyUpkeep)) continue;
                 consumer.Paused=p.Recovery;
                 c.Manager.SetComponentData(u.Entity,consumer);
+                c.PowerChanges[u.Entity]=consumer;
                 c.Commands.Emit(p.Recovery?AiEventKind.DemandPaused:AiEventKind.DemandResumed,u.Id);
                 resumed=!p.Recovery;
             }
             var orders=c.Manager.GetBuffer<WorkOrder>(c.Match);
-            for(int i=0;i<orders.Length;i++)
+            c.Orders.Refresh(orders);
+            foreach (int i in c.Orders.Active)
             {
                 var order=orders[i];
                 if(order.SeatIndex!=c.Seat.SeatIndex || order.Status>WorkStatus.Paused) continue;
@@ -200,33 +581,18 @@ namespace RtsDemo.AI
             }
         }
 
-        internal static bool Has(DoctrineContext c,ushort id)
-        {
-            if(c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex && u.Definition.Identity.UnitId==id)) return true;
-            foreach(var o in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(o.SeatIndex==c.Seat.SeatIndex && o.UnitId==id && o.Status<=WorkStatus.Paused) return true;
-            return false;
-        }
+        internal static bool Has(DoctrineContext c,ushort id) => c.OwnedTypes.Contains(id) || c.Pending(id);
 
-        internal static bool Active(DoctrineContext c,FriendlyUnit u,out WorkOrder order)
-        {
-            uint id=c.Assignment(u).OrderId;
-            foreach(var o in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(o.Id==id && o.Status<=WorkStatus.Paused) { order=o; return true; }
-            order=default;
-            return false;
-        }
+        internal static bool Active(DoctrineContext c,FriendlyUnit u,out WorkOrder order) =>
+            c.Active(c.Assignment(u).OrderId,out order);
 
-        internal static bool Pending(DoctrineContext c,ushort id)
-        {
-            foreach(var order in c.Manager.GetBuffer<WorkOrder>(c.Match))
-                if(order.SeatIndex==c.Seat.SeatIndex && order.UnitId==id && order.Status<=WorkStatus.Paused) return true;
-            return false;
-        }
+        internal static bool Pending(DoctrineContext c,ushort id) => c.Pending(id);
 
         internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position)
         {
             position=default;
+            // Endgame War-Gates dedicated to light aircraft reserve their resources for the heavy lines.
+            if (c.Endgame && product.Identity.UnitId == 205) return false;
             float best=float.MaxValue;
             float range=actor.Definition.Economy.WorkRange;
             int radius=(int)math.ceil(range/c.Map.Value.CellSize);

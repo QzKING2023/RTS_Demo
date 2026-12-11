@@ -17,6 +17,7 @@ namespace RtsDemo.AI
         {
             if(seatIndices.Count==0) return;
             manager.AddComponentData(match,new StrategicAiSeed {Value=seed});
+            manager.AddComponentData(match, new EndgameCoreFocus { BySeat = new FixedList64Bytes<uint> { Length = 8 } });
             var controlled=manager.AddBuffer<AiControlledSeat>(match);
             foreach(var seat in seatIndices) controlled.Add(new AiControlledSeat {SeatIndex=seat});
             manager.AddBuffer<AiDoctrineEvent>(match);
@@ -30,7 +31,17 @@ namespace RtsDemo.AI
         public FactionDoctrineRegistry Registry { get; } = new();
         readonly Dictionary<byte,StrategicInfluenceMap> maps=new();
         readonly Dictionary<uint,MoveProgress> movement=new();
+        readonly List<UnitSnapshot> snapshot=new();
+        readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
+        BlobAssetReference<MapBlueprintBlob> routeMap;
+        TerrainRoutes routes;
+        int stalledSeats;
+        uint assaultTick, capturedTick;
         Entity lastMatch;
+        readonly DecisionOrders decisionOrders = new();
+        readonly List<(uint id,float2 position)> wreckSnapshot = new();
+        readonly HashSet<float4> observers = new();
+        readonly HashSet<int3> observerCells = new();
         EntityQuery live,wrecks;
         protected override void OnCreate()
         {
@@ -46,13 +57,32 @@ namespace RtsDemo.AI
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
             var state=EntityManager.GetComponentData<MatchState>(match);
             if(state.Finished) return;
-            if(match!=lastMatch) { maps.Clear(); movement.Clear(); lastMatch=match; }
+            if(match!=lastMatch) { maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match; }
             var seats=EntityManager.GetBuffer<SeatState>(match);
             var control=EntityManager.GetBuffer<AiControlledSeat>(match);
             var economies=EntityManager.GetBuffer<SeatEconomy>(match);
             var map=SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
             var catalog=SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             uint seed=SystemAPI.GetSingleton<StrategicAiSeed>().Value;
+            if(routes==null || routeMap!=map) { routes=new TerrainRoutes(map); routeMap=map; }
+            bool captured=false;
+            bool large=EntityManager.HasComponent<LargeMatchMacroConfig>(match);
+            var macro=large ? EntityManager.GetComponentData<LargeMatchMacroConfig>(match) : default;
+            if(large && assaultTick==0 && state.Tick%15==0)
+            {
+                var counts=new FixedList64Bytes<int> { Length=8 };
+                foreach(var (owner,identity,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<Health>>())
+                    if(!identity.ValueRO.IsStructure && hp.ValueRO.Current>0) counts[owner.ValueRO.SeatIndex]++;
+                bool ready=true;
+                int total=0;
+                foreach(var entry in seats)
+                {
+                    if(entry.LiveCores==0) continue;
+                    total+=counts[entry.SeatIndex];
+                    if(counts[entry.SeatIndex]<LargeMatchSettings.AssaultMinimumPerSeat) ready=false;
+                }
+                if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
+            }
             for(int i=0;i<seats.Length;i++)
             {
                 var seat=seats[i];
@@ -60,112 +90,243 @@ namespace RtsDemo.AI
                 foreach(var item in control) if(item.SeatIndex==seat.SeatIndex) enabled=true;
                 if(!enabled || seat.LiveCores==0 || !Registry.TryGet(seat.Faction,out var doctrine)) continue;
                 var economy=economies[i];
-                if(state.Tick%15!=0 && !economy.EnergyStalled) continue;
+                int bit=1<<seat.SeatIndex;
+                bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
+                if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
+                uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
+                if(!enteringStall && decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15)!=0) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
                 var observation=new StrategicObservation {Economy=economy,Influence=influence,CellSize=map.Value.CellSize};
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
-                    Tick=state.Tick+1,Seed=seed,Observation=observation };
+                    Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
+                if (!captured)
+                {
+                    decisionOrders.Reset();
+                    CaptureUnits();
+                    CaptureWrecks();
+                    if (large) snapshot.Sort((a,b) => a.Id.Value.CompareTo(b.Id.Value));
+                    capturedTick = state.Tick;
+                    captured = true;
+                }
+                c.Orders=decisionOrders;
+                c.Routes=routes;
+                c.PowerChanges=powerChanges;
                 Observe(c);
-                doctrine.Apply(StrategicCommander.Evaluate(observation),c);
+                var plan=StrategicCommander.Evaluate(observation);
+                if(large && assaultTick!=0 && c.Tick-assaultTick>=60*MatchState.TickRate)
+                {
+                    // Pursue an observed core first, otherwise advance on the mirrored home sector.
+                    if(plan.Objective!=AiObjectiveKind.Assault)
+                    {
+                        var sector=MapSymmetryTransform.Apply(map.Value.Symmetry,map.Value.Size,observation.Home);
+                        plan.ObjectiveCell=observation.Influence.Visible(sector,c.Tick)?observation.Search:sector;
+                    }
+                    plan.Objective=AiObjectiveKind.Assault;
+                }
+                var focus = EntityManager.GetComponentData<EndgameCoreFocus>(match);
+                focus.BySeat[seat.SeatIndex] = c.Endgame && c.FocusCoreId != uint.MaxValue ? c.FocusCoreId : 0;
+                EntityManager.SetComponentData(match, focus);
+                doctrine.Apply(plan,c);
             }
         }
+        struct UnitSnapshot
+        {
+            public Entity Entity;
+            public bool HasMother, HasGate, HasConsumer, HasShield;
+            public SimId Id;
+            public UnitIdentity Identity;
+            public UnitSeatTeam Owner;
+            public UnitPose Pose;
+            public Health Health;
+            public TeamIntel Intel;
+            public MotherMassState Mother;
+            public WarGateState Gate;
+            public LatticeConnection Connection;
+            public EnergyConsumer Consumer;
+            public UniversalFactoryState Factory;
+        }
+
+        void CaptureUnits()
+        {
+            snapshot.Clear();
+            powerChanges.Clear();
+            live.CompleteDependency();
+            var entityHandle=GetEntityTypeHandle();
+            var shieldHandle=GetComponentTypeHandle<EnergyShield>(true);
+            var hId=GetComponentTypeHandle<SimId>(true);
+            var hIdentity=GetComponentTypeHandle<UnitIdentity>(true);
+            var hOwner=GetComponentTypeHandle<UnitSeatTeam>(true);
+            var hPose=GetComponentTypeHandle<UnitPose>(true);
+            var hHealth=GetComponentTypeHandle<Health>(true);
+            var hIntel=GetComponentTypeHandle<TeamIntel>(true);
+            var hMother=GetComponentTypeHandle<MotherMassState>(true);
+            var hGate=GetComponentTypeHandle<WarGateState>(true);
+            var hConnection=GetComponentTypeHandle<LatticeConnection>(true);
+            var hConsumer=GetComponentTypeHandle<EnergyConsumer>(true);
+            var hFactory=GetComponentTypeHandle<UniversalFactoryState>(true);
+            using var chunks=live.ToArchetypeChunkArray(Allocator.Temp);
+            foreach(var chunk in chunks)
+            {
+                var entities=chunk.GetNativeArray(entityHandle);
+                bool shield=chunk.Has(ref shieldHandle);
+                var aId=chunk.GetNativeArray(ref hId);
+                var aIdentity=chunk.GetNativeArray(ref hIdentity);
+                var aOwner=chunk.GetNativeArray(ref hOwner);
+                var aPose=chunk.GetNativeArray(ref hPose);
+                var aHealth=chunk.GetNativeArray(ref hHealth);
+                var aIntel=chunk.GetNativeArray(ref hIntel);
+                var aMother=chunk.GetNativeArray(ref hMother);
+                var aGate=chunk.GetNativeArray(ref hGate);
+                var aConnection=chunk.GetNativeArray(ref hConnection);
+                var aConsumer=chunk.GetNativeArray(ref hConsumer);
+                var aFactory=chunk.GetNativeArray(ref hFactory);
+                for(int i=0;i<chunk.Count;i++)
+                    snapshot.Add(new UnitSnapshot
+                    {
+                        Entity=entities[i], HasShield=shield, HasMother=aMother.Length!=0,
+                        HasGate=aGate.Length!=0, HasConsumer=aConsumer.Length!=0,
+                        Id=aId[i],
+                        Identity=aIdentity[i],
+                        Owner=aOwner[i],
+                        Pose=aPose[i],
+                        Health=aHealth[i],
+                        Intel=aIntel[i],
+                        Mother=aMother.Length==0?default:aMother[i],
+                        Gate=aGate.Length==0?default:aGate[i],
+                        Connection=aConnection.Length==0?default:aConnection[i],
+                        Consumer=aConsumer.Length==0?default:aConsumer[i],
+                        Factory=aFactory.Length==0?default:aFactory[i],
+                    });
+            }
+        }
+
+        void CaptureWrecks()
+        {
+            wreckSnapshot.Clear();
+            wrecks.CompleteDependency();
+            var ids = GetComponentTypeHandle<SimId>(true);
+            var poses = GetComponentTypeHandle<UnitPose>(true);
+            var masses = GetComponentTypeHandle<Wreckage>(true);
+            using var chunks = wrecks.ToArchetypeChunkArray(Allocator.Temp);
+            foreach (var chunk in chunks)
+            {
+                var chunkIds = chunk.GetNativeArray(ref ids);
+                var chunkPoses = chunk.GetNativeArray(ref poses);
+                var chunkMasses = chunk.GetNativeArray(ref masses);
+                for (int i = 0; i < chunk.Count; i++)
+                    if (chunkMasses[i].MassValue > 0)
+                        wreckSnapshot.Add((chunkIds[i].Value,chunkPoses[i].Position));
+            }
+        }
+
         void Observe(DoctrineContext c)
         {
             var o=c.Observation;
             var influence=o.Influence;
             Array.Clear(influence.Friendly,0,influence.Friendly.Length);
             Array.Clear(influence.Threat,0,influence.Threat.Length);
-            using var units=live.ToEntityArray(Allocator.Temp);
+            if (c.Large) observerCells.Clear();
+            else observers.Clear();
+            var liveHealth = GetComponentLookup<Health>(true);
             uint homeCore=uint.MaxValue;
-            foreach(var entity in units)
+            foreach(var row in snapshot)
             {
-                var owner=EntityManager.GetComponentData<UnitSeatTeam>(entity);
-                if(owner.TeamIndex==c.Seat.TeamIndex && EntityManager.GetComponentData<Health>(entity).Current<=0) continue;
+                var entity=row.Entity;
+                if (c.Large && c.Tick-1 != capturedTick && !liveHealth.HasComponent(entity)) continue;
+                var owner=row.Owner;
+                if(owner.TeamIndex==c.Seat.TeamIndex && row.Health.Current<=0) continue;
                 if(owner.TeamIndex!=c.Seat.TeamIndex)
                 {
-                    var echo=EntityManager.GetComponentData<TeamIntel>(entity).ForTeam(c.Seat.TeamIndex);
+                    var echo=row.Intel.ForTeam(c.Seat.TeamIndex);
                     if(echo.Mask==0 || !MapQuery.TryGetElevationTier(ref c.Map.Value,c.Cell(echo.Position),out var terrain)) continue;
                     if(terrain>ElevationTier.Shallows) echo.Mask &= ~IntelMask.Sonar;
                     if(echo.Mask==0) continue;
                     var contact=new Contact {Echo=echo,Terrain=terrain};
                     if((echo.Mask & IntelMask.Optical)!=0)
                     {
-                        var id=EntityManager.GetComponentData<UnitIdentity>(entity);
+                        var id=row.Identity;
                         contact.Domain=id.Domain; contact.Tier=id.Tier; contact.Role=id.Role;
                         contact.Structure=id.IsStructure; contact.Core=id.IsCommandCore;
-                        contact.Health=EntityManager.GetComponentData<Health>(entity).Current;
-                        contact.Elevation=EntityManager.GetComponentData<UnitPose>(entity).Elevation;
-                        contact.Shield=EntityManager.HasComponent<EnergyShield>(entity);
+                        if (c.Endgame && id.IsCommandCore && row.Health.Current > 0 && row.Id.Value < c.FocusCoreId)
+                        {
+                            c.FocusCoreId = row.Id.Value;
+                            c.FocusCoreCell = c.Cell(echo.Position);
+                        }
+                        contact.Health=row.Health.Current;
+                        contact.Elevation=row.Pose.Elevation;
+                        contact.Shield=row.HasShield;
                     }
                     o.Contacts.Add(contact);
                     influence.Threat[influence.Index(c.Cell(echo.Position))]++;
                     continue;
                 }
-                var identity=EntityManager.GetComponentData<UnitIdentity>(entity);
-                var u=new FriendlyUnit {Entity=entity,Id=EntityManager.GetComponentData<SimId>(entity).Value,
+                var identity=row.Identity;
+                var u=new FriendlyUnit {Entity=entity,Id=row.Id.Value,
                     Definition=c.Catalog.Value.GetByIndex(identity.CatalogIndex),Seat=owner.SeatIndex,
-                    Pose=EntityManager.GetComponentData<UnitPose>(entity),Health=EntityManager.GetComponentData<Health>(entity).Current};
-                if(EntityManager.HasComponent<MotherMassState>(entity))
+                    Pose=row.Pose,Health=row.Health.Current};
+                if(row.HasMother)
                     u.Definition.ChassisRadius=MotherMassRules.Radius(u.Health);
                 c.Allies.Add(u);
                 var cell=c.Cell(u.Pose.Position);
                 influence.Friendly[influence.Index(cell)]++;
                 if(u.Seat==c.Seat.SeatIndex)
                 {
-                    if(EntityManager.HasComponent<MotherMassState>(entity))
-                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)EntityManager.GetComponentData<MotherMassState>(entity).CurrentTier);
-                    if(EntityManager.HasComponent<WarGateState>(entity) && !EntityManager.GetComponentData<LatticeConnection>(entity).Disconnected)
-                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)EntityManager.GetComponentData<WarGateState>(entity).Tier);
+                    if(row.HasMother)
+                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Mother.CurrentTier);
+                    if(row.HasGate && !row.Connection.Disconnected)
+                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Gate.Tier);
                     if(identity.IsCommandCore)
                     {
                         if(u.Id<homeCore) { homeCore=u.Id; o.Home=cell; }
                     }
                     else if(identity.IsUniversalFactory)
-                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)c.Factory(u).BaseTier);
+                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Factory.BaseTier);
                     else if(!identity.IsStructure && (u.Definition.Weapon.Mode!=WeaponMode.None || identity.UnitId==304))
                     { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
                 }
-                if(EntityManager.HasComponent<LatticeConnection>(entity) && EntityManager.GetComponentData<LatticeConnection>(entity).Disconnected) continue;
-                if(EntityManager.HasComponent<EnergyConsumer>(entity))
+                if(row.Connection.Disconnected) continue;
+                if(row.HasConsumer)
                 {
-                    var consumer=EntityManager.GetComponentData<EnergyConsumer>(entity);
+                    var consumer=powerChanges.TryGetValue(entity,out var updated)?updated:row.Consumer;
                     if(consumer.Paused || consumer.Stalled && consumer.PoweredSeconds<=0) continue;
                 }
                 float range=u.Definition.Combat.OpticalRange;
                 int r=(int)math.ceil(range/o.CellSize);
                 var observer=new float3(u.Pose.Position.x,u.Pose.Elevation+u.Definition.ChassisRadius,u.Pose.Position.y);
+                if(range<=0 || (c.Large ? !observerCells.Add(new int3(cell,(int)math.ceil(range))) :
+                    !observers.Add(new float4(observer,range)))) continue;
                 for(int z=math.max(0,cell.y-r);z<=math.min(c.Map.Value.Size.y-1,cell.y+r);z++)
                 for(int x=math.max(0,cell.x-r);x<=math.min(c.Map.Value.Size.x-1,cell.x+r);x++)
                 {
-                    var p=new int2(x,z); var center=c.Center(p);
+                    var p=new int2(x,z);
+                    if(influence.Visible(p,c.Tick)) continue;
+                    var center=c.Center(p);
+                    if(math.distancesq(observer.xz,center) > range*range) continue;
                     if(MapQuery.TryGetSurfaceHeight(ref c.Map.Value,center,out float h) &&
                         IntelQuery.OpticalVisible(ref c.Map.Value,observer,new float3(center.x,math.max(h,c.Map.Value.WaterY)+.5f,center.y),range))
                         influence.See(p,c.Tick);
                 }
             }
-            c.Allies.Sort((a,b)=>a.Id.CompareTo(b.Id));
+            if (!c.Large) c.Allies.Sort((a,b)=>a.Id.CompareTo(b.Id));
             o.Contacts.Sort(Contact.CompareObserved);
+            c.IndexObservation();
             o.Search=influence.Search(ref c.Map.Value,o.Home,math.hash(new uint2(c.Seed,c.Seat.SeatIndex)));
             for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
             {
                 var p=c.Map.Value.MassDeposits[i];
                 if(!influence.Visible(p,c.Tick) ||
-                    c.Allies.Exists(a=>a.Definition.Identity.IsStructure && math.all(c.Cell(a.Pose.Position)==p)) ||
-                    o.Contacts.Exists(contact=>(contact.Echo.Mask & IntelMask.Optical)!=0 &&
-                        contact.Structure && math.all(c.Cell(contact.Echo.Position)==p))) continue;
+                    c.Structures.Contains(p)) continue;
                 o.Deposits.Add(p);
 
             }
             o.Deposits.Sort((a,b)=> (math.distancesq((float2)a,o.Home),a.y,a.x).CompareTo((math.distancesq((float2)b,o.Home),b.y,b.x)));
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];
-            using var remains=wrecks.ToEntityArray(Allocator.Temp);
-            foreach(var entity in remains)
+            foreach (var wreck in wreckSnapshot)
             {
-                var p=c.Cell(EntityManager.GetComponentData<UnitPose>(entity).Position);
-                if(influence.Visible(p,c.Tick) && EntityManager.GetComponentData<Wreckage>(entity).MassValue>0)
-                    c.Wrecks.Add((EntityManager.GetComponentData<SimId>(entity).Value,p,EntityManager.GetComponentData<UnitPose>(entity).Position));
+                var cell = c.Cell(wreck.position);
+                if (influence.Visible(cell,c.Tick)) c.Wrecks.Add((wreck.id,cell,wreck.position));
             }
             c.Wrecks.Sort((a,b)=> {int d=math.distancesq((float2)a.cell,o.Home).CompareTo(math.distancesq((float2)b.cell,o.Home));
                 return d!=0?d:a.id.CompareTo(b.id);});

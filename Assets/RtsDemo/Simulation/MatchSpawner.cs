@@ -66,7 +66,11 @@ namespace RtsDemo.Simulation
             }
             if (counts[0] != counts[1] || counts[0] < 1 || counts[0] > 4)
                 throw new ArgumentException("Expected two equal teams of one to four seats.");
+            if (setup is LargeMatchSetup && counts[0] != 4)
+                throw new ArgumentException("Large-match production requires four seats per team.");
             var match = manager.CreateEntity(typeof(MatchState));
+            if (setup is LargeMatchSetup large)
+                manager.AddComponentData(match, large.Macro);
             manager.SetComponentData(match, new MatchState { WinningTeam = -1 });
             var buffer = manager.AddBuffer<SeatState>(match);
             foreach (var state in states) buffer.Add(state);

@@ -16,7 +16,7 @@ namespace RtsDemo.Simulation
     {
         internal const float Step = 1f / MatchState.TickRate;
 
-        private struct Participant : IComparable<Participant>
+        private struct Participant
         {
             public uint Id;
             public Entity Entity;
@@ -26,7 +26,6 @@ namespace RtsDemo.Simulation
             public WorkAssignment Assignment;
             public bool Alive;
             public LatticeConnection Connection;
-            public int CompareTo(Participant other) => Id.CompareTo(other.Id);
         }
 
         private struct Request
@@ -37,11 +36,27 @@ namespace RtsDemo.Simulation
             public float Power, Progress, Mass, Energy;
             public bool Valid;
             public uint Subnet, CystParentId, BuilderId;
-            public int Hops;
+            public int Hops, OrderIndex;
         }
 
-        private NativeList<Participant> participants;
+        private NativeList<Participant> participants, sortedParticipants;
+        private NativeList<ulong> participantKeys;
+        private NativeList<int> placementHeads, placementNext;
+        private int2 placementSize;
+        private float placementCellSize;
+        private struct SubnetWork
+        {
+            public int Count;
+            public float Power;
+        }
+
         private NativeList<Request> requests;
+        private NativeList<int2> seatOrders; // Canonical buffer index and next entry for this seat.
+        private FixedList64Bytes<int> firstOrder;
+        private NativeParallelHashMap<int, int> requestByOrder;
+        private NativeParallelHashMap<uint, SubnetWork> subnetWork;
+        private NativeList<int> nextMember;
+        private FixedList64Bytes<int> firstMember;
         private NativeParallelHashMap<uint, int> byId;
         private NativeParallelHashMap<int2, int> depositClaims;
 
@@ -53,7 +68,15 @@ namespace RtsDemo.Simulation
             state.RequireForUpdate<MapBlueprintSingleton>();
             state.RequireForUpdate<UnitCatalogSingleton>();
             participants = new(Allocator.Persistent);
+            placementNext = new(Allocator.Persistent);
+            placementHeads = new(Allocator.Persistent);
+            participantKeys = new(Allocator.Persistent);
+            sortedParticipants = new(Allocator.Persistent);
+            seatOrders = new(Allocator.Persistent);
+            subnetWork = new(16, Allocator.Persistent);
+            requestByOrder = new(64, Allocator.Persistent);
             requests = new(Allocator.Persistent);
+            nextMember = new(Allocator.Persistent);
             byId = new(64, Allocator.Persistent);
             depositClaims = new(64, Allocator.Persistent);
         }
@@ -61,7 +84,15 @@ namespace RtsDemo.Simulation
         public void OnDestroy(ref SystemState state)
         {
             participants.Dispose();
+            placementNext.Dispose();
+            placementHeads.Dispose();
+            participantKeys.Dispose();
+            sortedParticipants.Dispose();
             requests.Dispose();
+            seatOrders.Dispose();
+            subnetWork.Dispose();
+            requestByOrder.Dispose();
+            nextMember.Dispose();
             byId.Dispose();
             depositClaims.Dispose();
         }
@@ -87,6 +118,10 @@ namespace RtsDemo.Simulation
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
 
+            bool large=SystemAPI.TryGetSingleton<LargeMatchMacroConfig>(out var macro);
+            float extraction=large?macro.ExtractionMultiplier:1f;
+            float generation=large?macro.EnergyMultiplier:1f;
+            float buildPower=large?macro.BuildPowerMultiplier:1f;
             participants.Clear();
             foreach (var (id, pose, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitPose>>().WithEntityAccess())
             {
@@ -106,7 +141,41 @@ namespace RtsDemo.Simulation
                     Assignment = assignments.TryGetComponent(entity, out var work) ? work : default
                 });
             }
-            participants.AsArray().Sort();
+            bool sorted = true;
+            for (int i = 1; i < participants.Length; i++)
+                if (participants[i-1].Id > participants[i].Id) { sorted = false; break; }
+            if (!sorted)
+            {
+                participantKeys.ResizeUninitialized(participants.Length);
+                for (int i = 0; i < participants.Length; i++) participantKeys[i] = ((ulong)participants[i].Id << 32) | (uint)i;
+                participantKeys.AsArray().Sort();
+                sortedParticipants.ResizeUninitialized(participants.Length);
+                for (int i = 0; i < participants.Length; i++) sortedParticipants[i] = participants[(int)(uint)participantKeys[i]];
+                var scratch = participants;
+                participants = sortedParticipants;
+                sortedParticipants = scratch;
+            }
+            // One bucket spans the largest possible pair of radii, including pending products.
+            placementCellSize = map.CellSize;
+            for (int i = 0; i < catalog.Value.Count; i++)
+                placementCellSize = math.max(placementCellSize, 2 * catalog.Value.GetByIndex(i).ChassisRadius);
+            placementSize = (int2)math.ceil((float2)map.Size * map.CellSize / placementCellSize);
+            placementHeads.ResizeUninitialized(placementSize.x * placementSize.y);
+            for (int i = 0; i < placementHeads.Length; i++) placementHeads[i] = -1;
+            placementNext.ResizeUninitialized(participants.Length);
+            firstMember.Length = 8;
+            for (int seat = 0; seat < firstMember.Length; seat++) firstMember[seat] = -1;
+            nextMember.ResizeUninitialized(participants.Length);
+            // Prepending in reverse SimId order preserves the original accumulation order.
+            for (int i = participants.Length - 1; i >= 0; i--)
+            {
+                var participant = participants[i];
+                if (!participant.Alive) continue;
+                IndexPlacement(i, participant.Pose.Position);
+                int seat = participant.Owner.SeatIndex;
+                nextMember[i] = firstMember[seat];
+                firstMember[seat] = i;
+            }
             byId.Clear();
             byId.Capacity = math.max(byId.Capacity, participants.Length);
             depositClaims.Clear();
@@ -124,7 +193,7 @@ namespace RtsDemo.Simulation
 
             if (SystemAPI.TryGetSingletonBuffer<FactoryRetoolCommand>(out var retools))
                 ProcessRetools(retools, seats, economy, orders, ref catalog.Value, ref map, assignments, factories);
-            orders.AsNativeArray().Sort();
+            IndexSeatOrders(orders);
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var reclaimedBySeat = new FixedList64Bytes<float>();
@@ -141,10 +210,9 @@ namespace RtsDemo.Simulation
                 seat.MassStorageCap = seat.BaseMassCap;
                 seat.EnergyStorageCap = seat.UsesEnergy ? seat.BaseEnergyCap : 0;
                 float upkeep = 0;
-                for (int j = 0; j < participants.Length; j++)
+                for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
                 {
                     var unit = participants[j];
-                    if (!BelongsTo(unit, seat.SeatIndex)) continue;
                     var profile = unit.Definition.Economy;
                     seat.MassStorageCap += profile.MassStorage;
                     if (seat.UsesEnergy) seat.EnergyStorageCap += profile.EnergyStorage;
@@ -152,10 +220,10 @@ namespace RtsDemo.Simulation
                     if (!unit.Definition.Identity.IsSiphonCyst && profile.ExtractionRate > 0 &&
                         depositClaims.TryGetValue((int2)math.floor(unit.Pose.Position / map.CellSize), out int claimant) &&
                         claimant == j)
-                        seat.MassGeneration += profile.ExtractionRate;
+                        seat.MassGeneration += profile.ExtractionRate * extraction;
                     if (!seat.UsesEnergy) continue;
 
-                    seat.EnergyGeneration += profile.EnergyGeneration;
+                    seat.EnergyGeneration += profile.EnergyGeneration * generation;
                     if (consumers.TryGetComponent(unit.Entity, out var consumer) && !consumer.Paused)
                         upkeep += profile.EnergyUpkeep;
                 }
@@ -166,7 +234,7 @@ namespace RtsDemo.Simulation
                 seat.TotalEnergyGenerated += seat.EnergyGeneration * Step;
                 float mass = seat.MassStored + seat.MassGeneration * Step + reclaimed;
 
-                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map);
+                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map, buildPower);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
                 FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes);
@@ -348,17 +416,41 @@ namespace RtsDemo.Simulation
             }
         }
 
+        private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders)
+        {
+            for (int i = 1; i < orders.Length; i++)
+                if (orders[i].Id < orders[i - 1].Id)
+                {
+                    orders.AsNativeArray().Sort();
+                    break;
+                }
+
+            firstOrder.Length = 8;
+            for (int seat = 0; seat < firstOrder.Length; seat++) firstOrder[seat] = -1;
+            seatOrders.Clear();
+            for (int i = orders.Length - 1; i >= 0; i--)
+            {
+                var order = orders[i];
+                if (order.SeatIndex >= firstOrder.Length ||
+                    (order.Status != WorkStatus.Active && order.Status != WorkStatus.Paused)) continue;
+                seatOrders.Add(new int2(i, firstOrder[order.SeatIndex]));
+                firstOrder[order.SeatIndex] = seatOrders.Length - 1;
+            }
+        }
+
         private void PrepareOrders(SeatEconomy seat, Core.Faction faction, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
             ComponentLookup<Health> health, ComponentLookup<UniversalFactoryState> factories,
-            ComponentLookup<WarGateState> gates, ref MapBlueprintBlob map)
+            ComponentLookup<WarGateState> gates, ref MapBlueprintBlob map, float buildPower)
         {
-            requests.ResizeUninitialized(orders.Length);
-            for (int i = 0; i < orders.Length; i++)
+            requests.Clear();
+            requestByOrder.Clear();
+            subnetWork.Clear();
+            for (int entry = firstOrder[seat.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
             {
-                requests[i] = default;
+                int i = seatOrders[entry].x;
                 var order = orders[i];
-                if (order.SeatIndex != seat.SeatIndex || order.Status != WorkStatus.Active) continue;
-                var request = new Request { Position = order.Position };
+                if (order.Status != WorkStatus.Active) continue;
+                var request = new Request { OrderIndex = i, Position = order.Position };
                 if (order.Kind == WorkKind.Repair)
                 {
                     if (!byId.TryGetValue(order.TargetId, out int index) || !BelongsTo(participants[index], seat.SeatIndex))
@@ -368,9 +460,9 @@ namespace RtsDemo.Simulation
                         continue;
                     }
                     bool duplicate = false;
-                    for (int j = 0; j < i; j++)
+                    for (int j = 0; j < requests.Length; j++)
                     {
-                        var earlier = orders[j];
+                        var earlier = orders[requests[j].OrderIndex];
                         if (requests[j].Valid && earlier.Kind == WorkKind.Repair && earlier.TargetId == order.TargetId)
                         {
                             duplicate = true;
@@ -414,11 +506,14 @@ namespace RtsDemo.Simulation
                 {
                     var identity = request.Definition.Identity;
                     bool anchored = false;
-                    foreach (var anchor in participants)
-                        if (BelongsTo(anchor,seat.SeatIndex) && !anchor.Connection.Disconnected &&
+                    for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
+                    {
+                        var anchor = participants[j];
+                        if (!anchor.Connection.Disconnected &&
                             LatticeNetwork.Backbone(anchor.Definition.Identity.NodeKind) &&
                             LatticeNetwork.CanLink(ref map,anchor.Pose.Position,order.Position))
                         { anchored = true; break; }
+                    }
                     if (!anchored || identity.IsCommandCore || identity.NodeKind == LatticeNodeKind.SubCore ||
                         !DomainMovement.CanPlace(ref map,order.Position,request.Definition.ChassisRadius,identity,out _) ||
                         Occupied(request.Definition,order.Position))
@@ -429,15 +524,25 @@ namespace RtsDemo.Simulation
                     }
                 }
                 request.Valid = true;
-                requests[i] = request;
+                if (requests.Length == requestByOrder.Capacity) requestByOrder.Capacity *= 2;
+                requestByOrder.Add(i, requests.Length);
+                requests.Add(request);
+                if (request.Subnet != 0)
+                {
+                    if (requests.Length > subnetWork.Capacity) subnetWork.Capacity *= 2;
+                    subnetWork.TryGetValue(request.Subnet, out var work);
+                    work.Count++;
+                    subnetWork[request.Subnet] = work;
+                }
             }
-            foreach (var unit in participants)
+            for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
             {
+                var unit = participants[j];
                 var profile = unit.Definition.Economy;
-                if (!BelongsTo(unit, seat.SeatIndex) || unit.Connection.Disconnected || profile.BuildPower <= 0 || unit.Assignment.OrderId == 0) continue;
+                if (unit.Connection.Disconnected || profile.BuildPower <= 0 || unit.Assignment.OrderId == 0) continue;
                 int i = FindOrder(orders, unit.Assignment.OrderId);
-                if (i < 0) continue;
-                var request = requests[i];
+                if (!requestByOrder.TryGetValue(i, out int slot)) continue;
+                var request = requests[slot];
                 if (request.Subnet != 0 && unit.Definition.Identity.IsStructure) continue;
                 if (!request.Valid || math.distancesq(unit.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
@@ -452,37 +557,38 @@ namespace RtsDemo.Simulation
                 }
                 if (request.BuilderId == 0) request.BuilderId = unit.Id;
                 request.Power += profile.BuildPower;
-                requests[i] = request;
+                requests[slot] = request;
             }
-            for (int i = 0; i < orders.Length; i++)
+            if (!subnetWork.IsEmpty)
+                for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
+                {
+                    var member = participants[j];
+                    uint subnet = member.Connection.SubnetId;
+                    if (member.Connection.Disconnected || member.Assignment.WreckId != 0 ||
+                        !subnetWork.TryGetValue(subnet, out var work)) continue;
+                    int assigned = FindOrder(orders, member.Assignment.OrderId);
+                    if (assigned >= 0 && orders[assigned].Status == WorkStatus.Active &&
+                        (orders[assigned].Kind == WorkKind.Construction || orders[assigned].Kind == WorkKind.Repair)) continue;
+                    work.Power += member.Definition.Economy.BuildPower;
+                    subnetWork[subnet] = work;
+                }
+            for (int slot = 0; slot < requests.Length; slot++)
             {
-                var request = requests[i];
-                if (!request.Valid) continue;
+                var request = requests[slot];
+                int i = request.OrderIndex;
                 if (request.Subnet != 0)
                 {
-                    float pool = 0;
-                    foreach (var member in participants)
-                    {
-                        if (!BelongsTo(member,seat.SeatIndex) || member.Connection.Disconnected ||
-                            member.Connection.SubnetId != request.Subnet || member.Assignment.WreckId != 0) continue;
-                        int assigned = FindOrder(orders, member.Assignment.OrderId);
-                        if (assigned >= 0 && orders[assigned].Status == WorkStatus.Active &&
-                            (orders[assigned].Kind == WorkKind.Construction || orders[assigned].Kind == WorkKind.Repair)) continue;
-                        pool += member.Definition.Economy.BuildPower;
-                    }
-                    int count = 0;
-                    foreach (var peer in requests)
-                        if (peer.Valid && peer.Subnet == request.Subnet) count++;
-                    request.Power = (pool/count + request.Power) * LatticeNetwork.Efficiency(request.Hops);
+                    var work = subnetWork[request.Subnet];
+                    request.Power = (work.Power / work.Count + request.Power) * LatticeNetwork.Efficiency(request.Hops);
                 }
                 var stats = request.Definition.Combat;
                 float remaining = orders[i].Kind == WorkKind.Repair
                     ? math.saturate(1 - health[request.Target].Current / stats.MaxHealth)
                     : 1 - orders[i].Progress;
-                request.Progress = math.min(remaining, request.Power * Step / stats.BuildTime);
+                request.Progress = math.min(remaining, request.Power * buildPower * Step / stats.BuildTime);
                 request.Mass = request.Progress * stats.MassCost;
                 request.Energy = seat.UsesEnergy ? request.Progress * stats.EnergyCost : 0;
-                requests[i] = request;
+                requests[slot] = request;
             }
         }
 
@@ -534,11 +640,27 @@ namespace RtsDemo.Simulation
             return !producer.Connection.Disconnected && request.Subnet != 0;
         }
 
+        private int2 PlacementCell(float2 pos) => math.clamp((int2)math.floor(pos / placementCellSize), 0, placementSize - 1);
+
+        private void IndexPlacement(int index, float2 position)
+        {
+            var cell = PlacementCell(position);
+            int slot = cell.y * placementSize.x + cell.x;
+            placementNext[index] = placementHeads[slot];
+            placementHeads[slot] = index;
+        }
+
         private bool Occupied(UnitDefinitionBlob definition, float2 position)
         {
-            foreach (var unit in participants)
+            var cell = PlacementCell(position);
+            for (int y = math.max(0, cell.y-1); y <= math.min(placementSize.y-1, cell.y+1); y++)
+            for (int x = math.max(0, cell.x-1); x <= math.min(placementSize.x-1, cell.x+1); x++)
+            for (int i = placementHeads[y*placementSize.x+x]; i >= 0; i = placementNext[i])
+            {
+                var unit = participants[i];
                 if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,definition.Identity.Domain) &&
                     Overlaps(position, definition.ChassisRadius,unit.Pose.Position,unit.Definition.ChassisRadius)) return true;
+            }
             return false;
         }
 
@@ -595,7 +717,7 @@ namespace RtsDemo.Simulation
                 if (request.Energy == 0) fraction += (1 - powered) * (request.Mass > 0 ? tailThrottle : 1);
                 seat.MassSpent += request.Mass * fraction;
                 if (request.Progress <= 0 || fraction <= 0) continue;
-                var order = orders[i];
+                var order = orders[request.OrderIndex];
                 order.InvestedMass += request.Mass * fraction;
                 order.InvestedEnergy += request.Energy * fraction;
                 if (order.Kind == WorkKind.Repair)
@@ -617,7 +739,7 @@ namespace RtsDemo.Simulation
                     order.Progress += request.Progress * fraction;
                     if (order.Progress >= 1f - 1e-6f) order.Progress = 1;
                 }
-                orders[i] = order;
+                orders[request.OrderIndex] = order;
             }
 
             seat.MassDemand = (powered > 0 ? totalMass : massOnly) / Step;
@@ -644,9 +766,10 @@ namespace RtsDemo.Simulation
         private void PublishPower(SeatEconomy seat, uint tick, ComponentLookup<EnergyConsumer> consumers,
             ComponentLookup<EnergyShield> shields)
         {
-            foreach (var unit in participants)
+            for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
             {
-                if (!BelongsTo(unit, seat.SeatIndex) || !consumers.TryGetComponent(unit.Entity, out var consumer)) continue;
+                var unit = participants[j];
+                if (!consumers.TryGetComponent(unit.Entity, out var consumer)) continue;
                 consumer.Stalled = !unit.Connection.Disconnected && !consumer.Paused && seat.EnergyStalled;
                 consumer.PoweredSeconds = unit.Connection.Disconnected || consumer.Paused ? 0 : seat.EnergyPoweredSeconds;
                 consumers[unit.Entity] = consumer;
@@ -667,17 +790,17 @@ namespace RtsDemo.Simulation
             EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
             DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes)
         {
-            for (int i = 0; i < orders.Length; i++)
+            for (int i = 0; i < requests.Length; i++)
             {
-                var order = orders[i];
                 var request = requests[i];
+                var order = orders[request.OrderIndex];
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
                 if (order.Kind == WorkKind.GateUpgrade)
                 {
                     gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
                     order.Status = WorkStatus.Complete;
-                    orders[i] = order;
+                    orders[request.OrderIndex] = order;
                     continue;
                 }
                 float radius = request.Definition.ChassisRadius;
@@ -711,13 +834,15 @@ namespace RtsDemo.Simulation
                         Product = request.Definition.Identity.UnitId, Position = pose.Position });
                 participants.Add(new Participant { Alive = true, Pose = pose, Definition = request.Definition,
                     Owner = new UnitSeatTeam { SeatIndex = byte.MaxValue } });
+                placementNext.Add(-1);
+                IndexPlacement(participants.Length-1, pose.Position);
                 if (request.Definition.Identity.IsCommandCore)
                 {
                     owner.LiveCores++;
                     seats[seatSlot] = owner;
                 }
                 order.Status = WorkStatus.Complete;
-                orders[i] = order;
+                orders[request.OrderIndex] = order;
             }
         }
 
