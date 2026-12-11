@@ -36,6 +36,8 @@ namespace RtsDemo.AI
                         DoctrineOutcomeKind.Deployment=>AiEventKind.SubCoreDeployed,
                         DoctrineOutcomeKind.Split=>AiEventKind.MotherMassFission,
                         DoctrineOutcomeKind.Disconnection=>AiEventKind.LatticeDisconnected,
+                        DoctrineOutcomeKind.ReclaimSpike=>AiEventKind.ReclaimSpike,
+                        DoctrineOutcomeKind.ExperimentalCompleted=>AiEventKind.ExperimentalCompleted,
                         _=>AiEventKind.MotherMassDegeneration };
                     commands.Emit(kind,result.Actor,def:product,pos:result.Position);
                 }

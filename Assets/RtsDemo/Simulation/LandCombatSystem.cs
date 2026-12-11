@@ -102,7 +102,8 @@ namespace RtsDemo.Simulation
             }
             bodies.AsArray().Sort();
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
-            MatchResolution.ResolveDeaths(bodies,seats,ref match);
+            SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
+            MatchResolution.ResolveDeaths(bodies,seats,ledger,ref match);
             if (grid.Buckets.Capacity < bodies.Length) grid.Buckets.Capacity = bodies.Length;
             cores.Clear();
             for (int i = 0; i < bodies.Length; i++)
@@ -180,11 +181,11 @@ namespace RtsDemo.Simulation
                             }
                             b.Weapon.NextFireTick = match.Tick + (uint)weapon.ReloadTicks;
                             bodies[i] = b;
-                            FireBeam(b,target,origin,velocity,seats,economies,shields,lances,ref match);
+                            FireBeam(b,target,origin,velocity,seats,economies,shields,lances,ledger,ref match);
                             continue;
                         }
                         shots.Add(new Projectile { ShotId = ++match.NextShotId, LaunchTick = match.Tick,
-                            Team = b.Owner.TeamIndex, SourceId = b.Id, Origin = origin, Velocity = velocity,
+                            Team = b.Owner.TeamIndex, SourceSeat = b.Owner.SeatIndex, SourceId = b.Id, Origin = origin, Velocity = velocity,
                             TargetDomains = weapon.TargetDomains, Waterborne = weapon.Waterborne,
                             Gravity = weapon.Gravity, Lifetime = weapon.Gravity > 0 ? duration + 1f : duration + 1f / MatchState.TickRate,
                             Damage = weapon.Damage, SplashRadius = weapon.SplashRadius });
@@ -197,7 +198,7 @@ namespace RtsDemo.Simulation
             shotResults.ResizeUninitialized(shots.Length);
             for (int i = 0; i < shots.Length; i++)
                 shotResults[i] = (byte)(Fly(ref map,shots[i],i,match.Tick,shields) ? 1 : 0);
-            MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ref match);
+            MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match);
             for (int i = shots.Length-1; i >= 0; i--)
                 if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
             if (SystemAPI.TryGetSingletonBuffer<LatticeLink>(out var linksBuffer))
@@ -236,7 +237,17 @@ namespace RtsDemo.Simulation
                     }
                 }
                 AmalgamMechanics.Settle(bodies, wreckContacts, seats, economies, hasEconomy, fissions,
-                    hasFissions, outcomes, ref catalog.Value, ref map, ref match, ref ecb);
+                    hasFissions, outcomes, ref catalog.Value, ref map, ref match, ref ecb, ledger);
+            }
+            if (hasEconomy && outcomes.IsCreated)
+            {
+                for (int i = 0; i < economies.Length; i++)
+                {
+                    ref var economy = ref economies.ElementAt(i);
+                    if (!economy.ReclaimSpike.TryConsume(out var position)) continue;
+                    outcomes.Add(new DoctrineOutcome { Kind = DoctrineOutcomeKind.ReclaimSpike,
+                        Seat = economy.SeatIndex, Position = position });
+                }
             }
             SystemAPI.SetSingleton(match);
             for (int i = 0; i < existingBodyCount; i++)
@@ -245,7 +256,7 @@ namespace RtsDemo.Simulation
                 SystemAPI.SetComponent(b.Entity,b.Pose);
                 if (b.Hp <= 0)
                 {
-                    MatchResolution.Convert(ref ecb,b);
+                    MatchResolution.Convert(ref ecb,b,ledger);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
                     if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);
@@ -482,7 +493,7 @@ namespace RtsDemo.Simulation
 
         private void FireBeam(Body shooter,int target,float3 origin,float3 segment,DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatEconomy> economies,ComponentLookup<EnergyShield> shields,DynamicBuffer<LaserLance> lances,
-            ref MatchState match)
+            DynamicBuffer<SeatLedger> ledger, ref MatchState match)
         {
             float fraction = 1;
             int interceptor = -1;
@@ -504,13 +515,13 @@ namespace RtsDemo.Simulation
                 SourceId = shooter.Id, HitId = bodies[interceptor >= 0 ? interceptor : target].Id,
                 Start = origin, End = origin + segment*fraction });
             if (interceptor >= 0)
-                MatchResolution.Absorb(bodies[interceptor],shooter.Def.Weapon.Damage,match.Tick,shields,economies,true);
+                MatchResolution.Absorb(bodies[interceptor],shooter.Def.Weapon.Damage,match.Tick,shields,economies,true,shooter.Owner,ledger);
             else
             {
                 var victim = bodies[target];
-                MatchResolution.Damage(ref victim, shooter.Def.Weapon.Damage);
+                MatchResolution.Damage(ref victim, shooter.Def.Weapon.Damage, shooter.Owner, ledger);
                 bodies[target] = victim;
-                if (victim.Hp <= 0) MatchResolution.ResolveDeaths(bodies,seats,ref match);
+                if (victim.Hp <= 0) MatchResolution.ResolveDeaths(bodies,seats,ledger,ref match);
             }
         }
 

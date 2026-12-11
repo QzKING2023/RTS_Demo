@@ -36,7 +36,7 @@ namespace RtsDemo.Simulation
             public float2 Position;
             public float Power, Progress, Mass, Energy;
             public bool Valid;
-            public uint Subnet, CystParentId;
+            public uint Subnet, CystParentId, BuilderId;
             public int Hops;
         }
 
@@ -130,7 +130,9 @@ namespace RtsDemo.Simulation
             var reclaimedBySeat = new FixedList64Bytes<float>();
             reclaimedBySeat.Length = 8;
             for (int i = 0; i < reclaimedBySeat.Length; i++) reclaimedBySeat[i] = 0;
-            Reclaim(wrecks, commands, ref reclaimedBySeat);
+            SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
+            SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
+            Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated);
             for (int i = 0; i < economy.Length; i++)
             {
                 var seat = economy[i];
@@ -167,7 +169,7 @@ namespace RtsDemo.Simulation
                 PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates);
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes);
                 economy[i] = seat;
             }
 
@@ -318,7 +320,7 @@ namespace RtsDemo.Simulation
         }
 
         private void Reclaim(ComponentLookup<Wreckage> wrecks, EntityCommandBuffer commands,
-            ref FixedList64Bytes<float> reclaimedBySeat)
+            ref FixedList64Bytes<float> reclaimedBySeat, DynamicBuffer<SeatEconomy> economies, uint tick, bool trackSpike)
         {
             foreach (var unit in participants)
             {
@@ -331,6 +333,16 @@ namespace RtsDemo.Simulation
                 float amount = math.min(wreck.MassValue, profile.ReclaimRate * Step);
                 wreck.MassValue -= amount;
                 reclaimedBySeat[unit.Owner.SeatIndex] += amount;
+                if (trackSpike)
+                {
+                    for (int i = 0; i < economies.Length; i++)
+                    {
+                        ref var row = ref economies.ElementAt(i);
+                        if (row.SeatIndex != unit.Owner.SeatIndex) continue;
+                        row.ReclaimSpike.Record(tick, amount, target.Pose.Position);
+                        break;
+                    }
+                }
                 wrecks[target.Entity] = wreck;
                 if (wreck.MassValue <= 0) commands.DestroyEntity(target.Entity);
             }
@@ -438,6 +450,7 @@ namespace RtsDemo.Simulation
                     if (unit.Definition.Identity.UnitId != 301) continue;
                     if (request.CystParentId == 0) request.CystParentId = unit.Id;
                 }
+                if (request.BuilderId == 0) request.BuilderId = unit.Id;
                 request.Power += profile.BuildPower;
                 requests[i] = request;
             }
@@ -561,6 +574,7 @@ namespace RtsDemo.Simulation
 
             float powered = seat.EnergyStalled ? 0 : 1;
             float throttle = Throttle(mass, powered > 0 ? totalMass : massOnly);
+            float openingEnergyOverflow = math.max(0, seat.EnergyStored - seat.EnergyStorageCap);
             float openingEnergy = math.clamp(seat.EnergyStored, 0, seat.EnergyStorageCap);
             float energy = (upkeep * Step + energyOnly + workEnergy * throttle);
             float generated = seat.EnergyGeneration * Step;
@@ -613,7 +627,16 @@ namespace RtsDemo.Simulation
             seat.EnergySpent = energy * powered;
             seat.EnergyStored = math.clamp(openingEnergy + generated - seat.EnergySpent, 0, seat.EnergyStorageCap);
             seat.MassStored = math.clamp(mass - seat.MassSpent, 0, seat.MassStorageCap);
+            seat.TotalMassOverflowLoss += math.max(0, mass - seat.MassSpent - seat.MassStorageCap);
+            if (seat.UsesEnergy)
+            {
+                seat.TotalEnergyOverflowLoss += math.max(0, openingEnergy + generated - seat.EnergySpent - seat.EnergyStorageCap);
+                seat.TotalEnergyOverflowLoss += openingEnergyOverflow;
+            }
+            bool massStalled = (powered > 0 && throttle < 1) || (powered < 1 && tailThrottle < 1);
+            if (massStalled) seat.MassStallTicks++;
             if (seat.EnergyStalled) seat.EnergyStallTicks++;
+            if (massStalled || seat.EnergyStalled) seat.AnyStallTicks++;
         }
 
         private static float Throttle(float available, float demand) => demand > 0 ? math.saturate(available / demand) : 1;
@@ -641,7 +664,8 @@ namespace RtsDemo.Simulation
         }
 
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
-            EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates)
+            EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
+            DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes)
         {
             for (int i = 0; i < orders.Length; i++)
             {
@@ -680,6 +704,11 @@ namespace RtsDemo.Simulation
                 var pose = new UnitPose { Position = order.Position, Elevation = elevation };
                 SimulationUnitFactory.Create(commands, request.Definition, pose,
                     new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId, cyst: cyst);
+                SeatLedger.RecordBuilt(ledger, seat, request.Definition.Identity);
+                if (outcomes.IsCreated && order.Kind == WorkKind.Production && SeatLedger.IsExperimental(request.Definition.Identity))
+                    outcomes.Add(new DoctrineOutcome { Kind = DoctrineOutcomeKind.ExperimentalCompleted, Seat = seat,
+                        Actor = order.ProducerId != 0 ? order.ProducerId : request.BuilderId,
+                        Product = request.Definition.Identity.UnitId, Position = pose.Position });
                 participants.Add(new Participant { Alive = true, Pose = pose, Definition = request.Definition,
                     Owner = new UnitSeatTeam { SeatIndex = byte.MaxValue } });
                 if (request.Definition.Identity.IsCommandCore)

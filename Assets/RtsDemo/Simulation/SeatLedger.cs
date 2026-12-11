@@ -1,0 +1,75 @@
+using RtsDemo.Core;
+using RtsDemo.Units;
+using Unity.Entities;
+
+namespace RtsDemo.Simulation
+{
+    public struct DomainForceCounters
+    {
+        public int Built, Lost, Killed;
+    }
+
+    [InternalBufferCapacity(0)]
+    public struct SeatLedger : IBufferElementData
+    {
+        public byte SeatIndex;
+        public double TotalDamageDealt, MassKilled, MassLost;
+        public int Killed, Lost;
+        public DomainForceCounters Land, SeaSurface, Submerged, Air, Experimental;
+
+        public readonly double? KillLossRatio => MassLost > 0 ? MassKilled / MassLost
+            : MassKilled > 0 ? double.PositiveInfinity : (double?)null;
+
+        internal static bool IsExperimental(in UnitIdentity identity) =>
+            identity.Tier == TechTier.Experimental && !identity.IsCommandCore;
+
+        internal static void RecordBuilt(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitIdentity identity) =>
+            RecordForce(ledger, seat, identity, new DomainForceCounters { Built = 1 });
+
+        internal static void RecordKill(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitDefinitionBlob victim) =>
+            RecordForce(ledger, seat, victim.Identity, new DomainForceCounters { Killed = 1 }, victim.Combat.MassCost);
+
+        internal static void RecordLoss(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitDefinitionBlob victim) =>
+            RecordForce(ledger, seat, victim.Identity, new DomainForceCounters { Lost = 1 }, victim.Combat.MassCost);
+
+        internal static void RecordDamage(DynamicBuffer<SeatLedger> ledger, byte seat, float amount)
+        {
+            int slot = FindSeat(ledger, seat);
+            if (slot >= 0) ledger.ElementAt(slot).TotalDamageDealt += amount;
+        }
+
+        private static void RecordForce(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitIdentity identity,
+            DomainForceCounters change, float mass = 0)
+        {
+            int slot = FindSeat(ledger, seat);
+            if (slot < 0) return;
+            ref var row = ref ledger.ElementAt(slot);
+            row.Killed += change.Killed;
+            row.Lost += change.Lost;
+            row.MassKilled += mass * change.Killed;
+            row.MassLost += mass * change.Lost;
+            switch (identity.Domain)
+            {
+                case CombatDomain.Land: Add(ref row.Land, change); break;
+                case CombatDomain.SeaSurface: Add(ref row.SeaSurface, change); break;
+                case CombatDomain.Submerged: Add(ref row.Submerged, change); break;
+                case CombatDomain.Air: Add(ref row.Air, change); break;
+            }
+            if (IsExperimental(identity)) Add(ref row.Experimental, change);
+        }
+
+        private static void Add(ref DomainForceCounters counters, DomainForceCounters change)
+        {
+            counters.Built += change.Built;
+            counters.Lost += change.Lost;
+            counters.Killed += change.Killed;
+        }
+
+        private static int FindSeat(DynamicBuffer<SeatLedger> ledger, byte seat)
+        {
+            for (int i = 0; ledger.IsCreated && i < ledger.Length; i++)
+                if (ledger[i].SeatIndex == seat) return i;
+            return -1;
+        }
+    }
+}

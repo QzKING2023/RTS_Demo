@@ -81,5 +81,20 @@ namespace RtsDemo.Tests
             badge.Eliminated = true;
             Assert.That(badge.Eliminated, Is.True);
         }
+
+        [Test]
+        public void HudUxmlDefinesAnalyticsDrawerTabsLedgerFeedAndChartsSeam()
+        {
+            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(SpectatorSceneSetup.HudUxmlPath);
+            Assert.That(uxml, Is.Not.Null);
+            var tree = uxml.CloneTree();
+            Assert.That(tree.Q<VisualElement>("analytics-drawer-host"), Is.Not.Null);
+            Assert.That(tree.Q<Button>("drawer-tab-ledger"), Is.Not.Null);
+            Assert.That(tree.Q<Button>("drawer-tab-events"), Is.Not.Null);
+            Assert.That(tree.Q<Button>("drawer-tab-charts"), Is.Not.Null);
+            Assert.That(tree.Q<VisualElement>("ledger-rows-host"), Is.Not.Null);
+            Assert.That(tree.Q<ScrollView>("doctrine-events-scroll"), Is.Not.Null);
+            Assert.That(tree.Q<VisualElement>("analytics-charts-slot"), Is.Not.Null);
+        }
     }
 }

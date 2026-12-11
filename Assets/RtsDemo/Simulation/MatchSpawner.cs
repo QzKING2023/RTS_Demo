@@ -75,10 +75,13 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<LaserLance>(match);
             manager.AddBuffer<DeploySubCoreCommand>(match);
             manager.AddBuffer<AmalgamFissionCommand>(match);
-            var economies = manager.AddBuffer<SeatEconomy>(match);
+            manager.AddBuffer<SeatEconomy>(match);
+            var ledger = manager.AddBuffer<SeatLedger>(match);
+            var economies = manager.GetBuffer<SeatEconomy>(match);
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = seats[i];
+                ledger.Add(new SeatLedger { SeatIndex = seat.SeatIndex });
                 bool energy = seat.Faction != Faction.Amalgam;
                 economies.Add(new SeatEconomy
                 {

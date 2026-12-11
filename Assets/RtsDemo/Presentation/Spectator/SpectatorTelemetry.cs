@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
@@ -23,6 +24,7 @@ namespace RtsDemo.Presentation
         public TechTier FactoryTier, WarGateTier, MotherTier, MotherPeakTier;
         public FactoryModuleKind FactoryModule;
         public SeatEconomy Economy;
+        public SeatLedger Ledger;
         public SeatAnomalyFlags Anomalies;
     }
 
@@ -69,6 +71,8 @@ namespace RtsDemo.Presentation
     public sealed class SpectatorTelemetrySnapshot
     {
         public SeatTelemetrySnapshot[] Seats { get; } = new SeatTelemetrySnapshot[MatchLaunchConfig.SeatCount];
+        public List<DoctrineEventEntry> DoctrineEvents { get; } = new();
+        internal object DoctrineMatchToken;
         public TeamTelemetrySnapshot TeamAlpha, TeamBravo;
         public PerformanceTelemetrySnapshot Performance;
         public string LatestDoctrineSummary = string.Empty;
@@ -91,6 +95,8 @@ namespace RtsDemo.Presentation
         private World previousWorld;
         private uint latestSequence;
         private string latestSummary;
+        private object doctrineMatchToken = new();
+        public SpectatorAnalyticsState Analytics { get; } = new();
 
         public void ResetMatchTelemetry()
         {
@@ -99,6 +105,8 @@ namespace RtsDemo.Presentation
             previousWorld = null;
             latestSequence = 0;
             latestSummary = null;
+            Analytics.Reset();
+            doctrineMatchToken = new object();
         }
 
         public void Sample(EntityManager manager, Entity match, MatchLaunchConfig config,
@@ -161,6 +169,15 @@ namespace RtsDemo.Presentation
                 SampleDoctrine(manager, match);
             }
 
+            var entries = Analytics.Entries;
+            if (snapshot.DoctrineMatchToken != doctrineMatchToken || snapshot.DoctrineEvents.Count > entries.Count)
+            {
+                snapshot.DoctrineEvents.Clear();
+                snapshot.DoctrineMatchToken = doctrineMatchToken;
+            }
+            for (int i = snapshot.DoctrineEvents.Count; i < entries.Count; i++)
+                snapshot.DoctrineEvents.Add(entries[i]);
+
             snapshot.Performance = performance;
             snapshot.HasDoctrineEvent = hasMatch && latestSummary != null;
             snapshot.LatestDoctrineSequence = snapshot.HasDoctrineEvent ? latestSequence : 0;
@@ -183,6 +200,9 @@ namespace RtsDemo.Presentation
                 }
             }
 
+            if (manager.HasBuffer<SeatLedger>(match))
+                foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
+                    seats[ledger.SeatIndex].Ledger = ledger;
             if (!manager.HasBuffer<SeatEconomy>(match)) return;
             foreach (var economy in manager.GetBuffer<SeatEconomy>(match, true))
             {
@@ -251,6 +271,7 @@ namespace RtsDemo.Presentation
         {
             if (!manager.HasBuffer<AiDoctrineEvent>(match)) return;
             var events = manager.GetBuffer<AiDoctrineEvent>(match, true);
+            Analytics.AppendEvents(events);
             if (events.Length == 0) return;
             var latest = events[events.Length - 1];
             if (latestSummary != null && latest.Sequence == latestSequence) return;
@@ -285,6 +306,32 @@ namespace RtsDemo.Presentation
             if (!seat.Eliminated) return "Active";
             return "Assassination · " + FormatClock(seat.EliminationTick / (double)MatchState.TickRate);
         }
+
+        public static string FormatMass(double mass) => mass.ToString("#,0.##", CultureInfo.InvariantCulture);
+
+        public static string FormatKillLossRatio(double? ratio) => ratio.HasValue
+            ? double.IsPositiveInfinity(ratio.Value) ? "∞" : ratio.Value.ToString("0.00", CultureInfo.InvariantCulture)
+            : "N/A";
+
+        public static string FormatStallDuration(uint ticks) =>
+            (ticks / (double)MatchState.TickRate).ToString("0.00", CultureInfo.InvariantCulture) + " s";
+
+        public static string FormatDomainTriple(in DomainForceCounters counters) =>
+            FormattableString.Invariant($"{counters.Built} / {counters.Lost} / {counters.Killed}");
+
+        public static string FormatDoctrineEventLabel(AiEventKind kind) => kind switch
+        {
+            AiEventKind.TierRequested => "Tier requested",
+            AiEventKind.FactoryRetooled => "Factory retooled",
+            AiEventKind.SubCoreDeployed => "Sub-Core deployed",
+            AiEventKind.LatticeDisconnected => "Lattice disconnected",
+            AiEventKind.MotherMassFission => "Mother-Mass split",
+            AiEventKind.MotherMassDegeneration => "Mother-Mass degenerated",
+            AiEventKind.ReclaimSpike => "Reclaim spike",
+            AiEventKind.ExperimentalCompleted => "Experimental completed",
+            AiEventKind.SeatEliminated => "Seat eliminated",
+            _ => kind.ToString()
+        };
 
         public static string FormatDoctrineSummary(in AiDoctrineEvent entry)
         {

@@ -152,6 +152,7 @@ namespace RtsDemo.Simulation
         private void Deploy(ref SystemState state, ref MapBlueprintBlob map, ref MatchState match)
         {
             var requests = SystemAPI.GetSingletonBuffer<DeploySubCoreCommand>();
+            SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             if (requests.Length == 0) return;
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             if (!catalog.Value.TryGetById(211,out var core)) { requests.Clear(); return; }
@@ -192,6 +193,7 @@ namespace RtsDemo.Simulation
                     if (layer.ValueRO.OwnerUnit == pod.Entity) commands.DestroyEntity(entity);
                 commands.DestroyEntity(pod.Entity);
                 SimulationUnitFactory.Create(commands,core,pose,owner,++match.NextSimId);
+                SeatLedger.RecordBuilt(ledger, owner.SeatIndex, core.Identity);
             }
             requests.Clear();
             if (!commands.IsEmpty) commands.Playback(state.EntityManager);

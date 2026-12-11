@@ -79,6 +79,7 @@ namespace RtsDemo.Presentation.UI
 
         // Bottom analytics pill & drawer host (Issue #13/#14 seam)
         private VisualElement analyticsDrawerHost;
+        private AnalyticsDrawerView analyticsDrawerView;
         private Label doctrineFeedLabel;
         private Button analyticsPillBtn;
 
@@ -97,11 +98,16 @@ namespace RtsDemo.Presentation.UI
 
         public VisualElement Root { get; private set; }
         public VisualElement AnalyticsDrawerHost => analyticsDrawerHost;
+        public VisualElement AnalyticsChartsSlot => analyticsDrawerView?.ChartsSlot;
         public VisualElement BatchRunnerSlot => batchRunnerSlot;
         public SpectatorTelemetrySnapshot LatestSnapshot => snapshot;
+        public SpectatorAnalyticsState AnalyticsState => telemetryCollector.Analytics;
+        public AnalyticsDrawerTab ActiveAnalyticsTab => analyticsDrawerView?.ActiveTab ?? AnalyticsDrawerTab.Ledger;
         public bool IsMatchmakerOpen => activePlayback?.MatchmakerOpen ?? false;
         public bool IsAnalyticsDrawerOpen => activePlayback?.AnalyticsDrawerOpen ?? false;
         public event Action<bool> AnalyticsDrawerToggled;
+        public event Action<AnalyticsDrawerTab> AnalyticsTabChanged;
+        public event Action<DoctrineEventEntry> DoctrineEventFocused;
         public event Action<MatchLaunchConfig> MatchLaunchRequested;
 
         public void SetBootstrap(SpectatorBootstrap target)
@@ -201,6 +207,7 @@ namespace RtsDemo.Presentation.UI
             BuildWingCards();
             BuildModalSeatRows();
             ApplyMonospaceFont(rootElement);
+            BuildAnalyticsDrawer();
             WireControls();
 
             ApplyPlaybackState(activePlayback);
@@ -468,6 +475,17 @@ namespace RtsDemo.Presentation.UI
             return btn;
         }
 
+        private void BuildAnalyticsDrawer()
+        {
+            FontDefinition? fontDef = monoFontAsset != null
+                ? FontDefinition.FromSDFFont(monoFontAsset)
+                : (FontDefinition?)null;
+            analyticsDrawerView = new AnalyticsDrawerView(analyticsDrawerHost, telemetryCollector.Analytics, fontDef);
+            analyticsDrawerView.CloseRequested += () => SetAnalyticsDrawerOpen(false);
+            analyticsDrawerView.TabChanged += tab => AnalyticsTabChanged?.Invoke(tab);
+            analyticsDrawerView.EventFocusRequested += OnDoctrineEventFocusRequested;
+        }
+
         private void WireControls()
         {
             if (intelAllBtn != null) intelAllBtn.clicked += () => SetObserverTeam(-1);
@@ -569,6 +587,9 @@ namespace RtsDemo.Presentation.UI
         private void OnBootstrapMatchStarted(MatchLaunchConfig config, Entity match)
         {
             telemetryCollector.ResetMatchTelemetry();
+            analyticsDrawerView?.ResetFilters();
+            analyticsDrawerView?.SetState(telemetryCollector.Analytics);
+            bootstrap.PlaybackState.AnalyticsDrawerOpen = false;
             draftConfig = config.Clone();
             ApplyPlaybackState(bootstrap.PlaybackState);
             RefreshModalFromDraft();
@@ -582,6 +603,8 @@ namespace RtsDemo.Presentation.UI
         public void ResetState()
         {
             telemetryCollector.ResetMatchTelemetry();
+            analyticsDrawerView?.ResetFilters();
+            analyticsDrawerView?.SetState(telemetryCollector.Analytics);
             activePlayback = bootstrap != null ? bootstrap.PlaybackState : new SpectatorPlaybackState();
             activePlayback.Speed = 1f;
             activePlayback.IsPaused = false;
@@ -720,11 +743,18 @@ namespace RtsDemo.Presentation.UI
                 }
             }
 
-            // Bottom collapsed doctrine pill
+            // Bottom collapsed doctrine pill & Tab analytics replay drawer
             if (doctrineFeedLabel != null)
                 doctrineFeedLabel.text = data.HasDoctrineEvent
                     ? data.LatestDoctrineSummary
                     : "Awaiting AI Faction Doctrine telemetry...";
+
+            analyticsDrawerView?.ApplySnapshot(data);
+            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.Finished))
+            {
+                analyticsDrawerView?.SelectTab(AnalyticsDrawerTab.Ledger);
+                SetAnalyticsDrawerOpen(true);
+            }
         }
 
         private void BindSeatCard(SeatCardRefs card, in SeatTelemetrySnapshot seat)
@@ -936,11 +966,54 @@ namespace RtsDemo.Presentation.UI
             ApplyPlaybackState(activePlayback);
         }
 
-        public void ToggleAnalyticsDrawer()
+        public void ToggleAnalyticsDrawer() => SetAnalyticsDrawerOpen(!activePlayback.AnalyticsDrawerOpen);
+
+        public void SetAnalyticsDrawerOpen(bool open)
         {
-            activePlayback.AnalyticsDrawerOpen = !activePlayback.AnalyticsDrawerOpen;
+            if (activePlayback == null) return;
+            bool changed = activePlayback.AnalyticsDrawerOpen != open;
+            activePlayback.AnalyticsDrawerOpen = open;
             ApplyPlaybackState(activePlayback);
-            AnalyticsDrawerToggled?.Invoke(activePlayback.AnalyticsDrawerOpen);
+            if (changed) AnalyticsDrawerToggled?.Invoke(open);
+        }
+
+        public void SelectAnalyticsTab(AnalyticsDrawerTab tab) => analyticsDrawerView?.SelectTab(tab);
+
+        public void SelectLedgerCategory(LedgerCategoryView category) => analyticsDrawerView?.SelectLedgerCategory(category);
+
+        public void SetEventFeedFilters(Faction? faction, byte? seat, DoctrineEventFilterCategory category,
+            bool keyMilestonesOnly = false) =>
+            analyticsDrawerView?.SetEventFilters(faction, seat, category, keyMilestonesOnly);
+
+        public bool TryFocusDoctrineEvent(uint sequence)
+        {
+            if (!telemetryCollector.Analytics.TryGetFocusTarget(sequence, out var worldPos))
+                return false;
+            FocusWorldPosition(worldPos);
+            var entries = telemetryCollector.Analytics.Entries;
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                if (entries[i].Event.Sequence == sequence)
+                {
+                    DoctrineEventFocused?.Invoke(entries[i]);
+                    break;
+                }
+            }
+            return true;
+        }
+
+        private void OnDoctrineEventFocusRequested(DoctrineEventEntry entry)
+        {
+            if ((entry.Event.ValidFields & RtsDemo.AI.AiEventFields.Location) == 0) return;
+            FocusWorldPosition(new Vector2(entry.Event.Position.x, entry.Event.Position.y));
+            DoctrineEventFocused?.Invoke(entry);
+        }
+
+        private void FocusWorldPosition(Vector2 worldXZ)
+        {
+            var cam = Camera.main;
+            if (cam != null && cam.TryGetComponent<StrategicZoomController>(out var zoom))
+                zoom.FocusWorldPosition(worldXZ, minZoom: 0.58f);
         }
 
         // ==================== MATCH ORCHESTRATOR MODAL ====================

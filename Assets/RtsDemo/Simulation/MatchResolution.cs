@@ -12,8 +12,10 @@ namespace RtsDemo.Simulation
         public uint Shot;
         public int Victim, ShotSlot;
         public bool Shield;
+        public byte SourceSeat, SourceTeam;
         public Impact(float time,Projectile shot,int victim,int shotSlot,bool shield = false)
-        { Time = time; Damage = shot.Damage; Shot = shot.ShotId; Victim = victim; ShotSlot = shotSlot; Shield = shield; }
+        { Time = time; Damage = shot.Damage; Shot = shot.ShotId; Victim = victim; ShotSlot = shotSlot; Shield = shield;
+          SourceSeat = shot.SourceId == 0 ? byte.MaxValue : shot.SourceSeat; SourceTeam = shot.Team; }
         public int CompareTo(Impact other)
         {
             int order = Time.CompareTo(other.Time);
@@ -29,32 +31,34 @@ namespace RtsDemo.Simulation
     {
         public static void Apply(NativeList<Body> bodies,NativeList<Impact> impacts,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
-            ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy, ref MatchState match)
+            ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy,
+            DynamicBuffer<SeatLedger> ledger, ref MatchState match)
         {
-            ResolveDeaths(bodies, seats, ref match);
+            ResolveDeaths(bodies, seats, ledger, ref match);
             impacts.AsArray().Sort();
             for (int i = 0; i < impacts.Length && !match.Finished; i++)
             {
                 var impact = impacts[i];
                 var b = bodies[impact.Victim];
                 if (b.Hp <= 0 || shotResults[impact.ShotSlot] == 2) continue;
+                var source = new UnitSeatTeam { SeatIndex = impact.SourceSeat, TeamIndex = impact.SourceTeam };
                 if (impact.Shield)
                 {
                     var shield = shields[b.Entity];
                     if (shield.Current <= 0 || impact.Time >= shield.PoweredSeconds) continue;
-                    Absorb(b,impact.Damage,match.Tick,shields,economies,hasEconomy);
+                    Absorb(b,impact.Damage,match.Tick,shields,economies,hasEconomy,source,ledger);
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
-                Damage(ref b, impact.Damage);
+                Damage(ref b, impact.Damage, source, ledger);
                 bodies[impact.Victim] = b;
                 if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
-                    ResolveDeaths(bodies, seats, ref match);
+                    ResolveDeaths(bodies, seats, ledger, ref match);
             }
         }
 
         internal static void Absorb(Body body, float damage, uint tick, ComponentLookup<EnergyShield> shields,
-            DynamicBuffer<SeatEconomy> economies, bool hasEconomy)
+            DynamicBuffer<SeatEconomy> economies, bool hasEconomy, UnitSeatTeam source, DynamicBuffer<SeatLedger> ledger)
         {
             var shield = shields[body.Entity];
             float absorbed = Unity.Mathematics.math.min(shield.Current, damage);
@@ -66,6 +70,8 @@ namespace RtsDemo.Simulation
                 if (shield.Mode != ShieldMode.EnergyStalled) shield.Mode = ShieldMode.Collapsed;
             }
             shields[body.Entity] = shield;
+            if (source.TeamIndex != body.Owner.TeamIndex)
+                SeatLedger.RecordDamage(ledger, source.SeatIndex, absorbed);
             for (int seat = 0; hasEconomy && seat < economies.Length; seat++)
             {
                 var economy = economies[seat];
@@ -76,15 +82,20 @@ namespace RtsDemo.Simulation
             }
         }
 
-        internal static void Damage(ref Body body, float damage)
+        internal static void Damage(ref Body body, float damage, UnitSeatTeam source, DynamicBuffer<SeatLedger> ledger)
         {
+            float previousHp = body.Hp;
             if (body.IsMother)
                 MotherMassRules.SetMass(ref body, body.Hp - damage);
             else
                 body.Hp -= damage;
+            if (previousHp <= 0 || source.TeamIndex == body.Owner.TeamIndex) return;
+            SeatLedger.RecordDamage(ledger, source.SeatIndex, math.min(previousHp, damage));
+            if (body.Hp <= 0) SeatLedger.RecordKill(ledger, source.SeatIndex, body.Def);
         }
 
-        internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats, ref MatchState match)
+        internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats,
+            DynamicBuffer<SeatLedger> ledger, ref MatchState match)
         {
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -102,7 +113,7 @@ namespace RtsDemo.Simulation
                         var other = bodies[j];
                         if (other.Hp <= 0 || math.distance(origin.Center, other.Center) > combat.DetonationRadius)
                             continue;
-                        Damage(ref other, combat.DetonationDamage);
+                        Damage(ref other, combat.DetonationDamage, origin.Owner, ledger);
                         bodies[j] = other;
                     }
                 }
@@ -150,8 +161,9 @@ namespace RtsDemo.Simulation
             match.Finished = true;
             match.WinningTeam = 1-owner.TeamIndex;
         }
-        public static void Convert(ref EntityCommandBuffer commands,Body b)
+        public static void Convert(ref EntityCommandBuffer commands,Body b,DynamicBuffer<SeatLedger> ledger)
         {
+            SeatLedger.RecordLoss(ledger, b.Owner.SeatIndex, b.Def);
             commands.AddComponent(b.Entity,new Wreckage { MassValue = b.Def.Combat.MassCost*b.Def.WreckageFraction });
             commands.RemoveComponent<TeamIntel>(b.Entity);
             commands.RemoveComponent<Health>(b.Entity);

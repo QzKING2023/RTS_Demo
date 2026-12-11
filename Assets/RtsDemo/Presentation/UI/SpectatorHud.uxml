@@ -119,10 +119,93 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- BOTTOM ANALYTICS PILL & COLLAPSIBLE DRAWER HOST (Issue #13/#14 Seam) -->
+        <!-- BOTTOM ANALYTICS PILL & COLLAPSIBLE DRAWER HOST (Issue #13/#14) -->
         <ui:VisualElement name="bottom-host" class="bottom-host" picking-mode="Ignore">
             <ui:VisualElement name="analytics-drawer-host" class="panel-surface analytics-drawer-host">
-                <ui:Label name="analytics-drawer-placeholder" text="Analytics Drawer Host (Tab)" class="analytics-drawer-placeholder" />
+                <ui:VisualElement name="drawer-header" class="drawer-header">
+                    <ui:VisualElement class="drawer-tab-group">
+                        <ui:Button name="drawer-tab-ledger" text="LEDGER" class="hud-btn hud-btn--small hud-btn--active" />
+                        <ui:Button name="drawer-tab-events" text="DOCTRINE FEED" class="hud-btn hud-btn--small" />
+                        <ui:Button name="drawer-tab-charts" text="CHARTS" class="hud-btn hud-btn--small" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="drawer-ledger-filters" class="drawer-filter-group">
+                        <ui:Label text="CATEGORY" class="drawer-filter-caption" />
+                        <ui:Button name="ledger-cat-all" text="ALL 3" class="hud-btn hud-btn--small hud-btn--active" />
+                        <ui:Button name="ledger-cat-exchange" text="EXCHANGE" class="hud-btn hud-btn--small" />
+                        <ui:Button name="ledger-cat-economy" text="MASS &amp; ENERGY" class="hud-btn hud-btn--small" />
+                        <ui:Button name="ledger-cat-forces" text="FORCES" class="hud-btn hud-btn--small" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="drawer-event-filters" class="drawer-filter-group drawer-filter-group--hidden">
+                        <ui:Button name="event-faction-all" text="ALL" class="hud-btn hud-btn--small hud-btn--active" />
+                        <ui:Button name="event-faction-atlas" text="ATLAS" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-faction-lattice" text="LATTICE" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-faction-amalgam" text="AMALGAM" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-seat-cycle" text="SEAT: ALL" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-all" text="ALL EVT" class="hud-btn hud-btn--small hud-btn--active" />
+                        <ui:Button name="event-cat-key" text="KEY" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-econ" text="ECON" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-tech" text="TECH" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-doctrine" text="DOCTRINE" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-ko" text="KO" class="hud-btn hud-btn--small" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="drawer-charts-header" class="drawer-filter-group drawer-filter-group--hidden">
+                        <ui:Label text="1 Hz TELEMETRY CHARTS · TEAM / 8-SEAT" class="drawer-filter-caption" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="drawer-header-right">
+                        <ui:Label name="drawer-match-result" text="" class="drawer-match-result tabular-num" />
+                        <ui:Button name="drawer-close-btn" text="✕" class="hud-btn hud-btn--small" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="drawer-body" class="drawer-body">
+                    <!-- PANE 1: 8-Seat 3-Category Physical-Truth Ledger -->
+                    <ui:VisualElement name="drawer-ledger-pane" class="drawer-pane">
+                        <ui:VisualElement name="ledger-table" class="ledger-table">
+                            <ui:VisualElement name="ledger-group-header" class="ledger-group-header">
+                                <ui:Label text="8 SEATS · PHYSICAL TRUTH" class="ledger-group-cell ledger-col-seat" />
+                                <ui:Label name="ledger-grp-exchange" text="COMBAT EXCHANGE" class="ledger-group-cell ledger-group-cell--exchange" />
+                                <ui:Label name="ledger-grp-economy" text="MASS &amp; ENERGY" class="ledger-group-cell ledger-group-cell--economy" />
+                                <ui:Label name="ledger-grp-forces" text="COMBAT DOMAINS &amp; EXP (B / L / K)" class="ledger-group-cell ledger-group-cell--forces" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="ledger-col-header" class="ledger-col-header">
+                                <ui:Label text="SEAT" class="ledger-hdr-cell ledger-col-seat" />
+                                <ui:Label text="DMG DEALT" class="ledger-hdr-cell ledger-col-dmg ledger-cat-exchange" />
+                                <ui:Label text="SHIELD BLK" class="ledger-hdr-cell ledger-col-shield ledger-cat-exchange" />
+                                <ui:Label text="K/L RATIO" class="ledger-hdr-cell ledger-col-kl ledger-cat-exchange" />
+                                <ui:Label text="MASS ACQ (RCL)" class="ledger-hdr-cell ledger-col-mass ledger-cat-economy" />
+                                <ui:Label text="LOSS (RT/OVF)" class="ledger-hdr-cell ledger-col-loss ledger-cat-economy" />
+                                <ui:Label text="ENERGY GEN" class="ledger-hdr-cell ledger-col-energy ledger-cat-economy" />
+                                <ui:Label text="STALL / DEGEN" class="ledger-hdr-cell ledger-col-stall ledger-cat-economy" />
+                                <ui:Label text="LAND" class="ledger-hdr-cell ledger-col-domain ledger-col-domain--first ledger-cat-forces" />
+                                <ui:Label text="SEA" class="ledger-hdr-cell ledger-col-domain ledger-cat-forces" />
+                                <ui:Label text="SUB" class="ledger-hdr-cell ledger-col-domain ledger-cat-forces" />
+                                <ui:Label text="AIR" class="ledger-hdr-cell ledger-col-domain ledger-cat-forces" />
+                                <ui:Label text="EXP" class="ledger-hdr-cell ledger-col-domain ledger-cat-forces" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="ledger-rows-host" class="ledger-rows-host" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+
+                    <!-- PANE 2: AI Doctrine & Key Events Stream -->
+                    <ui:VisualElement name="drawer-events-pane" class="drawer-pane drawer-pane--hidden">
+                        <ui:VisualElement class="event-feed-meta">
+                            <ui:Label name="event-feed-count" text="0 EVENTS" class="event-feed-count tabular-num" />
+                            <ui:Label text="CLICK LOCATED EVENT TO FOCUS CAMERA" class="event-feed-hint" />
+                        </ui:VisualElement>
+                        <ui:ScrollView name="doctrine-events-scroll" class="doctrine-events-scroll" vertical-scroller-visibility="Auto" horizontal-scroller-visibility="Hidden" />
+                    </ui:VisualElement>
+
+                    <!-- PANE 3: Issue #14 Painter2D Charts Host Seam -->
+                    <ui:VisualElement name="drawer-charts-pane" class="drawer-pane drawer-pane--hidden">
+                        <ui:VisualElement name="analytics-charts-slot" class="analytics-charts-slot">
+                            <ui:Label name="analytics-charts-placeholder" text="1 Hz Painter2D Time-Series Charts Host (Issue #14 Seam)" class="analytics-drawer-placeholder" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="analytics-pill" class="panel-surface analytics-pill">
                 <ui:Label name="doctrine-feed-label" text="Awaiting AI Faction Doctrine telemetry..." class="doctrine-feed-label tabular-num" />

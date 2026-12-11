@@ -15,7 +15,7 @@ namespace RtsDemo.Simulation
 
     public struct WarGateState : IComponentData { public TechTier Tier; public uint ActiveOrderId; }
     public struct DeploySubCoreCommand : IBufferElementData { public byte SeatIndex; public uint PodId; }
-    public enum DoctrineOutcomeKind : byte { Deployment, Split, Degeneration, Disconnection }
+    public enum DoctrineOutcomeKind : byte { Deployment, Split, Degeneration, Disconnection, ReclaimSpike, ExperimentalCompleted }
     public struct DoctrineOutcome : IBufferElementData
     {
         public DoctrineOutcomeKind Kind;

@@ -41,7 +41,7 @@ namespace RtsDemo.Simulation
     public struct Projectile : IBufferElementData
     {
         public uint ShotId, SourceId, LaunchTick;
-        public byte Team;
+        public byte Team, SourceSeat;
         public RtsDemo.Core.CombatDomainMask TargetDomains;
         public bool Waterborne;
         public float3 Origin, Velocity;

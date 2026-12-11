@@ -96,7 +96,7 @@ namespace RtsDemo.Simulation
         internal static void Settle(NativeList<Body> bodies, NativeList<WreckContact> wrecks,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economy, bool hasEconomy,
             DynamicBuffer<AmalgamFissionCommand> fissions, bool hasFissions, DynamicBuffer<DoctrineOutcome> outcomes, ref UnitCatalogBlob catalog,
-            ref MapBlueprintBlob map, ref MatchState match, ref EntityCommandBuffer commands)
+            ref MapBlueprintBlob map, ref MatchState match, ref EntityCommandBuffer commands, DynamicBuffer<SeatLedger> ledger)
         {
             if (hasEconomy)
             {
@@ -131,6 +131,7 @@ namespace RtsDemo.Simulation
                     {
                         var seat = economy[seatSlot];
                         seat.TotalMassReclaimed += wreck.Mass;
+                        if (outcomes.IsCreated) seat.ReclaimSpike.Record(match.Tick, wreck.Mass, wreck.Position);
                         economy[seatSlot] = seat;
                     }
                     wreck.Mass = 0;
@@ -149,7 +150,7 @@ namespace RtsDemo.Simulation
                     // Sequence is unique per issuer. Discard ambiguous duplicate commands.
                     if ((i > 0 && command.CompareTo(fissions[i - 1]) == 0) ||
                         (i + 1 < fissions.Length && command.CompareTo(fissions[i + 1]) == 0)) continue;
-                    Fission(command, bodies, seats, outcomes, ref catalog, ref map, ref match, ref commands);
+                    Fission(command, bodies, seats, outcomes, ref catalog, ref map, ref match, ref commands, ledger);
                 }
                 fissions.Clear();
             }
@@ -197,7 +198,7 @@ namespace RtsDemo.Simulation
 
         private static void Fission(AmalgamFissionCommand command, NativeList<Body> bodies,
             DynamicBuffer<SeatState> seats, DynamicBuffer<DoctrineOutcome> outcomes, ref UnitCatalogBlob catalog, ref MapBlueprintBlob map,
-            ref MatchState match, ref EntityCommandBuffer commands)
+            ref MatchState match, ref EntityCommandBuffer commands, DynamicBuffer<SeatLedger> ledger)
         {
             int index = Find(bodies, command.MotherSimId);
             if (index < 0) return;
@@ -235,6 +236,10 @@ namespace RtsDemo.Simulation
             var binding = cyst ? new SiphonCystState { ParentMotherId = mother.Id, DepositCell = command.SpawnCell } : default;
             uint id = ++match.NextSimId;
             SimulationUnitFactory.Create(commands, target, pose, mother.Owner, id, core ? cost : 0, binding);
+            SeatLedger.RecordBuilt(ledger, mother.Owner.SeatIndex, target.Identity);
+            if (outcomes.IsCreated && SeatLedger.IsExperimental(target.Identity))
+                outcomes.Add(new DoctrineOutcome { Kind = DoctrineOutcomeKind.ExperimentalCompleted,
+                    Actor = mother.Id, Seat = mother.Owner.SeatIndex, Product = target.Identity.UnitId, Position = position });
             target.ChassisRadius = radius;
             bodies.Add(new Body { Id = id, Def = target, Pose = pose, Owner = mother.Owner, Cyst = binding,
                 Hp = core ? cost : target.Combat.MaxHealth, Mother = core ? MotherMassRules.Create(cost) : default });

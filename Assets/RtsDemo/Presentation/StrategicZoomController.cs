@@ -62,6 +62,15 @@ namespace RtsDemo.Presentation
             ApplyAndSync();
         }
 
+        public void FocusWorldPosition(Vector2 worldXZ, float? minZoom = null)
+        {
+            if (!configured) return;
+            focus = new Vector3(worldXZ.x, battlefield.center.y, worldXZ.y);
+            if (minZoom.HasValue)
+                zoomPercent = Mathf.Clamp(Mathf.Max(zoomPercent, minZoom.Value), StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
+            ApplyAndSync();
+        }
+
         public void ApplyAndSync()
         {
             if (!configured)
