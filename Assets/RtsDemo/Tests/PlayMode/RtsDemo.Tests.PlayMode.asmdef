@@ -1,0 +1,30 @@
+{
+  "name": "RtsDemo.Tests.PlayMode",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Units",
+    "RtsDemo.Simulation",
+    "RtsDemo.AI",
+    "RtsDemo.Presentation",
+    "Unity.Entities",
+    "Unity.Entities.Graphics",
+    "Unity.Transforms",
+    "Unity.Collections",
+    "Unity.InputSystem",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "noEngineReferences": false
+}

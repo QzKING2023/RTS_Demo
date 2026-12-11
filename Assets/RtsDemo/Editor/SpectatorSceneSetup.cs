@@ -3,12 +3,14 @@ using System.IO;
 using System.Linq;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
+using RtsDemo.Presentation.UI;
 using RtsDemo.Units;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 namespace RtsDemo.Editor
 {
@@ -17,6 +19,9 @@ namespace RtsDemo.Editor
         public const string ScenePath = "Assets/Scenes/Spectator.unity";
         public const string OpaqueShader = "RtsDemo/BattlefieldUnlitOpaque";
         public const string OverlayShader = "RtsDemo/BattlefieldUnlitOverlay";
+        public const string PanelSettingsPath = "Assets/RtsDemo/Presentation/UI/SpectatorPanelSettings.asset";
+        public const string ThemeStyleSheetPath = "Assets/RtsDemo/Presentation/UI/SpectatorTheme.tss";
+        public const string HudUxmlPath = "Assets/RtsDemo/Presentation/UI/SpectatorHud.uxml";
         private const string PresentationPath = "Assets/RtsDemo/Presentation/";
         private const string DefaultCatalogPath = "Assets/RtsDemo/Units/DefaultUnitCatalog.asset";
 
@@ -28,6 +33,10 @@ namespace RtsDemo.Editor
             var overlay = WriteMaterial("BattlefieldUnlitOverlay");
             var unitMaterial = WriteMaterial("UnitDotsUnlit");
             var unitCatalog = EnsureDefaultCatalog();
+            var panelSettings = EnsurePanelSettings();
+            var hudUxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(HudUxmlPath);
+            if (hudUxml == null)
+                throw new InvalidOperationException($"Missing Spectator HUD UXML at {HudUxmlPath}.");
             Scene previous = SceneManager.GetActiveScene();
             Scene scene = SceneManager.GetSceneByPath(ScenePath);
             bool opened = !scene.isLoaded;
@@ -58,6 +67,7 @@ namespace RtsDemo.Editor
                 if (bootstrap == null)
                     bootstrap = terrain.AddComponent<SpectatorBootstrap>();
                 bootstrap.SetUnitAssets(unitMaterial, unitCatalog);
+                bootstrap.SetDefaultMatchMode(true, 4);
                 var map = bootstrap.BuildPreview();
 
                 var cameraObject = FindOrCreate(scene, "Spectator Camera");
@@ -78,6 +88,28 @@ namespace RtsDemo.Editor
                 if (zoom == null)
                     zoom = cameraObject.AddComponent<StrategicZoomController>();
                 bootstrap.ConfigureCameraBounds(zoom, map);
+
+                var hudObject = FindOrCreate(scene, "Spectator HUD");
+                var panelRenderer = hudObject.GetComponent<PanelRenderer>();
+                if (panelRenderer == null)
+                    panelRenderer = hudObject.AddComponent<PanelRenderer>();
+                panelRenderer.panelSettings = panelSettings;
+                panelRenderer.visualTreeAsset = hudUxml;
+                var serializedPanel = new SerializedObject(panelRenderer);
+                var settingsProp = serializedPanel.FindProperty("m_PanelSettings");
+                if (settingsProp != null) settingsProp.objectReferenceValue = panelSettings;
+                var treeProp = serializedPanel.FindProperty("m_VisualTreeAsset") ?? serializedPanel.FindProperty("sourceAsset");
+                if (treeProp != null) treeProp.objectReferenceValue = hudUxml;
+                serializedPanel.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(panelRenderer);
+
+                var hudController = hudObject.GetComponent<SpectatorHudController>();
+                if (hudController == null)
+                    hudController = hudObject.AddComponent<SpectatorHudController>();
+                var serializedHud = new SerializedObject(hudController);
+                serializedHud.FindProperty("bootstrap").objectReferenceValue = bootstrap;
+                serializedHud.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(hudController);
 
                 if (!EditorSceneManager.SaveScene(scene, ScenePath))
                     throw new IOException("Could not save the Spectator scene.");
@@ -169,6 +201,33 @@ namespace RtsDemo.Editor
             current.Economy = source.Economy;
             current.WreckageFraction = source.WreckageFraction;
             EditorUtility.SetDirty(current);
+        }
+
+        private static PanelSettings EnsurePanelSettings()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemeStyleSheetPath);
+            if (theme == null)
+            {
+                AssetDatabase.ImportAsset(ThemeStyleSheetPath, ImportAssetOptions.ForceSynchronousImport);
+                theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemeStyleSheetPath);
+            }
+            if (theme == null)
+                throw new InvalidOperationException($"Missing Spectator ThemeStyleSheet at {ThemeStyleSheetPath}.");
+
+            var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(settings, PanelSettingsPath);
+            }
+
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(1920, 1080);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0f;
+            settings.themeStyleSheet = theme;
+            EditorUtility.SetDirty(settings);
+            return settings;
         }
 
         private static GameObject FindOrCreate(Scene scene, string name)

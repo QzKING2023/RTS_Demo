@@ -39,7 +39,19 @@ namespace RtsDemo.Presentation
         private EconomyVisualMeshLibrary economyMeshes;
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
-        private readonly List<Entity> showcaseUnits = new();
+        private bool hasRenderQueries;
+
+        public World ActiveWorld => world;
+        public Entity ActiveMatch => match;
+        public MatchLaunchConfig CurrentConfig { get; private set; }
+        public SpectatorPlaybackState PlaybackState { get; } = new();
+        public event Action<MatchLaunchConfig, Entity> MatchStarted;
+
+        public void SetDefaultMatchMode(bool playMatch, int defaultSeatsPerTeam = 4)
+        {
+            playAssassination = playMatch;
+            seatsPerTeam = Mathf.Clamp(defaultSeatsPerTeam, 1, 4);
+        }
 
         public void SetUnitAssets(Material material, UnitCatalogAsset catalog)
         {
@@ -56,17 +68,73 @@ namespace RtsDemo.Presentation
 
         private void OnEnable()
         {
-            var map = BuildPreview();
             if (!Application.IsPlaying(gameObject))
+            {
+                BuildPreview();
                 return;
-            world = World.DefaultGameObjectInjectionWorld;
+            }
+
+            if (playAssassination)
+            {
+                var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, seed: seed);
+                if (matchSetup?.Seats == null || matchSetup.Seats.Length == 0)
+                {
+                    LaunchMatch(config);
+                    return;
+                }
+
+                var setup = new MatchSetup { Seats = (SeatSetup[])matchSetup.Seats.Clone() };
+                config.SetSeatsPerTeam(setup.Seats.Length / 2);
+                for (int i = 0; i < config.Seats.Length; i++)
+                    config.Seats[i].Enabled = false;
+                for (int i = 0; i < setup.Seats.Length; i++)
+                {
+                    ref var seat = ref setup.Seats[i];
+                    if (!seat.OverrideTeam) seat.TeamIndex = Palette.TeamForSeat(seat.SeatIndex);
+                    seat.OverrideTeam = true;
+                    config.Seats[seat.SeatIndex] = new SeatLaunchSpec
+                    {
+                        SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, Faction = seat.Faction, Enabled = true
+                    };
+                }
+                if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(matchSetup));
+                LaunchRuntime(config, SymmetricMapGenerator.Generate(new int2(size.x, size.y), seed, symmetry), setup);
+                return;
+            }
+
+            LaunchRuntime(null, SymmetricMapGenerator.Generate(new int2(size.x, size.y), seed, symmetry), null);
+        }
+
+        public void LaunchMatch(MatchLaunchConfig config)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            if (!Application.IsPlaying(gameObject) || !isActiveAndEnabled)
+                throw new InvalidOperationException("Match launch requires an active Play Mode bootstrap.");
+
+            config = config.Clone();
+            if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
+            var map = config.BuildMap();
+            LaunchRuntime(config, map, config.BuildMatchSetup(map));
+        }
+
+        private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup)
+        {
+            var runtimeWorld = World.DefaultGameObjectInjectionWorld;
+            if (runtimeWorld == null || !runtimeWorld.IsCreated)
+                throw new InvalidOperationException("The default ECS world is unavailable.");
+
+            ReleaseRuntime();
+            world = runtimeWorld;
+            bool initialized = false;
             try
             {
+                GetComponent<BattlefieldRenderer>().Build(map);
                 var manager = world.EntityManager;
                 blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
                 mapEntity = manager.CreateEntity(typeof(MapBlueprintSingleton));
-                manager.AddComponentData(mapEntity,new IntelObserverSingleton { TeamIndex = -1 });
                 manager.SetComponentData(mapEntity, new MapBlueprintSingleton { Blueprint = blob });
+                manager.AddComponent<IntelObserverSingleton>(mapEntity);
+                PlaybackState.ApplyObserverIntel(manager);
 
                 catalogBlob = CreateUnitCatalog();
                 catalogEntity = manager.CreateEntity(typeof(UnitCatalogSingleton));
@@ -81,14 +149,23 @@ namespace RtsDemo.Presentation
                     ConfigureCameraBounds(zoomController, map);
                     zoomController.enabled = true;
                 }
-                if (playAssassination) StartMatch(manager,map);
+
+                if (setup != null)
+                {
+                    StartMatch(manager, setup, config);
+                    PlaybackState.ApplyTimeScale();
+                    CurrentConfig = config;
+                }
                 else SpawnShowcase(manager, map);
+                initialized = true;
             }
-            catch
+            finally
             {
-                ReleaseRuntime();
-                throw;
+                if (!initialized) ReleaseRuntime();
             }
+
+            if (setup != null)
+                MatchStarted?.Invoke(config, match);
         }
 
         public void ConfigureCameraBounds(StrategicZoomController controller, MapBlueprint map)
@@ -116,33 +193,21 @@ namespace RtsDemo.Presentation
 
         private BlobAssetReference<UnitCatalogBlob> CreateUnitCatalog()
         {
-            if (unitCatalog != null)
-            {
-                if (!playAssassination) return UnitCatalogBlob.Create(unitCatalog, Allocator.Persistent);
-                var runtimeCatalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
-                runtimeCatalog.Definitions = UnitRosterFactory.WithEconomyDefinitions(unitCatalog.Definitions);
-                try
-                {
-                    return UnitCatalogBlob.Create(runtimeCatalog, Allocator.Persistent);
-                }
-                finally
-                {
-                    for (int i = unitCatalog.Definitions.Length; i < runtimeCatalog.Definitions.Length; i++)
-                        Destroy(runtimeCatalog.Definitions[i]);
-                    Destroy(runtimeCatalog);
-                }
-            }
-
-            var fallbackCatalog = UnitRosterFactory.CreateDefaultCatalog();
+            var authored = unitCatalog != null ? unitCatalog : UnitRosterFactory.CreateDefaultCatalog();
+            var runtimeCatalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
+            int ownedStart = unitCatalog != null ? authored.Definitions.Length : 0;
             try
             {
-                return UnitCatalogBlob.Create(fallbackCatalog, Allocator.Persistent);
+                runtimeCatalog.Definitions = UnitRosterFactory.WithEconomyDefinitions(authored.Definitions);
+                return UnitCatalogBlob.Create(runtimeCatalog, Allocator.Persistent);
             }
             finally
             {
-                foreach (var definition in fallbackCatalog.Definitions)
-                    Destroy(definition);
-                Destroy(fallbackCatalog);
+                var definitions = runtimeCatalog.Definitions ?? authored.Definitions;
+                for (int i = ownedStart; i < definitions.Length; i++)
+                    Destroy(definitions[i]);
+                Destroy(runtimeCatalog);
+                if (unitCatalog == null) Destroy(authored);
             }
         }
 
@@ -150,6 +215,8 @@ namespace RtsDemo.Presentation
         {
             if (unitMaterial != null)
                 return unitMaterial;
+            if (fallbackMaterial != null)
+                return fallbackMaterial;
             var shader = Shader.Find(UnitShaderName);
             if (shader == null)
                 throw new InvalidOperationException($"Missing shader {UnitShaderName}.");
@@ -157,26 +224,11 @@ namespace RtsDemo.Presentation
             return fallbackMaterial;
         }
 
-        private void StartMatch(EntityManager manager, MapBlueprint map)
+        private void StartMatch(EntityManager manager, MatchSetup setup, MatchLaunchConfig config)
         {
-            var setup = matchSetup;
-            if (setup?.Seats == null || setup.Seats.Length == 0)
-            {
-                setup = new MatchSetup { Seats = new SeatSetup[2 * seatsPerTeam] };
-                for (int i = 0; i < setup.Seats.Length; i++)
-                {
-                    int team = i / seatsPerTeam, slot = i % seatsPerTeam;
-                    setup.Seats[i] = new SeatSetup { SeatIndex = (byte)(team*4+slot), Faction = Faction.Atlas,
-                        Anchor = new int2((slot+1)*map.Size.x/(seatsPerTeam+1), team == 0 ? 1 : map.Size.y-2),
-                        MassStorageCap = 210, StartingMass = 210, EnergyStorageCap = 720, StartingEnergy = 720,
-                        Loadout = new[] { new StartingUnit { UnitId = 101, Count = 1 } } };
-                }
-            }
-            match = MatchSpawner.Start(manager,setup);
-            var controlled = new List<byte>();
-            foreach (var seat in setup.Seats)
-                if (seat.Faction == Faction.Atlas) controlled.Add(seat.SeatIndex);
-            RtsDemo.AI.StrategicAi.Attach(manager,match,seed,controlled);
+            match = MatchSpawner.Start(manager, setup);
+            RtsDemo.AI.StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
+            SimulationStepTimingUtility.ResetPeak(manager, match);
             unrenderedWrecks = manager.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Wreckage>() },
@@ -187,6 +239,7 @@ namespace RtsDemo.Presentation
                 All = new[] { ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<Health>() },
                 None = new[] { ComponentType.ReadOnly<UnitLayerLinks>() }
             });
+            hasRenderQueries = true;
             economyMeshes = new EconomyVisualMeshLibrary(GetUnitMaterial());
             var camera = Camera.main;
             world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = camera });
@@ -200,7 +253,6 @@ namespace RtsDemo.Presentation
             using var units = unrenderedUnits.ToEntityArray(Allocator.Temp);
             foreach (var unit in units)
             {
-                showcaseUnits.Add(unit);
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
                 UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary);
                 economyMeshes.Attach(manager, unit, identity);
@@ -223,8 +275,8 @@ namespace RtsDemo.Presentation
                 manager.AddComponentData(wreck,transform);
                 RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
                     UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
-                Color color = Palette.GetColor(PaletteToken.WreckageNeutral);
-                manager.AddComponentData(wreck,new UnitSeatColor { Value = new float4(color.r,color.g,color.b,1) });
+                var tint = Palette.GetColor(PaletteToken.WreckageNeutral);
+                manager.AddComponentData(wreck,new UnitSeatColor { Value = new float4(tint.r,tint.g,tint.b,1) });
                 manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
             }
         }
@@ -249,8 +301,8 @@ namespace RtsDemo.Presentation
                     HeadingRadians = math.radians((i * 53f + 20f) % 360f)
                 };
                 float turretYaw = math.radians((i * 137f + 85f) % 360f);
-                showcaseUnits.Add(UnitPresentationSpawner.SpawnUnit(manager, ref catalog, identity.UnitId,
-                    (byte)(i % 8), pose, turretYaw, meshLibrary));
+                UnitPresentationSpawner.SpawnUnit(manager, ref catalog, identity.UnitId,
+                    (byte)(i % 8), pose, turretYaw, meshLibrary);
             }
         }
 
@@ -278,7 +330,41 @@ namespace RtsDemo.Presentation
             return best;
         }
 
-        private void OnDisable() => ReleaseRuntime();
+        private void OnDisable()
+        {
+            ReleaseRuntime();
+            Time.timeScale = 1f;
+        }
+
+        private void ReleaseMatchEntities(EntityManager manager)
+        {
+            manager.CompleteAllTrackedJobs();
+            if (hasRenderQueries)
+            {
+                unrenderedWrecks.Dispose();
+                unrenderedUnits.Dispose();
+            }
+
+            world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null, null);
+            world.GetExistingSystemManaged<AmalgamOverlaySystem>()?.Bind(Entity.Null, null, null);
+
+            using var query = manager.CreateEntityQuery(new EntityQueryDesc
+            {
+                Any = new[] { ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<UnitLayerLinks>(),
+                    ComponentType.ReadOnly<Wreckage>() },
+                Options = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab
+            });
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            foreach (var entity in entities)
+            {
+                EconomyVisualMeshLibrary.Detach(manager, entity);
+                UnitPresentationSpawner.DestroyUnit(manager, entity);
+            }
+
+            if (match != Entity.Null && manager.Exists(match))
+                manager.DestroyEntity(match);
+            SimulationStepTimingUtility.ResetPeak(manager, Entity.Null);
+        }
 
         private void ReleaseRuntime()
         {
@@ -287,27 +373,15 @@ namespace RtsDemo.Presentation
             if (world != null && world.IsCreated)
             {
                 var manager = world.EntityManager;
-                manager.CompleteAllTrackedJobs();
-                if (match != Entity.Null)
-                {
-                    unrenderedWrecks.Dispose();
-                    unrenderedUnits.Dispose();
-                    world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null,null);
-                    world.GetExistingSystemManaged<AmalgamOverlaySystem>()?.Bind(Entity.Null,null,null);
-                    if (manager.Exists(match)) manager.DestroyEntity(match);
-                }
-                match = Entity.Null;
-                foreach (var unit in showcaseUnits)
-                {
-                    EconomyVisualMeshLibrary.Detach(manager, unit);
-                    UnitPresentationSpawner.DestroyUnit(manager, unit);
-                }
+                ReleaseMatchEntities(manager);
                 if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))
                     manager.DestroyEntity(catalogEntity);
                 if (mapEntity != Entity.Null && manager.Exists(mapEntity))
                     manager.DestroyEntity(mapEntity);
             }
-            showcaseUnits.Clear();
+            hasRenderQueries = false;
+            match = Entity.Null;
+            CurrentConfig = null;
             if (catalogBlob.IsCreated)
                 catalogBlob.Dispose();
             if (blob.IsCreated)

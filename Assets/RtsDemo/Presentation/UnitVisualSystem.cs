@@ -184,6 +184,7 @@ namespace RtsDemo.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;

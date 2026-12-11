@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace RtsDemo.Tests
+{
+    public class SpectatorOrchestratorAndTelemetryTests
+    {
+        [Test]
+        public void PresetsBuildPairedDrySpawns(
+            [Values(1, 2, 3, 4)] int seatsPerTeam,
+            [Values(MapPreset.TwinStraits, MapPreset.SplitBasin, MapPreset.HighCliffs)] MapPreset preset)
+        {
+            var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, preset, 123);
+            var map = config.BuildMap();
+            var setup = config.BuildMatchSetup(map);
+            var repeated = config.BuildMatchSetup(config.BuildMap());
+            Assert.That(setup.Seats.Length, Is.EqualTo(seatsPerTeam * 2));
+            Assert.That(config.GetAiControlledSeatIndices().Count, Is.EqualTo(setup.Seats.Length));
+            var anchors = new HashSet<int2>();
+            for (int i = 0; i < setup.Seats.Length; i++)
+            {
+                var seat = setup.Seats[i];
+                Assert.That(seat.OverrideTeam, Is.True);
+                Assert.That(seat.Loadout[0].UnitId, Is.EqualTo(101 + 100 * (int)seat.Faction));
+                Assert.That(anchors.Add(seat.Anchor), Is.True);
+                Assert.That(map[seat.Anchor].Tier, Is.EqualTo(ElevationTier.Plains));
+                Assert.That(map[seat.Anchor].Ramp, Is.EqualTo(RampDirection.None));
+                Assert.That(seat.Anchor, Is.EqualTo(repeated.Seats[i].Anchor));
+                if (i < seatsPerTeam)
+                    Assert.That(setup.Seats[i + seatsPerTeam].Anchor,
+                        Is.EqualTo(MapSymmetryTransform.Apply(map.Symmetry, map.Size, seat.Anchor)));
+            }
+        }
+
+        [Test]
+        public void ExplicitTeamsSurviveCloneAndSetup()
+        {
+            var config = MatchLaunchConfig.CreateDefault(2);
+            config.SetSeatTeam(0, 1);
+            Assert.That(config.Validate(out _), Is.False);
+            config.SetSeatTeam(4, 0);
+            config.SetSeatFaction(0, Faction.Amalgam);
+            var clone = config.Clone();
+            config.SetSeatFaction(0, Faction.Atlas);
+            var setup = clone.BuildMatchSetup(clone.BuildMap());
+            Assert.That(setup.Seats[0].TeamIndex, Is.EqualTo(1));
+            Assert.That(setup.Seats[0].Loadout[0].UnitId, Is.EqualTo(301));
+            Assert.That(setup.Seats[2].TeamIndex, Is.EqualTo(0));
+            clone.SetSeatTeam(4, 1);
+            clone.AutoBalanceTeams();
+            Assert.That(clone.Validate(out _), Is.True);
+            clone.Seats[7].SeatIndex = 0;
+            Assert.That(clone.Validate(out _), Is.False);
+            Assert.That(() => config.SetSeatsPerTeam(5), Throws.TypeOf<ArgumentOutOfRangeException>());
+        }
+
+        [Test]
+        public void PlaybackAppliesExplicitlyAndIntelUsesOneSingleton()
+        {
+            using var world = new World("Spectator playback test");
+            var manager = world.EntityManager;
+            var playback = new SpectatorPlaybackState();
+            float original = Time.timeScale;
+            try
+            {
+                foreach (float speed in SpectatorPlaybackState.Speeds)
+                {
+                    playback.Speed = speed;
+                    playback.IsPaused = true;
+                    Assert.That(playback.EffectiveTimeScale, Is.Zero);
+                    playback.ApplyTimeScale();
+                    Assert.That(Time.timeScale, Is.Zero);
+                    playback.IsPaused = false;
+                    Assert.That(Time.timeScale, Is.Zero);
+                    playback.ApplyTimeScale();
+                    Assert.That(Time.timeScale, Is.EqualTo(speed));
+                }
+
+                using var query = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
+                for (int team = -1; team <= 1; team++)
+                {
+                    playback.ObserverTeamIndex = team;
+                    playback.ApplyObserverIntel(manager);
+                    Assert.That(query.GetSingleton<IntelObserverSingleton>().TeamIndex, Is.EqualTo(team));
+                }
+            }
+            finally { Time.timeScale = original; }
+        }
+
+        [Test]
+        public void CollectorReadsFactionStateAndAssassination()
+        {
+            using var fixture = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Seat(0, 2, 2, 101, troops: 0),
+                CombatTestWorld.Seat(1, 2, 5, 201, troops: 0),
+                CombatTestWorld.Seat(4, 12, 2, 301, troops: 0),
+                CombatTestWorld.Seat(5, 12, 5, 301, troops: 0)
+            });
+            var manager = fixture.Manager;
+            fixture.Kill(3);
+            fixture.Step();
+            var economy = manager.GetBuffer<SeatEconomy>(fixture.Match);
+            var atlas = economy[0];
+            atlas.MassDemand = 2;
+            atlas.MassThrottle = .5f;
+            atlas.EnergyStalled = true;
+            economy[0] = atlas;
+
+            var mother = manager.GetComponentData<MotherMassState>(fixture.Units[2]);
+            mother.CurrentTier = TechTier.T1;
+            mother.PeakTier = TechTier.T2;
+            manager.SetComponentData(fixture.Units[2], mother);
+            manager.SetComponentData(fixture.Units[2], new Health { Current = 20 });
+
+            var gate = manager.CreateEntity(typeof(SimId), typeof(Health), typeof(UnitIdentity),
+                typeof(UnitSeatTeam), typeof(LatticeConnection), typeof(WarGateState));
+            manager.SetComponentData(gate, new Health { Current = 20 });
+            manager.SetComponentData(gate, new UnitIdentity { Flags = UnitIdentity.StructureFlag });
+            manager.SetComponentData(gate, new UnitSeatTeam { SeatIndex = 1, TeamIndex = 0 });
+            manager.SetComponentData(gate, new LatticeConnection { Hops = -1 });
+            manager.SetComponentData(gate, new WarGateState { Tier = TechTier.T3 });
+            manager.AddBuffer<AiDoctrineEvent>(fixture.Match).Add(new AiDoctrineEvent
+            {
+                Sequence = 7, SeatIndex = 4, Faction = Faction.Amalgam, UnitId = 999,
+                EventKind = AiEventKind.MotherMassDegeneration
+            });
+
+            var snapshot = new SpectatorTelemetrySnapshot();
+            new SpectatorTelemetryCollector().Sample(manager, fixture.Match, null, snapshot, 33.3);
+            Assert.That(snapshot.Seats[0].Faction, Is.EqualTo(Faction.Atlas));
+            Assert.That(snapshot.Seats[0].Anomalies, Is.EqualTo(SeatAnomalyFlags.MassStall | SeatAnomalyFlags.EnergyStall));
+            Assert.That(snapshot.Seats[1].Faction, Is.EqualTo(Faction.Lattice));
+            Assert.That(snapshot.Seats[1].Anomalies, Is.EqualTo(SeatAnomalyFlags.Disconnected));
+            Assert.That(snapshot.Seats[1].WarGateTier, Is.EqualTo(TechTier.T3));
+            Assert.That(SpectatorFormatters.FormatSeatStatus(snapshot.Seats[5]), Does.StartWith("Assassination"));
+            Assert.That(snapshot.Seats[4].Faction, Is.EqualTo(Faction.Amalgam));
+            Assert.That(snapshot.Seats[4].Anomalies, Is.EqualTo(SeatAnomalyFlags.Degeneration));
+            Assert.That(snapshot.TeamBravo.EliminatedSeats, Is.EqualTo(1));
+            Assert.That(snapshot.TeamBravo.LiveCores, Is.EqualTo(1));
+            Assert.That(snapshot.Performance.ActiveMobileUnits, Is.EqualTo(2));
+            Assert.That(snapshot.LatestDoctrineSequence, Is.EqualTo(7));
+            Assert.That(snapshot.LatestDoctrineSummary, Does.Not.Contain("999"));
+        }
+
+        [Test]
+        public void PerformanceRetainsTickPeakAndUsesA120FrameWindow()
+        {
+            using var world = new World("Spectator timing test");
+            using var other = new World("Other spectator timing test");
+            var manager = world.EntityManager;
+            var begin = world.GetOrCreateSystemManaged<SimulationStepTimingBeginSystem>();
+            var end = world.GetOrCreateSystemManaged<SimulationStepTimingEndSystem>();
+            var match = manager.CreateEntity(typeof(MatchState));
+            manager.AddBuffer<Projectile>(match).ResizeUninitialized(3);
+            begin.Update();
+            System.Threading.Thread.SpinWait(2000);
+            end.Update();
+            manager.GetBuffer<Projectile>(match).ResizeUninitialized(1);
+            begin.Update();
+            end.Update();
+
+            var collector = new SpectatorTelemetryCollector();
+            var snapshot = new SpectatorTelemetrySnapshot();
+            collector.Sample(manager, match, null, snapshot, 33.3);
+            Assert.That(snapshot.Performance.SimEcsMs, Is.GreaterThan(0));
+            Assert.That(snapshot.Performance.CurrentInFlightProjectiles, Is.EqualTo(1));
+            Assert.That(snapshot.Performance.PeakInFlightProjectiles, Is.EqualTo(3));
+            Assert.That(snapshot.Performance.ExceedsFrameBudget, Is.False);
+            SimulationStepTimingUtility.ConsumeFrameMetrics(other.EntityManager, match, out double otherMs, out int otherPeak);
+            Assert.That(otherMs, Is.Zero);
+            Assert.That(otherPeak, Is.Zero);
+            for (int i = 0; i < 120; i++)
+                collector.Sample(manager, match, null, snapshot, i < 114 ? 20 : 40);
+            Assert.That(snapshot.Performance.P95FrameMs, Is.EqualTo(20));
+            Assert.That(snapshot.Performance.ExceedsFrameBudget, Is.True);
+            Assert.That(snapshot.Performance.SimEcsMs, Is.Zero);
+            collector.Sample(manager, match, null, snapshot, 40);
+            Assert.That(snapshot.Performance.P95FrameMs, Is.EqualTo(40));
+
+            manager.DestroyEntity(match);
+            var next = manager.CreateEntity(typeof(MatchState));
+            manager.AddBuffer<Projectile>(next);
+            begin.Update();
+            end.Update();
+            collector.Sample(manager, next, null, snapshot, 16);
+            Assert.That(snapshot.Performance.P95FrameMs, Is.EqualTo(16));
+            Assert.That(snapshot.Performance.PeakInFlightProjectiles, Is.Zero);
+        }
+
+        [Test]
+        public void FormattersUseInvariantCulture()
+        {
+            var original = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                Assert.That(SpectatorFormatters.FormatClock(65.9), Is.EqualTo("01:05"));
+                Assert.That(SpectatorFormatters.FormatRate(-2.5), Is.EqualTo("-2.5/s"));
+                Assert.That(SpectatorFormatters.FormatMilliseconds(33.3), Is.EqualTo("33.3 ms"));
+                Assert.That(SpectatorFormatters.FormatTier(TechTier.Experimental), Is.EqualTo("Experimental"));
+            }
+            finally { CultureInfo.CurrentCulture = original; }
+        }
+    }
+}

@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([string]$OutputPath)
+param(
+    [string]$OutputPath,
+    [ValidateSet('EditMode', 'PlayMode')]
+    [string]$Mode = 'EditMode'
+)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -7,7 +11,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $temp = Join-Path $repo 'Temp'
 if (-not $OutputPath) {
     $run = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $PID
-    $OutputPath = Join-Path $temp "TestResults/$run/editmode.xml"
+    $OutputPath = Join-Path $temp "TestResults/$run/$($Mode.ToLowerInvariant()).xml"
 }
 if (-not [IO.Path]::IsPathRooted($OutputPath)) {
     $OutputPath = Join-Path $repo $OutputPath
@@ -27,7 +31,7 @@ try {
     }
 
     $unity = (Get-Command unity -CommandType Application | Select-Object -First 1).Source
-    $arguments = @('test', $repo, '--mode', 'EditMode', '--non-interactive', '--output', $reportPath,
+    $arguments = @('test', $repo, '--mode', $Mode, '--non-interactive', '--output', $reportPath,
         '--report-format', 'nunit', '--timeout', '900')
     if ($env:UNITY_EDITOR_PATH) {
         $arguments += @('--editor-path', $env:UNITY_EDITOR_PATH)
@@ -57,7 +61,7 @@ try {
     $failed = $result.GetAttribute('failed')
     $skipped = $result.GetAttribute('skipped')
     $duration = $result.GetAttribute('duration')
-    Write-Host "EditMode - $total total, $passed passed, $failed failed, $skipped skipped, ${duration}s."
+    Write-Host "$Mode - $total total, $passed passed, $failed failed, $skipped skipped, ${duration}s."
     foreach ($testCase in $result.SelectNodes(".//test-case[@result='Failed']")) {
         $message = $testCase.SelectSingleNode('failure/message')
         if ($message) {

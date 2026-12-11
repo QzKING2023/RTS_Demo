@@ -200,6 +200,7 @@ namespace RtsDemo.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             uint stalledSeats = 0;
             if (SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var seats, true))
                 foreach (var seat in seats)

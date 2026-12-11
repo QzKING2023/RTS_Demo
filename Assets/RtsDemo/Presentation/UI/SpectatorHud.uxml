@@ -1,0 +1,177 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:rts="RtsDemo.Presentation.UI">
+    <ui:Style src="SpectatorHud.uss" />
+
+    <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+
+        <!-- TOP BAR: Observer Capsule + Tug-of-War Header + Performance Telemetry Capsule -->
+        <ui:VisualElement name="top-bar" class="top-bar" picking-mode="Ignore">
+
+            <!-- Top-Left: Match Meta & Intel Observer Perspective -->
+            <ui:VisualElement name="observer-capsule" class="panel-surface observer-capsule">
+                <ui:VisualElement class="observer-meta-row" picking-mode="Ignore">
+                    <ui:Label name="meta-map-label" text="4v4 · Twin Straits" class="observer-map-label" />
+                    <ui:Label name="meta-seed-label" text="SEED 42" class="observer-seed-label tabular-num" />
+                </ui:VisualElement>
+                <ui:VisualElement class="observer-btn-row" picking-mode="Ignore">
+                    <ui:Label text="INTEL" class="observer-caption" />
+                    <ui:Button name="intel-all-btn" text="ALL" class="hud-btn hud-btn--small hud-btn--active" />
+                    <ui:Button name="intel-alpha-btn" text="ALPHA" class="hud-btn hud-btn--small" />
+                    <ui:Button name="intel-bravo-btn" text="BRAVO" class="hud-btn hud-btn--small" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Top-Center: Tug-of-War Header -->
+            <ui:VisualElement name="top-header" class="panel-surface top-header">
+                <ui:VisualElement class="top-header-row" picking-mode="Ignore">
+                    <ui:VisualElement name="alpha-summary" class="team-summary team-summary--alpha" picking-mode="Ignore">
+                        <ui:Label text="ALPHA" class="team-tag team-tag--alpha" />
+                        <ui:VisualElement class="team-stat-group" picking-mode="Ignore">
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="CORES" class="team-stat-caption" />
+                                <ui:Label name="alpha-cores" text="4/4" class="team-stat-value tabular-num" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="UNITS" class="team-stat-caption" />
+                                <ui:Label name="alpha-units" text="0" class="team-stat-value tabular-num" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="MASS/S" class="team-stat-caption" />
+                                <ui:Label name="alpha-mass-net" text="0.0/s" class="team-stat-value team-stat-value--mass tabular-num" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="center-controls" class="center-controls" picking-mode="Ignore">
+                        <ui:VisualElement class="clock-well" picking-mode="Ignore">
+                            <ui:Label name="match-clock" text="00:00" class="clock-label tabular-num" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="speed-bar" picking-mode="Ignore">
+                            <ui:Button name="speed-05-btn" text="0.5×" class="hud-btn" />
+                            <ui:Button name="speed-1-btn" text="1×" class="hud-btn hud-btn--active" />
+                            <ui:Button name="speed-2-btn" text="2×" class="hud-btn" />
+                            <ui:Button name="speed-4-btn" text="4×" class="hud-btn" />
+                            <ui:Button name="pause-btn" text="⏸" class="hud-btn hud-btn--icon" />
+                        </ui:VisualElement>
+                        <ui:Button name="matchmaker-btn" text="⚙" class="hud-btn hud-btn--icon" />
+                        <ui:Button name="analytics-btn" text="TAB" class="hud-btn" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="bravo-summary" class="team-summary team-summary--bravo" picking-mode="Ignore">
+                        <ui:VisualElement class="team-stat-group" picking-mode="Ignore">
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="MASS/S" class="team-stat-caption" />
+                                <ui:Label name="bravo-mass-net" text="0.0/s" class="team-stat-value team-stat-value--mass tabular-num" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="UNITS" class="team-stat-caption" />
+                                <ui:Label name="bravo-units" text="0" class="team-stat-value tabular-num" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="team-stat-item" picking-mode="Ignore">
+                                <ui:Label text="CORES" class="team-stat-caption" />
+                                <ui:Label name="bravo-cores" text="4/4" class="team-stat-value tabular-num" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label text="BRAVO" class="team-tag team-tag--bravo" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="tug-bar-track" class="tug-bar-track" picking-mode="Ignore">
+                    <ui:VisualElement name="tug-bar-alpha" class="tug-bar-alpha" picking-mode="Ignore" />
+                    <ui:VisualElement name="tug-bar-bravo" class="tug-bar-bravo" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Top-Right: Performance Telemetry Capsule -->
+            <ui:VisualElement name="perf-capsule" class="panel-surface perf-capsule">
+                <ui:VisualElement class="perf-metric perf-metric--frame" picking-mode="Ignore">
+                    <ui:Label name="perf-frame-caption" text="FRAME · OK" class="perf-caption" />
+                    <ui:Label name="perf-frame-ms" text="0.0 ms" class="perf-value perf-value--ok tabular-num" />
+                </ui:VisualElement>
+                <ui:VisualElement class="perf-metric" picking-mode="Ignore">
+                    <ui:Label text="ECS SIM" class="perf-caption" />
+                    <ui:Label name="perf-ecs-ms" text="0.0 ms" class="perf-value tabular-num" />
+                </ui:VisualElement>
+                <ui:VisualElement class="perf-metric" picking-mode="Ignore">
+                    <ui:Label text="UNITS" class="perf-caption" />
+                    <ui:Label name="perf-units" text="0" class="perf-value tabular-num" />
+                </ui:VisualElement>
+                <ui:VisualElement class="perf-metric" picking-mode="Ignore">
+                    <ui:Label text="PROJ PK" class="perf-caption" />
+                    <ui:Label name="perf-proj-peak" text="0" class="perf-value tabular-num" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- LEFT WING: Team Alpha (4 Seat Card Slots) -->
+        <ui:VisualElement name="left-wing" class="wing-stack wing-stack--left" picking-mode="Ignore" />
+
+        <!-- RIGHT WING: Team Bravo (4 Seat Card Slots) -->
+        <ui:VisualElement name="right-wing" class="wing-stack wing-stack--right" picking-mode="Ignore" />
+
+        <!-- VICTORY BANNER -->
+        <ui:VisualElement name="victory-host" class="victory-host" picking-mode="Ignore">
+            <ui:VisualElement name="victory-banner" class="panel-surface victory-banner">
+                <ui:Label name="victory-title" text="TEAM ALPHA VICTORY · 00:00" class="victory-title tabular-num" />
+                <ui:VisualElement class="victory-actions">
+                    <ui:Button name="victory-rematch-btn" text="REMATCH" class="hud-btn hud-btn--primary" />
+                    <ui:Button name="victory-config-btn" text="⚙ SETUP" class="hud-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- BOTTOM ANALYTICS PILL & COLLAPSIBLE DRAWER HOST (Issue #13/#14 Seam) -->
+        <ui:VisualElement name="bottom-host" class="bottom-host" picking-mode="Ignore">
+            <ui:VisualElement name="analytics-drawer-host" class="panel-surface analytics-drawer-host">
+                <ui:Label name="analytics-drawer-placeholder" text="Analytics Drawer Host (Tab)" class="analytics-drawer-placeholder" />
+            </ui:VisualElement>
+            <ui:VisualElement name="analytics-pill" class="panel-surface analytics-pill">
+                <ui:Label name="doctrine-feed-label" text="Awaiting AI Faction Doctrine telemetry..." class="doctrine-feed-label tabular-num" />
+                <ui:Button name="analytics-pill-btn" text="▲ ANALYTICS (TAB)" class="hud-btn hud-btn--small" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- MATCH ORCHESTRATOR MODAL (⚙) -->
+        <ui:VisualElement name="matchmaker-backdrop" class="modal-backdrop">
+            <ui:VisualElement name="matchmaker-modal" class="panel-surface matchmaker-modal">
+                <ui:VisualElement class="modal-header">
+                    <ui:Label text="⚙ MATCH ORCHESTRATOR" class="modal-title" />
+                    <ui:Button name="modal-close-btn" text="✕" class="hud-btn hud-btn--icon" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="modal-body">
+                    <ui:VisualElement class="modal-section">
+                        <ui:VisualElement class="modal-group">
+                            <ui:Label text="SCALE" class="modal-label" />
+                            <ui:Button name="scale-1v1-btn" text="1v1" class="hud-btn" />
+                            <ui:Button name="scale-2v2-btn" text="2v2" class="hud-btn" />
+                            <ui:Button name="scale-3v3-btn" text="3v3" class="hud-btn" />
+                            <ui:Button name="scale-4v4-btn" text="4v4" class="hud-btn hud-btn--active" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="modal-group">
+                            <ui:Label text="MAP" class="modal-label" />
+                            <ui:Button name="map-twinstraits-btn" text="Twin Straits" class="hud-btn hud-btn--active" />
+                            <ui:Button name="map-splitbasin-btn" text="Split Basin" class="hud-btn" />
+                            <ui:Button name="map-highcliffs-btn" text="High Cliffs" class="hud-btn" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="modal-group">
+                            <ui:Label text="SEED" class="modal-label" />
+                            <ui:TextField name="seed-field" value="42" class="seed-input tabular-num" />
+                            <ui:Button name="seed-random-btn" text="RND" class="hud-btn" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="seat-config-grid" class="seat-config-grid" />
+                    <ui:VisualElement name="batch-runner-slot" class="batch-runner-slot" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="modal-footer">
+                    <ui:Label name="modal-validation" text="" class="modal-validation" />
+                    <ui:VisualElement class="modal-actions">
+                        <ui:Button name="modal-balance-btn" text="BALANCE TEAMS" class="hud-btn" />
+                        <ui:Button name="modal-launch-btn" text="LAUNCH / RESTART" class="hud-btn hud-btn--primary" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

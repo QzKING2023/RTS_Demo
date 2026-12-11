@@ -1,0 +1,303 @@
+using System;
+using System.Globalization;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Entities;
+using UnityEngine;
+
+namespace RtsDemo.Presentation
+{
+    [Flags]
+    public enum SeatAnomalyFlags { None = 0, MassStall = 1, EnergyStall = 2, Disconnected = 4, Degeneration = 8 }
+
+    public struct SeatTelemetrySnapshot
+    {
+        public byte SeatIndex, TeamIndex;
+        public Faction Faction;
+        public bool Enabled, Eliminated;
+        public int LiveCores, ActiveMobileUnits, Factories, WarGates, DisconnectedNodes, MaxLatticeHops, Mothers, SiphonCysts;
+        public uint EliminationTick;
+        public TechTier FactoryTier, WarGateTier, MotherTier, MotherPeakTier;
+        public FactoryModuleKind FactoryModule;
+        public SeatEconomy Economy;
+        public SeatAnomalyFlags Anomalies;
+    }
+
+    public struct TeamTelemetrySnapshot
+    {
+        public byte TeamIndex;
+        public int Seats, EliminatedSeats, LiveCores, ActiveMobileUnits;
+        public float MassStored, EnergyStored, MassGeneration, EnergyGeneration, MassDemand, EnergyDemand;
+        public float MassStorageCap, EnergyStorageCap, MassSpent, EnergySpent, MotherMassStored;
+        public SeatAnomalyFlags Anomalies;
+
+        internal void Add(in SeatTelemetrySnapshot seat)
+        {
+            Seats++;
+            if (seat.Eliminated) EliminatedSeats++;
+            LiveCores += seat.LiveCores;
+            ActiveMobileUnits += seat.ActiveMobileUnits;
+            MassStored += seat.Economy.MassStored;
+            MassStorageCap += seat.Economy.MassStorageCap;
+            MassGeneration += seat.Economy.MassGeneration;
+            MassDemand += seat.Economy.MassDemand;
+            MassSpent += seat.Economy.MassSpent;
+            MotherMassStored += seat.Economy.MotherMassStored;
+            if (seat.Economy.UsesEnergy)
+            {
+                EnergyStored += seat.Economy.EnergyStored;
+                EnergyStorageCap += seat.Economy.EnergyStorageCap;
+                EnergyGeneration += seat.Economy.EnergyGeneration;
+                EnergyDemand += seat.Economy.EnergyDemand;
+                EnergySpent += seat.Economy.EnergySpent;
+            }
+            Anomalies |= seat.Anomalies;
+        }
+    }
+
+    public struct PerformanceTelemetrySnapshot
+    {
+        public const double TargetFrameBudgetMs = 33.3;
+        public double CurrentFrameMs, P95FrameMs, SimEcsMs;
+        public bool ExceedsFrameBudget => CurrentFrameMs > TargetFrameBudgetMs;
+        public int ActiveMobileUnits, CurrentInFlightProjectiles, PeakInFlightProjectiles;
+    }
+
+    public sealed class SpectatorTelemetrySnapshot
+    {
+        public SeatTelemetrySnapshot[] Seats { get; } = new SeatTelemetrySnapshot[MatchLaunchConfig.SeatCount];
+        public TeamTelemetrySnapshot TeamAlpha, TeamBravo;
+        public PerformanceTelemetrySnapshot Performance;
+        public string LatestDoctrineSummary = string.Empty;
+        public uint LatestDoctrineSequence;
+        public bool HasDoctrineEvent, Finished;
+        public Entity Match;
+        public uint Tick, Seed;
+        public int WinningTeam = -1;
+        public MapPreset MapPreset;
+        public double MatchTimeSeconds => Tick / (double)MatchState.TickRate;
+    }
+
+    public sealed class SpectatorTelemetryCollector
+    {
+        private const int FrameWindow = 120;
+        private readonly double[] frames = new double[FrameWindow];
+        private readonly double[] sortedFrames = new double[FrameWindow];
+        private int frameCount, nextFrame, peakProjectiles;
+        private Entity previousMatch;
+        private World previousWorld;
+        private uint latestSequence;
+        private string latestSummary;
+
+        public void ResetMatchTelemetry()
+        {
+            frameCount = nextFrame = peakProjectiles = 0;
+            previousMatch = Entity.Null;
+            previousWorld = null;
+            latestSequence = 0;
+            latestSummary = null;
+        }
+
+        public void Sample(EntityManager manager, Entity match, MatchLaunchConfig config,
+            SpectatorTelemetrySnapshot snapshot, double frameMsOverride = -1)
+        {
+            if (previousMatch != match || previousWorld != manager.World)
+            {
+                ResetMatchTelemetry();
+                previousMatch = match;
+                previousWorld = manager.World;
+            }
+
+            snapshot.Match = match;
+            snapshot.Seed = config?.Seed ?? 0;
+            snapshot.MapPreset = config?.MapPreset ?? default;
+            snapshot.TeamAlpha = new TeamTelemetrySnapshot { TeamIndex = 0 };
+            snapshot.TeamBravo = new TeamTelemetrySnapshot { TeamIndex = 1 };
+            var performance = new PerformanceTelemetrySnapshot
+            {
+                CurrentFrameMs = frameMsOverride >= 0 ? frameMsOverride : Time.unscaledDeltaTime * 1000.0
+            };
+            frames[nextFrame] = performance.CurrentFrameMs;
+            nextFrame = (nextFrame + 1) % FrameWindow;
+            frameCount = Math.Min(frameCount + 1, FrameWindow);
+            Array.Copy(frames, sortedFrames, frameCount);
+            Array.Sort(sortedFrames, 0, frameCount);
+            performance.P95FrameMs = sortedFrames[(int)Math.Ceiling(.95 * frameCount) - 1];
+
+            for (byte i = 0; i < snapshot.Seats.Length; i++)
+            {
+                var spec = config == null ? default : config.Seats[i];
+                snapshot.Seats[i] = new SeatTelemetrySnapshot
+                {
+                    SeatIndex = i, TeamIndex = spec.TeamIndex, Faction = spec.Faction
+                };
+            }
+
+            bool hasMatch = match != Entity.Null && manager.HasComponent<MatchState>(match);
+            var state = hasMatch ? manager.GetComponentData<MatchState>(match) : new MatchState { WinningTeam = -1 };
+            snapshot.Tick = state.Tick;
+            snapshot.Finished = state.Finished;
+            snapshot.WinningTeam = state.WinningTeam;
+            if (hasMatch)
+            {
+                SampleSeats(manager, match, snapshot.Seats);
+                SampleUnits(manager, snapshot.Seats);
+                foreach (var seat in snapshot.Seats)
+                {
+                    if (!seat.Enabled) continue;
+                    if (seat.TeamIndex == 0) snapshot.TeamAlpha.Add(seat);
+                    else snapshot.TeamBravo.Add(seat);
+                }
+
+                performance.ActiveMobileUnits = snapshot.TeamAlpha.ActiveMobileUnits + snapshot.TeamBravo.ActiveMobileUnits;
+                if (manager.HasBuffer<Projectile>(match))
+                    performance.CurrentInFlightProjectiles = manager.GetBuffer<Projectile>(match, true).Length;
+                SimulationStepTimingUtility.ConsumeFrameMetrics(manager, match, out performance.SimEcsMs, out int tickPeak);
+                peakProjectiles = Math.Max(peakProjectiles, Math.Max(tickPeak, performance.CurrentInFlightProjectiles));
+                performance.PeakInFlightProjectiles = peakProjectiles;
+                SampleDoctrine(manager, match);
+            }
+
+            snapshot.Performance = performance;
+            snapshot.HasDoctrineEvent = hasMatch && latestSummary != null;
+            snapshot.LatestDoctrineSequence = snapshot.HasDoctrineEvent ? latestSequence : 0;
+            snapshot.LatestDoctrineSummary = snapshot.HasDoctrineEvent ? latestSummary : string.Empty;
+        }
+
+        private static void SampleSeats(EntityManager manager, Entity match, SeatTelemetrySnapshot[] seats)
+        {
+            if (manager.HasBuffer<SeatState>(match))
+            {
+                foreach (var state in manager.GetBuffer<SeatState>(match, true))
+                {
+                    ref var seat = ref seats[state.SeatIndex];
+                    seat.Enabled = true;
+                    seat.TeamIndex = state.TeamIndex;
+                    seat.Faction = state.Faction;
+                    seat.LiveCores = state.LiveCores;
+                    seat.EliminationTick = state.EliminationTick;
+                    seat.Eliminated = state.EliminationTick != 0 || state.LiveCores == 0;
+                }
+            }
+
+            if (!manager.HasBuffer<SeatEconomy>(match)) return;
+            foreach (var economy in manager.GetBuffer<SeatEconomy>(match, true))
+            {
+                ref var seat = ref seats[economy.SeatIndex];
+                seat.Economy = economy;
+                if (economy.MassDemand > 0 && economy.MassThrottle < 1f)
+                    seat.Anomalies |= SeatAnomalyFlags.MassStall;
+                if (economy.UsesEnergy && economy.EnergyStalled)
+                    seat.Anomalies |= SeatAnomalyFlags.EnergyStall;
+            }
+        }
+
+        private static void SampleUnits(EntityManager manager, SeatTelemetrySnapshot[] seats)
+        {
+            using var builder = new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<SimId, UnitIdentity, UnitSeatTeam, Health>().WithNone<Wreckage>();
+            using var query = manager.CreateEntityQuery(builder);
+            using var units = query.ToEntityArray(Allocator.Temp);
+            foreach (var unit in units)
+            {
+                if (manager.GetComponentData<Health>(unit).Current <= 0) continue;
+                var owner = manager.GetComponentData<UnitSeatTeam>(unit);
+                ref var seat = ref seats[owner.SeatIndex];
+                if (!seat.Enabled) continue;
+
+                if (!manager.GetComponentData<UnitIdentity>(unit).IsStructure)
+                    seat.ActiveMobileUnits++;
+                if (manager.HasComponent<UniversalFactoryState>(unit))
+                {
+                    var factory = manager.GetComponentData<UniversalFactoryState>(unit);
+                    if (seat.Factories++ == 0 || factory.BaseTier > seat.FactoryTier)
+                    {
+                        seat.FactoryTier = factory.BaseTier;
+                        seat.FactoryModule = factory.ActiveModule;
+                    }
+                }
+                if (manager.HasComponent<WarGateState>(unit))
+                {
+                    seat.WarGates++;
+                    var gate = manager.GetComponentData<WarGateState>(unit);
+                    if (gate.Tier > seat.WarGateTier) seat.WarGateTier = gate.Tier;
+                }
+                if (manager.HasComponent<LatticeConnection>(unit))
+                {
+                    var connection = manager.GetComponentData<LatticeConnection>(unit);
+                    if (connection.Disconnected)
+                    {
+                        seat.DisconnectedNodes++;
+                        seat.Anomalies |= SeatAnomalyFlags.Disconnected;
+                    }
+                    else seat.MaxLatticeHops = Math.Max(seat.MaxLatticeHops, connection.Hops);
+                }
+                if (manager.HasComponent<MotherMassState>(unit))
+                {
+                    seat.Mothers++;
+                    var mother = manager.GetComponentData<MotherMassState>(unit);
+                    if (mother.CurrentTier > seat.MotherTier) seat.MotherTier = mother.CurrentTier;
+                    if (mother.PeakTier > seat.MotherPeakTier) seat.MotherPeakTier = mother.PeakTier;
+                    if (mother.IsDegenerated) seat.Anomalies |= SeatAnomalyFlags.Degeneration;
+                }
+                if (manager.HasComponent<SiphonCystState>(unit)) seat.SiphonCysts++;
+            }
+        }
+
+        private void SampleDoctrine(EntityManager manager, Entity match)
+        {
+            if (!manager.HasBuffer<AiDoctrineEvent>(match)) return;
+            var events = manager.GetBuffer<AiDoctrineEvent>(match, true);
+            if (events.Length == 0) return;
+            var latest = events[events.Length - 1];
+            if (latestSummary != null && latest.Sequence == latestSequence) return;
+            latestSummary = SpectatorFormatters.FormatDoctrineSummary(latest);
+            latestSequence = latest.Sequence;
+        }
+    }
+
+    public static class SpectatorFormatters
+    {
+        public static string FormatClock(double seconds)
+        {
+            long elapsed = (long)Math.Max(0, seconds);
+            return FormattableString.Invariant($"{elapsed / 60:00}:{elapsed % 60:00}");
+        }
+
+        public static string FormatRate(double rate) => rate.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "/s";
+        public static string FormatMilliseconds(double milliseconds) => milliseconds.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
+
+        public static string FormatTier(TechTier tier) => tier switch
+        {
+            TechTier.T1 => "T1",
+            TechTier.T2 => "T2",
+            TechTier.T3 => "T3",
+            TechTier.Experimental => "Experimental",
+            _ => "—"
+        };
+
+        public static string FormatSeatStatus(in SeatTelemetrySnapshot seat)
+        {
+            if (!seat.Enabled) return "Disabled";
+            if (!seat.Eliminated) return "Active";
+            return "Assassination · " + FormatClock(seat.EliminationTick / (double)MatchState.TickRate);
+        }
+
+        public static string FormatDoctrineSummary(in AiDoctrineEvent entry)
+        {
+            string summary = FormattableString.Invariant(
+                $"{FormatClock(entry.MatchTimeSeconds)}  S{entry.SeatIndex + 1}  {entry.Faction}  {entry.EventKind}");
+            var fields = entry.ValidFields;
+            if ((fields & AiEventFields.Tier) != 0) summary += "  " + FormatTier(entry.TechTier);
+            if ((fields & AiEventFields.Module) != 0) summary += "  " + entry.FactoryModule;
+            if ((fields & AiEventFields.Product) != 0) summary += FormattableString.Invariant($"  #{entry.UnitId}");
+            if ((fields & AiEventFields.Location) != 0)
+                summary += FormattableString.Invariant($"  ({entry.TargetCell.x}, {entry.TargetCell.y})");
+            if ((fields & AiEventFields.Objective) != 0) summary += "  " + entry.Objective;
+            return summary;
+        }
+    }
+}

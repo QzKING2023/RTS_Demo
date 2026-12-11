@@ -30,6 +30,7 @@ namespace RtsDemo.Presentation
 
         public float ZoomPercent => zoomPercent;
         public Vector3 FocusPoint => focus;
+        public bool InputBlocked { get; set; }
 
         public void ConfigureBounds(float width, float depth, float maxElevation, World world = null) =>
             ConfigureBounds(new Bounds(new Vector3(width, maxElevation, depth) * .5f,
@@ -103,7 +104,7 @@ namespace RtsDemo.Presentation
 
         private void Update()
         {
-            if (!configured || !Application.IsPlaying(gameObject))
+            if (!configured || !Application.IsPlaying(gameObject) || InputBlocked)
                 return;
 
             float dt = Time.unscaledDeltaTime;

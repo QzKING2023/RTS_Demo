@@ -5,10 +5,12 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
+using RtsDemo.Presentation.UI;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 namespace RtsDemo.Editor
 {
@@ -27,6 +29,16 @@ namespace RtsDemo.Editor
                 if (Path.GetFileName(file) != "Palette.cs" &&
                     Regex.IsMatch(File.ReadAllText(file), @"\b(?:Color\s*\.\s*\w+|new\s+Color(?:32)?\s*\()"))
                     issues.Add($"Color literal outside Palette in {file}.");
+            }
+
+            const string uiFolder = "Assets/RtsDemo/Presentation/UI";
+            if (Directory.Exists(uiFolder))
+            {
+                foreach (string ussFile in Directory.EnumerateFiles(uiFolder, "*.uss", SearchOption.AllDirectories))
+                {
+                    if (Regex.IsMatch(File.ReadAllText(ussFile), @"#[0-9A-Fa-f]{3,8}\b|\brgba?\s*\("))
+                        issues.Add($"Raw color literal outside Palette.uss custom properties in {ussFile}.");
+                }
             }
 
             if (!File.Exists(SpectatorSceneSetup.ScenePath))
@@ -57,10 +69,17 @@ namespace RtsDemo.Editor
 
                 foreach (var component in components)
                     if (component is Terrain or Rigidbody or Collider ||
-                        (component != null && component.GetType().Name.StartsWith("NavMesh", StringComparison.Ordinal)))
+                        (component != null && (component.GetType().Name.StartsWith("NavMesh", StringComparison.Ordinal) ||
+                            component.GetType().Name == "Canvas")))
                         issues.Add($"Forbidden component in Spectator: {component.GetType().Name}.");
 
-                var renderers = components.OfType<Renderer>().ToArray();
+                var panelRenderers = components.OfType<PanelRenderer>().ToArray();
+                if (panelRenderers.Length != 1 || panelRenderers[0].panelSettings == null ||
+                    panelRenderers[0].visualTreeAsset == null ||
+                    !panelRenderers[0].TryGetComponent<SpectatorHudController>(out _))
+                    issues.Add("Spectator must contain one UI Toolkit PanelRenderer wired to PanelSettings, UXML, and SpectatorHudController.");
+
+                var renderers = components.OfType<Renderer>().Where(renderer => renderer is not PanelRenderer).ToArray();
                 var bootstraps = components.OfType<SpectatorBootstrap>().ToArray();
                 if (bootstraps.Length != 1 || renderers.Length != 1 ||
                     !renderers[0].TryGetComponent<BattlefieldRenderer>(out _))

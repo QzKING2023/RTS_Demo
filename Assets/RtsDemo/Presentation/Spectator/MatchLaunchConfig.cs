@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using Unity.Mathematics;
+
+namespace RtsDemo.Presentation
+{
+    public enum MapPreset { TwinStraits, SplitBasin, HighCliffs }
+
+    public readonly struct MapPresetSpec
+    {
+        public readonly int2 Size;
+        public readonly MapSymmetry Symmetry;
+        public readonly uint SeedSalt;
+        public readonly string DisplayName;
+
+        public MapPresetSpec(int2 size, MapSymmetry symmetry, uint seedSalt, string displayName)
+        {
+            Size = size;
+            Symmetry = symmetry;
+            SeedSalt = seedSalt;
+            DisplayName = displayName;
+        }
+
+        public static MapPresetSpec For(MapPreset preset) => preset switch
+        {
+            MapPreset.TwinStraits => new(new int2(34, 26), MapSymmetry.Rotational180, 0, "Twin Straits"),
+            MapPreset.SplitBasin => new(new int2(40, 30), MapSymmetry.MirrorX, 0x9E3779B9u, "Split Basin"),
+            MapPreset.HighCliffs => new(new int2(46, 34), MapSymmetry.MirrorZ, 0x85EBCA6Bu, "High Cliffs"),
+            _ => throw new ArgumentOutOfRangeException(nameof(preset))
+        };
+    }
+
+    public struct SeatLaunchSpec
+    {
+        public byte SeatIndex, TeamIndex;
+        public Faction Faction;
+        public bool Enabled;
+    }
+
+    public sealed class MatchLaunchConfig
+    {
+        public const int SeatCount = 8;
+        public int SeatsPerTeam { get; private set; }
+        public MapPreset MapPreset { get; set; }
+        public uint Seed { get; set; }
+        public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
+
+        private MatchLaunchConfig() { }
+
+        public static MatchLaunchConfig CreateDefault(int seatsPerTeam = 4, MapPreset mapPreset = MapPreset.TwinStraits,
+            uint seed = 42)
+        {
+            var config = new MatchLaunchConfig { MapPreset = mapPreset, Seed = seed };
+            for (byte i = 0; i < SeatCount; i++)
+                config.Seats[i] = new SeatLaunchSpec
+                {
+                    SeatIndex = i, TeamIndex = Palette.TeamForSeat(i), Faction = (Faction)((i % 4) % 3)
+                };
+            config.SetSeatsPerTeam(seatsPerTeam);
+            return config;
+        }
+
+        public void SetSeatsPerTeam(int count)
+        {
+            if (count < 1 || count > 4)
+                throw new ArgumentOutOfRangeException(nameof(count));
+
+            SeatsPerTeam = count;
+            for (int i = 0; i < SeatCount; i++)
+                Seats[i].Enabled = i % 4 < count;
+            AutoBalanceTeams();
+        }
+
+        public void SetSeatFaction(int seatIndex, Faction faction)
+        {
+            if (faction is not (Faction.Atlas or Faction.Lattice or Faction.Amalgam))
+                throw new ArgumentOutOfRangeException(nameof(faction));
+            Seats[seatIndex].Faction = faction;
+        }
+
+        public void SetSeatTeam(int seatIndex, int teamIndex)
+        {
+            if (teamIndex < 0 || teamIndex > 1)
+                throw new ArgumentOutOfRangeException(nameof(teamIndex));
+            Seats[seatIndex].TeamIndex = (byte)teamIndex;
+        }
+
+        public void AutoBalanceTeams()
+        {
+            int alpha = 0, bravo = 0;
+            foreach (var seat in Seats)
+            {
+                if (!seat.Enabled) continue;
+                if (seat.TeamIndex == 0) alpha++;
+                if (seat.TeamIndex == 1) bravo++;
+            }
+
+            for (int i = SeatCount - 1; i >= 0 && alpha != bravo; i--)
+            {
+                if (!Seats[i].Enabled) continue;
+                if (alpha > bravo && Seats[i].TeamIndex == 0)
+                {
+                    Seats[i].TeamIndex = 1;
+                    alpha--;
+                    bravo++;
+                }
+                else if (bravo > alpha && Seats[i].TeamIndex == 1)
+                {
+                    Seats[i].TeamIndex = 0;
+                    bravo--;
+                    alpha++;
+                }
+            }
+        }
+
+        public bool Validate(out string error)
+        {
+            if (SeatsPerTeam < 1 || SeatsPerTeam > 4 || !Enum.IsDefined(typeof(MapPreset), MapPreset))
+            {
+                error = "Select a valid map preset and one to four seats per team.";
+                return false;
+            }
+
+            int alpha = 0, bravo = 0;
+            for (int i = 0; i < SeatCount; i++)
+            {
+                var seat = Seats[i];
+                if (seat.SeatIndex != i || seat.TeamIndex > 1 ||
+                    seat.Faction is not (Faction.Atlas or Faction.Lattice or Faction.Amalgam))
+                {
+                    error = $"Seat {i + 1} has an invalid index, team, or faction.";
+                    return false;
+                }
+                if (!seat.Enabled) continue;
+                if (seat.TeamIndex == 0) alpha++;
+                else bravo++;
+            }
+
+            error = alpha == SeatsPerTeam && bravo == SeatsPerTeam ? null :
+                $"Each team must have {SeatsPerTeam} enabled seats.";
+            return error == null;
+        }
+
+        public MatchLaunchConfig Clone()
+        {
+            var clone = new MatchLaunchConfig { SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed };
+            Array.Copy(Seats, clone.Seats, SeatCount);
+            return clone;
+        }
+
+        public MapBlueprint BuildMap()
+        {
+            var preset = MapPresetSpec.For(MapPreset);
+            return SymmetricMapGenerator.Generate(preset.Size, Seed ^ preset.SeedSalt, preset.Symmetry);
+        }
+
+        public MatchSetup BuildMatchSetup(MapBlueprint map)
+        {
+            if (map == null) throw new ArgumentNullException(nameof(map));
+            if (!Validate(out string error)) throw new InvalidOperationException(error);
+
+            var setup = new MatchSetup { Seats = new SeatSetup[2 * SeatsPerTeam] };
+            var anchors = BuildAnchors(map);
+            var teamSlots = new int[2];
+            int next = 0;
+            foreach (var seat in Seats)
+            {
+                if (!seat.Enabled) continue;
+                int slot = teamSlots[seat.TeamIndex]++;
+                var anchor = anchors[slot];
+                if (seat.TeamIndex == 1)
+                    anchor = MapSymmetryTransform.Apply(map.Symmetry, map.Size, anchor);
+                bool usesEnergy = seat.Faction != Faction.Amalgam;
+                setup.Seats[next++] = new SeatSetup
+                {
+                    SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, OverrideTeam = true,
+                    Faction = seat.Faction, Anchor = anchor, MassStorageCap = 210, StartingMass = 210,
+                    EnergyStorageCap = usesEnergy ? 720 : 0, StartingEnergy = usesEnergy ? 720 : 0,
+                    Loadout = new[] { new StartingUnit { UnitId = (ushort)(101 + 100 * (int)seat.Faction), Count = 1 } }
+                };
+            }
+            return setup;
+        }
+
+        public IReadOnlyList<byte> GetAiControlledSeatIndices()
+        {
+            var seats = new List<byte>(SeatsPerTeam * 2);
+            foreach (var seat in Seats)
+                if (seat.Enabled) seats.Add(seat.SeatIndex);
+            return seats;
+        }
+
+        private int2[] BuildAnchors(MapBlueprint map)
+        {
+            var anchors = new int2[SeatsPerTeam];
+            var occupied = new HashSet<int2>();
+            bool acrossX = map.Symmetry == MapSymmetry.MirrorX;
+            for (int i = 0; i < anchors.Length; i++)
+            {
+                int along = (i + 1) * (acrossX ? map.Size.y : map.Size.x) / (SeatsPerTeam + 1);
+                var target = acrossX ? new int2(1, along) : new int2(along, 1);
+                float best = float.PositiveInfinity;
+                for (int z = 1; z < map.Size.y - 1; z++)
+                for (int x = 1; x < map.Size.x - 1; x++)
+                {
+                    var cell = new int2(x, z);
+                    var partner = MapSymmetryTransform.Apply(map.Symmetry, map.Size, cell);
+                    float distance = math.distancesq((float2)cell, target);
+                    if (distance >= best || cell.Equals(partner) || occupied.Contains(cell) ||
+                        occupied.Contains(partner) || !IsPlains(map[cell]) || !IsPlains(map[partner]))
+                        continue;
+
+                    best = distance;
+                    anchors[i] = cell;
+                }
+
+                if (float.IsPositiveInfinity(best))
+                    throw new InvalidOperationException("The map has too few paired plains spawn cells.");
+
+                occupied.Add(anchors[i]);
+                occupied.Add(MapSymmetryTransform.Apply(map.Symmetry, map.Size, anchors[i]));
+            }
+            return anchors;
+        }
+
+        private static bool IsPlains(MapCell cell) =>
+            cell.Tier == ElevationTier.Plains && cell.Ramp == RampDirection.None;
+    }
+}
