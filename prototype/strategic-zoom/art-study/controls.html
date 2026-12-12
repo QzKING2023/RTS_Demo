@@ -1,0 +1,211 @@
+<style>
+  #study {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px;
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    background: #101a24f2;
+    border: 1px solid #ffffff40;
+    border-radius: 12px;
+    box-shadow: 0 6px 24px #0004;
+    white-space: nowrap;
+    z-index: 8;
+    max-width: 98vw;
+    overflow: auto;
+  }
+  body:has(#gallery:not([hidden])) :is(#study, #restoreArt, #tuneArt) {
+    display: none;
+  }
+  #study[hidden] {
+    display: none;
+  }
+  #study button,
+  #study a,
+  #study select {
+    border-radius: 7px;
+    padding: 9px 12px;
+    color: #e9f0f4;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    line-height: 20px;
+    height: 39px;
+  }
+  #study select {
+    background: #233445;
+  }
+  #study button:hover,
+  #study a:hover {
+    background: #344553;
+  }
+  #study button[aria-pressed='true'] {
+    background: #e1f8f6;
+    color: #122427;
+  }
+  #study b {
+    font:
+      600 13px Consolas,
+      monospace;
+    margin-right: 5px;
+  }
+  #restoreArt {
+    position: fixed;
+    left: 50%;
+    bottom: 5px;
+    transform: translateX(-50%);
+    z-index: 10;
+    border-radius: 5px;
+    background: #121e2cda;
+    color: #daf3ff;
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+  #restoreArt[hidden] {
+    display: none;
+  }
+  #tuneArt {
+    position: fixed;
+    bottom: 85px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 10px;
+    padding: 14px 20px;
+    background: #101a24f2;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  #tuneArt label {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    line-height: 32px;
+  }
+  #tuneArt input {
+    accent-color: #95e6df;
+    width: 180px;
+  }
+  #tuneArt output {
+    width: 46px;
+    text-align: right;
+  }
+  #study button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+</style>
+<nav id="study" aria-label="战场基调"></nav>
+<aside id="tuneArt" hidden>
+  <label
+    >环境明度<input id="lumArt" type="range" min="65" max="135" value="100" /><output>100%</output></label
+  >
+  <label>环境彩度<input id="satArt" type="range" min="0" max="135" value="100" /><output>100%</output></label>
+</aside>
+<button id="restoreArt" hidden>返回光色实验 · H</button>
+<script>
+  (() => {
+    const nav = $('#study'),
+      back = $('#restoreArt');
+    const tune = $('#tuneArt');
+    new MutationObserver(() => {
+      if (!gallery.active) setClean(HUD.hidden);
+    }).observe($('#gallery'), { attributes: true, attributeFilter: ['hidden'] });
+    function adjust() {
+      artValue = $('#lumArt').value / 100;
+      artChroma = $('#satArt').value / 100;
+      tune.querySelectorAll('input').forEach((n) => (n.nextElementSibling.value = n.value + '%'));
+    }
+    tune.oninput = adjust;
+    const setClean = (flag) => {
+      HUD.hidden = flag;
+      stage.classList.toggle('clean', flag);
+      nav.hidden = !flag;
+      back.hidden = flag;
+      tune.hidden = true;
+    };
+    function sync() {
+      nav
+        .querySelectorAll('[data-tone]')
+        .forEach((b) => b.setAttribute('aria-pressed', b.dataset.tone === studyKey));
+      $('#runArt').textContent = speed ? 'Ⅱ 暂停' : '▶ 播放';
+      $('#camArt').value = view;
+      $('#settingsArt').disabled = studyKey === 'O';
+      if (studyKey === 'O' || nav.hidden) tune.hidden = true;
+      $('#settingsArt').setAttribute('aria-pressed', !tune.hidden);
+    }
+    nav.innerHTML =
+      '<a href="Compare.html">‹ 四图对照</a>' +
+      Object.entries(schemes)
+        .map(
+          ([k, p]) => '<button data-tone="' + k + '"><b>' + k + '</b>' + p.name.split(' · ')[0] + '</button>',
+        )
+        .join('') +
+      '<select id="camArt" aria-label="机位">' +
+      views.map((v, i) => '<option value="' + i + '">' + (i + 1) + ' ' + v + '</option>').join('') +
+      '</select>' +
+      '<button id="runArt"></button><button id="zeroArt" title="重置到同一时刻">复位</button><button id="hudArt">观战 HUD</button><button id="pureArt" title="按 F 恢复">净屏 F</button>';
+    $('#hudArt').insertAdjacentHTML('beforebegin', '<button id="settingsArt">调色</button>');
+    function reset() {
+      time = 1.65;
+      speed = 0;
+      started = false;
+      setView(view);
+      $('#lumArt').value = $('#satArt').value = 100;
+      adjust();
+      sync();
+    }
+    nav.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      b.blur();
+      if (b.dataset.tone) studyKey = b.dataset.tone;
+      if (b.id === 'hudArt') setClean(false);
+      if (b.id === 'runArt') action('pause');
+      if (b.id === 'zeroArt') reset();
+      if (b.id === 'settingsArt') tune.hidden = !tune.hidden;
+      if (b.id === 'pureArt') nav.hidden = true;
+      sync();
+    };
+    $('#camArt').onchange = (e) => {
+      setView(+e.target.value);
+      e.target.blur();
+      sync();
+    };
+    back.onclick = () => setClean(true);
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || gallery.active || overlay) return;
+        const k = e.key.toUpperCase();
+        if (k === 'H' || k === 'F' || Object.hasOwn(schemes, k)) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          if (k === 'H') setClean(!HUD.hidden);
+          else if (k === 'F') {
+            if (!HUD.hidden) setClean(true);
+            else nav.hidden = !nav.hidden;
+          } else studyKey = k;
+        }
+        if (k === 'ESCAPE' && nav.hidden && HUD.hidden) nav.hidden = false;
+        queueMicrotask(sync);
+      },
+      true,
+    );
+    window.addEventListener('click', () => {
+      if (gallery.active) return;
+      if (!HUD.hidden && !nav.hidden) setClean(false);
+      if (HUD.hidden && !back.hidden) setClean(true);
+      sync();
+    });
+    stage.addEventListener('wheel', sync);
+    if (!query.has('t')) time = 1.65;
+    if (!query.has('play')) speed = 0;
+    setClean(!query.has('hud'));
+    if (query.has('capture')) nav.hidden = back.hidden = true;
+    sync();
+  })();
+</script>

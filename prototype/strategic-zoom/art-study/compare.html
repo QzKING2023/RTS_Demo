@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>双海峡 · 战场基调对照</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #10161d;
+      color: #e7edf3;
+      font:
+        14px 'Segoe UI',
+        'Microsoft YaHei',
+        sans-serif;
+    }
+    main {
+      width: min(96vw, calc((100vh - 222px) * 1.77778));
+      min-width: min(96vw, 840px);
+      margin: auto;
+    }
+    header,
+    footer,
+    nav,
+    .meta,
+    .group,
+    #tools,
+    .tag {
+      display: flex;
+      align-items: center;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      min-height: 76px;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0;
+      letter-spacing: 1px;
+    }
+    small {
+      font-size: 12px;
+      font-weight: 400;
+      color: #94a7b9;
+      letter-spacing: 1px;
+    }
+    nav,
+    .group {
+      padding: 3px;
+      border-radius: 8px;
+      background: #1c2632;
+      gap: 2px;
+    }
+    button,
+    a,
+    select {
+      font: inherit;
+      color: #bdcbd8;
+      border: none;
+      cursor: pointer;
+      border-radius: 6px;
+      background: none;
+      padding: 7px 14px;
+      text-decoration: none;
+    }
+    button:hover,
+    select:hover,
+    a:hover {
+      color: white;
+      background: #304153;
+    }
+    button[aria-pressed='true'] {
+      background: #384a5c;
+      color: white;
+    }
+    #live {
+      background: #bcece6;
+      color: #15343b;
+      font-weight: bold;
+    }
+    #live:hover {
+      background: #e6fffa;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+    }
+    .card {
+      padding: 0;
+      width: 100%;
+      overflow: hidden;
+      text-align: left;
+      border: 1px solid #2c3845;
+      background: #17202a;
+      transition: border-color 0.2s;
+    }
+    .card:hover {
+      border-color: #ccdbe9;
+      background: #202e3c;
+    }
+    img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16/9;
+      object-fit: contain;
+    }
+    .meta {
+      height: 38px;
+      gap: 12px;
+      padding: 0 14px;
+      color: #f4f7fa;
+    }
+    .meta b,
+    .tag b {
+      color: var(--color);
+      font:
+        bold 16px Consolas,
+        monospace;
+    }
+    .meta small {
+      margin-left: auto;
+      letter-spacing: 0;
+    }
+    .meta i {
+      display: inline-block;
+      width: 16px;
+      height: 12px;
+      margin-left: 3px;
+      border-radius: 2px;
+    }
+    footer {
+      min-height: 52px;
+      font-size: 12px;
+      color: #a2afbf;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #tools {
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    select,
+    #tools button {
+      background: #22303f;
+      color: white;
+    }
+    #stage {
+      position: relative;
+      border-radius: 6px;
+      overflow: hidden;
+      margin: auto;
+      width: min(100%, calc((100vh - 190px) * 1.77778));
+    }
+    #right {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 0 0 var(--at));
+    }
+    #curtain {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      appearance: none;
+      opacity: 0;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    #curtain::-webkit-slider-thumb {
+      appearance: none;
+      width: 1px;
+      height: 100%;
+    }
+    #divider {
+      pointer-events: none;
+      position: absolute;
+      left: var(--at);
+      height: 100%;
+      top: 0;
+      border-left: 2px solid white;
+      filter: drop-shadow(0 1px 3px #0007);
+    }
+    #divider:after {
+      content: '‹  ›';
+      position: absolute;
+      top: 50%;
+      transform: translate(-52%, -50%);
+      color: #142332;
+      background: white;
+      border-radius: 50%;
+      width: 42px;
+      text-align: center;
+      line-height: 42px;
+      font-size: 24px;
+      font-weight: bold;
+    }
+    .tag {
+      position: absolute;
+      top: 16px;
+      background: #0d1725e6;
+      padding: 8px 12px;
+      gap: 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    #tagL {
+      left: 16px;
+    }
+    #tagR {
+      right: 16px;
+    }
+    #stage:focus-within {
+      outline: 2px solid #aadbd9;
+    }
+    @media (max-width: 860px) {
+      header {
+        padding: 12px 0;
+      }
+      #grid {
+        grid-template-columns: 1fr;
+      }
+      footer {
+        padding: 12px 0;
+      }
+      h1 {
+        width: 100%;
+      }
+      button,
+      select,
+      a {
+        padding: 7px 9px;
+      }
+      .meta {
+        padding: 0 10px;
+        gap: 6px;
+      }
+      .meta i {
+        width: 9px;
+      }
+      .meta small {
+        font-size: 10px;
+      }
+      #tools {
+        flex-wrap: wrap;
+      }
+      .tag {
+        font-size: 11px;
+        padding: 5px;
+      }
+      #tagL {
+        left: 6px;
+      }
+      #tagR {
+        right: 6px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>双海峡　<small>战场基调对照</small></h1>
+      <nav aria-label="机位"></nav>
+      <div class="group"><button id="four">四图</button><button id="pair">滑动对比</button></div>
+      <a id="live" href="Live.html">进入 3D ↗</a>
+    </header>
+    <section id="grid"></section>
+    <section id="split" hidden>
+      <div id="tools">
+        <select aria-label="左侧方案" id="l"></select
+        ><button id="swap" aria-label="交换左右">⇄</button
+        ><select aria-label="右侧方案" id="r"></select
+        ><button id="full">单看右图</button>
+      </div>
+      <div id="stage" style="--at: 50%">
+        <img id="left" alt="" /><img id="right" alt="" />
+        <div id="divider"></div>
+        <div class="tag" id="tagL"></div>
+        <div class="tag" id="tagR"></div>
+        <input id="curtain" aria-label="拖动比较" type="range" min="0" max="1000" value="500" />
+      </div>
+    </section>
+    <footer>
+      <span id="tip">点任意画面，拖动分隔线对照原版</span
+      ><span>同一时刻 1.65 s　 /　WebGL 原型　 /　1920 × 1080</span>
+    </footer>
+  </main>
+  <script>
+    const files = FRAMES_PLACEHOLDER;
+    const tones = {
+      O: ['深岩海峡', '原版 · 冷灰岩层', '434c55', '1d415e', '315654'],
+      A: ['青岚海岸', '晴日 · 草甸与浅海', 'b0b888', '2681a0', '30705c'],
+      B: ['冰川峡湾', '薄雾 · 冷色漫射光', '829da3', '316599', '365a65'],
+      C: ['琥珀台地', '斜阳 · 暖色岩层', 'ceb18d', '397c91', '935e51'],
+    };
+    const el = (id) => document.getElementById(id),
+      nav = document.querySelector('nav');
+    let view = 3,
+      mode = 0;
+    const cameras = { 1: '近地', 2: '跟飞', 3: '战术', 4: '全图' };
+    for (const i of [3, 2, 1, 4]) {
+      const b = document.createElement('button');
+      b.textContent = cameras[i];
+      b.value = i;
+      b.onclick = () => {
+        view = i;
+        render();
+      };
+      nav.append(b);
+    }
+    for (const [k, [name, note, ...swatches]] of Object.entries(tones)) {
+      const b = document.createElement('button');
+      b.className = 'card';
+      b.style.setProperty('--color', { O: '#96a9be', A: '#b8de92', B: '#9cd5f4', C: '#f7c18f' }[k]);
+      b.innerHTML =
+        '<img alt="' +
+        name +
+        '"><div class="meta"><b>' +
+        k +
+        '</b><strong>' +
+        name +
+        '</strong><small>' +
+        note +
+        '</small><span>' +
+        swatches.map((c) => '<i style="background:#' + c + '"></i>').join('') +
+        '</span></div>';
+      b.onclick = () => {
+        el('l').value = k === 'O' ? 'A' : 'O';
+        el('r').value = k;
+        mode = 1;
+        el('curtain').value = 500;
+        render();
+      };
+      el('grid').append(b);
+      for (const id of ['l', 'r']) el(id).add(new Option(k + '  ' + name, k));
+    }
+    el('r').value = 'A';
+    function slide() {
+      el('stage').style.setProperty('--at', mode === 2 ? '0%' : el('curtain').value / 10 + '%');
+    }
+    function render() {
+      const l = el('l').value,
+        r = el('r').value;
+      [...nav.children].forEach((b) => b.setAttribute('aria-pressed', b.value == view));
+      el('four').setAttribute('aria-pressed', !mode);
+      el('pair').setAttribute('aria-pressed', mode > 0);
+      el('grid').hidden = !!mode;
+      el('split').hidden = !mode;
+      el('live').href = 'Live.html?view=' + view + '&tone=' + r + '&t=1.65';
+      if (!mode)
+        Object.keys(tones).forEach((k, i) => (el('grid').children[i].firstChild.src = files[k + view]));
+      else {
+        for (const [k, img, tag] of [
+          [l, 'left', 'tagL'],
+          [r, 'right', 'tagR'],
+        ]) {
+          el(img).src = files[k + view];
+          el(img).alt = tones[k][0];
+          el(tag).textContent = k + ' · ' + tones[k][0];
+        }
+        for (const id of ['divider', 'curtain', 'tagL']) el(id).hidden = mode === 2;
+        el('full').textContent = mode === 2 ? '恢复对比' : '单看右图';
+        slide();
+      }
+      el('tip').textContent = [
+        '点任意画面，拖动分隔线对照原版',
+        '左右可任选两版 · 拖动白线比较 · 进入 3D 查看右图',
+        '按 O / A / B / C 切换 · Esc 返回四图',
+      ][mode];
+    }
+    for (const id of ['l', 'r'])
+      el(id).onchange = () => {
+        if (el('l').value === el('r').value)
+          el(id === 'l' ? 'r' : 'l').value = el(id).value === 'O' ? 'A' : 'O';
+        render();
+      };
+    el('curtain').oninput = slide;
+    el('swap').onclick = () => {
+      [el('l').value, el('r').value] = [el('r').value, el('l').value];
+      render();
+    };
+    el('full').onclick = () => {
+      mode = mode === 2 ? 1 : 2;
+      render();
+    };
+    el('four').onclick = () => {
+      mode = 0;
+      render();
+    };
+    el('pair').onclick = () => {
+      mode = 1;
+      render();
+    };
+    window.onkeydown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toUpperCase();
+      if (Object.hasOwn(tones, k)) {
+        mode = 2;
+        el('r').value = k;
+        if (el('l').value === k) el('l').value = k === 'O' ? 'A' : 'O';
+      } else if (k === 'ESCAPE') mode = 0;
+      else if (cameras[k]) view = +k;
+      else return;
+      render();
+    };
+    render();
+  </script>
+</html>
