@@ -98,9 +98,6 @@ namespace RtsDemo.Tests
             Assert.That(shot.Tick,Is.EqualTo(f.State.Tick));
             Assert.That(shot.HitId,Is.EqualTo(f.Manager.GetComponentData<SimId>(target).Value));
             Assert.That(shot.Start,Is.EqualTo(new float3(14,5,14)));
-            using var catalogQuery = f.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
-            var catalog = catalogQuery.GetSingleton<UnitCatalogSingleton>().Catalog;
-            Assert.That(catalog.Value.TryGetById(101,out var victim),Is.True);
             Assert.That(shot.End,Is.EqualTo(f.Pose(2).Center));
             Assert.That(f.Manager.GetComponentData<Health>(target).Current,Is.EqualTo(hp-7));
             Assert.That(f.Economy[0].EnergyStored,Is.EqualTo(energy-5*rank));
@@ -158,9 +155,6 @@ namespace RtsDemo.Tests
                 f.Manager.AddComponentData(f.Units[i],new EnergyShield { Current = 5, Max = 5,
                     Radius = i == 3 ? 6 : 10, PoweredSeconds = 10, Mode = ShieldMode.Active });
             }
-            using var query = f.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
-            var catalog = query.GetSingleton<UnitCatalogSingleton>().Catalog;
-            Assert.That(catalog.Value.TryGetById(101,out var victim),Is.True);
             float hp = f.Manager.GetComponentData<Health>(f.Units[2]).Current;
             for (int index = 4; index >= 3; index--)
             {

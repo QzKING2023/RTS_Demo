@@ -132,7 +132,9 @@ namespace RtsDemo.Simulation
             if (lo > hi) return false;
             float bottom = body.BottomY, top = body.TopY;
             float y = origin.y + lo*(velocity.y-.5f*g*lo);
-            if (y >= bottom && y <= top) { t = lo; return true; }
+            // Adding and then removing a half-height can move a waterline contact by one ULP.
+            float tolerance = math.EPSILON * math.max(1f, math.abs(body.Center.y));
+            if (y >= bottom - tolerance && y <= top + tolerance) { t = lo; return true; }
             float h = origin.y - (y < bottom ? bottom : top);
             if (g == 0)
             {

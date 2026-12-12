@@ -106,7 +106,7 @@ namespace RtsDemo.Tests
                 int i = reverse ? 1-n : n;
                 var p = f.Pose(i);
                 shots.Add(new Projectile { ShotId = (uint)(i+1), Team = (byte)i, LaunchTick = 1,
-                    Origin = new float3(p.Position.x,p.Elevation+1,p.Position.y), Damage = 9999, Lifetime = 1 });
+                    Origin = p.Center, Damage = 9999, Lifetime = 1 });
             }
             f.Step();
             Assert.That(f.State.WinningTeam,Is.Zero);

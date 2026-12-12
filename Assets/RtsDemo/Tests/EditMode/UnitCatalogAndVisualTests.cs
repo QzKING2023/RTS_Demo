@@ -176,10 +176,9 @@ namespace RtsDemo.Tests
             if (!submerged)
             {
                 float shift = offset * .06f * definition.ChassisRadius;
-                CheckFloat3(shadow.Position, new float3(pose.Position.x + shift, pose.Elevation + .025f, pose.Position.y - shift));
+                CheckFloat3(shadow.Position, new float3(pose.Position.x + shift, pose.BottomY(definition.Space) + .025f, pose.Position.y - shift));
             }
-            float altitude = domain == CombatDomain.Air ? 2 * definition.ChassisRadius : 0;
-            CheckFloat3(body.Position, new float3(pose.Position.x, pose.Elevation + .06f + altitude, pose.Position.y));
+            CheckFloat3(body.Position, new float3(pose.Position.x, pose.Elevation + .06f, pose.Position.y));
             Assert.That(icon.Position.y, Is.GreaterThan(body.Position.y));
             Assert.That(icon.Scale, Is.EqualTo(.45f));
             Assert.That(Alpha(manager, layers.IconEntity), Is.EqualTo(.3f));

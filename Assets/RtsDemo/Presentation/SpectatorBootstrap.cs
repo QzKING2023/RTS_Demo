@@ -256,8 +256,17 @@ namespace RtsDemo.Presentation
         {
             var pose = manager.GetComponentData<UnitPose>(wreck);
             var id = manager.GetComponentData<UnitIdentity>(wreck);
-            var transform = LocalTransform.FromPositionRotationScale(new float3(pose.Position.x,pose.Elevation+.02f,pose.Position.y),
-                quaternion.RotateY(pose.HeadingRadians),catalogBlob.Value.GetByIndex(id.CatalogIndex).ChassisRadius);
+            var def = catalogBlob.Value.GetByIndex(id.CatalogIndex);
+            float y = pose.BottomY(def.Space);
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            if (id.Domain == CombatDomain.Air && !maps.IsEmptyIgnoreFilter)
+            {
+                var map = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+                if (MapQuery.TryGetSurfaceHeight(ref map.Value, pose.Position, out float ground))
+                    y = math.max(ground, map.Value.WaterY);
+            }
+            var transform = LocalTransform.FromPositionRotationScale(new float3(pose.Position.x,y+.02f,pose.Position.y),
+                quaternion.RotateY(pose.HeadingRadians),def.ChassisRadius);
             manager.AddComponentData(wreck,transform);
             RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
                 UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
@@ -272,17 +281,18 @@ namespace RtsDemo.Presentation
             var occupied = new HashSet<int2>();
             for (int i = 0; i < catalog.Count; i++)
             {
-                var identity = catalog.GetByIndex(i).Identity;
+                var def = catalog.GetByIndex(i);
+                var identity = def.Identity;
                 var target = (float2)map.Size * new float2(.24f + .13f * (i % 5), .24f + .26f * (int)identity.Faction);
                 bool naval = identity.Domain == CombatDomain.SeaSurface || identity.Domain == CombatDomain.Submerged;
-                var cell = FindShowcaseCell(map, target, occupied, naval);
+                var cell = FindShowcaseCell(map, target, occupied, naval, def);
                 occupied.Add(cell);
                 float2 position = ((float2)cell + .5f) * map.CellSize;
-                float terrainHeight = MapQuery.SurfaceHeight(map[cell], new float2(.5f), map.Elevations);
+                var site = UnitPlacement.At(ref blob.Value, def, position);
                 var pose = new UnitPose
                 {
                     Position = position,
-                    Elevation = naval ? math.max(map.WaterY, terrainHeight) : terrainHeight,
+                    Elevation = site.Center.y,
                     HeadingRadians = math.radians((i * 53f + 20f) % 360f)
                 };
                 float turretYaw = math.radians((i * 137f + 85f) % 360f);
@@ -291,7 +301,7 @@ namespace RtsDemo.Presentation
             }
         }
 
-        private static int2 FindShowcaseCell(MapBlueprint map, float2 target, HashSet<int2> occupied, bool naval)
+        private int2 FindShowcaseCell(MapBlueprint map, float2 target, HashSet<int2> occupied, bool naval, UnitDefinitionBlob def)
         {
             int2 best = (int2)target;
             float bestScore = float.PositiveInfinity;
@@ -306,12 +316,13 @@ namespace RtsDemo.Presentation
                 float score = math.distancesq((float2)cell + .5f, target);
                 if (water != naval || data.Ramp != RampDirection.None)
                     score += math.lengthsq((float2)map.Size);
-                if (score < bestScore)
+                if (score < bestScore && UnitPlacement.At(ref blob.Value, def, ((float2)cell + .5f) * map.CellSize).Allowed)
                 {
                     bestScore = score;
                     best = cell;
                 }
             }
+            if (!math.isfinite(bestScore)) throw new InvalidOperationException($"No showcase position for {def.Identity.UnitId}");
             return best;
         }
 

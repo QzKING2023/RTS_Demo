@@ -45,7 +45,7 @@ namespace RtsDemo.Tests
             f.Manager.GetBuffer<Projectile>(f.Match).Add(new Projectile
             {
                 ShotId = 1, LaunchTick = 1, Team = 0, Lifetime = 1, Damage = 9999,
-                Origin = new float3(pose.Position.x,pose.Elevation+.5f,pose.Position.y)
+                Origin = pose.Center
             });
             f.Step(2);
             Assert.That(f.Pose(2),Is.EqualTo(pose));
@@ -71,7 +71,7 @@ namespace RtsDemo.Tests
             var p = f.Pose(0);
             f.Manager.GetBuffer<Projectile>(f.Match).Add(new Projectile
             {
-                Origin = new float3(p.Position.x,p.Elevation+.7f,p.Position.y), Velocity = new float3(600,0,0),
+                Origin = new float3(p.Position.x,4.7f,p.Position.y), Velocity = new float3(600,0,0),
                 Team = 0, ShotId = 1, LaunchTick = 1, Lifetime = 1, Damage = 150, SplashRadius = 4
             });
             f.Step();

@@ -76,7 +76,7 @@ namespace RtsDemo.Presentation
                 endpoints.Add(shot.HitId);
             }
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
-            float water = SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map) ? map.Blueprint.Value.WaterY : float.MinValue;
+            SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             visible.Clear();
@@ -86,7 +86,7 @@ namespace RtsDemo.Presentation
                 if (!node && !endpoints.Contains(id.ValueRO.Value)) continue;
                 if (hp.ValueRO.Current <= 0 || (team >= 0 && team != owner.ValueRO.TeamIndex &&
                     (!intel.TryGetComponent(entity,out var contact) || (contact.ForTeam(team).Mask & IntelMask.Optical) == 0))) continue;
-                float3 point = new(pose.ValueRO.Position.x,math.max(water,pose.ValueRO.Elevation),pose.ValueRO.Position.y);
+                var point = EconomyVisualSystem.SurfacePoint(pose.ValueRO, map);
                 visible[id.ValueRO.Value] = (point + new float3(0,1,0),owner.ValueRO.SeatIndex);
                 if (badges && node)
                     renderer.Library.DrawNetworkBadge(camera,point + new float3(0,.06f,-2),connection.Hops);
@@ -173,7 +173,7 @@ namespace RtsDemo.Presentation
                 if (hp.ValueRO.Current <= 0 || !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel))
                     continue;
                 var mother = state.ValueRO;
-                var point = OverlayPoint(pose.ValueRO, water);
+                var point = EconomyVisualSystem.SurfacePoint(pose.ValueRO, map);
                 float radius = MotherMassRules.Radius(mother.CurrentMass);
                 float rimRadius = mother.IsDegenerated ? radius : 0;
                 bool badgeVisible = mother.IsDegenerated && badges;
@@ -203,14 +203,12 @@ namespace RtsDemo.Presentation
                 uint parent = binding.ValueRO.ParentMotherId;
                 if (hp.ValueRO.Current <= 0 || !mothers.TryGetValue(parent, out var mother) ||
                     !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel)) continue;
-                var socket = OverlayPoint(pose.ValueRO, water) + new float3(0, .4f, 0);
+                var socket = EconomyVisualSystem.SurfacePoint(pose.ValueRO, map) + new float3(0, .4f, 0);
                 library.DrawBioVein(camera, socket, mother.Socket, 2f * pixel, elapsed, owner.ValueRO.SeatIndex);
                 veins[id.ValueRO.Value] = parent;
             }
         }
 
-        private static float3 OverlayPoint(UnitPose pose, float water) =>
-            new(pose.Position.x, math.max(water, pose.Elevation), pose.Position.y);
     }
 
     [BurstCompile]
@@ -218,6 +216,8 @@ namespace RtsDemo.Presentation
     [UpdateBefore(typeof(UpdatePresentationSystemGroup))]
     public partial struct EconomyVisualSystem : ISystem
     {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<UnitCatalogSingleton>();
+
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
@@ -232,6 +232,7 @@ namespace RtsDemo.Presentation
             float worldAlpha = hasZoom ? zoom.World25DAlpha : 1f;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
+            var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var shields = SystemAPI.GetComponentLookup<EnergyShield>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             var writer = new LayerWriter
@@ -245,11 +246,13 @@ namespace RtsDemo.Presentation
                 RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithEntityAccess())
             {
                 bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
-                var position = new float3(pose.ValueRO.Position.x, pose.ValueRO.Elevation, pose.ValueRO.Position.y);
+                var position = pose.ValueRO.Center;
                 var layers = links.ValueRO;
                 if (shields.TryGetComponent(entity, out var shield))
                 {
-                    var dome = LocalTransform.FromPositionRotationScale(position, quaternion.identity, shield.Radius);
+                    var foot = position;
+                    foot.y = pose.ValueRO.BottomY(catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).Space);
+                    var dome = LocalTransform.FromPositionRotationScale(foot, quaternion.identity, shield.Radius);
                     writer.Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active ? 1f : 0f);
                     writer.Apply(layers.Alarm, dome, identified && shield.Mode == ShieldMode.EnergyStalled ? 1f : 0f);
                 }
@@ -270,6 +273,15 @@ namespace RtsDemo.Presentation
             }
         }
 
+        // Network sockets and resource effects are local to the surface, including on water.
+        internal static float3 SurfacePoint(UnitPose pose, MapBlueprintSingleton map)
+        {
+            var point = pose.Center;
+            if (map.Blueprint.IsCreated && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, pose.Position, out float ground))
+                point.y = math.max(ground, map.Blueprint.Value.WaterY);
+            return point;
+        }
+
         internal static bool Identified(int team, int ownerTeam, Entity unit, ComponentLookup<TeamIntel> intel) =>
             team < 0 || team == ownerTeam ||
             (intel.TryGetComponent(unit, out var contact) && (contact.ForTeam(team).Mask & IntelMask.Optical) != 0);
@@ -277,7 +289,7 @@ namespace RtsDemo.Presentation
         private static void UpdateFactory(UnitPose pose, UniversalFactoryState factory, UniversalFactoryVisualLinks layers,
             float worldAlpha, bool badges, ref LayerWriter writer)
         {
-            var position = new float3(pose.Position.x, pose.Elevation, pose.Position.y);
+            var position = pose.Center;
             var heading = quaternion.RotateY(pose.HeadingRadians);
             var berth = LocalTransform.FromPositionRotation(position + math.rotate(heading, new float3(.64f, .07f, 0)), heading);
             var module = factory.ActiveModule;

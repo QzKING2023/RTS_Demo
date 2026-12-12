@@ -297,7 +297,7 @@ namespace RtsDemo.Tests
             f.Manager.GetBuffer<Projectile>(f.Match).Add(new Projectile
             {
                 ShotId = f.State.Tick + 1, Team = 1, LaunchTick = f.State.Tick + 1,
-                Origin = new float3(pose.Position.x, pose.Elevation + 1f, pose.Position.y),
+                Origin = pose.Center,
                 TargetDomains = CombatDomainMask.Land, Damage = damage, Lifetime = 1
             });
         }
