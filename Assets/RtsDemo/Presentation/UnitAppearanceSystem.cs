@@ -20,6 +20,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match))
                 World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(
                     match, SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex);
@@ -215,10 +216,13 @@ namespace RtsDemo.Presentation
 
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) &&
                 SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel))
                 Observe(match, intel.TeamIndex);
-            bool bodies = !SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f;
+            // No further Tick will retire a destruction pose after the last assassination.
+            bool playDeaths = match != Entity.Null && !EntityManager.GetComponentData<MatchState>(match).Finished &&
+                (!SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f);
             SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
             SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
             emitters.Clear();
@@ -229,7 +233,7 @@ namespace RtsDemo.Presentation
                 var chassis = binding.Chassis;
                 if (!EntityManager.Exists(chassis))
                 {
-                    if (bodies && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
+                    if (playDeaths && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
                     binding.Release();
                     bindings[i] = bindings[^1];
                     bindings.RemoveAt(bindings.Count - 1);

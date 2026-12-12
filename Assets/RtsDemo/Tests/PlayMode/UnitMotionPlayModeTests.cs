@@ -4,6 +4,7 @@ using NUnit.Framework;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEditor;
@@ -19,6 +20,32 @@ namespace RtsDemo.Tests.PlayMode
 
         [UnityTest]
         public IEnumerator CombatAndTerrain() => FixedEngagement.Check(111, Sample);
+
+        [UnityTest]
+        public IEnumerator AssassinationClearsTheDefeatedModelsWithoutAnotherTick()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            duel.View.GetComponent<StrategicZoomController>().SetView(SpectatorView.Near);
+            yield return null;
+            var defeated = duel.Model(duel.Right);
+            Assert.That(defeated, Is.Not.Null);
+            var manager = duel.Manager;
+            using (var query = manager.CreateEntityQuery(typeof(Health), typeof(UnitIdentity), typeof(UnitSeatTeam)))
+            using (var units = query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (var unit in units)
+                    if (manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex == 1 &&
+                        manager.GetComponentData<UnitIdentity>(unit).IsCommandCore)
+                        manager.SetComponentData(unit, new Health { Current = 0 });
+            }
+            duel.Step();
+            yield return null;
+            Assert.That(manager.GetComponentData<MatchState>(duel.Match).Finished, Is.True);
+            Assert.That(manager.HasComponent<Wreckage>(duel.Right), Is.True);
+            Assert.That(defeated == null || !defeated.gameObject.activeInHierarchy, Is.True);
+            Assert.That(duel.Model(duel.Left), Is.Not.Null);
+        }
 
         [UnityTest]
         public IEnumerator CommittedTurnMovesTheSamplePivotWhileTheRootKeepsTheExactPose()
