@@ -75,7 +75,7 @@ namespace RtsDemo.Presentation
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
                 UnitMeshLibrary.GetChassisIndex(identity));
             if (prefab != null)
-                appearances.Track(layers.ChassisEntity, prefab);
+                appearances.Track(unit, layers.ChassisEntity, prefab, definition.Combat.MoveSpeed);
             else if (identity.HasTurret)
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,

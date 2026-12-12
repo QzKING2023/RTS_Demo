@@ -27,17 +27,7 @@ namespace RtsDemo.Tests.PlayMode
         {
             sample = AssetDatabase.LoadAssetAtPath<UnitAppearance>("Assets/RtsDemo/Editor/Samples/Sample111.prefab");
             Assert.That(sample, Is.Not.Null);
-            var field = new GameObject("Spectator appearance test");
-            field.SetActive(false);
-            spectator = field.AddComponent<SpectatorBootstrap>();
-            field.GetComponent<BattlefieldRenderer>().SetMaterials(
-                AssetDatabase.LoadAssetAtPath<Material>("Assets/RtsDemo/Presentation/BattlefieldUnlitOpaque.mat"),
-                AssetDatabase.LoadAssetAtPath<Material>("Assets/RtsDemo/Presentation/BattlefieldUnlitOverlay.mat"));
-            spectator.SetUnitAssets(AssetDatabase.LoadAssetAtPath<Material>("Assets/RtsDemo/Presentation/UnitDotsUnlit.mat"),
-                AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset"));
-            spectator.SetDefaultMatchMode(true, 1);
-            spectator.PlaybackState.IsPaused = true;
-            field.SetActive(true);
+            spectator = FixedEngagement.CreateField();
 
             // Twin Straits, seed 42. Four seats a side include both a mobile commander and a Prime Core.
             opening = MatchLaunchConfig.CreateDefault(4);
@@ -112,31 +102,10 @@ namespace RtsDemo.Tests.PlayMode
             var center = Manager.GetComponentData<UnitPose>(unit).Center;
             Assert.That(VisibleAt(center), Is.True);
             Manager.SetComponentData(unit, new Health { Current = 0 });
-            Step();
+            FixedEngagement.Step(spectator);
             yield return null;
             Assert.That(Manager.HasComponent<Wreckage>(unit), Is.True);
             Assert.That(VisibleAt(center), Is.False);
-        }
-
-        private void Step()
-        {
-            var world = spectator.ActiveWorld;
-            var group = world.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
-            var rate = group.RateManager;
-            var time = world.Time;
-            try
-            {
-                group.RateManager = null;
-                var tick = Manager.GetComponentData<MatchState>(spectator.ActiveMatch).Tick + 1;
-                world.SetTime(new Unity.Core.TimeData(tick / (double)MatchState.TickRate, 1f / MatchState.TickRate));
-                group.Update();
-                Assert.That(Manager.GetComponentData<MatchState>(spectator.ActiveMatch).Tick, Is.EqualTo(tick));
-            }
-            finally
-            {
-                group.RateManager = rate;
-                world.SetTime(time);
-            }
         }
 
         [UnityTest]
@@ -163,7 +132,7 @@ namespace RtsDemo.Tests.PlayMode
             var trace = new TickDigest[31];
             for (int i = 0; i < trace.Length; i++)
             {
-                if (i != 0) Step();
+                if (i != 0) FixedEngagement.Step(spectator);
                 trace[i] = TickDigest.Capture(Manager, spectator.ActiveMatch);
             }
             return trace;
