@@ -28,6 +28,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 4
+    BodyHeight: 0.6
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -97,6 +102,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -166,6 +176,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -235,6 +250,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -304,6 +324,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 4
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -373,6 +398,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 3
+    BodyHeight: 0.6
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -442,6 +472,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 4
+    BodyHeight: 0.6
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -511,6 +546,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.8
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -580,6 +620,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.8
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -649,6 +694,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -718,6 +768,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.8
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -787,6 +842,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 5
+    BodyHeight: 0.5
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -856,6 +916,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -925,6 +990,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.8
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -994,6 +1064,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -1063,6 +1138,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -1132,6 +1212,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1201,6 +1286,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 6
+    BodyHeight: 0.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1270,6 +1360,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -1339,6 +1434,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1408,6 +1508,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 4
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1477,6 +1582,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 4
+    BodyHeight: 0.6
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -1546,6 +1656,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1615,6 +1730,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 2
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1684,6 +1804,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1753,6 +1878,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -1884,6 +2014,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -1953,6 +2088,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -2022,6 +2162,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 5
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2091,6 +2236,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2160,6 +2310,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2229,6 +2384,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 5
+    BodyHeight: 0.5
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2298,6 +2458,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 4
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2367,6 +2532,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -2436,6 +2606,11 @@ MonoBehaviour:
     IsAmphibious: 1
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -2505,6 +2680,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 3
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2574,6 +2754,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -2643,6 +2828,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2712,6 +2902,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2781,6 +2976,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -2850,6 +3050,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 3
+    BodyHeight: 0.6
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2919,6 +3124,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 1
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -2988,6 +3198,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -3057,6 +3272,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.8
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -3126,6 +3346,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 2
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -3195,6 +3420,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 6
+    BodyHeight: 0.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -3264,6 +3494,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 1
+  Space:
+    Band: 1
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -3333,6 +3568,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 1
+    BodyHeight: 1.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -3402,6 +3642,11 @@ MonoBehaviour:
     IsAmphibious: 0
     IsSiphonCyst: 0
     NodeKind: 0
+  Space:
+    Band: 6
+    BodyHeight: 0.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}

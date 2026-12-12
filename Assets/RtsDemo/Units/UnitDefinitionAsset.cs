@@ -4,6 +4,24 @@ using UnityEngine;
 
 namespace RtsDemo.Units
 {
+    public enum HeightBand : byte { Unspecified, Ground, SeaSurface, LowAir, HighAir, Shallow, Deep }
+
+    [Serializable]
+    public struct UnitSpace
+    {
+        public HeightBand Band;
+        [Tooltip("Simulation height is the body center. Top and bottom are half a body height away.")]
+        public float BodyHeight;
+        [Tooltip("Free space required above the top of the body.")]
+        public float ClearanceAbove;
+        [Tooltip("Free space required below the bottom of the body.")]
+        public float ClearanceBelow;
+        public readonly float HalfHeight => BodyHeight * .5f;
+
+        // Zero is an explicit, valid clearance. Leave omitted fields invalid until authored.
+        public static UnitSpace Unauthored => new UnitSpace { ClearanceAbove = -1, ClearanceBelow = -1 };
+    }
+
     [Serializable]
     public struct UnitChassisConfig
     {
@@ -69,6 +87,7 @@ namespace RtsDemo.Units
         public TacticalRole Role;
         public TechTier Tier = TechTier.T1;
         public UnitChassisConfig Chassis;
+        public UnitSpace Space = UnitSpace.Unauthored;
         public UnitTurretConfig Turret;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;

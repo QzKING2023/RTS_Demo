@@ -11,6 +11,7 @@ namespace RtsDemo.Units
         public UnitIdentity Identity;
         public FixedString64Bytes DisplayName;
         public float ChassisRadius;
+        public UnitSpace Space;
         public float3 TurretOffset;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;
@@ -133,6 +134,7 @@ namespace RtsDemo.Units
                     },
                     DisplayName = new FixedString64Bytes(asset.DisplayName),
                     ChassisRadius = asset.Chassis.ChassisRadius,
+                    Space = asset.Space,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
                     Weapon = weapon, WreckageFraction = asset.WreckageFraction,
                     Combat = asset.Combat, Economy = asset.Economy
@@ -147,10 +149,29 @@ namespace RtsDemo.Units
         {
             if (asset.UnitId == 0 || string.IsNullOrWhiteSpace(asset.DisplayName) ||
                 !Enum.IsDefined(typeof(Core.Faction), asset.Faction) ||
-                !Enum.IsDefined(typeof(Core.CombatDomain), asset.Domain) ||
                 !Enum.IsDefined(typeof(Core.TacticalRole), asset.Role) ||
                 !Enum.IsDefined(typeof(Core.TechTier), asset.Tier))
                 throw new ArgumentException($"Unit {asset.UnitId} has an invalid or missing identity.", nameof(asset));
+
+            var space = asset.Space;
+            if (!math.isfinite(asset.Chassis.ChassisRadius) || asset.Chassis.ChassisRadius <= 0)
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid ChassisRadius.", nameof(asset));
+            if (!math.isfinite(space.BodyHeight) || space.BodyHeight <= 0)
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid BodyHeight.", nameof(asset));
+            if (!math.isfinite(space.ClearanceAbove) || space.ClearanceAbove < 0)
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid ClearanceAbove.", nameof(asset));
+            if (!math.isfinite(space.ClearanceBelow) || space.ClearanceBelow < 0)
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid ClearanceBelow.", nameof(asset));
+            bool compatible = asset.Domain switch
+            {
+                Core.CombatDomain.Land => space.Band == HeightBand.Ground,
+                Core.CombatDomain.SeaSurface => space.Band == HeightBand.SeaSurface,
+                Core.CombatDomain.Air => space.Band is HeightBand.LowAir or HeightBand.HighAir,
+                Core.CombatDomain.Submerged => space.Band is HeightBand.Shallow or HeightBand.Deep,
+                _ => false
+            };
+            if (!compatible)
+                throw new ArgumentException($"Unit {asset.UnitId} has incompatible Domain {asset.Domain} and Band {space.Band}.", nameof(asset));
 
             var weapon = asset.Weapon;
             if (!(asset.WreckageFraction >= 0 && asset.WreckageFraction <= 1) ||
@@ -170,7 +191,7 @@ namespace RtsDemo.Units
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid economy or shield data.", nameof(asset));
 
             var stats = asset.Combat;
-            var required = new float3(asset.Chassis.ChassisRadius, stats.MaxHealth, stats.BuildTime);
+            var required = new float2(stats.MaxHealth, stats.BuildTime);
             var costs = new float3(stats.MoveSpeed, stats.MassCost, stats.EnergyCost);
             var ranges = new float3(stats.OpticalRange, stats.RadarRange, stats.SonarRange);
             var offset = asset.Turret.TurretOffset;

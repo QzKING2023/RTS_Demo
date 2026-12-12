@@ -137,6 +137,7 @@ namespace RtsDemo.Tests
                     Assert.That(actual.Role, Is.EqualTo(definition.Role), unit);
                     Assert.That(actual.Tier, Is.EqualTo(definition.Tier), unit);
                     Assert.That(actual.Chassis, Is.EqualTo(definition.Chassis), unit);
+                    Assert.That(actual.Space, Is.EqualTo(definition.Space), unit);
                     Assert.That(actual.Turret, Is.EqualTo(definition.Turret), unit);
                     Assert.That(actual.Combat, Is.EqualTo(definition.Combat), unit);
                     Assert.That(actual.Weapon, Is.EqualTo(definition.Weapon), unit);
