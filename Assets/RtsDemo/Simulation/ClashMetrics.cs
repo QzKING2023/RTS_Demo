@@ -10,7 +10,7 @@ namespace RtsDemo.Simulation
     {
         public uint Tick, ShotsFired;
         public double DurationMs;
-        public long MainThreadBytes;
+        public long MainThreadBytes, AllocationEvents;
         public FlowFieldMetrics Flow;
         public int LiveMobileUnits, LiveStructures, WreckageCount, LiveSeats;
         public FixedList64Bytes<int> MobileUnitsBySeat;
@@ -165,6 +165,7 @@ namespace RtsDemo.Simulation
             var timing = SystemAPI.GetSingleton<SimulationStepTiming>();
             sample.DurationMs = timing.LastStepMs;
             sample.MainThreadBytes = timing.LastMainThreadBytes;
+            sample.AllocationEvents = timing.LastAllocationEvents;
             if (EntityManager.HasComponent<FlowFieldMetrics>(match))
                 sample.Flow = EntityManager.GetComponentData<FlowFieldMetrics>(match);
             callback(sample);

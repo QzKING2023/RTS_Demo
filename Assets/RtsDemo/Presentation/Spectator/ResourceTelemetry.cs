@@ -47,7 +47,8 @@ namespace RtsDemo.Presentation
 
         internal void Ready()
         {
-            LaunchMainThreadBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
+            LaunchMainThreadBytes = RtsDemo.Simulation.ManagedAllocationCounter.Available
+                ? GC.GetAllocatedBytesForCurrentThread() - allocationStart : -1;
             Peak = Initialized = MemorySample.Read();
         }
 

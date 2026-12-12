@@ -36,10 +36,11 @@ namespace RtsDemo.Presentation
     public sealed class BenchmarkResources
     {
         public string Scope = MemorySample.Scope +
-            " Frame deltas include simulation, presentation and diagnostics. Tick deltas cover fixed-step main thread only, including instrumentation, excluding workers and report collection. Peaks sampled at frame boundaries.";
+            " Frame deltas include simulation, presentation and diagnostics. Tick deltas cover fixed-step main thread only, including instrumentation, excluding workers and report collection. Peaks sampled at frame boundaries. TickAllocationEvents uses GC.Alloc counts if bytes unavailable. -1 indicates absent counter.";
         public string FlowScope = "Hits / queries (-1 without queries), one build per miss. Bytes cover native cost grids only. Window may start with warm cache.";
         public List<FrameMemory> FrameSamples = new(32768);
         public List<long> TickBytes = new(8192);
+        public List<long> TickAllocationEvents = new(8192);
         public MemorySample BeforeLaunch, AfterLaunch, WindowStart, Peak;
         public FlowFieldMetrics Flow;
         public double FlowHitRate = -1;
@@ -50,10 +51,7 @@ namespace RtsDemo.Presentation
 
         public BenchmarkResources()
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            var probe = new byte[128];
-            AllocationCounterAvailable = GC.GetAllocatedBytesForCurrentThread() - before >= 128;
-            GC.KeepAlive(probe);
+            AllocationCounterAvailable = ManagedAllocationCounter.Available;
             BeforeLaunch = MemorySample.Read();
             last = GC.GetAllocatedBytesForCurrentThread();
         }
@@ -69,24 +67,27 @@ namespace RtsDemo.Presentation
             Peak = WindowStart = MemorySample.Read();
             last = GC.GetAllocatedBytesForCurrentThread();
             if (!AllocationCounterAvailable)
-                FrameMainThreadBytes = TickMainThreadBytes = MaxTickMainThreadBytes = -1;
+                FrameMainThreadBytes = -1;
         }
 
         internal void Tick(ClashTickSample sample)
         {
             Flow = sample.Flow;
             FlowHitRate = Flow.HitRate;
-            long bytes = AllocationCounterAvailable ? sample.MainThreadBytes : -1;
+            long bytes = sample.MainThreadBytes;
             TickBytes.Add(bytes);
-            if (bytes < 0 || TickMainThreadBytes < 0)
-            {
+            TickAllocationEvents.Add(bytes < 0 ? sample.AllocationEvents : -1);
+            if (bytes < 0)
                 TickMainThreadBytes = MaxTickMainThreadBytes = -1;
-                ZeroAllocationStatus = "Unavailable";
-                return;
+            else if (TickMainThreadBytes >= 0)
+            {
+                TickMainThreadBytes += bytes;
+                MaxTickMainThreadBytes = Math.Max(MaxTickMainThreadBytes, bytes);
             }
-            TickMainThreadBytes += bytes;
-            MaxTickMainThreadBytes = Math.Max(MaxTickMainThreadBytes, bytes);
-            ZeroAllocationStatus = MaxTickMainThreadBytes == 0 ? "Passed" : "MissedTarget";
+            long measured = bytes < 0 ? sample.AllocationEvents : bytes;
+            if (measured > 0) ZeroAllocationStatus = "MissedTarget";
+            else if (measured < 0 && ZeroAllocationStatus != "MissedTarget") ZeroAllocationStatus = "Unavailable";
+            else if (ZeroAllocationStatus == "NoSamples") ZeroAllocationStatus = "Passed";
         }
 
         internal void Frame(int frame)

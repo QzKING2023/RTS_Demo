@@ -25,6 +25,22 @@ namespace RtsDemo.Tests
             Assert.That(run.Resources.Peak.ManagedHeapBytes, Is.Positive);
         }
 
+        [Test]
+        public void ResourceTelemetryDetectsActualAllocationInFixedStep()
+        {
+            using var world = new Unity.Entities.World("Allocation probe");
+            var manager = world.EntityManager;
+            var begin = world.GetOrCreateSystemManaged<SimulationStepTimingBeginSystem>();
+            var end = world.GetOrCreateSystemManaged<SimulationStepTimingEndSystem>();
+            manager.CreateEntity(typeof(MatchState), typeof(FlowFieldMetrics));
+            using var query = manager.CreateEntityQuery(typeof(SimulationStepTiming));
+            begin.Update();
+            System.GC.KeepAlive(new byte[256]);
+            end.Update();
+            var result = query.GetSingleton<SimulationStepTiming>();
+            Assert.That(result.LastMainThreadBytes >= 256 || result.LastAllocationEvents > 0, Is.True);
+        }
+
         [Test] public void EmptyWindowAndSubsequentMatchWithZeroLoadHaveDistinctCostStates()
         {
             var empty = new BenchmarkReportData();
