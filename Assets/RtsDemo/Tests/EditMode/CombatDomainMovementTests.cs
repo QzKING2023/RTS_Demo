@@ -51,7 +51,7 @@ namespace RtsDemo.Tests
                 cells,Array.Empty<int2>()),Allocator.Persistent);
             ref var map = ref blob.Value;
             bool occupied = domain == CombatDomain.Air || (domain == CombatDomain.Land ? tier != ElevationTier.Seabed :
-                domain == CombatDomain.Submerged ? tier == ElevationTier.Seabed : tier <= ElevationTier.Shallows);
+                tier <= ElevationTier.Shallows);
             var center = new float2(6,2);
             Assert.That(DomainMovement.Clear(ref map,center,center,.4f,domain),Is.EqualTo(occupied));
             foreach (bool reverse in new[]{false,true})
@@ -70,11 +70,12 @@ namespace RtsDemo.Tests
             Assert.That(f.Pose(2).Position,Is.EqualTo(start));
             Assert.That(f.Pose(3).Position,Is.EqualTo(start));
             Assert.That(f.Pose(1).Elevation,Is.EqualTo(3.9f).Within(1e-5f));
-            Assert.That(f.Pose(2).Elevation,Is.EqualTo(1.5f));
+            Assert.That(f.Pose(2).Elevation,Is.EqualTo(2.5f));
             for (int i=1;i<=3;i++) f.Manager.SetComponentData(f.Units[i],new LandOrder {HasGoal=true,GoalCell=new int2(6,4)});
             f.Step(180);
             Assert.That(f.Pose(1).Position.x,Is.GreaterThan(22));
-            Assert.That(f.Pose(2).Position.x,Is.LessThan(20));
+            Assert.That(f.Pose(2).Position.x,Is.GreaterThan(24));
+            Assert.That(f.Pose(2).Elevation,Is.EqualTo(2.5f));
             Assert.That(f.Pose(3).Position,Is.EqualTo(new float2(26,18)));
             f.Manager.SetComponentData(f.Units[3],new LandOrder {HasGoal=true,GoalCell=new int2(9,5)});
             f.Step();
