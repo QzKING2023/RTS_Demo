@@ -70,3 +70,57 @@ For matched Windows runs, use the same scenario, resolution, seed, speed and dur
 The panel refreshes once per real second. Speed is achieved / requested over the displayed interval (interactive) or elapsed window (benchmark). Other timings show the latest individual frame and fixed step. JobComplete includes helping and waiting. Rows overlap. GC is allocated bytes on the main thread. Flow counts are cumulative since capture started. Missing counters and intervals without steps show N/A.
 
 Benchmark screenshots freeze the measured window's final values. Match `FinalPanelText` to the last entries of `FrameSamples`, `TickSamples`, each stage's samples, `Resources.FrameSamples`, `Resources.TickBytes` and `Resources.Flow`. The surrounding HUD continues following the match. Run Unity with `-batchmode -projectPath <checkout> -runTests -testPlatform PlayMode -testFilter SpectatorHudPlayModeTests -testResults <xml>` for the live toggle, observer, restart and dual-resolution checks.
+
+## Serial matrix and version comparison (#26)
+
+Use Python 3.10+ on Windows with the Unity project closed. Keep the player visible,
+the laptop plugged in and other benchmarks stopped. Check the reported CPU, GPU
+and memory against the reference machine. Use a clean checkout per revision.
+
+```powershell
+python -B -m unittest discover scripts
+python scripts/benchmark.py smoke
+python scripts/benchmark.py full --list
+python scripts/benchmark.py full --checks checks.json
+```
+
+A fresh invocation builds once. Use `--reuse` after a separate build. Smoke runs
+five-second windows for the normal opening and Static at 3,600 units with
+diagnostics off, on and on with the panel. It cannot establish acceptance.
+The default outputs are under `Builds/matrix/smoke` and `Builds/matrix/full`.
+Each launch retains the command and exit in `<case>/<repeat>/run.json`,
+`report.json`, log and available screenshots. Open `summary.md` for raw links and
+ladder outcomes, `comparison.csv` for per-metric medians, hardware, versions and
+diagnostic cost relative to timing (vsTimingPct). A blank delta has no comparison.
+For a new version use a new `--out` and pass `--baseline <old-folder>/results.json`.
+Percent changes are signed current minus previous. Absolute denotes a zero base.
+Population, projectile counts, wall clock window length and drift give context.
+
+Full has 315 groups × three launches. Case keys identify scenario, seed, height
+(width 2560), minimum population, wall seconds or equal-work speed (1,800 ticks),
+camera and mode. Static and Combat cover all speeds. Combat starts above target
+to allow casualties. Mixed adds fixed views alongside the default continuous sweep.
+Batch uses the Editor batch CLI for three successive 1v1 games per launch
+(incrementing seed, Atlas vs Lattice, Twin Straits). Rendering does not apply.
+Reserve a full day or more. To stage the work use the same output folder.
+
+```powershell
+python scripts/benchmark.py full --limit 6
+python scripts/benchmark.py full --filter '^Static-42-1600-'
+python scripts/benchmark.py full
+python scripts/benchmark.py full --report-only --checks checks.json
+```
+
+A repeat with a run record is retained even on failure. Archive an interrupted
+folder before retrying if it contains raw output without an exit record.
+Partial selection still reports all missing groups and exits 1. Full requires
+a JSON check result such as `{"functional":true,"determinism":true}` supplied
+after reviewing regression and same-build hash tests. Include evidence paths
+and the tested revision as extra fields for traceability. Missing checks,
+regressions, invalid samples, incomparable evidence, legacy failures or a
+performance regression above 10% block acceptance. Review any explicitly
+accepted tradeoff separately. Missed new targets remain visible without
+invalidating measurement. Observed means no tier goal applies.
+MaxTickAllocation uses diagnostic main-thread bytes or allocation event
+counts as identified in the environment column. No inference about worker
+allocations is possible.
