@@ -13,6 +13,7 @@ namespace RtsDemo.AI
         protected override void OnCreate() => RequireForUpdate<DoctrineOutcome>();
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Doctrine);
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
             uint tick=EntityManager.GetComponentData<MatchState>(match).Tick;
             if(lastMatch==match && lastTick==tick) return;

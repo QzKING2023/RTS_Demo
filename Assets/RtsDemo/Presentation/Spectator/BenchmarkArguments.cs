@@ -7,7 +7,7 @@ namespace RtsDemo.Presentation
 {
     public sealed partial class BenchmarkArguments
     {
-        public bool Enabled;
+        public bool Enabled, DiagnosticsEnabled;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
         public uint Seed = 42;
         public float DurationSeconds = 60, TimeoutSeconds = 600;
@@ -25,6 +25,7 @@ namespace RtsDemo.Presentation
                 if (i == 0 && !key.StartsWith("-")) continue; // executable
                 if (!seen.Add(key)) { a.Errors.Add("Duplicate argument " + key); continue; }
                 if (key == "-benchmark4v4") continue;
+                if (key == "-diagnostics") { a.DiagnosticsEnabled = true; continue; }
                 if (i + 1 == tokens.Length || tokens[i+1].StartsWith("-"))
                 { a.Errors.Add("Missing value for " + key); continue; }
                 string v = tokens[++i];
