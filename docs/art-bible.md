@@ -1,11 +1,15 @@
 # RTS_Demo Art Bible & Spectator UI Specification
 
-> Validated via interactive 4-variant prototype (`Variant M` winner: Clean Vector 2.5D battlefield + Dual-Wing Spectator HUD + Collapsible `Tab` Analytics Drawer), archived on git branch `prototype/visual-direction` (`4669234`). Follows [ADR-0001](adr/0001-hybrid-ecs-simulation-without-rigidbody-physics.md), [ADR-0002](adr/0002-stepped-elevation-grid-maps.md), and [ADR-0004](adr/0004-uitoolkit-spectator-hud-and-silhouette-faction-identity.md).
+> [ADR-0008](adr/0008-stylized-3d-battlefield-and-strategic-zoom.md) defines the target direction. The [Strategic Zoom prototype](../prototype/strategic-zoom/README.md) sets the visual quality bar for Unity, including each faction's materials and motion. Variant M (`prototype/visual-direction`, `4669234`) established the overhead composition, silhouette language and HUD.
+
+**Spec B scope.** Judge the 3D presentation and its performance together in a live Unity 4v4 AI match. Spectators can orbit, follow aircraft and pull back to the whole map. Choose detail per object by projected size, preserving close-up motion, tactical silhouettes and full-map intel. Keep unit control with the AI and preserve the existing economy, combat, victory rules and AI decisions. Evaluate changes to movement and routing separately.
+
+**Height reference.** Spec B0 establishes the [simulation geometry and height bands](adr/0012-simulation-height-and-horizontal-range.md) with [controlled rule checks](height-and-range.md#规则验证场景). Spec B uses that baseline. Compare camera and presentation changes on the same map and rule configuration so that a change in water depth or flight height cannot be mistaken for a rendering effect.
 
 ## 1. Visual Direction (Three-Line Bible)
 
-1. **Style Statement**: Crisp high-contrast 2.5D geometric silhouettes with bold `#0B0E12` ink outlines over low-saturation mineral/deep-sea stepped elevation plates, paired with hard-edged dark slate spectator instrumentation.
-2. **Lighting & Mood**: Top-down directional tactical key light casting deterministic northeast-to-southeast drop shadows (`+10, +12` world offset for `Elevation Tier` cliffs; `+3` for `Land`/`Sea Surface`; `+14` for `Air`), keeping terrain matte so units, beams, tracers, and intel pulses pop at 3,000-unit density.
+1. **Style Statement** — Show sculpted, stylized 3D units up close, bold ink silhouettes at tactical distance and clear symbols across the whole map. Keep the dark slate spectator HUD and muted mineral and deep-sea terrain.
+2. **Lighting & Mood** — Use a directional key light, matte terrain and restrained emissive accents. Contact shadows anchor units. Keep seat markings legible in shade and preserve alert contrast through particles and bloom.
 3. **Single-Source Rule**: Author one central `Palette` source in C# alongside matching USS root custom properties (`--palette-*`). `Default-Material`, template skyboxes, and hardcoded `Color.*` constants outside `Palette` are forbidden.
 
 ---
@@ -66,9 +70,11 @@ Team Alpha uses cool cyan/emerald/cobalt hues; Team Bravo uses warm orange/crims
 
 ---
 
-## 3. Three-Faction 2.5D Procedural Geometry & FX Grammar
+## 3. Three-Faction Silhouettes, Materials and Motion
 
-Every combat unit renders via `Entities Graphics` as batched 2.5D layered quads (**Shadow → Chassis → Independent 360° Turret**) with `#0B0E12` ink outlines:
+Give near models readable sides, undersides and volume. Atlas uses bevelled plates and articulated industrial parts. Lattice suspends faceted pieces around a pulsing core. Amalgam flows as a continuous mass with a spreading contact edge. Test each in monochrome from above and at a low angle. Preserve the `#0B0E12` tactical outline and seat colors across detail changes.
+
+In a local engagement, viewers should be able to identify both factions and describe how each fights with names, UI and seat colors hidden. Look for the weight and inertia of linked mechanical parts on Atlas units, precise crystal alignment and pulses of light on Lattice units, and tissue stretching, contracting and separating on Amalgam units. The examples below describe the current roster.
 
 | Faction | Monochrome Silhouette Rule | Signature Structures & Mechanics Visuals | Weapon & Projectile Signature |
 | --- | --- | --- | --- |
@@ -76,47 +82,229 @@ Every combat unit renders via `Entities Graphics` as batched 2.5D layered quads 
 | **Lattice**（晶格网络） | **Acute forward-swept fractal chevrons, darts, and 4-point star polyhedra** (sharp acute angles, `#162330` dark crystalline core with glowing seat-color facets). | **`Prime Core` / `Sub-Core` / `Lattice Relay` / `War-Gate`**: Connected by straight energy beams whose **stroke width and alpha encode hop attenuation** (`1-Hop` = `3.2 px` @ `88%` alpha; `3-Hop` = `1.6 px` @ `48%` alpha). **`Disconnected`** nodes extinguish inner core glow and turn `#475569`. | Instant-hit coherent laser lances in seat color; hexagonal/circular `#00E5FF` `Energy Shield` domes (shatter into `#FFC400` dashed arcs on `Energy Stall`). |
 | **Amalgam**（融聚母群） | **Curved multi-lobed organic metaball / teardrop contours** (zero straight edges or right angles; soft pulsing inner `#FFFFFF` nucleus). | **`Mother-Mass`**: Radius scales continuously with `sqrt(CurrentMass)` + gentle `2.4 Hz` lobe breathing. **`Degeneration`** triggers physical shrinkage + `#FF2A55` warning rim. **`Siphon Cyst`**: Pulsing lobe on `Mass Deposit` linked to its parent `Mother-Mass` by an animated dashed bio-vein curve (vanishes immediately if parent dies). | Curved bio-plasma spore globs arcing over terrain; active `Wreckage` feeding particles on contact. |
 
+**Amalgam motion study.** The leading edge spreads and takes hold before the bulk flows forward. The back settles last. Let small ripples travel at different phases over the surface. Reserve the 2.4 Hz pulse for local details. Scaling an entire cluster of rigid lobes in unison loses this effect. During division, draw material from the main body into a bud through a thinning neck. Check that the gap opens in silhouette. For the [current visual study](../prototype/strategic-zoom/README.md), use a graphite skin with rolling silver highlights, seat-coloured currents and a diffuse internal light. Judge the motion in monochrome before tuning the accents.
+
+**Effect origins.** In the presentation layer, sample the active model's emission marker after interpolating its pose. For Atlas, the flash, first visible projectile position and start of the trail coincide at the active barrel tip. Alternate the two markers on the twin model. A travelling effect keeps its world-space history when the unit turns. A sustained beam follows the moving emitter. Keep authoritative simulation paths and hit results independent of cosmetic transforms. Apply observer visibility to every effect.
+
 ### 3.1 Combat Domain & Diegetic Micro-Badges
 
 - **Four `Combat Domain` Visual Cues**:
-  - `Submerged`: `58%` alpha water-tinted chassis + subtle `#7DD3FC` hydro-ring ripple, no drop shadow.
+  - `Submerged` — Place the model below water. Use a water tint and ripple only where observer intel permits.
   - `Sea Surface`: Full opacity + stern wake chevron on water cells.
-  - `Land`: Crisp `+3 px` ground contact shadow, occluded by `Elevation Tier` cliff edges.
-  - `Air`: Large `+14 px` offset ground shadow + altitude parallax separation.
+  - `Land` — Keep contact with slopes and terraces. Ground shadows follow the receiving surface.
+  - `Air` — Show clearance through parallax and a separated surface shadow. Keep the aircraft above terrain throughout flight.
 - **Diegetic World-Space Micro-Badges**: Rendered directly below key structures/cores (`UF:AIR 42%`, `1-HOP · 100% BP`, `✕ DISCONNECTED`, `↓ DEGENERATED T1`, `⚡ STALL`) when camera zoom > `42%`; automatically hidden below `42%` zoom so full-map tactical symbols stay uncluttered.
 
 ---
 
+### 3.2 Terrain and scenery
+
+**Land and horizon.** Break up the grid with stratified cliff faces, irregular shore edges, bands of rock, sand, grass and minerals, and clusters of trees, shrubs and loose stones. Extend the horizon beyond the playable area with distant mountains, ocean and sky. Keep ramp directions, traversable ground, deposits and the waterline readable. Fade small foliage and surface detail with distance. Decorative rocks and trees cannot change traversal or imply a blocked route.
+
+**Water.** Distinguish shallow and deep water with a gradual color change. Combine low waves, shore foam, ripples, wakes, restrained sky reflections and highlights. Simplify distant water. Waves affect appearance only. Blend refraction, light and fog continuously as the camera crosses the surface.
+
+**Seabed.** Use deep blue water, light that attenuates with depth, shafts from the surface, suspended particles and occasional bubbles. Break up the floor with rock, mineral seams, sediment and sparse aquatic plants. Show ship undersides from below and give identified submerged units full models, movement disturbances and faction-specific light cues. Settle underwater wreckage on the seabed while preserving its readable shape, horizontal location and existing Reclaim rules.
+
+**Temporary traces.** Give Atlas short-lived tracks, Lattice hover dust or ripples, and Amalgam fading organic traces. Local combat can leave scorch marks, smoke and disturbed ground. Bound the count, lifetime and drawing distance of these effects. Keep them separate from recoverable Wreckage and subject to [observer permissions](#42-three-intel-states).
+
+**Lighting.** Spec B includes a stylized sky, clouds, sunlight and ambient light with fixed dawn, noon and dusk presets. Continuous time of day and dynamic weather are later work. Any gameplay effect of weather needs separate evaluation.
+
+### 3.3 Future attack forms
+
+Follow [ADR-0009](adr/0009-tactical-roles-and-attack-forms.md) when designing new actions. An advanced unit may perform several actions at once. Keep the movement of each source readable even when the effects overlap. These directions guide model design. They do not add new actions to Spec B matches.
+
+| Faction | Visual vocabulary |
+| --- | --- |
+| Lattice | Crystals align and concentrate light. A brief geometric line reads as an instant beam. Flowing light and resonating facets convey a sustained beam. Plasma has a bright core, a translucent envelope and a streaming tail. A crystal pulse expands in rings and leaves a short afterglow. |
+| Amalgam | The body itself moves. A limb stretches and recoils. A spore bulges out and separates. Fluid draws into threads and leaves residue. Irregular arcs travel along living tissue. A detached offspring can move with its own rhythm. Whether it participates as a separate unit remains open. |
+
+### 3.4 Movement, destruction and wreckage
+
+Watch a column cross open ground without combat. The motion alone should give away the faction. Keep weight shifts, deformation and settling on the presentation side of [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md). They cannot delay a move, alter a footprint or change the outcome of a hit.
+
+| Moment | Atlas | Lattice | Amalgam |
+| --- | --- | --- | --- |
+| Idle | A slight mechanical vibration | Facets slowly orbit a hovering core | Breathing and local ripples |
+| Starting | Linked parts engage and weight shifts | A smooth glide begins | The leading edge extends and draws the body forward |
+| Turning | The body and articulated parts turn with distinct inertia | The body rotates as facets realign | The outline twists and volume flows into the turn |
+| Stopping | The chassis rocks once and settles | The glide eases to a stop and facets return to formation | The trailing edge draws in and the mass settles |
+| Hit reaction | A metallic jolt and a few sparks | A brief flicker and displacement of crystal faces | A local dent sends a ripple through the surface |
+| Destruction | Mechanical sections separate as dust clears | The light goes out and suspended pieces fall | The body loses tension and collapses |
+| Wreckage | Twisted metal and separated parts | Broken, dark crystals | Inert organic matter |
+
+Use the shared `WreckageNeutral` token for recoverable remains. Let the shape suggest the former faction. Preserve the existing Mass and Reclaim rules.
+
+### 3.5 Roster coverage and longer-term direction
+
+After the [three prototypes](#43-visual-prototype-checks) pass review, extend full 3D close views to every unit and structure in the catalog. The following grades describe production effort, independent of Tech Tier and runtime detail selection.
+
+| Grade | Coverage | Standard |
+| --- | --- | --- |
+| S | Commander, Prime Core, Mother-Mass, Experimental units and signature structures | Bespoke shape, motion and close-up detail |
+| A | Main combat units and faction specialists | Distinct silhouettes and complete actions, with shared faction parts where appropriate |
+| B | Support units and ordinary economic structures | Modular construction, clear function and essential motion |
+
+At army scale, the longer-term goal is to recognize Atlas by industrial production and a steady advance in formation, Lattice by geometric network expansion and coordinated hovering units, and Amalgam by flowing groups that divide, spread and converge. These are goals for future AI, movement and faction design. Spec B shows what the current simulation does.
+
+### 3.6 Model production, motion and shading
+
+Generate the [three representative units](#43-visual-prototype-checks) with Unity editor code and save reusable parts through the [visual definitions](adr/0013-unit-presentation-assets.md). Keep generation in Unity as the default when expanding the roster. External tools such as Blender are optional for later refinements where they materially improve quality or reduce effort. The designer can judge a result and request changes from the preview alone.
+
+| Faction | Geometry and motion | Close-up material |
+| --- | --- | --- |
+| Atlas | Assemble rigid mechanical modules. Give articulated parts separate pivots and coordinated motion. | Matte armor, edge highlights and restrained local wear |
+| Lattice | Generate faceted parts, animate their transforms and orbits, and synchronize the material pulse with their alignment. | Facet shading and internal light with localized transparency and refraction |
+| Amalgam | Start with an organic mesh and deform it on the GPU. Reserve local surface reconstruction for close shots that need a changing outline or separation. | Moving silver reflections, soft inner light and a subtle surface pulse |
+
+Use custom URP shaders driven by the shared Palette. Keep solid bodies opaque and limit transparent materials to details that need them. Give terrain layered tones and rock texture. Use directional lighting and contact shadows up close, then strengthen the silhouette as details recede. Structures can unfold modules and animate parts independently. Experimental units may combine the techniques above.
+
+### 3.7 Unit art preview
+
+Provide a Unity editor preview scene independent of a running match. Use the spectator's visual definitions, shared Palette and motion states. Start with the three prototypes, then make every unit and structure available as its art is added. A public in-game gallery is a separate future option.
+
+| Review task | Preview behavior |
+| --- | --- |
+| Inspect a model | Select a catalog entry, orbit and zoom, then change the lighting between dawn, noon and dusk. |
+| Check fit | Overlay the [simulation footprint, body height and clearance](height-and-range.md#模拟尺寸与通行) for the selected unit. Show its reference height and applicable band. Keep these values read-only when editing the model. |
+| Check motion | Play applicable idle, movement, turning, hit reaction and destruction actions. Keep future action studies distinct from current match behavior. |
+| Judge recognition | Switch seat colors and monochrome. Compare two factions or two revisions side by side with matching camera, lighting and action timing. |
+| Inspect detail | Force LOD0 through LOD3, then return to automatic selection. Show triangle counts and available rendering costs for the displayed assets. Identify missing measurements explicitly. Preview costs cannot establish 4v4 performance. |
+| Iterate | Adjust a visual parameter, regenerate the preview and compare against the previous appearance. Check the side profile, silhouette and motion at the affected detail levels. |
+
+Extract controls from the first three models after reviewing them. For example, Atlas reviewers may need chassis proportions, panel thickness and angle, part proportions, mechanical detail density, seat marking coverage or motion amplitude and speed. Offer only the controls that matter for the selected model. Cosmetic changes must leave Unit ID, gameplay dimensions, height band, clearance, movement speed and action timing unchanged.
+
 ## 4. `Strategic Zoom` & Intel Visual Language
 
-### 4.1 Seamless Zoom Cross-Fade (`62% → 46%`)
+### 4.1 Continuous observation
 
-- **Close View (`100% – 62%`)**: Full 2.5D layered quads + diegetic micro-badges.
-- **Blend Band (`62% – 46%`)**: Alpha cross-fade from 2.5D quads into crisp screen-space-scaled tactical icons.
-- **Strategic Theater View (`46% – 15%`)**: Pure tactical symbols encoding three orthogonal axes:
+| Scale | What the observer should see |
+| --- | --- |
+| Unit detail | A perspective view near the ground, in flight or underwater, with readable side profiles and motion |
+| Local engagement | Aircraft above land and water, visible arcs through depth, wakes and short-lived effects |
+| Tactical | Formation, faction silhouette, seat ownership and terrain access take priority over ornament |
+| Regional | Simplified silhouettes fade into symbols as vegetation and local effects recede |
+| Full map | An orthographic overhead view of the entire playable area, strategic terrain, resources and legible tactical symbols |
+
+Follow the interpolated 3D center of a visible unit. Smooth camera motion independently of cosmetic roll and vibration. Avoid clipping through terrain and buildings. Pull back continuously to frame the map, reducing the influence of target altitude. Release tracking smoothly on destruction or loss of authorized visibility. Never follow a hidden unit through a contact marker.
+
+Choose mesh and effect detail per object using projected size. A nearby aircraft and distant ground units can use different levels in one frame. Skip fully hidden layers and refresh on reveal. Keep the current 62%–46% icon blend as a baseline for comparison. [ADR-0010](adr/0010-continuous-spectator-projection.md) fixes the projection endpoints. Tune the curve, blend thresholds and detail budgets in Unity.
+
+| Level | Readable content |
+| --- | --- |
+| LOD0 | Close-up geometry, articulated parts, detailed materials and fine motion |
+| LOD1 | Simplified 3D model, primary actions and local effects |
+| LOD2 | Three-dimensional tactical silhouette with essential faction cues |
+| LOD3 | Strategic symbol and permitted intel |
+
+Blend transitions and use different entry and exit thresholds to prevent rapid toggling. Tune geometry budgets and projected-size thresholds with the three prototypes. Keep the same action and effect attachment through a transition.
+
+- **Strategic Theater View** — Tactical symbols encode the following attributes.
   1. **Outer Shape (`Combat Domain` / `Tactical Role`)**:
      - `Air`: Swept delta chevron (`▲`)
      - `Submerged`: Inverted keel triangle below waterline bar (`▼`)
      - `Land` / `Sea Surface`:
-       - Direct Frontline / Mobile Raid / Heavy Breacher / Anti-Sub: Crisp square/hex hull (`■`)
-       - Indirect Artillery: `45°` diamond (`◆`)
+       - Frontline Combat / Mobile Raid / Heavy Breacher / Anti-Sub: Crisp square/hex hull (`■`)
+       - Ranged Support: `45°` diamond (`◆`)
        - Recon Sensor: Circle (`●`)
        - AA Interceptor: Horizontal crossbar inside frame (`▬`)
        - `Commander` / `Prime Core` / `Mother-Mass`: Crowned star / double-ring emblem (`★`)
   2. **Fill & Outline**: Seat color fill + `1.6 px` `#090D14` border.
   3. **Bottom `Tech Tier` Marks**: `1`, `2`, or `3` crisp `#FFFFFF` pips for `T1`, `T2`, `T3`; full-width `#FFFFFF` bottom bar + inner core ring for `Experimental`.
+  4. **Height Band** for identified Air and Submerged units. Distinguish low from high flight and shallow from deep submergence without reusing seat color, changing the domain silhouette or obscuring the tier marks.
+  5. **Faction** through the edge treatment of each identified symbol. Preserve the shared base shape and use squared chamfers for Atlas, acute facets for Lattice and rounded lobes for Amalgam. Check all three in monochrome at actual display size.
+
+Up close, show height through placement, parallax and shadows on the receiving surface. At tactical distance use lightweight side marks and vertical guides. Retain the side mark at full map. Keep vertically aligned symbols separately readable without moving the underlying units. Unit details report Combat Domain, the assigned band where applicable and current Simulation Height. A bank, bob or camera movement cannot change the readout. Allow height aids to be hidden and suppress them in clean view. Unidentified contacts reveal neither band nor height, including through guide length or placement.
 
 ### 4.2 Three Intel States
 
-- **`Optical Vision`**: Full 2.5D entity / exact tactical role & tier symbol + seat identity.
+Start in omniscient view. During a live match, a team view exposes only that team's information. Apply the same permissions to world rendering, camera behavior, HUD, charts, ledger, AI events and location links. Hide enemy production, economy and decision details, including totals that reveal them indirectly. Restore the full record for post-match analysis.
+
+- **`Optical Vision`** — Visible model or exact tactical role and tier symbol with seat identity.
 - **`Radar Contact`** (`Land` / `Sea Surface` / `Air` outside optical range): Hollow unidentified square blip + velocity heading vector line; hides concrete unit ID, faction, and tier.
 - **`Sonar Contact`** (`Submerged` & `Sea Surface` via hydrophone): Expanding `#38BDF8` concentric acoustic pulse ring + small center diamond.
 
+With no contact, hide the target entirely. On any change of observer or identification, suppress unauthorized shadows, trails, wakes and persistent traces immediately. In a team view, diving towards a sonar contact must reveal neither a model nor its depth, even through camera movement. Switching from omniscient view must also clear unauthorized event focus and cached readouts.
+
+---
+
+### 4.3 Visual prototype checks
+
+Before producing the full roster, build these three T1 land units in Unity. Each fills the Frontline Combat role, so differences in tier and role cannot give away faction identity.
+
+| Faction | Unit and catalog ID | What to look for |
+| --- | --- | --- |
+| Atlas | Linebacker (111) | A heavy chassis settles after a turn while articulated parts move independently. |
+| Lattice | Dart (214) | A hovering body glides as facets align and light gathers for a brief beam. |
+| Amalgam | Lobe Guard (311) | The leading edge spreads before the body follows. Watch the outline change as a spore separates. |
+
+For each unit, show movement, turning, attacking, reacting to a hit and destruction. Watch the same action up close and while zooming through the detail transitions. Use the [blind review](#44-clean-view-and-faction-recognition) to check recognition in motion.
+
+Keep live matches faithful to current combat rules. Use separate animation studies for future mechanics. In particular, demonstrate an Amalgam limb extending, striking and retracting in the study. Melee will require proximity in a later combat specification. The study must never suggest a melee hit during a live ranged attack.
+
+Use the [interactive study](../prototype/strategic-zoom/index.html) for visual reference. Press **5** to watch the Amalgam outline stretch, separate and flow together, then **G** for monochrome. The repeating merge is an animation study only. Press **1** and check consecutive Atlas emissions from the side and above. Freeze each first frame to check the active tip, flash and trail after a change in orientation or model scale. Repeat these checks in Unity with interpolated poses and during LOD changes.
+
+Use one representative unit per faction, a structure, a ramp, a wooded cliff and a shoreline. Record the same sequence from ground level, aircraft follow and full map.
+
+1. Pass an aircraft above a land unit and then a ship. Check vertical separation, surface shadows and continuous arc visibility from the side. Orbit and zoom out without a focus jump or duplicate symbols.
+2. Check silhouettes in monochrome, then restore seat colors. Verify that vegetation leaves the ramp readable and contact-only targets reveal no model, shadow or trail.
+   Check vertically aligned units at tactical distance and on the full map. Confirm that both bands are distinguishable, that tier marks stay readable and that losing identification removes every height cue.
+3. Compare fixed views and continuous zoom against matched [performance samples](performance-evidence.md). Include dense Lattice, low-angle long views and the 3,600 / 6,000 / 10,000 stress tiers. Record frame P95/P99, presentation CPU time and GPU time where available. Report unavailable counters explicitly. Check identical match state across camera paths within the same build.
+
+The existing overhead measurements establish a baseline. They do not establish performance for the new views.
+
+### 4.4 Clean view and faction recognition
+
+Both controls belong in the Unity spectator. They work separately or together and preserve camera controls, pause, speed changes and the selected observer's intel limits.
+
+- **H** hides the HUD and all auxiliary overlays, including names, badges, tactical symbols and faction identifiers.
+- **G** replaces seat colors with one common identification color across units and effects. Desaturating different colors alone would leave brightness clues.
+
+For the blind review, introduce the three factions briefly. Show six clips with **H** and **G** active, one close and one tactical view for each pairing (Atlas–Lattice, Atlas–Amalgam, Lattice–Amalgam). Each clip should show a local engagement where units are still visible. Ask the viewer to identify both sides and explain what movement or action gave each away.
+
+Record correct identifications and the viewer's explanations separately. The initial target is both sides correct in at least five of six clips, with recognizable cues the viewer can describe. Review the target after the first session. A prepared set of clips alone does not establish a pass.
+
+### 4.5 Camera controls and following
+
+Start in Free Orbit. Orbit any battlefield point or identifiable object. Free Flight allows independent translation, ascent, descent and first-person viewing within the map. In either mode, respect the terrain, buildings, map bounds and observer intel. Scale the closest distance to the subject so an ordinary unit can fill most of the view without the camera entering its model. Allow low angles that show aircraft undersides, ship profiles, cliff faces and the scale of an Experimental unit.
+
+| Input | Spectator action |
+| --- | --- |
+| Click | Select an identifiable unit or structure for observation |
+| Double-click | Focus and follow the selected object in any combat domain |
+| Left drag | Orbit the focus, including during follow |
+| Right or middle drag | Pan and release follow |
+| Wheel | Zoom continuously between detail and the full map |
+| WASD | Pan or move in Free Flight |
+| Esc | Release follow |
+| Space | Pause or resume the match |
+
+Free Follow tracks position while the viewer chooses the angle and distance. Chase Follow eases behind and above the direction of travel, filtering out roll and vibration. Aircraft default to Chase Follow and other objects to Free Follow. Allow switching and manual orbit in either mode.
+
+When zooming out, gradually reduce the target's influence on framing. Zooming back in returns to its current position if it remains identifiable. Panning, choosing another object, destruction or losing identification cancels the previous follow, even at full map. Release camera motion smoothly without sampling any newly hidden position. Radar and sonar contacts alone never authorize a follow.
+
+**Underwater observation.** Allow a continuous passage through the water surface to explore the seabed or follow an identified submerged unit. Use light attenuation, underwater fog and suspended particles to convey depth. Keep the waterline and seabed readable from both sides. Entering the water grants no additional vision.
+
+**Later work.** Director Mode will select viewpoints around match events and yield to manual input. Spec B provides the camera controls it will use. Automatic event selection and editing belong to a separate specification.
+
+### 4.6 Spec B frame-time targets
+
+Use frame P95 on the reference machine. Report views and workloads separately. Apply the [benchmark budget check](benchmark.md#benchmark-budget-check) before planning or running measurements.
+
+| View or workload | Frame P95 | Interpretation |
+| --- | ---: | --- |
+| Normal 4v4 with at least 3,000 mobile units | ≤16.67 ms | Spec B delivery requirement |
+| Near-ground close-up and aircraft follow | ≤16.67 ms each | Spec B delivery requirement |
+| Full-map view | ≤8.33 ms | High-performance goal |
+| Standard synthetic 3,600 at 1× | ≤8.33 ms | Existing stress target |
+| Synthetic 6,000 at 1× | ≤16.67 ms | Existing stress target |
+| Synthetic 10,000 at 1× | ≤33.33 ms | Challenge target |
+
+Keep existing benchmark verdicts, P99 checks, speed checks and legacy release thresholds intact. Report the new Spec B requirements alongside them. Overhead results alone cannot establish close-up or aircraft-follow performance.
 ---
 
 ## 5. Spectator HUD & Collapsible Analytics Layout (`16:10` & `16:9`)
 
-Designed to keep the central battleground unobstructed at both `2560×1600` (`16:10`) and `2560×1440` (`16:9`):
+Keep the central battleground unobstructed at both `2560×1600` (`16:10`) and `2560×1440` (`16:9`). The full data descriptions below apply to omniscient viewing and post-match review. In live team views, [observer permissions](#42-three-intel-states) also govern the UI.
 
 1. **Top-Center Tug-of-War Header (`min-width: 680 px`, `height: 53 px`)**:
    - Left/Right: Team Alpha vs Team Bravo surviving core count (`4/4`), active mobile unit count, and aggregate `Mass/s` income, underlined by a live two-color tug-of-war ratio bar (`#00E5FF` vs `#FF6D00`).

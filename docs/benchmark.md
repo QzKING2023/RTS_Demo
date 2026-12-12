@@ -1,5 +1,26 @@
 # Windows benchmark report v1
 
+## Benchmark budget check
+
+Start here when writing a spec, reviewing a test plan, running a benchmark or resuming an interrupted run. Run one benchmark at a time on the reference machine.
+
+1. **Name the decision.** Choose the smallest [V2 profile](#v2-default-workflow) that answers it. Use regression for a routine change, targeted for a specific bottleneck and milestone for release acceptance. Treat a request for “complete verification” as milestone coverage. Reserve the [legacy research matrix](#legacy-research-matrix) for an explicit request for exhaustive coverage with a time budget.
+2. **Preview the exact selection.** Keep the intended profile, filters, archive, output path and budget in the preview. For a report update, use `--report-only`. For a plan review, stop after `--dry-run`.
+
+   ```powershell
+   python -B scripts/benchmark.py --profile regression --budget-minutes 10 --dry-run
+   python -B scripts/benchmark.py --profile targeted --filter '^Lattice-' --budget-minutes 5 --dry-run
+   ```
+
+3. **Report cost before launch.** State reused evidence, pending launches, estimated serial time, possible repeats and the hard stop. Count build and NUnit time separately. If the plan exceeds the agreed budget, narrow it to the highest-priority cases or present a revised plan for approval. Preserve required loads and windows. A run count limit alone cannot enforce elapsed time.
+4. **Keep one budget across retries.** Remove only `--dry-run` to execute the selected V2 command. Each invocation starts a fresh timer. On restart, subtract time already spent, preview with the remaining minutes and reuse matching evidence. When time runs out, retain partial reports and list missing or inconclusive cases. Never restart just to clear a missing-case count.
+
+For the cost of skipping this check, see the [Spec A retrospective](performance-evidence.md#spec-a-retro).
+
+## Standalone player reference
+
+The direct commands below bypass the V2 time budget. Use them for an isolated player or build check after accounting for its cost.
+
 Run from a clean checkout in PowerShell, on AC with the discrete GPU. Run only one player at a time.
 
 ```powershell
@@ -89,7 +110,7 @@ The default is regression. Preview first. A preview launches no player or editor
 ```powershell
 python -B scripts/benchmark.py --dry-run
 python -B scripts/benchmark.py --profile smoke --dry-run
-python -B scripts/benchmark.py --profile regression --budget-minutes 10
+python -B scripts/benchmark.py --profile regression --budget-minutes 10 --dry-run
 python -B scripts/benchmark.py --profile milestone --checks checks.json --dry-run
 python -B scripts/benchmark.py --profile targeted --filter '^(Lattice|Ramp)-' --dry-run
 ```
@@ -144,6 +165,8 @@ investigation only. Short player reports retain the raw Smoke marker and
 are interpreted only as the named duration in V2.
 
 ### Legacy research matrix
+
+The positional `full` runner has no total time cap. Check the selected count with `--list` and estimate serial cost including repeats, startup, warmup and settlement. If the agreed budget requires a hard cutoff, use a bounded V2 profile.
 
 The positional smoke and full commands retain the original behavior,
 including automatic builds. The positional full command is for explicitly

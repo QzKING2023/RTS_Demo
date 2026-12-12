@@ -4,5 +4,7 @@ Supporting 1v1 through 5v5 AI spectator battles across three structurally asymme
 
 ## Consequences
 
+[ADR-0009](0009-tactical-roles-and-attack-forms.md) clarifies how the seven roles apply to asymmetric rosters and units with multiple attack forms.
+
 - Every combat unit `ScriptableObject` across all factions must declare standardized `Tactical Role` and `Combat Domain` metadata so the upper Strategic Commander never branches on concrete unit IDs.
 - Faction-specific mechanics—`Atlas` `Universal Factory` add-on hot-swapping, `Lattice` `Lattice Relay` hop-attenuated expansion and per-`War-Gate` upgrades, and `Amalgam` `Energy`-less `Mother-Mass` fission, structural biomass floor reservation (preventing accidental `Degeneration`), and frontline `Wreckage` feeding—live exclusively in their respective `Faction Doctrine` plug-ins.

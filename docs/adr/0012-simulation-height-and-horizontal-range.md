@@ -1,0 +1,13 @@
+# Separate simulation height, horizontal range and height eligibility
+
+Enlarging the underwater space only in the spectator view would give the camera and the simulation different terrain. Change the actual geometry while retaining the [stepped map](0002-stepped-elevation-grid-maps.md) and horizontal navigation. Keep the map footprint of a given range predictable by evaluating horizontal distance separately from combat domain and height eligibility.
+
+## Consequences
+
+- Use one world reference. Allow deep-water depth, shallow-water depth, plain-to-plateau rise and flight height to vary independently. Ramps connect the actual elevations of adjacent tiers. The values in the [geometry comparison](../height-and-range.md) are examples.
+- Unit definitions own the horizontal footprint, simulation body height, required clearance above and below, and applicable height band. [Visual bounds](0013-unit-presentation-assets.md) can change independently. Validate the space with simple shapes before producing models.
+- Assign one of two bands within Air (low or high) or Submerged (shallow or deep). Low flight follows terrain smoothly. High flight maintains a comparatively stable world altitude. Shallow divers can enter coastal shallows where the whole footprint, body and clearances fit. Deep divers have stricter depth requirements. Check passage along ramps and connectivity from spawn and production exits for each applicable movement profile. Autonomous band changes and full 3D pathfinding remain outside this decision.
+- Keep [horizontal movement and separation](0006-shared-traversal-data-and-local-routing.md) within each band. Different bands can share a horizontal position when their vertical extents clear one another. Check the same rule at spawn, at production exits and during movement, including over ramps. Land and Sea Surface retain their shared occupancy rules.
+- Horizontal range uses inclusive center-to-center distance in the map plane. Domain and height eligibility can exclude an otherwise in-range pair. Keep spatial interactions in 3D. This decision leaves existing area effects and intel rules unchanged.
+- Use committed simulation height for rules. Interpolation, waves, banking and camera motion affect presentation only. Preserve [observer permissions](0011-team-view-information-boundary.md) across height changes.
+- Spec B0 uses [controlled scenarios](../height-and-range.md#规则验证场景) and an independent debugging scene to select the first values for heights, dimensions, bands and eligibility. Preserve the previous version as a [historical baseline](../height-and-range.md#旧版对照基线) without maintaining a second ruleset. Spec B builds on the validated configuration.
