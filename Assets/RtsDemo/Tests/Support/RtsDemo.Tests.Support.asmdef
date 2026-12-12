@@ -1,0 +1,16 @@
+{
+  "name": "RtsDemo.Tests.Support",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Units",
+    "RtsDemo.Simulation",
+    "RtsDemo.AI",
+    "Unity.Entities",
+    "Unity.Collections"
+  ],
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "autoReferenced": false
+}
