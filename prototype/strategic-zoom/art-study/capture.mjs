@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || 'playwright');
-import { out, keys } from './round.mjs';
+import { out, keys, rockStudy } from './round.mjs';
+import {captureModels} from './model-study.mjs';
 const browser = await chromium.launch({
   executablePath: process.env.PW_BROWSER,
   channel: 'chromium',
@@ -43,6 +44,7 @@ try {
       if (errors.length) throw Error('Check rendering errors above');
     }
   }
+  if (rockStudy) await captureModels(browser,out);
 } finally {
   await browser.close();
 }

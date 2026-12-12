@@ -104,7 +104,13 @@ function coastPresets({ A, B }) {
     Y[key] = '#' + new T.Color(A[key]).lerp(new T.Color(B[key]), weight).getHexString();
   return { A, X, Y, B };
 }
-const schemes = coastStudy ? coastPresets(originals) : originals;
+function rockPresets({ A }) {
+  const S={...A,name:'冷岩 · 青岚海岸',blueRock:true};
+  const W={...A,name:'冷海 · 青岚海岸',deep:'#254f8c',water:'#2e6eb2',shoal:'#5daed2'};
+  const M={...W,name:'岩海 · 青岚海岸',blueRock:true};
+  return {A,S,W,M};
+}
+const schemes = studyRocks ? rockPresets(originals) : coastStudy ? coastPresets(originals) : originals;
 const defaultChroma = (k) => (coastStudy && k !== 'B' ? 110 : 100);
 const hemi = scene.children.find((n) => n.isHemisphereLight);
 const surfaces = [terrainMesh, seaMesh, foliage, grit, waves, backdrop];
@@ -188,6 +194,7 @@ function recolour(p) {
     ...['#39556a', '#496377', '#35485b'].map((c, i) => [c, p.peak, 0.76 + i * 0.19]),
     ...['#4582a0', '#74b5c8', '#326787', '#2b5977'].map((c, i) => [c, p.shoal, 1.35 - i * 0.19]),
   ].map(([a, b, f = 1]) => [rgb(a), rgb(b).map((v) => v * f)]);
+  const coldStone=rgb('#627c9c');
   return originalBuffers.map((attr, idx) => {
     const out = attr.clone(),
       cache = new Map(),
@@ -209,7 +216,24 @@ function recolour(p) {
         }
         cache.set(key, c);
       }
-      out.array.set(idx === 3 && grit.geometry.attributes.position.array[i + 1] < 1.14 ? rgb(p.stone) : c, i);
+      let paint=idx === 3 && grit.geometry.attributes.position.array[i + 1] < 1.14 ? rgb(p.stone) : c;
+      if(p.blueRock){
+        // Use whole triangles. The tree trunks and the ramp also use stone paint.
+        // A colour-token substitution would unintentionally tint both.
+        const faceStart=i-i%9;
+        const pos=surfaces[idx].geometry.attributes.position.array;
+        const y=pos[faceStart+1],y1=pos[faceStart+4],y2=pos[faceStart+7];
+        const ramp=abs(pos[faceStart+2])<=4.01 && abs(pos[faceStart])>=11 && abs(pos[faceStart])<=20 &&
+          abs(pos[faceStart+5])<=4.01 && abs(pos[faceStart+8])<=4.01;
+        const wall=idx===0 && !ramp && (y!==y1 || y!==y2) && min(y,y1,y2)>=.019;
+        const boulder=idx===2 && abs(g-rgb(rock)[1])<.000001;
+        if(wall || boulder || (idx===3 && i<rockEnd) || idx===5){
+          const lum=v=>.2126*v[0]+.7152*v[1]+.0722*v[2];
+          const k=lum(paint)/lum(coldStone);
+          paint=coldStone.map(v=>v*k);
+        }
+      }
+      out.array.set(paint,i);
     }
     return out;
   });
@@ -251,7 +275,7 @@ function paintStudy() {
     scene.fog.color.set(p.haze);
     stage.style.background = base
       ? htmlSky
-      : 'linear-gradient(' + p.skyTop + ', ' + p.haze + ' 50%, ' + p.water + ' 80%)';
+      : 'linear-gradient(' + p.skyTop + ', ' + p.haze + ' 50%, ' + (studyRocks?originals.A.water:p.water) + ' 80%)';
     surfaces.forEach((m, i) => (m.material = base ? (i === 4 ? flat : lit) : adjustable[i]));
     uniforms.patchArt.value.set(p.grass || plain);
     uniforms.cloudArt.value = p.cloud || 0;

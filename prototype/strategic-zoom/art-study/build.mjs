@@ -1,7 +1,7 @@
 // Build a separate study without changing the baseline spectator or its palette.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-import { out, keys, coast } from './round.mjs';
+import { out, keys, coast, rockStudy } from './round.mjs';
 mkdirSync(out, { recursive: true });
 function replaceOnce(s, a, b) {
   if (s.split(a).length !== 2) throw Error('Expected one occurrence of ' + a);
@@ -18,6 +18,7 @@ function source(f) {
   if (f === 'world.js') {
     s = replaceOnce(s, 'terrain.build();', 'const terrainMesh=terrain.build();');
     s = replaceOnce(s, 'water.build(lit,', 'const seaMesh=water.build(lit,');
+    if (rockStudy) s=replaceOnce(s,'for (let i = 0; i < 6400; i++)','const rockEnd=details.c.length;\nfor (let i = 0; i < 6400; i++)');
   }
   if (f === 'observer.js') s = replaceOnce(s, '  finishScene();', '  paintStudy();');
   return s;
@@ -33,7 +34,7 @@ const html = read('../index.html')
   .replace(
     '</body>',
     () =>
-      '<script>const coastStudy=' +
+      '<script>const studyRocks='+rockStudy+',coastStudy=' +
       coast +
       ';\n' +
       read('light.js') +
@@ -53,6 +54,6 @@ if (process.argv.includes('--pack')) {
     new URL('Compare.html', out),
     read('compare.html')
       .replace('FRAMES_PLACEHOLDER', () => JSON.stringify(files))
-      .replace('COAST_PLACEHOLDER', String(coast)),
+      .replace('COAST_PLACEHOLDER', String(coast)).replace('ROCK_PLACEHOLDER',String(rockStudy)),
   );
 }

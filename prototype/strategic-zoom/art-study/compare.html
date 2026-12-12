@@ -296,7 +296,13 @@
   <script>
     const files = FRAMES_PLACEHOLDER;
     const coast = COAST_PLACEHOLDER;
-    const tones = coast
+    const rocks=ROCK_PLACEHOLDER;
+    const tones = rocks?{
+      A:['青岚海岸','晴日 · 明度 100 / 彩度 110','b0b888','858886','2681a0'],
+      S:['冷岩','仅岩石偏蓝灰','b0b888','627c9c','2681a0'],
+      W:['冷海','仅海水偏蓝','b0b888','858886','2e6eb2'],
+      M:['冷岩与冷海','同时调整岩石和海水','b0b888','627c9c','2e6eb2']
+    }:coast
       ? {
           A: ['青岚海岸', '晴日 · 明度 100 / 彩度 110', 'b0b888', '2681a0', '30705c'],
           X: ['海雾草甸', 'A 地貌 · B 光照与雾', 'b0b888', '2681a0', '30705c'],
@@ -312,11 +318,11 @@
     const el = (id) => document.getElementById(id),
       nav = document.querySelector('nav');
     const base = coast ? 'A' : 'O',
-      other = coast ? 'X' : 'A';
-    const reference = (k) => (coast ? { A: 'X', X: 'A', Y: 'X', B: 'Y' }[k] : k === base ? other : base);
+      other = rocks?'M':coast ? 'X' : 'A';
+    const reference = (k) => (coast&&!rocks ? { A: 'X', X: 'A', Y: 'X', B: 'Y' }[k] : k === base ? other : base);
     if (coast) {
       document.title = '双海峡 · 海岸光色对照';
-      document.querySelector('h1 small').textContent = '海岸光色对照';
+      document.querySelector('h1 small').textContent = rocks?'晴日 · 岩石与海水':'海岸光色对照';
     }
     let view = 3,
       mode = 0;
@@ -336,7 +342,7 @@
       b.className = 'card';
       b.style.setProperty(
         '--color',
-        { O: '#96a9be', A: '#b8de92', B: '#9cd5f4', C: '#f7c18f', X: '#cae4a9', Y: '#8ddac8' }[k],
+        { O: '#96a9be', A: '#b8de92', B: '#9cd5f4', C: '#f7c18f', X: '#cae4a9', Y: '#8ddac8',S:'#c2d5ef',W:'#91caff',M:'#8ee3ed' }[k],
       );
       b.innerHTML =
         '<img alt="' +
@@ -360,8 +366,8 @@
       el('grid').append(b);
       for (const id of ['l', 'r']) el(id).add(new Option(k + '  ' + name, k));
     }
-    el('l').value = coast ? 'X' : base;
-    el('r').value = coast ? 'Y' : other;
+    el('l').value = coast&&!rocks ? 'X' : base;
+    el('r').value = coast&&!rocks ? 'Y' : other;
     function slide() {
       el('stage').style.setProperty('--at', mode === 2 ? '0%' : el('curtain').value / 10 + '%');
     }
@@ -390,7 +396,7 @@
         slide();
       }
       el('tip').textContent = [
-        coast ? '点图滑动对照 · A、X、Y 均为明度 100 / 彩度 110' : '点任意画面，拖动分隔线对照原版',
+        rocks?'四版共用 A 的晴日光照与植被 · 明度 100 / 彩度 110':coast ? '点图滑动对照 · A、X、Y 均为明度 100 / 彩度 110' : '点任意画面，拖动分隔线对照原版',
         '左右可任选两版 · 拖动白线比较 · 进入 3D 查看右图',
         '按 ' + Object.keys(tones).join(' / ') + ' 切换 · Esc 返回四图',
       ][mode];

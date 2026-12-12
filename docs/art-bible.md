@@ -8,7 +8,7 @@
 
 ## 1. Visual Direction (Three-Line Bible)
 
-1. **Style Statement** — Show sculpted, stylized 3D units up close, bold ink silhouettes at tactical distance and clear symbols across the whole map. Keep the dark slate spectator HUD and muted mineral and deep-sea terrain.
+1. **Style Statement** — Show sculpted, stylized 3D units up close, bold ink silhouettes at tactical distance and clear symbols across the whole map. Frame a bright, sunlit battlefield with the dark slate spectator HUD. Use cool stone and blue water to separate elevations and shorelines from vivid grassland.
 2. **Lighting & Mood** — Use a directional key light, matte terrain and restrained emissive accents. Contact shadows anchor units. Keep seat markings legible in shade and preserve alert contrast through particles and bloom.
 3. **Single-Source Rule**: Author one central `Palette` source in C# alongside matching USS root custom properties (`--palette-*`). `Default-Material`, template skyboxes, and hardcoded `Color.*` constants outside `Palette` are forbidden.
 
@@ -17,6 +17,8 @@
 ## 2. Single-Source Palette Tokens
 
 ### 2.1 Battlefield & Stepped Terrain (`Elevation Tier`)
+
+**Selected daylight reference.** Use [the daylight study](../prototype/strategic-zoom/art-study/README.md#daylight) with A's sunlight, sky, fog and vegetation. Set environment brightness to 100 and chroma to 110. Blend rock 50% and seawater 100% toward their cool variants. Enable the experimental Atlas and Amalgam finishes and retain the existing Lattice finish. These values describe the browser reference. The table below records the current Unity palette. Match the rendered scene when translating the reference into Unity's central palette and materials.
 
 | Token | Hex | Role |
 | --- | --- | --- |
@@ -147,6 +149,8 @@ After the [three prototypes](#43-visual-prototype-checks) pass review, extend fu
 At army scale, the longer-term goal is to recognize Atlas by industrial production and a steady advance in formation, Lattice by geometric network expansion and coordinated hovering units, and Amalgam by flowing groups that divide, spread and converge. These are goals for future AI, movement and faction design. Spec B shows what the current simulation does.
 
 ### 3.6 Model production, motion and shading
+
+Give Atlas a serious industrial character. Make the broad chamfered volumes, offset plate joints, recessed mechanical spaces and twin seat stripes legible at tactical distance. Keep the large value breaks through detail transitions. Use surface markings for fine vents and numbers. Spend geometry on tread links, hubs and hatches only where their silhouette or visible movement justifies the cost. Preserve the finish quality of Lattice as a reference. The new browser body is a design study pending review.
 
 Generate the [three representative units](#43-visual-prototype-checks) with Unity editor code and save reusable parts through the [visual definitions](adr/0013-unit-presentation-assets.md). Keep generation in Unity as the default when expanding the roster. External tools such as Blender are optional for later refinements where they materially improve quality or reduce effort. The designer can judge a result and request changes from the preview alone.
 
