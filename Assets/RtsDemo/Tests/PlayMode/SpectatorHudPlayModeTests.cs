@@ -14,6 +14,8 @@ using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 #endif
 
 namespace RtsDemo.Tests.PlayMode
@@ -53,6 +55,189 @@ namespace RtsDemo.Tests.PlayMode
             }
             Time.timeScale = 1f;
         }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator CleanViewShowsBothCombatantsInAllSixClips()
+        {
+            using var duel = new FixedEngagement();
+            var hud = CreateHudAtResolution(1920, 1080);
+            hud.SetBootstrap(duel.Spectator);
+            yield return null;
+            hud.ToggleCleanView();
+            hud.ToggleCommonColor();
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var folder = System.Environment.GetEnvironmentVariable("RTS_DUEL_CAPTURE");
+            var target = RenderTexture.GetTemporary(1920, 1080, 24);
+            var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                duel.View.targetTexture = target;
+                foreach (var (left, right) in new (ushort, ushort)[] { (111, 214), (111, 311), (214, 311) })
+                foreach (var view in new[] { SpectatorView.Near, SpectatorView.Tactical })
+                {
+                    string clip = $"{left}-{right}-{view}";
+                    duel.Launch(left, right);
+                    zoom.SetView(view, new Vector2(144, 50));
+                    yield return null;
+                    Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                    Assert.That(duel.Spectator.PlaybackState.ObserverTeamIndex, Is.EqualTo(-1));
+                    Assert.That(duel.Spectator.PlaybackState.CommonColor, Is.True);
+                    var a = duel.Model(duel.Left);
+                    var b = duel.Model(duel.Right);
+                    for (int tick = 0; tick <= 31; tick++)
+                    {
+                        if (tick > 0)
+                        {
+                            duel.Step();
+                            yield return null;
+                        }
+                        CheckInFrame(a, left);
+                        CheckInFrame(b, right);
+                        if (string.IsNullOrEmpty(folder)) continue;
+                        if (tick == 0) Directory.CreateDirectory(folder);
+                        duel.CaptureFrame(target, frame);
+                        File.WriteAllBytes(Path.Combine(folder, $"{clip}-{tick:D2}.png"), frame.EncodeToPNG());
+                    }
+                    Assert.That(a.Motion.ShotTick, Is.GreaterThan(0), clip);
+                    Assert.That(b.Motion.ShotTick, Is.GreaterThan(0), clip);
+                }
+            }
+            finally
+            {
+                duel.View.targetTexture = null;
+                Object.DestroyImmediate(frame);
+                RenderTexture.ReleaseTemporary(target);
+            }
+
+            void CheckInFrame(UnitAppearance unit, ushort id)
+            {
+                Assert.That(unit != null && unit.gameObject.activeInHierarchy, Is.True, $"Unit {id}, Tick {duel.Tick}");
+                Assert.That(unit.UnitId, Is.EqualTo(id));
+                Assert.That(unit.Motion.Tick, Is.EqualTo(duel.Tick));
+                var point = duel.View.WorldToViewportPoint(unit.transform.position);
+                Assert.That(point.z, Is.Positive);
+                Assert.That(point.x, Is.InRange(.04f, .96f));
+                Assert.That(point.y, Is.InRange(.1f, .9f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CleanViewDropsLostIntelEvenWhileHiddenAndPaused()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 311);
+            var hud = CreateHudAtResolution(1920, 1080);
+            hud.SetBootstrap(duel.Spectator);
+            hud.SetObserverTeam(0);
+            hud.ToggleCleanView();
+            hud.ToggleCommonColor();
+            duel.View.GetComponent<StrategicZoomController>().SetView(SpectatorView.Near);
+            yield return null;
+            while (duel.Tick < 15) duel.Step();
+            yield return null;
+            var shots = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+            Assert.That(duel.Model(duel.Right), Is.Not.Null);
+            Assert.That(shots.SporeCount(4), Is.Positive);
+            var optical = duel.Manager.GetComponentData<TeamIntel>(duel.Right);
+            var layers = duel.Manager.GetComponentData<UnitLayerLinks>(duel.Right);
+            var signal = new IntelEcho { Mask = IntelMask.Radar, Position = new Unity.Mathematics.float2(149, 50) };
+            duel.Manager.SetComponentData(duel.Right, new TeamIntel { Team0 = signal });
+            yield return null;
+            Assert.That(duel.Model(duel.Right), Is.Null);
+            Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(layers.RadarSquare).Value.x, Is.Zero);
+            Assert.That(shots.SporeCount(4), Is.Zero);
+            hud.ToggleCleanView();
+            yield return null;
+            Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(layers.RadarSquare).Value.x, Is.EqualTo(1));
+            Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(layers.ShadowEntity).Value.x, Is.Zero);
+            hud.ToggleCommonColor();
+            duel.Manager.SetComponentData(duel.Right, optical);
+            yield return null;
+            Assert.That(duel.Model(duel.Right).Motion.Fire, Is.Zero);
+            Assert.That(shots.SporeCount(4), Is.Zero);
+            Assert.That(duel.Tick, Is.EqualTo(15));
+        }
+
+        [UnityTest]
+        public IEnumerator CleanViewHidesHudAndSymbolsWithoutChangingThePausedView()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 214);
+            var hud = CreateHudAtResolution(1920, 1080);
+            hud.SetBootstrap(duel.Spectator);
+            hud.SetPlaybackSpeed(2);
+            hud.TogglePause();
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.SetView(SpectatorView.FullMap);
+            var frame = duel.View.worldToCameraMatrix;
+            var icon = duel.Manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity;
+            var settings = InputSystem.settings;
+            var routing = settings.editorInputBehaviorInPlayMode;
+            var background = settings.backgroundBehavior;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                yield return null;
+                yield return null;
+                Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(icon).Value.x, Is.EqualTo(1));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.H));
+                yield return null;
+                yield return null;
+                Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(icon).Value.x, Is.Zero);
+                Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(frame));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
+                yield return null;
+                yield return null;
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+                Vector4 left = SeatTint(duel.Model(duel.Left)), right = SeatTint(duel.Model(duel.Right));
+                Assert.That(left, Is.Not.EqualTo(right));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
+                yield return null;
+                yield return null;
+                Assert.That(SeatTint(duel.Model(duel.Left)), Is.EqualTo(SeatTint(duel.Model(duel.Right))));
+                Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                hud.SetObserverTeam(0);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.H));
+                yield return null;
+                yield return null;
+                Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(duel.Model(duel.Right), Is.Null);
+                var common = SeatTint(duel.Model(duel.Left));
+                Assert.That(common, Is.Not.EqualTo(left));
+                duel.Launch(111, 214);
+                yield return null;
+                yield return null;
+                Assert.That(duel.Model(duel.Right), Is.Null);
+                Assert.That(SeatTint(duel.Model(duel.Left)), Is.EqualTo(common));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
+                yield return null;
+                yield return null;
+                Assert.That(SeatTint(duel.Model(duel.Left)), Is.EqualTo(left));
+                Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(duel.Spectator.PlaybackState.ObserverTeamIndex, Is.Zero);
+                Assert.That(duel.Spectator.PlaybackState.Speed, Is.EqualTo(2));
+                Assert.That(Time.timeScale, Is.Zero);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                settings.editorInputBehaviorInPlayMode = routing;
+                settings.backgroundBehavior = background;
+            }
+
+            static Vector4 SeatTint(UnitAppearance model)
+            {
+                Assert.That(model, Is.Not.Null);
+                var block = new MaterialPropertyBlock();
+                model.SeatRegions[0].GetPropertyBlock(block);
+                return block.GetVector("_SeatColor");
+            }
+        }
+#endif
 
         [UnityTest]
         public IEnumerator BenchmarkKeepsHudVisibleButIgnoresSpectatorInput()

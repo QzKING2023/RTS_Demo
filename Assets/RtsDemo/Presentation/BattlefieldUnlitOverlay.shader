@@ -16,6 +16,8 @@ Shader "RtsDemo/BattlefieldUnlitOverlay"
             #pragma fragment Frag
             #include "Coast.hlsl"
 
+            float _HideMarkers;
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -36,6 +38,7 @@ Shader "RtsDemo/BattlefieldUnlitOverlay"
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.color = input.color;
+                output.color.a *= 1 - _HideMarkers * input.style.y;
                 output.world = TransformObjectToWorld(input.positionOS.xyz);
                 output.wave = float3(input.positionOS.xz, input.style.x);
                 return output;

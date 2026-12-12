@@ -58,13 +58,15 @@ namespace RtsDemo.Presentation
             bool hasZoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom);
             float size = hasZoom && zoom.OrthographicSize > 0 ? zoom.OrthographicSize : camera.orthographicSize;
             float pixel = 2 * math.max(.01f,size) / (camera.pixelHeight > 0 ? camera.pixelHeight : 1080);
-            bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            bool badges = !display.CleanView && hasZoom && zoom.DiegeticBadgesVisible != 0;
             var links = EntityManager.GetBuffer<LatticeLink>(match,true);
             var lances = EntityManager.GetBuffer<LaserLance>(match,true);
-            if (!badges && links.Length == 0 && lances.Length == 0) return;
+            if (!badges && (display.CleanView || links.Length == 0) && lances.Length == 0) return;
             endpoints.Clear();
-            foreach (var edge in links)
+            for (int i = 0; !display.CleanView && i < links.Length; i++)
             {
+                var edge = links[i];
                 endpoints.Add(edge.FromId);
                 endpoints.Add(edge.ToId);
             }
@@ -91,11 +93,12 @@ namespace RtsDemo.Presentation
                 if (badges && node)
                     renderer.Library.DrawNetworkBadge(camera,point + new float3(0,.06f,-2),connection.Hops);
             }
-            foreach (var edge in links)
+            for (int i = 0; !display.CleanView && i < links.Length; i++)
             {
+                var edge = links[i];
                 if (!visible.TryGetValue(edge.FromId,out var a) || !visible.TryGetValue(edge.ToId,out var b)) continue;
                 float t = math.saturate((edge.Hops-1)*.5f);
-                renderer.Library.DrawStrip(camera,a.socket,b.socket,pixel*math.lerp(3.2f,1.6f,t),math.lerp(.88f,.48f,t),a.seat);
+                renderer.Library.DrawStrip(camera,a.socket,b.socket,pixel*math.lerp(3.2f,1.6f,t),math.lerp(.88f,.48f,t),display.Tint(a.seat));
             }
             var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
             foreach (var shot in lances)
@@ -105,7 +108,7 @@ namespace RtsDemo.Presentation
                 if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
                 if (team >= 0 && !(visible.ContainsKey(shot.SourceId) && visible.ContainsKey(shot.HitId))) continue;
                 float3 start = view?.Origin(shot.SourceId, shot.Tick, shot.Start, follow: true) ?? shot.Start;
-                renderer.Library.DrawStrip(camera,start,shot.End,LanceWidth(camera,start,shot.End),1,shot.SeatIndex);
+                renderer.Library.DrawStrip(camera,start,shot.End,LanceWidth(camera,start,shot.End),1,display.Tint(shot.SeatIndex));
             }
         }
 
@@ -169,6 +172,7 @@ namespace RtsDemo.Presentation
             mothers.Clear();
             veins.Clear();
             if (library == null || !EntityManager.Exists(match)) return;
+            if (SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display) && display.CleanView) return;
             var camera = boundCamera != null ? boundCamera : Camera.main;
             if (camera == null) return;
 
@@ -206,7 +210,7 @@ namespace RtsDemo.Presentation
                     if (hasMap && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, mother.FeedPoint, out float ground))
                         y = ground;
                     var feedPoint = new float3(mother.FeedPoint.x, math.max(water, y), mother.FeedPoint.y);
-                    library.DrawFeedingParticles(camera, feedPoint, age / 15f, owner.ValueRO.SeatIndex);
+                    library.DrawFeedingParticles(camera, feedPoint, age / 15f, display.Tint(owner.ValueRO.SeatIndex));
                 }
 
                 mothers[id.ValueRO.Value] = (point + new float3(0, .5f * radius, 0),
@@ -220,7 +224,7 @@ namespace RtsDemo.Presentation
                 if (hp.ValueRO.Current <= 0 || !mothers.TryGetValue(parent, out var mother) ||
                     !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel)) continue;
                 var socket = EconomyVisualSystem.SurfacePoint(pose.ValueRO, map) + new float3(0, .4f, 0);
-                library.DrawBioVein(camera, socket, mother.Socket, 2f * pixel, elapsed, owner.ValueRO.SeatIndex);
+                library.DrawBioVein(camera, socket, mother.Socket, 2f * pixel, elapsed, display.Tint(owner.ValueRO.SeatIndex));
                 veins[id.ValueRO.Value] = parent;
             }
         }
@@ -244,7 +248,8 @@ namespace RtsDemo.Presentation
                 foreach (var seat in seats)
                     if (seat.EnergyStalled) stalledSeats |= 1u << seat.SeatIndex;
             bool hasZoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom);
-            bool badges = hasZoom && zoom.DiegeticBadgesVisible != 0;
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            bool badges = !display.CleanView && hasZoom && zoom.DiegeticBadgesVisible != 0;
             float worldAlpha = hasZoom ? zoom.World25DAlpha : 1f;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
@@ -261,7 +266,7 @@ namespace RtsDemo.Presentation
             foreach (var (pose, owner, identity, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
                 RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithEntityAccess())
             {
-                bool showEconomy = team < 0 || team == owner.ValueRO.TeamIndex;
+                bool showEconomy = !display.CleanView && (team < 0 || team == owner.ValueRO.TeamIndex);
                 var position = pose.ValueRO.Center;
                 var layers = links.ValueRO;
                 if (shields.TryGetComponent(entity, out var shield))
@@ -286,7 +291,7 @@ namespace RtsDemo.Presentation
             {
                 bool showProduction = team < 0 || team == owner.ValueRO.TeamIndex;
                 UpdateFactory(pose.ValueRO, showProduction ? factory.ValueRO : default, links.ValueRO,
-                    worldAlpha, badges, ref writer);
+                    worldAlpha, badges, display.CleanView, ref writer);
             }
         }
 
@@ -304,7 +309,7 @@ namespace RtsDemo.Presentation
             (intel.TryGetComponent(unit, out var contact) && (contact.ForTeam(team).Mask & IntelMask.Optical) != 0);
 
         private static void UpdateFactory(UnitPose pose, UniversalFactoryState factory, UniversalFactoryVisualLinks layers,
-            float worldAlpha, bool badges, ref LayerWriter writer)
+            float worldAlpha, bool badges, bool cleanView, ref LayerWriter writer)
         {
             var position = pose.Center;
             var heading = quaternion.RotateY(pose.HeadingRadians);
@@ -315,7 +320,7 @@ namespace RtsDemo.Presentation
             writer.Apply(layers.GantryNaval, berth, module == FactoryModuleKind.Naval ? worldAlpha : 0f);
 
             float progress = math.saturate(factory.RetoolProgress);
-            bool showRing = module != FactoryModuleKind.None &&
+            bool showRing = !cleanView && module != FactoryModuleKind.None &&
                 (factory.RetoolFlashTicks > 0 || (factory.ActiveOrderId != 0 && progress > 0f));
             var ring = berth;
             ring.Position.y += .015f;

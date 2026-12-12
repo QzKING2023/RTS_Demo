@@ -114,11 +114,13 @@ namespace RtsDemo.Presentation
                 return motion;
             }
 
-            public bool PresentDeath(EntityManager manager, uint tick)
+            public bool PresentDeath(EntityManager manager, uint tick, bool commonColor)
             {
                 if (Instance == null || deathTick == 0 || tick - deathTick >= 6 || !manager.HasComponent<Wreckage>(Unit))
                     return false;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
+                byte seat = manager.GetComponentData<UnitSeatTeam>(Unit).SeatIndex;
+                Instance.SetColors(UnitSeatColor.FromSeat(seat, commonColor).Value, new Vector4(1, 0, 0, 0));
                 Instance.transform.SetPositionAndRotation(pose.Center, quaternion.RotateY(pose.HeadingRadians));
                 motion.Tick = tick;
                 motion.Time = tick / (float)MatchState.TickRate;
@@ -218,6 +220,7 @@ namespace RtsDemo.Presentation
                 Observe(match, intel.TeamIndex);
             bool bodies = !SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f;
             SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
             emitters.Clear();
             // Consume only the pose, visibility and palette already authorized for this view.
             for (int i = bindings.Count - 1; i >= 0; i--)
@@ -226,7 +229,7 @@ namespace RtsDemo.Presentation
                 var chassis = binding.Chassis;
                 if (!EntityManager.Exists(chassis))
                 {
-                    if (bodies && binding.PresentDeath(EntityManager, observedTick)) continue;
+                    if (bodies && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
                     binding.Release();
                     bindings[i] = bindings[^1];
                     bindings.RemoveAt(bindings.Count - 1);

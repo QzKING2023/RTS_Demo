@@ -54,10 +54,10 @@ namespace RtsDemo.Presentation
         }
 
         public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary, int observerTeam,
-            UnitAppearanceSystem appearances = null)
+            UnitAppearanceSystem appearances = null, bool commonColor = false)
         {
             var identity = definition.Identity;
-            var seatColor = UnitSeatColor.FromSeat(manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex);
+            var seatColor = UnitSeatColor.FromSeat(manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex, commonColor);
             var pose = manager.GetComponentData<UnitPose>(unit);
             var turret = manager.GetComponentData<UnitTurretYaw>(unit);
             var prefab = appearances?.Find(identity.UnitId);
@@ -232,6 +232,8 @@ namespace RtsDemo.Presentation
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            if (display.CleanView) zoom.TacticalIconAlpha = 0;
             // Wreckage has no optical identification. Never expose a former enemy's silhouette.
             if (team != lastObserver)
             {
@@ -254,12 +256,18 @@ namespace RtsDemo.Presentation
                 VisualParams = SystemAPI.GetComponentLookup<UnitVisualParams>()
             };
 
+            var colors = seatPalette;
+            if (display.CommonColor)
+            {
+                var common = Palette.ToFloat4(Palette.GetColor(UnitSeatColor.CommonTint)).xyz;
+                for (int i = 0; i < colors.Length; i++) colors[i] = common;
+            }
             using var schedule = StageDiagnostics.Measure(Stage.PresentationSchedule);
             state.Dependency = new UpdateLayers
             {
                 catalog = catalog, zoom = zoom, team = team, intel = intel, hasMap = hasMap, map = map,
-                mothers = mothers, connections = connections, seatPalette = seatPalette,
-                pulse = pulse, breathing = breathing, writer = writer
+                mothers = mothers, connections = connections, seatPalette = colors,
+                cleanView = display.CleanView, pulse = pulse, breathing = breathing, writer = writer
             }.ScheduleParallel(state.Dependency);
         }
 
@@ -270,7 +278,7 @@ namespace RtsDemo.Presentation
             public StrategicZoomSingleton zoom;
             public RtsDemo.Map.MapBlueprintSingleton map;
             public int team;
-            public bool hasMap;
+            public bool hasMap, cleanView;
             public float pulse, breathing;
             public FixedList128Bytes<float3> seatPalette;
             [ReadOnly] public ComponentLookup<TeamIntel> intel;
@@ -299,8 +307,8 @@ namespace RtsDemo.Presentation
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
                 writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default, color);
-                bool sonar = !identified && (echo.Mask & IntelMask.Sonar) != 0;
-                bool radar = !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
+                bool sonar = !cleanView && !identified && (echo.Mask & IntelMask.Sonar) != 0;
+                bool radar = !cleanView && !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
                 var billboard = new quaternion(new float3x3(zoom.CameraRight,zoom.CameraUp,math.cross(zoom.CameraRight,zoom.CameraUp)));
                 float surface = 0;
                 if ((radar || sonar) && hasMap)

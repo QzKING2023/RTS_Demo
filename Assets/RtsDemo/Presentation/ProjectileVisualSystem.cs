@@ -37,6 +37,7 @@ namespace RtsDemo.Presentation
         readonly List<Sensor> sensors = new(4096);
         Entity match;
         Material material;
+        Mesh commonSpore;
         Camera camera;
         int indexedTeam = -1;
         uint indexedTick;
@@ -48,6 +49,7 @@ namespace RtsDemo.Presentation
             match = owner;
             camera = view;
             material = new Material(source) { enableInstancing = true };
+            commonSpore = BuildSpore(UnitSeatColor.CommonTint);
             foreach (var seat in config.Seats) factions[seat.SeatIndex] = seat.Faction;
             for (int i = 0; i < batches.Length; i++)
                 batches[i] = new Batch { Mesh = BuildMesh(i), Matrices = new Matrix4x4[i == Flash ? FlashLimit : BodyLimit] };
@@ -189,8 +191,14 @@ namespace RtsDemo.Presentation
                 if (++bodies == BodyLimit) break;
             }
             var render = new RenderParams(material) { camera = camera, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-            foreach (var batch in batches)
-                if (batch.Count > 0) Graphics.RenderMeshInstanced(render,batch.Mesh,0,batch.Matrices,batch.Count);
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            for (int i = 0; i < batches.Length; i++)
+            {
+                var batch = batches[i];
+                if (batch.Count == 0) continue;
+                var mesh = display.CommonColor && i >= FirstSpore ? commonSpore : batch.Mesh;
+                Graphics.RenderMeshInstanced(render,mesh,0,batch.Matrices,batch.Count);
+            }
         }
 
         bool InView(float3 point)
@@ -233,6 +241,8 @@ namespace RtsDemo.Presentation
                 Release(batches[i].Mesh);
                 batches[i] = null;
             }
+            if (commonSpore != null) Release(commonSpore);
+            commonSpore = null;
             if (material != null) Release(material);
             material = null;
             camera = null;

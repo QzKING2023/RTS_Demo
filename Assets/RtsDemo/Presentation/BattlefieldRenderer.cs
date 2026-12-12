@@ -28,6 +28,15 @@ namespace RtsDemo.Presentation
             GetComponent<MeshRenderer>().sharedMaterials = new[] { opaque, overlay };
         }
 
+        internal void SetMarkersVisible(bool visible)
+        {
+            var block = new MaterialPropertyBlock();
+            var target = GetComponent<MeshRenderer>();
+            target.GetPropertyBlock(block);
+            block.SetFloat("_HideMarkers", visible ? 0 : 1);
+            target.SetPropertyBlock(block);
+        }
+
         public void Build(MapBlueprint map)
         {
             ReleaseMesh();
@@ -329,10 +338,11 @@ namespace RtsDemo.Presentation
                 Colors.Add(tint);
                 Colors.Add(tint);
                 Colors.Add(tint);
-                // Opaque X selects rock strata, Y is meadow coverage. Overlay X selects ripples.
+                // Opaque X selects rock strata, Y is meadow coverage. Overlay X selects ripples and Y marks guides.
                 Vector2 style = token switch
                 {
                     PaletteToken.CoastStone or PaletteToken.CoastWater or PaletteToken.CoastLagoon => Vector2.right,
+                    PaletteToken.TerrainGridLine or PaletteToken.RampStripe or PaletteToken.MassDeposit => Vector2.up,
                     PaletteToken.CoastGrass => new Vector2(0, .87f),
                     PaletteToken.CoastHighland => new Vector2(0, .19f),
                     _ => Vector2.zero

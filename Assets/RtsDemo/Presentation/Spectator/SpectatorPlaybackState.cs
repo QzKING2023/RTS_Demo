@@ -1,10 +1,18 @@
 using System;
+using RtsDemo.Core;
 using RtsDemo.Units;
 using Unity.Entities;
 using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
+    internal struct SpectatorDisplay : IComponentData
+    {
+        public bool CleanView, CommonColor;
+
+        public readonly PaletteToken Tint(byte seat) => CommonColor ? UnitSeatColor.CommonTint : Palette.ForSeat(seat);
+    }
+
     public sealed class SpectatorPlaybackState
     {
         public static ReadOnlySpan<float> Speeds => new[] { .5f, 1f, 2f, 4f };
@@ -24,6 +32,10 @@ namespace RtsDemo.Presentation
             set => observerTeamIndex = value is >= -1 and <= 1 ? value :
                 throw new ArgumentOutOfRangeException(nameof(value));
         }
+
+        internal SpectatorDisplay Display;
+        public bool CleanView => Display.CleanView;
+        public bool CommonColor => Display.CommonColor;
 
         public bool IsPaused { get; set; }
         public float EffectiveTimeScale => IsPaused ? 0f : Speed;

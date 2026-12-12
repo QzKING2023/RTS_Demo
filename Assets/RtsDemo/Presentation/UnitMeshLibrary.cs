@@ -15,9 +15,11 @@ namespace RtsDemo.Presentation
     {
         public float4 Value;
 
-        public static UnitSeatColor FromSeat(byte seatIndex)
+        public const PaletteToken CommonTint = PaletteToken.TurretHighlight;
+
+        public static UnitSeatColor FromSeat(byte seatIndex, bool common = false)
         {
-            var color = Palette.GetColor(Palette.ForSeat(seatIndex));
+            var color = Palette.GetColor(common ? CommonTint : Palette.ForSeat(seatIndex));
             return new UnitSeatColor { Value = Palette.ToFloat4(color) };
         }
     }
@@ -188,7 +190,7 @@ namespace RtsDemo.Presentation
             return contour;
         }
 
-        private static Mesh BuildShadow(Faction faction)
+        public static Mesh BuildShadow(Faction faction)
         {
             var mesh = new PaletteMeshBuilder(onGround: true);
             mesh.Fill(GetFactionSilhouetteContour(faction, false), PaletteToken.UiHardShadow);
