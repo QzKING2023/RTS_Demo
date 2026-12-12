@@ -13,10 +13,10 @@ namespace RtsDemo.Presentation
         {
             if (!image) return false;
             float scale = image.width / 2560f;
-            bool HasText(int left, int right)
+            bool HasText(int left, int right, int top, int bottom)
             {
                 int rows = 0, pixels = 0;
-                for (int y = Mathf.RoundToInt(53 * scale); y < Mathf.RoundToInt(74 * scale); y++)
+                for (int y = Mathf.RoundToInt(top * scale); y < Mathf.RoundToInt(bottom * scale); y++)
                 {
                     int before = pixels;
                     for (int x = Mathf.RoundToInt(left * scale); x < Mathf.RoundToInt(right * scale); x++)
@@ -26,7 +26,19 @@ namespace RtsDemo.Presentation
                 // At 2560 width the reference labels cover 12 rows and ~300 pixels.
                 return rows >= 7 * scale && rows <= 17 * scale && pixels >= 150 * scale * scale;
             }
-            return HasText(140, 210) && HasText(215, 284);
+            // The seed uses a separate monospace atlas. Check the numeric end
+            // independently since a damaged atlas may still render "SEE".
+            return HasText(140, 210, 53, 74) && HasText(215, 284, 53, 74) &&
+                   HasText(254, 321, 26, 44) && HasDigit();
+
+            bool HasDigit()
+            {
+                int pixels = 0;
+                for (int y = Mathf.RoundToInt(26 * scale); y < Mathf.RoundToInt(44 * scale); y++)
+                    for (int x = Mathf.RoundToInt(311 * scale); x < Mathf.RoundToInt(321 * scale); x++)
+                        if (image.GetPixel(x, image.height - y - 1).g > .44f) pixels++;
+                return pixels >= 12 * scale * scale;
+            }
         }
 
         public static LayoutAuditResult Layout(SpectatorHudController hud, bool victory = false)

@@ -22,6 +22,9 @@ namespace RtsDemo.Tests
             {
                 Assert.That(image.LoadImage(File.ReadAllBytes(path)), Is.True);
                 Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.True);
+                image.SetPixels(311, height - 44, 10, 18, new Color[180]);
+                Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.False);
+                Assert.That(image.LoadImage(File.ReadAllBytes(path)), Is.True);
                 var blank = new Color[70 * 21];
                 image.SetPixels(140, height - 74, 70, 21, blank);
                 Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.False);

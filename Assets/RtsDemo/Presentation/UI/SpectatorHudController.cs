@@ -288,6 +288,7 @@ namespace RtsDemo.Presentation.UI
             BuildWingCards();
             BuildModalSeatRows();
             batchRunnerView = BatchRunnerSlot == null ? null : new BatchRunnerView(this, BatchRunnerSlot);
+            rootElement.style.unityTextGenerator = TextGeneratorType.Standard;
             EnsureHudFonts();
             if (regularFontAsset != null)
                 rootElement.style.unityFontDefinition = FontDefinition.FromSDFFont(regularFontAsset);
@@ -663,6 +664,7 @@ namespace RtsDemo.Presentation.UI
                 UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
             if (asset == null) return null;
             asset.TryAddCharacters(characters);
+            asset.atlasPopulationMode = AtlasPopulationMode.Static;
             return asset;
         }
 
