@@ -38,11 +38,14 @@ namespace RtsDemo.Editor
                 origin.localPosition = Vector3.forward;
                 var appearance = root.AddComponent<UnitAppearance>();
                 appearance.UnitId = 111;
-                appearance.VisualBounds = mesh.bounds;
                 appearance.SeatRegions = new Renderer[] { region };
                 appearance.MovingParts = new[] { pivot };
                 appearance.EffectOrigin = origin;
                 appearance.MotionAmplitude = .12f;
+                // The pivot turns inside the unit sphere and can recoil and rise together.
+                var bounds = mesh.bounds;
+                bounds.Expand(new Vector3(0, 1, 1) * (2 * appearance.MotionAmplitude));
+                appearance.VisualBounds = bounds;
                 PrefabUtility.SaveAsPrefabAsset(root, Folder + "/Sample111.prefab");
             }
             finally

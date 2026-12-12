@@ -139,7 +139,7 @@ MonoBehaviour:
   UnitId: 111
   VisualBounds:
     m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 1, y: 1, z: 1}
+    m_Extent: {x: 1, y: 1.12, z: 1.12}
   SeatRegions:
   - {fileID: 7624944654536809083}
   EffectOrigin: {fileID: 2069266926190145377}

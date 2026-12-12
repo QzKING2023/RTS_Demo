@@ -49,7 +49,7 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
             {
                 float3 p = input.positionWS;
                 float broad = Noise(.105 * p.xz);
-                float cloud = smoothstep(.35, .74, Noise(.05 * p.xz + float2(_Time.y * .009, .6)));
+                float cloud = smoothstep(.35, .74, Noise(.05 * p.xz + float2(_CoastSeconds * .009, .6)));
                 half3 color = input.tint;
                 if (input.style.x > .5)
                 {

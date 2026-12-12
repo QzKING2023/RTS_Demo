@@ -15,6 +15,7 @@ namespace RtsDemo.Editor
     public sealed class UnitArtPreview : IDisposable
     {
         private readonly PreviewRenderUtility preview = new();
+        private readonly BattlefieldRenderer field;
         private readonly Dictionary<ushort, UnitAppearance> models = new();
         private readonly Dictionary<ushort, UnitDefinitionAsset> definitions;
         private readonly List<Mesh> shadows = new();
@@ -30,7 +31,7 @@ namespace RtsDemo.Editor
                 const string path = "Assets/RtsDemo/Presentation/";
                 definitions = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset")
                     .Definitions.ToDictionary(d => d.UnitId);
-                var field = new GameObject("Daylight coast").AddComponent<BattlefieldRenderer>();
+                field = new GameObject("Daylight coast").AddComponent<BattlefieldRenderer>();
                 preview.AddSingleGO(field.gameObject);
                 field.SetMaterials(AssetDatabase.LoadAssetAtPath<Material>(path + "BattlefieldUnlitOpaque.mat"),
                     AssetDatabase.LoadAssetAtPath<Material>(path + "BattlefieldUnlitOverlay.mat"));
@@ -87,6 +88,7 @@ namespace RtsDemo.Editor
             float amplitude = model.MotionAmplitude;
             model.MotionAmplitude *= motionScale;
             model.Pose(Sample(tick));
+            field.SetMatchTime(model.Motion.Time);
             model.MotionAmplitude = amplitude;
             Camera.transform.rotation = Quaternion.Euler(Elevation, Azimuth, 0);
             Camera.transform.position = center - Camera.transform.forward * Distance;

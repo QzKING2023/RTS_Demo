@@ -34,7 +34,8 @@ namespace RtsDemo.Presentation
                 "LandCombat includes spatial, path, movement, intelligence and resolution. Schedule and Complete nest in stages. " +
                 "Complete includes helping and waiting. JobOnMain and JobOnWorkers sum simulation Execute wall times per thread, " +
                 "including inline Run, overlapping each other and main. Presentation sums visual systems, bootstrap and HUD callbacks. " +
-                "Per-frame Tick=0. Zero means no measured work. Do not add nested or concurrent times.";
+                "Unit motion sampling in Presentation overlaps the fixed step. Per-frame Tick=0. " +
+                "Zero means no measured work. Do not add nested or concurrent times.";
             for (Stage stage = 0; stage < Stage.Count; stage++)
             {
                 bool frame = stage >= Stage.Presentation;

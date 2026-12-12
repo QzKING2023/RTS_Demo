@@ -88,6 +88,7 @@ namespace RtsDemo.Units
         public float TacticalIconAlpha;
         public byte DiegeticBadgesVisible;
         public float IconWorldScale;
+        public float3 BillboardOffset;
         public float OrthographicSize;
         public float3 CameraRight;
         public float3 CameraUp;

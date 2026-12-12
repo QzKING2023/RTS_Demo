@@ -89,24 +89,7 @@ namespace RtsDemo.Editor
             material.SetFloat("_Write", glass ? 0 : 1);
             material.renderQueue = (int)(glass ? RenderQueue.Transparent : RenderQueue.Geometry);
             if (glass) material.SetOverrideTag("RenderType", "Transparent");
-            return Save(material, name + ".mat");
-        }
-
-        // Keep the asset GUID and local file ID for existing prefabs and preview instances.
-        private static T Save<T>(T asset, string file) where T : Object
-        {
-            string path = Folder + "/" + file;
-            asset.name = System.IO.Path.GetFileNameWithoutExtension(file);
-            var existing = AssetDatabase.LoadAssetAtPath<T>(path);
-            if (existing == null)
-            {
-                AssetDatabase.CreateAsset(asset, path);
-                return asset;
-            }
-            EditorUtility.CopySerialized(asset, existing);
-            EditorUtility.SetDirty(existing);
-            Object.DestroyImmediate(asset);
-            return existing;
+            return GeneratedUnitAsset.Save(material, Folder + "/" + name + ".mat");
         }
 
         private static Mesh Axis()
@@ -173,7 +156,7 @@ namespace RtsDemo.Editor
             mesh.SetTriangles(indices, 0);
             mesh.normals = vertices.ConvertAll(v => v.normalized).ToArray();
             mesh.uv2 = vertices.ConvertAll(_ => new Vector2((int)Surface.Eclipse, 0)).ToArray();
-            return Save(mesh, "Eclipse.asset");
+            return GeneratedUnitAsset.Save(mesh, Folder + "/Eclipse.asset");
         }
 
         // Barycentric coordinates on each face let the shader cut inlays into the prism
@@ -255,7 +238,7 @@ namespace RtsDemo.Editor
                 mesh.SetUVs(0, uv);
                 mesh.SetUVs(1, surface);
                 mesh.RecalculateNormals();
-                return Save(mesh, name + ".asset");
+                return GeneratedUnitAsset.Save(mesh, Folder + "/" + name + ".asset");
             }
         }
     }
