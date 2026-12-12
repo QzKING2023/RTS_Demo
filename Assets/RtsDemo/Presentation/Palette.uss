@@ -43,4 +43,22 @@
     --palette-submerged-hydro-ring: #7DD3FCFF;
     --palette-sonar-contact-pulse: #38BDF8FF;
     --palette-kinetic-tracer: #FDE047FF;
+    --palette-coast-grass: #749F61FF;
+    --palette-coast-highland: #88B588FF;
+    --palette-coast-shelf: #5BACCEFF;
+    --palette-coast-channel: #2E6EB2FF;
+    --palette-coast-water: #397DC1AE;
+    --palette-coast-lagoon: #68C2DEAE;
+    --palette-coast-foam: #DBF5E4DC;
+    --palette-coast-sky: #69ADD9FF;
+    --palette-coast-haze: #C4E2EEFF;
+    --palette-coast-peak: #729AADFF;
+    --palette-coast-sun: #FFF0D2FF;
+    --palette-coast-field: #B9BF83FF;
+    --palette-coast-stone: #7B899AFF;
+    --palette-coast-rim: #ACBBC4FF;
+    --palette-coast-ramp: #988E7BFF;
+    --palette-coast-shade: #283D5559;
+    --palette-coast-pine: #6B9652FF;
+    --palette-coast-fir: #30705CFF;
 }

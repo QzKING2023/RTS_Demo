@@ -179,6 +179,13 @@ namespace RtsDemo.Tests
                 CheckFloat3(shadow.Position, new float3(pose.Position.x + shift, pose.BottomY(definition.Space) + .025f, pose.Position.y - shift));
             }
             CheckFloat3(body.Position, new float3(pose.Position.x, pose.Elevation + .06f, pose.Position.y));
+            if (domain == CombatDomain.Land)
+            {
+                var rendered = manager.GetComponentData<LocalToWorld>(layers.ChassisEntity).Value;
+                float contact = math.transform(rendered, new float3(0, chassis.bounds.min.y, 0)).y;
+                Assert.That(contact, Is.EqualTo(pose.BottomY(definition.Space)).Within(1e-4f),
+                    "The legacy land silhouette should reach the committed ground at its center.");
+            }
             Assert.That(icon.Position.y, Is.GreaterThan(body.Position.y));
             Assert.That(icon.Scale, Is.EqualTo(.45f));
             Assert.That(Alpha(manager, layers.IconEntity), Is.EqualTo(.3f));

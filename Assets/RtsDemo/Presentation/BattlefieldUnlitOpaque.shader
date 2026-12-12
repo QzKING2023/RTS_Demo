@@ -7,37 +7,68 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
         {
             Tags { "LightMode" = "SRPDefaultUnlit" }
             Cull Off
-            ZTest LEqual
-            ZWrite On
-
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Coast.hlsl"
+
+            float3 _CoastField;
+            float3 _CoastSun;
 
             struct Attributes
             {
-                float4 positionOS : POSITION;
+                float3 positionOS : POSITION;
+                float3 normal : NORMAL;
                 half4 color : COLOR;
+                float2 style : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                half4 color : COLOR;
+                float3 positionWS : TEXCOORD0;
+                float2 style : TEXCOORD1;
+                half3 tint : COLOR;
+                half3 light : TEXCOORD2;
             };
 
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
-                output.color = input.color;
+                output.positionWS = TransformObjectToWorld(input.positionOS);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
+                output.style = input.style;
+                output.tint = input.color.rgb;
+                float3 n = TransformObjectToWorldNormal(input.normal);
+                float sun = saturate(dot(n, normalize(float3(-60,73,32))));
+                output.light = .57 + .09 * n.y + .54 * _CoastSun * sun + .13 * n.x - .08 * n.z;
                 return output;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
-                return input.color;
+                float3 p = input.positionWS;
+                float broad = Noise(.105 * p.xz);
+                float cloud = smoothstep(.35, .74, Noise(.05 * p.xz + float2(_Time.y * .009, .6)));
+                half3 color = input.tint;
+                if (input.style.x > .5)
+                {
+                    // Broken granite bands follow the cliff height and continue around corners.
+                    float2 wall = float2(p.x + p.z, p.y);
+                    float variation = Noise(wall * float2(.84, 1.3));
+                    float bed = frac(.87 * p.y + .24 * variation);
+                    color *= .84 + .24 * variation + .15 * step(.81, bed) + .08 * Noise(wall * 6.5);
+                }
+                else if (input.style.y > 0)
+                {
+                    float blades = Noise(.5 * p.xz + 2.4 * broad);
+                    float field = smoothstep(.29, .75, broad + .23 * (blades - .5));
+                    color = lerp(color, _CoastField, field * input.style.y);
+                    float chips = Grain(floor(p.xz * 2.7));
+                    color *= .84 + .24 * blades + .12 * Noise(p.xz * 4) + .14 * step(.967, chips);
+                }
+                color *= input.light * (1 - .16 * cloud);
+                return half4(Atmosphere(color, p), 1);
             }
             ENDHLSL
         }

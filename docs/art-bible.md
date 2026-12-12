@@ -31,6 +31,31 @@
 | `TerrainRamp` | `#55606B` | Explicit passable ramp cell fill (overlaid with directional chevron stripes `rgba(255,255,255,0.28)`) |
 | `TerrainGridLine` | `#FFFFFF0D` | Subtle cell grid overlay (`5%` alpha white) |
 
+### 2.1.1 Daylight materials in Spectator
+
+The [Twin Straits daylight captures](replays/daylight/README.md) use the following additional Palette swatches. The original terrain tokens remain available to Space Lab, the map frame and legacy units. The coast materials use a warm directional key, cloud shade, low-contrast strata and a transparent water skin at the blueprint water level. Keep these lighting adjustments local to scenery.
+
+| Token | Hex | Role |
+| --- | --- | --- |
+| `CoastGrass` | `#749F61` | Plains |
+| `CoastField` | `#B9BF83` | Pale meadow patches |
+| `CoastHighland` | `#88B588` | Plateau |
+| `CoastShelf` | `#5BACCE` | Shallow bed |
+| `CoastChannel` | `#2E6EB2` | Deep bed |
+| `CoastWater` | `#397DC1AE` | Deep surface |
+| `CoastLagoon` | `#68C2DEAE` | Shallow surface |
+| `CoastFoam` | `#DBF5E4DC` | Narrow band at the shoreline |
+| `CoastSky` | `#69ADD9` | Sky |
+| `CoastHaze` | `#C4E2EE` | Horizon and distance fog |
+| `CoastPeak` | `#729AAD` | Distant peaks |
+| `CoastSun` | `#FFF0D2` | Sunlight |
+| `CoastStone` | `#7B899A` | Cool rock faces |
+| `CoastRim` | `#ACBBC4` | Ledge trim and pale rock |
+| `CoastRamp` | `#988E7B` | Passable ramp |
+| `CoastShade` | `#283D5559` | Ledge and pine shade |
+| `CoastPine` | `#6B9652` | Yellow-green foliage |
+| `CoastFir` | `#30705C` | Blue-green foliage |
+
 ### 2.2 Economy, Combat & Semantic Signals
 
 | Token | Hex | Role |

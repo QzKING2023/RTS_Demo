@@ -14,7 +14,7 @@ namespace RtsDemo.Presentation
             { new(0, 0), new(0, 1), new(1, 1), new(1, 0) };
         private static readonly int2[] Neighbors =
             { new(-1, 0), new(0, 1), new(1, 0), new(0, -1) };
-        private static readonly Vector2 CliffShadowOffset = new(10, 12);
+        private static readonly Vector2 ShadowSlope = new(60f / 73f, -32f / 73f);
         private const float OverlayLift = .045f;
 
         [SerializeField] private Material opaque;
@@ -31,8 +31,14 @@ namespace RtsDemo.Presentation
         public void Build(MapBlueprint map)
         {
             ReleaseMesh();
+            var light = new MaterialPropertyBlock();
+            light.SetVector("_CoastSun", Geometry.Tint(PaletteToken.CoastSun));
+            light.SetVector("_CoastHaze", Geometry.Tint(PaletteToken.CoastHaze));
+            light.SetVector("_CoastField", Geometry.Tint(PaletteToken.CoastField));
+            GetComponent<MeshRenderer>().SetPropertyBlock(light);
             var solid = new Geometry();
             var markings = new Geometry();
+            var scenery = Unity.Mathematics.Random.CreateFromIndex(42);
             for (int z = 0; z < map.Size.y; z++)
             for (int x = 0; x < map.Size.x; x++)
             {
@@ -40,18 +46,45 @@ namespace RtsDemo.Presentation
                 var origin = new Vector2(x, z);
                 var data = map[cell];
                 bool ramp = data.Ramp != RampDirection.None;
-                PaletteToken fill = ramp ? PaletteToken.TerrainRamp : Palette.ForTier(data.Tier);
+                PaletteToken fill = ramp ? PaletteToken.CoastRamp : data.Tier switch
+                {
+                    ElevationTier.Seabed => PaletteToken.CoastChannel,
+                    ElevationTier.Shallows => PaletteToken.CoastShelf,
+                    ElevationTier.Plains => PaletteToken.CoastGrass,
+                    _ => PaletteToken.CoastHighland
+                };
                 solid.Quad(Point(cell, origin), Point(cell, origin + Corners[1]),
                     Point(cell, origin + Corners[2]), Point(cell, origin + Corners[3]), fill);
+
+                bool wet = data.Tier <= ElevationTier.Shallows;
+                if (wet)
+                    markings.Quad(Water(origin), Water(origin + Corners[1]), Water(origin + Corners[2]),
+                        Water(origin + Corners[3]), data.Tier == ElevationTier.Shallows
+                            ? PaletteToken.CoastLagoon : PaletteToken.CoastWater);
 
                 for (int edge = 0; edge < 4; edge++)
                 {
                     Vector2 a = origin + Corners[edge], b = origin + Corners[(edge + 1) % 4];
                     Vector2 inside = new(-Neighbors[edge].x, -Neighbors[edge].y);
-                    Strip(markings, cell, a, b, inside * .013f, OverlayLift, PaletteToken.TerrainGridLine);
+                    if (!wet) Strip(markings, cell, a, b, inside * .005f, OverlayLift, PaletteToken.TerrainGridLine);
                     var other = cell + Neighbors[edge];
                     if (math.any(other < 0 | other >= map.Size))
+                    {
+                        if (data.Tier == ElevationTier.Plains && scenery.NextFloat() < .59f)
+                        {
+                            for (int i = 0; i < 4; i++)
+                            {
+                                Vector2 grid = Vector2.Lerp(a, b, .14f + .23f * i) + inside * scenery.NextFloat(.12f, .47f);
+                                DrawPine(Point(cell, grid), scenery.NextFloat(.85f, 1.95f));
+                            }
+                        }
                         continue;
+                    }
+                    if (wet && map[other].Tier >= ElevationTier.Plains)
+                    {
+                        Vector2 foam = inside * (.24f / map.CellSize);
+                        markings.Quad(Water(a), Water(b), Water(b + foam), Water(a + foam), PaletteToken.CoastFoam);
+                    }
                     Vector3 topA = Point(cell, a), topB = Point(cell, b);
                     Vector3 bottomA = Point(other, a), bottomB = Point(other, b);
                     float gapA = topA.y - bottomA.y, gapB = topB.y - bottomB.y;
@@ -68,13 +101,18 @@ namespace RtsDemo.Presentation
                         topB = Point(cell, b);
                         bottomB = Point(other, b);
                     }
-                    solid.Quad(topA, topB, bottomB, bottomA, fill);
-                    // Reference rim width for the full-map 1080p Spectator framing.
-                    float rimWidth = 3f * Mathf.Max(map.Size.y, map.Size.x / (4f / 3f)) / 1080f;
-                    Strip(solid, cell, a, b, inside * rimWidth, .024f, PaletteToken.TerrainCliffRim);
-                    Vector2 shadow = CliffShadowOffset / map.CellSize;
-                    if (Vector2.Dot(shadow, inside) < 0)
-                        ProjectShadow(a, b, shadow, (topA.y + topB.y) * .5f);
+                    solid.Quad(topB, topA, bottomA, bottomB, PaletteToken.CoastStone);
+                    if (wet) continue;
+                    float rimWidth = Mathf.Min(.08f, 3f * Mathf.Max(map.Size.y, map.Size.x / (4f / 3f)) / 1080f);
+                    Strip(solid, cell, a, b, inside * rimWidth, .012f, PaletteToken.CoastRim);
+                    if (!ramp && map[other].Ramp == RampDirection.None)
+                    {
+                        var lower = map[other].Tier;
+                        if (lower >= ElevationTier.Plains && Vector2.Dot(ShadowSlope, inside) < 0)
+                            ProjectShadow(a, b, ShadowSlope * (gapA / map.CellSize), topA.y);
+                        DrawOutcrop(topA, topB, Mathf.Max(map.WaterY, bottomA.y),
+                            new Vector3(-inside.x, 0, -inside.y));
+                    }
                 }
 
                 if (ramp)
@@ -94,11 +132,16 @@ namespace RtsDemo.Presentation
             int firstOverlayVertex = solid.Vertices.Count;
             solid.Vertices.AddRange(markings.Vertices);
             solid.Colors.AddRange(markings.Colors);
+            solid.Styles.AddRange(markings.Styles);
             mesh.SetVertices(solid.Vertices);
+            mesh.SetUVs(0, solid.Styles);
             mesh.SetColors(solid.Colors);
             mesh.SetTriangles(solid.Indices, 0, false);
             mesh.SetTriangles(markings.Indices, 1, true, firstOverlayVertex);
+            mesh.RecalculateNormals();
             GetComponent<MeshFilter>().sharedMesh = mesh;
+
+            Vector3 Water(Vector2 grid) => new(grid.x * map.CellSize, map.WaterY, grid.y * map.CellSize);
 
             Vector3 Point(int2 cell, Vector2 grid, float lift = 0)
             {
@@ -110,6 +153,68 @@ namespace RtsDemo.Presentation
             void Strip(Geometry geometry, int2 cell, Vector2 a, Vector2 b, Vector2 width, float lift, PaletteToken token) =>
                 geometry.Quad(Point(cell, a, lift), Point(cell, b, lift),
                     Point(cell, b + width, lift), Point(cell, a + width, lift), token);
+
+            // Confine tall silhouettes to the margins. Short facets hug impassable edges.
+            void DrawOutcrop(Vector3 start, Vector3 end, float foot, Vector3 outward)
+            {
+                bool bank = foot == map.WaterY;
+                float rise = start.y - foot;
+                if (bank && scenery.NextFloat() < .36f)
+                {
+                    Vector3 pine = Vector3.Lerp(start, end, .34f) - outward * .57f;
+                    DrawPine(pine, scenery.NextFloat(.92f, 1.52f));
+                    DrawPine(Vector3.Lerp(start, end, .58f) - outward * .46f, .73f);
+                }
+                for (int i = 0; i < 6; i++)
+                {
+                    float height = rise * scenery.NextFloat(.21f, 1f);
+                    float radius = scenery.NextFloat(.22f, .51f);
+                    Vector3 p = Vector3.Lerp(start, end, .09f + i * .164f) - outward * (.20f * radius);
+                    p.y = foot - .06f;
+                    var color = scenery.NextBool() ? PaletteToken.CoastStone : PaletteToken.CoastRim;
+                    Column(p, radius, height, scenery.NextFloat(.54f, .89f), color);
+                    if (i % 2 == 1)
+                        Column(p + outward * (.9f * radius), .48f * radius, .34f * height, .72f, color);
+                }
+            }
+
+            void DrawPine(Vector3 root, float height)
+            {
+                var color = scenery.NextBool() ? PaletteToken.CoastPine : PaletteToken.CoastFir;
+                Column(root, height * .066f, height * .28f, .76f, PaletteToken.TerrainCliffShadow);
+                for (int i = 0; i < 3; i++)
+                    Column(root + Vector3.up * (height * (.17f + .19f * i)), height * (.269f - .033f * i),
+                        height * .45f, 0, color);
+                var drift = new Vector3(ShadowSlope.x, 0, ShadowSlope.y) * Mathf.Min(.52f, height);
+                var side = new Vector3(-drift.z, 0, drift.x) * .57f;
+                root.y += .018f;
+                markings.Quad(root - side, root - .13f * drift, root + side, root + drift, PaletteToken.CoastShade);
+            }
+
+            void Column(Vector3 root, float radius, float height, float taper, PaletteToken color)
+            {
+                const int sides = 6;
+                var top = root + Vector3.up * height;
+                float phase = scenery.NextFloat(0, 1);
+                Vector3 previous = Offset(0);
+                for (int i = 1; i <= sides; i++)
+                {
+                    var next = Offset(i % sides);
+                    if (taper > 0)
+                    {
+                        solid.Quad(root + previous, top + previous * taper, top + next * taper, root + next, color);
+                        solid.Triangle(top, top + next * taper, top + previous * taper, color);
+                    }
+                    else solid.Triangle(root + previous, top, root + next, color);
+                    previous = next;
+                }
+
+                Vector3 Offset(int i)
+                {
+                    float angle = phase + i * 2 * Mathf.PI / sides;
+                    return radius * new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                }
+            }
 
             void DrawChevrons(int2 cell, Vector2 origin, RampDirection direction)
             {
@@ -142,12 +247,13 @@ namespace RtsDemo.Presentation
                 for (int x = Mathf.Max(0, Mathf.FloorToInt(min.x)); x < Mathf.Min(map.Size.x, Mathf.CeilToInt(max.x)); x++)
                 {
                     var receiver = new int2(x, z);
-                    if (Point(receiver, new Vector2(x + .5f, z + .5f)).y >= lip)
+                    if (map[receiver].Ramp != RampDirection.None || map[receiver].Tier < ElevationTier.Plains ||
+                        Point(receiver, new Vector2(x + .5f, z + .5f)).y >= lip)
                         continue;
                     var clipped = Clip(Clip(Clip(Clip(polygon, 0, x, 1), 0, x + 1, -1), 1, z, 1), 1, z + 1, -1);
                     for (int i = 1; i + 1 < clipped.Count; i++)
-                        solid.Triangle(Point(receiver, clipped[0], .012f), Point(receiver, clipped[i], .012f),
-                            Point(receiver, clipped[i + 1], .012f), PaletteToken.TerrainCliffShadow);
+                        markings.Triangle(Point(receiver, clipped[0], .012f), Point(receiver, clipped[i], .012f),
+                            Point(receiver, clipped[i + 1], .012f), PaletteToken.CoastShade);
                 }
             }
 
@@ -205,8 +311,13 @@ namespace RtsDemo.Presentation
         {
             public readonly List<Vector3> Vertices = new();
             public readonly List<Color> Colors = new();
+            public readonly List<Vector2> Styles = new();
             public readonly List<int> Indices = new();
-            private readonly bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            public static Color Tint(PaletteToken token)
+            {
+                Color tint = Palette.GetColor(token);
+                return QualitySettings.activeColorSpace == ColorSpace.Linear ? tint.linear : tint;
+            }
 
             public void Triangle(Vector3 a, Vector3 b, Vector3 c, PaletteToken token)
             {
@@ -214,12 +325,21 @@ namespace RtsDemo.Presentation
                 Vertices.Add(a);
                 Vertices.Add(b);
                 Vertices.Add(c);
-                Color tint = Palette.GetColor(token);
-                if (linear)
-                    tint = tint.linear;
+                Color tint = Tint(token);
                 Colors.Add(tint);
                 Colors.Add(tint);
                 Colors.Add(tint);
+                // Opaque X selects rock strata, Y is meadow coverage. Overlay X selects ripples.
+                Vector2 style = token switch
+                {
+                    PaletteToken.CoastStone or PaletteToken.CoastWater or PaletteToken.CoastLagoon => Vector2.right,
+                    PaletteToken.CoastGrass => new Vector2(0, .87f),
+                    PaletteToken.CoastHighland => new Vector2(0, .19f),
+                    _ => Vector2.zero
+                };
+                Styles.Add(style);
+                Styles.Add(style);
+                Styles.Add(style);
                 Indices.Add(first);
                 Indices.Add(first + 1);
                 Indices.Add(first + 2);
