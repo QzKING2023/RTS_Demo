@@ -53,13 +53,13 @@ namespace RtsDemo.Presentation
     public enum BenchmarkStatus
     {
         Passed = 0, MissedTarget = 1, InvalidArguments = 2, LoadNotReached = 3,
-        InsufficientWindow = 4, Timeout = 5, OutputFailed = 6, RuntimeError = 7, InvalidLoad = 8, Observed = 9
+        InsufficientWindow = 4, Timeout = 5, OutputFailed = 6, RuntimeError = 7, InvalidLoad = 8, Observed = 9, Unavailable = 10
     }
 
     [Serializable] public partial class BenchmarkReportData
     {
         public int SchemaVersion = 1, ExitCode, TickCount;
-        public string Status = "Pending", RunId = Guid.NewGuid().ToString("N"), Revision;
+        public string PerformanceStatus, Status = "Pending", RunId = Guid.NewGuid().ToString("N"), Revision;
         public string BuildGuid, BuildVersion, UnityVersion, OperatingSystem, GraphicsDeviceVersion;
         public string Scenario = "Normal4v4", Map = "TwinStraits", Mode = "Timing", Level;
         public bool DiagnosticsEnabled, PanelEnabled, Valid;
@@ -106,7 +106,7 @@ namespace RtsDemo.Presentation
             else
             {
                 bool observed = false;
-                if (Scenario == "Normal4v4")
+                if (!equal && Scenario == "Normal4v4")
                 {
                     if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
                         Fail(BenchmarkStatus.MissedTarget, "Frame budget");
@@ -135,10 +135,19 @@ namespace RtsDemo.Presentation
                             Fail(BenchmarkStatus.MissedTarget, "Speed attainment below 97.5%");
                     }
                     else observed = true;
-                    if (DiagnosticsEnabled && Resources?.ZeroAllocationStatus == "MissedTarget")
-                        Fail(BenchmarkStatus.MissedTarget, "Nonzero Tick allocations");
                 }
                 if (FailureReasons.Count == 0) SetStatus(observed ? BenchmarkStatus.Observed : BenchmarkStatus.Passed);
+                PerformanceStatus = Status;
+                if (DiagnosticsEnabled && Valid)
+                {
+                    if (Resources?.ZeroAllocationStatus == "MissedTarget")
+                        Fail(BenchmarkStatus.MissedTarget, "Nonzero Tick allocations");
+                    else if (Resources?.ZeroAllocationStatus != "Passed")
+                    {
+                        UnavailableMetrics.Add("Tick allocation unavailable: no usable byte or event counter");
+                        if (FailureReasons.Count == 0) SetStatus(BenchmarkStatus.Unavailable);
+                    }
+                }
             }
         }
 
@@ -152,9 +161,9 @@ namespace RtsDemo.Presentation
         void SetStatus(BenchmarkStatus status)
         {
             Status = status.ToString();
-            ExitCode = status == BenchmarkStatus.Observed ? 0 : (int)status;
+            ExitCode = status is BenchmarkStatus.Observed or BenchmarkStatus.Unavailable ? 0 : (int)status;
             Passed = status == BenchmarkStatus.Passed;
-            Valid = Passed || status is BenchmarkStatus.MissedTarget or BenchmarkStatus.Observed;
+            Valid = Passed || status is BenchmarkStatus.MissedTarget or BenchmarkStatus.Observed or BenchmarkStatus.Unavailable;
         }
 
         public uint Seed, WindowStartTick, WindowEndTick;

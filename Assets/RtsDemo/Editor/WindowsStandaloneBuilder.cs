@@ -14,11 +14,14 @@ namespace RtsDemo.Editor
             var errors = BattlefieldAudit.Validate();
             if (errors.Count != 0) throw new InvalidOperationException(string.Join("\n", errors));
             var args = Environment.GetCommandLineArgs();
+            bool development = Array.IndexOf(args, "-developmentBuild") >= 0;
+            string defaultOutput = development ? "Builds/Diagnostics/RTS_Demo.exe" : "Builds/Windows/RTS_Demo.exe";
             int i = Array.IndexOf(args, "-buildOutput");
-            string output = Path.GetFullPath(i < 0 ? "Builds/Windows/RTS_Demo.exe" : args[i+1]);
+            string output = Path.GetFullPath(i < 0 ? defaultOutput : args[i+1]);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { scene },
-                locationPathName = output, target = BuildTarget.StandaloneWindows64, options = BuildOptions.None });
+                locationPathName = output, target = BuildTarget.StandaloneWindows64,
+                options = development ? BuildOptions.Development : BuildOptions.None });
             if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Build " + report.summary.result);
         }
     }

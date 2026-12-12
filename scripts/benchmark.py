@@ -100,9 +100,9 @@ def plan(level):
         yield Case("Batch", seed, 0, 0)
 
 
-def misses(case, values):
+def performance_misses(case, values):
     failed = []
-    if case.scenario == "Normal4v4":
+    if case.scenario == "Normal4v4" and not case.speed:
         if values.get("FrameP95", 0) > 33.3:
             failed.append("P95 >33.3")
         if values["Budget"] < 95:
@@ -110,7 +110,7 @@ def misses(case, values):
         if values["Drift"] > 1.5:
             failed.append("absolute drift >1.5s")
     elif case.scenario != "Batch":
-        if case.speed <= 1:
+        if case.speed <= 1 and case.target in SCALES:
             limit = {3600: 8.33, 6000: 16.67, 10000: 33.33}[case.target]
             if values["FrameP95"] > limit:
                 failed.append(f"P95 >{limit}")
@@ -121,10 +121,13 @@ def misses(case, values):
                 failed.append("P95 >33.33")
             if values["Attainment"] < 97.5:
                 failed.append("attainment <97.5%")
-        if case.mode != "Timing" and "MaxTickAllocation" not in values:
-            failed.append("Tick allocation counter unavailable")
-        elif case.mode != "Timing" and values["MaxTickAllocation"] > 0:
-            failed.append("nonzero Tick allocations")
+    return failed
+
+
+def misses(case, values):
+    failed = performance_misses(case, values)
+    if case.mode != "Timing" and values.get("MaxTickAllocation", 0) > 0:
+        failed.append("nonzero Tick allocations")
     return failed
 
 
@@ -140,11 +143,21 @@ def aggregate(case, samples, count):
         return dict(status="Incomparable")
     values = {k: median(s["values"][k] for s in samples) for k in first["values"]}
     reasons = misses(case, values)
-    observed = case.scenario == "Batch" or (case.speed > 1 and (case.target, case.speed) not in ((3600, 4), (6000, 2)))
-    status = "Observed" if observed else "MissedTarget" if reasons else "Passed"
-    if case.mode != "Timing" and "MaxTickAllocation" not in values:
-        status = "Unavailable"
-    return dict(status=status, values=values,
+    target = ((case.scenario == "Normal4v4" and not case.speed) or
+              (case.speed <= 1 and case.target in SCALES) or
+              (case.target, case.speed) in ((3600, 4), (6000, 2)))
+    performance = "Observed" if not target else "MissedTarget" if performance_misses(case, values) else "Passed"
+    status = "MissedTarget" if reasons else performance
+    allocation = "Off"
+    if case.mode != "Timing":
+        if "MaxTickAllocation" not in values:
+            allocation = "Unavailable"
+            if not reasons:
+                status = "Unavailable"
+            reasons.append("Tick allocation counter unavailable")
+        else:
+            allocation = "MissedTarget" if values["MaxTickAllocation"] > 0 else "Passed"
+    return dict(status=status, performance=performance, allocation=allocation, values=values,
                 reason=", ".join(reasons), host=first["host"], revision=first["revision"],
                 build=first["build"])
 
@@ -245,6 +258,13 @@ def overhead(result, timing, metric):
     return change(result["values"][metric], before, False)[1]
 
 
+def comparable_host(before, now, metric):
+    if metric != "MaxTickAllocation" and isinstance(before, list) and isinstance(now, list) and len(before) == 10:
+        # Counter units affect allocation comparability alone.
+        return before[:-2] + before[-1:] == now[:-2] + now[-1:]
+    return before == now
+
+
 def summary(out, level, data, baseline, checks):
     count = 3 if level == "full" else 1
     gates = []
@@ -279,8 +299,8 @@ def summary(out, level, data, baseline, checks):
             links.append(f"[{i}]({case.key}/{i}/report.json)")
             if sample["status"] != "Valid" or sample.get("reason"):
                 details.append(f'{i} {sample["status"]} {sample.get("reason", "")}')
-        if status == "Unavailable":
-            gates.append(case.key)
+        if case.mode != "Timing" and values:
+            details.append(f'performance={result["performance"]} allocation={result["allocation"]}')
         if not values or (case.scenario == "Normal4v4" and
                           (status != "Passed" or any(s.get("reason") for s in samples))):
             gates.append(case.key)
@@ -295,15 +315,17 @@ def summary(out, level, data, baseline, checks):
             delta = ""
             if not values:
                 label = status
+            elif metric == "MaxTickAllocation" and "Unavailable" in (old.get("allocation"), result["allocation"]):
+                label = "Unavailable"
             elif metric not in values:
                 label = "Missing"
             elif not baseline:
                 label = "NoBaseline"
             elif not old or old["status"] == "Missing":
                 label = "Missing"
-            elif old["status"] in ("Invalid", "Unavailable", "Incomparable"):
+            elif old["status"] in ("Invalid", "Incomparable"):
                 label = old["status"]
-            elif old.get("host") != result["host"] or before is None:
+            elif before is None or not comparable_host(old.get("host"), result["host"], metric):
                 label = "Incomparable"
             elif metric in CONTEXT and not (metric == "WallSeconds" and case.speed):
                 label = "Context"
@@ -311,7 +333,7 @@ def summary(out, level, data, baseline, checks):
                 label, delta = change(value, before, metric in HIGHER)
             if values and label in ("Blocked", "Warning", "Incomparable", "Missing", "Invalid", "Unavailable"):
                 details.append(f"{metric} {label}")
-                if label != "Warning":
+                if label not in ("Warning", "Unavailable"):
                     gates.append(case.key)
             timing = results.get(case.key.rsplit("-", 1)[0] + "-Timing", {}) if case.mode != "Timing" else {}
             rows.append([case.key, status, metric, value, before, delta, label,

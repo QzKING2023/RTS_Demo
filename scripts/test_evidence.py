@@ -18,6 +18,21 @@ class EvidenceTests(unittest.TestCase):
             self.assertFalse(checks["functional"])
             self.assertFalse(checks["determinism"])
 
+    def test_replay_only_with_consistent_counts_cannot_certify_functional_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for mode, methods in (("EditMode", evidence.REPLAY), ("PlayMode", ["Smoke"])):
+                path = Path(tmp) / mode
+                cases = "".join(f'<test-case methodname="{name}" result="Passed"/>' for name in methods)
+                path.write_text(f"""<test-run result="Passed" total="{len(methods)}">
+                    <test-suite testcasecount="{len(methods)}">
+                    <properties><property name="platform" value="{mode}"/></properties>
+                    {cases}</test-suite></test-run>""")
+                paths.append(path)
+            checks = evidence.regression(*paths, "abc")
+            self.assertFalse(checks["functional"])
+            self.assertIn("StreamingEconomyTests", str(checks["missing"]))
+
     def test_stage_on_slowest_tick_is_distinct_from_stage_max(self):
         report = dict(TickSamples=[dict(Tick=7, DurationMs=10), dict(Tick=8, DurationMs=12)],
                       Stages=[dict(Name="Movement", Unit="Tick",
