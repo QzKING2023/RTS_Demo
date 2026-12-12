@@ -18,3 +18,17 @@ Use `-view Close`, `Full` or `Sweep` (default). The output captures both endpoin
 * Combat sends heavy breachers, scouts and frontline troops toward a shared contact zone. Allow for attrition with `-scenario Combat -spawnUnits 4800 -targetUnits 3600`. Shots and both teams' damage must stay within the trailing 150 ticks. Beam-only factions can fight without projectiles.
 
 Inspect LoadSource, SeatFactions, DomainWeights, FirstTickPopulation and TickSamples. MovedUnits counts actual displacements only for direct orders. LatticeLinks counts live topology links. A short run checks its own window only. Never infer a passed scale from SpawnUnits.
+
+## EditMode verification
+
+Unity 6000.7.0f1, commit 3f40a26, filter `SyntheticScenarioTests` passed 13/13. For TwinStraits seed 42, the first 2,100 simulation ticks produced the following observations. This test checks continuity and population only. Windows timing and screen evidence are collected separately.
+
+| Deployed | Required minimum | Lowest live mobile count | Longest interval without damage by either side (ticks) |
+| ---: | ---: | ---: | ---: |
+| 4,800 | 3,600 | 4,077 | 56 |
+| 7,200 | 6,000 | 6,461 | 60 |
+| 11,500 | 10,000 | 10,586 | 18 |
+
+```powershell
+& D:/Unity/Engine/6000.7.0f1/Editor/Unity.exe -batchmode -nographics -projectPath "$pwd" -runTests -testPlatform EditMode -testFilter SyntheticScenarioTests -testResults "$pwd/a22.xml" -logFile "$pwd/a22.log"
+```

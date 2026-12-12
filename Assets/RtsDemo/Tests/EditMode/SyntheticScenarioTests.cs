@@ -1,5 +1,9 @@
 using System;
 using RtsDemo.Simulation;
+using RtsDemo.Map;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Mathematics;
 using NUnit.Framework;
 using RtsDemo.Presentation;
 
@@ -35,6 +39,38 @@ namespace RtsDemo.Tests
             var options = BenchmarkArguments.Parse("-benchmark4v4", "-report", "report.json", "-screenshotDir", "images",
                 "-scenario", "Static", "-spawnUnits", "10000", "-domains", "0,0,1,0");
             Assert.Throws<DeploymentException>(() => { using var match = new SpectatorEntryFixture(options.LaunchConfig()); });
+        }
+
+        [Test]
+        public void SameSeedReproducesClearMixedFormationOnAnotherMap()
+        {
+            var options = BenchmarkArguments.Parse("-benchmark4v4", "-report", "report.json", "-screenshotDir", "images",
+                "-scenario", "Mixed", "-spawnUnits", "240", "-map", "HighCliffs", "-seed", "123");
+            using var first = new SpectatorEntryFixture(options.LaunchConfig());
+            using var second = new SpectatorEntryFixture(options.LaunchConfig());
+            var manager = first.Manager;
+            Assert.That(TickDigest.FirstDifference(new[] { TickDigest.Capture(manager,first.Match) },
+                new[] { TickDigest.Capture(second.Manager,second.Match) }), Is.Null);
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            using var units = manager.CreateEntityQuery(typeof(UnitPose),typeof(UnitIdentity));
+            using var poses = units.ToComponentDataArray<UnitPose>(Allocator.Temp);
+            using var identities = units.ToComponentDataArray<UnitIdentity>(Allocator.Temp);
+            ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
+            ref var catalog = ref catalogs.GetSingleton<UnitCatalogSingleton>().Catalog.Value;
+            for (int i = 0; i < poses.Length; i++)
+            {
+                var def = catalog.GetByIndex(identities[i].CatalogIndex);
+                Assert.That(DomainMovement.CanPlace(ref map,poses[i].Position,def.ChassisRadius,identities[i],out float y));
+                Assert.That(poses[i].Elevation, Is.EqualTo(y));
+                for (int j = 0; j < i; j++)
+                {
+                    if (!DomainMovement.SharesMovementPlane(identities[i].Domain,identities[j].Domain)) continue;
+                    float radius = def.ChassisRadius + catalog.GetByIndex(identities[j].CatalogIndex).ChassisRadius;
+                    if (math.distance(poses[i].Position,poses[j].Position) < radius)
+                        Assert.Fail($"Overlapping units {i} and {j}");
+                }
+            }
         }
 
         [TestCase("Static", 10000)]
