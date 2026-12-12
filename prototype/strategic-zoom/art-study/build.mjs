@@ -1,7 +1,7 @@
 // Build a separate study without changing the baseline spectator or its palette.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-const out = new URL('../../../Builds/ArtStudy/', import.meta.url);
+import { out, keys, coast } from './round.mjs';
 mkdirSync(out, { recursive: true });
 function replaceOnce(s, a, b) {
   if (s.split(a).length !== 2) throw Error('Expected one occurrence of ' + a);
@@ -30,17 +30,29 @@ const html = read('../index.html')
     (_, f) => '<script>' + source(f).replace(/<\/script/gi, '<\\/script') + '</script>',
   )
   .replace('</head>', () => '<!--' + read('../vendor/THREE-LICENSE.txt') + '--></head>')
-  .replace('</body>', () => '<script>' + read('light.js') + '</script>' + read('controls.html') + '</body>');
+  .replace(
+    '</body>',
+    () =>
+      '<script>const coastStudy=' +
+      coast +
+      ';\n' +
+      read('light.js') +
+      '</script>' +
+      read('controls.html') +
+      '</body>',
+  );
 writeFileSync(new URL('Live.html', out), html);
 if (process.argv.includes('--pack')) {
   const files = {};
   for (const v of [1, 2, 3, 4])
-    for (const k of 'OABC') {
+    for (const k of keys) {
       const name = k + v;
       files[name] = 'data:image/jpeg;base64,' + readFileSync(new URL(name + '.jpg', out)).toString('base64');
     }
   writeFileSync(
     new URL('Compare.html', out),
-    read('compare.html').replace('FRAMES_PLACEHOLDER', () => JSON.stringify(files)),
+    read('compare.html')
+      .replace('FRAMES_PLACEHOLDER', () => JSON.stringify(files))
+      .replace('COAST_PLACEHOLDER', String(coast)),
   );
 }

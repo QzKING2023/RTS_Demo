@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || 'playwright');
-const out = new URL('../../../Builds/ArtStudy/', import.meta.url);
+import { out, keys } from './round.mjs';
 const browser = await chromium.launch({
   executablePath: process.env.PW_BROWSER,
   channel: 'chromium',
@@ -23,15 +23,15 @@ try {
       console.log(m.text());
     }
   });
-  await page.goto(new URL('Live.html?capture&pause&t=1.65&tone=O', out).href);
-  await page.waitForFunction(() => document.body.dataset.rendered === 'O');
+  await page.goto(new URL('Live.html?capture&pause&t=1.65&tone=' + keys[0], out).href);
+  await page.waitForFunction((k) => document.body.dataset.rendered === k, keys[0]);
   for (const v of [3, 2, 1, 4]) {
     await page.evaluate((i) => {
       started = false;
       setView(i - 1);
       delete document.body.dataset.rendered;
     }, v);
-    for (const k of 'OABC') {
+    for (const k of keys) {
       await page.keyboard.press(k);
       await page.waitForFunction((key) => document.body.dataset.rendered === key, k);
       await page.screenshot({

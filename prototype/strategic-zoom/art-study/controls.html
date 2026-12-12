@@ -111,6 +111,15 @@
     const nav = $('#study'),
       back = $('#restoreArt');
     const tune = $('#tuneArt');
+    const saved = new Map();
+    function changeTone(k) {
+      if (coastStudy) {
+        saved.set(studyKey, [$('#lumArt').value, $('#satArt').value]);
+        [$('#lumArt').value, $('#satArt').value] = saved.get(k) ?? [100, defaultChroma(k)];
+        adjust();
+      }
+      studyKey = k;
+    }
     new MutationObserver(() => {
       if (!gallery.active) setClean(HUD.hidden);
     }).observe($('#gallery'), { attributes: true, attributeFilter: ['hidden'] });
@@ -154,7 +163,8 @@
       speed = 0;
       started = false;
       setView(view);
-      $('#lumArt').value = $('#satArt').value = 100;
+      $('#lumArt').value = 100;
+      $('#satArt').value = defaultChroma(studyKey);
       adjust();
       sync();
     }
@@ -162,7 +172,7 @@
       const b = e.target.closest('button');
       if (!b) return;
       b.blur();
-      if (b.dataset.tone) studyKey = b.dataset.tone;
+      if (b.dataset.tone) changeTone(b.dataset.tone);
       if (b.id === 'hudArt') setClean(false);
       if (b.id === 'runArt') action('pause');
       if (b.id === 'zeroArt') reset();
@@ -188,7 +198,7 @@
           else if (k === 'F') {
             if (!HUD.hidden) setClean(true);
             else nav.hidden = !nav.hidden;
-          } else studyKey = k;
+          } else changeTone(k);
         }
         if (k === 'ESCAPE' && nav.hidden && HUD.hidden) nav.hidden = false;
         queueMicrotask(sync);
@@ -204,6 +214,8 @@
     stage.addEventListener('wheel', sync);
     if (!query.has('t')) time = 1.65;
     if (!query.has('play')) speed = 0;
+    $('#satArt').value = defaultChroma(studyKey);
+    adjust();
     setClean(!query.has('hud'));
     if (query.has('capture')) nav.hidden = back.hidden = true;
     sync();

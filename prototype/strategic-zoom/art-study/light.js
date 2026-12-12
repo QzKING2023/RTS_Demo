@@ -1,5 +1,5 @@
 // Study-only swatches. Original unit materials, seat colours and event timing are shared.
-const schemes = {
+const originals = {
   O: {
     name: '原版 · 深岩',
     sky: '#d6ecff',
@@ -84,6 +84,28 @@ const schemes = {
     cloud: 0.21,
   },
 };
+function coastPresets({ A, B }) {
+  // Keep A's terrain and sea constant. Change just the illumination and atmosphere first.
+  const X = { ...A, name: '海雾 · 青岚海岸' };
+  for (const key of ['sky', 'bounce', 'ambient', 'sun', 'power', 'dir', 'haze', 'density', 'skyTop', 'cloud'])
+    X[key] = B[key];
+  const Y = { ...X, name: '冷杉 · 冷杉海岸' };
+  // Cool the land selectively. Keep the sea and shallows unchanged across A, X and Y.
+  for (const [key, weight] of Object.entries({
+    grass: 0.42,
+    field: 0.51,
+    top: 0.55,
+    stone: 0.82,
+    sand: 0.72,
+    pine: 0.52,
+    pine2: 0.62,
+    peak: 0.75,
+  }))
+    Y[key] = '#' + new T.Color(A[key]).lerp(new T.Color(B[key]), weight).getHexString();
+  return { A, X, Y, B };
+}
+const schemes = coastStudy ? coastPresets(originals) : originals;
+const defaultChroma = (k) => (coastStudy && k !== 'B' ? 110 : 100);
 const hemi = scene.children.find((n) => n.isHemisphereLight);
 const surfaces = [terrainMesh, seaMesh, foliage, grit, waves, backdrop];
 const originalBuffers = surfaces.map((m) => m.geometry.attributes.color);
