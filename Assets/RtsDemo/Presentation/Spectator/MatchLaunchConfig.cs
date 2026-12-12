@@ -48,6 +48,7 @@ namespace RtsDemo.Presentation
         public const int SeatCount = 8;
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
+        public ScenarioDeployment Scenario { get; set; }
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
 
@@ -149,7 +150,7 @@ namespace RtsDemo.Presentation
 
         public MatchLaunchConfig Clone()
         {
-            var clone = new MatchLaunchConfig { SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed };
+            var clone = new MatchLaunchConfig { SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario };
             Array.Copy(Seats, clone.Seats, SeatCount);
             return clone;
         }

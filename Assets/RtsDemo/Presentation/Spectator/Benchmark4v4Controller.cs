@@ -31,8 +31,10 @@ namespace RtsDemo.Presentation
         PanelSettings previousSettings;
         bool previousClearColor;
         MatchState State => bootstrap.ActiveWorld.EntityManager.GetComponentData<MatchState>(bootstrap.ActiveMatch);
-        bool Ready => latest.LiveMobileUnits >= args.TargetUnits && latest.LiveSeats == 8 && latest.MobileFactionMask == 7 &&
-            latest.TickPeakInFlightProjectiles > 0 && alpha > 0 && bravo > 0 && latest.Tick-alpha < 30 && latest.Tick-bravo < 30;
+        bool Ready => latest.LiveMobileUnits >= args.TargetUnits && latest.LiveSeats == 8 &&
+            (!args.RequiresCombat || (RosterReady &&
+            (args.Direct || latest.TickPeakInFlightProjectiles > 0) && alpha > 0 && bravo > 0 && latest.Tick-alpha < 30 && latest.Tick-bravo < 30));
+        bool RosterReady => args.Factions != null || args.Direct || latest.MobileFactionMask == 7;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -88,6 +90,7 @@ namespace RtsDemo.Presentation
 
         void Record(ClashTickSample sample)
         {
+            if (latest.Tick == 0) report.FirstTickPopulation = sample.LiveMobileUnits;
             latest = sample;
             if (sample.DamageDealtByTeam.x > 0) alpha = sample.Tick;
             if (sample.DamageDealtByTeam.y > 0) bravo = sample.Tick;
@@ -99,7 +102,7 @@ namespace RtsDemo.Presentation
             report.MaxStructures = Math.Max(report.MaxStructures, sample.LiveStructures);
             report.MaxWreckage = Math.Max(report.MaxWreckage, sample.WreckageCount);
             report.PeakInFlightProjectiles = Math.Max(report.PeakInFlightProjectiles, sample.TickPeakInFlightProjectiles);
-            report.TwoSidedCombatSustained &= sample.LiveSeats == 8 && sample.MobileFactionMask == 7 &&
+            report.TwoSidedCombatSustained &= sample.LiveSeats == 8 && RosterReady && alpha > 0 && bravo > 0 && fire > 0 &&
                 sample.Tick-alpha < 150 && sample.Tick-bravo < 150 && sample.Tick-fire < 150;
         }
 
@@ -170,12 +173,17 @@ namespace RtsDemo.Presentation
             report.ActualHeight = renderTarget ? renderTarget.height : Screen.height;
             report.AspectRatio = report.ActualWidth/(double)report.ActualHeight;
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
-            bootstrap.LaunchMatch(MatchLaunchConfig.CreateDefault(4,MapPreset.TwinStraits,args.Seed));
+            var config = args.LaunchConfig();
+            report.DescribeScenario(args,config);
+            try { bootstrap.LaunchMatch(config); }
+            catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
+            if (args.Direct && args.SpawnUnits < args.TargetUnits)
+            { report.Fail(BenchmarkStatus.LoadNotReached,"Requested deployment below minimum load"); yield break; }
             zoom = Camera.main.GetComponent<StrategicZoomController>();
             // ConfigureCameraBounds centers the camera on a battlefield whose minimum is the origin.
             bounds = new Bounds(zoom.FocusPoint, 2 * zoom.FocusPoint);
             zoom.InputBlocked = true;
-            zoom.SetZoom(StrategicZoomMath.MaxZoom);
+            zoom.SetZoom(args.View == BenchmarkView.Full ? StrategicZoomMath.MinZoom : StrategicZoomMath.MaxZoom);
             var world = bootstrap.ActiveWorld;
             group = world.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
             recorder = world.GetOrCreateSystemManaged<ClashTickRecorderSystem>();
@@ -191,6 +199,8 @@ namespace RtsDemo.Presentation
                 if (timer.Elapsed.TotalSeconds >= args.TimeoutSeconds)
                 { report.Fail(BenchmarkStatus.Timeout, "Clash trigger timed out"); yield break; }
                 Advance(true);
+                if (args.Direct && latest.LiveMobileUnits < args.TargetUnits)
+                { report.Fail(BenchmarkStatus.LoadNotReached, "Population fell below minimum before warmup"); yield break; }
                 if (!Ready) yield return endFrame;
             }
             report.LoadReachedTick = latest.Tick;
@@ -218,7 +228,7 @@ namespace RtsDemo.Presentation
                 report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
                 float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
-                zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
+                if (args.View == BenchmarkView.Sweep) zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
             report.StopStageCapture();
             measuring = false;
@@ -227,6 +237,7 @@ namespace RtsDemo.Presentation
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
             recorder.Unbind();
             report.EvaluateWindow();
+            if (args.Direct) report.ValidateScenario(args.Scenario);
             if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }
 
             // The final measured frame has already been presented. All readbacks and writes follow.
@@ -245,6 +256,7 @@ namespace RtsDemo.Presentation
             report.FullmapFraming = Framing(true);
             Check(report.CloseupLayout.Passed && report.FullmapLayout.Passed, "HUD layout");
             Check(report.CloseupFraming.Passed && report.FullmapFraming.Passed, "Camera framing");
+            if (args.Direct) yield break;
             timer.Restart();
             while (!State.Finished && State.Tick < 36000 && timer.Elapsed.TotalSeconds < args.TimeoutSeconds)
             { Advance(false); yield return endFrame; }

@@ -32,6 +32,12 @@ namespace RtsDemo.Presentation
                 bool valid;
                 switch (key)
                 {
+                    case "-scenario": valid = Named(v, out a.Scenario); break;
+                    case "-spawnUnits": valid = Positive(v, out a.SpawnUnits); break;
+                    case "-view": valid = Named(v, out a.View); break;
+                    case "-map": valid = Named(v, out a.Map); break;
+                    case "-factions": valid = a.ParseFactions(v); break;
+                    case "-domains": valid = a.ParseDomains(v); break;
                     case "-revision": a.Revision = v; valid = !string.IsNullOrWhiteSpace(v); break;
                     case "-logFile": valid = true; break; // Unity player log
                     case "-width": valid = Positive(v, out a.Width); break;
@@ -56,6 +62,7 @@ namespace RtsDemo.Presentation
                 }
                 if (!valid) a.Errors.Add("Invalid value for " + key + ": " + v);
             }
+            a.ValidateScenario();
             if (a.ReportPath == null) a.Errors.Add("Missing -report");
             if (a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
             return a;
