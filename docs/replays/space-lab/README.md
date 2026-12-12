@@ -1,5 +1,7 @@
 # B0-11 空间调试场景
 
+飞行、水道、双单位交错和出生占位的重放与图证见 [B0-12 净空试验](clearance/README.md)。
+
 Unity 6000.7.0f1 打开 [SpaceLab.unity](../../../Assets/Scenes/SpaceLab.unity)，进入 Play，初始暂停。点击 Run 以每秒 30 Tick 推进，Pause 暂停，+1 tick 暂停并推进一次。Ramp midpoint 重放至第 160 Tick。切换 Plan XZ 与 Section XY 只改变投影。侧视取当前 Z，纵向放大两倍，坐标仍为世界单位。
 
 点击右侧加减号改变平原至高地的高差（0.5 至 5，步长 0.5），自动以相同指令重放至当前 Tick。Replay 用当前高差从头运行，到达目标时自动暂停。Reset defaults 恢复高差 2，暂停在第 0 Tick。离开场景时独立 ECS World、地图与目录 Blob 随之释放。
@@ -18,5 +20,5 @@ Unity 6000.7.0f1 打开 [SpaceLab.unity](../../../Assets/Scenes/SpaceLab.unity)�
 ## 复用与验证
 
 - [SpaceTrial](../../../Assets/RtsDemo/SpaceLab/SpaceTrial.cs) 用 MatchSpawner、默认目录与 LandCombatSystem 提交每个固定步。Start、Goal 和 Center 定义路线，Ramp 生成试验蓝图。模拟读数取 UnitPose，简化几何与画面读数取同 Tick、同位置的 UnitPlacement.At，不插值。
-- 在 Test Runner 运行 EditMode 的 SpaceLabTests 和 UnitPlacementTests，对照每次单步、坡道取样和到达位置。运行 PlayMode 的 [SpaceLabSceneTests](../../../Assets/RtsDemo/Tests/PlayMode/SpaceLabSceneTests.cs) 检查视角切换、调高、复位与再次进入。开启图形设备时 Capture 将 1600 × 900 的实际 Unity 面板保存到 Temp/ramp-plan.png 和 Temp/ramp-side.png。新增路线时，在 Seek 后以不同文件名前缀调用同一 Capture。
+- 在 Test Runner 运行 EditMode 的 SpaceLabTests 和 UnitPlacementTests，对照每次单步、坡道取样和到达位置。运行 PlayMode 的 [SpaceLabSceneTests](../../../Assets/RtsDemo/Tests/PlayMode/SpaceLabSceneTests.cs) 检查视角切换、调高、复位与再次进入。开启图形设备时 Capture 将 1600 × 900 的实际 Unity 面板保存到 Logs/SpaceLab/ramp-plan.png 和 Logs/SpaceLab/ramp-side.png。新增路线时，在 Seek 后以不同文件名前缀调用同一 Capture。
 - [SpacePlot](../../../Assets/RtsDemo/SpaceLab/SpacePlot.cs) 用 UI Toolkit Painter2D 绘制调试投影。现场观战与批跑不引用 RtsDemo.SpaceLab，场景未加入正式构建列表。
