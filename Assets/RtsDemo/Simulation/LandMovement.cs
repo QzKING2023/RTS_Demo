@@ -10,23 +10,20 @@ namespace RtsDemo.Simulation
         public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius) =>
             DomainMovement.Clear(ref map,from,to,radius,CombatDomain.Land);
 
-        internal static int2 Direction(int n) => n switch
-        { 0 => new int2(1,0), 1 => new int2(0,1), 2 => new int2(-1,0), _ => new int2(0,-1) };
-
         internal static void Integrate(ref MapBlueprintBlob map, int2 goal, NativeList<int> distance,
-            int offset, NativeList<int2> queue, CombatDomain domain, bool hover = false, bool amphibious = false)
+            int offset, NativeList<int2> queue, NativeArray<TraversalCell> terrain)
         {
             int area = map.Size.x * map.Size.y;
             for (int i = 0; i < area; i++) distance.Add(-1);
-            if (!DomainMovement.CanOccupy(ref map, goal, domain, hover, amphibious)) return;
+            if (math.any(goal < 0 | goal >= map.Size) || !terrain[goal.y * map.Size.x + goal.x].Allowed) return;
             queue.Clear();
             queue.Add(goal);
             distance[offset + goal.y * map.Size.x + goal.x] = 0;
-            Flood(ref map,distance,offset,queue,domain,hover,amphibious);
+            Flood(ref map,distance,offset,queue,terrain);
         }
 
         internal static void Flood(ref MapBlueprintBlob map, NativeList<int> distance, int offset,
-            NativeList<int2> queue, CombatDomain domain, bool hover = false, bool amphibious = false)
+            NativeList<int2> queue, NativeArray<TraversalCell> terrain)
         {
             for (int head = 0; head < queue.Length; head++)
             {
@@ -34,8 +31,8 @@ namespace RtsDemo.Simulation
                 int cost = distance[offset + c.y * map.Size.x + c.x] + 1;
                 for (int i = 0; i < 4; i++)
                 {
-                    var next = c + Direction(i);
-                    if (!DomainMovement.CanCross(ref map,c,next,domain,hover,amphibious)) continue;
+                    if (!terrain[c.y * map.Size.x + c.x].CanCross(i)) continue;
+                    var next = c + TraversalCell.Direction(i);
                     int slot = offset + next.y * map.Size.x + next.x;
                     if (distance[slot] >= 0) continue;
                     distance[slot] = cost;
