@@ -9,6 +9,7 @@ namespace RtsDemo.Simulation
     public struct ClashTickSample
     {
         public uint Tick, ShotsFired;
+        public double DurationMs;
         public int LiveMobileUnits, LiveStructures, WreckageCount, LiveSeats;
         public FixedList64Bytes<int> MobileUnitsBySeat;
         // Bit n represents faction n with at least one surviving mobile unit.
@@ -152,7 +153,9 @@ namespace RtsDemo.Simulation
             if (callback == null) return;
             uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
             if (tick == lastTick) return;
-            callback(sampler.Sample());
+            var sample = sampler.Sample();
+            sample.DurationMs = SystemAPI.GetSingleton<SimulationStepTiming>().LastStepMs;
+            callback(sample);
             lastTick = tick;
         }
         protected override void OnDestroy() => Unbind();
