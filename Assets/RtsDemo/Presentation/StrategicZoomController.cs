@@ -30,6 +30,12 @@ namespace RtsDemo.Presentation
 
         public float ZoomPercent => zoomPercent;
         public Vector3 FocusPoint => focus;
+        public void Recenter()
+        {
+            if (!configured) return;
+            focus = battlefield.center;
+            ApplyAndSync();
+        }
         public bool InputBlocked { get; set; }
 
         public void ConfigureBounds(float width, float depth, float maxElevation, World world = null) =>

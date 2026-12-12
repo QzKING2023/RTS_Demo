@@ -272,7 +272,10 @@ namespace RtsDemo.Presentation
                 UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
             var tint = Palette.GetColor(PaletteToken.WreckageNeutral);
             manager.AddComponentData(wreck,new UnitSeatColor { Value = Palette.ToFloat4(tint) });
-            manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(1,0,0,0) });
+            using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
+            int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
+            bool visible = team < 0 || team == manager.GetComponentData<UnitSeatTeam>(wreck).TeamIndex;
+            manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(visible ? 1 : 0,0,0,0) });
         }
 
         private void SpawnShowcase(EntityManager manager, MapBlueprint map)

@@ -6,10 +6,27 @@ namespace RtsDemo.Units
 {
     public enum HeightBand : byte { Unspecified, Ground, SeaSurface, LowAir, HighAir, Shallow, Deep }
 
+    [Flags]
+    public enum HeightBandMask : byte
+    {
+        None = 0,
+        Ground = 1 << ((int)HeightBand.Ground - 1),
+        SeaSurface = 1 << ((int)HeightBand.SeaSurface - 1),
+        LowAir = 1 << ((int)HeightBand.LowAir - 1),
+        HighAir = 1 << ((int)HeightBand.HighAir - 1),
+        Shallow = 1 << ((int)HeightBand.Shallow - 1),
+        Deep = 1 << ((int)HeightBand.Deep - 1),
+        All = Ground | SeaSurface | LowAir | HighAir | Shallow | Deep
+    }
+
     [Serializable]
     public struct UnitSpace
     {
         public HeightBand Band;
+        [Tooltip("Target bands excluded after the combat domain check. None preserves all domain combinations.")]
+        public HeightBandMask ExcludedTargetBands;
+        public readonly bool AllowsTarget(HeightBand band) =>
+            ((int)ExcludedTargetBands & (1 << ((int)band - 1))) == 0;
         [Tooltip("Simulation height is the body center. Top and bottom are half a body height away.")]
         public float BodyHeight;
         [Tooltip("Free space required above the top of the body.")]

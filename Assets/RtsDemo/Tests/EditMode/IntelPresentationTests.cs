@@ -45,7 +45,8 @@ namespace RtsDemo.Tests
                 }
                 Assert.That(Alpha(links.SonarDiamond),Is.EqualTo((mask & IntelMask.Sonar)!=0 ? 1 : 0));
                 Assert.That(Alpha(links.SonarRings),Is.EqualTo(Alpha(links.SonarDiamond)));
-                Assert.That(manager.GetComponentData<LocalTransform>(links.RadarSquare).Position.xz,Is.EqualTo(new float2(7,9)));
+                Assert.That(manager.GetComponentData<LocalTransform>(links.RadarSquare).Position.xz,
+                    Is.EqualTo((mask & (IntelMask.Radar | IntelMask.Sonar)) != 0 ? new float2(7,9) : float2.zero));
                 Assert.That(manager.GetComponentData<MaterialMeshInfo>(links.RadarSquare),
                     Is.EqualTo(UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.ContactStart)));
             }

@@ -73,7 +73,8 @@ namespace RtsDemo.Tests
                 var edited = saved.Definitions.Single(u => u.UnitId == 104);
                 var space = new UnitSpace
                 {
-                    Band = HeightBand.Deep, BodyHeight = .72f, ClearanceAbove = .17f, ClearanceBelow = .24f
+                    Band = HeightBand.Deep, BodyHeight = .72f, ClearanceAbove = .17f, ClearanceBelow = .24f,
+                    ExcludedTargetBands = HeightBandMask.Deep | HeightBandMask.Shallow
                 };
                 edited.Chassis.ChassisRadius = .81f;
                 edited.Space = space;
@@ -162,6 +163,7 @@ namespace RtsDemo.Tests
         [TestCase(101, "Band", (float)HeightBand.SeaSurface)]
         [TestCase(103, "Band", (float)HeightBand.Ground)]
         [TestCase(108, "Band", (float)HeightBand.Unspecified)]
+        [TestCase(105, "ExcludedTargetBands", 128f)]
         public void InvalidSpaceIdentifiesIdAndField(int id, string field, float value)
         {
             Assert.That(() =>
@@ -176,6 +178,7 @@ namespace RtsDemo.Tests
                         case "ClearanceAbove": unit.Space.ClearanceAbove = value; break;
                         case "ClearanceBelow": unit.Space.ClearanceBelow = value; break;
                         case "Band": unit.Space.Band = (HeightBand)value; break;
+                        case "ExcludedTargetBands": unit.Space.ExcludedTargetBands = (HeightBandMask)value; break;
                     }
                 });
             }, Throws.ArgumentException.With.Message.Contains($"Unit {id}").And.Message.Contains(field));
@@ -208,6 +211,11 @@ namespace RtsDemo.Tests
                     .Select(u => (int)u.UnitId).ToArray();
                 CollectionAssert.AreEquivalent(new[] { 105, 121, 205, 305, 309 }, Ids(CombatDomain.Air));
                 CollectionAssert.AreEquivalent(new[] { 104, 120, 204, 304, 310 }, Ids(CombatDomain.Submerged));
+                int[] Sources(CombatDomainMask mask) => roster.Definitions.Where(u =>
+                    u.Weapon.Mode != WeaponMode.None && (u.Weapon.TargetDomains & mask) != 0)
+                    .Select(u => (int)u.UnitId).ToArray();
+                CollectionAssert.AreEquivalent(new[] { 116, 105, 205, 309 }, Sources(CombatDomainMask.Air));
+                CollectionAssert.AreEquivalent(new[] { 117, 104, 120, 204, 310 }, Sources(CombatDomainMask.Submerged));
             }
             finally { UnitVisualTestWorld.DestroyCatalog(roster); }
         }
