@@ -84,7 +84,7 @@ namespace RtsDemo.Tests.EditMode
                 int count = 0;
                 for (int i = 0; i < a.Length; i++)
                 {
-                    // Ignore daylight drift on the ground between editor renders.
+                    // Count clearly visible changes above minor color quantization differences.
                     if (Math.Abs(a[i].r - b[i].r) + Math.Abs(a[i].g - b[i].g) +
                         Math.Abs(a[i].b - b[i].b) > 24) count++;
                 }

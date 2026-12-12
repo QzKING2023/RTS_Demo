@@ -40,6 +40,7 @@ namespace RtsDemo.Presentation
         private EconomyVisualMeshLibrary economyMeshes;
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
+        private BattlefieldRenderer battlefield;
         private bool hasRenderQueries;
 
         public World ActiveWorld => world;
@@ -133,7 +134,8 @@ namespace RtsDemo.Presentation
             bool initialized = false;
             try
             {
-                GetComponent<BattlefieldRenderer>().Build(map);
+                battlefield = GetComponent<BattlefieldRenderer>();
+                battlefield.Build(map);
                 var manager = world.EntityManager;
                 SpectatorMatchRuntime.InstallMap(manager, map, ref blob, ref mapEntity);
                 manager.AddComponent<IntelObserverSingleton>(mapEntity);
@@ -178,7 +180,7 @@ namespace RtsDemo.Presentation
         {
             if (world == null || !world.IsCreated) return;
             world.EntityManager.SetComponentData(mapEntity, PlaybackState.Display);
-            GetComponent<BattlefieldRenderer>().SetMarkersVisible(!PlaybackState.CleanView);
+            battlefield.SetMarkersVisible(!PlaybackState.CleanView);
         }
 
         public void ConfigureCameraBounds(StrategicZoomController controller, MapBlueprint map)
@@ -260,6 +262,7 @@ namespace RtsDemo.Presentation
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
+            battlefield.SetMatchTime((float)manager.GetComponentData<MatchState>(match).MatchElapsedSeconds);
             AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);

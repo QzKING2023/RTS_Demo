@@ -20,6 +20,10 @@ namespace RtsDemo.Presentation
         [SerializeField] private Material opaque;
         [SerializeField] private Material overlay;
         private Mesh mesh;
+        private static readonly int CoastSeconds = Shader.PropertyToID("_CoastSeconds");
+        private MeshRenderer target;
+        private MaterialPropertyBlock properties;
+        private float matchSeconds;
 
         public void SetMaterials(Material opaqueMaterial, Material overlayMaterial)
         {
@@ -30,21 +34,32 @@ namespace RtsDemo.Presentation
 
         internal void SetMarkersVisible(bool visible)
         {
-            var block = new MaterialPropertyBlock();
-            var target = GetComponent<MeshRenderer>();
-            target.GetPropertyBlock(block);
-            block.SetFloat("_HideMarkers", visible ? 0 : 1);
-            target.SetPropertyBlock(block);
+            target.GetPropertyBlock(properties);
+            properties.SetFloat("_HideMarkers", visible ? 0 : 1);
+            target.SetPropertyBlock(properties);
+        }
+
+        public void SetMatchTime(float seconds)
+        {
+            if (matchSeconds == seconds) return;
+            matchSeconds = seconds;
+            target.GetPropertyBlock(properties);
+            properties.SetFloat(CoastSeconds, seconds);
+            target.SetPropertyBlock(properties);
         }
 
         public void Build(MapBlueprint map)
         {
             ReleaseMesh();
-            var light = new MaterialPropertyBlock();
-            light.SetVector("_CoastSun", Geometry.Tint(PaletteToken.CoastSun));
-            light.SetVector("_CoastHaze", Geometry.Tint(PaletteToken.CoastHaze));
-            light.SetVector("_CoastField", Geometry.Tint(PaletteToken.CoastField));
-            GetComponent<MeshRenderer>().SetPropertyBlock(light);
+            target = GetComponent<MeshRenderer>();
+            properties ??= new MaterialPropertyBlock();
+            target.GetPropertyBlock(properties);
+            matchSeconds = 0;
+            properties.SetFloat(CoastSeconds, matchSeconds);
+            properties.SetVector("_CoastSun", Geometry.Tint(PaletteToken.CoastSun));
+            properties.SetVector("_CoastHaze", Geometry.Tint(PaletteToken.CoastHaze));
+            properties.SetVector("_CoastField", Geometry.Tint(PaletteToken.CoastField));
+            target.SetPropertyBlock(properties);
             var solid = new Geometry();
             var markings = new Geometry();
             var scenery = Unity.Mathematics.Random.CreateFromIndex(42);

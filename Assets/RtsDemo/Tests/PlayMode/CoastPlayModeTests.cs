@@ -173,6 +173,46 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DaylightAndWaterAdvanceOnlyWithCommittedTicks()
+        {
+            var group = spectator.ActiveWorld.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
+            var playback = spectator.PlaybackState;
+            Capture("clock-start");
+            var grass = Patch(18, 4, 38);
+            var water = Patch(52, 3, 38);
+            bool enabled = group.Enabled;
+            try
+            {
+                // Elapse engine time without committing a single step, as between render frames.
+                group.Enabled = false;
+                playback.IsPaused = false;
+                playback.ApplyTimeScale();
+                yield return new WaitForSecondsRealtime(.15f);
+                Capture("clock-held");
+                Assert.That(Patch(52, 3, 38), Is.EqualTo(water), "Waves changed at the same Tick");
+                Assert.That(Patch(18, 4, 38), Is.EqualTo(grass), "Clouds changed at the same Tick");
+            }
+            finally
+            {
+                playback.IsPaused = true;
+                playback.ApplyTimeScale();
+                group.Enabled = enabled;
+            }
+
+            Advance(spectator, 60);
+            yield return null;
+            Capture("clock-advanced");
+            Assert.That(Patch(52, 3, 38), Is.Not.EqualTo(water), "Waves after two match seconds");
+            Assert.That(Patch(18, 4, 38), Is.Not.EqualTo(grass), "Clouds after two match seconds");
+
+            Color[] Patch(float x, float y, float z)
+            {
+                var center = view.WorldToScreenPoint(new Vector3(x, y, z));
+                return frame.GetPixels(Mathf.RoundToInt(center.x) - 32, Mathf.RoundToInt(center.y) - 32, 64, 64);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TwinStraitsSeparatesSunlitGrassShelfAndDeepChannel()
         {
             Capture("overview");

@@ -19,6 +19,7 @@ float Noise(float2 p)
 }
 
 float3 _CoastHaze;
+float _CoastSeconds;
 
 half3 Atmosphere(half3 color, float3 p)
 {

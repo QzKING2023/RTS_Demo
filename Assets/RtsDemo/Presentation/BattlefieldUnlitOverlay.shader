@@ -49,7 +49,7 @@ Shader "RtsDemo/BattlefieldUnlitOverlay"
                 if (input.wave.z < .5) return half4(Atmosphere(input.color.rgb, input.world), input.color.a);
                 float2 p = input.wave.xy;
                 p.y += .26 * p.x;
-                float wind = _Time.y;
+                float wind = _CoastSeconds;
                 float swell = Noise(.22 * p + .04 * wind);
                 float ripple = Noise(p * float2(1.6, 13) + float2(.38, .65) * wind);
                 float glint = smoothstep(.79, .96, ripple) * smoothstep(.42, .77, swell);
