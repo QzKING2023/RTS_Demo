@@ -179,7 +179,8 @@ namespace RtsDemo.Simulation
                 }
             var targeting = new Targeting { FocusIndices=focusIndices, Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), Results=aims, Movement=true };
             SystemAPI.TryGetSingletonBuffer<AiControlledSeat>(out var controlled);
-            int controlledMask=0;
+            // Scripted formations use explicit movement orders, like AI-controlled seats.
+            int controlledMask=SystemAPI.HasSingleton<ScriptedOrders>() ? 255 : 0;
             if(controlled.IsCreated)
                 foreach(var seat in controlled) controlledMask |= 1<<seat.SeatIndex;
             bool movementIntel=false;
