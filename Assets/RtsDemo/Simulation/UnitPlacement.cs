@@ -7,7 +7,7 @@ namespace RtsDemo.Simulation
 {
     public enum PlacementBlock : byte
     {
-        None, OutsideMap, Terrain, Edge,
+        None, OutsideMap, Terrain, Edge, FlightClearance,
         DiveDepth = 8, DiveSurface, DiveBed
     }
 

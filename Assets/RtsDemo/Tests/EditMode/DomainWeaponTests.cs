@@ -39,7 +39,14 @@ namespace RtsDemo.Tests
         [Test]
         public void AcquisitionAndDamageFollowRosterMatrix(
             [Values(101,103,104,105,305)] int shooterId,
-            [Values] CombatDomain target)
+            [Values] CombatDomain target) =>
+            CheckDomain(shooterId, target, HeightBand.HighAir);
+
+        [Test]
+        public void PlateauOccludesTheSameAirPairWhenBothFlyLow() =>
+            CheckDomain(105, CombatDomain.Air, HeightBand.LowAir);
+
+        static void CheckDomain(int shooterId, CombatDomain target, HeightBand airBand)
         {
             ushort core = (ushort)(shooterId / 100 * 100 + 1);
             var left = CombatTestWorld.Seat(0,1,1,core,troops:0);
@@ -52,13 +59,17 @@ namespace RtsDemo.Tests
                 if (a.UnitId == shooterId) a.Weapon.Range = 24;
                 a.Combat.RadarRange = a.Combat.SonarRange = 32;
                 if (a.UnitId != shooterId) a.Weapon.Mode = WeaponMode.None;
-                if (a.UnitId == 201) CombatTestWorld.SetDomain(a, target);
+                if (a.UnitId == 201)
+                {
+                    CombatTestWorld.SetDomain(a, target);
+                    if (target == CombatDomain.Air) a.Space.Band = airBand;
+                }
             });
             var victim = f.Units[^1];
             var shooter = f.Units[^2];
             var before = f.Manager.GetComponentData<Health>(victim).Current;
             f.Step();
-            bool allowed = shooterId == 105 ? target == CombatDomain.Air :
+            bool allowed = shooterId == 105 ? target == CombatDomain.Air && airBand == HeightBand.HighAir :
                 shooterId == 104 ? target == CombatDomain.Submerged || target == CombatDomain.SeaSurface :
                 target == CombatDomain.Land || target == CombatDomain.SeaSurface;
             Assert.That(f.Manager.GetComponentData<WeaponState>(shooter).TargetId != 0,Is.EqualTo(allowed));
