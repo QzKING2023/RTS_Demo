@@ -88,3 +88,32 @@ class ReportTests(unittest.TestCase):
                     values=dict(FrameP95=10))
         self.assertEqual(b.overhead(diag, timing, "FrameP95"), 25)
         self.assertEqual(b.overhead(diag, {}, "FrameP95"), "")
+
+    def test_matrix_integrity(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            data = {c: [dict(status="Valid", revision="a", build="x", host="cpu",
+                             values=dict(Budget=99, Drift=0, FrameP95=8, FrameP99=14, MaxTickAllocation=0))]
+                    for c in b.plan("smoke")}
+            checks = dict(functional=True, determinism=True, revision="a")
+            self.assertFalse(b.summary(path, "smoke", data, {}, checks))
+            import json
+            old = json.loads((path / "results.json").read_text())
+            first = next(iter(data))
+            old[first.key]["values"]["LostCounter"] = 2
+            self.assertTrue(b.summary(path, "smoke", data, old, checks))
+            self.assertIn("LostCounter Missing", (path / "summary.md").read_text(encoding="utf8"))
+            for field in ("revision", "build"):
+                data[first][0][field] = "different"
+                self.assertTrue(b.summary(path, "smoke", data, {}, checks))
+                data[first][0][field] = "a" if field == "revision" else "x"
+            self.assertTrue(b.summary(path, "smoke", data, {}, dict(checks, revision="other")))
+            diagnostic = list(data)[2]
+            del data[diagnostic][0]["values"]["MaxTickAllocation"]
+            self.assertTrue(b.summary(path, "smoke", data, {}, checks))
+            result = json.loads((path / "results.json").read_text())[diagnostic.key]
+            self.assertEqual(result["values"]["FrameP95"], 8)
+            self.assertIn("unavailable", result["reason"])
+            self.assertEqual(result["status"], "Unavailable")

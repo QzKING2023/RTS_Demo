@@ -11,7 +11,7 @@ using Unity.Mathematics;
 namespace RtsDemo.Simulation
 {
     public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice }
-    internal struct ScriptedOrders : IComponentData { public int Moved; }
+    internal struct ScriptedOrders : IComponentData { public int Moved, CellCrossings, RampUnits, NearGoalUnits; }
     public sealed class DeploymentException : Exception
     {
         public DeploymentException(string message) : base(message) { }
@@ -113,27 +113,31 @@ namespace RtsDemo.Simulation
 
                 // Reserve complete cells for a single movement plane. Every footprint stays
                 // strictly inside its cell, including at boundaries with occupied core cells.
-                foreach (int d in new[] { -1, 2, 1, 3, 0 })
+                foreach (CombatDomain? domain in new CombatDomain?[] { null, CombatDomain.Submerged,
+                    CombatDomain.SeaSurface, CombatDomain.Air, CombatDomain.Land })
                 {
-                    int requested = d >= 0 ? targets[d] : kind == ScenarioKind.Lattice ? 96 :
+                    // Relays and wreckage use land footprints but do not count toward the mobile quota.
+                    bool support = !domain.HasValue;
+                    var plane = domain ?? CombatDomain.Land;
+                    int requested = !support ? targets[(int)plane] : kind == ScenarioKind.Lattice ? 96 :
                         kind == ScenarioKind.Wreckage ? math.max(250,count / 8) : 0;
                     int placed = 0;
                     foreach (int2 cell in sorted)
                     {
                         if (placed == requested) break;
-                        var key = new int3(cell, d >= 2 ? d : 0);
+                        var key = new int3(cell, plane is CombatDomain.Submerged or CombatDomain.Air ? (int)plane : 0);
                         if (occupied.Contains(key)) continue;
                         var tile = map.Cells[cell.y * map.Size.x + cell.x];
-                        if ((d <= 0 && tile.Tier == ElevationTier.Seabed) ||
-                            (d == 1 && tile.Tier > ElevationTier.Shallows) ||
-                            (d == 2 && tile.Tier != ElevationTier.Seabed)) continue;
+                        if ((plane == CombatDomain.Land && tile.Tier == ElevationTier.Seabed) ||
+                            (plane == CombatDomain.SeaSurface && tile.Tier > ElevationTier.Shallows) ||
+                            (plane == CombatDomain.Submerged && tile.Tier != ElevationTier.Seabed)) continue;
                         // Lead the assault with catalog heavy breachers, followed by T1 reserves.
-                        bool heavy = d == 0 && kind == ScenarioKind.Combat && placed < math.min(1200,requested / 2);
-                        int side = d <= 0 && !heavy ? 3 : 2;
+                        bool heavy = plane == CombatDomain.Land && kind == ScenarioKind.Combat && placed < math.min(1200,requested / 2);
+                        int side = plane == CombatDomain.Land && !heavy ? 3 : 2;
                         for (int j = 0; j < side * side && placed < requested; j++)
                         {
-                            var seat = seats[d < 0 && kind == ScenarioKind.Lattice ? lattice : first + placed % 4];
-                            ushort type = d < 0 && kind == ScenarioKind.Lattice ? (ushort)213 : Types[(int)seat.Faction,math.max(0,d)];
+                            var seat = seats[support && kind == ScenarioKind.Lattice ? lattice : first + placed % 4];
+                            ushort type = support && kind == ScenarioKind.Lattice ? (ushort)213 : Types[(int)seat.Faction,(int)plane];
                             if (heavy && seat.Faction != Faction.Amalgam)
                                 type = seat.Faction == Faction.Atlas ? (ushort)(placed % 20 == 0 ? 113 : 118) : (ushort)216;
                             if (!catalog.Value.TryGetById(type,out var def)) throw new DeploymentException($"Missing unit {type}");
@@ -144,17 +148,17 @@ namespace RtsDemo.Simulation
                             var pose = new UnitPose { Position = position, Elevation = y };
                             var owner = new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex };
                             var unit = SimulationUnitFactory.Create(commands,def,pose,owner,++state.NextSimId);
-                            if (d < 0 && kind == ScenarioKind.Wreckage)
+                            if (support && kind == ScenarioKind.Wreckage)
                             {
                                 commands.RemoveComponent<Health>(unit);
                                 commands.RemoveComponent<TeamIntel>(unit);
                                 commands.AddComponent(unit,new Wreckage { MassValue = def.Combat.MassCost * def.WreckageFraction });
                             }
-                            if (d >= 0 && kind is ScenarioKind.March or ScenarioKind.Ramp or ScenarioKind.Dense or ScenarioKind.Combat)
+                            if (!support && kind is ScenarioKind.March or ScenarioKind.Ramp or ScenarioKind.Dense or ScenarioKind.Combat)
                             {
                                 var goal = kind == ScenarioKind.Ramp ? ramp : kind == ScenarioKind.Combat ? front + Point(direction,0)
                                     : kind == ScenarioKind.March ? rally + Point(0, map.Size[1-axis] - 13) : rally;
-                                if (d is 1 or 2) goal = Point(goal[axis], map.Size[1-axis]/2);
+                                if (plane is CombatDomain.SeaSurface or CombatDomain.Submerged) goal = Point(goal[axis], map.Size[1-axis]/2);
                                 if (!DomainMovement.CanOccupy(ref map,goal,def.Identity.Domain,def.Identity.Hover))
                                     throw new DeploymentException($"Invalid goal for {def.Identity.Domain}");
                                 commands.SetComponent(unit,new LandOrder { HasGoal = true, GoalCell = goal });
@@ -162,7 +166,7 @@ namespace RtsDemo.Simulation
                             placed++;
                         }
                     }
-                    if (placed != requested) throw new DeploymentException($"Team {team}, {(CombatDomain)d} capacity {placed} < {requested}");
+                    if (placed != requested) throw new DeploymentException($"Team {team}, {plane} capacity {placed} < {requested}");
                 }
             }
             commands.Playback(manager);

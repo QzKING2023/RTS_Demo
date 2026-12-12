@@ -53,7 +53,7 @@ namespace RtsDemo.Presentation
     public enum BenchmarkStatus
     {
         Passed = 0, MissedTarget = 1, InvalidArguments = 2, LoadNotReached = 3,
-        InsufficientWindow = 4, Timeout = 5, OutputFailed = 6, RuntimeError = 7, InvalidLoad = 8
+        InsufficientWindow = 4, Timeout = 5, OutputFailed = 6, RuntimeError = 7, InvalidLoad = 8, Observed = 9
     }
 
     [Serializable] public partial class BenchmarkReportData
@@ -105,18 +105,40 @@ namespace RtsDemo.Presentation
                 Fail(BenchmarkStatus.InvalidLoad, "Lost two-sided combat continuity");
             else
             {
-                if (equal)
+                bool observed = false;
+                if (Scenario == "Normal4v4")
                 {
-                    if (Frames.P95Ms > 33.33)
-                        Fail(BenchmarkStatus.MissedTarget, "Frame P95 above 33.33 ms");
-                    if (TargetAttainmentPercent < 97.5)
-                        Fail(BenchmarkStatus.MissedTarget, "Speed attainment below 97.5%");
+                    if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
+                        Fail(BenchmarkStatus.MissedTarget, "Frame budget");
+                    if (Math.Abs(ClockDriftSeconds) > 1.5)
+                        Fail(BenchmarkStatus.MissedTarget, "Clock drift");
                 }
-                else if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
-                    Fail(BenchmarkStatus.MissedTarget, "Frame budget");
-                if (!equal && Math.Abs(ClockDriftSeconds) > 1.5)
-                    Fail(BenchmarkStatus.MissedTarget, "Clock drift");
-                if (FailureReasons.Count == 0) SetStatus(BenchmarkStatus.Passed);
+                else
+                {
+                    if (TargetSpeed <= 1)
+                    {
+                        double limit = TargetUnits switch
+                        {
+                            3600 => 8.33, 6000 => 16.67, 10000 => 33.33, _ => double.PositiveInfinity
+                        };
+                        observed = double.IsPositiveInfinity(limit);
+                        if (Frames.P95Ms > limit)
+                            Fail(BenchmarkStatus.MissedTarget, $"Frame P95 above {limit} ms");
+                        if (TargetUnits == 3600 && Frames.P99Ms > 16.67)
+                            Fail(BenchmarkStatus.MissedTarget, "Frame P99 above 16.67 ms");
+                    }
+                    else if ((TargetUnits, TargetSpeed) is (3600, 4) or (6000, 2))
+                    {
+                        if (Frames.P95Ms > 33.33)
+                            Fail(BenchmarkStatus.MissedTarget, "Frame P95 above 33.33 ms");
+                        if (TargetAttainmentPercent < 97.5)
+                            Fail(BenchmarkStatus.MissedTarget, "Speed attainment below 97.5%");
+                    }
+                    else observed = true;
+                    if (DiagnosticsEnabled && Resources?.ZeroAllocationStatus == "MissedTarget")
+                        Fail(BenchmarkStatus.MissedTarget, "Nonzero Tick allocations");
+                }
+                if (FailureReasons.Count == 0) SetStatus(observed ? BenchmarkStatus.Observed : BenchmarkStatus.Passed);
             }
         }
 
@@ -130,9 +152,9 @@ namespace RtsDemo.Presentation
         void SetStatus(BenchmarkStatus status)
         {
             Status = status.ToString();
-            ExitCode = (int)status;
+            ExitCode = status == BenchmarkStatus.Observed ? 0 : (int)status;
             Passed = status == BenchmarkStatus.Passed;
-            Valid = Passed || status == BenchmarkStatus.MissedTarget;
+            Valid = Passed || status is BenchmarkStatus.MissedTarget or BenchmarkStatus.Observed;
         }
 
         public uint Seed, WindowStartTick, WindowEndTick;

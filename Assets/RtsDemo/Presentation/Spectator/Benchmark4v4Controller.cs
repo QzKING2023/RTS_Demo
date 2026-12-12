@@ -34,7 +34,8 @@ namespace RtsDemo.Presentation
         bool Ready => latest.LiveMobileUnits >= args.TargetUnits && latest.LiveSeats == 8 &&
             (!args.RequiresCombat || (RosterReady &&
             (args.Direct || latest.TickPeakInFlightProjectiles > 0) && alpha > 0 && bravo > 0 && latest.Tick-alpha < 30 && latest.Tick-bravo < 30));
-        bool RosterReady => args.Factions != null || args.Direct || latest.MobileFactionMask == 7;
+        bool RosterReady => args.Direct || latest.MobileFactionMask == 7 ||
+            (args.Scenario == ScenarioKind.Growth && args.Factions != null);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()

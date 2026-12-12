@@ -11,6 +11,15 @@ namespace RtsDemo.Tests
 {
     public class SyntheticScenarioTests
     {
+        [TestCase("-scenario","255")]
+        [TestCase("-view","255")]
+        [TestCase("-map","255")]
+        [TestCase("-factions","Atlas,Atlas,Atlas,Atlas,Atlas,Atlas,Atlas,Atlas")]
+        public void RejectsNonCanonicalNormalRun(string flag,string value)
+        {
+            Assert.That(BenchmarkArguments.Parse("-benchmark4v4","-report","r","-screenshotDir","s",flag,value).Errors, Is.Not.Empty);
+        }
+
         [Test]
         public void GenerationAndMinimumLoadAreIndependent()
         {
@@ -73,6 +82,17 @@ namespace RtsDemo.Tests
             }
         }
 
+        [TestCase(ScenarioKind.March)]
+        [TestCase(ScenarioKind.Dense)]
+        [TestCase(ScenarioKind.Ramp)]
+        public void SingleDisplacementCannotProveWorkload(ScenarioKind kind)
+        {
+            var report = new BenchmarkReportData { FirstTickPopulation = 3600, SpawnUnits = 3600 };
+            report.RecordTick(new ClashTickSample { MovedUnits = 1 }, 1);
+            report.ValidateScenario(kind);
+            Assert.That(report.Status, Is.EqualTo("InvalidLoad"));
+        }
+
         [TestCase("Static", 10000)]
         [TestCase("March", 6000)]
         [TestCase("Ramp", 3600)]
@@ -97,6 +117,17 @@ namespace RtsDemo.Tests
             var report = new BenchmarkReportData { FirstTickPopulation = sample.LiveMobileUnits };
             report.DescribeScenario(options,options.LaunchConfig());
             report.RecordTick(sample,1);
+            if (scenario is "March" or "Ramp" or "Dense")
+            {
+                report.TickSamples.Clear();
+                for (int i = 2; i <= 360; i++)
+                {
+                    fixture.Step();
+                    sample = sampler.Sample();
+                    if (i > 300) report.RecordTick(sample, i);
+                    if (i % 60 == 0) TestContext.WriteLine($"{i}: moved {sample.MovedUnits}, crossings {sample.CellCrossings}, ramp {sample.RampUnits}, near {sample.NearGoalUnits}");
+                }
+            }
             report.ValidateScenario(options.Scenario);
             Assert.That(report.FailureReasons, Is.Empty);
             var tick = report.TickSamples[0];

@@ -103,6 +103,8 @@ def plan(level):
 def misses(case, values):
     failed = []
     if case.scenario == "Normal4v4":
+        if values.get("FrameP95", 0) > 33.3:
+            failed.append("P95 >33.3")
         if values["Budget"] < 95:
             failed.append("budget <95%")
         if values["Drift"] > 1.5:
@@ -119,7 +121,9 @@ def misses(case, values):
                 failed.append("P95 >33.33")
             if values["Attainment"] < 97.5:
                 failed.append("attainment <97.5%")
-        if case.mode != "Timing" and values["MaxTickAllocation"] > 0:
+        if case.mode != "Timing" and "MaxTickAllocation" not in values:
+            failed.append("Tick allocation counter unavailable")
+        elif case.mode != "Timing" and values["MaxTickAllocation"] > 0:
             failed.append("nonzero Tick allocations")
     return failed
 
@@ -138,6 +142,8 @@ def aggregate(case, samples, count):
     reasons = misses(case, values)
     observed = case.scenario == "Batch" or (case.speed > 1 and (case.target, case.speed) not in ((3600, 4), (6000, 2)))
     status = "Observed" if observed else "MissedTarget" if reasons else "Passed"
+    if case.mode != "Timing" and "MaxTickAllocation" not in values:
+        status = "Unavailable"
     return dict(status=status, values=values,
                 reason=", ".join(reasons), host=first["host"], revision=first["revision"],
                 build=first["build"])
@@ -184,6 +190,8 @@ def read(case, directory, code, meta=None):
         shots = ["Closeup", "Fullmap"]
         if case.scenario == "Normal4v4":
             shots.append("Victory")
+            if r["MobileFactionMaskAtEntry"] != 7 or r["LiveSeatsAtEntry"] != 8:
+                raise ValueError("Incomplete 4v4 roster")
             if not r["TwoSidedCombatSustained"] or r["PeakInFlightProjectiles"] <= 0:
                 raise ValueError("Missing combat")
         for shot in shots:
@@ -200,9 +208,10 @@ def read(case, directory, code, meta=None):
         if case.mode != "Timing":
             res = r["Resources"]
             if res["ZeroAllocationStatus"] not in ("Passed", "MissedTarget"):
-                raise ValueError("Tick allocation counter unavailable")
-            unit = "Bytes" if res["MaxTickMainThreadBytes"] >= 0 else "Events"
-            values["MaxTickAllocation"] = max(res["Tick" + ("Bytes" if unit == "Bytes" else "AllocationEvents")])
+                unit = "unavailable"
+            else:
+                unit = "Bytes" if res["MaxTickMainThreadBytes"] >= 0 else "Events"
+                values["MaxTickAllocation"] = max(res["Tick" + ("Bytes" if unit == "Bytes" else "AllocationEvents")])
             for key, value in res["Peak"].items():
                 if value >= 0:
                     values[key] = value
@@ -239,6 +248,17 @@ def overhead(result, timing, metric):
 def summary(out, level, data, baseline, checks):
     count = 3 if level == "full" else 1
     gates = []
+    valid = [(c, s) for c, group in data.items() for s in group if s["status"] == "Valid"]
+    revisions = {s["revision"] for _, s in valid}
+    if len(revisions) != 1 or revisions.intersection({"", None, "Unknown"}):
+        gates.append("Missing or mixed revisions")
+    for batch in (False, True):
+        builds = {s["build"] for c, s in valid if (c.scenario == "Batch") == batch}
+        if len(builds) > 1 or builds.intersection({"", None, "Unknown"}):
+            gates.append("Mixed or missing " + ("editor" if batch else "player") + " builds")
+    if checks is not None and revisions != {checks.get("revision")}:
+        gates.append("Checks revision mismatch")
+    provenance = list(gates)
     if checks is not None or level == "full":
         for name in ("functional", "determinism"):
             value = (checks or {}).get(name)
@@ -259,6 +279,8 @@ def summary(out, level, data, baseline, checks):
             links.append(f"[{i}]({case.key}/{i}/report.json)")
             if sample["status"] != "Valid" or sample.get("reason"):
                 details.append(f'{i} {sample["status"]} {sample.get("reason", "")}')
+        if status == "Unavailable":
+            gates.append(case.key)
         if not values or (case.scenario == "Normal4v4" and
                           (status != "Passed" or any(s.get("reason") for s in samples))):
             gates.append(case.key)
@@ -267,24 +289,27 @@ def summary(out, level, data, baseline, checks):
         if case.target in SCALES and case.speed <= 1 and case.mode == "Timing":
             ladders[case.key.replace(f"-{case.target}-", "-N-")][case.target] = status
         old = baseline.get(case.key, {})
-        for metric, value in (values or {"": ""}).items():
+        for metric in dict.fromkeys([*values, *old.get("values", {})]) or [""]:
+            value = values.get(metric, "")
             before = old.get("values", {}).get(metric)
             delta = ""
             if not values:
                 label = status
+            elif metric not in values:
+                label = "Missing"
             elif not baseline:
                 label = "NoBaseline"
             elif not old or old["status"] == "Missing":
                 label = "Missing"
-            elif old["status"] == "Invalid":
-                label = "Invalid"
+            elif old["status"] in ("Invalid", "Unavailable", "Incomparable"):
+                label = old["status"]
             elif old.get("host") != result["host"] or before is None:
                 label = "Incomparable"
             elif metric in CONTEXT and not (metric == "WallSeconds" and case.speed):
                 label = "Context"
             else:
                 label, delta = change(value, before, metric in HIGHER)
-            if values and label in ("Blocked", "Warning", "Incomparable", "Missing", "Invalid"):
+            if values and label in ("Blocked", "Warning", "Incomparable", "Missing", "Invalid", "Unavailable"):
                 details.append(f"{metric} {label}")
                 if label != "Warning":
                     gates.append(case.key)
@@ -292,7 +317,7 @@ def summary(out, level, data, baseline, checks):
             rows.append([case.key, status, metric, value, before, delta, label,
                          result.get("revision"), result.get("build"), result.get("host"),
                          old.get("revision"), " ".join(links), result.get("reason"),
-                         overhead(result, timing, metric) if values else ""])
+                         overhead(result, timing, metric) if metric in values else ""])
         def fmt(key):
             return f"{values[key]:.3f}" if key in values else "-"
         lines.append(f"|{case.key}|{status}|{' '.join(links)}|{fmt('Min')} / {fmt('Avg')} / {fmt('Max')}|"
@@ -300,7 +325,7 @@ def summary(out, level, data, baseline, checks):
     title = "Smoke only – cannot establish acceptance" if level == "smoke" else "Full matrix"
     md = [f"# {title}", "", "Blocked: " + str(len(set(gates))) + " gates or cases" if gates else
           "Complete. Review missed targets separately.", " ".join(f"{k}={v}" for k, v in (checks or {}).items()) or "Checks not supplied",
-          "Comparison supplied" if baseline else "NoBaseline – first run",
+          *provenance, "Comparison supplied" if baseline else "NoBaseline – first run",
           "[Metric comparison](comparison.csv) · [Machine-readable medians](results.json)", "",
           "## Largest passed / first missed (measured 1× only)", ""]
     for name, states in ladders.items():

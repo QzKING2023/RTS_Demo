@@ -15,7 +15,7 @@ namespace RtsDemo.Presentation
         public uint Tick;
         public int Frame, LiveMobileUnits, LiveStructures, WreckageCount, TickPeakInFlightProjectiles, InFlightProjectiles;
         public uint ShotsFired;
-        public int Land, SeaSurface, Submerged, Air, MovedUnits, LatticeLinks;
+        public int Land, SeaSurface, Submerged, Air, MovedUnits, CellCrossings, RampUnits, NearGoalUnits, LatticeLinks;
         public double AlphaDamage, BravoDamage;
         public double DurationMs;
     }
@@ -37,6 +37,7 @@ namespace RtsDemo.Presentation
                 Tick = sample.Tick, Frame = frame, DurationMs = sample.DurationMs, LiveMobileUnits = sample.LiveMobileUnits,
                 Land = sample.DomainCounts.x, SeaSurface = sample.DomainCounts.y,
                 Submerged = sample.DomainCounts.z, Air = sample.DomainCounts.w,
+                CellCrossings = sample.CellCrossings, RampUnits = sample.RampUnits, NearGoalUnits = sample.NearGoalUnits,
                 MovedUnits = sample.MovedUnits, LatticeLinks = sample.LatticeLinks,
                 LiveStructures = sample.LiveStructures, WreckageCount = sample.WreckageCount,
                 TickPeakInFlightProjectiles = sample.TickPeakInFlightProjectiles,

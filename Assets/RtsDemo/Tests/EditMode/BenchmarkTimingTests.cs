@@ -17,6 +17,10 @@ namespace RtsDemo.Tests
             var legacy = BenchmarkArguments.Parse("-benchmark4v4","-report","run.json","-screenshotDir","imgs");
             Assert.That(legacy.DurationSeconds, Is.EqualTo(60));
         }
+        [TestCase(1, 3600, 100, 8.34, BenchmarkStatus.MissedTarget)]
+        [TestCase(1, 6000, 100, 16.68, BenchmarkStatus.MissedTarget)]
+        [TestCase(1, 10000, 90, 33.33, BenchmarkStatus.Passed)]
+        [TestCase(4, 10000, 90, 50, BenchmarkStatus.Observed)]
         [TestCase(4, 3600, 97.5, 33.33, BenchmarkStatus.Passed)]
         [TestCase(2, 6000, 97.5, 33.33, BenchmarkStatus.Passed)]
         [TestCase(4, 3600, 97.49, 33.33, BenchmarkStatus.MissedTarget)]
@@ -28,6 +32,16 @@ namespace RtsDemo.Tests
             run.EvaluateWindow();
             Assert.That(run.Status, Is.EqualTo(expected.ToString()));
             Assert.That(run.TargetAttainmentPercent, Is.EqualTo(attainment).Within(1e-9));
+        }
+
+        [Test]
+        public void WallClockSyntheticAppliesTailBudget()
+        {
+            var report = EqualWorkSample(3600, 1, 100, 8.33);
+            report.WindowMode = "WallClock";
+            report.Frames.P99Ms = 16.68;
+            report.EvaluateWindow();
+            Assert.That(report.Status, Is.EqualTo("MissedTarget"));
         }
 
         static BenchmarkReportData EqualWorkSample(int units, int speed, double attainment, double p95)
