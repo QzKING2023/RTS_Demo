@@ -81,6 +81,11 @@ namespace RtsDemo.Presentation
         public static BatchMatchRunner Start(BatchMatchRequest request, string jsonPath, UnitCatalogAsset catalog = null) =>
             new(request, jsonPath, catalog);
 
+#if UNITY_EDITOR
+        // Read-only verification hook. The final tick is observable before the batch world is released.
+        public event Action<EntityManager, Entity> TickCompleted;
+#endif
+
         public void Advance(int maxTicks)
         {
             if (maxTicks <= 0) throw new ArgumentOutOfRangeException(nameof(maxTicks));
@@ -99,6 +104,9 @@ namespace RtsDemo.Presentation
                     outcomes.Update();
                     var state = manager.GetComponentData<MatchState>(match);
                     CurrentTick = state.Tick;
+#if UNITY_EDITOR
+                    TickCompleted?.Invoke(manager, match);
+#endif
                     if (!state.Finished) continue;
 
                     pending = Capture(manager, state);

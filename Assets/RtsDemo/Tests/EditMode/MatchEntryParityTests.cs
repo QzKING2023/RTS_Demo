@@ -16,6 +16,20 @@ using Unity.Entities;
 
 namespace RtsDemo.Tests
 {
+    [DisableAutoCreation, UpdateInGroup(typeof(FixedStepSimulationSystemGroup)), UpdateAfter(typeof(DoctrineOutcomeSystem))]
+    internal partial class TickDigestRecorder : SystemBase
+    {
+        public Entity Match;
+        public List<TickDigest> Trace;
+
+        protected override void OnUpdate()
+        {
+            uint tick = EntityManager.GetComponentData<MatchState>(Match).Tick;
+            // A catch-up frame can contain another update after assassination.
+            if (tick > Trace.Count) Trace.Add(TickDigest.Capture(EntityManager,Match));
+        }
+    }
+
     // EditMode cannot launch the MonoBehaviour. Bind the same internal runtime entry methods
     // called by SpectatorBootstrap, without changing the runtime assembly's public surface.
     internal sealed class SpectatorEntryFixture : IDisposable
@@ -55,6 +69,23 @@ namespace RtsDemo.Tests
                 group.SortSystems();
             }
             catch { Dispose(); throw; }
+        }
+
+        public void Replay(int speed, List<TickDigest> trace)
+        {
+            var playback = new SpectatorPlaybackState { Speed = speed };
+            var recorder = world.GetOrCreateSystemManaged<TickDigestRecorder>();
+            recorder.Trace = trace;
+            recorder.Match = Match;
+            group.AddSystemToUpdateList(recorder);
+            group.SortSystems();
+            group.RateManager = new RateUtils.FixedRateCatchUpManager(1f / MatchState.TickRate);
+            float delta = playback.EffectiveTimeScale / 60f;
+            for (int frame = 0; frame < 72000 && !State.Finished; frame++)
+            {
+                world.SetTime(new TimeData(frame * (double)delta, delta));
+                group.Update();
+            }
         }
 
         public void Step()
