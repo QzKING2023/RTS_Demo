@@ -55,6 +55,58 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PanelMatchesMeasuredSamplesAndFitsBesideVictoryAndDrawer()
+        {
+            var options = BenchmarkArguments.Parse("-benchmark4v4", "-report", "test.json", "-screenshotDir", ".", "-diagnostics", "-panel");
+            Assert.That(options.Errors, Is.Empty);
+            Assert.That(BenchmarkArguments.Parse("-benchmark4v4", "-report", "test.json", "-screenshotDir", ".", "-panel").Errors, Is.Not.Empty);
+            var report = new BenchmarkReportData { DiagnosticsEnabled = true };
+            report.BeginResourceWindow();
+            report.StartStageCapture();
+            try
+            {
+                report.RecordTick(new ClashTickSample { Tick = 91, LiveMobileUnits = 3600, DurationMs = 2.125, MainThreadBytes = -1 }, 16);
+                report.RecordFrame(16, 8.25, 0);
+            }
+            finally { report.StopStageCapture(); }
+            report.SummarizeTiming();
+            foreach (int height in new[] { 1440, 1600 })
+            {
+                TearDown();
+                var hud = CreateHudAtResolution(2560, height);
+                yield return null;
+                var snapshot = BuildEightSeatSnapshot();
+                snapshot.Finished = true;
+                hud.ApplySnapshot(snapshot);
+                hud.ShowBenchmarkDiagnostics(report, report.WallElapsedSeconds, true);
+                yield return null;
+                yield return null;
+                var panel = hud.Root.Q<Label>("developer-diagnostics");
+                Assert.That(panel.text, Does.Contain("8.250 ms").And.Contain("2.125 ms").And.Contain("Mobile 3600").And.Contain("GC N/A"));
+                Assert.That(panel.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                AssertInside(hud.Root.worldBound, panel.worldBound, "diagnostics");
+                foreach (string name in new[] { "right-wing", "victory-banner", "analytics-drawer-host" })
+                    AssertNoOverlap(panel.worldBound, hud.Root.Q(name).worldBound, name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DiagnosticsAreOptInAndHiddenFromTeamObservers()
+        {
+            var hud = CreateHudAtResolution(2560, 1440);
+            yield return null;
+            var panel = hud.Root.Q<Label>("developer-diagnostics");
+            Assert.That(panel, Is.Not.Null);
+            Assert.That(panel.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            hud.ToggleDiagnostics();
+            yield return null;
+            Assert.That(panel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            hud.SetObserverTeam(0);
+            yield return null;
+            Assert.That(panel.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            Assert.That(panel.text, Is.Empty);
+        }
+        [UnityTest]
         public IEnumerator DualWingHudLayoutFitsWithoutOverlapAt16By9And16By10()
         {
             var resolutions = new[] { new Vector2Int(2560, 1440), new Vector2Int(2560, 1600) };
@@ -258,6 +310,19 @@ namespace RtsDemo.Tests.PlayMode
 
             try
             {
+                hud.ToggleDiagnostics();
+                yield return new WaitForSecondsRealtime(1.3f);
+                var panel = hud.Root.Q<Label>("developer-diagnostics");
+                Assert.That(panel.text, Does.Contain("JobComplete").And.Contain("Mobile").And.Contain("Flow"));
+                Assert.That(StageDiagnostics.Enabled, Is.True);
+                hud.ToggleDiagnostics();
+                Assert.That(StageDiagnostics.Enabled, Is.False);
+                Assert.That(panel.text, Is.Empty);
+                hud.ToggleDiagnostics();
+                hud.TogglePause();
+                yield return new WaitForSecondsRealtime(1.1f);
+                Assert.That(panel.text, Does.Contain("PAUSED"));
+                hud.TogglePause();
                 hud.OpenMatchmaker();
                 Assert.That(hud.IsMatchmakerOpen, Is.True);
                 Assert.That(hud.Root.Q<VisualElement>("matchmaker-backdrop").ClassListContains("modal-backdrop--open"), Is.True);
@@ -273,6 +338,8 @@ namespace RtsDemo.Tests.PlayMode
 
                 bool launched = hud.LaunchDraftMatch();
                 Assert.That(launched, Is.True);
+                Assert.That(StageDiagnostics.Enabled, Is.False);
+                Assert.That(panel.text, Is.Empty);
                 Assert.That(hud.IsMatchmakerOpen, Is.False);
 
                 // Let fixed-step simulation & AI tick forward in PlayMode.

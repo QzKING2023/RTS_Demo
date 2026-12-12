@@ -66,6 +66,12 @@ namespace RtsDemo.Presentation.UI
 
         // Top-right performance telemetry capsule
         private VisualElement perfCapsule;
+        private Label diagnostics;
+        private bool diagnosticsOpen;
+        private SpectatorDiagnostics liveDiagnostics;
+
+        private bool benchmark;
+
         private Label perfFrameCaption;
         private Label perfFrameMsLabel;
         private Label perfEcsMsLabel;
@@ -126,9 +132,36 @@ namespace RtsDemo.Presentation.UI
         public event Action<DoctrineEventEntry> DoctrineEventFocused;
         public event Action<MatchLaunchConfig> MatchLaunchRequested;
 
+        public string ShowBenchmarkDiagnostics(BenchmarkReportData report, double elapsed, bool final)
+        {
+            if (!report.DiagnosticsEnabled || activePlayback.ObserverTeamIndex >= 0) return null;
+            diagnosticsOpen = true;
+            diagnostics.style.display = DisplayStyle.Flex;
+            return diagnostics.text = SpectatorDiagnostics.Format(report, elapsed, final ? "WINDOW END" : "MEASURING");
+        }
+
+        public void ToggleDiagnostics()
+        {
+            if (!benchmark && diagnostics != null && !IsMatchmakerOpen && activePlayback.ObserverTeamIndex < 0 &&
+                BatchRunner?.Status != BatchRunStatus.Running)
+                SetDiagnostics(!diagnosticsOpen);
+        }
+
+        private void SetDiagnostics(bool open)
+        {
+            liveDiagnostics?.Dispose();
+            liveDiagnostics = null;
+            if (open && bootstrap != null && bootstrap.ActiveMatch != Entity.Null)
+                liveDiagnostics = new SpectatorDiagnostics(bootstrap);
+            diagnosticsOpen = open;
+            diagnostics.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            diagnostics.text = open ? "F3   DIAGNOSTICS   |   Waiting for samples" : "";
+        }
+
         public void SetBootstrap(SpectatorBootstrap target)
         {
             if (bootstrap == target) return;
+            if (diagnosticsOpen) SetDiagnostics(false);
             if (bootstrap != null)
                 bootstrap.MatchStarted -= OnBootstrapMatchStarted;
             bootstrap = target;
@@ -144,6 +177,7 @@ namespace RtsDemo.Presentation.UI
         {
             panelRenderer = GetComponent<PanelRenderer>();
             activePlayback = bootstrap != null ? bootstrap.PlaybackState : new SpectatorPlaybackState();
+            benchmark = Array.IndexOf(Environment.GetCommandLineArgs(), "-benchmark4v4") >= 0;
             draftConfig = MatchLaunchConfig.CreateDefault();
         }
 
@@ -167,6 +201,7 @@ namespace RtsDemo.Presentation.UI
 
         private void OnDisable()
         {
+            if (diagnosticsOpen) SetDiagnostics(false);
             CancelBatch();
             if (bootstrap != null)
                 bootstrap.MatchStarted -= OnBootstrapMatchStarted;
@@ -175,6 +210,7 @@ namespace RtsDemo.Presentation.UI
 
         private void OnDestroy()
         {
+            if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             if (callbackRegistered && panelRenderer != null)
             {
@@ -195,6 +231,13 @@ namespace RtsDemo.Presentation.UI
 
         private void Update()
         {
+            if (diagnosticsOpen && (activePlayback.ObserverTeamIndex >= 0 ||
+                (liveDiagnostics != null && (bootstrap == null || bootstrap.ActiveMatch == Entity.Null))))
+                SetDiagnostics(false);
+            if (Root != null && Application.isPlaying && Keyboard.current?.f3Key.wasPressedThisFrame == true)
+                ToggleDiagnostics();
+            if (liveDiagnostics != null && liveDiagnostics.Refresh(activePlayback) is string text)
+                diagnostics.text = text;
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (BatchRunner?.Status == BatchRunStatus.Running)
             {
@@ -230,7 +273,9 @@ namespace RtsDemo.Presentation.UI
             if (rootElement == null || version == uiVersion) return;
             displayed = null;
             uiVersion = version;
+            if (diagnosticsOpen) SetDiagnostics(false);
             Root = rootElement;
+            diagnostics = rootElement.Q<Label>("developer-diagnostics");
 
             QueryElements(rootElement);
             BuildWingCards();
@@ -631,6 +676,7 @@ namespace RtsDemo.Presentation.UI
 
         private void OnBootstrapMatchStarted(MatchLaunchConfig config, Entity match)
         {
+            if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             analyticsDrawerView?.ResetFilters();
             analyticsDrawerView?.SetState(telemetryCollector.Analytics);
@@ -647,6 +693,7 @@ namespace RtsDemo.Presentation.UI
 
         public void ResetState()
         {
+            if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             analyticsDrawerView?.ResetFilters();
             analyticsDrawerView?.SetState(telemetryCollector.Analytics);
@@ -668,6 +715,7 @@ namespace RtsDemo.Presentation.UI
         {
             if (playback == null) return;
             activePlayback = playback;
+            if (diagnosticsOpen && playback.ObserverTeamIndex >= 0) SetDiagnostics(false);
 
             ToggleClass(speed05Btn, "hud-btn--active", !playback.IsPaused && Mathf.Approximately(playback.Speed, 0.5f));
             ToggleClass(speed1Btn, "hud-btn--active", !playback.IsPaused && Mathf.Approximately(playback.Speed, 1f));
@@ -1152,6 +1200,7 @@ namespace RtsDemo.Presentation.UI
             var request = new BatchMatchRequest(config, matchCount, seedStrategy, mapStrategy);
             jsonPath ??= Path.Combine(Application.persistentDataPath, "Batches", $"{Guid.NewGuid():N}.json");
             BatchRunner?.Dispose();
+            if (diagnosticsOpen) SetDiagnostics(false);
             BatchRunner = BatchMatchRunner.Start(request, jsonPath, bootstrap != null ? bootstrap.AuthoredCatalog : null);
             BatchLedger = BatchRunner.Ledger;
             BatchLedgerPath = BatchRunner.JsonPath;

@@ -1518,3 +1518,14 @@
 .charts-milestone-link--hidden {
     display: none;
 }
+
+.diagnostics {
+    display: none;
+    position: absolute;
+    top: 136px;
+    right: 268px;
+    padding: 10px 14px;
+    font-size: 14px;
+    color: var(--palette-ui-text-primary);
+    white-space: nowrap;
+}
