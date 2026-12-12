@@ -88,7 +88,7 @@
                     <ui:Label name="perf-frame-ms" text="0.0 ms" class="perf-value perf-value--ok tabular-num" />
                 </ui:VisualElement>
                 <ui:VisualElement class="perf-metric" picking-mode="Ignore">
-                    <ui:Label text="ECS SIM" class="perf-caption" />
+                    <ui:Label text="ECS / FRAME" class="perf-caption" />
                     <ui:Label name="perf-ecs-ms" text="0.0 ms" class="perf-value tabular-num" />
                 </ui:VisualElement>
                 <ui:VisualElement class="perf-metric" picking-mode="Ignore">
