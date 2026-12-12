@@ -54,22 +54,15 @@ namespace RtsDemo.Simulation
             if (step == 0) return false;
             var site = UnitPlacement.Sweep(ref map, b.Def, start, end);
             if (!site.Allowed) return false;
+            var mover = new UnitOccupancy(b.Def, b.Pose);
             var nearby = grid.Query(math.min(start,end) - b.Def.ChassisRadius, math.max(start,end) + b.Def.ChassisRadius);
             while (nearby.Next(out int j))
             {
                 if (j == index) continue;
                 var other = bodies[j];
-                if (other.Hp <= 0 || !DomainMovement.SharesMovementPlane(b.Def.Identity.Domain,other.Def.Identity.Domain)) continue;
-                float r = b.Def.ChassisRadius + other.Def.ChassisRadius;
-                var delta = other.Pose.Position - start;
-                float along = math.dot(delta,dir);
-                if (along <= 0) continue;
-                float perpendicular = math.lengthsq(delta - along * dir);
-                if (perpendicular < r*r)
-                {
-                    step = math.min(step, math.max(0, along - math.sqrt(r*r-perpendicular) - .0001f));
-                    if (step <= .00001f) return false;
-                }
+                if (other.Hp <= 0 || !mover.Sweep(ref map, end, new UnitOccupancy(other.Def, other.Pose), out var contact)) continue;
+                step = math.min(step, math.distance(start, contact) - .0001f);
+                if (step <= .00001f) return false;
             }
             if (step <= .00001f) return false;
             float2 actual = start + dir * step;

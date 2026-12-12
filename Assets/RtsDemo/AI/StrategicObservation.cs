@@ -9,6 +9,7 @@ namespace RtsDemo.AI
     public struct Contact
     {
         public IntelEcho Echo;
+        internal UnitOccupancy Occupancy;
         public ElevationTier Terrain;
         public CombatDomain Domain;
         public TacticalRole Role;

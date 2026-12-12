@@ -48,8 +48,8 @@ namespace RtsDemo.Simulation
                             if (distance >= best) continue;
                             float2 center = ((float2)cell + .5f) * map.CellSize;
                             if (!UnitPlacement.TryPlace(ref map, def, center, out float elevation)) continue;
-                            if (roster.Exists(r => DomainMovement.SharesMovementPlane(r.def.Identity.Domain,def.Identity.Domain) && math.distance(r.pose.Position, center) <
-                                r.def.ChassisRadius + def.ChassisRadius)) continue;
+                            var candidate = new UnitOccupancy(def, new UnitPose { Position = center, Elevation = elevation });
+                            if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose)))) continue;
                             best = distance;
                             position = center;
                             height = elevation;

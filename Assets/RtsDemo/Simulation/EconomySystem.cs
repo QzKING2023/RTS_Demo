@@ -517,8 +517,8 @@ namespace RtsDemo.Simulation
                         { anchored = true; break; }
                     }
                     if (!anchored || identity.IsCommandCore || identity.NodeKind == LatticeNodeKind.SubCore ||
-                        !UnitPlacement.TryPlace(ref map,request.Definition,order.Position,out _) ||
-                        Occupied(request.Definition,order.Position))
+                        !UnitPlacement.TryPlace(ref map,request.Definition,order.Position,out float elevation) ||
+                        Occupied(request.Definition,order.Position,elevation))
                     {
                         if (order.Progress == 0) order.Status = WorkStatus.Canceled;
                         orders[i] = order;
@@ -652,16 +652,16 @@ namespace RtsDemo.Simulation
             placementHeads[slot] = index;
         }
 
-        private bool Occupied(UnitDefinitionBlob definition, float2 position)
+        private bool Occupied(in UnitDefinitionBlob definition, float2 position, float elevation)
         {
+            var candidate = new UnitOccupancy(definition, new UnitPose { Position = position, Elevation = elevation });
             var cell = PlacementCell(position);
             for (int y = math.max(0, cell.y-1); y <= math.min(placementSize.y-1, cell.y+1); y++)
             for (int x = math.max(0, cell.x-1); x <= math.min(placementSize.x-1, cell.x+1); x++)
             for (int i = placementHeads[y*placementSize.x+x]; i >= 0; i = placementNext[i])
             {
                 var unit = participants[i];
-                if (unit.Alive && DomainMovement.SharesMovementPlane(unit.Definition.Identity.Domain,definition.Identity.Domain) &&
-                    Overlaps(position, definition.ChassisRadius,unit.Pose.Position,unit.Definition.ChassisRadius)) return true;
+                if (unit.Alive && candidate.Conflicts(new UnitOccupancy(unit.Definition, unit.Pose))) return true;
             }
             return false;
         }
@@ -806,7 +806,7 @@ namespace RtsDemo.Simulation
                     continue;
                 }
                 if (!UnitPlacement.TryPlace(ref map, request.Definition, order.Position, out float elevation)) continue;
-                if (Occupied(request.Definition,order.Position)) continue;
+                if (Occupied(request.Definition,order.Position,elevation)) continue;
                 if (request.Subnet != 0)
                 {
                     var gate = gates[request.Target];
@@ -845,8 +845,5 @@ namespace RtsDemo.Simulation
                 orders[request.OrderIndex] = order;
             }
         }
-
-        private static bool Overlaps(float2 a, float ar, float2 b, float br) =>
-            math.distancesq(a, b) < (ar + br) * (ar + br);
     }
 }

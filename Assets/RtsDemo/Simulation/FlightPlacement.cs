@@ -51,6 +51,65 @@ namespace RtsDemo.Simulation
             def.Space.Band == HeightBand.HighAir ? def.Flight.HighY :
                 Follow(ref map, point, def.Flight.MaxSlope) + def.Flight.LowOffset;
 
+        // Invert Follow over the interval where the disks overlap. A point of
+        // height h contributes above the ceiling inside a square of half-width
+        // (h - ceiling) / slope. Clip against the union for each cell.
+        internal static float FirstAbove(ref MapBlueprintBlob map, float2 from, float2 to,
+            float slope, float ceiling, float start, float end)
+        {
+            if (ceiling < map.WaterY) return start;
+            float reach = (map.Elevations.PlateauY - ceiling) / slope;
+            if (reach <= 0) return float.PositiveInfinity;
+            float2 a = math.lerp(from, to, start), b = math.lerp(from, to, end);
+            float size = map.CellSize;
+            int2 lo = math.max(0, (int2)math.floor((math.min(a, b) - reach) / size));
+            int2 hi = math.min(map.Size - 1, (int2)math.floor((math.max(a, b) + reach) / size));
+            float first = float.PositiveInfinity;
+            for (int z = lo.y; z <= hi.y; z++)
+            for (int x = lo.x; x <= hi.x; x++)
+            {
+                var cell = map.Cells[z * map.Size.x + x];
+                bool flat = cell.Ramp == RampDirection.None;
+                float low = (map.Elevations[cell.Tier] - ceiling) / slope;
+                float high = flat ? low : (map.Elevations[cell.Tier + 1] - ceiling) / slope;
+                if (high <= 0) continue;
+                float2 origin = new float2(x, z) * size;
+                int2 uphill = flat ? new int2(1, 0) : MapSymmetryTransform.Offset(cell.Ramp);
+                int axis = uphill.x == 0 ? 1 : 0, side = 1 - axis;
+                // Each pair holds the value of a linear function at t=0 and t=1.
+                float2 u = new float2(from[axis], to[axis]) - origin[axis];
+                if (uphill[axis] < 0) u = size - u;
+                float2 v = new float2(from[side], to[side]) - origin[side];
+                float enter = start, exit = end;
+                if (!Clip(size + high - u, ref enter, ref exit) ||
+                    !Clip(v + high, ref enter, ref exit) || !Clip(size + high - v, ref enter, ref exit)) continue;
+                float k = (high - low) / size;
+                if (k >= 1)
+                {
+                    // The uphill edge's square contains every smaller square.
+                    if (!Clip(u + high - size, ref enter, ref exit)) continue;
+                }
+                else
+                {
+                    // The furthest contributing ramp coordinate is min(size,
+                    // (u + low)/(1-k)). Its width must reach both u and v.
+                    float2 width = (low + k * u) / (1 - k);
+                    if (!Clip(u + low, ref enter, ref exit) || !Clip(width, ref enter, ref exit) ||
+                        !Clip(v + width, ref enter, ref exit) || !Clip(size + width - v, ref enter, ref exit)) continue;
+                }
+                first = math.min(first, enter);
+            }
+            return first;
+        }
+
+        static bool Clip(float2 values, ref float enter, ref float exit)
+        {
+            if (math.cmax(values) <= 0) return false;
+            if (values.x <= 0) enter = math.max(enter, values.x / (values.x - values.y));
+            if (values.y <= 0) exit = math.min(exit, values.x / (values.x - values.y));
+            return enter < exit;
+        }
+
         // Lowest surface above both land and water with a bounded rise in any direction.
         // A nearby hill contributes its height minus slope * Chebyshev distance. Taking
         // the maximum anticipates cliffs from any heading, equally on spawn and movement.

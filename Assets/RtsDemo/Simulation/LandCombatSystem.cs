@@ -251,9 +251,10 @@ namespace RtsDemo.Simulation
             using var proposals = new NativeArray<UnitPose>(parallel ? moves.Length : 0, Allocator.TempJob);
             var bodyArray = bodies.AsArray();
             var fieldArray = fields.AsArray();
+            movedGrid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
+            float longestStep = 0;
             if (parallel)
             {
-                movedGrid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
                 StageDiagnostics.RunParallel(new MoveEvaluateJob { Map=blueprint, Grid=grid, Bodies=bodyArray, Fields=fieldArray,
                     Moves=moves.AsArray(), Results=proposals, Large=large, Tick=match.Tick }, moves.Length,32);
             }
@@ -271,16 +272,11 @@ namespace RtsDemo.Simulation
                     var nearby = movedGrid.Query(math.min(previous,proposal.Position)-b.Def.ChassisRadius,
                         math.max(previous,proposal.Position)+b.Def.ChassisRadius);
                     bool conflict = false;
+                    var mover = new UnitOccupancy(b.Def, b.Pose);
                     while (nearby.Next(out int j))
                     {
                         var other = bodies[j];
-                        if (!DomainMovement.SharesMovementPlane(b.Def.Identity.Domain,other.Def.Identity.Domain)) continue;
-                        var segment = proposal.Position - previous;
-                        var delta = other.Pose.Position - previous;
-                        float along = math.dot(delta,segment);
-                        if (along <= 0) continue;
-                        float radius = b.Def.ChassisRadius + other.Def.ChassisRadius;
-                        if (math.lengthsq(delta-segment*math.saturate(along/math.lengthsq(segment))) >= radius*radius) continue;
+                        if (!mover.Sweep(ref map, proposal.Position, new UnitOccupancy(other.Def, other.Pose), out _)) continue;
                         conflict = true;
                         break;
                     }
@@ -288,6 +284,27 @@ namespace RtsDemo.Simulation
                     else b.Pose = proposal;
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
+                bool layered = b.Def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged;
+                if (layered)
+                {
+                    // Two crossing paths can miss both endpoints. Compare their
+                    // relative motion after any shortening by the conflict pass.
+                    var mover = new UnitOccupancy(b.Def, bodies[i].Pose);
+                    float reach = b.Def.ChassisRadius + longestStep;
+                    var nearby = movedGrid.Query(math.min(previous, b.Pose.Position) - reach,
+                        math.max(previous, b.Pose.Position) + reach);
+                    bool wait = false;
+                    while (nearby.Next(out int j))
+                    {
+                        var other = bodies[j];
+                        if (!mover.Sweep(ref map, b.Pose.Position, new UnitOccupancy(other.Def, other.Pose),
+                            other.StartPosition, out _)) continue;
+                        wait = true;
+                        break;
+                    }
+                    if (wait) continue;
+                    longestStep = math.max(longestStep, math.distance(previous, b.Pose.Position));
+                }
                 changedPosition=true;
                 evidence.Moved++;
                 if (scripted && math.any(grid.Cell(previous) != grid.Cell(b.Pose.Position)))
@@ -295,7 +312,7 @@ namespace RtsDemo.Simulation
                 grid.Relocate(i,previous,b.Pose.Position);
                 if(b.Owner.TeamIndex==0) gridTeam0.Relocate(i,previous,b.Pose.Position);
                 else gridTeam1.Relocate(i,previous,b.Pose.Position);
-                if (parallel) movedGrid.Add(grid.Cell(b.Pose.Position),i);
+                if (parallel || layered) movedGrid.Add(grid.Cell(b.Pose.Position),i);
                 bodies[i] = b;
             }
             movement.Dispose();
