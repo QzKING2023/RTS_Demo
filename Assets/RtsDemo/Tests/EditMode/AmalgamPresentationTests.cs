@@ -122,26 +122,49 @@ namespace RtsDemo.Tests
                 var info = MaterialMeshInfo.FromRenderMeshArrayIndices(UnitMeshLibrary.MaterialIndex, index);
                 var mesh = fixture.MeshLibrary.RenderMeshes.GetMesh(info);
                 var colors = mesh.colors32;
-                var vertices = mesh.vertices;
+                var vertices = mesh.vertices.Select(v => new Vector2(v.x, v.z)).ToArray();
+                var triangles = mesh.triangles;
                 var ink = Palette.GetColor(PaletteToken.UnitInkOutline);
                 var nucleus = Palette.GetColor(PaletteToken.AmalgamNucleus);
-                var outline = vertices.Where((_, i) => colors[i].Equals(ink)).Where((_, i) => i % 2 == 0).ToArray();
                 var template = UnitMeshLibrary.GetFactionSilhouetteContour(Faction.Amalgam, core);
-                Assert.That(outline.Length, Is.EqualTo(template.Length), mesh.name);
+                var outline = template.Select(OuterInkPoint).ToArray();
                 float scale = outline[0].magnitude / template[0].magnitude;
                 for (int i = 0; i < outline.Length; i++)
                 {
                     var point = outline[i];
                     Assert.That(point.x, Is.EqualTo(template[i].x * scale).Within(.00001f), mesh.name);
-                    Assert.That(point.z, Is.EqualTo(template[i].y * scale).Within(.00001f), mesh.name);
-                    float angle = Vector3.Angle(outline[(i + outline.Length - 1) % outline.Length] - point,
+                    Assert.That(point.y, Is.EqualTo(template[i].y * scale).Within(.00001f), mesh.name);
+                    float angle = Vector2.Angle(outline[(i + outline.Length - 1) % outline.Length] - point,
                         outline[(i + 1) % outline.Length] - point);
                     Assert.That(angle, Is.GreaterThan(135f).And.LessThan(180f), mesh.name);
                 }
-                var nucleusVertices = vertices.Where((_, i) => colors[i].Equals(nucleus)).ToArray();
+                var nucleusVertices = vertices.Where((_, i) => colors[i].Equals(nucleus)).Distinct().ToArray();
                 Assert.That(nucleusVertices.Length, Is.GreaterThanOrEqualTo(template.Length), mesh.name);
                 Assert.That(nucleusVertices.Max(v => v.magnitude),
                     Is.LessThan(outline.Min(v => v.magnitude)), mesh.name);
+
+                // The lobes are concave. Sample the farthest ink edge along each ray in
+                // plan view, independent of shared vertices, side walls or triangle order.
+                Vector2 OuterInkPoint(Vector2 ray)
+                {
+                    float farthest = 0;
+                    for (int i = 0; i < triangles.Length; i += 3)
+                    for (int j = 0; j < 3; j++)
+                    {
+                        int a = triangles[i + j], b = triangles[i + (j + 1) % 3];
+                        if (!colors[a].Equals(ink) || !colors[b].Equals(ink)) continue;
+                        Vector2 start = vertices[a], edge = vertices[b] - start;
+                        float determinant = Cross(ray, edge);
+                        if (Mathf.Abs(determinant) < 1e-7f) continue;
+                        float t = Cross(start, ray) / determinant;
+                        if (t >= -1e-5f && t <= 1.00001f)
+                            farthest = Mathf.Max(farthest, Cross(start, edge) / determinant);
+                    }
+                    Assert.That(farthest, Is.Positive, mesh.name);
+                    return farthest * ray;
+                }
+
+                static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
             }
         }
 
