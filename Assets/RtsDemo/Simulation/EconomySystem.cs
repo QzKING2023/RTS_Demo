@@ -100,6 +100,7 @@ namespace RtsDemo.Simulation
         [BurstCompile(CompileSynchronously = true)]
         public void OnUpdate(ref SystemState state)
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Economy);
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();

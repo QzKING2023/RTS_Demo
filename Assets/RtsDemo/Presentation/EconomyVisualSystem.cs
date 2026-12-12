@@ -37,6 +37,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (renderer == null) return;
             if (!EntityManager.Exists(match))
             {
@@ -148,6 +149,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             mothers.Clear();
             veins.Clear();
             if (library == null || !EntityManager.Exists(match)) return;
@@ -219,7 +221,8 @@ namespace RtsDemo.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            state.CompleteDependency();
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
+            using (StageDiagnostics.Measure(Stage.PresentationComplete)) state.CompleteDependency();
             uint stalledSeats = 0;
             if (SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var seats, true))
                 foreach (var seat in seats)

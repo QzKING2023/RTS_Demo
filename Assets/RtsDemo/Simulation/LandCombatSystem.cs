@@ -72,6 +72,7 @@ namespace RtsDemo.Simulation
         [BurstCompile(CompileSynchronously = true)]
         public void OnUpdate(ref SystemState state)
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.LandCombat);
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
             match.Tick++;
@@ -141,6 +142,7 @@ namespace RtsDemo.Simulation
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             MatchResolution.ResolveDeaths(bodies,seats,ledger,ref match);
+            var spatial = StageDiagnostics.Measure(Stage.SpatialIndex);
             grid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
             gridTeam0.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
             gridTeam1.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
@@ -153,6 +155,7 @@ namespace RtsDemo.Simulation
                 else gridTeam1.Add(cell,i);
                 if (bodies[i].Def.Identity.IsCommandCore && bodies[i].Hp > 0) cores.Add(i);
             }
+            spatial.Dispose();
             // Bound the cache as moving objectives visit new cells.
             if (match.Tick == 1 || fieldMap != blueprint || cachedFieldCount > math.max(16,bodies.Length*2))
             {
@@ -197,6 +200,7 @@ namespace RtsDemo.Simulation
                 IntelQuery.Merge(blueprint,gridTeam0,gridTeam1,bodies,visibility,maxRange);
                 targeting.Evaluate();
             }
+            var path = StageDiagnostics.Measure(Stage.PathAndFlow);
             moves.Clear();
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
@@ -205,6 +209,8 @@ namespace RtsDemo.Simulation
                 if(!b.Order.HasGoal && ((controlledMask & (1<<b.Owner.SeatIndex))!=0 || aims[i].Target>=0)) continue;
                 PlanMove(ref map,i,b);
             }
+            path.Dispose();
+            var movement = StageDiagnostics.Measure(Stage.MovementAndConflicts);
             moves.AsArray().Sort();
             bool changedPosition=false;
             bool large=SystemAPI.HasSingleton<LargeMatchMacroConfig>();
@@ -215,8 +221,8 @@ namespace RtsDemo.Simulation
             if (parallel)
             {
                 movedGrid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
-                new MoveEvaluateJob { Map=blueprint, Grid=grid, Bodies=bodyArray, Fields=fieldArray,
-                    Moves=moves.AsArray(), Results=proposals, Large=large, Tick=match.Tick }.Schedule(moves.Length,32).Complete();
+                StageDiagnostics.RunParallel(new MoveEvaluateJob { Map=blueprint, Grid=grid, Bodies=bodyArray, Fields=fieldArray,
+                    Moves=moves.AsArray(), Results=proposals, Large=large, Tick=match.Tick }, moves.Length,32);
             }
             for (int m = 0; m < moves.Length; m++)
             {
@@ -257,8 +263,10 @@ namespace RtsDemo.Simulation
                 if (parallel) movedGrid.Add(grid.Cell(b.Pose.Position),i);
                 bodies[i] = b;
             }
+            movement.Dispose();
             if (scripted) SystemAPI.SetSingleton(new ScriptedOrders { Moved = moved });
             if(!movementIntel || changedPosition) IntelQuery.Merge(blueprint,gridTeam0,gridTeam1,bodies,visibility,maxRange);
+            using var resolution = StageDiagnostics.Measure(Stage.CombatResolution);
             targeting.Movement=false;
             targeting.Evaluate();
             // Beam damage and core-loss cascades can invalidate later shooters' cached targets.
@@ -332,7 +340,7 @@ namespace RtsDemo.Simulation
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
                     Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Results=shotResults.AsArray(), Hits=stream.AsWriter() };
                 if (shots.Length<32) flight.Run(shots.Length);
-                else flight.Schedule(shots.Length,16).Complete();
+                else StageDiagnostics.RunParallel(flight, shots.Length,16);
                 var reader=stream.AsReader();
                 for(int i=0;i<shots.Length;i++)
                 {
@@ -581,6 +589,7 @@ namespace RtsDemo.Simulation
 
             public void Execute(int m)
             {
+                using var jobScope = StageDiagnostics.ExecuteJob();
                 var intent = Moves[m];
                 var b = Bodies[intent.Index];
                 Move(ref Map.Value, Grid, Bodies, Fields, intent, ref b, Large, Tick);
@@ -632,10 +641,11 @@ namespace RtsDemo.Simulation
             public void Evaluate()
             {
                 if (Bodies.Length < 64) this.Run(Bodies.Length);
-                else this.Schedule(Bodies.Length,32).Complete();
+                else StageDiagnostics.RunParallel(this, Bodies.Length,32);
             }
             public void Execute(int i)
             {
+                using var jobScope = StageDiagnostics.ExecuteJob();
                 var b=Bodies[i];
                 Aim aim=default;
                 if(b.Hp<=0 || (Movement ? b.Order.HasGoal || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0 : b.SensorsOffline))
@@ -798,6 +808,7 @@ namespace RtsDemo.Simulation
             public NativeStream.Writer Hits;
             public void Execute(int i)
             {
+                using var jobScope = StageDiagnostics.ExecuteJob();
                 Hits.BeginForEachIndex(i);
                 Results[i]=(byte)(Fly(ref Map.Value,Shots[i].Team==0?Team1:Team0,Bodies,ShieldBodies,ref Hits,Shots[i],i,Tick,Shields)?1:0);
                 Hits.EndForEachIndex();

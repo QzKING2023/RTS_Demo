@@ -44,6 +44,7 @@ namespace RtsDemo.Simulation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.LatticeTopology);
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
             var blueprint = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;

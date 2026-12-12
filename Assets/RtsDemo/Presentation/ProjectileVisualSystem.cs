@@ -98,6 +98,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null) return;
             if (!EntityManager.Exists(match)) { Unbind(); return; }
             foreach (var batch in batches) batch.Count = 0;

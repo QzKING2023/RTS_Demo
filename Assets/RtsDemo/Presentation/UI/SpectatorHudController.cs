@@ -195,6 +195,7 @@ namespace RtsDemo.Presentation.UI
 
         private void Update()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (BatchRunner?.Status == BatchRunStatus.Running)
             {
                 double deadline = Time.realtimeSinceStartupAsDouble + 0.008;

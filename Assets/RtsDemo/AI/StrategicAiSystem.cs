@@ -54,6 +54,7 @@ namespace RtsDemo.AI
         }
         protected override void OnUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.StrategicAI);
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
             var state=EntityManager.GetComponentData<MatchState>(match);
             if(state.Finished) return;
@@ -128,7 +129,7 @@ namespace RtsDemo.AI
                 var focus = EntityManager.GetComponentData<EndgameCoreFocus>(match);
                 focus.BySeat[seat.SeatIndex] = c.Endgame && c.FocusCoreId != uint.MaxValue ? c.FocusCoreId : 0;
                 EntityManager.SetComponentData(match, focus);
-                doctrine.Apply(plan,c);
+                using (StageDiagnostics.Measure(Stage.Doctrine)) doctrine.Apply(plan,c);
             }
         }
         struct UnitSnapshot
