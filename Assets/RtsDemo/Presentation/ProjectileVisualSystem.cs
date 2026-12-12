@@ -179,12 +179,13 @@ namespace RtsDemo.Presentation
                 if (t >= shot.Lifetime) continue;
                 float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
                 float3 origin = view?.Origin(shot.SourceId, shot.LaunchTick, shot.Origin) ?? shot.Origin;
-                if (ticks == 0) pos = origin;
+                if (ticks == 0 || view != null && view.StartsAtEmitter(shot)) pos = origin;
                 bool enemy = team >= 0 && shot.Team != team;
                 if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
                     (!enemy || Visible(ref map.Value,origin)))
                     Add(Flash,origin,Quaternion.identity);
                 if (!InView(pos) || enemy && !Visible(ref map.Value,pos)) continue;
+                view?.MarkVisible(shot.ShotId);
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
                 Add(faction == Faction.Atlas ? 0 : FirstSpore + shot.SourceSeat,pos,
                     quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ? new float3(1,0,0) : new float3(0,1,0)));

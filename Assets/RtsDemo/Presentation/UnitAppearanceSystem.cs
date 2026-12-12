@@ -173,11 +173,25 @@ namespace RtsDemo.Presentation
 
         private readonly HashSet<uint> identified = new();
         private readonly Dictionary<uint, Binding> emitters = new();
-        private HashSet<uint> allowed = new(), current = new();
+        // A shot may span several commits before its first draw. Keep that first visible
+        // Tick with the authorization so pausing and repeated camera draws are idempotent.
+        private Dictionary<uint, uint> allowed = new(), current = new();
         private uint observedTick;
         private int observer = -2;
 
-        internal bool CanShowShot(uint id) => allowed.Contains(id);
+        internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
+
+        internal bool StartsAtEmitter(Projectile shot)
+        {
+            if (!allowed.TryGetValue(shot.ShotId, out uint first) || first != 0 && first != observedTick)
+                return false;
+            return emitters.TryGetValue(shot.SourceId, out var binding) && binding.EmissionTick == shot.LaunchTick;
+        }
+
+        internal void MarkVisible(uint id)
+        {
+            if (allowed.TryGetValue(id, out uint first) && first == 0) allowed[id] = observedTick;
+        }
 
         internal float3 Origin(uint source, uint tick, float3 fallback, bool follow = false)
         {
@@ -210,15 +224,19 @@ namespace RtsDemo.Presentation
                         identified.Add(id.ValueRO.Value);
             }
             foreach (var shot in rounds)
-                if ((team < 0 || team == shot.Team || identified.Contains(shot.SourceId)) && Eligible(shot.ShotId, shot.LaunchTick))
-                    current.Add(shot.ShotId);
+                if (team < 0 || team == shot.Team || identified.Contains(shot.SourceId))
+                    Admit(shot.ShotId, shot.LaunchTick);
             foreach (var shot in beams)
-                if ((team < 0 || identified.Contains(shot.SourceId) && identified.Contains(shot.HitId)) && Eligible(shot.ShotId, shot.Tick))
-                    current.Add(shot.ShotId);
+                if (team < 0 || identified.Contains(shot.SourceId) && identified.Contains(shot.HitId))
+                    Admit(shot.ShotId, shot.Tick);
             (allowed, current) = (current, allowed);
             observedTick = tick;
 
-            bool Eligible(uint id, uint launch) => launch == tick && observedTick != tick || allowed.Contains(id);
+            void Admit(uint id, uint launch)
+            {
+                if (allowed.TryGetValue(id, out uint first) || launch == tick && observedTick != tick)
+                    current[id] = first;
+            }
         }
 
         protected override void OnUpdate()

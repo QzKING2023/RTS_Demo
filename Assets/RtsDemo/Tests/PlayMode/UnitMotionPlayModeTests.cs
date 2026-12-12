@@ -140,18 +140,26 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(model.Motion.Speed, Is.GreaterThan(0));
             Assert.That(pivot.localPosition.z, Is.LessThan(rest.z));
+            var effects = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+            Vector3 tip = model.EffectOrigin.position;
+            float Distance(int n) => Vector3.Distance(effects.BodyMatrix(0, n).MultiplyPoint3x4(Vector3.zero), tip);
+            float Nearest() => Mathf.Min(Distance(0), Distance(1));
+            Assert.That(effects.TracerCount, Is.EqualTo(2));
+            Assert.That(Nearest(), Is.LessThan(.001f), "The first rendered Tick is one commit after launch");
             var recoil = pivot.localPosition;
             var playback = duel.Spectator.PlaybackState;
             playback.Speed = 4;
             playback.ApplyTimeScale();
             yield return null;
             Assert.That(pivot.localPosition, Is.EqualTo(recoil));
+            Assert.That(Nearest(), Is.LessThan(.001f), "While paused, repeat the first rendered position");
             playback.IsPaused = false;
             playback.ApplyTimeScale();
             duel.Step();
             yield return null;
             Assert.That(model.Motion.ShotNumber, Is.EqualTo(1));
             Assert.That(pivot.localPosition.z, Is.GreaterThan(recoil.z));
+            Assert.That(Nearest(), Is.GreaterThan(.01f), "Resume the simulated trajectory on the next Tick");
         }
     }
 }
