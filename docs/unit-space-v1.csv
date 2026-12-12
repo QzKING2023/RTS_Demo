@@ -1,0 +1,50 @@
+UnitId,DisplayName,Domain,Band,ChassisRadius,BodyHeight,ClearanceAbove,ClearanceBelow,ExcludedTargetBands
+101,Commander,Land,Ground,1.3,2.6,0,0,None
+102,Bastion,Land,Ground,0.75,1.5,0,0,None
+103,Broadside,SeaSurface,SeaSurface,0.9,1.8,0,0,None
+104,Sounder,Submerged,Shallow,0.75,0.5,0.1,0.2,None
+105,Picket,Air,LowAir,0.6,0.6,0.1,0.2,None
+106,Engineer,Land,Ground,0.6,1.2,0,0,None
+107,Mass Extractor,Land,Ground,0.6,1.2,0,0,None
+108,Universal Factory,Land,Ground,0.6,1.2,0,0,None
+109,Generator,Land,Ground,0.6,1.2,0,0,None
+110,Shield Generator,Land,Ground,0.6,1.2,0,0,None
+111,Linebacker,Land,Ground,0.6,1.2,0,0,None
+112,Outrider,Land,Ground,0.6,1.2,0,0,None
+113,Surveyor,Land,Ground,0.6,1.2,0,0,None
+114,Cutter,SeaSurface,SeaSurface,0.6,1.2,0,0,None
+115,Hammer,Land,Ground,0.75,1.5,0,0,None
+116,Flakguard,Land,Ground,0.75,1.5,0,0,None
+117,Depthguard,SeaSurface,SeaSurface,0.75,1.5,0,0,None
+118,Taskmaster,Land,Ground,0.9,1.8,0,0,None
+119,Ironclad,SeaSurface,SeaSurface,0.9,1.8,0,0,None
+120,Undertow,Submerged,Deep,0.9,0.8,0.1,0.2,None
+121,Osprey,Air,HighAir,0.9,0.6,0.1,0.2,None
+122,Colossus,Land,Ground,2,4,0,0,None
+201,Prime Core,Land,Ground,1.3,2.6,0,0,None
+202,Prism,Land,Ground,0.6,1.2,0,0,None
+203,Tangent,SeaSurface,SeaSurface,0.75,1.5,0,0,None
+204,Vector,Submerged,Deep,0.9,0.8,0.1,0.2,None
+205,Apex,Air,HighAir,0.75,0.6,0.1,0.2,None
+206,Engineer,Land,Ground,0.6,1.2,0,0,None
+207,Mass Extractor,Land,Ground,0.6,1.2,0,0,None
+208,War-Gate,Land,Ground,0.6,1.2,0,0,None
+209,Generator,Land,Ground,0.6,1.2,0,0,None
+210,Shield Generator,Land,Ground,0.6,1.2,0,0,None
+211,Sub-Core,Land,Ground,0.75,1.5,0,0,None
+212,Colonizer Pod,Land,Ground,0.75,1.5,0,0,None
+213,Lattice Relay,Land,Ground,0.6,1.2,0,0,None
+214,Dart,Land,Ground,0.6,1.2,0,0,None
+215,Secant,Land,Ground,0.75,1.5,0,0,None
+216,Fracture,Land,Ground,0.9,1.8,0,0,None
+217,Tesseract,Land,Ground,2,4,0,0,None
+301,Mother-Mass,Land,Ground,1.3,2.6,0,0,None
+302,Burrower,Land,Ground,0.6,1.2,0,0,None
+303,Breaker,SeaSurface,SeaSurface,0.9,1.8,0,0,None
+304,Feelers,Submerged,Shallow,0.75,0.5,0.1,0.2,None
+305,Sporewing,Air,HighAir,0.9,0.6,0.1,0.2,None
+307,Siphon Cyst,Land,Ground,0.6,1.2,0,0,None
+309,Skysnare,Air,LowAir,0.6,0.6,0.1,0.2,None
+310,Deepmaw,Submerged,Deep,0.75,0.8,0.1,0.2,None
+311,Lobe Guard,Land,Ground,0.6,1.2,0,0,None
+312,Bloom Titan,Land,Ground,2,4,0,0,None

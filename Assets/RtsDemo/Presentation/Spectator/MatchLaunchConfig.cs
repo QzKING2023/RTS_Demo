@@ -48,7 +48,7 @@ namespace RtsDemo.Presentation
         public const int SeatCount = 8;
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
-        public MapElevations Elevations { get; set; } = MapElevations.Legacy;
+        public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];

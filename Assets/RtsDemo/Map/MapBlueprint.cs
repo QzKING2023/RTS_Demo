@@ -21,7 +21,7 @@ namespace RtsDemo.Map
     public readonly struct MapElevations
     {
         public readonly float SeabedY, ShallowsY, WaterY, PlainsY, PlateauY;
-        public static MapElevations Legacy => new(0, 2, 3, 4, 6);
+        public static MapElevations Default => new(0, 2, 3, 4, 6);
 
         public MapElevations(float seabedY, float shallowsY, float waterY, float plainsY, float plateauY)
         {

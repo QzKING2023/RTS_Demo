@@ -1,5 +1,7 @@
 # B0 兵种模拟尺寸与高度层（#31）
 
+正式配置见 [B0 v1 参数与验收](space-v1.md)及[按 Unit ID 排序的烘焙表](unit-space-v1.csv)。下文保留 #31、#32 的历史试验。
+
 ## 试验配置
 
 按稳定 Unit ID 编辑 [默认目录](../Assets/RtsDemo/Units/DefaultUnitCatalog.asset) 中的兵种。水平占位沿用 `Chassis.ChassisRadius`。模拟高度以身体中心为参照，身体上下边界分别在中心上、下半个 `Space.BodyHeight` 处。`ClearanceAbove` 从上边界向上量，`ClearanceBelow` 从下边界向下量。半径与体高必须为正，净空允许显式填 0，四者均使用世界单位且必须有限。

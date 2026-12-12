@@ -70,7 +70,7 @@ namespace RtsDemo.Tests
                 var point = new float2(46, 6);
                 Assert.That(UnitPlacement.At(ref map, a, point).Center.y, Is.EqualTo(low));
                 Assert.That(UnitPlacement.At(ref map, b, point).Center.y, Is.EqualTo(high));
-                Assert.That(map.Elevations, Is.EqualTo(MapElevations.Legacy));
+                Assert.That(map.Elevations, Is.EqualTo(MapElevations.Default));
             }
         }
 

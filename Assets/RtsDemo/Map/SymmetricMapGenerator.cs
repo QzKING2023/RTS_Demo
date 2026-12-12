@@ -11,7 +11,7 @@ namespace RtsDemo.Map
             Generate(size, seed, symmetry, 0);
 
         public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, int extraDepositPairs) =>
-            Generate(size, seed, symmetry, MapElevations.Legacy, extraDepositPairs);
+            Generate(size, seed, symmetry, MapElevations.Default, extraDepositPairs);
 
         public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, MapElevations elevations,
             int extraDepositPairs = 0)

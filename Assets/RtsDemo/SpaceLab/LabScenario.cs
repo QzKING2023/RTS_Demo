@@ -24,7 +24,7 @@ namespace RtsDemo.SpaceLab
                 var strait = new MapCell[16 * 8];
                 for (int i = 0; i < strait.Length; i++)
                     strait[i] = new MapCell((i % 16) is 0 or 15 ? ElevationTier.Plains : ElevationTier.Seabed);
-                return new MapBlueprint(new int2(16, 8), 4, MapElevations.Legacy, MapSymmetry.MirrorX,
+                return new MapBlueprint(new int2(16, 8), 4, MapElevations.Default, MapSymmetry.MirrorX,
                     strait, Array.Empty<int2>());
             }
             if (scenario == LabCase.Channel) return DiveChannel.Create(!options.HasFlag(LabOptions.Closed));
@@ -41,7 +41,7 @@ namespace RtsDemo.SpaceLab
                         4 when shoal => new MapCell(ElevationTier.Seabed, RampDirection.NegativeX),
                         _ => new MapCell(ElevationTier.Seabed)
                     };
-                return new MapBlueprint(new int2(7, 1), 4, MapElevations.Legacy, MapSymmetry.MirrorX,
+                return new MapBlueprint(new int2(7, 1), 4, MapElevations.Default, MapSymmetry.MirrorX,
                     strip, Array.Empty<int2>());
             }
             var cells = new MapCell[16 * 3];
@@ -55,7 +55,7 @@ namespace RtsDemo.SpaceLab
                     9 => new MapCell(ElevationTier.Plains, RampDirection.NegativeX),
                     _ => new MapCell(ElevationTier.Plains)
                 };
-            return new MapBlueprint(new int2(16, 3), 4, MapElevations.Legacy, MapSymmetry.MirrorX,
+            return new MapBlueprint(new int2(16, 3), 4, MapElevations.Default, MapSymmetry.MirrorX,
                 cells, Array.Empty<int2>());
         }
 

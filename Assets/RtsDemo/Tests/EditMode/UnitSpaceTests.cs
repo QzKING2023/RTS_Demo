@@ -18,6 +18,28 @@ namespace RtsDemo.Tests
     public class UnitSpaceTests
     {
         [Test]
+        public void PublishedSpaceTableMatchesEveryBakedDefault()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+            using var blob = UnitCatalogBlob.Create(catalog, Allocator.Persistent);
+            Assert.That(blob.Value.Count, Is.EqualTo(49));
+            var rows = new List<string>
+            {
+                "UnitId,DisplayName,Domain,Band,ChassisRadius,BodyHeight,ClearanceAbove,ClearanceBelow,ExcludedTargetBands"
+            };
+            foreach (var id in catalog.Definitions.Select(unit => unit.UnitId).OrderBy(id => id))
+            {
+                Assert.That(blob.Value.TryGetById(id, out var unit), Is.True, $"Unit {id}");
+                var space = unit.Space;
+                rows.Add(FormattableString.Invariant(
+                    $"{id},{unit.DisplayName},{unit.Identity.Domain},{space.Band},{unit.ChassisRadius:R},{space.BodyHeight:R},{space.ClearanceAbove:R},{space.ClearanceBelow:R},{space.ExcludedTargetBands}"));
+            }
+            Directory.CreateDirectory("Logs");
+            File.WriteAllLines("Logs/unit-space.csv", rows);
+            CollectionAssert.AreEqual(File.ReadAllLines("docs/unit-space-v1.csv"), rows);
+        }
+
+        [Test]
         public void DoublingPresentationScalePreservesOpeningPositionsDimensionsAndEvents()
         {
             var material = new Material(Shader.Find(SpectatorBootstrap.UnitShaderName));

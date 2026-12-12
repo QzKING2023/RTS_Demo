@@ -26,7 +26,7 @@ namespace RtsDemo.SpaceLab
                     5 => new MapCell(ElevationTier.Seabed, RampDirection.NegativeX),
                     _ => new MapCell(ElevationTier.Seabed)
                 };
-            return new MapBlueprint(size, 4, MapElevations.Legacy, MapSymmetry.MirrorX,
+            return new MapBlueprint(size, 4, MapElevations.Default, MapSymmetry.MirrorX,
                 cells, Array.Empty<int2>());
         }
     }
