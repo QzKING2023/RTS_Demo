@@ -209,6 +209,7 @@ namespace RtsDemo.Presentation
             try { bootstrap.LaunchMatch(config); }
             catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
             report.Resources?.Initialized();
+            hud.LockBenchmarkInput();
             if (args.Direct && args.SpawnUnits < args.TargetUnits)
             { report.Fail(BenchmarkStatus.LoadNotReached,"Requested deployment below minimum load"); yield break; }
             zoom = Camera.main.GetComponent<StrategicZoomController>();

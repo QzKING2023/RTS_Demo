@@ -28,7 +28,7 @@ namespace RtsDemo.Presentation
             }
             // The seed uses a separate monospace atlas. Check the numeric end
             // independently since a damaged atlas may still render "SEE".
-            return HasText(140, 210, 53, 74) && HasText(215, 284, 53, 74) &&
+            return HasText(145, 207, 54, 73) && HasText(220, 282, 54, 73) &&
                    HasText(254, 321, 26, 44) && HasDigit();
 
             bool HasDigit()

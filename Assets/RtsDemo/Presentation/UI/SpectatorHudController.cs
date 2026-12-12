@@ -32,10 +32,10 @@ namespace RtsDemo.Presentation.UI
 
         private MatchLaunchConfig draftConfig;
         private SpectatorPlaybackState activePlayback;
-        private Font osRegularFont, osSymbolFont;
-        private FontAsset regularFontAsset, symbolFontAsset;
-        private Font osMonoFont;
-        private FontAsset monoFontAsset;
+        // UI Toolkit retains text meshes across panel destruction. Share these
+        // three atlases for the play session so cached materials stay alive.
+        private static Font osRegularFont, osSymbolFont, osMonoFont;
+        private static FontAsset regularFontAsset, symbolFontAsset, monoFontAsset;
         private bool pulseDimmed;
         private SpectatorTelemetrySnapshot displayed;
         private object displayedMatchToken;
@@ -219,21 +219,6 @@ namespace RtsDemo.Presentation.UI
                 panelRenderer.UnregisterUIReloadCallback(OnUIReload);
                 callbackRegistered = false;
             }
-            ReleaseFont(regularFontAsset, osRegularFont);
-            ReleaseFont(monoFontAsset, osMonoFont);
-            ReleaseFont(symbolFontAsset, osSymbolFont);
-        }
-
-        private static void ReleaseFont(FontAsset asset, Font source)
-        {
-            if (asset != null)
-            {
-                foreach (var texture in asset.atlasTextures)
-                    if (texture != null) Destroy(texture);
-                if (asset.material != null) Destroy(asset.material);
-                Destroy(asset);
-            }
-            if (source != null) Destroy(source);
         }
 
         private void Update()
@@ -241,7 +226,7 @@ namespace RtsDemo.Presentation.UI
             if (diagnosticsOpen && (activePlayback.ObserverTeamIndex >= 0 ||
                 (liveDiagnostics != null && (bootstrap == null || bootstrap.ActiveMatch == Entity.Null))))
                 SetDiagnostics(false);
-            if (Root != null && Application.isPlaying && Keyboard.current?.f3Key.wasPressedThisFrame == true)
+            if (!benchmarkInputLocked && Root != null && Application.isPlaying && Keyboard.current?.f3Key.wasPressedThisFrame == true)
                 ToggleDiagnostics();
             if (liveDiagnostics != null && liveDiagnostics.Refresh(activePlayback) is string text)
                 diagnostics.text = text;
@@ -257,7 +242,7 @@ namespace RtsDemo.Presentation.UI
             }
             if (Root == null) return;
 
-            if (Application.isPlaying)
+            if (!benchmarkInputLocked && Application.isPlaying)
             {
                 var keyboard = Keyboard.current;
                 if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
@@ -641,7 +626,7 @@ namespace RtsDemo.Presentation.UI
             if (modalLaunchBtn != null) modalLaunchBtn.clicked += () => LaunchDraftMatch();
         }
 
-        private void EnsureHudFonts()
+        private static void EnsureHudFonts()
         {
             if (regularFontAsset != null) return;
             // Populate both atlases before layout, including later drawer and victory strings.
@@ -1075,6 +1060,22 @@ namespace RtsDemo.Presentation.UI
 
         // ==================== PLAYBACK & OBSERVER ACTIONS ====================
 
+        private bool benchmarkInputLocked;
+
+        // Only the standalone benchmark owns playback until the process exits.
+        // Keep normal styles, including the active perspective and speed.
+        public void LockBenchmarkInput()
+        {
+            benchmarkInputLocked = true;
+            Root.Query<VisualElement>().ForEach(element =>
+            {
+                element.Blur();
+                element.focusable = false;
+                element.pickingMode = PickingMode.Ignore;
+            });
+            SetCameraInputBlocked(true);
+        }
+
         public void SetPlaybackSpeed(float multiplier)
         {
             activePlayback.Speed = multiplier;
@@ -1356,7 +1357,7 @@ namespace RtsDemo.Presentation.UI
         {
             var cam = Camera.main;
             if (cam != null && cam.TryGetComponent<StrategicZoomController>(out var zoom))
-                zoom.InputBlocked = blocked;
+                zoom.InputBlocked = benchmarkInputLocked || blocked;
         }
 
         private static void ToggleClass(VisualElement element, string className, bool enabled)

@@ -55,6 +55,24 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BenchmarkKeepsHudVisibleButIgnoresSpectatorInput()
+        {
+            var hud = CreateHudAtResolution(2560, 1440);
+            yield return null;
+            var speed = hud.Root.Q<Button>("speed-4-btn");
+            Assert.That(speed.pickingMode, Is.EqualTo(PickingMode.Position));
+            hud.LockBenchmarkInput();
+            foreach (var button in new[] { speed, hud.Root.Q<Button>("intel-alpha-btn") })
+            {
+                Assert.That(button.pickingMode, Is.EqualTo(PickingMode.Ignore));
+                Assert.That(button.focusable, Is.False);
+                Assert.That(button.visible, Is.True);
+            }
+            hud.SetPlaybackSpeed(2);
+            Assert.That(Time.timeScale, Is.EqualTo(2));
+        }
+
+        [UnityTest]
         public IEnumerator HudFontsCoverDynamicReadoutsBeforeOpeningDrawer()
         {
             var hud = CreateHudAtResolution(2560, 1440);
