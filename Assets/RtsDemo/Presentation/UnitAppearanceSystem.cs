@@ -1,23 +1,142 @@
 using System;
 using System.Collections.Generic;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Entities;
+using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace RtsDemo.Presentation
 {
+    // A frame can span several ticks. Observe each commit, including transient losses of sight.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateAfter(typeof(LandCombatSystem))]
+    public partial class UnitMotionSystem : SystemBase
+    {
+        protected override void OnCreate() => RequireForUpdate<IntelObserverSingleton>();
+
+        protected override void OnUpdate()
+        {
+            if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match))
+                World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(
+                    match, SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex);
+        }
+    }
+
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateAfter(typeof(UnitVisualSystem))]
+    [UpdateBefore(typeof(ProjectileVisualSystem))]
+    [UpdateBefore(typeof(LatticeOverlaySystem))]
     public partial class UnitAppearanceSystem : SystemBase
     {
         private sealed class Binding
         {
-            public Entity Chassis;
+            public Entity Unit, Chassis;
+            public float MoveSpeed;
             public UnitAppearance Prefab, Instance;
+            public float3 Emission;
+            private UnitPose last;
+            private UnitMotion motion;
+            private uint nextFire, deathTick;
+            private float health;
+            private bool known;
+
+            public void Observe(EntityManager manager, uint tick, int team)
+            {
+                if (!manager.Exists(Chassis))
+                {
+                    if (deathTick == 0 && known && manager.HasComponent<Wreckage>(Unit) &&
+                        (team < 0 || manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex == team))
+                        deathTick = tick;
+                    return;
+                }
+                if (team >= 0 && manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team &&
+                    (!manager.HasComponent<TeamIntel>(Unit) ||
+                     (manager.GetComponentData<TeamIntel>(Unit).ForTeam(team).Mask & IntelMask.Optical) == 0))
+                {
+                    Release();
+                    return;
+                }
+                Sample(manager, tick);
+            }
+
+            private UnitMotion Sample(EntityManager manager, uint tick)
+            {
+                if (known && motion.Tick == tick) return motion;
+                var pose = manager.GetComponentData<UnitPose>(Unit);
+                float yaw = manager.GetComponentData<UnitTurretYaw>(Unit).WorldYawRadians;
+                uint cooldown = manager.HasComponent<WeaponState>(Unit)
+                    ? manager.GetComponentData<WeaponState>(Unit).NextFireTick : 0;
+                float hp = manager.HasComponent<Health>(Unit) ? manager.GetComponentData<Health>(Unit).Current : 0;
+                if (known && tick == motion.Tick + 1)
+                {
+                    float distance = math.distance(last.Position, pose.Position);
+                    motion.Speed = math.saturate(distance * MatchState.TickRate / math.max(.001f, MoveSpeed));
+                    float turn = Mathf.DeltaAngle(math.degrees(last.HeadingRadians), math.degrees(pose.HeadingRadians));
+                    motion.Turn = math.clamp(motion.Turn * .72f + turn / 90, -1f, 1f);
+                    // Only a successful shot advances cooldown, including energy-funded beams.
+                    if (cooldown > nextFire)
+                    {
+                        motion.ShotTick = tick;
+                        motion.ShotNumber++;
+                    }
+                    if (hp < health) motion.HitTick = tick;
+                }
+                health = hp;
+                nextFire = cooldown;
+                motion.Fire = motion.ShotTick == 0 ? 0 : math.saturate(1 - (tick - motion.ShotTick) / 5f);
+                motion.Hit = motion.HitTick == 0 ? 0 : math.saturate(1 - (tick - motion.HitTick) / 6f);
+                motion.AimDegrees = Mathf.DeltaAngle(math.degrees(pose.HeadingRadians), math.degrees(yaw));
+                motion.Tick = tick;
+                motion.Time = tick / (float)MatchState.TickRate;
+                last = pose;
+                known = true;
+                return motion;
+            }
+
+            public UnitMotion Pose(EntityManager manager, uint tick, MapBlueprintSingleton map, LocalTransform body)
+            {
+                Sample(manager, tick);
+                motion.GroundNormal = Vector3.up;
+                if (!map.Blueprint.IsCreated) return motion;
+                ref var terrain = ref map.Blueprint.Value;
+                int2 cell = (int2)math.floor(body.Position.xz / terrain.CellSize);
+                if (math.any(cell < 0 | cell >= terrain.Size)) return motion;
+                var tile = terrain.Cells[cell.y * terrain.Size.x + cell.x];
+                if (tile.Ramp == RampDirection.None) return motion;
+                var uphill = MapSymmetryTransform.Offset(tile.Ramp);
+                float rise = terrain.Elevations[tile.Tier + 1] - terrain.Elevations[tile.Tier];
+                var normal = math.normalize(new float3(-uphill.x * rise, terrain.CellSize, -uphill.y * rise));
+                motion.GroundNormal = math.rotate(math.inverse(body.Rotation), normal);
+                return motion;
+            }
+
+            public bool PresentDeath(EntityManager manager, uint tick)
+            {
+                if (Instance == null || deathTick == 0 || tick - deathTick >= 6 || !manager.HasComponent<Wreckage>(Unit))
+                    return false;
+                var pose = manager.GetComponentData<UnitPose>(Unit);
+                Instance.transform.SetPositionAndRotation(pose.Center, quaternion.RotateY(pose.HeadingRadians));
+                motion.Tick = tick;
+                motion.Time = tick / (float)MatchState.TickRate;
+                motion.Speed = motion.Fire = motion.Hit = 0;
+                motion.Death = (tick - deathTick + 1) / 6f;
+                Instance.Pose(motion);
+                return true;
+            }
 
             public void Release()
             {
+                known = false;
+                last = default;
+                health = 0;
+                nextFire = 0;
+                motion = default;
+                Emission = default;
+                deathTick = 0;
                 if (Instance == null) return;
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
                 Instance.gameObject.SetActive(false);
@@ -39,11 +158,67 @@ namespace RtsDemo.Presentation
 
         internal UnitAppearance Find(ushort id) => definitions.GetValueOrDefault(id);
 
-        internal void Track(Entity chassis, UnitAppearance prefab) =>
-            bindings.Add(new Binding { Chassis = chassis, Prefab = prefab });
+        internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, float moveSpeed) =>
+            bindings.Add(new Binding { Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = moveSpeed });
+
+        private readonly HashSet<uint> identified = new();
+        private readonly Dictionary<uint, Binding> emitters = new();
+        private HashSet<uint> allowed = new(), current = new();
+        private uint observedTick;
+        private int observer = -2;
+
+        internal bool CanShowShot(uint id) => allowed.Contains(id);
+
+        internal float3 Origin(uint source, uint tick, float3 fallback, bool follow = false)
+        {
+            if (!emitters.TryGetValue(source, out var binding) || binding.Instance.Motion.ShotTick != tick)
+                return fallback;
+            return follow ? (float3)binding.Instance.EffectOrigin.position : binding.Emission;
+        }
+
+        internal void Observe(Entity match, int team)
+        {
+            uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
+            if (team != observer)
+            {
+                foreach (var binding in bindings) binding.Release();
+                allowed.Clear();
+                observer = team;
+            }
+            foreach (var binding in bindings) binding.Observe(EntityManager, tick, team);
+
+            // Admit effects only at launch, then require uninterrupted authorization.
+            // In particular a visible impact point cannot reveal a hidden source.
+            var rounds = EntityManager.GetBuffer<Projectile>(match, true);
+            var beams = EntityManager.GetBuffer<LaserLance>(match, true);
+            current.Clear();
+            if (team >= 0 && (rounds.Length > 0 || beams.Length > 0))
+            {
+                identified.Clear();
+                foreach (var (id, owner, intel) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>())
+                    if (owner.ValueRO.TeamIndex == team || (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0)
+                        identified.Add(id.ValueRO.Value);
+            }
+            foreach (var shot in rounds)
+                if ((team < 0 || team == shot.Team || identified.Contains(shot.SourceId)) && Eligible(shot.ShotId, shot.LaunchTick))
+                    current.Add(shot.ShotId);
+            foreach (var shot in beams)
+                if ((team < 0 || identified.Contains(shot.SourceId) && identified.Contains(shot.HitId)) && Eligible(shot.ShotId, shot.Tick))
+                    current.Add(shot.ShotId);
+            (allowed, current) = (current, allowed);
+            observedTick = tick;
+
+            bool Eligible(uint id, uint launch) => launch == tick && observedTick != tick || allowed.Contains(id);
+        }
 
         protected override void OnUpdate()
         {
+            if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) &&
+                SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel))
+                Observe(match, intel.TeamIndex);
+            bool bodies = !SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f;
+            SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
+            emitters.Clear();
             // Consume only the pose, visibility and palette already authorized for this view.
             for (int i = bindings.Count - 1; i >= 0; i--)
             {
@@ -51,6 +226,7 @@ namespace RtsDemo.Presentation
                 var chassis = binding.Chassis;
                 if (!EntityManager.Exists(chassis))
                 {
+                    if (bodies && binding.PresentDeath(EntityManager, observedTick)) continue;
                     binding.Release();
                     bindings[i] = bindings[^1];
                     bindings.RemoveAt(bindings.Count - 1);
@@ -70,6 +246,13 @@ namespace RtsDemo.Presentation
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
                 model.SetColors(color, visual);
+                uint previousShot = model.Motion.ShotTick;
+                model.Pose(binding.Pose(EntityManager, observedTick, map, pose));
+                if (model.Motion.Fire > 0 && model.EffectOrigin != null)
+                {
+                    if (previousShot != model.Motion.ShotTick) binding.Emission = model.EffectOrigin.position;
+                    emitters[EntityManager.GetComponentData<SimId>(binding.Unit).Value] = binding;
+                }
             }
         }
 
@@ -79,6 +262,12 @@ namespace RtsDemo.Presentation
                 binding.Release();
             bindings.Clear();
             definitions.Clear();
+            emitters.Clear();
+            observedTick = 0;
+            observer = -2;
+            allowed.Clear();
+            current.Clear();
+            identified.Clear();
         }
 
         protected override void OnDestroy() => Clear();

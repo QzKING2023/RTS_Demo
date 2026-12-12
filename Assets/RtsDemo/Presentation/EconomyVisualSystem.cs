@@ -97,12 +97,15 @@ namespace RtsDemo.Presentation
                 float t = math.saturate((edge.Hops-1)*.5f);
                 renderer.Library.DrawStrip(camera,a.socket,b.socket,pixel*math.lerp(3.2f,1.6f,t),math.lerp(.88f,.48f,t),a.seat);
             }
+            var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
             foreach (var shot in lances)
             {
                 uint age = state.Tick-shot.Tick;
+                if (view != null && !view.CanShowShot(shot.ShotId)) continue;
                 if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
                 if (team >= 0 && !(visible.ContainsKey(shot.SourceId) && visible.ContainsKey(shot.HitId))) continue;
-                renderer.Library.DrawStrip(camera,shot.Start,shot.End,3*pixel,1,shot.SeatIndex);
+                float3 start = view?.Origin(shot.SourceId, shot.Tick, shot.Start, follow: true) ?? shot.Start;
+                renderer.Library.DrawStrip(camera,start,shot.End,3*pixel,1,shot.SeatIndex);
             }
         }
     }

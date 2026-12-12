@@ -1,0 +1,131 @@
+#if UNITY_EDITOR
+using System.Collections;
+using NUnit.Framework;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace RtsDemo.Tests.PlayMode
+{
+    public class UnitMotionPlayModeTests
+    {
+        static UnitAppearance Sample =>
+            AssetDatabase.LoadAssetAtPath<UnitAppearance>("Assets/RtsDemo/Editor/Samples/Sample111.prefab");
+
+        [UnityTest]
+        public IEnumerator CombatAndTerrain() => FixedEngagement.Check(111, Sample);
+
+        [UnityTest]
+        public IEnumerator CommittedTurnMovesTheSamplePivotWhileTheRootKeepsTheExactPose()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111, new[] { Sample });
+            yield return null;
+            var model = duel.Model(duel.Left);
+            var pivot = model.MovingParts[0];
+            var initial = pivot.localRotation;
+            duel.Step();
+            yield return null;
+            Assert.That(model.transform.position, Is.EqualTo((Vector3)duel.Manager.GetComponentData<UnitPose>(duel.Left).Center));
+            Assert.That(Quaternion.Angle(pivot.localRotation, initial), Is.GreaterThan(1));
+            var held = pivot.localRotation;
+            yield return null;
+            Assert.That(pivot.localRotation, Is.EqualTo(held));
+        }
+
+        [UnityTest]
+        public IEnumerator ConsecutiveShotsStartAtTheVisibleMovingTip()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111, new[] { Sample });
+            yield return null;
+            var effects = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+            for (int i = 0; i < 2; i++)
+            {
+                uint reload = duel.Manager.GetComponentData<WeaponState>(duel.Right).NextFireTick;
+                while (duel.Tick < 40 && duel.Manager.GetComponentData<WeaponState>(duel.Right).NextFireTick == reload)
+                    duel.Step();
+                yield return null;
+                Vector3 tip = duel.Model(duel.Right).EffectOrigin.position;
+                Assert.That(duel.Model(duel.Right).Motion.ShotNumber, Is.EqualTo(i + 1));
+                Assert.That(effects.TracerCount, Is.EqualTo(2));
+                float Distance(int n) => Vector3.Distance(effects.BodyMatrix(4, n).MultiplyPoint3x4(Vector3.zero), tip);
+                Assert.That(Mathf.Min(Distance(0), Distance(1)), Is.LessThan(.001f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OpticalLossCancelsTheShotEvenWhenItsPositionRemainsInView()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111, new[] { Sample });
+            var control = duel.Spectator.PlaybackState;
+            control.ObserverTeamIndex = 1;
+            control.ApplyObserverIntel(duel.Manager);
+            yield return null;
+            yield return null;
+            Assert.That(duel.Model(duel.Left), Is.Null);
+            while (duel.Tick < 40 && duel.Manager.GetComponentData<WeaponState>(duel.Left).NextFireTick == 0)
+                duel.Step();
+            yield return null;
+            var model = duel.Model(duel.Left);
+            var shots = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+            Assert.That(shots.TracerCount, Is.EqualTo(2));
+            var optical = duel.Manager.GetComponentData<TeamIntel>(duel.Left);
+            var layers = duel.Manager.GetComponentData<UnitLayerLinks>(duel.Left);
+            var echo = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(143, 48) };
+            duel.Manager.SetComponentData(duel.Left, new TeamIntel { Team1 = echo });
+            yield return null;
+            Assert.That(model == null || !model.gameObject.activeInHierarchy, Is.True);
+            Assert.That(shots.TracerCount, Is.EqualTo(1), "Only the friendly projectile may remain");
+            Assert.That(shots.FlashCount, Is.EqualTo(1));
+            Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(layers.ShadowEntity).Value.x, Is.Zero);
+            Assert.That(duel.Manager.GetComponentData<LocalTransform>(layers.RadarSquare).Position.xz, Is.EqualTo(echo.Position));
+            duel.Manager.SetComponentData(duel.Left, default(TeamIntel));
+            yield return null;
+            Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(layers.RadarSquare).Value.x, Is.Zero);
+            duel.Manager.SetComponentData(duel.Left, optical);
+            yield return null;
+            Assert.That(shots.TracerCount, Is.EqualTo(1), "Do not replay across an identification gap");
+            Assert.That(duel.Model(duel.Left).Motion.Fire, Is.Zero);
+            Assert.That(duel.Model(duel.Left).Motion.Speed, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator AFiredShotReactsThroughMultipleCommittedTicksAndHoldsOnPause()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111, new[] { Sample });
+            yield return null;
+            yield return null;
+            var model = duel.Model(duel.Left);
+            var pivot = model.MovingParts[0];
+            var rest = pivot.localPosition;
+            while (duel.Tick < 40 && duel.Manager.GetComponentData<WeaponState>(duel.Left).NextFireTick == 0)
+                duel.Step();
+            Assert.That(duel.Manager.GetBuffer<Projectile>(duel.Match).Length, Is.GreaterThan(0));
+            duel.Step();
+            yield return null;
+            Assert.That(model.Motion.Speed, Is.GreaterThan(0));
+            Assert.That(pivot.localPosition.z, Is.LessThan(rest.z));
+            var recoil = pivot.localPosition;
+            var playback = duel.Spectator.PlaybackState;
+            playback.Speed = 4;
+            playback.ApplyTimeScale();
+            yield return null;
+            Assert.That(pivot.localPosition, Is.EqualTo(recoil));
+            playback.IsPaused = false;
+            playback.ApplyTimeScale();
+            duel.Step();
+            yield return null;
+            Assert.That(model.Motion.ShotNumber, Is.EqualTo(1));
+            Assert.That(pivot.localPosition.z, Is.GreaterThan(recoil.z));
+        }
+    }
+}
+#endif

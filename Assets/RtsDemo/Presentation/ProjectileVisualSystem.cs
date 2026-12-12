@@ -132,18 +132,22 @@ namespace RtsDemo.Presentation
                 }
             }
             int bodies = 0;
+            var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
             foreach (var shot in shots)
             {
+                if (shot.SourceId != 0 && view != null && !view.CanShowShot(shot.ShotId)) continue;
                 var faction = factions[shot.SourceSeat];
                 if (faction == Faction.Lattice) continue;
                 uint ticks = tick - shot.LaunchTick;
                 float t = ticks / (float)MatchState.TickRate;
                 if (t >= shot.Lifetime) continue;
                 float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
+                float3 origin = view?.Origin(shot.SourceId, shot.LaunchTick, shot.Origin) ?? shot.Origin;
+                if (ticks == 0) pos = origin;
                 bool enemy = team >= 0 && shot.Team != team;
-                if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(shot.Origin) &&
-                    (!enemy || Visible(ref map.Value,shot.Origin)))
-                    Add(Flash,shot.Origin,Quaternion.identity);
+                if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
+                    (!enemy || Visible(ref map.Value,origin)))
+                    Add(Flash,origin,Quaternion.identity);
                 if (!InView(pos) || enemy && !Visible(ref map.Value,pos)) continue;
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
                 Add(faction == Faction.Atlas ? 0 : FirstSpore + shot.SourceSeat,pos,
