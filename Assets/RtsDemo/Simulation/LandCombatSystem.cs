@@ -9,6 +9,17 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
+    // Attach to the match to sample only the requested interval. Storage counts
+    // cover the persistent cost grid, excluding hash buckets and scratch space.
+    [System.Serializable]
+    public struct FlowFieldMetrics : IComponentData
+    {
+        public long Queries, Hits, Misses, Rebuilds, Clears;
+        public int Fields, PeakFields;
+        public long UsedBytes, CapacityBytes, PeakUsedBytes;
+        public readonly double HitRate => Queries == 0 ? -1 : Hits / (double)Queries;
+    }
+
     public struct EndgameCoreFocus : IComponentData
     {
         public FixedList64Bytes<uint> BySeat;
@@ -25,6 +36,8 @@ namespace RtsDemo.Simulation
         private NativeList<int2> queue;
         private NativeParallelHashMap<int3,int> goalToOffset;
         private int cachedFieldCount;
+        private FlowFieldMetrics metrics;
+        private bool tracking;
         private NativeList<Impact> impacts;
         private NativeList<byte> shotResults;
         private NativeList<int> shieldBodies;
@@ -153,9 +166,11 @@ namespace RtsDemo.Simulation
                 else gridTeam1.Add(cell,i);
                 if (bodies[i].Def.Identity.IsCommandCore && bodies[i].Hp > 0) cores.Add(i);
             }
+            tracking = SystemAPI.TryGetSingleton<FlowFieldMetrics>(out metrics);
             // Bound the cache as moving objectives visit new cells.
             if (match.Tick == 1 || fieldMap != blueprint || cachedFieldCount > math.max(16,bodies.Length*2))
             {
+                if (tracking) metrics.Clears++;
                 goalToOffset.Clear();
                 cachedFieldCount=0;
                 fields.Clear();
@@ -201,6 +216,15 @@ namespace RtsDemo.Simulation
                 if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
                 if(!b.Order.HasGoal && ((controlledMask & (1<<b.Owner.SeatIndex))!=0 || aims[i].Target>=0)) continue;
                 PlanMove(ref map,i,b);
+            }
+            if (tracking)
+            {
+                metrics.Fields = cachedFieldCount;
+                metrics.PeakFields = math.max(metrics.PeakFields, cachedFieldCount);
+                metrics.UsedBytes = (long)fields.Length * sizeof(int);
+                metrics.PeakUsedBytes = math.max(metrics.PeakUsedBytes, metrics.UsedBytes);
+                metrics.CapacityBytes = (long)fields.Capacity * sizeof(int);
+                SystemAPI.SetSingleton(metrics);
             }
             moves.AsArray().Sort();
             bool changedPosition=false;
@@ -459,7 +483,13 @@ namespace RtsDemo.Simulation
         private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover, bool amphibious)
         {
             var key = new int3(goal, amphibious ? -2 : hover ? -1 : (int)domain);
-            if (goalToOffset.TryGetValue(key,out int cached)) return cached;
+            if (tracking) metrics.Queries++;
+            if (goalToOffset.TryGetValue(key,out int cached))
+            {
+                if (tracking) metrics.Hits++;
+                return cached;
+            }
+            if (tracking) { metrics.Misses++; metrics.Rebuilds++; }
             int offset = fields.Length;
             if(cachedFieldCount==goalToOffset.Capacity) goalToOffset.Capacity*=2;
             goalToOffset.TryAdd(key,offset);
@@ -471,7 +501,13 @@ namespace RtsDemo.Simulation
         {
             int area = map.Size.x * map.Size.y;
             int3 key = new(grid.Cell(core.Pose.Position),4 + ship.Def.Identity.UnitId);
-            if (goalToOffset.TryGetValue(key,out int cached)) return cached;
+            if (tracking) metrics.Queries++;
+            if (goalToOffset.TryGetValue(key,out int cached))
+            {
+                if (tracking) metrics.Hits++;
+                return cached;
+            }
+            if (tracking) { metrics.Misses++; metrics.Rebuilds++; }
             int offset = fields.Length;
             if(cachedFieldCount==goalToOffset.Capacity) goalToOffset.Capacity*=2;
             goalToOffset.TryAdd(key,offset);

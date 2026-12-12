@@ -38,6 +38,7 @@ namespace RtsDemo.Presentation
                 InFlightProjectiles = sample.InFlightProjectiles, ShotsFired = sample.ShotsFired,
                 AlphaDamage = sample.DamageDealtByTeam.x, BravoDamage = sample.DamageDealtByTeam.y
             });
+            Resources?.Tick(sample);
             pendingTicks++;
             TickCount = TickSamples.Count;
         }
@@ -48,6 +49,7 @@ namespace RtsDemo.Presentation
             {
                 Frame = frame, TickCount = pendingTicks, DurationMs = durationMs, HudSimEcsMs = hudSimEcsMs
             });
+            Resources?.Frame(frame);
             pendingTicks = 0;
         }
 

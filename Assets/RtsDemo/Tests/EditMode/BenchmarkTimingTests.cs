@@ -6,6 +6,25 @@ namespace RtsDemo.Tests
 {
     public class BenchmarkTimingTests
     {
+        [Test]
+        public void ResourceTelemetrySeparatesFrameAndTickAllocations()
+        {
+            var run = new BenchmarkReportData();
+            run.RecordTick(new ClashTickSample { Tick = 1 }, 1);
+            Assert.That(run.Resources, Is.Null);
+            run = new BenchmarkReportData { DiagnosticsEnabled = true };
+            run.BeginResourceWindow();
+            run.RecordTick(new ClashTickSample { Tick = 1, MainThreadBytes = 0 }, 2);
+            Assert.That(run.Resources.ZeroAllocationStatus, Is.EqualTo("Passed"));
+            run.RecordTick(new ClashTickSample { Tick = 2, MainThreadBytes = 128 }, 2);
+            run.RecordFrame(2, 12, 1);
+            Assert.That(run.Resources.ZeroAllocationStatus, Is.EqualTo("MissedTarget"));
+            Assert.That(run.Resources.MaxTickMainThreadBytes, Is.EqualTo(128));
+            Assert.That(run.Resources.FrameSamples.Count, Is.EqualTo(1));
+            Assert.That(run.Resources.FlowHitRate, Is.EqualTo(-1));
+            Assert.That(run.Resources.Peak.ManagedHeapBytes, Is.Positive);
+        }
+
         [Test] public void EmptyWindowAndSubsequentMatchWithZeroLoadHaveDistinctCostStates()
         {
             var empty = new BenchmarkReportData();

@@ -30,6 +30,26 @@ namespace RtsDemo.Tests
         [TearDown]
         public void TearDown() => Directory.Delete(directory, true);
 
+        [Test]
+        public void ResourceTelemetryFollowsEachDisposedWorld()
+        {
+            var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, 42);
+            using var runner = BatchMatchRunner.Start(new BatchMatchRequest(config, 2,
+                BatchSeedStrategy.Fixed, BatchMapStrategy.CyclePresets), LedgerPath);
+            AdvanceOne(runner);
+            AdvanceOne(runner);
+            foreach (var record in BatchMatchLedger.Load(LedgerPath).Records)
+            {
+                Assert.That(record.Resources.Flow.Clears, Is.Positive);
+                Assert.That(record.Resources.TicksPerSecond, Is.Positive);
+                Assert.That(record.Resources.AfterRelease.ManagedHeapBytes, Is.Positive);
+                Assert.That(record.Resources.Peak.ManagedHeapBytes, Is.GreaterThanOrEqualTo(record.Resources.End.ManagedHeapBytes));
+            }
+            var json = File.ReadAllText(LedgerPath);
+            Assert.That(json.Split("\"AfterRelease\"").Length, Is.EqualTo(3));
+            Assert.That(json, Does.Contain("\"TicksPerSecond\""));
+        }
+
         [Timeout(360000)]
         [TestCase(1, MapPreset.TwinStraits, BatchSeedStrategy.Incrementing, BatchMapStrategy.CyclePresets)]
         [TestCase(2, MapPreset.SplitBasin, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed)]

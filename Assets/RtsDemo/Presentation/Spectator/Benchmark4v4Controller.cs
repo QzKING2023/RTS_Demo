@@ -168,7 +168,9 @@ namespace RtsDemo.Presentation
             report.ActualHeight = renderTarget ? renderTarget.height : Screen.height;
             report.AspectRatio = report.ActualWidth/(double)report.ActualHeight;
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
+            if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
             bootstrap.LaunchMatch(MatchLaunchConfig.CreateDefault(4,MapPreset.TwinStraits,args.Seed));
+            report.Resources?.Initialized();
             zoom = Camera.main.GetComponent<StrategicZoomController>();
             // ConfigureCameraBounds centers the camera on a battlefield whose minimum is the origin.
             bounds = new Bounds(zoom.FocusPoint, 2 * zoom.FocusPoint);
@@ -205,6 +207,9 @@ namespace RtsDemo.Presentation
             report.MobileFactionMaskAtEntry = latest.MobileFactionMask;
             report.MinLiveMobileUnits = int.MaxValue;
             report.TwoSidedCombatSustained = true;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.AddComponentData(bootstrap.ActiveMatch, new FlowFieldMetrics());
+            report.BeginResourceWindow();
             measuring = true;
             timer.Restart();
             double previous = 0;
@@ -218,6 +223,8 @@ namespace RtsDemo.Presentation
                 zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
             measuring = false;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
             report.WindowEndTick = latest.Tick;
             report.SummarizeTiming(previous);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;

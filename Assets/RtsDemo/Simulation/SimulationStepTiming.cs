@@ -9,7 +9,8 @@ namespace RtsDemo.Simulation
         public Entity Match;
         public int PeakInFlightProjectiles;
         public int IntervalPeakInFlightProjectiles;
-        internal long StartedAt;
+        internal long StartedAt, AllocationStart;
+        public long LastMainThreadBytes;
         internal long AccumulatedTicks;
         public double LastStepMs;
     }
@@ -33,6 +34,8 @@ namespace RtsDemo.Simulation
             if (metrics.Match != match)
                 metrics = new SimulationStepTiming { Match = match };
 
+            metrics.AllocationStart = match != Entity.Null && EntityManager.HasComponent<FlowFieldMetrics>(match)
+                ? System.GC.GetAllocatedBytesForCurrentThread() : -1;
             metrics.StartedAt = match == Entity.Null ? 0 : Stopwatch.GetTimestamp();
             EntityManager.SetComponentData(timing, metrics);
         }
@@ -51,6 +54,8 @@ namespace RtsDemo.Simulation
                 return;
 
             long elapsed = Stopwatch.GetTimestamp() - metrics.StartedAt;
+            metrics.LastMainThreadBytes = metrics.AllocationStart < 0 ? -1 :
+                System.GC.GetAllocatedBytesForCurrentThread() - metrics.AllocationStart;
             metrics.AccumulatedTicks += elapsed;
             metrics.LastStepMs = elapsed * (1000.0 / Stopwatch.Frequency);
             metrics.StartedAt = 0;

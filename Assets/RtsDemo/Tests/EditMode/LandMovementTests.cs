@@ -44,6 +44,28 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ResourceTelemetryCountsOnlyRequestedFields()
+        {
+            var seats = new[]{CombatTestWorld.Seat(0,1,1,troops:0),CombatTestWorld.Seat(4,14,1,troops:0)};
+            using var f = new CombatTestWorld(seats,configure:a => a.Weapon.Mode = WeaponMode.None);
+            f.Manager.AddComponentData(f.Match, new FlowFieldMetrics());
+            var first = f.Manager.GetComponentData<FlowFieldMetrics>(f.Match);
+            Assert.That(first.HitRate, Is.EqualTo(-1));
+            foreach (var unit in f.Units)
+                f.Manager.SetComponentData(unit,new LandOrder { HasGoal = true, GoalCell = new int2(8,1) });
+            f.Step(2);
+            var sample = f.Manager.GetComponentData<FlowFieldMetrics>(f.Match);
+            Assert.That(sample.Queries, Is.EqualTo(4));
+            Assert.That(sample.Hits, Is.EqualTo(3));
+            Assert.That(sample.Misses, Is.EqualTo(1));
+            Assert.That(sample.Rebuilds, Is.EqualTo(1));
+            Assert.That(sample.Clears, Is.EqualTo(1));
+            Assert.That(sample.HitRate, Is.EqualTo(.75));
+            Assert.That(sample.UsedBytes, Is.EqualTo(512));
+            Assert.That(sample.CapacityBytes, Is.GreaterThanOrEqualTo(512));
+        }
+
+        [Test]
         public void WarmMovementTicksAllocateNoManagedMemory()
         {
             var seats = new[]{CombatTestWorld.Seat(0,1,1),CombatTestWorld.Seat(4,14,1)};
