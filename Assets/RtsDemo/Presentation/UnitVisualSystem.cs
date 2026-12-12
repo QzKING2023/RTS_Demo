@@ -86,11 +86,12 @@ namespace RtsDemo.Presentation
                 manager.SetComponentData(slot, new UnitLayerTag { OwnerUnit = unit, Kind = kind });
                 RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
                     meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
-                var layer = initial.Get(kind);
+                var layer = identified && kind <= UnitLayerKind.TacticalIcon ? initial.Get(kind) : default;
                 manager.SetComponentData(slot, layer.Transform);
-                float alpha = identified && kind <= UnitLayerKind.TacticalIcon ? layer.Alpha : 0;
+                float alpha = layer.Alpha;
                 manager.SetComponentData(slot, new LocalToWorld { Value = alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() });
-                manager.SetComponentData(slot, seatColor);
+                manager.SetComponentData(slot, identified && kind <= UnitLayerKind.TacticalIcon
+                    ? seatColor : new UnitSeatColor { Value = new float4(1) });
                 manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(alpha, 0, 0, 0) });
             }
         }
@@ -181,6 +182,7 @@ namespace RtsDemo.Presentation
     public partial struct UnitVisualSystem : ISystem
     {
         private FixedList128Bytes<float3> seatPalette;
+        private int lastObserver;
 
         internal static StrategicZoomSingleton DefaultZoom => new()
         {
@@ -191,6 +193,7 @@ namespace RtsDemo.Presentation
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<UnitCatalogSingleton>();
+            lastObserver = -2;
             for (byte seat = 0; seat < 8; seat++)
                 seatPalette.Add(UnitSeatColor.FromSeat(seat).Value.xyz);
         }
@@ -202,6 +205,13 @@ namespace RtsDemo.Presentation
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            // Wreckage has no optical identification. Never expose a former enemy's silhouette.
+            if (team != lastObserver)
+            {
+                foreach (var (owner, visual) in SystemAPI.Query<RefRO<UnitSeatTeam>, RefRW<UnitVisualParams>>().WithAll<Wreckage>())
+                    visual.ValueRW.Value.x = team < 0 || team == owner.ValueRO.TeamIndex ? 1 : 0;
+                lastObserver = team;
+            }
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             bool hasMap = SystemAPI.TryGetSingleton<RtsDemo.Map.MapBlueprintSingleton>(out var map);
             float elapsed = (float)SystemAPI.Time.ElapsedTime;
@@ -248,20 +258,19 @@ namespace RtsDemo.Presentation
                 bool friendly = team < 0 || team == seat.TeamIndex;
                 IntelEcho echo = !friendly && intel.TryGetComponent(entity,out var contacts) ? contacts.ForTeam(team) : default;
                 bool identified = friendly || (echo.Mask & IntelMask.Optical) != 0;
-                var unitZoom = zoom;
-                if (!identified) unitZoom.World25DAlpha = unitZoom.TacticalIconAlpha = 0;
                 var unitVisual = visual;
                 if (mothers.TryGetComponent(entity, out var mother))
                     unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
-                var layerPose = new UnitLayerPose(definition, pose, turret, unitVisual, unitZoom, map);
-                var color = new float4(seatPalette[seat.SeatIndex], 1f);
+                var layerPose = identified ? new UnitLayerPose(definition, pose, turret, unitVisual, zoom, map) : default;
+                var neutral = new float4(1);
+                var color = identified ? new float4(seatPalette[seat.SeatIndex], 1f) : neutral;
                 var layers = links;
-                writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);
-                bool dormant = connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
-                writer.Apply(layers.ChassisEntity, layerPose.Get(UnitLayerKind.Chassis), color,dormant);
+                writer.Apply(layers.ShadowEntity, identified ? layerPose.Get(UnitLayerKind.Shadow) : default, color);
+                bool dormant = identified && connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
+                writer.Apply(layers.ChassisEntity, identified ? layerPose.Get(UnitLayerKind.Chassis) : default, color,dormant);
                 if (layers.TurretEntity != Entity.Null)
-                    writer.Apply(layers.TurretEntity, layerPose.Get(UnitLayerKind.Turret), color,dormant);
-                writer.Apply(layers.IconEntity, layerPose.Get(UnitLayerKind.TacticalIcon), color);
+                    writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
+                writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default, color);
                 bool sonar = !identified && (echo.Mask & IntelMask.Sonar) != 0;
                 bool radar = !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
                 var billboard = new quaternion(new float3x3(zoom.CameraRight,zoom.CameraUp,math.cross(zoom.CameraRight,zoom.CameraUp)));
@@ -273,7 +282,7 @@ namespace RtsDemo.Presentation
                 }
                 var marker = LocalTransform.FromPositionRotationScale(new float3(echo.Position.x,surface+.15f,echo.Position.y),
                     billboard,zoom.IconWorldScale);
-                var neutral = new float4(1);
+                if (!radar && !sonar) marker = default;
                 writer.Apply(layers.RadarSquare,(marker,radar ? 1f : 0f),neutral);
                 writer.Apply(layers.SonarDiamond,(marker,sonar ? 1f : 0f),neutral);
                 var heading = marker;

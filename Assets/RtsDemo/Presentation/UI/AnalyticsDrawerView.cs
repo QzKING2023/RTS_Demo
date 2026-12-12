@@ -199,7 +199,9 @@ namespace RtsDemo.Presentation.UI
                     state.AppendEvent(data.DoctrineEvents[i].Event);
             }
 
-            if (!open) return;
+            // Rebind even a closed drawer when the observer changes. A previously selected
+            // milestone must no longer be actionable through the chart or event feed.
+            if (!open && ledgerMatchToken == data.DoctrineMatchToken && ledgerMatchToken != null) return;
             if (data.DoctrineMatchToken == null || ledgerMatchToken != data.DoctrineMatchToken ||
                 ledgerTick != data.Tick || ledgerFinished != data.Finished)
             {
@@ -209,7 +211,7 @@ namespace RtsDemo.Presentation.UI
                 ledgerTick = data.Tick;
                 ledgerFinished = data.Finished;
             }
-            RefreshEventFeed(force: false);
+            RefreshEventFeed(force: !open);
             chartsView?.ApplySnapshot(data);
         }
 
@@ -541,7 +543,7 @@ namespace RtsDemo.Presentation.UI
 
         private void RefreshEventFeed(bool force)
         {
-            if (!open) return;
+            if (!open && !force) return;
             if (eventsScroll == null || state == null) return;
             var entries = state.Entries;
             int count = entries.Count;

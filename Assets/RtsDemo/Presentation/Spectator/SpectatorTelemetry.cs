@@ -102,6 +102,96 @@ namespace RtsDemo.Presentation
         public double MatchTimeSeconds => Tick / (double)MatchState.TickRate;
     }
 
+    // The collector keeps the complete replay. A live team HUD receives only its own accounts
+    // and event locations, including samples recorded before the observer changed.
+    internal sealed class TeamTelemetryView
+    {
+        readonly SeatTimeSeriesSample[] seats = new SeatTimeSeriesSample[MatchLaunchConfig.SeatCount];
+        readonly SpectatorTelemetrySnapshot view = new();
+        int eventCursor;
+        uint recorded;
+        object matchToken;
+        TelemetryTimeSeriesBuffer sourceSeries;
+        public SpectatorAnalyticsState Analytics { get; } = new();
+        public int Team { get; private set; } = -1;
+
+        public SpectatorTelemetrySnapshot Read(SpectatorTelemetrySnapshot source, int team)
+        {
+            if (team != Team || matchToken != source.DoctrineMatchToken || sourceSeries != source.TimeSeries ||
+                source.DoctrineEvents.Count < eventCursor || source.Tick < view.Tick)
+            {
+                Team = team;
+                matchToken = source.DoctrineMatchToken;
+                sourceSeries = source.TimeSeries;
+                view.DoctrineMatchToken = new object();
+                eventCursor = 0;
+                recorded = 0;
+                Analytics.Reset();
+                view.DoctrineEvents.Clear();
+                view.TimeSeries?.Reset();
+                view.HasDoctrineEvent = false;
+                view.LatestDoctrineSequence = 0;
+                view.LatestDoctrineSummary = string.Empty;
+            }
+            view.Match = source.Match;
+            view.Seed = source.Seed;
+            view.MapPreset = source.MapPreset;
+            view.Tick = source.Tick;
+            view.WinningTeam = source.WinningTeam;
+            view.TeamAlpha = team == 0 ? source.TeamAlpha : default;
+            view.TeamBravo = team == 1 ? source.TeamBravo : default;
+            for (int i = 0; i < view.Seats.Length; i++)
+                view.Seats[i] = source.Seats[i].TeamIndex == team ? source.Seats[i] : default;
+            view.Performance = source.Performance;
+            view.Performance.ActiveMobileUnits = view.TeamAlpha.ActiveMobileUnits + view.TeamBravo.ActiveMobileUnits;
+            view.Performance.CurrentInFlightProjectiles = view.Performance.PeakInFlightProjectiles = 0;
+            for (; eventCursor < source.DoctrineEvents.Count; eventCursor++)
+            {
+                var entry = source.DoctrineEvents[eventCursor];
+                if (entry.Event.TeamIndex != team) continue;
+                Analytics.AppendEvent(entry.Event);
+                view.DoctrineEvents.Add(entry);
+                view.HasDoctrineEvent = true;
+                view.LatestDoctrineSequence = entry.Event.Sequence;
+                view.LatestDoctrineSummary = SpectatorFormatters.FormatDoctrineSummary(entry.Event);
+            }
+            if (sourceSeries != null)
+                SyncHistory();
+            else view.TimeSeries = null;
+            return view;
+        }
+
+        void SyncHistory()
+        {
+            if (view.TimeSeries == null || view.TimeSeries.Capacity != sourceSeries.Capacity)
+                view.TimeSeries = new TelemetryTimeSeriesBuffer(sourceSeries.Capacity);
+            view.TimeSeries.ObserverTeam = Team;
+            // A wrapped buffer can advance past the last sample while the drawer is closed.
+            uint pending = sourceSeries.TotalSamplesRecorded - recorded;
+            if (pending > sourceSeries.Count)
+            {
+                view.TimeSeries.Reset();
+                pending = (uint)sourceSeries.Count;
+            }
+            for (int i = sourceSeries.Count - (int)pending; i < sourceSeries.Count; i++)
+            {
+                var sample = sourceSeries.GetSample(i);
+                if (Team == 0) sample.TeamBravo = default;
+                else sample.TeamAlpha = default;
+                sample.ActiveMobileUnits = sample.TeamAlpha.ActiveMobileUnits + sample.TeamBravo.ActiveMobileUnits;
+                sample.PeakInFlightProjectiles = sample.CumulativePeakProjectiles = 0;
+                for (int j = 0; j < seats.Length; j++)
+                {
+                    var seat = sourceSeries.GetSeatSample(i, j);
+                    seats[j] = seat.TeamIndex == Team ? seat : default;
+                }
+                view.TimeSeries.AppendSample(sample, seats);
+            }
+            recorded = sourceSeries.TotalSamplesRecorded;
+            view.TimeSeries.SyncMilestones(view.DoctrineEvents);
+        }
+    }
+
     public sealed class SpectatorTelemetryCollector
     {
         private const int FrameWindow = 120;

@@ -722,8 +722,7 @@ namespace RtsDemo.Simulation
             {
                 var enemy = bodies[focusIndex];
                 if (enemy.Hp > 0 && enemy.Owner.TeamIndex != b.Owner.TeamIndex &&
-                    math.distancesq(b.Pose.Position,enemy.Pose.Position) <= limit &&
-                    TryAim(ref map,b,enemy,origin,out var focusedVelocity,out var focusedTime))
+                    TryAim(ref map,b,enemy,math.distancesq(b.Pose.Position,enemy.Pose.Position),origin,out var focusedVelocity,out var focusedTime))
                 {
                     velocity = focusedVelocity;
                     time = focusedTime;
@@ -749,7 +748,7 @@ namespace RtsDemo.Simulation
                             float dist = math.distancesq(b.Pose.Position,enemy.Pose.Position);
                             if (enemy.Owner.TeamIndex == b.Owner.TeamIndex || enemy.Hp <= 0 || dist > limit ||
                                 (dist == limit && best >= 0 && enemy.Id > bodies[best].Id)) continue;
-                            if (!TryAim(ref map,b,enemy,origin,out float3 v,out float t)) continue;
+                            if (!TryAim(ref map,b,enemy,dist,origin,out float3 v,out float t)) continue;
                             best = j;
                             limit = dist;
                             velocity = v;
@@ -761,14 +760,24 @@ namespace RtsDemo.Simulation
             return best;
         }
 
-        private static bool TryAim(ref MapBlueprintBlob map, Body b, Body enemy, float3 origin, out float3 v, out float t)
+        // For a live opposing pair. Passing this check does not guarantee a clear 3D path.
+        public static bool IsCandidate(in UnitDefinitionBlob source, in UnitDefinitionBlob target,
+            float horizontalDistanceSq, IntelMask contact)
+        {
+            var weapon = source.Weapon;
+            return weapon.Mode != WeaponMode.None && horizontalDistanceSq <= weapon.Range * weapon.Range &&
+                Matches(weapon.TargetDomains, target.Identity.Domain) &&
+                source.Space.AllowsTarget(target.Space.Band) &&
+                (contact & (IntelMask.Optical | (weapon.Waterborne ? IntelMask.Sonar : IntelMask.Radar))) != 0;
+        }
+
+        private static bool TryAim(ref MapBlueprintBlob map, Body b, Body enemy, float distanceSq, float3 origin, out float3 v, out float t)
         {
             var weapon = b.Def.Weapon;
             v = default;
             t = 0;
             var contact = enemy.Intel.ForTeam(b.Owner.TeamIndex).Mask;
-            if (!Matches(weapon.TargetDomains,enemy.Def.Identity.Domain) ||
-                (contact & (IntelMask.Optical | (weapon.Waterborne ? IntelMask.Sonar : IntelMask.Radar))) == 0) return false;
+            if (!IsCandidate(b.Def, enemy.Def, distanceSq, contact)) return false;
             float3 aim = enemy.Center;
             if (weapon.Waterborne && enemy.Def.Identity.Domain == CombatDomain.SeaSurface) aim.y = map.WaterY;
             v = aim-origin;

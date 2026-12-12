@@ -26,6 +26,11 @@ namespace RtsDemo.Presentation.UI
 
         private readonly SpectatorTelemetryCollector telemetryCollector = new();
         private readonly SpectatorTelemetrySnapshot snapshot = new();
+        private readonly TeamTelemetryView teamView = new();
+        private SpectatorTelemetrySnapshot complete;
+        private int displayedTeam = -1;
+        private uint? focusedEvent;
+        private Vector3 eventFocus;
         private readonly SeatCardRefs[] alphaCards = new SeatCardRefs[WingSlots];
         private readonly SeatCardRefs[] bravoCards = new SeatCardRefs[WingSlots];
         private readonly SeatRowRefs[] modalRows = new SeatRowRefs[TotalSeats];
@@ -118,9 +123,9 @@ namespace RtsDemo.Presentation.UI
         public BatchMatchRunner BatchRunner { get; private set; }
         public BatchMatchLedger BatchLedger { get; private set; }
         internal string BatchLedgerPath { get; private set; }
-        public SpectatorTelemetrySnapshot LatestSnapshot => snapshot;
-        public SpectatorAnalyticsState AnalyticsState => telemetryCollector.Analytics;
-        public TelemetryTimeSeriesBuffer TimeSeries => telemetryCollector.TimeSeries;
+        public SpectatorTelemetrySnapshot LatestSnapshot => displayed ?? snapshot;
+        public SpectatorAnalyticsState AnalyticsState => displayedTeam < 0 ? telemetryCollector.Analytics : teamView.Analytics;
+        public TelemetryTimeSeriesBuffer TimeSeries => LatestSnapshot.TimeSeries;
         public AnalyticsDrawerTab ActiveAnalyticsTab => analyticsDrawerView?.ActiveTab ?? AnalyticsDrawerTab.Ledger;
         public TelemetryChartGroup ActiveChartGroup => analyticsDrawerView?.ActiveChartGroup ?? TelemetryChartGroup.MassAndReclaim;
         public TelemetrySeriesViewMode ActiveChartViewMode => analyticsDrawerView?.ActiveChartViewMode ?? TelemetrySeriesViewMode.TeamAggregate;
@@ -551,7 +556,7 @@ namespace RtsDemo.Presentation.UI
             FontDefinition? fontDef = monoFontAsset != null
                 ? FontDefinition.FromSDFFont(monoFontAsset)
                 : (FontDefinition?)null;
-            analyticsDrawerView = new AnalyticsDrawerView(analyticsDrawerHost, telemetryCollector.Analytics, fontDef);
+            analyticsDrawerView = new AnalyticsDrawerView(analyticsDrawerHost, AnalyticsState, fontDef);
             analyticsDrawerView.CloseRequested += () => SetAnalyticsDrawerOpen(false);
             analyticsDrawerView.TabChanged += tab => AnalyticsTabChanged?.Invoke(tab);
             analyticsDrawerView.EventFocusRequested += OnDoctrineEventFocusRequested;
@@ -679,10 +684,12 @@ namespace RtsDemo.Presentation.UI
 
         private void OnBootstrapMatchStarted(MatchLaunchConfig config, Entity match)
         {
+            complete = null;
+            focusedEvent = null;
             if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             analyticsDrawerView?.ResetFilters();
-            analyticsDrawerView?.SetState(telemetryCollector.Analytics);
+            analyticsDrawerView?.SetState(AnalyticsState);
             bootstrap.PlaybackState.AnalyticsDrawerOpen = false;
             draftConfig = config.Clone();
             ApplyPlaybackState(bootstrap.PlaybackState);
@@ -696,6 +703,8 @@ namespace RtsDemo.Presentation.UI
 
         public void ResetState()
         {
+            complete = null;
+            focusedEvent = null;
             if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             analyticsDrawerView?.ResetFilters();
@@ -719,6 +728,8 @@ namespace RtsDemo.Presentation.UI
             if (playback == null) return;
             activePlayback = playback;
             if (diagnosticsOpen && playback.ObserverTeamIndex >= 0) SetDiagnostics(false);
+            if (complete != null && !complete.Finished && displayedTeam != playback.ObserverTeamIndex)
+                ApplySnapshot(complete);
 
             ToggleClass(speed05Btn, "hud-btn--active", !playback.IsPaused && Mathf.Approximately(playback.Speed, 0.5f));
             ToggleClass(speed1Btn, "hud-btn--active", !playback.IsPaused && Mathf.Approximately(playback.Speed, 1f));
@@ -748,7 +759,7 @@ namespace RtsDemo.Presentation.UI
 
         private static void SetText(Label label, string value)
         {
-            if (label.text != value) label.text = value;
+            if (label != null && label.text != value) label.text = value;
         }
 
         private static void SetWidth(VisualElement element, float percent)
@@ -760,6 +771,27 @@ namespace RtsDemo.Presentation.UI
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
             if (Root == null || data == null) return;
+            complete = data;
+            int team = data.Finished ? -1 : activePlayback.ObserverTeamIndex;
+            var tab = ActiveAnalyticsTab;
+            if (team >= 0) data = teamView.Read(data, team);
+            if (displayedTeam != team)
+            {
+                displayedTeam = team;
+                AnalyticsState.Tab = tab;
+                if (focusedEvent.HasValue && !AnalyticsState.TryGetFocusTarget(focusedEvent.Value, out _))
+                {
+                    var camera = Camera.main;
+                    if (camera != null && camera.TryGetComponent<StrategicZoomController>(out var zoom) &&
+                        zoom.FocusPoint == eventFocus)
+                        zoom.Recenter();
+                    focusedEvent = null;
+                }
+                analyticsDrawerView?.SetState(AnalyticsState);
+                analyticsDrawerView?.HighlightEvent(null);
+                analyticsDrawerView?.HoverChartAtTime(null);
+                displayed = null;
+            }
 
             bool updateMatch = data.DoctrineMatchToken == null || displayed != data ||
                 displayedMatchToken != data.DoctrineMatchToken || displayedTick != data.Tick || displayedFinished != data.Finished;
@@ -786,7 +818,7 @@ namespace RtsDemo.Presentation.UI
             if (perfUnitsLabel != null)
                 SetText(perfUnitsLabel, perf.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture));
             if (perfProjPeakLabel != null)
-                SetText(perfProjPeakLabel, perf.PeakInFlightProjectiles.ToString(CultureInfo.InvariantCulture));
+                SetText(perfProjPeakLabel, team >= 0 ? "—" : perf.PeakInFlightProjectiles.ToString(CultureInfo.InvariantCulture));
 
             // Bottom collapsed doctrine pill & Tab analytics replay drawer
             if (doctrineFeedLabel != null)
@@ -833,12 +865,19 @@ namespace RtsDemo.Presentation.UI
                 SetText(bravoUnitsLabel, data.TeamBravo.ActiveMobileUnits.ToString(CultureInfo.InvariantCulture));
             if (bravoMassNetLabel != null)
                 SetText(bravoMassNetLabel, SpectatorFormatters.FormatRate(bravoMassNet));
+            if (displayedTeam >= 0)
+            {
+                SetText(displayedTeam == 0 ? bravoCoresLabel : alphaCoresLabel, "—");
+                SetText(displayedTeam == 0 ? bravoUnitsLabel : alphaUnitsLabel, "—");
+                SetText(displayedTeam == 0 ? bravoMassNetLabel : alphaMassNetLabel, "—");
+            }
 
             if (clockLabel != null)
                 SetText(clockLabel, SpectatorFormatters.FormatClock(data.MatchTimeSeconds));
 
             if (tugAlphaFill != null)
             {
+                tugAlphaFill.parent.style.visibility = displayedTeam < 0 ? Visibility.Visible : Visibility.Hidden;
                 float alphaPos = Mathf.Max(0f, data.TeamAlpha.MassGeneration);
                 float bravoPos = Mathf.Max(0f, data.TeamBravo.MassGeneration);
                 float ratio = alphaPos + bravoPos > 0.001f ? alphaPos / (alphaPos + bravoPos) : 0.5f;
@@ -1136,11 +1175,17 @@ namespace RtsDemo.Presentation.UI
 
         public bool TryFocusDoctrineEvent(uint sequence)
         {
-            if (!telemetryCollector.Analytics.TryGetFocusTarget(sequence, out var worldPos))
+            if (!AnalyticsState.TryGetFocusTarget(sequence, out var worldPos))
                 return false;
             analyticsDrawerView?.HighlightEvent(sequence);
-            FocusWorldPosition(worldPos);
-            var entries = telemetryCollector.Analytics.Entries;
+            var camera = Camera.main;
+            if (camera != null && camera.TryGetComponent<StrategicZoomController>(out var zoom))
+            {
+                zoom.FocusWorldPosition(worldPos, minZoom: 0.58f);
+                eventFocus = zoom.FocusPoint;
+                focusedEvent = sequence;
+            }
+            var entries = AnalyticsState.Entries;
             for (int i = entries.Count - 1; i >= 0; i--)
             {
                 if (entries[i].Event.Sequence == sequence)
@@ -1154,23 +1199,12 @@ namespace RtsDemo.Presentation.UI
 
         private void OnChartMilestonePinActivated(TimelineMilestonePin pin)
         {
-            if (TryFocusDoctrineEvent(pin.Sequence)) return;
-            if (pin.HasLocation)
-                FocusWorldPosition(new Vector2(pin.WorldX, pin.WorldZ));
+            TryFocusDoctrineEvent(pin.Sequence);
         }
 
         private void OnDoctrineEventFocusRequested(DoctrineEventEntry entry)
         {
-            if ((entry.Event.ValidFields & RtsDemo.AI.AiEventFields.Location) == 0) return;
-            FocusWorldPosition(new Vector2(entry.Event.Position.x, entry.Event.Position.y));
-            DoctrineEventFocused?.Invoke(entry);
-        }
-
-        private void FocusWorldPosition(Vector2 worldXZ)
-        {
-            var cam = Camera.main;
-            if (cam != null && cam.TryGetComponent<StrategicZoomController>(out var zoom))
-                zoom.FocusWorldPosition(worldXZ, minZoom: 0.58f);
+            TryFocusDoctrineEvent(entry.Event.Sequence);
         }
 
         // ==================== MATCH ORCHESTRATOR MODAL ====================

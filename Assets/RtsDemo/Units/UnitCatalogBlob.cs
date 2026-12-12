@@ -173,6 +173,8 @@ namespace RtsDemo.Units
                 throw new ArgumentException($"Unit {asset.UnitId} has an invalid or missing identity.", nameof(asset));
 
             var space = asset.Space;
+            if ((space.ExcludedTargetBands & ~HeightBandMask.All) != 0)
+                throw new ArgumentException($"Unit {asset.UnitId} has invalid ExcludedTargetBands.", nameof(asset));
             if (!math.isfinite(asset.Chassis.ChassisRadius) || asset.Chassis.ChassisRadius <= 0)
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid ChassisRadius.", nameof(asset));
             if (!math.isfinite(space.BodyHeight) || space.BodyHeight <= 0)
