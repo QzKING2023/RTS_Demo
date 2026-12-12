@@ -42,6 +42,7 @@ namespace RtsDemo.Tests
         [Test] public void NormalPlayerIsInactive() =>
             Assert.That(BenchmarkArguments.Parse("player.exe", "-width", "2560").Enabled, Is.False);
 
+        [TestCase("-speed", "3")]
         [TestCase("-height", "")]
         [TestCase("-width", "-1")]
         [TestCase("-seed", "abc")]

@@ -7,7 +7,8 @@ namespace RtsDemo.Presentation
 {
     public sealed partial class BenchmarkArguments
     {
-        public bool Enabled, DiagnosticsEnabled;
+        public bool Enabled, EqualWork, DiagnosticsEnabled;
+        public int Speed = 1;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
         public uint Seed = 42;
         public float DurationSeconds = 60, TimeoutSeconds = 600;
@@ -44,6 +45,7 @@ namespace RtsDemo.Presentation
                     case "-height": valid = Positive(v, out a.Height); break;
                     case "-targetUnits": valid = Positive(v, out a.TargetUnits); break;
                     case "-seed": valid = uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out a.Seed) && a.Seed > 0; break;
+                    case "-speed": valid = Positive(v, out a.Speed) && a.Speed is 1 or 2 or 4; break;
                     case "-duration": valid = Seconds(v, out a.DurationSeconds); break;
                     case "-timeoutSeconds": valid = Seconds(v, out a.TimeoutSeconds); break;
                     case "-report":
@@ -61,6 +63,12 @@ namespace RtsDemo.Presentation
                     default: a.Errors.Add("Unknown option " + key); continue;
                 }
                 if (!valid) a.Errors.Add("Invalid value for " + key + ": " + v);
+            }
+            a.EqualWork = seen.Contains("-speed");
+            if (a.EqualWork)
+            {
+                if (seen.Contains("-duration")) a.Errors.Add("-duration and -speed are mutually exclusive");
+                a.DurationSeconds = 60f / a.Speed;
             }
             a.ValidateScenario();
             if (a.ReportPath == null) a.Errors.Add("Missing -report");

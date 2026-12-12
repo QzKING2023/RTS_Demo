@@ -15,6 +15,14 @@ namespace RtsDemo.Presentation
 
         public void DescribeScenario(BenchmarkArguments args, MatchLaunchConfig config)
         {
+            RequestedSeconds = args.DurationSeconds;
+            WindowMode = args.EqualWork ? "EqualWork" : "WallClock";
+            RequestedTicks = args.EqualWork ? MatchState.TickRate * 60 : 0;
+            TargetSpeed = args.Speed;
+            TimeoutSeconds = args.TimeoutSeconds;
+            Level = (args.EqualWork || args.DurationSeconds >= 60) && args.TargetUnits >= 3000 ? "Full" : "Smoke";
+            DiagnosticsEnabled = args.DiagnosticsEnabled;
+            Mode = DiagnosticsEnabled ? "Diagnostics" : "Timing";
             LoadSource = args.Direct ? "Direct" : args.Scenario == ScenarioKind.Growth ? "ParameterizedOpening" : "Opening";
             Scenario = args.Scenario.ToString();
             Map = args.Map.ToString();

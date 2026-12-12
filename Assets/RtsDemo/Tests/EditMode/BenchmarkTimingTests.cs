@@ -6,6 +6,44 @@ namespace RtsDemo.Tests
 {
     public class BenchmarkTimingTests
     {
+        [TestCase("1",60)]
+        [TestCase("2",30)]
+        [TestCase("4",15)]
+        public void SpeedSelectsEqualWorkWithoutChangingLegacyDefault(string speed, int seconds)
+        {
+            var args = BenchmarkArguments.Parse("-benchmark4v4","-report","run.json","-screenshotDir","imgs","-speed",speed);
+            Assert.That(args.Errors, Is.Empty);
+            Assert.That(args.DurationSeconds, Is.EqualTo(seconds));
+            var legacy = BenchmarkArguments.Parse("-benchmark4v4","-report","run.json","-screenshotDir","imgs");
+            Assert.That(legacy.DurationSeconds, Is.EqualTo(60));
+        }
+        [TestCase(4, 3600, 97.5, 33.33, BenchmarkStatus.Passed)]
+        [TestCase(2, 6000, 97.5, 33.33, BenchmarkStatus.Passed)]
+        [TestCase(4, 3600, 97.49, 33.33, BenchmarkStatus.MissedTarget)]
+        [TestCase(2, 6000, 100, 33.34, BenchmarkStatus.MissedTarget)]
+        public void EqualWorkChecksBothInclusiveThresholds(int speed, int units, double attainment,
+            double p95, BenchmarkStatus expected)
+        {
+            var run = EqualWorkSample(units, speed, attainment, p95);
+            run.EvaluateWindow();
+            Assert.That(run.Status, Is.EqualTo(expected.ToString()));
+            Assert.That(run.TargetAttainmentPercent, Is.EqualTo(attainment).Within(1e-9));
+        }
+
+        static BenchmarkReportData EqualWorkSample(int units, int speed, double attainment, double p95)
+        {
+            var run = new BenchmarkReportData
+            {
+                TargetSpeed = speed, TargetUnits = units, MinLiveMobileUnits = units,
+                Scenario = "Static", WindowMode = "EqualWork", RequestedTicks = 1800,
+                WindowStartTick = 301, WindowEndTick = 2101, RequestedSeconds = 60d / speed
+            };
+            for (uint tick = 302; tick <= 2101; tick++)
+                run.RecordTick(new ClashTickSample { Tick = tick, LiveMobileUnits = units }, (int)tick);
+            run.RecordFrame(2101, p95, 0);
+            run.SummarizeTiming(6000d / speed / attainment);
+            return run;
+        }
         [Test]
         public void ResourceTelemetrySeparatesFrameAndTickAllocations()
         {
@@ -41,6 +79,25 @@ namespace RtsDemo.Tests
             Assert.That(result.LastMainThreadBytes >= 256 || result.LastAllocationEvents > 0, Is.True);
         }
 
+        [Test] public void EqualWorkRejectsSkippedTickEvenIfCountAndEndpointsMatch()
+        {
+            var run = EqualWorkSample(3600, 4, 100, 10);
+            run.TickSamples[2] = run.TickSamples[3];
+            run.EvaluateWindow();
+            Assert.That(run.Status, Is.EqualTo("InsufficientWindow"));
+        }
+        [Test] public void DiagnosticReportPreservesModeAcrossSpeedSelection()
+        {
+            var args = BenchmarkArguments.Parse("-benchmark4v4","-report","run.json","-screenshotDir","imgs",
+                "-speed","4","-diagnostics");
+            var run = new BenchmarkReportData();
+            run.DescribeScenario(args,args.LaunchConfig());
+            Assert.That(run.Mode, Is.EqualTo("Diagnostics"));
+            Assert.That(run.DiagnosticsEnabled, Is.True);
+            Assert.That(run.WindowMode, Is.EqualTo("EqualWork"));
+            Assert.That(run.RequestedTicks, Is.EqualTo(1800));
+            Assert.That(run.TargetSpeed, Is.EqualTo(4));
+        }
         [Test] public void EmptyWindowAndSubsequentMatchWithZeroLoadHaveDistinctCostStates()
         {
             var empty = new BenchmarkReportData();
