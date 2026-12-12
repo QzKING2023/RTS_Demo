@@ -5,18 +5,46 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    [Serializable] public class FrameTimingSummary
+    [Serializable] public class TimingSummary
     {
         public int Count;
-        public double P50Ms, P95Ms, P99Ms, MaxMs, PercentWithinBudget;
-        public static FrameTimingSummary From(List<double> samples)
+        public double MeanMs, P50Ms, P95Ms, P99Ms, MaxMs;
+
+        protected void Calculate(List<double> samples)
         {
-            var s = samples.ToArray();
-            Array.Sort(s);
-            if (s.Length == 0) return new FrameTimingSummary();
-            double Rank(double p) => s[(int)Math.Ceiling(p * s.Length) - 1];
-            return new FrameTimingSummary { Count = s.Length, P50Ms = Rank(.5), P95Ms = Rank(.95),
-                P99Ms = Rank(.99), MaxMs = Rank(1), PercentWithinBudget = 100d * Array.FindAll(s, x => x <= 33.3).Length / s.Length };
+            Count = samples.Count;
+            if (Count == 0) return;
+            foreach (double ms in samples) MeanMs += ms;
+            MeanMs /= Count;
+            var sorted = samples.ToArray();
+            Array.Sort(sorted);
+            double Rank(double p) => sorted[(int)Math.Ceiling(p * Count) - 1];
+            P50Ms = Rank(.5);
+            P95Ms = Rank(.95);
+            P99Ms = Rank(.99);
+            MaxMs = sorted[Count - 1];
+        }
+
+        public static TimingSummary From(List<double> samples)
+        {
+            var result = new TimingSummary();
+            result.Calculate(samples);
+            return result;
+        }
+    }
+
+    [Serializable] public class FrameTimingSummary : TimingSummary
+    {
+        public double PercentWithinBudget;
+
+        public new static FrameTimingSummary From(List<double> samples)
+        {
+            var result = new FrameTimingSummary();
+            result.Calculate(samples);
+            int within = 0;
+            foreach (double ms in samples) if (ms <= 33.3) within++;
+            if (result.Count > 0) result.PercentWithinBudget = 100d * within / result.Count;
+            return result;
         }
     }
 

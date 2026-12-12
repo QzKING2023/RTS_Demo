@@ -16,7 +16,6 @@ namespace RtsDemo.Presentation
     {
         BenchmarkArguments args;
         readonly BenchmarkReportData report = new();
-        readonly List<double> frames = new(32768), ecs = new(32768);
         SpectatorBootstrap bootstrap;
         SpectatorHudController hud;
         StrategicZoomController zoom;
@@ -25,7 +24,6 @@ namespace RtsDemo.Presentation
         ClashTickSample latest;
         uint alpha, bravo, fire;
         bool measuring;
-        long mobileSum;
         Bounds bounds;
         RenderTexture renderTarget, previousCameraTarget, previousPanelTarget;
         Camera renderCamera;
@@ -94,8 +92,7 @@ namespace RtsDemo.Presentation
             if (sample.DamageDealtByTeam.y > 0) bravo = sample.Tick;
             if (sample.ShotsFired > 0) fire = sample.Tick;
             if (!measuring) return;
-            report.TickCount++;
-            mobileSum += sample.LiveMobileUnits;
+            report.RecordTick(sample, Time.frameCount);
             report.MinLiveMobileUnits = Math.Min(report.MinLiveMobileUnits, sample.LiveMobileUnits);
             report.MaxLiveMobileUnits = Math.Max(report.MaxLiveMobileUnits, sample.LiveMobileUnits);
             report.MaxStructures = Math.Max(report.MaxStructures, sample.LiveStructures);
@@ -210,29 +207,20 @@ namespace RtsDemo.Presentation
             report.TwoSidedCombatSustained = true;
             measuring = true;
             timer.Restart();
-            double previous = 0, ecsSum = 0;
+            double previous = 0;
             while (previous < args.DurationSeconds && !State.Finished)
             {
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
-                frames.Add((now-previous)*1000);
+                report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
-                double ms = hud.LatestSnapshot.Performance.SimEcsMs;
-                ecs.Add(ms);
-                ecsSum += ms;
                 float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
                 zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
             measuring = false;
             report.WindowEndTick = latest.Tick;
-            report.WallElapsedSeconds = previous;
-            report.SimElapsedSeconds = (latest.Tick-report.WindowStartTick)/(double)MatchState.TickRate;
-            report.ClockDriftSeconds = report.SimElapsedSeconds-previous;
+            report.SummarizeTiming(previous);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
-            else report.AvgLiveMobileUnits = mobileSum / (double)report.TickCount;
-            report.Frames = FrameTimingSummary.From(frames);
-            if (ecs.Count > 0) report.AvgSimEcsMs = ecsSum / ecs.Count;
-            report.P95SimEcsMs = FrameTimingSummary.From(ecs).P95Ms;
             recorder.Unbind();
             report.EvaluateWindow();
             if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }

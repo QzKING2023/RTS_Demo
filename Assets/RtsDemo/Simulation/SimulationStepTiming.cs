@@ -11,6 +11,7 @@ namespace RtsDemo.Simulation
         public int IntervalPeakInFlightProjectiles;
         internal long StartedAt;
         internal long AccumulatedTicks;
+        public double LastStepMs;
     }
 
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup), OrderFirst = true)]
@@ -49,7 +50,9 @@ namespace RtsDemo.Simulation
             if (metrics.StartedAt == 0)
                 return;
 
-            metrics.AccumulatedTicks += Stopwatch.GetTimestamp() - metrics.StartedAt;
+            long elapsed = Stopwatch.GetTimestamp() - metrics.StartedAt;
+            metrics.AccumulatedTicks += elapsed;
+            metrics.LastStepMs = elapsed * (1000.0 / Stopwatch.Frequency);
             metrics.StartedAt = 0;
             if (EntityManager.HasBuffer<Projectile>(metrics.Match))
             {
