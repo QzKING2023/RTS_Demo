@@ -15,7 +15,8 @@ namespace RtsDemo.Simulation
         public int LiveMobileUnits, LiveStructures, WreckageCount, LiveSeats;
         public FixedList64Bytes<int> MobileUnitsBySeat;
         // Bit n represents faction n with at least one surviving mobile unit.
-        public int MobileFactionMask;
+        public int MobileFactionMask, MovedUnits, LatticeLinks;
+        public int4 DomainCounts;
         public int InFlightProjectiles, TickPeakInFlightProjectiles, PeakInFlightProjectiles;
         public double2 DamageDealtByTeam;
     }
@@ -63,6 +64,10 @@ namespace RtsDemo.Simulation
                 InFlightProjectiles = manager.GetBuffer<Projectile>(match, true).Length
             };
             result.MobileUnitsBySeat.Length = 8;
+            if (manager.HasComponent<ScriptedOrders>(match))
+                result.MovedUnits = manager.GetComponentData<ScriptedOrders>(match).Moved;
+            if (manager.HasBuffer<LatticeLink>(match))
+                result.LatticeLinks = manager.GetBuffer<LatticeLink>(match,true).Length;
             // Combat appends all shots before resolving impacts. Each lance consumes one shot ID
             // but never enters the projectile buffer. Same-tick launches and removals count here.
             int launches = checked((int)result.ShotsFired);
@@ -86,6 +91,7 @@ namespace RtsDemo.Simulation
                     if (!(hp[i].Current > 0)) continue;
                     if (identity[i].IsStructure) { result.LiveStructures++; continue; }
                     result.LiveMobileUnits++;
+                    result.DomainCounts[(int)identity[i].Domain]++;
                     result.MobileUnitsBySeat[owner[i].SeatIndex]++;
                     result.MobileFactionMask |= 1 << (int)identity[i].Faction;
                 }

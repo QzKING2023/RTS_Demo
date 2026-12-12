@@ -60,6 +60,7 @@ namespace RtsDemo.Presentation
         internal static void Start(EntityManager manager, MatchSetup setup, MatchLaunchConfig config, ref Entity match)
         {
             match = MatchSpawner.Start(manager, setup);
+            if (config.Scenario != null && config.Scenario.Apply(manager, match)) return;
             StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
         }
 

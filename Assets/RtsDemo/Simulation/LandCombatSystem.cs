@@ -194,7 +194,10 @@ namespace RtsDemo.Simulation
                 }
             var targeting = new Targeting { FocusIndices=focusIndices, Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), Results=aims, Movement=true };
             SystemAPI.TryGetSingletonBuffer<AiControlledSeat>(out var controlled);
-            int controlledMask=0;
+            // Scripted formations use explicit movement orders, like AI-controlled seats.
+            bool scripted = SystemAPI.HasSingleton<ScriptedOrders>();
+            int moved = 0;
+            int controlledMask = scripted ? 255 : 0;
             if(controlled.IsCreated)
                 foreach(var seat in controlled) controlledMask |= 1<<seat.SeatIndex;
             bool movementIntel=false;
@@ -271,12 +274,14 @@ namespace RtsDemo.Simulation
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
                 changedPosition=true;
+                moved++;
                 grid.Relocate(i,previous,b.Pose.Position);
                 if(b.Owner.TeamIndex==0) gridTeam0.Relocate(i,previous,b.Pose.Position);
                 else gridTeam1.Relocate(i,previous,b.Pose.Position);
                 if (parallel) movedGrid.Add(grid.Cell(b.Pose.Position),i);
                 bodies[i] = b;
             }
+            if (scripted) SystemAPI.SetSingleton(new ScriptedOrders { Moved = moved });
             if(!movementIntel || changedPosition) IntelQuery.Merge(blueprint,gridTeam0,gridTeam1,bodies,visibility,maxRange);
             targeting.Movement=false;
             targeting.Evaluate();
