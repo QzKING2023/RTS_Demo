@@ -27,6 +27,7 @@ namespace RtsDemo.Tests.PlayMode
         public readonly SpectatorBootstrap Spectator;
         private readonly FixedStepSimulationSystemGroup group;
         private readonly bool priorEnabled;
+        private string capturePrefix;
         public EntityManager Manager => Spectator.ActiveWorld.EntityManager;
         public Entity Match => Spectator.ActiveMatch;
         public uint Tick => Manager.GetComponentData<MatchState>(Match).Tick;
@@ -116,7 +117,7 @@ namespace RtsDemo.Tests.PlayMode
 
         public static IEnumerator Check(ushort id, UnitAppearance sample = null)
         {
-            using var duel = new FixedEngagement();
+            using var duel = new FixedEngagement { capturePrefix = sample == null ? "" : "sample-" };
             var prefab = sample != null ? sample : UnitAppearance.LoadDefaults().Single(p => p.UnitId == id);
             var definitions = new[] { prefab };
             duel.Launch(id, id, definitions);
@@ -234,7 +235,7 @@ namespace RtsDemo.Tests.PlayMode
                 View.orthographicSize = above ? 2.8f : 1.25f;
                 yield return null;
                 CaptureFrame(target, pixels);
-                File.WriteAllBytes(Path.Combine(folder, $"{model.UnitId}-{moment}-{Tick}.png"), pixels.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(folder, $"{capturePrefix}{model.UnitId}-{moment}-{Tick}.png"), pixels.EncodeToPNG());
             }
             finally
             {
