@@ -199,7 +199,7 @@ namespace RtsDemo.Simulation
             SystemAPI.TryGetSingletonBuffer<AiControlledSeat>(out var controlled);
             // Scripted formations use explicit movement orders, like AI-controlled seats.
             bool scripted = SystemAPI.HasSingleton<ScriptedOrders>();
-            int moved = 0;
+            var evidence = new ScriptedOrders();
             int controlledMask = scripted ? 255 : 0;
             if(controlled.IsCreated)
                 foreach(var seat in controlled) controlledMask |= 1<<seat.SeatIndex;
@@ -222,6 +222,16 @@ namespace RtsDemo.Simulation
                 var b=bodies[i];
                 if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
                 if(!b.Order.HasGoal && ((controlledMask & (1<<b.Owner.SeatIndex))!=0 || aims[i].Target>=0)) continue;
+                if (scripted)
+                {
+                    int2 cell = grid.Cell(b.Pose.Position);
+                    if (math.cmax(math.abs(cell - b.Order.GoalCell)) <= 2) evidence.NearGoalUnits++;
+                    var tile = map.Cells[cell.y * map.Size.x + cell.x];
+                    if (b.Def.Identity.Domain == CombatDomain.Land &&
+                        (tile.Tier == ElevationTier.Plateau ||
+                        (tile.Tier == ElevationTier.Plains && tile.Ramp != RampDirection.None)))
+                        evidence.RampUnits++;
+                }
                 PlanMove(ref map,i,b);
             }
             if (tracking)
@@ -280,7 +290,9 @@ namespace RtsDemo.Simulation
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
                 changedPosition=true;
-                moved++;
+                evidence.Moved++;
+                if (scripted && math.any(grid.Cell(previous) != grid.Cell(b.Pose.Position)))
+                    evidence.CellCrossings++;
                 grid.Relocate(i,previous,b.Pose.Position);
                 if(b.Owner.TeamIndex==0) gridTeam0.Relocate(i,previous,b.Pose.Position);
                 else gridTeam1.Relocate(i,previous,b.Pose.Position);
@@ -288,7 +300,7 @@ namespace RtsDemo.Simulation
                 bodies[i] = b;
             }
             movement.Dispose();
-            if (scripted) SystemAPI.SetSingleton(new ScriptedOrders { Moved = moved });
+            if (scripted) SystemAPI.SetSingleton(evidence);
             if(!movementIntel || changedPosition) IntelQuery.Merge(blueprint,gridTeam0,gridTeam1,bodies,visibility,maxRange);
             using var resolution = StageDiagnostics.Measure(Stage.CombatResolution);
             targeting.Movement=false;
@@ -493,20 +505,26 @@ namespace RtsDemo.Simulation
             if (layer != Entity.Null && state.EntityManager.Exists(layer)) ecb.DestroyEntity(layer);
         }
 
-        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover, bool amphibious)
+        private bool TryGetField(int3 key, out int offset)
         {
-            var key = new int3(goal, amphibious ? -2 : hover ? -1 : (int)domain);
             if (tracking) metrics.Queries++;
-            if (goalToOffset.TryGetValue(key,out int cached))
+            if (goalToOffset.TryGetValue(key,out offset))
             {
                 if (tracking) metrics.Hits++;
-                return cached;
+                return true;
             }
             if (tracking) { metrics.Misses++; metrics.Rebuilds++; }
-            int offset = fields.Length;
+            offset = fields.Length;
             if(cachedFieldCount==goalToOffset.Capacity) goalToOffset.Capacity*=2;
             goalToOffset.TryAdd(key,offset);
             cachedFieldCount++;
+            return false;
+        }
+
+        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover, bool amphibious)
+        {
+            var key = new int3(goal, amphibious ? -2 : hover ? -1 : (int)domain);
+            if (TryGetField(key, out int offset)) return offset;
             LandMovement.Integrate(ref map,goal,fields,offset,queue,domain,hover,amphibious);
             return offset;
         }
@@ -514,17 +532,7 @@ namespace RtsDemo.Simulation
         {
             int area = map.Size.x * map.Size.y;
             int3 key = new(grid.Cell(core.Pose.Position),4 + ship.Def.Identity.UnitId);
-            if (tracking) metrics.Queries++;
-            if (goalToOffset.TryGetValue(key,out int cached))
-            {
-                if (tracking) metrics.Hits++;
-                return cached;
-            }
-            if (tracking) { metrics.Misses++; metrics.Rebuilds++; }
-            int offset = fields.Length;
-            if(cachedFieldCount==goalToOffset.Capacity) goalToOffset.Capacity*=2;
-            goalToOffset.TryAdd(key,offset);
-            cachedFieldCount++;
+            if (TryGetField(key, out int offset)) return offset;
             queue.Clear();
             float range = math.min(ship.Def.Weapon.Range,math.max(ship.Def.Combat.OpticalRange,ship.Def.Combat.RadarRange));
             for (int i = 0; i < area; i++)

@@ -5,19 +5,21 @@ Run one player at a time after the Windows build in [benchmark.md](benchmark.md)
 ```powershell
 foreach ($n in 3600,6000,10000) {
     $out = "Builds/ladder/$n"
-    $p = Start-Process ./Builds/Windows/RTS_Demo.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "-screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -scenario March -spawnUnits $n -targetUnits $n -seed 42 -map TwinStraits -view Sweep -report $out/report.json -screenshotDir $out"
-    if ($p.ExitCode) { Write-Warning "Inspect $out/report.json"; break }
+    & ./Builds/Windows/RTS_Demo.exe -screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -scenario March -spawnUnits $n -targetUnits $n -seed 42 -map TwinStraits -view Sweep -report $out/report.json -screenshotDir $out | Out-Null
+    if ($LASTEXITCODE) { Write-Warning "Inspect $out/report.json"; break }
 }
 ```
 
-Use `-view Close`, `Full` or `Sweep` (default). The output captures both endpoint views after timing. Direct workloads have no victory requirement. Maps are TwinStraits, SplitBasin and HighCliffs. Override seat order with `-factions Atlas,Lattice,Amalgam,Atlas,Atlas,Lattice,Amalgam,Atlas`.
+Use `-view Close`, `Full` or `Sweep` (default). The output captures both endpoint views after timing. Direct workloads have no victory requirement. Maps are TwinStraits, SplitBasin and HighCliffs. For Growth and direct scenarios, override seat order with `-factions Atlas,Lattice,Amalgam,Atlas,Atlas,Lattice,Amalgam,Atlas`.
 
 * Normal4v4 (default) retains the normal opening. Growth starts with the same command cores and sets the AI production target per seat to the ceiling of spawnUnits / 8. Actual AI development depends on resources and combat.
 * Direct scenarios keep the original eight command cores and count mobile cores toward spawnUnits. Additional troops use `-domains 65,10,10,15` as relative weights in Land, SeaSurface, Submerged, Air order. This is the Mixed default. Other scenarios default to land reinforcements. The deployment divides each team's reinforcements by cumulative rounded-down weights. Each domain cycles over four seats. Terrain capacity failures invalidate the run. Deployment reserves whole cells per movement plane, so failure describes this formation's capacity.
 * Static holds positions without firing. March crosses each home flank. Dense converges on one rally point per side. Ramp sends ground troops onto each plateau through its single land ramp. Mixed requires all four domains. Wreckage scatters at least 500 additional salvage entities. Lattice requires a Lattice seat on each side and places 96 relays around each selected core.
 * Combat sends heavy breachers, scouts and frontline troops toward a shared contact zone. Allow for attrition with `-scenario Combat -spawnUnits 4800 -targetUnits 3600`. Shots and both teams' damage must stay within the trailing 150 ticks. Beam-only factions can fight without projectiles.
 
-Inspect LoadSource, SeatFactions, DomainWeights, FirstTickPopulation and TickSamples. MovedUnits counts actual displacements only for direct orders. LatticeLinks counts live topology links. A short run checks its own window only. Never infer a passed scale from SpawnUnits.
+Inspect LoadSource, SeatFactions, DomainWeights, FirstTickPopulation and TickSamples. MovedUnits counts actual displacements only for direct orders. LatticeLinks counts live topology links.
+
+March, Ramp and Dense require evidence on at least 10% of sampled ticks and at least two ticks. March requires 5% of deployed units moving (minimum two) and at least two cell crossings on each qualifying tick. Ramp requires two or more land units on ramps or plateaus and at least ten units within two cells of their goal. Dense requires at least 100 units within that distance. Both require at least two moving units. NearGoalUnits counts the five-by-five square centered on each ordered destination before movement. RampUnits counts actual occupation of terrain excluded from deployment. Neither measure guarantees a sustained throughput through the bottleneck. A short run checks its own window only. Never infer a passed scale from SpawnUnits.
 
 ## EditMode verification
 

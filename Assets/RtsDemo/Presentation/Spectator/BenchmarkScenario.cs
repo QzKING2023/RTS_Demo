@@ -36,10 +36,14 @@ namespace RtsDemo.Presentation
         {
             if (FirstTickPopulation != SpawnUnits)
                 Fail(BenchmarkStatus.InvalidLoad, $"First tick produced {FirstTickPopulation} instead of {SpawnUnits}");
+            bool Sustained(Func<BenchmarkTickSample, bool> active) =>
+                TickSamples.Count(active) >= Math.Max(2, (TickSamples.Count + 9) / 10);
             bool valid = kind switch
             {
                 ScenarioKind.Static => TickSamples.TrueForAll(t => t.MovedUnits == 0 && t.ShotsFired == 0),
-                ScenarioKind.March or ScenarioKind.Ramp or ScenarioKind.Dense => TickSamples.Exists(t => t.MovedUnits > 0),
+                ScenarioKind.March => Sustained(t => t.MovedUnits >= Math.Max(2, SpawnUnits / 20) && t.CellCrossings >= 2),
+                ScenarioKind.Ramp => Sustained(t => t.RampUnits >= 2 && t.NearGoalUnits >= 10 && t.MovedUnits >= 2),
+                ScenarioKind.Dense => Sustained(t => t.NearGoalUnits >= 100 && t.MovedUnits >= 2),
                 ScenarioKind.Mixed => TickSamples.TrueForAll(t => t.Land > 0 && t.SeaSurface > 0 && t.Submerged > 0 && t.Air > 0),
                 ScenarioKind.Wreckage => TickSamples.TrueForAll(t => t.WreckageCount >= 500),
                 ScenarioKind.Lattice => TickSamples.TrueForAll(t => t.LatticeLinks >= 100),
@@ -61,7 +65,8 @@ namespace RtsDemo.Presentation
         public bool RequiresCombat => !Direct || Scenario == ScenarioKind.Combat;
 
         static bool Named<T>(string value, out T option) where T : struct, Enum =>
-            Enum.TryParse(value, true, out option) && option.ToString().Equals(value, StringComparison.OrdinalIgnoreCase);
+            Enum.TryParse(value, true, out option) && Enum.IsDefined(typeof(T), option) &&
+            option.ToString().Equals(value, StringComparison.OrdinalIgnoreCase);
 
         bool ParseFactions(string value)
         {
@@ -85,6 +90,8 @@ namespace RtsDemo.Presentation
 
         void ValidateScenario()
         {
+            if (Scenario == ScenarioKind.Normal4v4 && Factions != null)
+                Errors.Add("-factions requires Growth or a direct scenario");
             if (Scenario == ScenarioKind.Normal4v4 && SpawnUnits != 0)
                 Errors.Add("-spawnUnits requires Growth or a direct scenario");
             if (Scenario != ScenarioKind.Normal4v4 && (SpawnUnits < 8 || SpawnUnits > 100000))
@@ -98,7 +105,7 @@ namespace RtsDemo.Presentation
         public MatchLaunchConfig LaunchConfig()
         {
             var config = MatchLaunchConfig.CreateDefault(4, Map, Seed);
-            if (Factions != null)
+            if (Scenario != ScenarioKind.Normal4v4 && Factions != null)
                 for (int i = 0; i < 8; i++) config.SetSeatFaction(i, Factions[i]);
             if (Scenario != ScenarioKind.Normal4v4)
                 config.Scenario = new ScenarioDeployment(Scenario, SpawnUnits, Domains);

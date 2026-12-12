@@ -10,8 +10,8 @@ Run from a clean checkout in PowerShell, on AC with the discrete GPU. Run only o
 The launcher replaces evidence in `Builds/bench/{1600,1440}`. Preserve each directory before repeating. For a single run, choose unique paths for both outputs.
 
 ```powershell
-$p = Start-Process ./Builds/Windows/RTS_Demo.exe -Wait -PassThru -ArgumentList '-screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -width 2560 -height 1600 -seed 42 -duration 60 -targetUnits 3000 -timeoutSeconds 600 -report Builds/run1/report.json -screenshotDir Builds/run1'
-$p.ExitCode
+& ./Builds/Windows/RTS_Demo.exe -screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -width 2560 -height 1600 -seed 42 -duration 60 -targetUnits 3000 -timeoutSeconds 600 -report Builds/run1/report.json -screenshotDir Builds/run1 | Out-Null
+$LASTEXITCODE
 ```
 
 The build script records HEAD in the player data directory. If unavailable, Revision is Unknown. The optional `-revision` argument overrides it for externally stamped builds. Identify artifacts with BuildGuid and RunId.
@@ -28,7 +28,7 @@ Check SchemaVersion, RunId, Level, Mode, configuration, process exit, Status, Va
 
 | Exit | Status |
 | --- | --- |
-| 0 | Passed |
+| 0 | Passed or Observed (no tier goal) |
 | 1 | MissedTarget |
 | 2 | InvalidArguments |
 | 3 | LoadNotReached |
@@ -59,7 +59,7 @@ foreach ($speed in 1,2,4) {
 
 Omit both `-speed` and `-duration` for the original 1× 60-second wall window. The two options are mutually exclusive. `WindowMode` is WallClock or EqualWork, independent of `Mode` (Timing or Diagnostics).
 
-For equal work, match the first qualifying Tick, warm up 300 Ticks at 1×, then run exactly 1,800 steps at the selected speed. Compare only runs with matching load, seed, scene, view and WindowStartTick. The interval excludes WindowStartTick and includes WindowEndTick. RequestedSeconds gives the ideal wall time of 60, 30 or 15 seconds. WallElapsedSeconds includes the last rendered frame. TargetAttainmentPercent is 100 × SimulationSpeed / TargetSpeed. Equal-work reports check 97.5% and 33.33 ms P95 inclusively. Apply the specification's high-speed acceptance to 3,600 units at 4× and 6,000 at 2×. Other equal-work configurations supply comparison data.
+For equal work, match the first qualifying Tick, warm up 300 Ticks at 1×, then run exactly 1,800 steps at the selected speed. Compare only runs with matching load, seed, scene, view and WindowStartTick. The interval excludes WindowStartTick and includes WindowEndTick. RequestedSeconds gives the ideal wall time of 60, 30 or 15 seconds. WallElapsedSeconds includes the last rendered frame. TargetAttainmentPercent is 100 × SimulationSpeed / TargetSpeed. Normal4v4 retains its legacy budget and drift checks. At 1×, synthetic workloads allow P95 up to 8.33, 16.67 and 33.33 ms at 3,600, 6,000 and 10,000 units respectively. The 3,600 tier also requires P99 at most 16.67 ms. At 3,600 units at 4× and 6,000 at 2×, speed attainment must reach 97.5% and P95 must stay at or below 33.33 ms. Other synthetic speed cohorts are observational.
 
 ## Developer panel (#25)
 
@@ -114,9 +114,11 @@ python scripts/benchmark.py full --report-only --checks checks.json
 A repeat with a run record is retained even on failure. Archive an interrupted
 folder before retrying if it contains raw output without an exit record.
 Partial selection still reports all missing groups and exits 1. Full requires
-a JSON check result such as `{"functional":true,"determinism":true}` supplied
-after reviewing regression and same-build hash tests. Include evidence paths
-and the tested revision as extra fields for traceability. Missing checks,
+a JSON check result such as `{"functional":true,"determinism":true,"revision":"<full tested SHA>"}` supplied
+after reviewing regression and same-build hash tests. The revision must match every sample.
+Keep one player BuildGuid per matrix, including resumed and report-only runs.
+Editor batch groups share a separate editor identity. Unavailable allocation
+counters block acceptance but preserve stage timing evidence. Missing checks,
 regressions, invalid samples, incomparable evidence, legacy failures or a
 performance regression above 10% block acceptance. Review any explicitly
 accepted tradeoff separately. Missed new targets remain visible without
