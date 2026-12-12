@@ -112,7 +112,7 @@ namespace RtsDemo.Tests
         [TestCase("missing definition", "Missing unit definition")]
         [TestCase("missing name", "identity")]
         [TestCase("invalid tier", "identity")]
-        [TestCase("invalid radius", "chassis")]
+        [TestCase("invalid radius", "Unit 101 has invalid ChassisRadius")]
         [TestCase("invalid stats", "combat")]
         [TestCase("empty catalog", "contain definitions")]
         public void InvalidCatalogIsRejected(string invalidInput, string error)

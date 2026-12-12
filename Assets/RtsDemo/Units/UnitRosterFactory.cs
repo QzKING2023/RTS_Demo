@@ -211,7 +211,34 @@ namespace RtsDemo.Units
                     }
                 }
             }
+            definition.Space = TrialSpace(id, domain, definition.Chassis.ChassisRadius);
             return definition;
+        }
+
+        // B0 trial values only. The horizontal radius seeds the initial height once, never at bake time.
+        private static UnitSpace TrialSpace(ushort id, CombatDomain domain, float radius)
+        {
+            var band = domain switch
+            {
+                CombatDomain.Land => HeightBand.Ground,
+                CombatDomain.SeaSurface => HeightBand.SeaSurface,
+                CombatDomain.Air => id is 105 or 309 ? HeightBand.LowAir : HeightBand.HighAir,
+                CombatDomain.Submerged => id is 104 or 304 ? HeightBand.Shallow : HeightBand.Deep,
+                _ => HeightBand.Unspecified
+            };
+            return new UnitSpace
+            {
+                Band = band,
+                BodyHeight = band switch
+                {
+                    HeightBand.LowAir or HeightBand.HighAir => .6f,
+                    HeightBand.Shallow => .5f,
+                    HeightBand.Deep => .8f,
+                    _ => radius * 2
+                },
+                ClearanceAbove = domain is CombatDomain.Air or CombatDomain.Submerged ? .1f : 0,
+                ClearanceBelow = domain is CombatDomain.Air or CombatDomain.Submerged ? .2f : 0
+            };
         }
     }
 }

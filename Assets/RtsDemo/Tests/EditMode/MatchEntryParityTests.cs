@@ -49,14 +49,14 @@ namespace RtsDemo.Tests
         public EntityManager Manager=>world.EntityManager;
         public MatchState State=>Manager.GetComponentData<MatchState>(Match);
 
-        public SpectatorEntryFixture(MatchLaunchConfig config)
+        public SpectatorEntryFixture(MatchLaunchConfig config, UnitCatalogAsset catalog = null)
         {
             try
             {
                 var map=config.BuildMap();
                 Entity mapEntity=default,catalogEntity=default,match=default;
                 Bind<InstallMap>("InstallMap")(Manager,map,ref mapBlob,ref mapEntity);
-                Bind<InstallCatalog>("InstallCatalog")(Manager,null,ref catalogBlob,ref catalogEntity);
+                Bind<InstallCatalog>("InstallCatalog")(Manager,catalog,ref catalogBlob,ref catalogEntity);
                 Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map,catalogBlob),config,ref match);
                 Match=match;
                 group=world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();

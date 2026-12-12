@@ -188,7 +188,7 @@ namespace RtsDemo.Tests
             using var f = Arena(204,terrain:(x,z) => new MapCell(x < 3 || x > 8 || island && x == 5
                 ? ElevationTier.Plains : ElevationTier.Seabed),configure:a =>
                 {
-                    if (a.UnitId == 101) a.Domain = CombatDomain.SeaSurface;
+                    if (a.UnitId == 101) CombatTestWorld.SetDomain(a, CombatDomain.SeaSurface);
                 });
             f.Step();
             Assert.That(f.Manager.GetBuffer<LaserLance>(f.Match).Length,Is.EqualTo(count));

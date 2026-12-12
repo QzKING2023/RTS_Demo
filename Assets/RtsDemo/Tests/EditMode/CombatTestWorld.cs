@@ -32,6 +32,20 @@ namespace RtsDemo.Tests
         }
         public RtsDemo.AI.AiDoctrineEvent[] Events =>
             Manager.GetBuffer<RtsDemo.AI.AiDoctrineEvent>(Match).AsNativeArray().ToArray();
+        public static void SetDomain(UnitDefinitionAsset unit, CombatDomain domain)
+        {
+            unit.Domain = domain;
+            unit.Space.Band = domain switch
+            {
+                CombatDomain.Land => HeightBand.Ground,
+                CombatDomain.SeaSurface => HeightBand.SeaSurface,
+                CombatDomain.Submerged => HeightBand.Shallow,
+                CombatDomain.Air => HeightBand.LowAir,
+                _ => throw new ArgumentOutOfRangeException(nameof(domain))
+            };
+            if (domain == CombatDomain.Submerged) unit.Space.BodyHeight = .5f;
+        }
+
         public static SeatSetup Funded(byte seat,int x,int y,params ushort[] roster)
         {
             var setup=Seat(seat,x,y,troops:0);

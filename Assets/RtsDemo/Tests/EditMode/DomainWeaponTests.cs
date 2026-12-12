@@ -18,7 +18,7 @@ namespace RtsDemo.Tests
                 new MapCell(island && x == 2 ? ElevationTier.Plains : ElevationTier.Shallows),a =>
             {
                 StreamingEconomyTests.Quiet(a);
-                if (a.UnitId == 201) a.Domain = CombatDomain.SeaSurface;
+                if (a.UnitId == 201) CombatTestWorld.SetDomain(a, CombatDomain.SeaSurface);
             });
             // Land bystander intersects the segment and lies within splash distance of the ship.
             f.Place(f.Units[2],15,6);
@@ -52,7 +52,7 @@ namespace RtsDemo.Tests
                 if (a.UnitId == shooterId) a.Weapon.Range = 24;
                 a.Combat.RadarRange = a.Combat.SonarRange = 32;
                 if (a.UnitId != shooterId) a.Weapon.Mode = WeaponMode.None;
-                if (a.UnitId == 201) a.Domain = target;
+                if (a.UnitId == 201) CombatTestWorld.SetDomain(a, target);
             });
             var victim = f.Units[^1];
             var shooter = f.Units[^2];
