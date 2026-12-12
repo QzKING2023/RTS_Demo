@@ -59,7 +59,7 @@ namespace RtsDemo.Presentation
             var colors = new List<Color32>();
             var triangles = new List<int>();
             if (index < FirstSpore)
-                Lobe(Vector3.zero, index == Flash ? new Vector3(.44f,.44f,.52f) : new Vector3(.13f,.13f,.76f), PaletteToken.KineticTracer);
+                Lobe(Vector3.zero, index == Flash ? new Vector3(.12f,.12f,.14f) : new Vector3(.05f,.05f,.29f), PaletteToken.KineticTracer);
             else
             {
                 var tint = Palette.ForSeat((byte)(index - FirstSpore));
