@@ -160,10 +160,12 @@ namespace RtsDemo.Presentation
         public float LandDepth => !prefabBody && definition.Identity.Domain == CombatDomain.Land
             ? definition.Space.HalfHeight + ChassisLift : 0;
 
-        public static LocalToWorld RenderMatrix((LocalTransform Transform, float Alpha) layer, float landDepth)
+        public static LocalToWorld RenderMatrix((LocalTransform Transform, float Alpha) layer, float landDepth,
+            float3 offset = default)
         {
             if (layer.Alpha <= .001f) return default;
             var matrix = layer.Transform.ToMatrix();
+            matrix.c3.xyz += offset;
             if (landDepth > 0) matrix.c1.y = landDepth;
             return new LocalToWorld { Value = matrix };
         }
@@ -306,7 +308,8 @@ namespace RtsDemo.Presentation
                     color, dormant, layerPose.LandDepth);
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
-                writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default, color);
+                writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default,
+                    color, offset: zoom.BillboardOffset);
                 bool sonar = !cleanView && !identified && (echo.Mask & IntelMask.Sonar) != 0;
                 bool radar = !cleanView && !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
                 var billboard = new quaternion(new float3x3(zoom.CameraRight,zoom.CameraUp,math.cross(zoom.CameraRight,zoom.CameraUp)));
@@ -319,15 +322,16 @@ namespace RtsDemo.Presentation
                 var marker = LocalTransform.FromPositionRotationScale(new float3(echo.Position.x,surface+.15f,echo.Position.y),
                     billboard,zoom.IconWorldScale);
                 if (!radar && !sonar) marker = default;
-                writer.Apply(layers.RadarSquare,(marker,radar ? 1f : 0f),neutral);
-                writer.Apply(layers.SonarDiamond,(marker,sonar ? 1f : 0f),neutral);
+                writer.Apply(layers.RadarSquare,(marker,radar ? 1f : 0f),neutral,offset: zoom.BillboardOffset);
+                writer.Apply(layers.SonarDiamond,(marker,sonar ? 1f : 0f),neutral,offset: zoom.BillboardOffset);
                 var heading = marker;
                 float3 velocity = new(echo.Velocity.x,0,echo.Velocity.y);
                 float2 projected = new(math.dot(velocity,zoom.CameraRight),math.dot(velocity,zoom.CameraUp));
                 heading.Rotation = math.mul(billboard,quaternion.RotateZ(math.atan2(projected.y,projected.x)));
-                writer.Apply(layers.RadarHeading,(heading,radar && math.lengthsq(projected)>0 ? 1f : 0f),neutral);
+                writer.Apply(layers.RadarHeading,(heading,radar && math.lengthsq(projected)>0 ? 1f : 0f),neutral,
+                    offset: zoom.BillboardOffset);
                 marker.Scale *= pulse;
-                writer.Apply(layers.SonarRings,(marker,sonar ? 1f : 0f),neutral);
+                writer.Apply(layers.SonarRings,(marker,sonar ? 1f : 0f),neutral,offset: zoom.BillboardOffset);
             }
         }
 
@@ -339,10 +343,10 @@ namespace RtsDemo.Presentation
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitVisualParams> VisualParams;
 
             public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color,
-                bool dormant = false, float landDepth = 0)
+                bool dormant = false, float landDepth = 0, float3 offset = default)
             {
                 Transforms[entity] = layer.Transform;
-                WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, landDepth);
+                WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, landDepth, offset);
                 if (dormant)
                 {
                     var grey = Palette.GetColor(PaletteToken.DormantGrey);

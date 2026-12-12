@@ -361,6 +361,8 @@ namespace RtsDemo.Tests.PlayMode
             try
             {
                 game.View.targetTexture = target;
+                camera.ApplyAndSync();
+                yield return null;
                 yield return null;
                 game.CaptureFrame(target, frame);
                 File.WriteAllBytes(Path.Combine(folder, $"4v4-{game.Tick}-{name}.png"), frame.EncodeToPNG());
@@ -368,6 +370,7 @@ namespace RtsDemo.Tests.PlayMode
             finally
             {
                 game.View.targetTexture = null;
+                camera.ApplyAndSync();
                 Object.DestroyImmediate(frame);
                 RenderTexture.ReleaseTemporary(target);
             }

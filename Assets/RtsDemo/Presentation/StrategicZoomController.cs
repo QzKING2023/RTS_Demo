@@ -134,7 +134,7 @@ namespace RtsDemo.Presentation
             return distance * Mathf.Tan(spectatorCamera.fieldOfView * .5f * Mathf.Deg2Rad);
         }
 
-        private float FrameOverhead()
+        private float FrameOverhead(out Vector3 billboardOffset)
         {
             transform.rotation = overviewRotation;
             Vector3 right = transform.right;
@@ -142,10 +142,24 @@ namespace RtsDemo.Presentation
             Vector3 forward = transform.forward;
             float aspect = spectatorCamera.aspect;
             float fit = StrategicZoomMath.ComputeFitOrthographicSize(battlefield, right, up, aspect, framingMargin);
+            // An outward radar heading spans a full icon height from the anchor. Reserve
+            // that many pixels on both sides of the shorter dimension, plus one for AA.
+            float markerReach = iconHeightPixels + 1;
+            if (zoomPercent == StrategicZoomMath.MinZoom)
+            {
+                int shortEdge = Mathf.Min(spectatorCamera.pixelWidth, spectatorCamera.pixelHeight);
+                fit /= Mathf.Max(.5f, 1 - 2 * markerReach / Mathf.Max(1, shortEdge));
+            }
             float size = StrategicZoomMath.ComputeOrthographicSize(zoomPercent, fit);
             focus = StrategicZoomMath.ClampFocusPoint(focus, zoomPercent, battlefield, right, up, aspect, size);
+            // Translate only the rendered billboards toward the orthographic camera. Even
+            // the lowest marker's bottom clears the terrain without moving its screen anchor.
+            float reach = StrategicZoomMath.ComputeIconWorldScale(size, spectatorCamera.pixelHeight, markerReach);
+            float drop = reach * Mathf.Sqrt(right.y * right.y + up.y * up.y);
+            float bias = forward.y < -.01f ? (battlefield.size.y + drop) / -forward.y : 0;
+            billboardOffset = -forward * bias;
             float depth = StrategicZoomMath.ProjectHalfExtent(battlefield.extents, forward);
-            float distance = Mathf.Max(cameraDistance, depth + spectatorCamera.nearClipPlane + framingMargin);
+            float distance = Mathf.Max(cameraDistance, depth + bias + spectatorCamera.nearClipPlane + framingMargin);
             transform.position = focus - forward * distance;
             spectatorCamera.orthographic = true;
             spectatorCamera.farClipPlane = Mathf.Max(spectatorCamera.farClipPlane, distance + depth + framingMargin);
@@ -155,8 +169,9 @@ namespace RtsDemo.Presentation
         public void ApplyAndSync()
         {
             if (!configured) return;
+            Vector3 billboardOffset = default;
             float size = preset is SpectatorView.Near or SpectatorView.Tactical
-                ? FrameLocal(preset == SpectatorView.Near) : FrameOverhead();
+                ? FrameLocal(preset == SpectatorView.Near) : FrameOverhead(out billboardOffset);
             // In perspective, publish the scale at the focal plane for billboards and panning.
             spectatorCamera.orthographicSize = size;
 
@@ -175,6 +190,7 @@ namespace RtsDemo.Presentation
                 DiegeticBadgesVisible = weights.DiegeticBadgesVisible ? (byte)1 : (byte)0,
                 IconWorldScale = StrategicZoomMath.ComputeIconWorldScale(size, spectatorCamera.pixelHeight,
                     iconHeightPixels / TacticalIconMeshLibrary.NominalHeight),
+                BillboardOffset = billboardOffset,
                 OrthographicSize = size,
                 CameraRight = new float3(right.x, right.y, right.z),
                 CameraUp = new float3(up.x, up.y, up.z),
