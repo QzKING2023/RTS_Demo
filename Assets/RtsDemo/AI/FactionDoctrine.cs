@@ -294,7 +294,7 @@ namespace RtsDemo.AI
 
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0)
         {
-            if (!DomainMovement.CanPlace(ref Map.Value,pos,def.ChassisRadius,def.Identity,out _)) return false;
+            if (!UnitPlacement.TryPlace(ref Map.Value,def,pos,out _)) return false;
             IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
             var min=Cell(pos-reach);

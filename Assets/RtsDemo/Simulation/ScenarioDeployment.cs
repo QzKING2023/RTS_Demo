@@ -143,7 +143,7 @@ namespace RtsDemo.Simulation
                             if (!catalog.Value.TryGetById(type,out var def)) throw new DeploymentException($"Missing unit {type}");
                             float2 position = ((float2)cell + (new float2(j % side,j / side) + .5f) / side) * map.CellSize;
                             if (2 * def.ChassisRadius >= map.CellSize / side ||
-                                !DomainMovement.CanPlace(ref map,position,def.ChassisRadius,def.Identity,out float y)) continue;
+                                !UnitPlacement.TryPlace(ref map,def,position,out float y)) continue;
                             occupied.Add(key);
                             var pose = new UnitPose { Position = position, Elevation = y };
                             var owner = new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex };

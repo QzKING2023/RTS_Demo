@@ -18,17 +18,16 @@ namespace RtsDemo.Simulation
         public LandOrder Order;
         public TeamIntel Intel;
         public float2 StartPosition;
-        public float PlateauY;
         public bool SensorsOffline;
         public bool Detonated;
         public MotherMassState Mother;
         public SiphonCystState Cyst;
         public uint InitialDegenerations;
         public readonly bool IsMother => Def.Identity.IsMotherMass;
-        public readonly float CombatBaseY => Def.Identity.Domain == RtsDemo.Core.CombatDomain.Air
-            ? math.max(Pose.Elevation, PlateauY) + 2f * Def.ChassisRadius : Pose.Elevation;
+        public readonly float BottomY => Pose.BottomY(Def.Space);
+        public readonly float TopY => Pose.TopY(Def.Space);
         public float Hp;
-        public readonly float3 Center => new float3(Pose.Position.x, CombatBaseY + (Def.Identity.Domain == RtsDemo.Core.CombatDomain.Submerged ? 0 : Def.ChassisRadius), Pose.Position.y);
+        public readonly float3 Center => Pose.Center;
         public int CompareTo(Body other) => Id.CompareTo(other.Id);
     }
 

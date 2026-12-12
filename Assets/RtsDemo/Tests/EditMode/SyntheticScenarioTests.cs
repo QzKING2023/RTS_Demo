@@ -70,7 +70,7 @@ namespace RtsDemo.Tests
             for (int i = 0; i < poses.Length; i++)
             {
                 var def = catalog.GetByIndex(identities[i].CatalogIndex);
-                Assert.That(DomainMovement.CanPlace(ref map,poses[i].Position,def.ChassisRadius,identities[i],out float y));
+                Assert.That(UnitPlacement.TryPlace(ref map,def,poses[i].Position,out float y));
                 Assert.That(poses[i].Elevation, Is.EqualTo(y));
                 for (int j = 0; j < i; j++)
                 {

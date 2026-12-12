@@ -121,7 +121,6 @@ namespace RtsDemo.Simulation
                     Yaw = yaws[entity]
                 };
                 b.StartPosition = b.Pose.Position;
-                b.PlateauY = map.Elevations.PlateauY;
                 b.SensorsOffline = connections.TryGetComponent(entity,out var network) && network.Disconnected ||
                     consumers.TryGetComponent(entity,out var energy) &&
                     (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
@@ -541,7 +540,7 @@ namespace RtsDemo.Simulation
                 float2 center = ((float2)cell + .5f) * map.CellSize;
                 float3 muzzle = new(center.x,map.WaterY + ship.Def.Weapon.MuzzleHeight,center.y);
                 bool reachable = math.distance(center,core.Pose.Position) <= range &&
-                    DomainMovement.Clear(ref map,center,center,ship.Def.ChassisRadius,CombatDomain.SeaSurface) &&
+                    UnitPlacement.At(ref map, ship.Def, center).Allowed &&
                     Ballistics.Solve(core.Center-muzzle,ship.Def.Weapon,out var velocity,out float time) &&
                     !MapQuery.IsBallisticPathBlocked(ref map,muzzle,velocity,ship.Def.Weapon.Gravity,time);
                 fields.Add(reachable ? 0 : -1);
@@ -706,7 +705,7 @@ namespace RtsDemo.Simulation
         private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,int focusIndex,out float3 origin,out float3 velocity,out float time)
         {
             var weapon = b.Def.Weapon;
-            origin = new float3(b.Pose.Position.x,b.CombatBaseY+(weapon.Waterborne ? 0 : weapon.MuzzleHeight),b.Pose.Position.y);
+            origin = new float3(b.Pose.Position.x,weapon.Waterborne ? b.Center.y : b.BottomY + weapon.MuzzleHeight,b.Pose.Position.y);
             velocity = default;
             time = 0;
             if (weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
@@ -806,7 +805,7 @@ namespace RtsDemo.Simulation
                 if (body.Hp <= 0 || body.Owner.TeamIndex == shooter.Owner.TeamIndex) continue;
                 var shield = shields[body.Entity];
                 if (shield.Current <= 0 || shield.PoweredSeconds <= 0) continue;
-                var center = new float3(body.Pose.Position.x,body.Pose.Elevation,body.Pose.Position.y);
+                var center = new float3(body.Pose.Position.x,body.BottomY,body.Pose.Position.y);
                 if (Ballistics.DomeEntry(origin,segment,0,1,center,shield.Radius,out float entry) &&
                     (entry < fraction || interceptor < 0 && entry == fraction))
                 {
@@ -888,7 +887,7 @@ namespace RtsDemo.Simulation
                 float2 from = math.min(start.xz, end.xz) - shield.Radius;
                 float2 to = math.max(start.xz, end.xz) + shield.Radius;
                 if (math.any(body.Pose.Position < from) || math.any(body.Pose.Position > to)) continue;
-                var center = new float3(body.Pose.Position.x,body.Pose.Elevation,body.Pose.Position.y);
+                var center = new float3(body.Pose.Position.x,body.BottomY,body.Pose.Position.y);
                 if (Ballistics.DomeEntry(start,v,shot.Gravity,dt,center,shield.Radius,out float t) &&
                     (t < hit || (t == hit && victim >= 0)) && t < shield.PoweredSeconds)
                     impacts.Write(new Impact(t,shot,index,slot,true));

@@ -51,7 +51,9 @@ namespace RtsDemo.Simulation
             float2 dir = math.normalizesafe(destination - start);
             float step = math.min(b.Def.Combat.MoveSpeed / MatchState.TickRate, math.distance(start,destination));
             float2 end = start + dir * step;
-            if (step == 0 || !DomainMovement.Clear(ref map,start,end,b.Def.ChassisRadius,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) return false;
+            if (step == 0) return false;
+            var site = UnitPlacement.Sweep(ref map, b.Def, start, end);
+            if (!site.Allowed) return false;
             var nearby = grid.Query(math.min(start,end) - b.Def.ChassisRadius, math.max(start,end) + b.Def.ChassisRadius);
             while (nearby.Next(out int j))
             {
@@ -70,10 +72,11 @@ namespace RtsDemo.Simulation
                 }
             }
             if (step <= .00001f) return false;
-            end = start + dir * step;
-            if (!DomainMovement.TryGetElevation(ref map,end,b.Def.Identity.Domain,out float elevation,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) return false;
-            b.Pose.Position = end;
-            b.Pose.Elevation = elevation;
+            float2 actual = start + dir * step;
+            if (math.any(actual != end)) site = UnitPlacement.Sweep(ref map, b.Def, start, actual);
+            if (!site.Allowed) return false;
+            b.Pose.Position = actual;
+            b.Pose.Elevation = site.Center.y;
             b.Pose.HeadingRadians = math.atan2(dir.x,dir.y);
             return true;
         }

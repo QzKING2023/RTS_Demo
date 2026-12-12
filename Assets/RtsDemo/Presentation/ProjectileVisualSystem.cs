@@ -123,13 +123,10 @@ namespace RtsDemo.Presentation
                     if (def.Combat.OpticalRange <= 0) continue;
                     var pos = pose.ValueRO;
                     bool submerged = id.ValueRO.Domain == CombatDomain.Submerged;
-                    float height = pos.Elevation;
-                    if (id.ValueRO.Domain == CombatDomain.Air)
-                        height = math.max(height,map.Value.Elevations.PlateauY) + 2 * def.ChassisRadius;
                     int2 cell = (int2)math.floor(pos.Position / CellSize);
                     int next = heads.TryGetValue(cell,out int previous) ? previous : -1;
                     heads[cell] = sensors.Count;
-                    sensors.Add(new Sensor { Center = new float3(pos.Position.x,height + (submerged ? 0 : def.ChassisRadius),pos.Position.y),
+                    sensors.Add(new Sensor { Center = pos.Center,
                         Range = def.Combat.OpticalRange, Submerged = submerged, Next = next });
                     maxRange = math.max(maxRange,def.Combat.OpticalRange);
                 }

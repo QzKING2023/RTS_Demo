@@ -219,7 +219,8 @@ namespace RtsDemo.Simulation
 
             float radius = core ? MotherMassRules.Radius(cost) : target.ChassisRadius;
             float2 position = ((float2)command.SpawnCell + .5f) * map.CellSize;
-            if (!DomainMovement.CanPlace(ref map, position, radius, target.Identity, out float elevation)) return;
+            target.ChassisRadius = radius;
+            if (!UnitPlacement.TryPlace(ref map, target, position, out float elevation)) return;
             for (int i = 0; i < bodies.Length; i++)
             {
                 var other = bodies[i];
@@ -240,7 +241,6 @@ namespace RtsDemo.Simulation
             if (outcomes.IsCreated && SeatLedger.IsExperimental(target.Identity))
                 outcomes.Add(new DoctrineOutcome { Kind = DoctrineOutcomeKind.ExperimentalCompleted,
                     Actor = mother.Id, Seat = mother.Owner.SeatIndex, Product = target.Identity.UnitId, Position = position });
-            target.ChassisRadius = radius;
             bodies.Add(new Body { Id = id, Def = target, Pose = pose, Owner = mother.Owner, Cyst = binding,
                 Hp = core ? cost : target.Combat.MaxHealth, Mother = core ? MotherMassRules.Create(cost) : default });
             if (!core) return;

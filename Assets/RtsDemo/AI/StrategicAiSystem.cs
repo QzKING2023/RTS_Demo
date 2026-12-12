@@ -295,7 +295,7 @@ namespace RtsDemo.AI
                 }
                 float range=u.Definition.Combat.OpticalRange;
                 int r=(int)math.ceil(range/o.CellSize);
-                var observer=new float3(u.Pose.Position.x,u.Pose.Elevation+u.Definition.ChassisRadius,u.Pose.Position.y);
+                var observer=u.Pose.Center;
                 if(range<=0 || (c.Large ? !observerCells.Add(new int3(cell,(int)math.ceil(range))) :
                     !observers.Add(new float4(observer,range)))) continue;
                 for(int z=math.max(0,cell.y-r);z<=math.min(c.Map.Value.Size.y-1,cell.y+r);z++)

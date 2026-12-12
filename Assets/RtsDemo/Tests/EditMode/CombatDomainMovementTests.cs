@@ -19,8 +19,8 @@ namespace RtsDemo.Tests
             using var blob=MapBlueprintBlob.Create(new MapBlueprint(new int2(3,1),4,2,3,MapSymmetry.MirrorX,
                 cells,Array.Empty<int2>()),Allocator.Persistent);
             ref var map=ref blob.Value;
-            Assert.That(DomainMovement.TryGetElevation(ref map,new float2(3,2),CombatDomain.Submerged,out float elevation),Is.True);
-            Assert.That(elevation,Is.EqualTo(2.25f));
+            Assert.That(MapQuery.TryGetSurfaceHeight(ref map, new float2(3,2), out float bed), Is.True);
+            Assert.That(bed, Is.EqualTo(1.5f));
             var origin=new float3(2,6,2);
             var velocity=new float3(8,0,0);
             Assert.That(MapQuery.TryGetBallisticTerrainHit(ref map,origin,velocity,0,1,false,out _),Is.False);
@@ -39,7 +39,7 @@ namespace RtsDemo.Tests
             });
             f.Step(280);
             Assert.That(f.Pose(1).Position.x,Is.InRange(24f,32f));
-            Assert.That(f.Pose(1).Elevation,Is.EqualTo(3));
+            Assert.That(f.Pose(1).Elevation,Is.EqualTo(3.9f).Within(1e-5f));
             Assert.That(f.Manager.GetComponentData<Health>(f.Units[2]).Current,Is.LessThan(2240));
         }
 
@@ -69,7 +69,7 @@ namespace RtsDemo.Tests
             float2 start = f.Pose(1).Position;
             Assert.That(f.Pose(2).Position,Is.EqualTo(start));
             Assert.That(f.Pose(3).Position,Is.EqualTo(start));
-            Assert.That(f.Pose(1).Elevation,Is.EqualTo(3));
+            Assert.That(f.Pose(1).Elevation,Is.EqualTo(3.9f).Within(1e-5f));
             Assert.That(f.Pose(2).Elevation,Is.EqualTo(1.5f));
             for (int i=1;i<=3;i++) f.Manager.SetComponentData(f.Units[i],new LandOrder {HasGoal=true,GoalCell=new int2(6,4)});
             f.Step(180);

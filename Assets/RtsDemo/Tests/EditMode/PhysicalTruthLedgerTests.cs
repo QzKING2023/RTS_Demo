@@ -422,16 +422,10 @@ namespace RtsDemo.Tests
             float splash = 0, uint shotId = 1, bool waterborne = false)
         {
             var pose = f.Manager.GetComponentData<UnitPose>(victim);
-            var definition = Definition(f, victim);
-            using var mapQuery = f.Manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
-            float plateauY = mapQuery.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.Elevations.PlateauY;
-            float baseY = definition.Identity.Domain == CombatDomain.Air
-                ? math.max(pose.Elevation, plateauY) + 2f * definition.ChassisRadius : pose.Elevation;
-            float centerY = baseY + (definition.Identity.Domain == CombatDomain.Submerged ? 0f : definition.ChassisRadius);
             f.Manager.GetBuffer<Projectile>(f.Match).Add(new Projectile
             {
                 SourceId = source, SourceSeat = seat, Team = team, ShotId = shotId, LaunchTick = f.State.Tick + 1,
-                Origin = new float3(pose.Position.x, centerY, pose.Position.y), Waterborne = waterborne,
+                Origin = pose.Center, Waterborne = waterborne,
                 TargetDomains = CombatDomainMask.All, Lifetime = 1, Damage = damage, SplashRadius = splash
             });
         }

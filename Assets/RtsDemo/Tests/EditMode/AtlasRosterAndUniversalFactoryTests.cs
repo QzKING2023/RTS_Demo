@@ -168,7 +168,7 @@ namespace RtsDemo.Tests
                     if (math.distance(f.Manager.GetComponentData<UnitPose>(e).Position, seaFactoryPos) < 1f)
                         seaFactory = e;
             Assert.That(seaFactory, Is.Not.EqualTo(Entity.Null));
-            Assert.That(f.Manager.GetComponentData<UnitPose>(seaFactory).Elevation, Is.EqualTo(3f).Within(1e-4f));
+            Assert.That(f.Manager.GetComponentData<UnitPose>(seaFactory).Elevation, Is.EqualTo(3.6f).Within(1e-4f));
             Assert.That(f.Manager.GetComponentData<UniversalFactoryState>(seaFactory).BaseTier, Is.EqualTo(TechTier.T1));
 
             // Upgrade land factory (f.Units[2]) to T2, hot-swap Land -> Air -> Naval, verify BaseTier is preserved.
