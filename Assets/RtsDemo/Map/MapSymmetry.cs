@@ -19,7 +19,7 @@ namespace RtsDemo.Map
             _ => ramp
         };
 
-        internal static int2 Offset(RampDirection ramp) => ramp switch
+        public static int2 Offset(RampDirection ramp) => ramp switch
         {
             RampDirection.PositiveX => new int2(1, 0),
             RampDirection.NegativeX => new int2(-1, 0),
