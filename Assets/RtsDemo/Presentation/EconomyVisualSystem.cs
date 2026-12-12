@@ -245,7 +245,7 @@ namespace RtsDemo.Presentation
             foreach (var (pose, owner, identity, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
                 RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithEntityAccess())
             {
-                bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
+                bool showEconomy = team < 0 || team == owner.ValueRO.TeamIndex;
                 var position = pose.ValueRO.Center;
                 var layers = links.ValueRO;
                 if (shields.TryGetComponent(entity, out var shield))
@@ -253,23 +253,24 @@ namespace RtsDemo.Presentation
                     var foot = position;
                     foot.y = pose.ValueRO.BottomY(catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).Space);
                     var dome = LocalTransform.FromPositionRotationScale(foot, quaternion.identity, shield.Radius);
+                    bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
                     writer.Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active ? 1f : 0f);
-                    writer.Apply(layers.Alarm, dome, identified && shield.Mode == ShieldMode.EnergyStalled ? 1f : 0f);
+                    writer.Apply(layers.Alarm, dome, showEconomy && shield.Mode == ShieldMode.EnergyStalled ? 1f : 0f);
                 }
                 bool stalled = identity.ValueRO.IsCommandCore
                     ? (stalledSeats & (1u << owner.ValueRO.SeatIndex)) != 0
                     : consumers.TryGetComponent(entity, out var consumer) && consumer.Stalled;
                 float3 badgeOffset = new(0, .04f, -1.6f);
                 writer.Apply(layers.Badge, LocalTransform.FromPosition(position + badgeOffset),
-                    identified && badges && stalled ? 1f : 0f);
+                    showEconomy && badges && stalled ? 1f : 0f);
             }
 
-            foreach (var (pose, owner, factory, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
-                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithEntityAccess())
+            foreach (var (pose, owner, factory, links) in SystemAPI.Query<RefRO<UnitPose>,
+                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>())
             {
-                bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
-                UpdateFactory(pose.ValueRO, factory.ValueRO, links.ValueRO,
-                    identified ? worldAlpha : 0f, identified && badges, ref writer);
+                bool showProduction = team < 0 || team == owner.ValueRO.TeamIndex;
+                UpdateFactory(pose.ValueRO, showProduction ? factory.ValueRO : default, links.ValueRO,
+                    worldAlpha, badges, ref writer);
             }
         }
 

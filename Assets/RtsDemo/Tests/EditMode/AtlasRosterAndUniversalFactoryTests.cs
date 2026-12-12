@@ -562,6 +562,12 @@ namespace RtsDemo.Tests
 
                 manager.SetComponentData(factory, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Optical } });
                 f.UpdateVisuals();
+                foreach (var layer in new[] { links.GantryAir, links.BadgeBg, links.ProgressRing, links.LabelAir,
+                    links.ProgressFill, links.DigitTens, links.DigitOnes, links.PercentGlyph })
+                    Assert.That(Opacity(layer), Is.Zero, "Optical contact must not reveal enemy production");
+
+                manager.SetComponentData(observer, new IntelObserverSingleton { TeamIndex = 0 });
+                f.UpdateVisuals();
                 Assert.That(Opacity(links.GantryAir), Is.EqualTo(1f).Within(1e-5f));
                 Assert.That(Opacity(links.BadgeBg), Is.EqualTo(1f));
 

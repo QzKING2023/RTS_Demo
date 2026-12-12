@@ -272,8 +272,7 @@ namespace RtsDemo.AI
                 if(o.Kind!=WorkKind.Repair && alliedSeats.Contains(o.SeatIndex) && Catalog.Value.TryGetById(o.UnitId,out var def))
                 {
                     var site = UnitPlacement.At(ref Map.Value, def, o.Position);
-                    var pose = new UnitPose { Position = o.Position, Elevation = site.Center.y };
-                    IndexFootprint(new UnitOccupancy(def, pose), order:o.Id);
+                    if (site.Allowed) IndexFootprint(new UnitOccupancy(def, site), order:o.Id);
                 }
             }
         }
@@ -298,8 +297,9 @@ namespace RtsDemo.AI
 
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0)
         {
-            if (!UnitPlacement.TryPlace(ref Map.Value,def,pos,out float elevation)) return false;
-            var candidate = new UnitOccupancy(def, new UnitPose { Position = pos, Elevation = elevation });
+            var site = UnitPlacement.At(ref Map.Value, def, pos);
+            if (!site.Allowed) return false;
+            var candidate = new UnitOccupancy(def, site);
             IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
             var min=Cell(pos-reach);
@@ -380,14 +380,35 @@ namespace RtsDemo.AI
             if (id.Domain == CombatDomain.Air || id.IsStructure || math.all(start == goal)) return goal;
             IndexAllies(c);
             int plane = Plane(id.Domain), offset = plane * queue.Length;
-            int same = 0;
-            if (!Inside(start)) outside.TryGetValue((start,plane),out same);
-            else if (counts[offset + Index(start)] > 0) same = heads[offset + Index(start)];
+            var mover = new UnitOccupancy(actor.Definition, actor.Pose);
+            bool Blocks(in FriendlyUnit ally) => ally.Id != actor.Id &&
+                (id.Domain != CombatDomain.Submerged ||
+                    !mover.VerticallySeparated(new UnitOccupancy(ally.Definition, ally.Pose)));
+
+            int Head(int2 cell)
+            {
+                if (Inside(cell))
+                {
+                    int slot = offset + Index(cell);
+                    return counts[slot] > 0 ? heads[slot] : 0;
+                }
+                outside.TryGetValue((cell, plane), out int head);
+                return head;
+            }
+
+            bool Occupied(int2 cell)
+            {
+                for (int i = Head(cell); i != 0; i = nextAlly[i-1])
+                    if (Blocks(c.Allies[i-1])) return true;
+                return false;
+            }
+
+            int same = Head(start);
             int blockedDirections = 0;
             for (; same != 0; same = nextAlly[same-1])
             {
                 var ally = c.Allies[same-1];
-                if (ally.Id == actor.Id) continue;
+                if (!Blocks(ally)) continue;
                 var dir = math.normalizesafe(ally.Pose.Position-actor.Pose.Position);
                 for (int d = 0; d < 4; d++)
                     if (math.dot(c.Center(start+TraversalCell.Direction(d))-actor.Pose.Position,dir)>0) blockedDirections |= 1 << d;
@@ -398,12 +419,15 @@ namespace RtsDemo.AI
                 {
                     if (x == 0 && y == 0) continue;
                     var cell = start + new int2(x,y);
-                    congested = Inside(cell) ? counts[offset+Index(cell)] > 0 : outside.ContainsKey((cell,plane));
+                    congested = Occupied(cell);
                 }
             if (!congested) return goal;
             if (!Inside(start)) return start;
 
             int profile = c.Profiles[id.CatalogIndex].Offset;
+            var departure = c.Terrain[profile + Index(start)];
+            if (!departure.Allowed && id.Domain == CombatDomain.Submerged)
+                departure = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
             visited ??= new int[queue.Length];
             parent ??= new int[queue.Length];
             if (stamp == int.MaxValue) { System.Array.Clear(visited,0,visited.Length); stamp = 0; }
@@ -419,12 +443,13 @@ namespace RtsDemo.AI
             {
                 int from = queue[head];
                 var cell = Cell(from);
+                var edges = from == source ? departure : c.Terrain[profile + from];
                 for (int d = 0; d < 4; d++)
                 {
-                    if (!c.Terrain[profile + from].CanCross(d)) continue;
+                    if (!edges.CanCross(d)) continue;
                     var next = cell + TraversalCell.Direction(d);
                     int index = Index(next);
-                    if (visited[index] == stamp || counts[offset+index] != 0) continue;
+                    if (visited[index] == stamp || Occupied(next)) continue;
                     visited[index] = stamp;
                     parent[index] = from;
                     queue[tail++] = index;
@@ -446,7 +471,7 @@ namespace RtsDemo.AI
             var start = c.Cell(actor.Pose.Position);
             var id = actor.Definition.Identity;
             if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
-            if(id.Domain==CombatDomain.Air) return math.clamp(target,int2.zero,map.Value.Size-1);
+            if(id.Domain==CombatDomain.Air) target = math.clamp(target,int2.zero,map.Value.Size-1);
             int profile=c.Profiles[id.CatalogIndex].Offset;
             if(!profiles.TryGetValue(profile,out var components))
             {
@@ -474,8 +499,29 @@ namespace RtsDemo.AI
                     }
                 }
             }
-            int source=Index(start), component=components[source];
-            if(component==0) return start;
+            int source = Index(start);
+            if (components[source] != 0) return ResolveFrom(c, profile, components, source, target);
+            if (id.Domain is not (CombatDomain.Submerged or CombatDomain.Air)) return start;
+
+            var edges = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
+            int2 goal = start;
+            float nearest = float.PositiveInfinity;
+            for (int d = 0; d < 4; d++)
+            {
+                if (!edges.CanCross(d)) continue;
+                int entry = Index(start + TraversalCell.Direction(d));
+                var candidate = ResolveFrom(c, profile, components, entry, target);
+                float distance = math.distancesq((float2)candidate, target);
+                if (distance >= nearest) continue;
+                goal = candidate;
+                nearest = distance;
+            }
+            return goal;
+        }
+
+        int2 ResolveFrom(DoctrineContext c, int profile, int[] components, int source, int2 target)
+        {
+            int component = components[source];
             if(math.all(target>=0) && math.all(target<map.Value.Size) && components[Index(target)]==component) return target;
             var key=(profile,component,target);
             if(!fallback.TryGetValue(key,out var result))

@@ -123,6 +123,7 @@ namespace RtsDemo.Simulation
             float extraction=large?macro.ExtractionMultiplier:1f;
             float generation=large?macro.EnergyMultiplier:1f;
             float buildPower=large?macro.BuildPowerMultiplier:1f;
+            placementCellSize = map.CellSize;
             participants.Clear();
             foreach (var (id, pose, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitPose>>().WithEntityAccess())
             {
@@ -133,12 +134,18 @@ namespace RtsDemo.Simulation
                     factory.RetoolFlashTicks--;
                     factories[entity] = factory;
                 }
+                var definition = alive ? catalog.Value.GetByIndex(SystemAPI.GetComponent<UnitIdentity>(entity).CatalogIndex) : default;
+                if (alive && definition.Identity.IsMotherMass)
+                {
+                    definition.ChassisRadius = MotherMassRules.Radius(hp.Current);
+                    placementCellSize = math.max(placementCellSize, 2 * definition.ChassisRadius);
+                }
                 participants.Add(new Participant
                 {
                     Connection = connections.TryGetComponent(entity,out var connection) ? connection : default,
                     Id = id.ValueRO.Value, Entity = entity, Pose = pose.ValueRO, Alive = alive,
                     Owner = alive ? SystemAPI.GetComponent<UnitSeatTeam>(entity) : default,
-                    Definition = alive ? catalog.Value.GetByIndex(SystemAPI.GetComponent<UnitIdentity>(entity).CatalogIndex) : default,
+                    Definition = definition,
                     Assignment = assignments.TryGetComponent(entity, out var work) ? work : default
                 });
             }
@@ -157,7 +164,6 @@ namespace RtsDemo.Simulation
                 sortedParticipants = scratch;
             }
             // One bucket spans the largest possible pair of radii, including pending products.
-            placementCellSize = map.CellSize;
             for (int i = 0; i < catalog.Value.Count; i++)
                 placementCellSize = math.max(placementCellSize, 2 * catalog.Value.GetByIndex(i).ChassisRadius);
             placementSize = (int2)math.ceil((float2)map.Size * map.CellSize / placementCellSize);
@@ -517,8 +523,7 @@ namespace RtsDemo.Simulation
                         { anchored = true; break; }
                     }
                     if (!anchored || identity.IsCommandCore || identity.NodeKind == LatticeNodeKind.SubCore ||
-                        !UnitPlacement.TryPlace(ref map,request.Definition,order.Position,out float elevation) ||
-                        Occupied(request.Definition,order.Position,elevation))
+                        !TryFreePose(ref map, request.Definition, order.Position, out _))
                     {
                         if (order.Progress == 0) order.Status = WorkStatus.Canceled;
                         orders[i] = order;
@@ -652,18 +657,22 @@ namespace RtsDemo.Simulation
             placementHeads[slot] = index;
         }
 
-        private bool Occupied(in UnitDefinitionBlob definition, float2 position, float elevation)
+        private bool TryFreePose(ref MapBlueprintBlob map, in UnitDefinitionBlob definition, float2 position, out UnitPose pose)
         {
-            var candidate = new UnitOccupancy(definition, new UnitPose { Position = position, Elevation = elevation });
+            pose = default;
+            var site = UnitPlacement.At(ref map, definition, position);
+            if (!site.Allowed) return false;
+            var candidate = new UnitOccupancy(definition, site);
             var cell = PlacementCell(position);
             for (int y = math.max(0, cell.y-1); y <= math.min(placementSize.y-1, cell.y+1); y++)
             for (int x = math.max(0, cell.x-1); x <= math.min(placementSize.x-1, cell.x+1); x++)
             for (int i = placementHeads[y*placementSize.x+x]; i >= 0; i = placementNext[i])
             {
                 var unit = participants[i];
-                if (unit.Alive && candidate.Conflicts(new UnitOccupancy(unit.Definition, unit.Pose))) return true;
+                if (unit.Alive && candidate.Conflicts(new UnitOccupancy(unit.Definition, unit.Pose))) return false;
             }
-            return false;
+            pose = candidate.Pose;
+            return true;
         }
 
         private static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)
@@ -805,8 +814,7 @@ namespace RtsDemo.Simulation
                     orders[request.OrderIndex] = order;
                     continue;
                 }
-                if (!UnitPlacement.TryPlace(ref map, request.Definition, order.Position, out float elevation)) continue;
-                if (Occupied(request.Definition,order.Position,elevation)) continue;
+                if (!TryFreePose(ref map, request.Definition, order.Position, out var pose)) continue;
                 if (request.Subnet != 0)
                 {
                     var gate = gates[request.Target];
@@ -824,7 +832,6 @@ namespace RtsDemo.Simulation
                     depositClaims[cell] = participants.Length;
                 }
                 var owner = seats[seatSlot];
-                var pose = new UnitPose { Position = order.Position, Elevation = elevation };
                 SimulationUnitFactory.Create(commands, request.Definition, pose,
                     new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId, cyst: cyst);
                 SeatLedger.RecordBuilt(ledger, seat, request.Definition.Identity);

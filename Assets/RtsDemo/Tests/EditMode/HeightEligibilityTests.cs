@@ -90,6 +90,8 @@ namespace RtsDemo.Tests
             Verify(noDomain, false, false);
             using var occluded = Pair(104, 120, 16, focus, shoal: true);
             Verify(occluded, true, false);
+            using var surface = Pair(117, 120, 16, focus, shoal: true);
+            Verify(surface, true, false);
         }
 
         [TestCase(false, 16f, 4)]

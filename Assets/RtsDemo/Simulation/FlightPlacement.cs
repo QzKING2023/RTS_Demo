@@ -6,6 +6,17 @@ namespace RtsDemo.Simulation
 {
     internal static class FlightPlacement
     {
+        // Follow is slope-bounded. Even at the far edge of a tick's swept disk,
+        // support can rise by at most slope * (radius + step) above either sample.
+        internal static bool ClearsTerrain(ref MapBlueprintBlob map, in UnitDefinitionBlob def)
+        {
+            float required = def.Space.HalfHeight + def.Space.ClearanceBelow;
+            if (def.Space.Band == HeightBand.HighAir)
+                return def.Flight.HighY >= map.Elevations.PlateauY + required;
+            float step = def.Combat.MoveSpeed / MatchState.TickRate;
+            return def.Flight.LowOffset >= required + def.Flight.MaxSlope * (def.ChassisRadius + step);
+        }
+
         internal static void Evaluate(ref MapBlueprintBlob map, in UnitDefinitionBlob def,
             float2 from, float2 to, ref UnitSite site)
         {

@@ -52,6 +52,29 @@ namespace RtsDemo.Tests
             Assert.That(f.Economy[1].MassStored, Is.EqualTo(4).Within(.0001));
         }
 
+        [TestCase(12000f, 6.1f, false)] // More than one catalog-sized bucket away.
+        [TestCase(2240f, 2.8f, false)]
+        [TestCase(280f, 1.7f, true)]
+        public void ConstructionUsesTheLiveMotherFootprint(float mass, float distance, bool fits)
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3),
+                CombatTestWorld.Seat(4, 12, 3, 301, troops: 0) }, configure: unit =>
+            {
+                Quiet(unit);
+                if (unit.UnitId == 107) unit.Combat.BuildTime = .01f;
+            });
+            var site = new float2(14, 14);
+            var mother = world.Units[1];
+            world.Place(mother, site.x + distance, site.y);
+            world.Manager.SetComponentData(mother, new Health { Current = mass });
+            world.Manager.SetComponentData(mother, new MotherMassState { CurrentMass = mass });
+            AddOrder(world, 1, WorkKind.Construction, 107, site);
+            Assign(world, 0, 1);
+            world.StepEconomy();
+            Assert.That(world.Orders[0].Progress, Is.EqualTo(1));
+            Assert.That(world.Orders[0].Status, Is.EqualTo(fits ? WorkStatus.Complete : WorkStatus.Active));
+        }
+
         [Test]
         public void ReclaimDepletesWreckOnceAndFundsWorkInSameTick()
         {
