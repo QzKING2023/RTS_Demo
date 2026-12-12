@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using RtsDemo.AI;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
@@ -13,7 +14,7 @@ namespace RtsDemo.Tests
     // Editor verification only. Hash semantic fields, never ECS handles or struct padding.
     internal sealed class TickDigest
     {
-        enum Category { Match, Seats, Units, Movement, Intel, Economy, Orders, Faction, Combat, Events, Count }
+        enum Category { Match, Space, Seats, Units, Movement, Intel, Economy, Orders, Faction, Combat, Events, Count }
         readonly ulong[] hashes = new ulong[(int)Category.Count];
         readonly uint tick;
 
@@ -31,7 +32,8 @@ namespace RtsDemo.Tests
                 if (i >= actual.Count) return $"Tick {expected[i].tick} missing";
                 var a = expected[i];
                 var b = actual[i];
-                if (a.tick != b.tick) return $"Tick {a.tick} expected, got {b.tick}";
+                if (a.tick < b.tick) return $"Tick {a.tick} missing, got {b.tick}";
+                if (a.tick > b.tick) return $"Tick {b.tick} unexpected, expected {a.tick}";
                 for (int j = 0; j < a.hashes.Length; j++)
                     if (a.hashes[j] != b.hashes[j])
                         return $"Tick {a.tick} {(Category)j}: {a.hashes[j]:X16} != {b.hashes[j]:X16}";
@@ -44,6 +46,7 @@ namespace RtsDemo.Tests
             var state = manager.GetComponentData<MatchState>(match);
             var digest = new TickDigest(state.Tick);
             digest.Append(Category.Match,state);
+            digest.SpaceInputs(manager);
             digest.Component<LargeMatchMacroConfig>(manager,match,Category.Match);
             digest.Component<StrategicAiSeed>(manager,match,Category.Match);
             if (manager.HasComponent<EndgameCoreFocus>(match))
@@ -78,6 +81,7 @@ namespace RtsDemo.Tests
                 digest.Component<UnitSeatTeam>(manager,entity,Category.Units);
                 digest.Component<Health>(manager,entity,Category.Units);
                 digest.Component<Wreckage>(manager,entity,Category.Units);
+                digest.Append(Category.Movement,id);
                 digest.Component<UnitPose>(manager,entity,Category.Movement);
                 digest.Component<LandOrder>(manager,entity,Category.Movement);
                 digest.Component<TeamIntel>(manager,entity,Category.Intel);
@@ -93,6 +97,32 @@ namespace RtsDemo.Tests
                 digest.Component<WeaponState>(manager,entity,Category.Combat);
             }
             return digest;
+        }
+
+        // Every capture is self-contained, including comparisons starting mid-match.
+        // Hash the sources of traversal data, not derived fields or cache offsets.
+        void SpaceInputs(EntityManager manager)
+        {
+            using var maps = manager.CreateEntityQuery(ComponentType.ReadOnly<MapBlueprintSingleton>());
+            ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
+            Append(Category.Space, map.Size);
+            Append(Category.Space, map.CellSize);
+            Append(Category.Space, map.Elevations);
+            for (int i = 0; i < map.Cells.Length; i++) Append(Category.Space, map.Cells[i]);
+
+            using var catalogs = manager.CreateEntityQuery(ComponentType.ReadOnly<UnitCatalogSingleton>());
+            ref var catalog = ref catalogs.GetSingleton<UnitCatalogSingleton>().Catalog.Value;
+            Append(Category.Space, catalog.Count);
+            // UnitCatalogBlob bakes in Unit ID order, independent of asset and entity order.
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var def = catalog.GetByIndex(i);
+                Append(Category.Space, def.Identity.UnitId);
+                Append(Category.Space, def.Identity.Domain);
+                Append(Category.Space, def.ChassisRadius);
+                Append(Category.Space, def.Space);
+                Append(Category.Space, def.Flight);
+            }
         }
 
         void Component<T>(EntityManager manager, Entity entity, Category category) where T : unmanaged, IComponentData
