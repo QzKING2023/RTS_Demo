@@ -102,7 +102,7 @@ namespace RtsDemo.Editor
             mat.SetVector("_CoastHaze", Tint(PaletteToken.CoastHaze).linear);
             mat.SetVector("_Edge", Tint(PaletteToken.TurretHighlight).linear);
             mat.SetVector("_Amber", Color.Lerp(Tint(PaletteToken.AlertDanger), Tint(PaletteToken.EnergyAccent), .71f).linear);
-            return Save(mat, "Atlas.mat");
+            return GeneratedUnitAsset.Save(mat, Folder + "/Atlas.mat");
         }
 
         private static Color Tint(PaletteToken token) => Palette.GetColor(token);

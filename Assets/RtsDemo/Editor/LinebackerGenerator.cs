@@ -70,22 +70,6 @@ namespace RtsDemo.Editor
             finally { Object.DestroyImmediate(root); }
         }
 
-        // Retain GUID and file ID so other scenes can reference any generated mesh directly.
-        private static T Save<T>(T asset, string file) where T : Object
-        {
-            var path = Folder + "/" + file;
-            var existing = AssetDatabase.LoadAssetAtPath<T>(path);
-            if (existing == null)
-            {
-                AssetDatabase.CreateAsset(asset, path);
-                return asset;
-            }
-            EditorUtility.CopySerialized(asset, existing);
-            EditorUtility.SetDirty(existing);
-            Object.DestroyImmediate(asset);
-            return existing;
-        }
-
         private static Color Ink => Tint(PaletteToken.UnitInkOutline);
         private static Color Dark => Tint(PaletteToken.AtlasHullBase);
         private static Color Steel => Tint(PaletteToken.WreckageNeutral);
@@ -261,7 +245,7 @@ namespace RtsDemo.Editor
                 mesh.SetUVs(0, uv);
                 mesh.SetTriangles(indices, 0);
                 mesh.RecalculateNormals();
-                return Save(mesh, name + ".asset");
+                return GeneratedUnitAsset.Save(mesh, Folder + "/" + name + ".asset");
             }
         }
     }

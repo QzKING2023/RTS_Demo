@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RtsDemo.Editor;
+using RtsDemo.Presentation;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -9,6 +11,25 @@ namespace RtsDemo.Tests.EditMode
 {
     public class UnitArtPreviewTests
     {
+        [TestCase(0f)]
+        [TestCase(1f)]
+        public void OptInSampleBoundsEncloseTheMovingShapeDuringOverlappingActions(float turn)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<UnitAppearance>("Assets/RtsDemo/Editor/Samples/Sample111.prefab");
+            var sample = Object.Instantiate(prefab);
+            try
+            {
+                sample.Pose(new UnitMotion { Hit = 1, Fire = 1, Turn = turn });
+                foreach (var part in sample.GetComponentsInChildren<MeshFilter>())
+                foreach (var vertex in part.sharedMesh.vertices)
+                {
+                    var point = sample.transform.InverseTransformPoint(part.transform.TransformPoint(vertex));
+                    Assert.That(sample.VisualBounds.Contains(point), Is.True, $"Moving vertex {point}");
+                }
+            }
+            finally { Object.DestroyImmediate(sample.gameObject); }
+        }
+
         [Test]
         public void AllThreeModelsRepaintForSeatAndPoseOutsidePlayMode()
         {
