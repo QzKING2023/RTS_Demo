@@ -39,6 +39,7 @@ namespace RtsDemo.Presentation
             public float MoveSpeed;
             public UnitAppearance Prefab, Instance;
             public float3 Emission;
+            public uint EmissionTick;
             private UnitPose last;
             private UnitMotion motion;
             private uint nextFire, deathTick;
@@ -139,7 +140,13 @@ namespace RtsDemo.Presentation
                 nextFire = 0;
                 motion = default;
                 Emission = default;
+                EmissionTick = 0;
                 deathTick = 0;
+                Hide();
+            }
+
+            public void Hide()
+            {
                 if (Instance == null) return;
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
                 Instance.gameObject.SetActive(false);
@@ -242,7 +249,8 @@ namespace RtsDemo.Presentation
                 var visual = EntityManager.GetComponentData<UnitVisualParams>(chassis).Value;
                 if (visual.x <= .001f)
                 {
-                    binding.Release();
+                    // Observe clears history on identification loss. A zoom change only hides the mesh.
+                    binding.Hide();
                     continue;
                 }
                 var pose = EntityManager.GetComponentData<LocalTransform>(chassis);
@@ -253,11 +261,14 @@ namespace RtsDemo.Presentation
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
                 model.SetColors(color, visual);
-                uint previousShot = model.Motion.ShotTick;
                 model.Pose(binding.Pose(EntityManager, observedTick, map, pose));
                 if (model.Motion.Fire > 0 && model.EffectOrigin != null)
                 {
-                    if (previousShot != model.Motion.ShotTick) binding.Emission = model.EffectOrigin.position;
+                    if (binding.EmissionTick != model.Motion.ShotTick)
+                    {
+                        binding.Emission = model.EffectOrigin.position;
+                        binding.EmissionTick = model.Motion.ShotTick;
+                    }
                     emitters[EntityManager.GetComponentData<SimId>(binding.Unit).Value] = binding;
                 }
             }
