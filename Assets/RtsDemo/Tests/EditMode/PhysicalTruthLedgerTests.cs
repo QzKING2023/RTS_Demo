@@ -186,7 +186,7 @@ namespace RtsDemo.Tests
                 configure: a =>
                 {
                     Quiet(a);
-                    if (a.UnitId == 102) a.Domain = domain;
+                    if (a.UnitId == 102) CombatTestWorld.SetDomain(a, domain);
                 });
             var position = new float2(26, 14);
             f.Orders.Add(new WorkOrder { Id = 1, Kind = WorkKind.Production, UnitId = 102, Position = position, Progress = 1 });

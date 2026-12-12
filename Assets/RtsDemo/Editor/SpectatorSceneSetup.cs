@@ -125,26 +125,29 @@ namespace RtsDemo.Editor
             }
         }
 
-        public static void SyncDefaultCatalog()
+        [MenuItem("RTS Demo/Sync Default Unit Catalog")]
+        public static void SyncDefaultCatalog() => SyncDefaultCatalogAtPath(DefaultCatalogPath);
+
+        public static void SyncDefaultCatalogAtPath(string path)
         {
-            EnsureDefaultCatalog();
+            EnsureDefaultCatalog(path);
             AssetDatabase.SaveAssets();
         }
 
-        private static UnitCatalogAsset EnsureDefaultCatalog()
+        private static UnitCatalogAsset EnsureDefaultCatalog(string path = DefaultCatalogPath)
         {
             var expected = UnitRosterFactory.CreateDefaultCatalog();
-            var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(DefaultCatalogPath);
+            var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(path);
             try
             {
                 if (catalog == null)
                 {
                     catalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
                     catalog.name = expected.name;
-                    AssetDatabase.CreateAsset(catalog, DefaultCatalogPath);
+                    AssetDatabase.CreateAsset(catalog, path);
                 }
 
-                var existing = AssetDatabase.LoadAllAssetsAtPath(DefaultCatalogPath).OfType<UnitDefinitionAsset>().ToArray();
+                var existing = AssetDatabase.LoadAllAssetsAtPath(path).OfType<UnitDefinitionAsset>().ToArray();
                 var ordered = expected.Definitions.OrderBy(definition => definition.UnitId).ToArray();
                 for (int i = 0; i < ordered.Length; i++)
                 {
@@ -181,9 +184,13 @@ namespace RtsDemo.Editor
 
         private static void SyncDefinition(UnitDefinitionAsset current, UnitDefinitionAsset source)
         {
+            // Only seed legacy definitions. Preserve authored dimensions even when other data changes.
+            source.Chassis.ChassisRadius = current.Chassis.ChassisRadius;
+            if (!current.Space.Equals(UnitSpace.Unauthored))
+                source.Space = current.Space;
             if (current.name == source.name && current.DisplayName == source.DisplayName &&
                 current.Faction == source.Faction && current.Domain == source.Domain && current.Role == source.Role &&
-                current.Tier == source.Tier && current.Chassis.Equals(source.Chassis) &&
+                current.Tier == source.Tier && current.Chassis.Equals(source.Chassis) && current.Space.Equals(source.Space) &&
                 current.Turret.Equals(source.Turret) && current.Combat.Equals(source.Combat) &&
                 current.Weapon.Equals(source.Weapon) && current.Economy.Equals(source.Economy) &&
                 current.WreckageFraction == source.WreckageFraction) return;
@@ -195,6 +202,7 @@ namespace RtsDemo.Editor
             current.Role = source.Role;
             current.Tier = source.Tier;
             current.Chassis = source.Chassis;
+            current.Space = source.Space;
             current.Turret = source.Turret;
             current.Combat = source.Combat;
             current.Weapon = source.Weapon;

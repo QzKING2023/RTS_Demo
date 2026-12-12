@@ -18,7 +18,7 @@ namespace RtsDemo.Tests
             using var f = new CombatTestWorld(seats,6,3,(x,z)=>new MapCell(ElevationTier.Seabed),a=>
             {
                 StreamingEconomyTests.Quiet(a);
-                a.Domain = a.UnitId == 101 ? observer : CombatDomain.Submerged;
+                CombatTestWorld.SetDomain(a, a.UnitId == 101 ? observer : CombatDomain.Submerged);
                 a.Combat.RadarRange=32;
                 a.Combat.SonarRange=0;
             });
@@ -63,7 +63,7 @@ namespace RtsDemo.Tests
                 a.Weapon.Mode = WeaponMode.None;
                 a.Combat.OpticalRange = 0;
                 a.Combat.RadarRange = a.Combat.SonarRange = 12;
-                if (a.UnitId == 201) a.Domain = domain;
+                if (a.UnitId == 201) CombatTestWorld.SetDomain(a, domain);
                 if (a.UnitId == 101) a.Economy.EnergyUpkeep = 10;
             });
             var expected = domain == CombatDomain.Submerged ? IntelMask.Sonar : domain == CombatDomain.SeaSurface ?
