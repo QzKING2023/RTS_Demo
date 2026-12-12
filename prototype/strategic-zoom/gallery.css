@@ -1,0 +1,215 @@
+#gallery {
+  position: fixed;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  --edge: clamp(20px, 3.7vw, 80px);
+  --tone: #b3c4d4;
+  background: linear-gradient(180deg, #04091270, transparent 22%, transparent 65%, #060f1c90);
+}
+#gallery:active {
+  cursor: grabbing;
+}
+#gallery.minimal {
+  background: transparent;
+}
+#gallery.minimal > * {
+  display: none;
+}
+#gallery header,
+#gallery footer {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#gallery header {
+  top: 3.1vh;
+  border-bottom: 1px solid #94a3b84d;
+  height: clamp(48px, 6.8vh, 86px);
+}
+#gallery .collection {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--tone);
+}
+#gallery .collection strong {
+  color: var(--fg);
+  font-size: 19px;
+}
+#gallery .collection span {
+  font: 20px var(--num);
+  color: #6f8398;
+}
+#gallery nav {
+  display: flex;
+  justify-content: center;
+  gap: 1.5vw;
+}
+#gallery header nav {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 100%;
+}
+#gallery button {
+  font-size: 14px;
+  color: var(--tone);
+  font-weight: 500;
+  gap: 10px;
+  border-radius: 0;
+}
+#gallery header nav button {
+  font: 600 clamp(14px, 1.22vw, 24px) var(--strong);
+  letter-spacing: 0.025em;
+  padding: 0 clamp(14px, 1.8vw, 35px);
+}
+#gallery button:hover {
+  color: white;
+  background: #94a3b81a;
+}
+#gallery button[aria-pressed='true'] {
+  color: var(--fg);
+}
+#gallery nav button[aria-pressed='true'] {
+  box-shadow: 0 2px var(--signal);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--signal) 12%, transparent));
+}
+#gallery button[aria-pressed='true'] svg,
+#gallery button[aria-pressed='true'] small,
+#gallery .instruments button[aria-pressed='true'] {
+  color: var(--signal);
+}
+#gallery footer {
+  bottom: 4.8vh;
+  display: block;
+}
+#gallery footer nav {
+  gap: 0;
+  border-top: 1px solid #92a3b637;
+}
+#gallery footer nav button {
+  height: clamp(40px, 5.6vh, 64px);
+  font-size: clamp(13px, 1.05vw, 20px);
+  flex: 1;
+  gap: 1vw;
+  letter-spacing: 0.08em;
+}
+#gallery small {
+  font: 14px var(--num);
+  color: #728398;
+}
+#gallery .identity {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4.2vh);
+  text-shadow: 0 1px 5px #112;
+}
+#gallery .serial {
+  color: var(--signal);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-transform: uppercase;
+  font: 600 clamp(13px, 1.03vw, 20px) var(--strong);
+  letter-spacing: 0.17em;
+}
+#gallery h1 {
+  font: 700 clamp(28px, 3.3vw, 72px) / 1.18 var(--sans);
+  letter-spacing: 0.07em;
+  margin: 1.2vh 0;
+}
+#gallery .english {
+  font: clamp(12px, 1.08vw, 22px) var(--strong);
+  letter-spacing: 0.22em;
+  color: #b0c4da;
+  text-transform: uppercase;
+}
+#gallery .instruments {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  right: 0;
+  bottom: calc(100% + 2.3vh);
+  gap: 0.6vw;
+  color: var(--tone);
+  font-size: 13px;
+}
+#gallery kbd {
+  font-size: 12px;
+  background: #101b29;
+  letter-spacing: 0;
+}
+#gallery .instruments button {
+  font-size: 13px;
+  padding: 5px;
+}
+@media (max-width: 1380px) {
+  #gallery .instruments span {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  #gallery .collection {
+    font-size: 0;
+    gap: 0;
+  }
+  #gallery .collection span,
+  #gallery .instruments span {
+    display: none;
+  }
+  #gallery header nav {
+    gap: 0;
+  }
+}
+@media (max-width: 780px) {
+  #gallery .collection,
+  #gallery .instruments button kbd,
+  #gallery .instruments button[data-studio='hide'],
+  #gallery small,
+  #gallery header kbd {
+    display: none;
+  }
+  #gallery header nav {
+    position: static;
+    transform: none;
+  }
+  #gallery header nav button {
+    padding: 0 6px;
+  }
+  #gallery header button {
+    font-size: 12px;
+    gap: 5px;
+    padding: 5px;
+  }
+  #gallery .instruments {
+    gap: 0;
+  }
+  #gallery footer nav button {
+    padding: 0 4px;
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+  #gallery .identity {
+    bottom: calc(100% + 6vh);
+  }
+}
+@media (max-width: 480px) {
+  #gallery {
+    --edge: 10px;
+  }
+  #gallery header nav svg {
+    display: none;
+  }
+  #gallery .instruments {
+    bottom: calc(100% + 1vh);
+  }
+  #gallery .identity {
+    bottom: calc(100% + 7vh);
+  }
+}

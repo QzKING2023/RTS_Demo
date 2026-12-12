@@ -1,0 +1,46 @@
+/* Generated from Palette.cs. */
+:root {
+    --palette-terrain-seabed: #12293DFF;
+    --palette-terrain-shallows: #1D415EFF;
+    --palette-terrain-plains: #2F363DFF;
+    --palette-terrain-plateau: #434C55FF;
+    --palette-terrain-cliff-rim: #7C8B99FF;
+    --palette-terrain-cliff-shadow: #12161AFF;
+    --palette-terrain-ramp: #55606BFF;
+    --palette-terrain-grid-line: #FFFFFF0D;
+    --palette-mass-deposit: #00E676FF;
+    --palette-energy-accent: #FFC400FF;
+    --palette-energy-shield: #00E5FFFF;
+    --palette-wreckage-neutral: #636E78FF;
+    --palette-alert-danger: #FF2A55FF;
+    --palette-dormant-grey: #475569FF;
+    --palette-unit-ink-outline: #0B0E12FF;
+    --palette-turret-highlight: #F1F5F9FF;
+    --palette-seat-a1: #00E5FFFF;
+    --palette-seat-b1: #FF6D00FF;
+    --palette-seat-a2: #00E676FF;
+    --palette-seat-b2: #FF2A55FF;
+    --palette-seat-a3: #448AFFFF;
+    --palette-seat-b3: #FFC400FF;
+    --palette-seat-a4: #1DE9B6FF;
+    --palette-seat-b4: #FF4081FF;
+    --palette-ui-surface-primary: #131920ED;
+    --palette-ui-surface-inset: #0F141AFF;
+    --palette-ui-surface-header: #141B24FF;
+    --palette-ui-border-hard: #0B0E12FF;
+    --palette-ui-border-subtle: #263240FF;
+    --palette-ui-text-primary: #F8FAFCFF;
+    --palette-ui-text-secondary: #CBD5E1FF;
+    --palette-ui-text-muted: #94A3B8FF;
+    --palette-ramp-stripe: #FFFFFF47;
+    --palette-ui-hard-shadow: #0000006B;
+    --palette-energy-shield-rim: #00E5FFAD;
+    --palette-energy-shield-fill: #00E5FF1C;
+    --palette-atlas-hull-base: #232C36FF;
+    --palette-lattice-core-base: #162330FF;
+    --palette-amalgam-nucleus: #FFFFFFFF;
+    --palette-tactical-icon-border: #090D14FF;
+    --palette-submerged-hydro-ring: #7DD3FCFF;
+    --palette-sonar-contact-pulse: #38BDF8FF;
+    --palette-kinetic-tracer: #FDE047FF;
+}
