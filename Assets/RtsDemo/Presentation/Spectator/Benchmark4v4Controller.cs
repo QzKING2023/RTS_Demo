@@ -12,11 +12,11 @@ using UnityEngine.UIElements;
 
 namespace RtsDemo.Presentation
 {
-    public sealed class Benchmark4v4Controller : MonoBehaviour
+    public sealed partial class Benchmark4v4Controller : MonoBehaviour
     {
         BenchmarkArguments args;
         readonly BenchmarkReportData report = new();
-        readonly List<double> frames = new(), ecs = new();
+        readonly List<double> frames = new(32768), ecs = new(32768);
         SpectatorBootstrap bootstrap;
         SpectatorHudController hud;
         StrategicZoomController zoom;
@@ -25,7 +25,7 @@ namespace RtsDemo.Presentation
         ClashTickSample latest;
         uint alpha, bravo, fire;
         bool measuring;
-        long count, mobileSum;
+        long mobileSum;
         Bounds bounds;
         RenderTexture renderTarget, previousCameraTarget, previousPanelTarget;
         Camera renderCamera;
@@ -52,7 +52,9 @@ namespace RtsDemo.Presentation
             if (options.Errors.Count != 0)
             {
                 UnityEngine.Debug.LogError(string.Join("\n", options.Errors));
-                Application.Quit(2);
+                var invalid = new BenchmarkReportData();
+                invalid.Fail(BenchmarkStatus.InvalidArguments, string.Join("\n", options.Errors));
+                Application.Quit(options.ReportPath == null ? invalid.ExitCode : invalid.Write(options.ReportPath));
                 return;
             }
             new GameObject("4v4 Benchmark").AddComponent<Benchmark4v4Controller>().args = options;
@@ -65,27 +67,24 @@ namespace RtsDemo.Presentation
             {
                 object step;
                 try { if (!run.MoveNext()) break; step = run.Current; }
-                catch (Exception e) { report.FailureReasons.Add(e.ToString()); break; }
+                catch (Exception e) { report.Fail(e is IOException || e is UnauthorizedAccessException
+                    ? BenchmarkStatus.OutputFailed : BenchmarkStatus.RuntimeError, e.ToString()); break; }
                 yield return step;
                 if (step is WaitForEndOfFrame && renderTarget)
                 {
                     // Select the display explicitly: a null destination can resolve to the main camera target.
                     renderCamera.targetTexture = null;
                     try { Graphics.Blit(renderTarget, (RenderTexture)null); }
-                    catch (Exception e) { report.FailureReasons.Add(e.ToString()); break; }
+                    catch (Exception e) { report.Fail(e is IOException || e is UnauthorizedAccessException
+                    ? BenchmarkStatus.OutputFailed : BenchmarkStatus.RuntimeError, e.ToString()); break; }
                     finally { renderCamera.targetTexture = renderTarget; }
                 }
             }
             ReleaseRenderTarget();
             recorder?.Unbind();
-            report.Passed = report.FailureReasons.Count == 0;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(args.ReportPath));
-                File.WriteAllText(args.ReportPath, JsonUtility.ToJson(report, true));
-            }
-            catch (Exception e) { UnityEngine.Debug.LogException(e); report.Passed = false; }
-            Application.Quit(report.Passed ? 0 : 1);
+            int exit = report.Write(args.ReportPath);
+            if (exit != 0) UnityEngine.Debug.LogError(string.Join("\n", report.FailureReasons));
+            Application.Quit(exit);
         }
 
         void Record(ClashTickSample sample)
@@ -95,7 +94,7 @@ namespace RtsDemo.Presentation
             if (sample.DamageDealtByTeam.y > 0) bravo = sample.Tick;
             if (sample.ShotsFired > 0) fire = sample.Tick;
             if (!measuring) return;
-            count++;
+            report.TickCount++;
             mobileSum += sample.LiveMobileUnits;
             report.MinLiveMobileUnits = Math.Min(report.MinLiveMobileUnits, sample.LiveMobileUnits);
             report.MaxLiveMobileUnits = Math.Max(report.MaxLiveMobileUnits, sample.LiveMobileUnits);
@@ -131,7 +130,17 @@ namespace RtsDemo.Presentation
             report.SystemMemorySize = SystemInfo.systemMemorySize;
             report.VSync = QualitySettings.vSyncCount;
             report.TargetFrameRate = Application.targetFrameRate;
-            Directory.CreateDirectory(args.ScreenshotDir);
+            report.BuildGuid = Application.buildGUID;
+            report.BuildVersion = Application.version;
+            report.UnityVersion = Application.unityVersion;
+            report.OperatingSystem = SystemInfo.operatingSystem;
+            report.GraphicsDeviceVersion = SystemInfo.graphicsDeviceVersion;
+            string revisionFile = Path.Combine(Application.dataPath, "revision.txt");
+            report.Revision = args.Revision ?? (File.Exists(revisionFile) ? File.ReadAllText(revisionFile).Trim() : "Unknown");
+            report.RequestedSeconds = args.DurationSeconds;
+            report.TimeoutSeconds = args.TimeoutSeconds;
+            report.Level = args.DurationSeconds >= 60 && args.TargetUnits >= 3000 ? "Full" : "Smoke";
+            report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
                 Screen.SetResolution(args.Width,args.Height,FullScreenMode.Windowed);
             for (int i = 0; i < 60; i++)
@@ -179,26 +188,30 @@ namespace RtsDemo.Presentation
             yield return endFrame;
             while (!Ready)
             {
-                if (State.Finished || timer.Elapsed.TotalSeconds >= args.TimeoutSeconds) throw new TimeoutException("Clash trigger not reached");
+                if (State.Finished) { report.Fail(BenchmarkStatus.LoadNotReached, "Match ended before clash"); yield break; }
+                if (timer.Elapsed.TotalSeconds >= args.TimeoutSeconds)
+                { report.Fail(BenchmarkStatus.Timeout, "Clash trigger timed out"); yield break; }
                 Advance(true);
                 if (!Ready) yield return endFrame;
             }
+            report.LoadReachedTick = latest.Tick;
             Time.timeScale = 1;
-            yield return endFrame;
-            yield return endFrame;
+            timer.Restart();
+            while (timer.Elapsed.TotalSeconds < report.WarmupSeconds)
+            {
+                if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during warmup"); yield break; }
+                yield return endFrame;
+            }
+            report.WarmupElapsedSeconds = timer.Elapsed.TotalSeconds;
             report.WindowStartTick = latest.Tick;
             report.LiveSeatsAtEntry = latest.LiveSeats;
             report.MobileFactionMaskAtEntry = latest.MobileFactionMask;
-            report.MinLiveMobileUnits = latest.LiveMobileUnits;
+            report.MinLiveMobileUnits = int.MaxValue;
             report.TwoSidedCombatSustained = true;
             measuring = true;
             timer.Restart();
             double previous = 0, ecsSum = 0;
-            bool fullCaptured = false;
-            report.CloseupScreenshot = Capture("closeup");
-            report.CloseupLayout = BenchmarkLayoutAudit.Layout(hud);
-            report.CloseupFraming = Framing(false);
-            while (previous < args.DurationSeconds)
+            while (previous < args.DurationSeconds && !State.Finished)
             {
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
@@ -207,13 +220,6 @@ namespace RtsDemo.Presentation
                 double ms = hud.LatestSnapshot.Performance.SimEcsMs;
                 ecs.Add(ms);
                 ecsSum += ms;
-                if (!fullCaptured && zoom.ZoomPercent == StrategicZoomMath.MinZoom)
-                {
-                    report.FullmapScreenshot = Capture("fullmap");
-                    report.FullmapLayout = BenchmarkLayoutAudit.Layout(hud);
-                    report.FullmapFraming = Framing(true);
-                    fullCaptured = true;
-                }
                 float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
                 zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
@@ -222,21 +228,35 @@ namespace RtsDemo.Presentation
             report.WallElapsedSeconds = previous;
             report.SimElapsedSeconds = (latest.Tick-report.WindowStartTick)/(double)MatchState.TickRate;
             report.ClockDriftSeconds = report.SimElapsedSeconds-previous;
-            report.AvgLiveMobileUnits = count == 0 ? 0 : mobileSum/(double)count;
+            if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
+            else report.AvgLiveMobileUnits = mobileSum / (double)report.TickCount;
             report.Frames = FrameTimingSummary.From(frames);
-            report.AvgSimEcsMs = ecsSum/ecs.Count;
+            if (ecs.Count > 0) report.AvgSimEcsMs = ecsSum / ecs.Count;
             report.P95SimEcsMs = FrameTimingSummary.From(ecs).P95Ms;
-            Check(count > 0 && report.MinLiveMobileUnits >= args.TargetUnits, "Mobile population");
-            Check(report.Frames.PercentWithinBudget >= 95 && report.Frames.P95Ms <= 33.3, "Frame budget");
-            Check(Math.Abs(report.ClockDriftSeconds) <= 1.5, "Clock drift");
-            Check(report.TwoSidedCombatSustained && report.PeakInFlightProjectiles > 0, "Combat continuity");
-            Check(report.CloseupLayout.Passed && report.FullmapLayout?.Passed == true, "HUD layout");
-            Check(report.CloseupFraming.Passed && report.FullmapFraming?.Passed == true, "Camera framing");
             recorder.Unbind();
+            report.EvaluateWindow();
+            if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }
+
+            // The final measured frame has already been presented. All readbacks and writes follow.
+            Directory.CreateDirectory(args.ScreenshotDir);
+            zoom.SetZoom(StrategicZoomMath.MaxZoom);
+            yield return endFrame;
+            yield return endFrame;
+            report.CloseupScreenshot = Capture("closeup");
+            report.CloseupLayout = BenchmarkLayoutAudit.Layout(hud);
+            report.CloseupFraming = Framing(false);
+            zoom.SetZoom(StrategicZoomMath.MinZoom);
+            yield return endFrame;
+            yield return endFrame;
+            report.FullmapScreenshot = Capture("fullmap");
+            report.FullmapLayout = BenchmarkLayoutAudit.Layout(hud);
+            report.FullmapFraming = Framing(true);
+            Check(report.CloseupLayout.Passed && report.FullmapLayout.Passed, "HUD layout");
+            Check(report.CloseupFraming.Passed && report.FullmapFraming.Passed, "Camera framing");
             timer.Restart();
             while (!State.Finished && State.Tick < 36000 && timer.Elapsed.TotalSeconds < args.TimeoutSeconds)
             { Advance(false); yield return endFrame; }
-            if (!State.Finished) { Check(false,"Assassination timed out"); yield break; }
+            if (!State.Finished) { report.Fail(BenchmarkStatus.Timeout, "Assassination timed out"); yield break; }
             int winner = State.WinningTeam;
             bool survivingCore = false, opponentsEliminated = true;
             foreach (var seat in world.EntityManager.GetBuffer<SeatState>(bootstrap.ActiveMatch,true))
@@ -246,7 +266,7 @@ namespace RtsDemo.Presentation
             yield return endFrame;
             yield return endFrame;
             report.VictoryBannerAudit = BenchmarkLayoutAudit.Layout(hud,true);
-            Capture("victory");
+            report.VictoryScreenshot = Capture("victory");
             Check(report.VictoryBannerAudit.Passed,"Victory banner");
         }
 
@@ -295,6 +315,6 @@ namespace RtsDemo.Presentation
 
         void OnDestroy() => ReleaseRenderTarget();
 
-        void Check(bool ok,string reason) { if (!ok) report.FailureReasons.Add(reason); }
+        void Check(bool ok,string reason) { if (!ok) report.Fail(BenchmarkStatus.RuntimeError, reason); }
     }
 }
