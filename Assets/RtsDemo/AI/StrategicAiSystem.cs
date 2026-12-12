@@ -259,6 +259,10 @@ namespace RtsDemo.AI
                         }
                         contact.Health=row.Health.Current;
                         contact.Elevation=row.Pose.Elevation;
+                        var def = c.Catalog.Value.GetByIndex(id.CatalogIndex);
+                        if (row.HasMother) def.ChassisRadius = MotherMassRules.Radius(row.Health.Current);
+                        contact.Occupancy = new UnitOccupancy(def, new UnitPose
+                            { Position = echo.Position, Elevation = contact.Elevation });
                         contact.Shield=row.HasShield;
                     }
                     o.Contacts.Add(contact);

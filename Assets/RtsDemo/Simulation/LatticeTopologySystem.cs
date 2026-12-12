@@ -162,7 +162,7 @@ namespace RtsDemo.Simulation
                     nodes.Add(new Node { Entity = entity, Id = id.ValueRO.Value });
             nodes.AsArray().Sort();
             using var commands = new EntityCommandBuffer(Allocator.Temp);
-            using var reserved = new NativeList<float2>(Allocator.Temp);
+            using var reserved = new NativeList<UnitOccupancy>(Allocator.Temp);
             foreach (var pod in nodes)
             {
                 var owner = SystemAPI.GetComponent<UnitSeatTeam>(pod.Entity);
@@ -176,19 +176,21 @@ namespace RtsDemo.Simulation
                 if (!UnitPlacement.TryPlace(ref map,core,pose.Position,out pose.Elevation) ||
                     !MapQuery.TryGetElevationTier(ref map,(int2)math.floor(pose.Position/map.CellSize),out var tier) ||
                     tier < ElevationTier.Plains) continue;
+                var candidate = new UnitOccupancy(core, pose);
                 bool blocked = false, livePrime = false;
                 foreach (var (identity,other,hp,seat,entity) in SystemAPI.Query<RefRO<UnitIdentity>,RefRO<UnitPose>,RefRO<Health>,RefRO<UnitSeatTeam>>().WithEntityAccess())
                 {
                     if (hp.ValueRO.Current <= 0) continue;
                     if (seat.ValueRO.SeatIndex == owner.SeatIndex && identity.ValueRO.IsCommandCore) livePrime = true;
-                    if (entity == pod.Entity || !DomainMovement.SharesMovementPlane(core.Identity.Domain,identity.ValueRO.Domain)) continue;
-                    float radius = core.ChassisRadius + catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).ChassisRadius;
-                    if (math.distancesq(other.ValueRO.Position,pose.Position) < radius*radius) blocked = true;
+                    if (entity == pod.Entity) continue;
+                    var def = catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex);
+                    if (def.Identity.IsMotherMass) def.ChassisRadius = MotherMassRules.Radius(hp.ValueRO.Current);
+                    if (candidate.Conflicts(new UnitOccupancy(def, other.ValueRO))) blocked = true;
                 }
-                foreach (var position in reserved)
-                    if (math.distance(position,pose.Position) < 2*core.ChassisRadius) blocked = true;
+                foreach (var other in reserved)
+                    if (candidate.Conflicts(other)) blocked = true;
                 if (blocked || !livePrime) continue;
-                reserved.Add(pose.Position);
+                reserved.Add(candidate);
                 if(SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes))
                     outcomes.Add(new DoctrineOutcome {Kind=DoctrineOutcomeKind.Deployment,Actor=pod.Id,Seat=owner.SeatIndex,Product=core.Identity.UnitId,Position=pose.Position});
                 foreach (var (layer,entity) in SystemAPI.Query<RefRO<UnitLayerTag>>().WithEntityAccess())

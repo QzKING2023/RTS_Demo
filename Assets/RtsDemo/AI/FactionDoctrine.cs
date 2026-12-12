@@ -213,18 +213,16 @@ namespace RtsDemo.AI
 
         struct Footprint
         {
-            public float2 Position;
-            public float Radius;
-            public CombatDomain Domain;
+            public UnitOccupancy Body;
             public uint Actor, Order;
         }
 
-        void IndexFootprint(float2 position,float radius,CombatDomain domain,uint actor=0,uint order=0)
+        void IndexFootprint(UnitOccupancy body,uint actor=0,uint order=0)
         {
-            var cell=Cell(position);
+            var cell=Cell(body.Pose.Position);
             if(!footprints.TryGetValue(cell,out var bucket)) footprints.Add(cell,bucket=new());
-            bucket.Add(new Footprint {Position=position, Radius=radius, Domain=domain, Actor=actor, Order=order});
-            maxRadius=math.max(maxRadius,radius);
+            bucket.Add(new Footprint {Body=body, Actor=actor, Order=order});
+            maxRadius=math.max(maxRadius,body.Radius);
         }
 
         internal void IndexObservation()
@@ -245,13 +243,13 @@ namespace RtsDemo.AI
                     if(Large) { CountProduct(identity.UnitId); if(!identity.IsStructure) MobileCount++; }
                 }
                 if(identity.IsStructure) Structures.Add(Cell(u.Pose.Position));
-                IndexFootprint(u.Pose.Position,u.Definition.ChassisRadius,identity.Domain,actor:u.Id);
+                IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id);
             }
             foreach(var contact in Observation.Contacts)
             {
                 if((contact.Echo.Mask & IntelMask.Optical)==0) continue;
                 if(contact.Structure) Structures.Add(Cell(contact.Echo.Position));
-                IndexFootprint(contact.Echo.Position,.6f,contact.Domain);
+                IndexFootprint(contact.Occupancy);
             }
         }
 
@@ -272,7 +270,11 @@ namespace RtsDemo.AI
                     if(Large && (o.Kind==WorkKind.Construction || o.Kind==WorkKind.Production)) CountProduct(o.UnitId);
                 }
                 if(o.Kind!=WorkKind.Repair && alliedSeats.Contains(o.SeatIndex) && Catalog.Value.TryGetById(o.UnitId,out var def))
-                    IndexFootprint(o.Position,def.ChassisRadius,def.Identity.Domain,order:o.Id);
+                {
+                    var site = UnitPlacement.At(ref Map.Value, def, o.Position);
+                    var pose = new UnitPose { Position = o.Position, Elevation = site.Center.y };
+                    IndexFootprint(new UnitOccupancy(def, pose), order:o.Id);
+                }
             }
         }
 
@@ -296,7 +298,8 @@ namespace RtsDemo.AI
 
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0)
         {
-            if (!UnitPlacement.TryPlace(ref Map.Value,def,pos,out _)) return false;
+            if (!UnitPlacement.TryPlace(ref Map.Value,def,pos,out float elevation)) return false;
+            var candidate = new UnitOccupancy(def, new UnitPose { Position = pos, Elevation = elevation });
             IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
             var min=Cell(pos-reach);
@@ -308,8 +311,7 @@ namespace RtsDemo.AI
                 foreach(var item in bucket)
                 {
                     if(ignoreActor!=0 && item.Actor==ignoreActor || ignoreOrder!=0 && item.Order==ignoreOrder) continue;
-                    if(DomainMovement.SharesMovementPlane(def.Identity.Domain,item.Domain) &&
-                        math.distance(pos,item.Position)<def.ChassisRadius+item.Radius) return false;
+                    if (candidate.Conflicts(item.Body)) return false;
                 }
             }
             return true;
