@@ -105,8 +105,21 @@ namespace RtsDemo.Presentation
                 if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
                 if (team >= 0 && !(visible.ContainsKey(shot.SourceId) && visible.ContainsKey(shot.HitId))) continue;
                 float3 start = view?.Origin(shot.SourceId, shot.Tick, shot.Start, follow: true) ?? shot.Start;
-                renderer.Library.DrawStrip(camera,start,shot.End,3*pixel,1,shot.SeatIndex);
+                renderer.Library.DrawStrip(camera,start,shot.End,LanceWidth(camera,start,shot.End),1,shot.SeatIndex);
             }
+        }
+
+        // A detail camera may frame a much smaller area than the map zoom. For
+        // perspective, measure the three-pixel strip at the visible beam's midpoint.
+        private static float LanceWidth(Camera camera, Vector3 start, Vector3 end)
+        {
+            float halfHeight = camera.orthographicSize;
+            if (!camera.orthographic)
+            {
+                float depth = camera.WorldToViewportPoint((start + end) * .5f).z;
+                halfHeight = Mathf.Max(camera.nearClipPlane, depth) * Mathf.Tan(.5f * Mathf.Deg2Rad * camera.fieldOfView);
+            }
+            return 3 * 2 * halfHeight / Mathf.Max(1, camera.pixelHeight);
         }
     }
 
