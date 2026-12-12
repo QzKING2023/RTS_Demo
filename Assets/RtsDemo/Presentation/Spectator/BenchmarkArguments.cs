@@ -5,13 +5,13 @@ using System.IO;
 
 namespace RtsDemo.Presentation
 {
-    public sealed class BenchmarkArguments
+    public sealed partial class BenchmarkArguments
     {
         public bool Enabled;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
         public uint Seed = 42;
         public float DurationSeconds = 60, TimeoutSeconds = 600;
-        public string ReportPath, ScreenshotDir;
+        public string ReportPath, ScreenshotDir, Revision;
         public readonly List<string> Errors = new();
 
         public static BenchmarkArguments Parse(params string[] tokens)
@@ -31,6 +31,8 @@ namespace RtsDemo.Presentation
                 bool valid;
                 switch (key)
                 {
+                    case "-revision": a.Revision = v; valid = !string.IsNullOrWhiteSpace(v); break;
+                    case "-logFile": valid = true; break; // Unity player log
                     case "-width": valid = Positive(v, out a.Width); break;
                     case "-height": valid = Positive(v, out a.Height); break;
                     case "-targetUnits": valid = Positive(v, out a.TargetUnits); break;

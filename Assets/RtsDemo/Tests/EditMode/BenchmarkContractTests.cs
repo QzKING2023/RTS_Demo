@@ -30,6 +30,15 @@ namespace RtsDemo.Tests
             Assert.That(a.ScreenshotDir, Is.EqualTo(Path.GetFullPath("bench/images")));
         }
 
+        [Test] public void RecordsBuildRevisionWithLegacyOptions()
+        {
+            var a = BenchmarkArguments.Parse("-benchmark4v4", "-report", "r.json", "-screenshotDir", "shots",
+                "-revision", "15e4851");
+            Assert.That(a.Errors, Is.Empty);
+            Assert.That(a.Seed, Is.EqualTo(42));
+            Assert.That(a.DurationSeconds, Is.EqualTo(60));
+            Assert.That(a.TargetUnits, Is.EqualTo(3000));
+        }
         [Test] public void NormalPlayerIsInactive() =>
             Assert.That(BenchmarkArguments.Parse("player.exe", "-width", "2560").Enabled, Is.False);
 
@@ -73,6 +82,47 @@ namespace RtsDemo.Tests
             Assert.That(f.P99Ms, Is.EqualTo(99));
             Assert.That(f.MaxMs, Is.EqualTo(100));
             Assert.That(f.PercentWithinBudget, Is.EqualTo(34));
+        }
+
+        [TestCase(3000, 60, 33.3, 0, true)]
+        [TestCase(3000, 60, 33.31, 1, true)]
+        [TestCase(2999, 60, 33.3, 8, false)]
+        [TestCase(3000, 59.99, 33.3, 4, false)]
+        public void WindowVerdictSeparatesValidityFromPerformance(int units, double seconds, double p95, int code, bool valid)
+        {
+            var report = new BenchmarkReportData
+            {
+                TargetUnits = 3000, MinLiveMobileUnits = units, RequestedSeconds = 60,
+                WallElapsedSeconds = seconds, WindowStartTick = 300, WindowEndTick = 2100,
+                TickCount = 1800, ClockDriftSeconds = 1.5, TwoSidedCombatSustained = true,
+                PeakInFlightProjectiles = 4, Frames = new FrameTimingSummary
+                    { Count = 100, PercentWithinBudget = 95, P95Ms = p95 }
+            };
+            report.EvaluateWindow();
+            Assert.That(report.ExitCode, Is.EqualTo(code));
+            Assert.That(report.Valid, Is.EqualTo(valid));
+            Assert.That(report.Passed, Is.EqualTo(code == 0));
+            Assert.That(report.FailureReasons.Count == 0, Is.EqualTo(code == 0));
+        }
+
+        [TestCase(BenchmarkStatus.LoadNotReached, 3)]
+        [TestCase(BenchmarkStatus.Timeout, 5)]
+        public void ReportFilePreservesFailureAndSignalsUnwritableOutput(BenchmarkStatus status, int code)
+        {
+            var report = new BenchmarkReportData();
+            report.Fail(status, "test reason");
+            string path = Path.GetTempFileName();
+            try
+            {
+                Assert.That(report.Write(path), Is.EqualTo(code));
+                var copy = JsonUtility.FromJson<BenchmarkReportData>(File.ReadAllText(path));
+                Assert.That(copy.Status, Is.EqualTo(status.ToString()));
+                Assert.That(copy.Valid || copy.Passed, Is.False);
+                Assert.That(copy.RunId, Is.EqualTo(report.RunId));
+                Assert.That(report.Write(Path.Combine(path, "report.json")), Is.EqualTo(6));
+                Assert.That(report.Status, Is.EqualTo("OutputFailed"));
+            }
+            finally { File.Delete(path); }
         }
 
         // Independent acceptance oracle for the JSON consumed by the launcher.

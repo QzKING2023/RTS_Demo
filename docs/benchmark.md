@@ -1,0 +1,41 @@
+# Windows benchmark report v1
+
+Run from a clean checkout in PowerShell, on AC with the discrete GPU. Run only one player at a time.
+
+```powershell
+./scripts/build-windows.ps1
+./scripts/benchmark-4v4.ps1
+```
+
+The launcher replaces evidence in `Builds/bench/{1600,1440}`. Preserve each directory before repeating. For a single run, choose unique paths for both outputs.
+
+```powershell
+$p = Start-Process ./Builds/Windows/RTS_Demo.exe -Wait -PassThru -ArgumentList '-screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -width 2560 -height 1600 -seed 42 -duration 60 -targetUnits 3000 -timeoutSeconds 600 -report Builds/run1/report.json -screenshotDir Builds/run1'
+$p.ExitCode
+```
+
+The build script records HEAD in the player data directory. If unavailable, Revision is Unknown. The optional `-revision` argument overrides it for externally stamped builds. Identify artifacts with BuildGuid and RunId.
+
+## Boundaries and units
+
+Normal4v4 uses Twin Straits, all eight seats and three factions. TargetUnits is a minimum, never a spawn request. LoadReachedTick requires projectiles and damage from both teams in the last second. WarmupSeconds is 10 real seconds at 1×. The Stopwatch window includes completed ticks in (WindowStartTick, WindowEndTick] and whole rendered frame intervals through RequestedSeconds. The camera sweeps from close to strategic zoom during the first 80%. After timing ends the player revisits both views for PNG and layout checks, then advances to victory for the final capture. TimeoutSeconds bounds seeking and settlement separately.
+
+Each sampled tick contributes to mobile min/mean/max and separate structure, wreckage and in-flight projectile peaks. Combat requires eight seats, all factions, shots and damage by each team within each trailing five seconds. Frames uses nearest rank milliseconds and percent at or below 33.3 ms. AvgSimEcsMs and P95SimEcsMs are HUD per-frame values. Width and height use pixels, SystemMemorySize uses MB, times use the indicated suffix. Full baseline acceptance requires both sizes at 2560 wide, seed 42, at least 60 seconds, at least 3000 mobile units, P95 ≤33.3 ms, ≥95% within budget, absolute drift ≤1.5 seconds and passing visual audits. Smoke runs only assess their requested window.
+
+## Consumer contract
+
+Check SchemaVersion, RunId, Level, Mode, configuration, process exit, Status, Valid, Passed and FailureReasons together. Only codes 0 and 1 have valid performance samples. Missing JSON is a failure. On output failure consult the player log. A malformed invocation without a usable report path can only return a process status.
+
+| Exit | Status |
+| --- | --- |
+| 0 | Passed |
+| 1 | MissedTarget |
+| 2 | InvalidArguments |
+| 3 | LoadNotReached |
+| 4 | InsufficientWindow |
+| 5 | Timeout |
+| 6 | OutputFailed |
+| 7 | RuntimeError (includes failed visual or match audits) |
+| 8 | InvalidLoad |
+
+Add fields or serializable groups on partial BenchmarkReportData. Consumers should tolerate additional fields. Change SchemaVersion for incompatible meanings or removals. Document units and list missing metrics and reasons in UnavailableMetrics. Treat uncollected values as unavailable, including default values in partial error reports.
