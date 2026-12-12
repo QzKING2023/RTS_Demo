@@ -82,7 +82,7 @@ namespace RtsDemo.Editor
                 float width = map.Size.x * map.CellSize, depth = map.Size.y * map.CellSize;
                 var rotation = Quaternion.Euler(74, 0, 0);
                 cameraObject.transform.SetPositionAndRotation(
-                    new Vector3(width * .5f, map.TierHeight, depth * .5f) - rotation * Vector3.forward * 180,
+                    new Vector3(width * .5f, map.Elevations.ShallowsY, depth * .5f) - rotation * Vector3.forward * 180,
                     rotation);
                 var zoom = cameraObject.GetComponent<StrategicZoomController>();
                 if (zoom == null)

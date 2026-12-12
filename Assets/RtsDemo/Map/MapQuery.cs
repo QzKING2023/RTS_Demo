@@ -39,11 +39,15 @@ namespace RtsDemo.Map
             return math.all(outward == -uphill) ? (int)cell.Tier : null;
         }
 
-        public static float SurfaceHeight(MapCell cell, float2 local, float tierHeight)
+        public static float SurfaceHeight(MapCell cell, float2 local, MapElevations elevations)
         {
+            float low = elevations[cell.Tier];
+            if (cell.Ramp == RampDirection.None) return low;
             int2 uphill = MapSymmetryTransform.Offset(cell.Ramp);
-            return ((int)cell.Tier + math.dot(new float2(uphill.x, uphill.y), local - .5f)
-                + (cell.Ramp == RampDirection.None ? 0 : .5f)) * tierHeight;
+            float t = math.dot((float2)uphill, local - .5f) + .5f;
+            float high = elevations[cell.Tier + 1];
+            // Snap seams exactly even if the rise is much larger than either endpoint.
+            return t >= 1 ? high : t <= 0 ? low : math.lerp(low, high, t);
         }
 
         public static bool TryGetSurfaceHeight(ref MapBlueprintBlob map, float2 xz, out float height)
@@ -93,7 +97,10 @@ namespace RtsDemo.Map
                     float2 atEntry = start + speed * enter;
                     float ground = Height(ref map, cell, atEntry);
                     float clearance = origin.y + (velocity.y - .5f * gravity * enter) * enter - ground;
-                    float slope = math.dot(speed, (float2)MapSymmetryTransform.Offset(GetCell(ref map, cell).Ramp)) * map.TierHeight;
+                    var surface = GetCell(ref map, cell);
+                    float slope = surface.Ramp == RampDirection.None ? 0 :
+                        math.dot(speed, (float2)MapSymmetryTransform.Offset(surface.Ramp)) *
+                        (map.Elevations[surface.Tier + 1] - map.Elevations[surface.Tier]);
                     float rise = velocity.y - gravity * enter - slope;
                     float root = math.sqrt(rise * rise + 2 * gravity * clearance);
                     // Use the conjugate when the shot is descending to avoid cancellation.
@@ -126,7 +133,7 @@ namespace RtsDemo.Map
                 Height(ref map, cell, start + speed * time);
 
         private static float Height(ref MapBlueprintBlob map, int2 p, float2 grid) =>
-            SurfaceHeight(GetCell(ref map, p), grid - new float2(p.x, p.y), map.TierHeight);
+            SurfaceHeight(GetCell(ref map, p), grid - new float2(p.x, p.y), map.Elevations);
 
         private static MapCell GetCell(ref MapBlueprintBlob map, int2 p) => map.Cells[p.y * map.Size.x + p.x];
     }

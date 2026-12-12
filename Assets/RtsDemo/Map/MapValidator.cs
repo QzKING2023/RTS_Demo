@@ -12,13 +12,13 @@ namespace RtsDemo.Map
         public static IReadOnlyList<string> Validate(MapBlueprint map)
         {
             var errors = new List<string>();
+            if (!map.Elevations.Validate(out var error))
+                errors.Add(error);
             if (math.any(map.Size <= 0) || (long)map.Size.x * map.Size.y != map.Cells.Length ||
-                !math.isfinite(map.CellSize) || !math.isfinite(map.TierHeight) ||
-                map.CellSize <= 0 || map.TierHeight <= 0 ||
-                !(map.WaterY > map.TierHeight && map.WaterY < 2 * map.TierHeight) ||
+                !math.isfinite(map.CellSize) || map.CellSize <= 0 ||
                 (byte)map.Symmetry > (byte)MapSymmetry.Rotational180)
             {
-                errors.Add("Invalid grid dimensions, height scale, water plane or symmetry.");
+                errors.Add("Invalid grid dimensions, cell size or symmetry.");
                 return errors;
             }
 
@@ -70,8 +70,8 @@ namespace RtsDemo.Map
             bool InDomain(int2 p)
             {
                 var cell = map[p];
-                float low = (int)cell.Tier * map.TierHeight;
-                float high = low + (cell.Ramp == RampDirection.None ? 0 : map.TierHeight);
+                float low = map.Elevations[cell.Tier];
+                float high = cell.Ramp == RampDirection.None ? low : map.Elevations[cell.Tier + 1];
                 return wet ? high < map.WaterY : low > map.WaterY;
             }
 

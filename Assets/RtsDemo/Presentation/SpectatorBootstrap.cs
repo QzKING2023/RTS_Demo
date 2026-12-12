@@ -183,10 +183,11 @@ namespace RtsDemo.Presentation
                 }
             }
 
-            float terrainHeight = Mathf.Max(map.WaterY, (int)ElevationTier.Plateau * map.TierHeight);
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(0, map.Elevations.SeabedY, 0),
+                new Vector3(map.Size.x * map.CellSize, map.Elevations.PlateauY + unitHeight, map.Size.y * map.CellSize));
             controller.SetZoom(StrategicZoomMath.MinZoom);
-            controller.ConfigureBounds(map.Size.x * map.CellSize, map.Size.y * map.CellSize,
-                terrainHeight + unitHeight, world);
+            controller.ConfigureBounds(bounds, world);
         }
 
         private Material GetUnitMaterial()
@@ -277,7 +278,7 @@ namespace RtsDemo.Presentation
                 var cell = FindShowcaseCell(map, target, occupied, naval);
                 occupied.Add(cell);
                 float2 position = ((float2)cell + .5f) * map.CellSize;
-                float terrainHeight = MapQuery.SurfaceHeight(map[cell], new float2(.5f), map.TierHeight);
+                float terrainHeight = MapQuery.SurfaceHeight(map[cell], new float2(.5f), map.Elevations);
                 var pose = new UnitPose
                 {
                     Position = position,
@@ -301,7 +302,7 @@ namespace RtsDemo.Presentation
                 if (occupied.Contains(cell))
                     continue;
                 var data = map[cell];
-                bool water = MapQuery.SurfaceHeight(data, new float2(.5f), map.TierHeight) < map.WaterY;
+                bool water = MapQuery.SurfaceHeight(data, new float2(.5f), map.Elevations) < map.WaterY;
                 float score = math.distancesq((float2)cell + .5f, target);
                 if (water != naval || data.Ramp != RampDirection.None)
                     score += math.lengthsq((float2)map.Size);

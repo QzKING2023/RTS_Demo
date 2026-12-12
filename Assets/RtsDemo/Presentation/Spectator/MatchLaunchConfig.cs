@@ -48,6 +48,7 @@ namespace RtsDemo.Presentation
         public const int SeatCount = 8;
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
+        public MapElevations Elevations { get; set; } = MapElevations.Legacy;
         public ScenarioDeployment Scenario { get; set; }
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
@@ -122,6 +123,7 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
+            if (!Elevations.Validate(out error)) return false;
             if (SeatsPerTeam < 1 || SeatsPerTeam > 4 || !Enum.IsDefined(typeof(MapPreset), MapPreset))
             {
                 error = "Select a valid map preset and one to four seats per team.";
@@ -150,7 +152,10 @@ namespace RtsDemo.Presentation
 
         public MatchLaunchConfig Clone()
         {
-            var clone = new MatchLaunchConfig { SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario };
+            var clone = new MatchLaunchConfig
+            {
+                SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario, Elevations = Elevations
+            };
             Array.Copy(Seats, clone.Seats, SeatCount);
             return clone;
         }
@@ -160,8 +165,8 @@ namespace RtsDemo.Presentation
             var preset = MapPresetSpec.For(MapPreset);
             if (SeatsPerTeam == 4)
                 return SymmetricMapGenerator.Generate(LargeMatchSettings.MapSize, Seed ^ preset.SeedSalt,
-                    preset.Symmetry, LargeMatchSettings.ExtraDepositPairs);
-            return SymmetricMapGenerator.Generate(preset.Size, Seed ^ preset.SeedSalt, preset.Symmetry);
+                    preset.Symmetry, Elevations, LargeMatchSettings.ExtraDepositPairs);
+            return SymmetricMapGenerator.Generate(preset.Size, Seed ^ preset.SeedSalt, preset.Symmetry, Elevations);
         }
 
         public MatchSetup BuildMatchSetup(MapBlueprint map, BlobAssetReference<UnitCatalogBlob> catalog)
