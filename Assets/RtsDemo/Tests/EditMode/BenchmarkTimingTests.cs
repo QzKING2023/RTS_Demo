@@ -44,6 +44,41 @@ namespace RtsDemo.Tests
             run.SummarizeTiming(6000d / speed / attainment);
             return run;
         }
+        [Test]
+        public void ResourceTelemetrySeparatesFrameAndTickAllocations()
+        {
+            var run = new BenchmarkReportData();
+            run.RecordTick(new ClashTickSample { Tick = 1 }, 1);
+            Assert.That(run.Resources, Is.Null);
+            run = new BenchmarkReportData { DiagnosticsEnabled = true };
+            run.BeginResourceWindow();
+            run.RecordTick(new ClashTickSample { Tick = 1, MainThreadBytes = 0 }, 2);
+            Assert.That(run.Resources.ZeroAllocationStatus, Is.EqualTo("Passed"));
+            run.RecordTick(new ClashTickSample { Tick = 2, MainThreadBytes = 128 }, 2);
+            run.RecordFrame(2, 12, 1);
+            Assert.That(run.Resources.ZeroAllocationStatus, Is.EqualTo("MissedTarget"));
+            Assert.That(run.Resources.MaxTickMainThreadBytes, Is.EqualTo(128));
+            Assert.That(run.Resources.FrameSamples.Count, Is.EqualTo(1));
+            Assert.That(run.Resources.FlowHitRate, Is.EqualTo(-1));
+            Assert.That(run.Resources.Peak.ManagedHeapBytes, Is.Positive);
+        }
+
+        [Test]
+        public void ResourceTelemetryDetectsActualAllocationInFixedStep()
+        {
+            using var world = new Unity.Entities.World("Allocation probe");
+            var manager = world.EntityManager;
+            var begin = world.GetOrCreateSystemManaged<SimulationStepTimingBeginSystem>();
+            var end = world.GetOrCreateSystemManaged<SimulationStepTimingEndSystem>();
+            manager.CreateEntity(typeof(MatchState), typeof(FlowFieldMetrics));
+            using var query = manager.CreateEntityQuery(typeof(SimulationStepTiming));
+            begin.Update();
+            System.GC.KeepAlive(new byte[256]);
+            end.Update();
+            var result = query.GetSingleton<SimulationStepTiming>();
+            Assert.That(result.LastMainThreadBytes >= 256 || result.LastAllocationEvents > 0, Is.True);
+        }
+
         [Test] public void EmptyWindowAndSubsequentMatchWithZeroLoadHaveDistinctCostStates()
         {
             var empty = new BenchmarkReportData();

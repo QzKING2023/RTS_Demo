@@ -191,6 +191,7 @@ namespace RtsDemo.Presentation
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var zoom = SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var currentZoom) ? currentZoom : DefaultZoom;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
@@ -209,6 +210,7 @@ namespace RtsDemo.Presentation
                 VisualParams = SystemAPI.GetComponentLookup<UnitVisualParams>()
             };
 
+            using var schedule = StageDiagnostics.Measure(Stage.PresentationSchedule);
             state.Dependency = new UpdateLayers
             {
                 catalog = catalog, zoom = zoom, team = team, intel = intel, hasMap = hasMap, map = map,

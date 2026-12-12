@@ -39,3 +39,9 @@ Check SchemaVersion, RunId, Level, Mode, configuration, process exit, Status, Va
 | 8 | InvalidLoad |
 
 Add fields or serializable groups on partial BenchmarkReportData. Consumers should tolerate additional fields. Change SchemaVersion for incompatible meanings or removals. Document units and list missing metrics and reasons in UnavailableMetrics. Treat uncollected values as unavailable, including default values in partial error reports.
+
+## Stage diagnostics
+
+Repeat the same player invocation serially with the standalone switch `-diagnostics` and fresh output paths. Keep both reports. Compare frame and Tick means and P95 with the switch off and on at comparable actual load. Report the absolute delta in ms and 100 × (on − off) / off when the denominator is positive. Per-item worker probes can substantially change scheduling costs.
+
+Join each `Stages[].Samples` entry to `TickSamples` by Tick for simulation or to `FrameSamples` by Frame for presentation. A frame can contain zero or several Ticks. `Timing` covers all samples in the window, including intervals with no activity. The largest `Ms` in each series locates its peak. Read `StageAccounting` for nesting and `UnavailableMetrics` for measurement gaps. JobComplete measures elapsed time inside Complete including any work done on the caller. JobOnWorkers sums Execute wall time across workers, which may exceed the elapsed Tick. Presentation covers main-thread visual updates and HUD callbacks, excluding rendering on the GPU.

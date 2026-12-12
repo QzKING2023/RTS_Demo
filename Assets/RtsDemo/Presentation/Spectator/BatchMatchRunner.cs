@@ -59,6 +59,7 @@ namespace RtsDemo.Presentation
         private StrategicAiSystem ai;
         private DoctrineOutcomeSystem outcomes;
         private BatchMatchRecord pending;
+        private BatchResources resources;
 
         public string JsonPath { get; }
         public BatchMatchLedger Ledger { get; } = new();
@@ -107,10 +108,20 @@ namespace RtsDemo.Presentation
 #if UNITY_EDITOR
                     TickCompleted?.Invoke(manager, match);
 #endif
-                    if (!state.Finished) continue;
+                    if (!state.Finished)
+                    {
+                        if (CurrentTick % 128 == 0) resources.Peak.Include(MemorySample.Read());
+                        continue;
+                    }
+                    resources.Flow = manager.GetComponentData<FlowFieldMetrics>(match);
+                    resources.FlowHitRate = resources.Flow.HitRate;
+                    resources.End = MemorySample.Read();
+                    resources.Peak.Include(resources.End);
 
                     pending = Capture(manager, state);
                     ReleaseMatch();
+                    resources.Released(CurrentTick);
+                    pending.Resources = resources;
                     CommitPending();
                     return;
                 }
@@ -147,6 +158,7 @@ namespace RtsDemo.Presentation
 
         private void StartMatch()
         {
+            resources = new BatchResources();
             config = request.ConfigFor(Completed);
             var map = config.BuildMap();
             world = new World("RTS Batch Match");
@@ -160,6 +172,8 @@ namespace RtsDemo.Presentation
             economy = world.CreateSystem(typeof(EconomySystem));
             combat = world.CreateSystem(typeof(LandCombatSystem));
             outcomes = world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
+            manager.AddComponentData(match, new FlowFieldMetrics());
+            resources.Ready();
         }
 
         private BatchMatchRecord Capture(EntityManager manager, MatchState state)

@@ -1,15 +1,31 @@
 using System.Diagnostics;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Profiling;
 
 namespace RtsDemo.Simulation
 {
+    public static class ManagedAllocationCounter
+    {
+        public static readonly bool Available = Probe();
+
+        static bool Probe()
+        {
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            var probe = new byte[128];
+            bool works = System.GC.GetAllocatedBytesForCurrentThread() - before >= 128;
+            System.GC.KeepAlive(probe);
+            return works;
+        }
+    }
+
     public struct SimulationStepTiming : IComponentData
     {
         public Entity Match;
         public int PeakInFlightProjectiles;
         public int IntervalPeakInFlightProjectiles;
-        internal long StartedAt;
+        internal long StartedAt, AllocationStart;
+        public long LastMainThreadBytes, LastAllocationEvents;
         internal long AccumulatedTicks;
         public double LastStepMs;
     }
@@ -17,6 +33,35 @@ namespace RtsDemo.Simulation
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup), OrderFirst = true)]
     public partial class SimulationStepTimingBeginSystem : SystemBase
     {
+        ProfilerRecorder allocations;
+        bool initialized;
+
+        protected override void OnDestroy() => allocations.Dispose();
+
+        internal long StopAllocationEvents()
+        {
+            if (!allocations.Valid) return -1;
+            allocations.Stop();
+            return allocations.Count == 0 ? 0 : allocations.GetSample(0).Count;
+        }
+
+        void StartAllocationEvents()
+        {
+            if (!initialized)
+            {
+                initialized = true;
+                allocations = new ProfilerRecorder("GC.Alloc", 1,
+                    ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+                if (!allocations.Valid) return;
+                allocations.Start();
+                System.GC.KeepAlive(new byte[128]);
+                if (StopAllocationEvents() <= 0) allocations.Dispose();
+            }
+            if (!allocations.Valid) return;
+            allocations.Reset();
+            allocations.Start();
+        }
+
         private Entity timing;
         private EntityQuery matches;
 
@@ -33,6 +78,17 @@ namespace RtsDemo.Simulation
             if (metrics.Match != match)
                 metrics = new SimulationStepTiming { Match = match };
 
+            metrics.AllocationStart = -1;
+            if (match != Entity.Null && EntityManager.HasComponent<FlowFieldMetrics>(match))
+            {
+                if (ManagedAllocationCounter.Available)
+                    metrics.AllocationStart = System.GC.GetAllocatedBytesForCurrentThread();
+                else
+                {
+                    StartAllocationEvents();
+                    metrics.AllocationStart = -2;
+                }
+            }
             metrics.StartedAt = match == Entity.Null ? 0 : Stopwatch.GetTimestamp();
             EntityManager.SetComponentData(timing, metrics);
         }
@@ -51,6 +107,10 @@ namespace RtsDemo.Simulation
                 return;
 
             long elapsed = Stopwatch.GetTimestamp() - metrics.StartedAt;
+            metrics.LastAllocationEvents = metrics.AllocationStart == -2
+                ? World.GetExistingSystemManaged<SimulationStepTimingBeginSystem>().StopAllocationEvents() : -1;
+            metrics.LastMainThreadBytes = metrics.AllocationStart < 0 ? -1 :
+                System.GC.GetAllocatedBytesForCurrentThread() - metrics.AllocationStart;
             metrics.AccumulatedTicks += elapsed;
             metrics.LastStepMs = elapsed * (1000.0 / Stopwatch.Frequency);
             metrics.StartedAt = 0;

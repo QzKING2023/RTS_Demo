@@ -80,6 +80,7 @@ namespace RtsDemo.Presentation
                     finally { renderCamera.targetTexture = renderTarget; }
                 }
             }
+            report.StopStageCapture();
             ReleaseRenderTarget();
             recorder?.Unbind();
             int exit = report.Write(args.ReportPath);
@@ -140,7 +141,8 @@ namespace RtsDemo.Presentation
             report.RequestedSeconds = args.DurationSeconds;
             report.TimeoutSeconds = args.TimeoutSeconds;
             report.Level = args.DurationSeconds >= 60 && args.TargetUnits >= 3000 ? "Full" : "Smoke";
-            report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
+            report.DiagnosticsEnabled = args.DiagnosticsEnabled;
+            if (!report.DiagnosticsEnabled) report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
                 Screen.SetResolution(args.Width,args.Height,FullScreenMode.Windowed);
             for (int i = 0; i < 60; i++)
@@ -173,8 +175,10 @@ namespace RtsDemo.Presentation
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
             var config = args.LaunchConfig();
             report.DescribeScenario(args,config);
+            if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
             try { bootstrap.LaunchMatch(config); }
             catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
+            report.Resources?.Initialized();
             if (args.Direct && args.SpawnUnits < args.TargetUnits)
             { report.Fail(BenchmarkStatus.LoadNotReached,"Requested deployment below minimum load"); yield break; }
             zoom = Camera.main.GetComponent<StrategicZoomController>();
@@ -215,7 +219,11 @@ namespace RtsDemo.Presentation
             report.MobileFactionMaskAtEntry = latest.MobileFactionMask;
             report.MinLiveMobileUnits = int.MaxValue;
             report.TwoSidedCombatSustained = true;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.AddComponentData(bootstrap.ActiveMatch, new FlowFieldMetrics());
+            report.BeginResourceWindow();
             measuring = true;
+            report.StartStageCapture();
             timer.Restart();
             double previous = 0;
             while (previous < args.DurationSeconds && !State.Finished)
@@ -227,7 +235,10 @@ namespace RtsDemo.Presentation
                 float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
                 if (args.View == BenchmarkView.Sweep) zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
+            report.StopStageCapture();
             measuring = false;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
             report.WindowEndTick = latest.Tick;
             report.SummarizeTiming(previous);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
@@ -313,7 +324,7 @@ namespace RtsDemo.Presentation
             renderTarget = null;
         }
 
-        void OnDestroy() => ReleaseRenderTarget();
+        void OnDestroy() { report.StopStageCapture(); ReleaseRenderTarget(); }
 
         void Check(bool ok,string reason) { if (!ok) report.Fail(BenchmarkStatus.RuntimeError, reason); }
     }
