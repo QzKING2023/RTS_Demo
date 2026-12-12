@@ -172,6 +172,7 @@ namespace RtsDemo.Presentation
             report.Revision = args.Revision ?? (File.Exists(revisionFile) ? File.ReadAllText(revisionFile).Trim() : "Unknown");
             var config = args.LaunchConfig();
             report.DescribeScenario(args,config);
+            report.PanelEnabled = args.PanelEnabled;
             if (!report.DiagnosticsEnabled) report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
                 Screen.SetResolution(args.Width,args.Height,FullScreenMode.Windowed);
@@ -265,7 +266,7 @@ namespace RtsDemo.Presentation
                 window.Begin(world, report.RequestedTicks);
             }
             timer.Restart();
-            double previous = 0;
+            double previous = 0, nextPanel = 0;
             while (!State.Finished && previous < args.TimeoutSeconds &&
                 (args.EqualWork ? report.TickCount < report.RequestedTicks : previous < args.DurationSeconds))
             {
@@ -273,6 +274,11 @@ namespace RtsDemo.Presentation
                 double now = timer.Elapsed.TotalSeconds;
                 report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
+                if (report.PanelEnabled && now >= nextPanel)
+                {
+                    hud.ShowBenchmarkDiagnostics(report, now, false);
+                    nextPanel = now + 1;
+                }
                 double fraction = args.EqualWork ? report.TickCount / (double)report.RequestedTicks : now / args.DurationSeconds;
                 float progress = Mathf.Clamp01((float)fraction / .8f);
                 if (args.View == BenchmarkView.Sweep) zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
@@ -283,6 +289,8 @@ namespace RtsDemo.Presentation
                 world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
             report.WindowEndTick = latest.Tick;
             report.SummarizeTiming(previous);
+            if (report.PanelEnabled && previous > 0)
+                report.FinalPanelText = hud.ShowBenchmarkDiagnostics(report, previous, true);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
             recorder.Unbind();
             if (args.EqualWork) hud.SetPlaybackSpeed(1);
