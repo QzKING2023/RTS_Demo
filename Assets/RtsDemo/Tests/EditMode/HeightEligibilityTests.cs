@@ -21,7 +21,7 @@ namespace RtsDemo.Tests
             return setup;
         }
 
-        static CombatTestWorld Pair(ushort source, ushort target, float distance, bool focus,
+        internal static CombatTestWorld Pair(ushort source, ushort target, float distance, bool focus,
             HeightBandMask excluded = 0, bool detected = true, bool domain = true, bool shoal = false,
             bool rival = false)
         {
