@@ -84,8 +84,11 @@ namespace RtsDemo.Presentation
             if (WallElapsedSeconds < RequestedSeconds || Frames == null || Frames.Count == 0 ||
                 TickCount <= 0 || WindowEndTick - WindowStartTick != TickCount)
                 Fail(BenchmarkStatus.InsufficientWindow, "Incomplete frame or Tick window");
-            else if (MinLiveMobileUnits < TargetUnits || !TwoSidedCombatSustained || PeakInFlightProjectiles <= 0)
-                Fail(BenchmarkStatus.InvalidLoad, "Mobile population or combat continuity");
+            else if (MinLiveMobileUnits < TargetUnits)
+                Fail(BenchmarkStatus.InvalidLoad, $"Minimum mobile population {MinLiveMobileUnits} below {TargetUnits}");
+            else if (Scenario is "Normal4v4" or "Growth" or "Combat" &&
+                (!TwoSidedCombatSustained || (Scenario == "Normal4v4" && PeakInFlightProjectiles <= 0)))
+                Fail(BenchmarkStatus.InvalidLoad, "Lost two-sided combat continuity");
             else
             {
                 if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)

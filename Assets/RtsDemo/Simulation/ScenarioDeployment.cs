@@ -11,7 +11,7 @@ using Unity.Mathematics;
 namespace RtsDemo.Simulation
 {
     public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice }
-    internal struct ScriptedOrders : IComponentData { }
+    internal struct ScriptedOrders : IComponentData { public int Moved; }
     public sealed class DeploymentException : Exception
     {
         public DeploymentException(string message) : base(message) { }
@@ -47,7 +47,7 @@ namespace RtsDemo.Simulation
             var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
             ref var map = ref blueprint.Value;
             var state = manager.GetComponentData<MatchState>(match);
-            var seats = manager.GetBuffer<SeatState>(match).ToNativeArray(Allocator.Temp);
+            using var seats = manager.GetBuffer<SeatState>(match).ToNativeArray(Allocator.Temp);
             var mobileCores = new int[2];
             var anchors = new int2[8];
             var occupied = new HashSet<int3>();
@@ -127,11 +127,15 @@ namespace RtsDemo.Simulation
                         if ((d <= 0 && tile.Tier == ElevationTier.Seabed) ||
                             (d == 1 && tile.Tier > ElevationTier.Shallows) ||
                             (d == 2 && tile.Tier != ElevationTier.Seabed)) continue;
-                        int side = d <= 0 ? 3 : 2;
+                        // Lead the assault with catalog heavy breachers, followed by T1 reserves.
+                        bool heavy = d == 0 && kind == ScenarioKind.Combat && placed < math.min(1200,requested / 2);
+                        int side = d <= 0 && !heavy ? 3 : 2;
                         for (int j = 0; j < side * side && placed < requested; j++)
                         {
                             var seat = seats[d < 0 && kind == ScenarioKind.Lattice ? lattice : first + placed % 4];
                             ushort type = d < 0 && kind == ScenarioKind.Lattice ? (ushort)213 : Types[(int)seat.Faction,math.max(0,d)];
+                            if (heavy && seat.Faction != Faction.Amalgam)
+                                type = seat.Faction == Faction.Atlas ? (ushort)(placed % 20 == 0 ? 113 : 118) : (ushort)216;
                             if (!catalog.Value.TryGetById(type,out var def)) throw new DeploymentException($"Missing unit {type}");
                             float2 position = ((float2)cell + (new float2(j % side,j / side) + .5f) / side) * map.CellSize;
                             if (2 * def.ChassisRadius >= map.CellSize / side ||

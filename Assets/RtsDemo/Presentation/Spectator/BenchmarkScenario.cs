@@ -7,6 +7,40 @@ namespace RtsDemo.Presentation
 {
     public enum BenchmarkView { Sweep, Close, Full }
 
+    public partial class BenchmarkReportData
+    {
+        public string LoadSource, View, SeatFactions;
+        public int SpawnUnits, FirstTickPopulation;
+        public int[] DomainWeights;
+
+        public void DescribeScenario(BenchmarkArguments args, MatchLaunchConfig config)
+        {
+            LoadSource = args.Direct ? "Direct" : args.Scenario == ScenarioKind.Growth ? "ParameterizedOpening" : "Opening";
+            Scenario = args.Scenario.ToString();
+            Map = args.Map.ToString();
+            View = args.View.ToString();
+            SeatFactions = string.Join(",", config.Seats.Select(s => s.Faction));
+            SpawnUnits = args.SpawnUnits;
+            DomainWeights = args.Direct ? args.Domains : null;
+        }
+
+        public void ValidateScenario(ScenarioKind kind)
+        {
+            if (FirstTickPopulation != SpawnUnits)
+                Fail(BenchmarkStatus.InvalidLoad, $"First tick produced {FirstTickPopulation} instead of {SpawnUnits}");
+            bool valid = kind switch
+            {
+                ScenarioKind.Static => TickSamples.TrueForAll(t => t.MovedUnits == 0 && t.ShotsFired == 0),
+                ScenarioKind.March or ScenarioKind.Ramp or ScenarioKind.Dense => TickSamples.Exists(t => t.MovedUnits > 0),
+                ScenarioKind.Mixed => TickSamples.TrueForAll(t => t.Land > 0 && t.SeaSurface > 0 && t.Submerged > 0 && t.Air > 0),
+                ScenarioKind.Wreckage => TickSamples.TrueForAll(t => t.WreckageCount >= 500),
+                ScenarioKind.Lattice => TickSamples.TrueForAll(t => t.LatticeLinks >= 100),
+                _ => true
+            };
+            if (!valid) Fail(BenchmarkStatus.InvalidLoad, $"Missing {kind} workload evidence in sampled ticks");
+        }
+    }
+
     public sealed partial class BenchmarkArguments
     {
         public ScenarioKind Scenario;
