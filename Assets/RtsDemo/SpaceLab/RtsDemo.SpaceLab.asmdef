@@ -1,0 +1,12 @@
+{
+  "name": "RtsDemo.SpaceLab",
+  "references": [
+    "RtsDemo.Core",
+    "RtsDemo.Map",
+    "RtsDemo.Units",
+    "RtsDemo.Simulation",
+    "Unity.Collections",
+    "Unity.Entities"
+  ],
+  "autoReferenced": false
+}
