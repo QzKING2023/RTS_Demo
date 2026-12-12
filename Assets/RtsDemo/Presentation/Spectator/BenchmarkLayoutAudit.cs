@@ -7,6 +7,28 @@ namespace RtsDemo.Presentation
 {
     public static class BenchmarkLayoutAudit
     {
+        // Layout bounds survive a corrupt font atlas. Check the rendered ink inside
+        // ALPHA and BRAVO, excluding the button outlines. The panel scales by width.
+        public static bool ObserverTextVisible(Texture2D image)
+        {
+            if (!image) return false;
+            float scale = image.width / 2560f;
+            bool HasText(int left, int right)
+            {
+                int rows = 0, pixels = 0;
+                for (int y = Mathf.RoundToInt(53 * scale); y < Mathf.RoundToInt(74 * scale); y++)
+                {
+                    int before = pixels;
+                    for (int x = Mathf.RoundToInt(left * scale); x < Mathf.RoundToInt(right * scale); x++)
+                        if (image.GetPixel(x, image.height - y - 1).g > .44f) pixels++;
+                    if (pixels > before) rows++;
+                }
+                // At 2560 width the reference labels cover 12 rows and ~300 pixels.
+                return rows >= 7 * scale && rows <= 17 * scale && pixels >= 150 * scale * scale;
+            }
+            return HasText(140, 210) && HasText(215, 284);
+        }
+
         public static LayoutAuditResult Layout(SpectatorHudController hud, bool victory = false)
         {
             var result = new LayoutAuditResult();

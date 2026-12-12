@@ -11,6 +11,27 @@ namespace RtsDemo.Tests
 {
     public class BenchmarkContractTests
     {
+        [TestCase(1440)]
+        [TestCase(1600)]
+        public void CaptureRejectsMissingOrVerticallyStretchedObserverText(int height)
+        {
+            string path = $"Builds/bench/{height}/closeup.png";
+            if (!File.Exists(path)) Assert.Ignore("Requires a completed benchmark run");
+            var image = new Texture2D(2, 2);
+            try
+            {
+                Assert.That(image.LoadImage(File.ReadAllBytes(path)), Is.True);
+                Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.True);
+                var blank = new Color[70 * 21];
+                image.SetPixels(140, height - 74, 70, 21, blank);
+                Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.False);
+                Array.Fill(blank, Color.white);
+                image.SetPixels(140, height - 74, 70, 21, blank);
+                Assert.That(BenchmarkLayoutAudit.ObserverTextVisible(image), Is.False);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(image); }
+        }
+
         [TestCase(1600)]
         [TestCase(1440)]
         public void ParsesRequestedWindow(int height)

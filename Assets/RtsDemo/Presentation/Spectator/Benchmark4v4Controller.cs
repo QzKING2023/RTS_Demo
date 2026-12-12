@@ -358,6 +358,7 @@ namespace RtsDemo.Presentation
                     finally { RenderTexture.active = previous; }
                 }
                 File.WriteAllBytes(path, image.EncodeToPNG());
+                Check(BenchmarkLayoutAudit.ObserverTextVisible(image), name + ": missing or distorted observer text");
             }
             finally { Destroy(image); }
             return path;
