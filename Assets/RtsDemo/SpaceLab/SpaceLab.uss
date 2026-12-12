@@ -1,0 +1,87 @@
+.background {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--palette-ui-surface-inset);
+}
+.lab {
+    width: 1220px;
+    color: var(--palette-ui-text-primary);
+    font-size: 16px;
+}
+.row {
+    flex-direction: row;
+    align-items: center;
+}
+.grow { flex-grow: 1; }
+.bold { -unity-font-style: bold; }
+.right { -unity-text-align: middle-right; }
+.center { -unity-text-align: middle-center; }
+.accent { color: var(--palette-seat-a1); }
+.amber { color: var(--palette-energy-accent); }
+.muted {
+    font-size: 15px;
+    color: var(--palette-ui-text-muted);
+}
+.header, .footer { height: 68px; }
+.header .title { margin-left: 28px; }
+.title {
+    -unity-font-style: bold;
+    font-size: 26px;
+}
+.panel {
+    height: 572px;
+    background-color: var(--palette-ui-surface-header);
+    border-width: 1px;
+    border-color: var(--palette-ui-border-subtle);
+}
+.map {
+    width: 866px;
+    padding: 12px 29px;
+}
+#plot { width: 806px; height: 496px; margin-top: 12px; }
+.inspector {
+    margin-left: 16px;
+    width: 338px;
+    padding: 16px 20px;
+    justify-content: space-between;
+}
+.inspector Label {
+    margin: 0;
+    padding: 0;
+    height: 22px;
+}
+.inspector .title { height: 34px; }
+.inspector .value { height: 26px; }
+.inspector .section {
+    height: 35px;
+    border-top-width: 1px;
+    border-top-color: var(--palette-ui-border-subtle);
+    margin-top: 6px;
+    padding-top: 10px;
+    color: var(--palette-ui-text-muted);
+    font-size: 14px;
+    -unity-font-style: bold;
+}
+.value { font-size: 19px; }
+.lab Button {
+    margin: 0 8px 0 0;
+    padding: 0 22px;
+    height: 38px;
+    font-size: 16px;
+    -unity-font-style: bold;
+    border-radius: 4px;
+    border-width: 0;
+    background-color: var(--palette-ui-border-subtle);
+    color: var(--palette-ui-text-primary);
+}
+#run { width: 140px; }
+.lab Button.selected {
+    color: var(--palette-ui-surface-inset);
+    background-color: var(--palette-seat-a1);
+}
+.lab Button:hover {
+    background-color: var(--palette-ui-text-secondary);
+    color: var(--palette-ui-surface-inset);
+}
+.lab Button:active { background-color: var(--palette-energy-accent); }
