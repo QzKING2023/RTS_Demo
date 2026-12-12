@@ -55,19 +55,12 @@ namespace RtsDemo.Presentation
 
         static Mesh BuildMesh(int index)
         {
+            if (index >= FirstSpore) return BuildSpore(Palette.ForSeat((byte)(index - FirstSpore)));
             var vertices = new List<Vector3>();
             var colors = new List<Color32>();
             var triangles = new List<int>();
-            if (index < FirstSpore)
-                Lobe(Vector3.zero, index == Flash ? new Vector3(.12f,.12f,.14f) : new Vector3(.05f,.05f,.29f), PaletteToken.KineticTracer);
-            else
-            {
-                var tint = Palette.ForSeat((byte)(index - FirstSpore));
-                Lobe(new Vector3(-.16f,0,-.22f), new Vector3(.24f,.21f,.38f), tint);
-                Lobe(new Vector3(.18f,.07f,-.06f), new Vector3(.25f,.22f,.34f), tint);
-                Lobe(new Vector3(0,.05f,.18f), new Vector3(.18f,.24f,.23f), PaletteToken.AmalgamNucleus);
-            }
-            var mesh = new Mesh { name = index == Flash ? "Muzzle flash" : index == 0 ? "Kinetic tracer" : "Spore glob" };
+            Lobe(Vector3.zero, index == Flash ? new Vector3(.12f,.12f,.14f) : new Vector3(.05f,.05f,.29f), PaletteToken.KineticTracer);
+            var mesh = new Mesh { name = index == Flash ? "Muzzle flash" : "Kinetic tracer" };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetTriangles(triangles,0);
@@ -88,6 +81,47 @@ namespace RtsDemo.Presentation
                     triangles.Add(start+1); triangles.Add(b); triangles.Add(a);
                 }
             }
+        }
+
+        // One tapered glob along the trajectory, small enough to clear the mantle.
+        // Bake the bright crown and shaded underside into the shared unlit effect mesh.
+        static Mesh BuildSpore(PaletteToken tint)
+        {
+            const int sides = 16, rings = 12;
+            var points = new List<Vector3>();
+            var colors = new List<Color>();
+            var uv = new List<Vector2>();
+            var triangles = new List<int>();
+            Vector4 seat = ((Color)Palette.GetColor(tint)).linear;
+            Vector4 nucleus = (Color)Palette.GetColor(PaletteToken.AmalgamNucleus);
+            Vector4 ink = ((Color)Palette.GetColor(PaletteToken.UnitInkOutline)).linear;
+            for (int i = 0; i <= rings; i++)
+            {
+                float theta = Mathf.PI * i / rings;
+                float z = Mathf.Cos(theta);
+                float radius = .14f * Mathf.Sin(theta) * (1 + .27f * z);
+                for (int j = 0; j < sides; j++)
+                {
+                    float a = 2 * Mathf.PI * j / sides;
+                    float y = Mathf.Sin(a);
+                    points.Add(new Vector3(radius * Mathf.Cos(a), radius * y, .19f * z - .046f * z * z));
+                    Vector4 skin = Vector4.Lerp(ink, seat, .66f + .32f * y + .23f * z);
+                    float glow = Mathf.SmoothStep(0, 1, (z + .58f * y - .38f) * 1.22f);
+                    colors.Add(Vector4.Lerp(skin, nucleus, glow));
+                    uv.Add(Vector2.down); // UnitDotsUnlit discards the far wall of solid shapes.
+                    if (i == 0) continue;
+                    int k = (i - 1) * sides + j;
+                    int next = (i - 1) * sides + (j + 1) % sides;
+                    triangles.Add(k); triangles.Add(k + sides); triangles.Add(next);
+                    triangles.Add(next); triangles.Add(k + sides); triangles.Add(next + sides);
+                }
+            }
+            var mesh = new Mesh { name = "Spore glob" };
+            mesh.SetVertices(points);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0);
+            return mesh;
         }
 
         public int TracerCount => batches[0].Count;
