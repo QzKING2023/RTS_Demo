@@ -254,6 +254,18 @@ namespace RtsDemo.Presentation.UI
                 var keyboard = Keyboard.current;
                 if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
                     ToggleAnalyticsDrawer();
+                if (keyboard != null && !IsMatchmakerOpen)
+                {
+                    if (keyboard.hKey.wasPressedThisFrame) ToggleCleanView();
+                    if (keyboard.gKey.wasPressedThisFrame) ToggleCommonColor();
+                    if (activePlayback.CleanView)
+                    {
+                        if (keyboard.spaceKey.wasPressedThisFrame) TogglePause();
+                        if (keyboard.leftBracketKey.wasPressedThisFrame) SetPlaybackSpeed(Mathf.Max(.5f, activePlayback.Speed / 2));
+                        if (keyboard.rightBracketKey.wasPressedThisFrame) SetPlaybackSpeed(Mathf.Min(4, activePlayback.Speed * 2));
+                        if (keyboard.oKey.wasPressedThisFrame) SetObserverTeam(activePlayback.ObserverTeamIndex == 1 ? -1 : activePlayback.ObserverTeamIndex + 1);
+                    }
+                }
             }
 
             UpdateStallPulse(Time.unscaledTime);
@@ -721,6 +733,8 @@ namespace RtsDemo.Presentation.UI
             analyticsDrawerView?.ResetFilters();
             analyticsDrawerView?.SetState(telemetryCollector.Analytics);
             activePlayback = bootstrap != null ? bootstrap.PlaybackState : new SpectatorPlaybackState();
+            activePlayback.Display = default;
+            bootstrap?.ApplyDisplay();
             activePlayback.Speed = 1f;
             activePlayback.IsPaused = false;
             activePlayback.ObserverTeamIndex = -1;
@@ -738,6 +752,7 @@ namespace RtsDemo.Presentation.UI
         {
             if (playback == null) return;
             activePlayback = playback;
+            if (Root != null) Root.style.display = playback.CleanView ? DisplayStyle.None : DisplayStyle.Flex;
             if (diagnosticsOpen && playback.ObserverTeamIndex >= 0) SetDiagnostics(false);
             if (complete != null && !complete.Finished && displayedTeam != playback.ObserverTeamIndex)
                 ApplySnapshot(complete);
@@ -1124,6 +1139,19 @@ namespace RtsDemo.Presentation.UI
                 element.pickingMode = PickingMode.Ignore;
             });
             SetCameraInputBlocked(true);
+        }
+
+        public void ToggleCleanView()
+        {
+            activePlayback.Display.CleanView = !activePlayback.CleanView;
+            bootstrap?.ApplyDisplay();
+            ApplyPlaybackState(activePlayback);
+        }
+
+        public void ToggleCommonColor()
+        {
+            activePlayback.Display.CommonColor = !activePlayback.CommonColor;
+            bootstrap?.ApplyDisplay();
         }
 
         public void SetPlaybackSpeed(float multiplier)

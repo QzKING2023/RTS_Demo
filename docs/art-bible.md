@@ -283,7 +283,7 @@ The existing overhead measurements establish a baseline. They do not establish p
 
 ### 4.4 Clean view and faction recognition
 
-Both controls belong in the Unity spectator. They work separately or together and preserve camera controls, pause, speed changes and the selected observer's intel limits.
+The [comparison guide](replays/comparison/README.md) covers the editor preview, Spectator keys, capture commands and blind scoring. Both controls work separately or together and preserve camera controls, pause, speed changes and the selected observer's intel limits.
 
 - **H** hides the HUD and all auxiliary overlays, including names, badges, tactical symbols and faction identifiers.
 - **G** replaces seat colors with one common identification color across units and effects. Desaturating different colors alone would leave brightness clues.

@@ -137,6 +137,8 @@ namespace RtsDemo.Presentation
                 var manager = world.EntityManager;
                 SpectatorMatchRuntime.InstallMap(manager, map, ref blob, ref mapEntity);
                 manager.AddComponent<IntelObserverSingleton>(mapEntity);
+                manager.AddComponent<SpectatorDisplay>(mapEntity);
+                ApplyDisplay();
                 PlaybackState.ApplyObserverIntel(manager);
 
                 SpectatorMatchRuntime.InstallCatalog(manager, unitCatalog, ref catalogBlob, ref catalogEntity);
@@ -170,6 +172,13 @@ namespace RtsDemo.Presentation
 
             if (setup != null)
                 MatchStarted?.Invoke(config, match);
+        }
+
+        internal void ApplyDisplay()
+        {
+            if (world == null || !world.IsCreated) return;
+            world.EntityManager.SetComponentData(mapEntity, PlaybackState.Display);
+            GetComponent<BattlefieldRenderer>().SetMarkersVisible(!PlaybackState.CleanView);
         }
 
         public void ConfigureCameraBounds(StrategicZoomController controller, MapBlueprint map)
@@ -241,7 +250,7 @@ namespace RtsDemo.Presentation
             foreach (var unit in units)
             {
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team, appearanceSystem);
+                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
                 economyMeshes.Attach(manager, unit, identity);
             }
         }

@@ -4,7 +4,8 @@
     "RtsDemo.Core",
     "RtsDemo.Map",
     "RtsDemo.Units",
-    "RtsDemo.Presentation"
+    "RtsDemo.Presentation",
+    "RtsDemo.Simulation"
   ],
   "includePlatforms": [
     "Editor"

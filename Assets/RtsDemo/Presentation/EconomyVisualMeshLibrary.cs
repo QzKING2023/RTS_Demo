@@ -56,10 +56,7 @@ namespace RtsDemo.Presentation
             feedingParticle = particle.Build("Mother-Mass feeding particle");
         }
 
-        internal void DrawStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, byte seat) =>
-            DrawTintedStrip(camera, start, end, width, alpha, Palette.ForSeat(seat));
-
-        private void DrawTintedStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, PaletteToken tint)
+        internal void DrawStrip(Camera camera, Vector3 start, Vector3 end, float width, float alpha, PaletteToken tint)
         {
             var axis = end - start;
             var side = Vector3.Cross(camera.transform.forward,axis).normalized;
@@ -72,7 +69,7 @@ namespace RtsDemo.Presentation
             Draw(camera,strip,matrix,Palette.GetColor(tint),alpha);
         }
 
-        internal void DrawBioVein(Camera camera, Vector3 start, Vector3 end, float width, float elapsed, byte seat)
+        internal void DrawBioVein(Camera camera, Vector3 start, Vector3 end, float width, float elapsed, PaletteToken tint)
         {
             const int dashCount = 12;
             float phase = Mathf.Repeat(elapsed * 1.8f, 1f);
@@ -84,7 +81,7 @@ namespace RtsDemo.Presentation
                 if (from == to) continue;
                 Vector3 a = BioVeinPoint(start, end, offset, from);
                 Vector3 b = BioVeinPoint(start, end, offset, to);
-                DrawTintedStrip(camera, a, b, width, .85f, Palette.ForSeat(seat));
+                DrawStrip(camera, a, b, width, .85f, tint);
             }
         }
 
@@ -103,7 +100,7 @@ namespace RtsDemo.Presentation
             Draw(camera, degenerationBadge, Matrix4x4.Translate(position), Palette.GetColor(PaletteToken.AlertDanger), 1);
         }
 
-        internal void DrawFeedingParticles(Camera camera, Vector3 feedPoint, float age, byte seat)
+        internal void DrawFeedingParticles(Camera camera, Vector3 feedPoint, float age, PaletteToken tint)
         {
             var rotation = camera.transform.rotation;
             for (int i = 0; i < 6; i++)
@@ -114,7 +111,7 @@ namespace RtsDemo.Presentation
                     .22f + 2f * age * (1f - age), Mathf.Sin(angle) * spread);
                 float scale = Mathf.Lerp(.13f, .05f, age);
                 Draw(camera, feedingParticle, Matrix4x4.TRS(position, rotation, Vector3.one * scale),
-                    Palette.GetColor(Palette.ForSeat(seat)), 1f - .85f * age);
+                    Palette.GetColor(tint), 1f - .85f * age);
             }
         }
 
