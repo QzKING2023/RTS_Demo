@@ -6,12 +6,21 @@ using UnityEngine;
 
 namespace RtsDemo.Units
 {
+    // Centers in world units. Each catalog bake owns its experiment parameters.
+    [Serializable]
+    public struct FlightProfile
+    {
+        public float LowOffset, MaxSlope, HighY;
+        public static FlightProfile Default => new() { LowOffset = 1.5f, MaxSlope = .5f, HighY = 9 };
+    }
+
     public struct UnitDefinitionBlob
     {
         public UnitIdentity Identity;
         public FixedString64Bytes DisplayName;
         public float ChassisRadius;
         public UnitSpace Space;
+        public FlightProfile Flight;
         public float3 TurretOffset;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;
@@ -70,12 +79,21 @@ namespace RtsDemo.Units
         }
 
         // The caller owns the result unless it transfers ownership to a baker.
-        public static BlobAssetReference<UnitCatalogBlob> Create(UnitCatalogAsset catalog, Allocator allocator)
+        public static BlobAssetReference<UnitCatalogBlob> Create(UnitCatalogAsset catalog, Allocator allocator,
+            FlightProfile? flight = null)
         {
             if (catalog == null)
                 throw new ArgumentNullException(nameof(catalog));
             if (catalog.Definitions == null || catalog.Definitions.Length == 0)
                 throw new ArgumentException("The unit catalog must contain definitions.", nameof(catalog));
+
+            var profile = flight ?? FlightProfile.Default;
+            if (!math.isfinite(profile.LowOffset) || profile.LowOffset <= 0)
+                throw new ArgumentException("LowOffset must be finite and positive.", nameof(flight));
+            if (!math.isfinite(profile.MaxSlope) || profile.MaxSlope <= 0)
+                throw new ArgumentException("MaxSlope must be finite and positive.", nameof(flight));
+            if (!math.isfinite(profile.HighY))
+                throw new ArgumentException("HighY must be finite.", nameof(flight));
 
             var sorted = (UnitDefinitionAsset[])catalog.Definitions.Clone();
             for (int i = 0; i < sorted.Length; i++)
@@ -135,6 +153,7 @@ namespace RtsDemo.Units
                     DisplayName = new FixedString64Bytes(asset.DisplayName),
                     ChassisRadius = asset.Chassis.ChassisRadius,
                     Space = asset.Space,
+                    Flight = profile,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
                     Weapon = weapon, WreckageFraction = asset.WreckageFraction,
                     Combat = asset.Combat, Economy = asset.Economy

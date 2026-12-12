@@ -55,7 +55,8 @@ namespace RtsDemo.Tests
             return setup;
         }
         public CombatTestWorld(SeatSetup[] seats, int width = 16, int height = 8,
-            Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0, int2[] deposits = null, bool reverseAllocation = false)
+            Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0, int2[] deposits = null, bool reverseAllocation = false,
+            FlightProfile? flight = null)
         {
             var cells = new MapCell[width*height];
             for (int i = 0; i < cells.Length; i++)
@@ -64,7 +65,7 @@ namespace RtsDemo.Tests
                 cells,deposits ?? Array.Empty<int2>()),Allocator.Persistent);
             var asset = UnitRosterFactory.CreateDefaultCatalog();
             foreach (var definition in asset.Definitions) configure?.Invoke(definition);
-            catalog = UnitCatalogBlob.Create(asset,Allocator.Persistent);
+            catalog = UnitCatalogBlob.Create(asset,Allocator.Persistent,flight);
             UnitVisualTestWorld.DestroyCatalog(asset);
             for (int i = 0; i < padding; i++) Manager.CreateEntity();
             Manager.AddComponentData(Manager.CreateEntity(),new MapBlueprintSingleton { Blueprint = map });

@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
-    public enum PlacementBlock : byte { None, OutsideMap, Terrain, Edge }
+    public enum PlacementBlock : byte { None, OutsideMap, Terrain, Edge, FlightClearance }
 
     // Geometry at the requested destination. Available gaps are measured outside the body,
     // before subtracting the required clearance. BlockedAt is meaningful only on rejection.
