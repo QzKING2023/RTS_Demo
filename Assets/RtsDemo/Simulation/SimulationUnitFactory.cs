@@ -6,7 +6,7 @@ namespace RtsDemo.Simulation
 {
     internal static class SimulationUnitFactory
     {
-        public static void Create(EntityCommandBuffer commands, UnitDefinitionBlob definition,
+        public static Entity Create(EntityCommandBuffer commands, UnitDefinitionBlob definition,
             UnitPose pose, UnitSeatTeam owner, uint id, float splitMass = 0, SiphonCystState cyst = default)
         {
             var unit = commands.CreateEntity();
@@ -36,7 +36,7 @@ namespace RtsDemo.Simulation
                 commands.AddComponent(unit, new WorkAssignment());
             if (definition.Identity.IsUniversalFactory)
                 commands.AddComponent(unit, new UniversalFactoryState { BaseTier = definition.Identity.Tier });
-            if (definition.Identity.Faction == Faction.Amalgam) return;
+            if (definition.Identity.Faction == Faction.Amalgam) return unit;
             if (profile.EnergyUpkeep > 0)
                 commands.AddComponent(unit, new EnergyConsumer());
             if (profile.ShieldHealth > 0)
@@ -45,6 +45,7 @@ namespace RtsDemo.Simulation
                     Current = profile.ShieldHealth, Max = profile.ShieldHealth, Radius = profile.ShieldRadius,
                     RechargeRate = profile.ShieldRecharge, CooldownTicks = (uint)profile.ShieldCooldownTicks
                 });
+            return unit;
         }
     }
 }
