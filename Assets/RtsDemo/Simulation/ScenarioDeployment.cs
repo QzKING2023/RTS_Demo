@@ -50,7 +50,16 @@ namespace RtsDemo.Simulation
             using var seats = manager.GetBuffer<SeatState>(match).ToNativeArray(Allocator.Temp);
             var mobileCores = new int[2];
             var anchors = new int2[8];
-            var occupied = new HashSet<int3>();
+            var surface = new HashSet<int2>();
+            var layers = new Dictionary<int2, List<UnitOccupancy>>();
+            bool Reserve(int2 cell, UnitOccupancy body)
+            {
+                if (!layers.TryGetValue(cell, out var bucket)) layers.Add(cell, bucket = new());
+                foreach (var existing in bucket)
+                    if (body.Conflicts(existing)) return false;
+                bucket.Add(body);
+                return true;
+            }
             using var query = manager.CreateEntityQuery(typeof(UnitPose), typeof(UnitIdentity), typeof(UnitSeatTeam));
             using var cores = query.ToEntityArray(Allocator.Temp);
             foreach (var entity in cores)
@@ -59,7 +68,11 @@ namespace RtsDemo.Simulation
                 if (!manager.GetComponentData<UnitIdentity>(entity).IsStructure) mobileCores[owner.TeamIndex]++;
                 var cell = (int2)math.floor(manager.GetComponentData<UnitPose>(entity).Position / map.CellSize);
                 anchors[owner.SeatIndex] = cell;
-                occupied.Add(new int3(cell,0));
+                var id = manager.GetComponentData<UnitIdentity>(entity);
+                if (id.Domain is CombatDomain.Submerged or CombatDomain.Air)
+                    Reserve(cell, new UnitOccupancy(catalog.Value.GetByIndex(id.CatalogIndex),
+                        manager.GetComponentData<UnitPose>(entity)));
+                else surface.Add(cell);
             }
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
@@ -111,8 +124,8 @@ namespace RtsDemo.Simulation
                     prior = end;
                 }
 
-                // Reserve complete cells for a single movement plane. Every footprint stays
-                // strictly inside its cell, including at boundaries with occupied core cells.
+                // Surface groups retain whole-cell reservations. Layered groups
+                // keep their first-pass formation, then reuse clear slots if needed.
                 foreach (CombatDomain? domain in new CombatDomain?[] { null, CombatDomain.Submerged,
                     CombatDomain.SeaSurface, CombatDomain.Air, CombatDomain.Land })
                 {
@@ -122,15 +135,14 @@ namespace RtsDemo.Simulation
                     int requested = !support ? targets[(int)plane] : kind == ScenarioKind.Lattice ? 96 :
                         kind == ScenarioKind.Wreckage ? math.max(250,count / 8) : 0;
                     int placed = 0;
-                    foreach (int2 cell in sorted)
+                    bool layered = plane is CombatDomain.Submerged or CombatDomain.Air;
+                    foreach (int2 cell in layered ? sorted.Concat(sorted) : sorted)
                     {
                         if (placed == requested) break;
-                        var key = new int3(cell, plane is CombatDomain.Submerged or CombatDomain.Air ? (int)plane : 0);
-                        if (occupied.Contains(key)) continue;
+                        if (!layered && surface.Contains(cell)) continue;
                         var tile = map.Cells[cell.y * map.Size.x + cell.x];
                         if ((plane == CombatDomain.Land && tile.Tier == ElevationTier.Seabed) ||
-                            (plane == CombatDomain.SeaSurface && tile.Tier > ElevationTier.Shallows) ||
-                            (plane == CombatDomain.Submerged && tile.Tier != ElevationTier.Seabed)) continue;
+                            (plane == CombatDomain.SeaSurface && tile.Tier > ElevationTier.Shallows)) continue;
                         // Lead the assault with catalog heavy breachers, followed by T1 reserves.
                         bool heavy = plane == CombatDomain.Land && kind == ScenarioKind.Combat && placed < math.min(1200,requested / 2);
                         int side = plane == CombatDomain.Land && !heavy ? 3 : 2;
@@ -144,8 +156,12 @@ namespace RtsDemo.Simulation
                             float2 position = ((float2)cell + (new float2(j % side,j / side) + .5f) / side) * map.CellSize;
                             if (2 * def.ChassisRadius >= map.CellSize / side ||
                                 !UnitPlacement.TryPlace(ref map,def,position,out float y)) continue;
-                            occupied.Add(key);
                             var pose = new UnitPose { Position = position, Elevation = y };
+                            if (layered)
+                            {
+                                if (!Reserve(cell, new UnitOccupancy(def, pose))) continue;
+                            }
+                            else surface.Add(cell);
                             var owner = new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex };
                             var unit = SimulationUnitFactory.Create(commands,def,pose,owner,++state.NextSimId);
                             if (support && kind == ScenarioKind.Wreckage)
@@ -159,7 +175,7 @@ namespace RtsDemo.Simulation
                                 var goal = kind == ScenarioKind.Ramp ? ramp : kind == ScenarioKind.Combat ? front + Point(direction,0)
                                     : kind == ScenarioKind.March ? rally + Point(0, map.Size[1-axis] - 13) : rally;
                                 if (plane is CombatDomain.SeaSurface or CombatDomain.Submerged) goal = Point(goal[axis], map.Size[1-axis]/2);
-                                if (!DomainMovement.CanOccupy(ref map,goal,def.Identity.Domain,def.Identity.Hover))
+                                if (!UnitPlacement.At(ref map, def, ((float2)goal + .5f) * map.CellSize).Allowed)
                                     throw new DeploymentException($"Invalid goal for {def.Identity.Domain}");
                                 commands.SetComponent(unit,new LandOrder { HasGoal = true, GoalCell = goal });
                             }

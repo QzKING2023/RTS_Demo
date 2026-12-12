@@ -221,19 +221,18 @@ namespace RtsDemo.Simulation
             float2 position = ((float2)command.SpawnCell + .5f) * map.CellSize;
             target.ChassisRadius = radius;
             if (!UnitPlacement.TryPlace(ref map, target, position, out float elevation)) return;
+            var pose = new UnitPose { Position = position, Elevation = elevation };
+            var candidate = new UnitOccupancy(target, pose);
             for (int i = 0; i < bodies.Length; i++)
             {
                 var other = bodies[i];
-                if (other.Hp <= 0 || !DomainMovement.SharesMovementPlane(other.Def.Identity.Domain, target.Identity.Domain))
-                    continue;
-                float otherRadius = i == index ? MotherMassRules.Radius(mother.Hp - cost) : other.Def.ChassisRadius;
-                float combined = radius + otherRadius;
-                if (math.distancesq(position, other.Pose.Position) < combined * combined) return;
+                if (other.Hp <= 0) continue;
+                if (i == index) other.Def.ChassisRadius = MotherMassRules.Radius(mother.Hp - cost);
+                if (candidate.Conflicts(new UnitOccupancy(other.Def, other.Pose))) return;
             }
 
             MotherMassRules.SetMass(ref mother, mother.Hp - cost);
             bodies[index] = mother;
-            var pose = new UnitPose { Position = position, Elevation = elevation };
             var binding = cyst ? new SiphonCystState { ParentMotherId = mother.Id, DepositCell = command.SpawnCell } : default;
             uint id = ++match.NextSimId;
             SimulationUnitFactory.Create(commands, target, pose, mother.Owner, id, core ? cost : 0, binding);

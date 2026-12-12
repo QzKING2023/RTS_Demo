@@ -217,5 +217,56 @@ namespace RtsDemo.Tests
             world.StepEconomy();
             Assert.That(world.Manager.GetComponentData<UnitPose>(world.Find(6)).Position, Is.EqualTo(expected));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FissionReservesBothDiveMarginsBeforeChargingTheMother(bool tight)
+        {
+            var seat = CombatTestWorld.Funded(0, 6, 3, 301, 310);
+            seat.Faction = Faction.Amalgam;
+            using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Seat(4, 15, 3, troops: 0) },
+                terrain: Strait, configure: unit =>
+                {
+                    StreamingEconomyTests.Quiet(unit);
+                    if (tight && unit.UnitId == 304) unit.Space.ClearanceBelow = .7f;
+                });
+            var command = new AmalgamFissionCommand { MotherSimId = 1, UnitId = 304, SpawnCell = new int2(6, 3) };
+            world.Manager.GetBuffer<AmalgamFissionCommand>(world.Match).Add(command);
+            world.StepFull();
+            Assert.That(world.State.NextSimId, Is.EqualTo(tight ? 3 : 4));
+            if (tight)
+            {
+                Assert.That(world.Economy[0].MotherMassStored, Is.EqualTo(560));
+                world.Place(world.Units[1], 34, 14);
+                world.Manager.GetBuffer<AmalgamFissionCommand>(world.Match).Add(command);
+                world.StepFull();
+            }
+            Assert.That(world.Economy[0].MotherMassStored, Is.EqualTo(420));
+            Assert.That(world.Manager.GetComponentData<UnitPose>(world.Find(4)).Position, Is.EqualTo(new float2(26, 14)));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ScenarioUsesLegalShallowsAndCanStackDistinctBandsInOneDeepCell(bool deep)
+        {
+            var seats = new SeatSetup[8];
+            for (byte i = 0; i < seats.Length; i++)
+                seats[i] = CombatTestWorld.Seat(i, i < 4 ? 0 : 15, i % 4,
+                    deep && i % 2 == 1 ? (ushort)201 : (ushort)101, troops: 0);
+            using var world = new CombatTestWorld(seats, terrain: (x, z) =>
+                new MapCell((x == 2 || x == 13) && z == 4
+                    ? deep ? ElevationTier.Seabed : ElevationTier.Shallows
+                    : ElevationTier.Plains));
+            var deployment = new ScenarioDeployment(ScenarioKind.Static, 16, new[] { 0, 0, 1, 0 });
+            Assert.That(deployment.Apply(world.Manager, world.Match));
+            Assert.That(world.State.NextSimId, Is.EqualTo(deep ? 20 : 16));
+            if (deep)
+            {
+                Assert.That(world.Manager.GetComponentData<UnitPose>(world.Find(13)).Position,
+                    Is.EqualTo(world.Manager.GetComponentData<UnitPose>(world.Find(10)).Position));
+                Assert.That(world.Manager.GetComponentData<UnitPose>(world.Find(13)).Elevation, Is.EqualTo(2.5f));
+                Assert.That(world.Manager.GetComponentData<UnitPose>(world.Find(10)).Elevation, Is.EqualTo(1.25f));
+            }
+        }
     }
 }
