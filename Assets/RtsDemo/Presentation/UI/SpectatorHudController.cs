@@ -32,6 +32,8 @@ namespace RtsDemo.Presentation.UI
 
         private MatchLaunchConfig draftConfig;
         private SpectatorPlaybackState activePlayback;
+        private Font osRegularFont, osSymbolFont;
+        private FontAsset regularFontAsset, symbolFontAsset;
         private Font osMonoFont;
         private FontAsset monoFontAsset;
         private bool pulseDimmed;
@@ -217,16 +219,21 @@ namespace RtsDemo.Presentation.UI
                 panelRenderer.UnregisterUIReloadCallback(OnUIReload);
                 callbackRegistered = false;
             }
-            if (monoFontAsset != null)
+            ReleaseFont(regularFontAsset, osRegularFont);
+            ReleaseFont(monoFontAsset, osMonoFont);
+            ReleaseFont(symbolFontAsset, osSymbolFont);
+        }
+
+        private static void ReleaseFont(FontAsset asset, Font source)
+        {
+            if (asset != null)
             {
-                Destroy(monoFontAsset);
-                monoFontAsset = null;
+                foreach (var texture in asset.atlasTextures)
+                    if (texture != null) Destroy(texture);
+                if (asset.material != null) Destroy(asset.material);
+                Destroy(asset);
             }
-            if (osMonoFont != null)
-            {
-                Destroy(osMonoFont);
-                osMonoFont = null;
-            }
+            if (source != null) Destroy(source);
         }
 
         private void Update()
@@ -281,7 +288,9 @@ namespace RtsDemo.Presentation.UI
             BuildWingCards();
             BuildModalSeatRows();
             batchRunnerView = BatchRunnerSlot == null ? null : new BatchRunnerView(this, BatchRunnerSlot);
-            EnsureMonospaceFont();
+            EnsureHudFonts();
+            if (regularFontAsset != null)
+                rootElement.style.unityFontDefinition = FontDefinition.FromSDFFont(regularFontAsset);
             BuildAnalyticsDrawer();
             ApplyMonospaceFont(rootElement);
             WireControls();
@@ -631,23 +640,30 @@ namespace RtsDemo.Presentation.UI
             if (modalLaunchBtn != null) modalLaunchBtn.clicked += () => LaunchDraftMatch();
         }
 
-        private void EnsureMonospaceFont()
+        private void EnsureHudFonts()
         {
-            if (monoFontAsset == null)
-            {
-                osMonoFont = Font.CreateDynamicFontFromOSFont(new[] { "Consolas", "Cascadia Mono", "Courier New" }, 14);
-                if (osMonoFont != null)
-                {
-                    monoFontAsset = FontAsset.CreateFontAsset(osMonoFont, 36, 4,
-                        UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
-                    if (monoFontAsset != null)
-                    {
-                        monoFontAsset.isMultiAtlasTexturesEnabled = true;
-                        monoFontAsset.TryAddCharacters(
-                            " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.:+-/%()[]|·×,!?_#<>=");
-                    }
-                }
-            }
+            if (regularFontAsset != null) return;
+            // Populate both atlases before layout, including later drawer and victory strings.
+            const string symbols = "⌖⏸▶◆⚙✕";
+            const string text = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×—↓∞▲▼";
+            symbolFontAsset = CreateHudFont(new[] { "Segoe UI Symbol" }, symbols, out osSymbolFont);
+            regularFontAsset = CreateHudFont(new[] { "Arial", "Liberation Sans" }, text, out osRegularFont);
+            monoFontAsset = CreateHudFont(new[] { "Consolas", "Cascadia Mono", "Courier New" }, text, out osMonoFont);
+            if (symbolFontAsset == null) return;
+            foreach (var face in new[] { regularFontAsset, monoFontAsset })
+                if (face != null)
+                    face.fallbackFontAssetTable = new System.Collections.Generic.List<FontAsset> { symbolFontAsset };
+        }
+
+        private static FontAsset CreateHudFont(string[] families, string characters, out Font source)
+        {
+            source = Font.CreateDynamicFontFromOSFont(families, 14);
+            if (source == null) return null;
+            var asset = FontAsset.CreateFontAsset(source, 36, 4,
+                UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
+            if (asset == null) return null;
+            asset.TryAddCharacters(characters);
+            return asset;
         }
 
         private void ApplyMonospaceFont(VisualElement root)

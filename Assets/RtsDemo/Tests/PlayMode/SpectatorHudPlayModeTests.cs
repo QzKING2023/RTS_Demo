@@ -55,6 +55,27 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator HudFontsCoverDynamicReadoutsBeforeOpeningDrawer()
+        {
+            var hud = CreateHudAtResolution(2560, 1440);
+            yield return null;
+            var regular = hud.Root.Q<Label>("meta-map-label").resolvedStyle.unityFontDefinition.fontAsset;
+            var mono = hud.Root.Q<Label>("meta-seed-label").resolvedStyle.unityFontDefinition.fontAsset;
+            Assert.That(regular, Is.Not.Null);
+            Assert.That(mono, Is.Not.Null.And.Not.SameAs(regular));
+            foreach (var font in new[] { regular, mono })
+            {
+                foreach (char c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789·×—+:%")
+                    Assert.That(font.HasCharacter(c), Is.True, $"Missing {c} from {font.name}");
+            }
+            hud.ApplySnapshot(BuildEightSeatSnapshot());
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.Charts);
+            yield return null;
+            Assert.That(hud.Root.Q<Label>("chart-hover-readout").resolvedStyle.unityFontDefinition.fontAsset, Is.SameAs(mono));
+        }
+
+        [UnityTest]
         public IEnumerator PanelMatchesMeasuredSamplesAndFitsBesideVictoryAndDrawer()
         {
             var options = BenchmarkArguments.Parse("-benchmark4v4", "-report", "test.json", "-screenshotDir", ".", "-diagnostics", "-panel");
