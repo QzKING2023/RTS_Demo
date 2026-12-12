@@ -233,6 +233,9 @@
             </ui:VisualElement>
             <ui:VisualElement name="analytics-pill" class="panel-surface analytics-pill">
                 <ui:Label name="doctrine-feed-label" text="Awaiting AI Faction Doctrine telemetry..." class="doctrine-feed-label tabular-num" />
+                <ui:Button name="view-near-btn" text="1  NEAR" class="hud-btn hud-btn--small" />
+                <ui:Button name="view-tactical-btn" text="2  TACTICAL" class="hud-btn hud-btn--small" />
+                <ui:Button name="view-map-btn" text="3  FULL MAP" class="hud-btn hud-btn--small" />
                 <ui:Button name="analytics-pill-btn" text="▲ ANALYTICS (TAB)" class="hud-btn hud-btn--small" />
             </ui:VisualElement>
         </ui:VisualElement>

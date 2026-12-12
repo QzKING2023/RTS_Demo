@@ -36,7 +36,11 @@ namespace RtsDemo.Tests.PlayMode
         public FixedEngagement()
         {
             View = new GameObject("Duel camera") { tag = "MainCamera" }.AddComponent<Camera>();
-            View.transform.rotation = Quaternion.Euler(50, 0, 0);
+            View.transform.rotation = Quaternion.Euler(74, 0, 0);
+            View.allowHDR = false;
+            View.backgroundColor = Palette.GetColor(PaletteToken.TerrainSeabed);
+            View.gameObject.AddComponent<Skybox>().material =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/RtsDemo/Presentation/CoastSky.mat");
             Spectator = CreateField();
             group = Spectator.ActiveWorld.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
             priorEnabled = group.Enabled;

@@ -327,8 +327,6 @@ MonoBehaviour:
   framingMargin: 0.5
   iconHeightPixels: 28
   keyboardPanViewHeightsPerSecond: 0.7
-  keyboardZoomPerSecond: 0.5
-  scrollZoomPerNotch: 0.05
 --- !u!1 &1452576189
 GameObject:
   m_ObjectHideFlags: 0

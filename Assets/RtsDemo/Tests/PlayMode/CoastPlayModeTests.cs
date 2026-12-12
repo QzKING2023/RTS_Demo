@@ -2,13 +2,19 @@ using System.Collections;
 using System.IO;
 using NUnit.Framework;
 using RtsDemo.Presentation;
+using RtsDemo.Presentation.UI;
+using RtsDemo.Units;
 using Unity.Core;
 using Unity.Entities;
 using RtsDemo.Simulation;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
 
 namespace RtsDemo.Tests.PlayMode
 {
@@ -19,9 +25,11 @@ namespace RtsDemo.Tests.PlayMode
         private Texture2D frame;
         private Camera view;
         private Scene scene;
+        private SpectatorBootstrap spectator;
+        private StrategicZoomController zoom;
 
-        [UnityTest]
-        public IEnumerator TwinStraitsSeparatesSunlitGrassShelfAndDeepChannel()
+        [UnitySetUp]
+        public IEnumerator Load()
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Rendered terrain requires a graphics device.");
@@ -29,17 +37,144 @@ namespace RtsDemo.Tests.PlayMode
             yield return SceneManager.LoadSceneAsync("Spectator", LoadSceneMode.Additive);
             scene = SceneManager.GetSceneByName("Spectator");
             SceneManager.SetActiveScene(scene);
-            var spectator = Object.FindAnyObjectByType<SpectatorBootstrap>();
+            spectator = Object.FindAnyObjectByType<SpectatorBootstrap>();
             view = Camera.main;
-            var zoom = view.GetComponent<StrategicZoomController>();
-            zoom.InputBlocked = true;
+            zoom = view.GetComponent<StrategicZoomController>();
             target = new RenderTexture(Width, Height, 24);
             frame = new Texture2D(Width, Height, TextureFormat.RGB24, false);
             view.targetTexture = target;
             spectator.PlaybackState.IsPaused = true;
             spectator.LaunchMatch(MatchLaunchConfig.CreateDefault(1, seed: 42));
+            zoom.InputBlocked = true;
             yield return null;
+        }
 
+        [UnityTest]
+        public IEnumerator MapClickAndShortcutsWorkAtPauseAndRespectTheSetupDialog()
+        {
+            var hud = Object.FindAnyObjectByType<SpectatorHudController>();
+            var settings = InputSystem.settings;
+            // The batch editor has no focused Game view. Route virtual input there for this test.
+            var initial = settings.editorInputBehaviorInPlayMode;
+            var previous = settings.backgroundBehavior;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                hud.SetPlaybackSpeed(2);
+                hud.TogglePause();
+                hud.SetObserverTeam(0);
+                view.targetTexture = null;
+                zoom.ApplyAndSync();
+                var water = new Vector3(56, 3, 46);
+                var click = new MouseState { position = view.WorldToScreenPoint(water) };
+                InputSystem.QueueStateEvent(mouse, click.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, click);
+                Assert.That(view.orthographic, Is.False, "Click into the tactical view");
+                Assert.That(zoom.FocusPoint.z, Is.EqualTo(water.z).Within(.02f));
+                Assert.That(zoom.FocusPoint.x, Is.EqualTo(water.x).Within(.02f));
+                Assert.That(zoom.FocusPoint.y, Is.InRange(3f, 4f), "Aim at the water surface");
+                var tactical = view.worldToCameraMatrix;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
+                yield return null;
+                Assert.That(view.transform.eulerAngles.x, Is.LessThan(30));
+                hud.OpenMatchmaker();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(view.orthographic, Is.False, "Typing a seed leaves the view alone");
+                hud.CloseMatchmaker();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Q));
+                yield return null;
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(view.orthographic, Is.True);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit2));
+                yield return null;
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
+                var mapButton = hud.Root.Q<Button>("view-map-btn");
+                Assert.That(mapButton, Is.Not.Null);
+                using (var submit = NavigationSubmitEvent.GetPooled())
+                {
+                    submit.target = mapButton;
+                    mapButton.SendEvent(submit);
+                }
+                yield return null;
+                Assert.That(view.orthographic, Is.True);
+                Assert.That(spectator.PlaybackState.ObserverTeamIndex, Is.Zero);
+                Assert.That(spectator.PlaybackState.Speed, Is.EqualTo(2));
+                Assert.That(Time.timeScale, Is.Zero);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(keyboard);
+                settings.editorInputBehaviorInPlayMode = initial;
+                settings.backgroundBehavior = previous;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FixedViewsReturnToTheSameVisibleSurface()
+        {
+            var overview = view.worldToCameraMatrix;
+            var framing = view.projectionMatrix;
+            using var query = spectator.ActiveWorld.EntityManager.CreateEntityQuery(typeof(StrategicZoomSingleton));
+            foreach (var (name, surface) in new[]
+            {
+                ("shore", new Vector3(29, 3, 46)),
+                ("ramp", new Vector3(14, 5, 62)),
+                ("cliff", new Vector3(11, 6, 54)),
+                ("base", new Vector3(14, 4, 50))
+            })
+            {
+                zoom.SetView(SpectatorView.Near, new Vector2(surface.x, surface.z));
+                var closeup = view.worldToCameraMatrix;
+                float nearSpan = view.WorldToViewportPoint(surface + Vector3.right).x - .5f;
+                foreach (var preset in new[] { SpectatorView.Near, SpectatorView.Tactical,
+                             SpectatorView.FullMap, SpectatorView.Tactical, SpectatorView.Near })
+                {
+                    zoom.SetView(preset);
+                    yield return null;
+                    var layers = query.GetSingleton<StrategicZoomSingleton>();
+                    bool full = preset == SpectatorView.FullMap;
+                    Assert.That(layers.World25DAlpha, Is.EqualTo(full ? 0 : 1));
+                    Assert.That(layers.TacticalIconAlpha, Is.EqualTo(full ? 1 : 0));
+                    Assert.That(view.orthographic, Is.EqualTo(full));
+                    if (full)
+                    {
+                        Assert.That(view.worldToCameraMatrix, Is.EqualTo(overview));
+                        Assert.That(view.projectionMatrix, Is.EqualTo(framing));
+                        continue;
+                    }
+                    var ground = view.WorldToViewportPoint(surface);
+                    Assert.That(ground.x, Is.EqualTo(.5f).Within(.001f));
+                    Assert.That(ground.y, Is.InRange(.35f, .5f));
+                    Assert.That(ground.z, Is.InRange(view.nearClipPlane, view.farClipPlane));
+                    Assert.That(view.transform.position.y, Is.GreaterThan(6 + view.nearClipPlane));
+                    if (preset == SpectatorView.Near)
+                    {
+                        Assert.That(view.worldToCameraMatrix, Is.EqualTo(closeup));
+                        Assert.That(view.transform.eulerAngles.x, Is.InRange(10f, 30f));
+                    }
+                    else
+                    {
+                        Assert.That(view.WorldToViewportPoint(surface + Vector3.right).x - .5f,
+                            Is.LessThan(nearSpan * .75f));
+                        Assert.That(view.transform.eulerAngles.x, Is.InRange(35f, 60f));
+                    }
+                    if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("RTS_COAST_CAPTURE")))
+                        Capture($"view-{name}-{preset}");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TwinStraitsSeparatesSunlitGrassShelfAndDeepChannel()
+        {
             Capture("overview");
             // Known clear patches on the western shore at the B0 world elevations.
             Color grass = Sample(18, 4, 38);
