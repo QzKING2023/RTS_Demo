@@ -38,8 +38,7 @@ namespace RtsDemo.Simulation
                     for (int n = 0; n < entry.Count; n++)
                     {
                         float best = float.PositiveInfinity;
-                        float2 position = default;
-                        float height = 0;
+                        UnitPose pose = default;
                         for (int z = 0; z < map.Size.y; z++)
                         for (int x = 0; x < map.Size.x; x++)
                         {
@@ -47,15 +46,15 @@ namespace RtsDemo.Simulation
                             float distance = math.distancesq((float2)cell, seat.Anchor);
                             if (distance >= best) continue;
                             float2 center = ((float2)cell + .5f) * map.CellSize;
-                            if (!UnitPlacement.TryPlace(ref map, def, center, out float elevation)) continue;
-                            var candidate = new UnitOccupancy(def, new UnitPose { Position = center, Elevation = elevation });
+                            var site = UnitPlacement.At(ref map, def, center);
+                            if (!site.Allowed) continue;
+                            var candidate = new UnitOccupancy(def, site);
                             if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose)))) continue;
                             best = distance;
-                            position = center;
-                            height = elevation;
+                            pose = candidate.Pose;
                         }
                         if (!math.isfinite(best)) throw new ArgumentException("Formation does not fit.");
-                        roster.Add((def, new UnitPose { Position = position, Elevation = height },
+                        roster.Add((def, pose,
                             new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = team }));
                     }
                 }

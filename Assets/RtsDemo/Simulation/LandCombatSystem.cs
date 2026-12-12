@@ -586,7 +586,13 @@ namespace RtsDemo.Simulation
         private void PlanMove(ref MapBlueprintBlob map,int index,Body b,int profile,NativeArray<TraversalCell> terrain)
         {
             int2 c = grid.Cell(b.Pose.Position);
-            if (b.Def.Identity.Domain == CombatDomain.Air)
+            if (math.any(c < 0 | c >= map.Size)) return;
+            int slot = c.y*map.Size.x+c.x;
+            var edges = terrain[slot];
+            bool air = b.Def.Identity.Domain == CombatDomain.Air;
+            bool offCenter = !edges.Allowed && (air || b.Def.Identity.Domain == CombatDomain.Submerged);
+            if (offCenter) edges = TraversalCell.Departure(ref map, b.Def, b.Pose.Position);
+            if (air)
             {
                 float2 goal = ((float2)b.Order.GoalCell + .5f) * map.CellSize;
                 if (!b.Order.HasGoal)
@@ -602,8 +608,21 @@ namespace RtsDemo.Simulation
                     }
                     if (!math.isfinite(bestDistance)) return;
                 }
-                if (math.any(goal!=b.Pose.Position) && DomainMovement.CanOccupy(ref map,grid.Cell(goal),CombatDomain.Air))
-                    moves.Add(new MoveIntent { Index = index, Field = -1, Destination = goal });
+                int2 target = grid.Cell(goal);
+                if (goal.Equals(b.Pose.Position) || !DomainMovement.CanOccupy(ref map, target, CombatDomain.Air)) return;
+                if (!FlightPlacement.ClearsTerrain(ref map, b.Def) &&
+                    !UnitPlacement.Sweep(ref map, b.Def, b.Pose.Position, goal).Allowed)
+                {
+                    int route = Field(ref map, target, profile, terrain);
+                    int cost = offCenter ? EntryCost(route, c, edges, map.Size.x) : fields[route + slot];
+                    if (cost > 0)
+                    {
+                        moves.Add(new MoveIntent { Index = index, Field = route, Cost = cost, Terrain = edges });
+                        return;
+                    }
+                }
+                // With no bypass, a manual order still advances to the last legal step.
+                moves.Add(new MoveIntent { Index = index, Field = -1, Destination = goal });
                 return;
             }
             if(b.Order.HasGoal && math.all(b.Order.GoalCell==c))
@@ -615,7 +634,6 @@ namespace RtsDemo.Simulation
                     moves.Add(new MoveIntent { Index=index, Field=-1, Destination=destination });
                 return;
             }
-            int slot = c.y*map.Size.x+c.x;
             int field = -1, best = int.MaxValue;
             if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,profile,terrain);
             else for (int j = 0; j < cores.Length; j++)
@@ -629,16 +647,29 @@ namespace RtsDemo.Simulation
                 else if (b.Def.Identity.Domain == CombatDomain.SeaSurface && Matches(b.Def.Weapon.TargetDomains,enemy.Def.Identity.Domain))
                     f = NavalApproach(ref map,b,enemy,terrain);
                 else continue;
-                int cost = fields[f+slot];
+                int cost = offCenter ? EntryCost(f, c, edges, map.Size.x) : fields[f+slot];
                 if (cost >= 0 && cost < best) { best = cost; field = f; }
             }
             if (field < 0) return;
-            int current = fields[field+slot];
+            int current = offCenter ? EntryCost(field, c, edges, map.Size.x) : fields[field+slot];
             if(current==0 && b.Order.HasDestination && math.all(grid.Cell(b.Order.Destination)==c))
                 moves.Add(new MoveIntent {Index=index,Field=-1,Destination=b.Order.Destination});
             else if (current == 0 && b.Def.Identity.Domain == CombatDomain.SeaSurface)
                 moves.Add(new MoveIntent { Index=index, Field=-1, Destination=((float2)c+.5f)*map.CellSize });
-            if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current, Terrain = terrain[slot] });
+            if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current, Terrain = edges });
+        }
+
+        int EntryCost(int field, int2 cell, TraversalCell edges, int width)
+        {
+            int best = int.MaxValue;
+            for (int d = 0; d < 4; d++)
+            {
+                if (!edges.CanCross(d)) continue;
+                int2 next = cell + TraversalCell.Direction(d);
+                int distance = fields[field + next.y * width + next.x];
+                if (distance >= 0) best = math.min(best, distance + 1);
+            }
+            return best == int.MaxValue ? -1 : best;
         }
 
         [BurstCompile]
@@ -672,7 +703,7 @@ namespace RtsDemo.Simulation
                 LandMovement.Advance(ref map,ref grid,bodies,intent.Index,ref b,intent.Destination);
                 return;
             }
-            int field=intent.Field, current=fields[field+c.y*map.Size.x+c.x], index=intent.Index;
+            int field=intent.Field, current=intent.Cost, index=intent.Index;
             for (int k = 0; k < 4; k++)
             {
                 if (!intent.Terrain.CanCross(k)) continue;
@@ -680,6 +711,7 @@ namespace RtsDemo.Simulation
                 if (fields[field + next.y*map.Size.x+next.x] != current-1) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
+            if (!intent.Terrain.Allowed) return;
             // Center the footprint before a turn or a narrow ramp entry.
             float2 center = ((float2)c + .5f)*map.CellSize;
             if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,center)) return;
@@ -729,7 +761,9 @@ namespace RtsDemo.Simulation
         private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,int focusIndex,out float3 origin,out float3 velocity,out float time)
         {
             var weapon = b.Def.Weapon;
-            origin = new float3(b.Pose.Position.x,weapon.Waterborne ? b.Center.y : b.BottomY + weapon.MuzzleHeight,b.Pose.Position.y);
+            origin = b.Center;
+            if (!weapon.Waterborne) origin.y = b.BottomY + weapon.MuzzleHeight;
+            else if (b.Def.Identity.Domain == CombatDomain.SeaSurface) origin.y = map.WaterY;
             velocity = default;
             time = 0;
             if (weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;

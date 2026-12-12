@@ -61,8 +61,11 @@ namespace RtsDemo.Tests
             var seat = economy[0];
             seat.EnergyStored = 0;
             economy[0] = seat;
+            var coreBadge = MakeLayer();
+            manager.AddComponentData(f.Units[0], new EconomyVisualLinks { Badge = coreBadge });
             f.StepEconomy();
             f.UpdateVisuals();
+            Assert.That(Opacity(coreBadge), Is.EqualTo(badgeOpacity));
             Assert.That(Opacity(layers.Dome), Is.Zero);
             Assert.That(Opacity(layers.Alarm), Is.EqualTo(1));
             Assert.That(Opacity(layers.Badge), Is.EqualTo(badgeOpacity));
@@ -74,8 +77,12 @@ namespace RtsDemo.Tests
             Assert.That(Opacity(layers.Alarm),Is.Zero);
             Assert.That(Opacity(layers.Badge),Is.Zero);
             manager.SetComponentData(unit,new TeamIntel { Team1=new IntelEcho { Mask=IntelMask.Optical } });
+            manager.SetComponentData(f.Units[0],new TeamIntel { Team1=new IntelEcho { Mask=IntelMask.Optical } });
             f.UpdateVisuals();
-            Assert.That(Opacity(layers.Alarm),Is.EqualTo(1));
+            Assert.That(Opacity(coreBadge), Is.Zero);
+            Assert.That(Opacity(layers.Badge), Is.Zero);
+            Assert.That(Opacity(layers.Alarm), Is.Zero);
+            manager.SetComponentData(observer,new IntelObserverSingleton { TeamIndex=0 });
             var consumer = manager.GetComponentData<EnergyConsumer>(unit);
             consumer.Paused = true;
             manager.SetComponentData(unit, consumer);

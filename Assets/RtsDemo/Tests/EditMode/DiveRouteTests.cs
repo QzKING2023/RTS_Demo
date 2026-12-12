@@ -61,6 +61,44 @@ namespace RtsDemo.Tests
             world.Ai.Update();
         }
 
+        [Test]
+        public void DiverCanLeaveAnOffCenterExitWhoseCellCenterIsTooShallow()
+        {
+            var map = DiveChannel.Create(true);
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 1, 1, 101, 108),
+                CombatTestWorld.Seat(4, 8, 1, troops: 0)
+            }, 9, 5, (x, z) => map[new int2(x, z)], unit =>
+            {
+                StreamingEconomyTests.Quiet(unit);
+                if (unit.UnitId != 120) return;
+                unit.Combat.MoveSpeed = 30;
+                unit.Combat.BuildTime = .01f;
+                unit.Combat.MassCost = unit.Combat.EnergyCost = 1;
+            });
+            var exit = new float2(12.1f, 6);
+            world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, NewOrderId = 1, ExitPosition = exit,
+                UpgradeBaseTier = TechTier.T3, TargetUnitId = 120
+            });
+            world.StepEconomy(15); // First Atlas decision after production.
+            var actor = world.Find(4);
+            Assert.That(world.Manager.GetComponentData<UnitPose>(actor).Position, Is.EqualTo(exit));
+            Assert.That(world.Catalog.TryGetById(120, out var def));
+            Assert.That(UnitPlacement.At(ref world.Map, def, exit).Allowed);
+            Assert.That(UnitPlacement.At(ref world.Map, def, new float2(14, 6)).Allowed, Is.False);
+            Assert.That(UnitPlacement.Sweep(ref world.Map, def, exit, new float2(10, 6)).Allowed);
+            DirectAtlas(world);
+            var order = world.Manager.GetComponentData<LandOrder>(actor);
+            var report = MapReachability.Check(ref world.Map, def, exit, DiveChannel.Goal);
+            world.Step(72);
+            var arrival = world.Manager.GetComponentData<UnitPose>(actor).Position;
+            Assert.That((report.Reachable, order.GoalCell, (int2)(arrival / 4)),
+                Is.EqualTo((true, DiveChannel.Goal, DiveChannel.Goal)), report.Describe("DiveChannel", 0, "exit"));
+        }
+
         [TestCase(false, HeightBand.Deep, .5f, .25f, 2)]
         [TestCase(true, HeightBand.Deep, .5f, .25f, 2)]
         [TestCase(false, HeightBand.Shallow, .51f, .25f, 3)]
@@ -119,10 +157,17 @@ namespace RtsDemo.Tests
             }
         }
 
-        [Test]
-        public void StalledAtlasDiverUsesTheOpenDeepPassageForItsFirstDetourLeg()
+        [TestCase(HeightBand.Shallow, .25f, true)]
+        [TestCase(HeightBand.Shallow, .75f, false)]
+        [TestCase(HeightBand.Deep, .25f, false)]
+        public void StalledAtlasDiverUsesTheOpenDeepPassageForItsFirstDetourLeg(HeightBand band, float below, bool open)
         {
-            using var world = Channel(true, unit => unit.Space.Band = HeightBand.Deep, 101, 104, 120);
+            using var world = Channel(true, unit =>
+            {
+                unit.Space.Band = unit.UnitId == 120 ? band : HeightBand.Deep;
+                if (unit.UnitId == 120) unit.Space.ClearanceBelow = below;
+            }, 101, 104, 104, 120);
+            world.Place(world.Units[3], 18, 18);
             world.Place(world.Units[1], 10, 6);
             world.Place(world.Units[2], 10, 2);
             DirectAtlas(world);
@@ -133,11 +178,14 @@ namespace RtsDemo.Tests
             state.Tick = 15;
             world.Manager.SetComponentData(world.Match, state);
             world.Ai.Update();
-            Assert.That(world.Manager.GetComponentData<LandOrder>(actor).GoalCell, Is.EqualTo(new int2(2, 4)));
+            Assert.That(world.Manager.GetComponentData<LandOrder>(actor).GoalCell, Is.EqualTo(new int2(2, open ? 4 : 1)));
+            if (!open) return;
+            world.Manager.SetComponentData(world.Units[3], new LandOrder());
             world.Manager.SetComponentData(world.Units[2], new LandOrder());
             world.Step(15);
             Assert.That(world.Pose(1).Position, Is.EqualTo(new float2(10, 18)));
             world.Ai.Update();
+            world.Manager.SetComponentData(world.Units[3], new LandOrder());
             world.Step(48);
             Assert.That((int2)(world.Pose(1).Position / 4), Is.EqualTo(DiveChannel.Goal));
         }

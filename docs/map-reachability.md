@@ -24,7 +24,7 @@ Unity 6000.7.0f1 的 EditMode 运行 [MapReachabilityTests](../Assets/RtsDemo/Te
 
 ## 活动区域与受阻解释
 
-[MapReachability.Check](../Assets/RtsDemo/Simulation/MapReachability.cs) 从实际世界 XZ 走到所在格中心，再用 TraversalCell 和 UnitPlacement.Sweep 检查每条候选四邻边。输入生效的烘焙定义、必达目标格和可选的其他占位体。StartOccupied 只表示当下的起点冲突，静态可达性另算。Describe 给出配置、席位、Unit ID、起点类型、位置和目标。若目标合法却不可达，报告朝向目标的一个受阻边界样本，未必是唯一瓶颈。
+[MapReachability.Check](../Assets/RtsDemo/Simulation/MapReachability.cs) 从实际世界 XZ 尝试走到所在格中心。若出口合法但无法到达格心，逐一检查从出口到相邻格心的扫掠，从所有能进入的格心开始搜索。随后按 TraversalCell 检查四邻边，保留地面和海面单位的实际占位检查。输入生效的烘焙定义、必达目标格和可选的其他占位体。StartOccupied 只表示当下的起点冲突，静态可达性另算。Describe 给出配置、席位、Unit ID、起点类型、位置和目标。若目标合法却不可达，报告朝向目标的一个受阻边界样本，未必是唯一瓶颈。
 
 以己方到对方为横轴，另一轴为纵轴。陆空需抵达对侧平原（横轴长度减 4，纵轴 2），水面与潜航需抵达对侧半区的深水（横轴中点加 2，纵轴中点），悬浮与两栖需抵达两者。另一队目标按地图对称变换。允许深潜绕开浅滩、普通陆地底盘避开深水、宽底盘避开窄坡。检查代表性目标的静态路径，不保证所有地块可用或拥堵时按时抵达。
 

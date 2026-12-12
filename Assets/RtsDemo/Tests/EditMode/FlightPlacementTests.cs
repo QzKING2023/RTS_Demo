@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Presentation;
@@ -108,6 +109,37 @@ namespace RtsDemo.Tests
             var end = new float2(42, 6);
             Assert.That(UnitPlacement.At(ref map, def, end).Allowed);
             Assert.That(UnitPlacement.Sweep(ref map, def, last.xz, end).Reason, Is.EqualTo(PlacementBlock.FlightClearance));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HighFlightPlanAndArrivalAgreeAcrossAPlateau(bool bypass)
+        {
+            var profile = FlightProfile.Default;
+            profile.HighY = 6.25f;
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 1, 1, 101, 121),
+                CombatTestWorld.Seat(4, 8, 1, troops: 0)
+            }, 9, 5, (x, z) => new MapCell(x == 4 && (!bypass || z != 4)
+                ? ElevationTier.Plateau : ElevationTier.Plains), unit =>
+            {
+                unit.Weapon = default;
+                unit.Combat.MoveSpeed = unit.UnitId == 121 ? 30 : 0;
+            }, flight: profile);
+            var goal = new int2(7, 1);
+            world.EnableAi(42, 0);
+            world.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(Faction.Atlas, new AtlasFactionDoctrine(),
+                plan => plan.ObjectiveCell = goal));
+            world.Ai.Update();
+            var order = world.Manager.GetComponentData<LandOrder>(world.Units[1]);
+            Assert.That(world.Catalog.TryGetById(121, out var def));
+            var report = MapReachability.Check(ref world.Map, def, world.Pose(1).Position, goal);
+            Assert.That(report.Reachable, Is.EqualTo(bypass));
+            var expected = bypass ? goal : new int2(3, 1);
+            Assert.That(order.GoalCell, Is.EqualTo(expected));
+            world.Step(60);
+            Assert.That(world.Pose(1).Position, Is.EqualTo(((float2)expected + .5f) * 4));
         }
 
         [Test]

@@ -14,6 +14,9 @@ namespace RtsDemo.Simulation
         readonly UnitSpace space;
         readonly FlightProfile flight;
 
+        public UnitOccupancy(in UnitDefinitionBlob def, in UnitSite site)
+            : this(def, new UnitPose { Position = site.Center.xz, Elevation = site.Center.y }) { }
+
         public UnitOccupancy(in UnitDefinitionBlob def, UnitPose pose)
         {
             Pose = pose;
@@ -25,7 +28,7 @@ namespace RtsDemo.Simulation
 
         // Different bands reserve the space outside both bodies. Contact at the
         // exact boundary is legal. Band order stays fixed even on high terrain.
-        bool Separated(in UnitOccupancy other)
+        public bool VerticallySeparated(in UnitOccupancy other)
         {
             if (Domain is not (CombatDomain.Air or CombatDomain.Submerged) ||
                 space.Band == other.space.Band) return false;
@@ -74,7 +77,7 @@ namespace RtsDemo.Simulation
                     low.flight.MaxSlope, ceiling, enter, exit);
                 if (!math.isfinite(enter)) return false;
             }
-            else if (Separated(other)) return false;
+            else if (VerticallySeparated(other)) return false;
             blockedAt = math.lerp(Pose.Position, destination, enter);
             return true;
         }
@@ -83,7 +86,7 @@ namespace RtsDemo.Simulation
         {
             float radius = Radius + other.Radius;
             return DomainMovement.SharesMovementPlane(Domain, other.Domain) &&
-                math.distancesq(Pose.Position, other.Pose.Position) < radius * radius && !Separated(other);
+                math.distancesq(Pose.Position, other.Pose.Position) < radius * radius && !VerticallySeparated(other);
         }
     }
 }

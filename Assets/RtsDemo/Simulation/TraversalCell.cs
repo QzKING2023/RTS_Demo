@@ -19,19 +19,35 @@ namespace RtsDemo.Simulation
         public static int2 Direction(int n) => n switch
         { 0 => new int2(1,0), 1 => new int2(0,1), 2 => new int2(-1,0), 3 => new int2(0,-1), _ => default };
 
+        // A legal exit can lie on the deep side of a ramp whose center is too shallow.
+        // These edges belong only to this pose and never enter the shared terrain graph.
+        public static TraversalCell Departure(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 position)
+        {
+            var cell = (int2)math.floor(position / map.CellSize);
+            var result = new TraversalCell();
+            for (int d = 0; d < 4; d++)
+            {
+                var next = ((float2)(cell + Direction(d)) + .5f) * map.CellSize;
+                if (UnitPlacement.Sweep(ref map, def, position, next).Allowed)
+                    result.mask |= (byte)(1 << d);
+            }
+            return result;
+        }
+
         public static TraversalCell Evaluate(ref MapBlueprintBlob map, in UnitDefinitionBlob def, int2 cell)
         {
             var id = def.Identity;
-            bool dive = id.Domain == CombatDomain.Submerged;
+            bool layered = id.Domain == CombatDomain.Submerged || id.Domain == CombatDomain.Air &&
+                (def.ChassisRadius * 2 >= map.CellSize || !FlightPlacement.ClearsTerrain(ref map, def));
             var center = ((float2)cell + .5f) * map.CellSize;
-            bool allowed = dive ? UnitPlacement.At(ref map, def, center).Allowed :
+            bool allowed = layered ? UnitPlacement.At(ref map, def, center).Allowed :
                 DomainMovement.CanOccupy(ref map, cell, id.Domain, id.Hover, id.IsAmphibious);
             if (!allowed) return default;
             var result = new TraversalCell { mask = 16 };
             for (int d = 0; d < 4; d++)
             {
                 int2 next = cell + Direction(d);
-                bool pass = dive ? UnitPlacement.Sweep(ref map, def, center, ((float2)next + .5f) * map.CellSize).Allowed :
+                bool pass = layered ? UnitPlacement.Sweep(ref map, def, center, ((float2)next + .5f) * map.CellSize).Allowed :
                     DomainMovement.CanCross(ref map, cell, next, id.Domain, id.Hover, id.IsAmphibious);
                 if (pass) result.mask |= (byte)(1 << d);
             }
@@ -39,8 +55,8 @@ namespace RtsDemo.Simulation
         }
     }
 
-    // Catalog-indexed offsets into the match's TraversalCell buffer. Only submerged
-    // traversal depends on dimensions. Other domains keep their original terrain rules.
+    // Flight settings are common to this catalog. Layered profiles also depend
+    // on body geometry, and low flight can depend on distance per tick.
     [InternalBufferCapacity(0)]
     public struct TraversalProfile : IBufferElementData
     {
@@ -51,15 +67,16 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<TraversalProfile>(match);
             var cells = manager.AddBuffer<TraversalCell>(match);
             var profiles = manager.GetBuffer<TraversalProfile>(match);
-            var offsets = new Dictionary<(CombatDomain, bool, bool, HeightBand, float4), int>();
+            var offsets = new Dictionary<(CombatDomain, bool, bool, HeightBand, float4, float), int>();
             for (int i = 0; i < catalog.Count; i++)
             {
                 var def = catalog.GetByIndex(i);
                 var id = def.Identity;
-                bool dive = id.Domain == CombatDomain.Submerged;
-                var dimensions = dive ? new float4(def.ChassisRadius, def.Space.BodyHeight,
+                bool layered = id.Domain is CombatDomain.Submerged or CombatDomain.Air;
+                var dimensions = layered ? new float4(def.ChassisRadius, def.Space.BodyHeight,
                     def.Space.ClearanceAbove, def.Space.ClearanceBelow) : default;
-                var key = (id.Domain, id.Hover, id.IsAmphibious, dive ? def.Space.Band : default, dimensions);
+                var key = (id.Domain, id.Hover, id.IsAmphibious, layered ? def.Space.Band : default, dimensions,
+                    def.Space.Band == HeightBand.LowAir ? def.Combat.MoveSpeed : 0);
                 if (!offsets.TryGetValue(key, out int offset))
                 {
                     offset = cells.Length;
