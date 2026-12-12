@@ -1,0 +1,90 @@
+import unittest
+import benchmark as b
+
+
+class ReportTests(unittest.TestCase):
+    def test_change(self):
+        for current, expected in [(90, "Significant"), (95, "Improved"), (96, "Noise"),
+                                  (105, "Warning"), (110, "Warning"), (111, "Blocked")]:
+            self.assertEqual(b.change(current, 100, False)[0], expected)
+        self.assertEqual(b.change(110, 100, True)[0], "Significant")
+        self.assertEqual(b.change(7, 0, True), ("Absolute", 7))
+        self.assertEqual(b.change(7, None, True)[0], "NoBaseline")
+
+    def test_plan(self):
+        full = list(b.plan("full"))
+        self.assertEqual(len(full), len(set(c.key for c in full)))
+        self.assertEqual({c.seed for c in full}, {42, 123, 2026})
+        self.assertEqual({c.height for c in full[:2]}, {1440, 1600})
+        self.assertEqual({c.speed for c in full if c.target == 6000}, {0, 1, 2, 4})
+        smoke = list(b.plan("smoke"))
+        self.assertEqual({c.mode for c in smoke}, {"Timing", "Diagnostics", "Panel"})
+        self.assertIn("-panel", smoke[-1].args())
+        self.assertIn("-diagnostics", smoke[-1].args())
+        self.assertIn("5", smoke[0].args())
+
+    def test_result(self):
+        case = b.Case("Static", target=3600)
+        def sample(p95, p99):
+            return dict(status="Valid", host="a", revision="1", build="x",
+                        values=dict(FrameP95=p95, FrameP99=p99))
+        samples = [sample(12, 14), sample(8.33, 16.67), sample(6, 24)]
+        self.assertEqual(b.aggregate(case, samples, 3)["status"], "Passed")
+        self.assertEqual(b.aggregate(case, samples[:2], 3)["status"], "Missing")
+        samples[2]["host"] = "b"
+        self.assertEqual(b.aggregate(case, samples, 3)["status"], "Incomparable")
+        samples[2]["status"] = "Invalid"
+        self.assertEqual(b.aggregate(case, samples, 3)["status"], "Invalid")
+
+    def test_goals(self):
+        self.assertTrue(b.misses(b.Case("Normal4v4"), dict(Budget=95, Drift=1.51)))
+        self.assertFalse(b.misses(b.Case("Static", target=6000, speed=2),
+                                  dict(FrameP95=33.33, Attainment=97.5)))
+        self.assertTrue(b.misses(b.Case("Static", target=3600, speed=4),
+                                 dict(FrameP95=33.33, Attainment=97.49)))
+        self.assertTrue(b.misses(b.Case("March", target=10000), dict(FrameP95=33.34)))
+        self.assertTrue(b.misses(b.Case("Static", target=6000, mode="Diagnostics"),
+                                 dict(FrameP95=16.67, MaxTickAllocation=1)))
+
+    def test_exit_and_evidence(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            case = b.Case("Normal4v4")
+            self.assertEqual(b.read(case, path, 0)["status"], "Missing")
+            (path / "report.json").write_text('{"Valid":true,"ExitCode":0}')
+            self.assertEqual(b.read(case, path, 7)["status"], "Invalid")
+            self.assertEqual(b.read(case, path, 0)["status"], "Invalid")
+
+    def test_partial_matrix_and_block(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            case = b.Case("Static", target=3600, duration=5)
+            data = {case: [dict(status="Valid", host="a", revision="1", build="x",
+                                values=dict(FrameP95=8, FrameP99=14))]}
+            self.assertTrue(b.summary(path, "smoke", data, {}, None))
+            self.assertIn("Missing", (path / "summary.md").read_text(encoding="utf-8"))
+            self.assertIn("NoBaseline", (path / "comparison.csv").read_text(encoding="utf-8"))
+            self.assertTrue(b.summary(path, "smoke", data, {}, dict(functional=False, determinism=True)))
+            self.assertIn("functional=False", (path / "summary.md").read_text(encoding="utf-8"))
+
+    def test_resume(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            case = b.Case("Normal4v4")
+            self.assertIsNone(b.resume(case, directory))
+            (directory / "run.json").write_text('{"exit": 2, "meta": {}}')
+            self.assertEqual(b.resume(case, directory)["status"], "Missing")
+
+    def test_diagnostics_overhead(self):
+        timing = dict(host=["cpu", "off", None], revision="a", build="b",
+                      values=dict(FrameP95=8))
+        diag = dict(host=["cpu", "Bytes", None], revision="a", build="b",
+                    values=dict(FrameP95=10))
+        self.assertEqual(b.overhead(diag, timing, "FrameP95"), 25)
+        self.assertEqual(b.overhead(diag, {}, "FrameP95"), "")
