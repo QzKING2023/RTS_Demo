@@ -216,6 +216,8 @@ namespace RtsDemo.Simulation
             }
             var path = StageDiagnostics.Measure(Stage.PathAndFlow);
             moves.Clear();
+            var profiles = SystemAPI.GetSingletonBuffer<TraversalProfile>(true);
+            var traversal = SystemAPI.GetSingletonBuffer<TraversalCell>(true).AsNativeArray();
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var b=bodies[i];
@@ -231,7 +233,8 @@ namespace RtsDemo.Simulation
                         (tile.Tier == ElevationTier.Plains && tile.Ramp != RampDirection.None)))
                         evidence.RampUnits++;
                 }
-                PlanMove(ref map,i,b);
+                int profile = profiles[b.Def.Identity.CatalogIndex].Offset;
+                PlanMove(ref map,i,b,profile,traversal.GetSubArray(profile,map.Cells.Length));
             }
             if (tracking)
             {
@@ -537,17 +540,18 @@ namespace RtsDemo.Simulation
             return false;
         }
 
-        private int Field(ref MapBlueprintBlob map,int2 goal, CombatDomain domain, bool hover, bool amphibious)
+        private int Field(ref MapBlueprintBlob map,int2 goal, int profile, NativeArray<TraversalCell> terrain)
         {
-            var key = new int3(goal, amphibious ? -2 : hover ? -1 : (int)domain);
+            var key = new int3(goal, profile);
             if (TryGetField(key, out int offset)) return offset;
-            LandMovement.Integrate(ref map,goal,fields,offset,queue,domain,hover,amphibious);
+            LandMovement.Integrate(ref map,goal,fields,offset,queue,terrain);
             return offset;
         }
-        private int NavalApproach(ref MapBlueprintBlob map, Body ship, Body core)
+        private int NavalApproach(ref MapBlueprintBlob map, Body ship, Body core, NativeArray<TraversalCell> terrain)
         {
             int area = map.Size.x * map.Size.y;
-            int3 key = new(grid.Cell(core.Pose.Position),4 + ship.Def.Identity.UnitId);
+            // Negative unit IDs keep approach goals separate from nonnegative profile offsets.
+            int3 key = new(grid.Cell(core.Pose.Position),-ship.Def.Identity.UnitId);
             if (TryGetField(key, out int offset)) return offset;
             queue.Clear();
             float range = math.min(ship.Def.Weapon.Range,math.max(ship.Def.Combat.OpticalRange,ship.Def.Combat.RadarRange));
@@ -563,13 +567,14 @@ namespace RtsDemo.Simulation
                 fields.Add(reachable ? 0 : -1);
                 if (reachable) queue.Add(cell);
             }
-            LandMovement.Flood(ref map,fields,offset,queue,CombatDomain.SeaSurface);
+            LandMovement.Flood(ref map,fields,offset,queue,terrain);
             return offset;
         }
 
         private struct MoveIntent : System.IComparable<MoveIntent>
         {
             public int Index, Field, Cost;
+            public TraversalCell Terrain;
             public float2 Destination;
             public int CompareTo(MoveIntent other)
             {
@@ -578,7 +583,7 @@ namespace RtsDemo.Simulation
             }
         }
 
-        private void PlanMove(ref MapBlueprintBlob map,int index,Body b)
+        private void PlanMove(ref MapBlueprintBlob map,int index,Body b,int profile,NativeArray<TraversalCell> terrain)
         {
             int2 c = grid.Cell(b.Pose.Position);
             if (b.Def.Identity.Domain == CombatDomain.Air)
@@ -612,16 +617,17 @@ namespace RtsDemo.Simulation
             }
             int slot = c.y*map.Size.x+c.x;
             int field = -1, best = int.MaxValue;
-            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious);
+            if (b.Order.HasGoal) field = Field(ref map,b.Order.GoalCell,profile,terrain);
             else for (int j = 0; j < cores.Length; j++)
             {
                 var enemy = bodies[cores[j]];
                 if (enemy.Owner.TeamIndex == b.Owner.TeamIndex) continue;
                 var goal = grid.Cell(enemy.Pose.Position);
                 int f;
-                if (DomainMovement.CanOccupy(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) f = Field(ref map,goal,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious);
+                if (math.all(goal >= 0 & goal < map.Size) && terrain[goal.y * map.Size.x + goal.x].Allowed)
+                    f = Field(ref map,goal,profile,terrain);
                 else if (b.Def.Identity.Domain == CombatDomain.SeaSurface && Matches(b.Def.Weapon.TargetDomains,enemy.Def.Identity.Domain))
-                    f = NavalApproach(ref map,b,enemy);
+                    f = NavalApproach(ref map,b,enemy,terrain);
                 else continue;
                 int cost = fields[f+slot];
                 if (cost >= 0 && cost < best) { best = cost; field = f; }
@@ -632,7 +638,7 @@ namespace RtsDemo.Simulation
                 moves.Add(new MoveIntent {Index=index,Field=-1,Destination=b.Order.Destination});
             else if (current == 0 && b.Def.Identity.Domain == CombatDomain.SeaSurface)
                 moves.Add(new MoveIntent { Index=index, Field=-1, Destination=((float2)c+.5f)*map.CellSize });
-            if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current });
+            if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current, Terrain = terrain[slot] });
         }
 
         [BurstCompile]
@@ -669,8 +675,8 @@ namespace RtsDemo.Simulation
             int field=intent.Field, current=fields[field+c.y*map.Size.x+c.x], index=intent.Index;
             for (int k = 0; k < 4; k++)
             {
-                int2 next = c + LandMovement.Direction(k);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) continue;
+                if (!intent.Terrain.CanCross(k)) continue;
+                int2 next = c + TraversalCell.Direction(k);
                 if (fields[field + next.y*map.Size.x+next.x] != current-1) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
             }
@@ -679,8 +685,9 @@ namespace RtsDemo.Simulation
             if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,center)) return;
             for (int k = 0; k < 4; k++)
             {
-                int2 next = c + LandMovement.Direction((k + index + (large?(int)(tick&3):0)) % 4);
-                if (!DomainMovement.CanCross(ref map,c,next,b.Def.Identity.Domain,b.Def.Identity.Hover,b.Def.Identity.IsAmphibious)) continue;
+                int d = (k + index + (large?(int)(tick&3):0)) % 4;
+                if (!intent.Terrain.CanCross(d)) continue;
+                int2 next = c + TraversalCell.Direction(d);
                 if (fields[field + next.y*map.Size.x+next.x] != current) continue;
                 if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize) || large) return;
             }

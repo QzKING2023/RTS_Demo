@@ -68,6 +68,7 @@ namespace RtsDemo.Simulation
             if (setup is LargeMatchSetup && counts[0] != 4)
                 throw new ArgumentException("Large-match production requires four seats per team.");
             var match = manager.CreateEntity(typeof(MatchState));
+            TraversalProfile.Attach(manager, match, ref map, ref catalog);
             if (setup is LargeMatchSetup large)
                 manager.AddComponentData(match, large.Macro);
             manager.SetComponentData(match, new MatchState { WinningTeam = -1 });

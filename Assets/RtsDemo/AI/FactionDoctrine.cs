@@ -93,6 +93,8 @@ namespace RtsDemo.AI
         readonly Dictionary<uint,int> activeOrders = new();
         readonly Dictionary<int2,List<Footprint>> footprints = new();
         internal TerrainRoutes Routes;
+        internal DynamicBuffer<TraversalProfile> Profiles;
+        internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;
@@ -319,8 +321,8 @@ namespace RtsDemo.AI
     internal sealed class TerrainRoutes
     {
         readonly BlobAssetReference<MapBlueprintBlob> map;
-        readonly Dictionary<(CombatDomain,bool,bool),int[]> profiles=new();
-        readonly Dictionary<(CombatDomain,bool,bool,int,int2), (int2 cell,int[] tied)> fallback=new();
+        readonly Dictionary<int,int[]> profiles=new();
+        readonly Dictionary<(int,int,int2), (int2 cell,int[] tied)> fallback=new();
         readonly int[] queue, distances;
         readonly int width;
         public TerrainRoutes(BlobAssetReference<MapBlueprintBlob> map)
@@ -332,11 +334,9 @@ namespace RtsDemo.AI
         }
         int Index(int2 p)=>p.y*width+p.x;
         int2 Cell(int i)=>new int2(i%width,i/width);
-        static int2 Step(int i)=>new int2(i==0?1:i==1?-1:0,i==2?1:i==3?-1:0);
 
-        readonly Dictionary<(CombatDomain,bool,bool),byte[]> crossings = new();
         readonly Dictionary<(int2,int),int> outside = new();
-        static readonly int2[] steps = { new(1,0), new(0,1), new(-1,0), new(0,-1) };
+        static readonly int[] tieOrder = { 0, 2, 1, 3 }; // +X, -X, +Z, -Z
         DoctrineContext occupancyOwner;
         int[] counts, heads, nextAlly, visited, parent;
         int stamp;
@@ -390,7 +390,7 @@ namespace RtsDemo.AI
                 if (ally.Id == actor.Id) continue;
                 var dir = math.normalizesafe(ally.Pose.Position-actor.Pose.Position);
                 for (int d = 0; d < 4; d++)
-                    if (math.dot(c.Center(start+steps[d])-actor.Pose.Position,dir)>0) blockedDirections |= 1 << d;
+                    if (math.dot(c.Center(start+TraversalCell.Direction(d))-actor.Pose.Position,dir)>0) blockedDirections |= 1 << d;
             }
             bool congested = blockedDirections != 0;
             for (int y = -2; y <= 2 && !congested; y++)
@@ -403,24 +403,14 @@ namespace RtsDemo.AI
             if (!congested) return goal;
             if (!Inside(start)) return start;
 
-            // The immutable blueprint gives every unit with this movement profile the same edges.
-            var profile = (id.Domain,id.Hover,id.IsAmphibious);
-            if (!crossings.TryGetValue(profile,out var edges))
-            {
-                edges = new byte[queue.Length];
-                crossings.Add(profile,edges);
-                for (int i = 0; i < edges.Length; i++)
-                    for (int d = 0; d < 4; d++)
-                        if (DomainMovement.CanCross(ref map.Value,Cell(i),Cell(i)+steps[d],id.Domain,id.Hover,id.IsAmphibious))
-                            edges[i] |= (byte)(1 << d);
-            }
+            int profile = c.Profiles[id.CatalogIndex].Offset;
             visited ??= new int[queue.Length];
             parent ??= new int[queue.Length];
             if (stamp == int.MaxValue) { System.Array.Clear(visited,0,visited.Length); stamp = 0; }
             stamp++;
             for (int d = 0; d < 4; d++)
-                if ((blockedDirections & (1 << d)) != 0 && Inside(start+steps[d]))
-                    visited[Index(start+steps[d])] = stamp;
+                if ((blockedDirections & (1 << d)) != 0 && Inside(start+TraversalCell.Direction(d)))
+                    visited[Index(start+TraversalCell.Direction(d))] = stamp;
             int source = Index(start), nearest = source, tail = 1;
             visited[source] = stamp;
             queue[0] = source;
@@ -431,8 +421,8 @@ namespace RtsDemo.AI
                 var cell = Cell(from);
                 for (int d = 0; d < 4; d++)
                 {
-                    if ((edges[from] & (1 << d)) == 0) continue;
-                    var next = cell + steps[d];
+                    if (!c.Terrain[profile + from].CanCross(d)) continue;
+                    var next = cell + TraversalCell.Direction(d);
                     int index = Index(next);
                     if (visited[index] == stamp || counts[offset+index] != 0) continue;
                     visited[index] = stamp;
@@ -451,28 +441,31 @@ namespace RtsDemo.AI
             return Cell(turn);
         }
 
-        public int2 Resolve(int2 start,int2 target,UnitIdentity id)
+        public int2 Resolve(DoctrineContext c, FriendlyUnit actor, int2 target)
         {
+            var start = c.Cell(actor.Pose.Position);
+            var id = actor.Definition.Identity;
             if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
             if(id.Domain==CombatDomain.Air) return math.clamp(target,int2.zero,map.Value.Size-1);
-            var profile=(id.Domain,id.Hover,id.IsAmphibious);
+            int profile=c.Profiles[id.CatalogIndex].Offset;
             if(!profiles.TryGetValue(profile,out var components))
             {
                 components=new int[queue.Length];
                 profiles.Add(profile,components);
                 for(int root=0;root<components.Length;root++)
                 {
-                    if(components[root]!=0 || !DomainMovement.CanOccupy(ref map.Value,Cell(root),id.Domain,id.Hover,id.IsAmphibious)) continue;
+                    if(components[root]!=0 || !c.Terrain[profile+root].Allowed) continue;
                     components[root]=root+1;
                     queue[0]=root;
                     int tail=1;
                     for(int head=0;head<tail;head++)
                     {
-                        var from=Cell(queue[head]);
+                        int index=queue[head];
+                        var from=Cell(index);
                         for(int d=0;d<4;d++)
                         {
-                            var next=from+Step(d);
-                            if(!DomainMovement.CanCross(ref map.Value,from,next,id.Domain,id.Hover,id.IsAmphibious)) continue;
+                            if(!c.Terrain[profile+index].CanCross(d)) continue;
+                            var next=from+TraversalCell.Direction(d);
                             int n=Index(next);
                             if(components[n]!=0) continue;
                             components[n]=root+1;
@@ -484,7 +477,7 @@ namespace RtsDemo.AI
             int source=Index(start), component=components[source];
             if(component==0) return start;
             if(math.all(target>=0) && math.all(target<map.Value.Size) && components[Index(target)]==component) return target;
-            var key=(id.Domain,id.Hover,id.IsAmphibious,component,target);
+            var key=(profile,component,target);
             if(!fallback.TryGetValue(key,out var result))
             {
                 float best=float.PositiveInfinity;
@@ -512,8 +505,9 @@ namespace RtsDemo.AI
                         bool selected=distances[i]==0;
                         for(int d=0;d<4;d++)
                         {
-                            var next=cell+Step(d);
-                            if(!DomainMovement.CanCross(ref map.Value,cell,next,id.Domain,id.Hover,id.IsAmphibious)) continue;
+                            int direction=tieOrder[d];
+                            if(!c.Terrain[profile+i].CanCross(direction)) continue;
+                            var next=cell+TraversalCell.Direction(direction);
                             int n=Index(next);
                             if(distances[n]<0) { distances[n]=distances[i]+1; queue[tail++]=n; }
                             else if(!selected && distances[n]==distances[i]-1)
@@ -531,7 +525,7 @@ namespace RtsDemo.AI
     internal static class DoctrinePlanning
     {
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
-            c.Routes.Resolve(c.Cell(u.Pose.Position),target,u.Definition.Identity);
+            c.Routes.Resolve(c,u,target);
 
         // The simulation's distance field describes terrain. Give it the first straight
         // leg of an open route when friendly bodies obstruct the approach.

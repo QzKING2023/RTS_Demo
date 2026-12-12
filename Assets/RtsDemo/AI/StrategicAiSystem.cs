@@ -58,7 +58,7 @@ namespace RtsDemo.AI
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
             var state=EntityManager.GetComponentData<MatchState>(match);
             if(state.Finished) return;
-            if(match!=lastMatch) { maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match; }
+            if(match!=lastMatch) { routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match; }
             var seats=EntityManager.GetBuffer<SeatState>(match);
             var control=EntityManager.GetBuffer<AiControlledSeat>(match);
             var economies=EntityManager.GetBuffer<SeatEconomy>(match);
@@ -113,6 +113,8 @@ namespace RtsDemo.AI
                 }
                 c.Orders=decisionOrders;
                 c.Routes=routes;
+                c.Profiles=SystemAPI.GetSingletonBuffer<TraversalProfile>(true);
+                c.Terrain=SystemAPI.GetSingletonBuffer<TraversalCell>(true);
                 c.PowerChanges=powerChanges;
                 Observe(c);
                 var plan=StrategicCommander.Evaluate(observation);
