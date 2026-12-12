@@ -5,8 +5,9 @@ import json
 import math
 import os
 import subprocess
+import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
 
@@ -70,6 +71,37 @@ class Case:
         if self.mode == "Panel":
             args.append("-panel")
         return args
+
+
+MINUTES = {"smoke": 3, "regression": 12, "milestone": 30, "targeted": 15, "closeout": 10}
+
+
+def profile_cases(profile):
+    def direct(scene, n=3600, **options):
+        return Case(scene, target=n, duration=30, **options)
+
+    if profile == "smoke":
+        return [Case("Normal4v4", duration=5), Case("Combat", target=3600, duration=10),
+                Case("Static", target=3600, duration=5, mode="Panel")]
+    closeout = [direct("Combat", 6000, speed=2), direct("Combat", 10000),
+                direct("Ramp", 6000), direct("Dense", 6000), direct("Lattice", mode="Diagnostics")]
+    if profile == "closeout":
+        return closeout
+    core = [Case("Normal4v4"), direct("Combat"), direct("March", 6000),
+            direct("Combat", speed=4), direct("Lattice"), direct("Static", 10000)]
+    if profile == "regression":
+        return core
+    if profile not in ("milestone", "targeted"):
+        raise ValueError(profile)
+    return core + [Case("Normal4v4", height=1440), *closeout[2:4], direct("Mixed", 6000),
+                   direct("Wreckage", 6000), *closeout[:2], closeout[4], Case("Batch", height=0, target=0)]
+
+
+def estimate(case):
+    if case.scenario == "Batch":
+        return 35
+    # Player startup, warmup, evidence and (for normal matches) seek and assassination.
+    return (60 // case.speed if case.speed else case.duration) + (90 if case.scenario == "Normal4v4" else 20)
 
 
 def plan(level):
@@ -265,7 +297,7 @@ def comparable_host(before, now, metric):
     return before == now
 
 
-def summary(out, level, data, baseline, checks):
+def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
     count = 3 if level == "full" else 1
     gates = []
     valid = [(c, s) for c, group in data.items() for s in group if s["status"] == "Valid"]
@@ -279,7 +311,7 @@ def summary(out, level, data, baseline, checks):
     if checks is not None and revisions != {checks.get("revision")}:
         gates.append("Checks revision mismatch")
     provenance = list(gates)
-    if checks is not None or level == "full":
+    if checks is not None or level in ("full", "milestone", "closeout"):
         for name in ("functional", "determinism"):
             value = (checks or {}).get(name)
             if value is not True:
@@ -287,16 +319,18 @@ def summary(out, level, data, baseline, checks):
     rows, lines = [], []
     ladders = defaultdict(dict)
     results = {}
-    for case in plan(level):
+    for case in plan(level) if cases is None else cases:
         samples = data.get(case, [])
-        result = aggregate(case, samples, count)
+        required = 3 if cases is not None and len(samples) > 1 else count
+        result = aggregate(case, samples, required)
         results[case.key] = result
         status = result["status"]
         values = result.get("values", {})
         details = [result.get("reason", "")]
         links = []
         for i, sample in enumerate(samples, 1):
-            links.append(f"[{i}]({case.key}/{i}/report.json)")
+            path = sample.get("path", f"{case.key}/{i}/report.json")
+            links.append(f"[{i}]({path})")
             if sample["status"] != "Valid" or sample.get("reason"):
                 details.append(f'{i} {sample["status"]} {sample.get("reason", "")}')
         if case.mode != "Timing" and values:
@@ -344,10 +378,11 @@ def summary(out, level, data, baseline, checks):
             return f"{values[key]:.3f}" if key in values else "-"
         lines.append(f"|{case.key}|{status}|{' '.join(links)}|{fmt('Min')} / {fmt('Avg')} / {fmt('Max')}|"
                      f"{fmt('FrameP95')} / {fmt('FrameP99')}|{fmt('Attainment')}|{' '.join(details)}|")
-    title = "Smoke only – cannot establish acceptance" if level == "smoke" else "Full matrix"
+    title = "Smoke only – cannot establish acceptance" if level == "smoke" else (
+        "Full matrix" if level == "full" else "V2 " + level)
     md = [f"# {title}", "", "Blocked: " + str(len(set(gates))) + " gates or cases" if gates else
           "Complete. Review missed targets separately.", " ".join(f"{k}={v}" for k, v in (checks or {}).items()) or "Checks not supplied",
-          *provenance, "Comparison supplied" if baseline else "NoBaseline – first run",
+          *notes, *provenance, "Comparison supplied" if baseline else "NoBaseline – first run",
           "[Metric comparison](comparison.csv) · [Machine-readable medians](results.json)", "",
           "## Largest passed / first missed (measured 1× only)", ""]
     for name, states in ladders.items():
@@ -374,7 +409,18 @@ def resume(case, directory):
         return read(case, directory, run["exit"], run["meta"])
 
 
-def launch(case, directory, revision):
+def archived_samples(root, case, revision):
+    """Only import complete triplets from the original matrix, never a subset."""
+    folders = [root / case.key / str(i) for i in range(1, 4)]
+    if not all((folder / "run.json").is_file() for folder in folders):
+        return []
+    samples = [(folder, resume(case, folder)) for folder in folders]
+    if any(s.get("revision") != revision or s["status"] != "Valid" for _, s in samples):
+        return []
+    return samples
+
+
+def launch(case, directory, revision, timeout=2700):
     directory.mkdir(parents=True, exist_ok=True)
     report = directory / "report.json"
     if report.exists():
@@ -391,18 +437,207 @@ def launch(case, directory, revision):
         command = [PLAYER, *case.args(), "-report", report, "-screenshotDir", directory]
     command += ["-logFile", directory / "player.log"]
     try:
-        code = subprocess.run(command, cwd=ROOT, timeout=2700).returncode
+        code = subprocess.run(command, cwd=ROOT, timeout=timeout).returncode
     except subprocess.TimeoutExpired:
         code = -1
-    run = dict(command=list(map(str, command)), exit=code, meta=meta)
+    run = dict(command=list(map(str, command)), exit=code, meta=meta, revision=revision)
     (directory / "run.json").write_text(json.dumps(run, indent=2), encoding="utf-8")
     return read(case, directory, code, meta)
+
+
+def can_start(case, remaining):
+    return remaining >= estimate(case) + 2
+
+
+def closeout_archive():
+    # Lock the actual pre-V2 evidence set. A different collection of 32 groups
+    # must not substitute for the two real matches or the measured load ladder.
+    for c in plan("full"):
+        if c.scenario == "Batch":
+            yield c
+        elif c.seed == 42 and (c.scenario == "Normal4v4" or
+                (c.height == 1600 and (c.scenario == "Static" or
+                 (c.target == 3600 and c.mode == "Timing") or
+                 (c.scenario == "March" and c.target == 6000)))):
+            yield c
+
+
+def needs_repeat(case, sample, old):
+    if sample["status"] != "Valid":
+        return False
+    values = sample["values"]
+    limits = {}
+    if case.scenario == "Normal4v4":
+        limits = {"FrameP95": 33.3, "Drift": 1.5, "Budget": 95}
+    elif case.speed:
+        limits = {"FrameP95": 33.33, "Attainment": 97.5}
+    elif case.target in SCALES:
+        limits["FrameP95"] = {3600: 8.33, 6000: 16.67, 10000: 33.33}[case.target]
+        if case.target == 3600:
+            limits["FrameP99"] = 16.67
+    # Attainment near 100% is nominal, not evidence of a marginal 97.5% pass.
+    if any(abs(values[k] - v) <= .05 * (100 - v if k in ("Budget", "Attainment") else v)
+           for k, v in limits.items()):
+        return True
+    if old.get("host") != sample["host"]:
+        return False
+    return any(change(v, old.get("values", {}).get(k), k in HIGHER)[0] in ("Warning", "Blocked")
+               for k, v in values.items() if k not in CONTEXT)
+
+
+def run_profile(args, parser):
+    import hashlib
+    import re
+    level = args.profile or "regression"
+    minutes = args.budget_minutes if args.budget_minutes is not None else MINUTES[level]
+    cap = 15 if level == "closeout" else MINUTES[level]
+    if not 0 < minutes <= cap:
+        parser.error(f"Budget must be positive and at most {cap} minutes")
+    cases = profile_cases(level)
+    if args.seed != 42 and level != "targeted":
+        parser.error("Use targeted analysis for a supplemental seed")
+    if level == "targeted":
+        cases = [replace(c, seed=args.seed) for c in cases]
+        cases = [c for c in cases if re.search(args.filter, c.key)]
+        if not 1 <= len(cases) <= 4:
+            parser.error("Targeted analysis requires --filter selecting 1 to 4 cases")
+    if args.limit is not None and args.limit < 0:
+        parser.error("Negative run limit")
+    baseline = json.loads(args.baseline.read_text(encoding="utf-8-sig")) if args.baseline else {}
+    if args.baseline and not baseline:
+        parser.error("Empty baseline")
+    checks = json.loads(args.checks.read_text(encoding="utf-8-sig")) if args.checks else None
+    player_data = PLAYER.parent / "RTS_Demo_Data"
+    stamp = player_data / "revision.txt"
+    preview = args.dry_run or args.list
+    if not stamp.is_file() or not PLAYER.is_file():
+        if preview:
+            print("No stamped player. Build separately before execution.")
+            revision = "unbuilt"
+        else:
+            parser.error("Build the player first with scripts/build-windows.ps1")
+    else:
+        revision = stamp.read_text().strip()
+        if not re.fullmatch("[0-9a-f]{40}", revision):
+            parser.error("Invalid player revision")
+    if checks and checks.get("revision") != revision:
+        parser.error("Checks and player revisions differ")
+    if not preview and not args.report_only:
+        if subprocess.run(["git", "diff", "--quiet", revision, "--", "Assets", "Packages", "ProjectSettings"],
+                          cwd=ROOT).returncode:
+            parser.error("Player inputs changed. Rebuild before running.")
+    # Separate builds of one commit may have different player GUIDs.
+    identity = hashlib.sha256((player_data / "globalgamemanagers").read_bytes()).hexdigest()[:12] if revision != "unbuilt" else "preview"
+    cache = ROOT / "Builds/matrix/v2" / (revision[:12] + "-" + identity)
+    folder = "accepted" if args.archive and level == "closeout" else level
+    out = (args.out or cache / folder).resolve()
+    runs = out / "runs" if args.out else cache / "runs"
+    data = defaultdict(list)
+    notes = [f"Player {revision}. Budget {minutes:g} min. Short windows are not 60 s acceptance."]
+    selected = [c for c in cases if re.search(args.filter, c.key)]
+    if not selected:
+        parser.error("No matching cases")
+    def record(case, directory, sample):
+        if sample.get("revision", revision) != revision:
+            parser.error(f"Stale evidence in {directory}")
+        sample["path"] = Path(os.path.relpath(directory / "report.json", out)).as_posix()
+        data[case].append(sample)
+
+    pending = []
+    archive = args.archive.resolve() if args.archive else None
+    if archive and level == "closeout":
+        if not args.report_only:
+            parser.error("Combine closeout with historic evidence using --report-only")
+        # Keep 60 s archive groups distinct from V2's 30 s observations.
+        historical = list(closeout_archive())
+        for case in historical:
+            group = archived_samples(archive, case, revision)
+            if not group:
+                parser.error(f"Missing or invalid archived triplet: {case.key}")
+            for directory, sample in group:
+                record(case, directory, sample)
+        notes.append("Includes 96 previous runs. Mixed and Wreckage only cover 3,600 units.")
+    else:
+        historical = []
+    for case in cases:
+        for i in range(1, 4):
+            directory = runs / case.key / str(i)
+            sample = resume(case, directory)
+            if sample is not None:
+                if len(data[case]) != i - 1:
+                    parser.error(f"Missing earlier sample in {directory}")
+                record(case, directory, sample)
+        if archive and not historical and not data[case]:
+            for folder, sample in archived_samples(archive, case, revision):
+                record(case, folder, sample)
+        if case in selected and not data[case]:
+            pending.append(case)
+    if args.limit is not None:
+        pending = pending[:args.limit]
+    planned = sum(map(estimate, pending))
+    print(f"V2 {level}: {len(pending)} pending, ~{planned} s, cap {minutes * 60:g} s")
+    if level not in ("smoke", "closeout") and args.limit is None:
+        repeat_slots = sum(3 - len(data[c]) if data[c] else 2 for c in selected)
+        print(f"Up to {repeat_slots} additional repeats subject to triggers and the same budget")
+    for case in selected:
+        print(case.key, f"reuse {len(data[case])}" if data[case] else
+              f"~{estimate(case)} s" if case in pending else "deferred")
+    if preview:
+        return 0
+    out.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    deadline = start + minutes * 60
+    def save():
+        elapsed = "Report only" if args.report_only else f"Elapsed {time.monotonic() - start:.1f} s"
+        return summary(out, level, data, baseline, checks, cases=historical + cases,
+                       notes=[*notes, elapsed])
+    def execute(case):
+        remaining = deadline - time.monotonic()
+        if not can_start(case, remaining):
+            notes.append(f"Budget deferred {case.key}")
+            return False
+        directory = runs / case.key / str(len(data[case]) + 1)
+        print("Launching", case.key, flush=True)
+        sample = launch(case, directory, revision, timeout=remaining - 1)
+        record(case, directory, sample)
+        print(sample["status"], sample.get("reason", ""), flush=True)
+        save()
+        return True
+
+    if args.report_only:
+        blocked = save()
+    else:
+        try:
+            for case in pending:
+                if not execute(case):
+                    break
+            for case in selected:
+                samples = data[case]
+                if not samples or len(samples) == 3 or samples[0]["status"] != "Valid":
+                    continue
+                if len(samples) == 2 or args.repeat or needs_repeat(case, samples[0], baseline.get(case.key, {})):
+                    if level in ("closeout", "smoke") or args.limit is not None or deadline - time.monotonic() < 2 * estimate(case) + 4:
+                        notes.append(f"Pending review, no extra runs: {case.key}")
+                        continue
+                    while len(samples) < 3 and execute(case) and samples[-1]["status"] == "Valid":
+                        pass
+        finally:
+            blocked = save()
+    print(out / "summary.md")
+    return int(blocked)
+
 
 
 def main():
     import re
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("level", choices=["smoke", "full"])
+    parser.add_argument("level", nargs="?", choices=["smoke", "full"])
+    parser.add_argument("--profile", choices=MINUTES)
+    parser.add_argument("--seed", type=int, choices=(42, 123, 2026), default=42)
+    parser.add_argument("--budget-minutes", type=float)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--archive", type=Path, help="Read complete exact-window triplets from a previous full matrix")
+    parser.add_argument("--repeat", action="store_true", help="Confirm a spike or improvement with a triplet")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--checks", type=Path)
@@ -412,10 +647,14 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if not args.level:
+        return run_profile(args, parser)
+    if args.profile or args.budget_minutes is not None or args.repeat or args.archive or args.seed != 42:
+        parser.error("Use --profile without a legacy positional level")
     cases = list(plan(args.level))
     count = 3 if args.level == "full" else 1
     selected = [c for c in cases if re.search(args.filter, c.key)]
-    if args.list:
+    if args.list or args.dry_run:
         print(*(c.key for c in selected), sep="\n")
         print(len(selected), "groups,", count * len(selected), "launches")
         return 0

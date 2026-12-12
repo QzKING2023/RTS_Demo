@@ -79,21 +79,77 @@ Benchmark screenshots freeze the measured window's final values. Match `FinalPan
 
 ## Serial matrix and version comparison (#26)
 
-Use Python 3.10+ on Windows with the Unity project closed. Keep the player visible,
-the laptop plugged in and other benchmarks stopped. Check the reported CPU, GPU
-and memory against the reference machine. Use a clean checkout per revision.
+### V2 default workflow
+
+Use Python 3.10+ and the stamped Windows release build. Build separately with
+`./scripts/build-windows.ps1`. Close Unity, plug in the reference machine and
+leave the player visible. Only one timed player should run at a time.
+The default is regression. Preview first. A preview launches no player or editor.
 
 ```powershell
-python -B -m unittest discover scripts
-python scripts/benchmark.py smoke
-python scripts/benchmark.py full --list
-python scripts/benchmark.py full --checks checks.json
+python -B scripts/benchmark.py --dry-run
+python -B scripts/benchmark.py --profile smoke --dry-run
+python -B scripts/benchmark.py --profile regression --budget-minutes 10
+python -B scripts/benchmark.py --profile milestone --checks checks.json --dry-run
+python -B scripts/benchmark.py --profile targeted --filter '^(Lattice|Ramp)-' --dry-run
 ```
 
-A fresh invocation builds once. Use `--reuse` after a separate build. Smoke runs
-five-second windows for the normal opening and Static at 3,600 units with
-diagnostics off, on and on with the panel. It cannot establish acceptance.
-The default outputs are under `Builds/matrix/smoke` and `Builds/matrix/full`.
+| Profile | Time allowed | Coverage |
+|---|---:|---|
+| smoke | 3 min | Normal 5 s, Combat 3,600 for 10 s, Static 3,600 with panel for 5 s |
+| regression | 12 min | P1–P6 |
+| milestone | 30 min | P1–P15 including original dual-resolution acceptance |
+| targeted | 15 min | Select one to four milestone groups with a regular expression |
+| closeout | 10 min, maximum 15 | One-time #17 supplement in order P12, P13, P8, P9, P14 |
+
+Use seed 42 and 2560×1600 unless stated. Timed synthetic windows last 30 s
+after 10 s warmup. Never pool different windows. Equal work always means
+1,800 consecutive ticks. Live populations are minimums. Combat starts with
+reserves. The challenge target remains separate from original acceptance.
+
+| ID | Workload | Measurement |
+|---|---|---|
+| P1 | Normal 4v4 ≥3,000 | 60 s wall |
+| P2 | Combat 3,600 | 30 s |
+| P3 | March 6,000 | 30 s |
+| P4 | Combat 3,600 | 4× equal work |
+| P5 | Lattice 3,600 | 30 s |
+| P6 | Static 10,000 | 30 s |
+| P7 | Normal 4v4 ≥3,000 at 2560×1440 | 60 s wall |
+| P8 | Ramp 6,000 | 30 s |
+| P9 | Dense 6,000 | 30 s |
+| P10 | Mixed 6,000 | 30 s |
+| P11 | Wreckage 6,000 | 30 s |
+| P12 | Combat 6,000 | 2× equal work |
+| P13 | Combat 10,000 | 30 s |
+| P14 | Lattice 3,600 diagnostic | 30 s |
+| P15 | Batch | Three consecutive 1v1 games |
+
+Runtime estimates include startup and warmup. The runner saves after each
+launch, defers work unlikely to fit, and enforces the remaining time as the
+process timeout. An interrupted run is missing evidence. Build and NUnit
+time are separate. The cache under Builds/matrix/v2 is shared by profiles
+within the same player build. Use an empty --out directory for an independent
+run. Use --archive Builds/matrix/full to reuse complete matching previous
+triplets. A closeout combined with that archive requires --report-only.
+Review raw samples by following links in summary.md.
+
+One sample is the default. Regression, milestone and targeted runs can add
+two repeats after primary cases for near-threshold results or ≥5% degradation
+against a comparable --baseline results.json. For percentages near 100 the
+margin uses the allowed shortfall. Use --repeat on a targeted group to
+confirm a proposed improvement or investigate a spike. Partial triplets
+cannot pass. Smoke and closeout never add repeats. Additional seeds are for
+investigation only. Short player reports retain the raw Smoke marker and
+are interpreted only as the named duration in V2.
+
+### Legacy research matrix
+
+The positional smoke and full commands retain the original behavior,
+including automatic builds. The positional full command is for explicitly
+requested research only. It is outside the V2 time limits. Preview safely
+with `python -B scripts/benchmark.py full --list`.
+
 Each launch retains the command and exit in `<case>/<repeat>/run.json`,
 `report.json`, log and available screenshots. Open `summary.md` for raw links and
 ladder outcomes, `comparison.csv` for per-metric medians, hardware, versions and
@@ -108,15 +164,6 @@ camera and mode. Static and Combat cover all speeds. Combat starts above target
 to allow casualties. Mixed adds fixed views alongside the default continuous sweep.
 Batch uses the Editor batch CLI for three successive 1v1 games per launch
 (incrementing seed, Atlas vs Lattice, Twin Straits). Rendering does not apply.
-Reserve a full day or more. To stage the work use the same output folder.
-
-```powershell
-python scripts/benchmark.py full --limit 6
-python scripts/benchmark.py full --filter '^Static-42-1600-'
-python scripts/benchmark.py full
-python scripts/benchmark.py full --report-only --checks checks.json
-```
-
 A repeat with a run record is retained even on failure. Archive an interrupted
 folder before retrying if it contains raw output without an exit record.
 Partial selection still reports all missing groups and exits 1. Full requires

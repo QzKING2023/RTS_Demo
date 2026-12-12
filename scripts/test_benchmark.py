@@ -124,3 +124,95 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(result["allocation"], "Unavailable")
             del old[first.key]["values"]["LostCounter"]
             self.assertFalse(b.summary(path, "smoke", data, old, checks))
+
+class BudgetTests(unittest.TestCase):
+    def test_profiles(self):
+        for name, count in (("smoke", 3), ("regression", 6), ("milestone", 15), ("closeout", 5)):
+            cases = b.profile_cases(name)
+            self.assertEqual(len(set(c.key for c in cases)), count)
+            self.assertTrue(all(c.seed == 42 for c in cases))
+        self.assertEqual([(c.scenario, c.target, c.speed, c.mode) for c in b.profile_cases("closeout")], [
+            ("Combat", 6000, 2, "Timing"), ("Combat", 10000, 0, "Timing"),
+            ("Ramp", 6000, 0, "Timing"), ("Dense", 6000, 0, "Timing"),
+            ("Lattice", 3600, 0, "Diagnostics")])
+        self.assertEqual(b.profile_cases("milestone")[:6], b.profile_cases("regression"))
+        self.assertNotEqual(b.profile_cases("regression")[1].key, b.Case("Combat", target=3600).key)
+
+    def test_budget_allows_only_whole_runs(self):
+        case = b.profile_cases("closeout")[0]
+        self.assertFalse(b.can_start(case, 12))
+        self.assertTrue(b.can_start(case, 120))
+        self.assertLessEqual(sum(map(b.estimate, b.profile_cases("closeout"))), 600)
+
+    def test_repeat_boundary_and_noise(self):
+        case = b.Case("March", target=6000)
+        sample = dict(status="Valid", host="machine", values=dict(FrameP95=16.5))
+        self.assertTrue(b.needs_repeat(case, sample, {}))
+        sample["values"]["FrameP95"] = 10.5
+        self.assertFalse(b.needs_repeat(case, sample, {}))
+        self.assertTrue(b.needs_repeat(case, sample, dict(host="machine", values=dict(FrameP95=10))))
+
+    def test_archive_keeps_exact_windows_and_all_repeats(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        case = b.Case("Combat", target=3600)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for n in range(1, 4):
+                directory = root / case.key / str(n)
+                directory.mkdir(parents=True)
+                (directory / "run.json").write_text("{}")
+            with patch.object(b, "resume", return_value=dict(revision="a", build="b", status="Valid")):
+                result = b.archived_samples(root, case, "a")
+                self.assertEqual(len(result), 3)
+                self.assertFalse(b.archived_samples(root, b.Case("Combat", target=3600, duration=30), "a"))
+                self.assertFalse(b.archived_samples(root, case, "changed"))
+                (root / case.key / "2" / "run.json").unlink()
+                self.assertFalse(b.archived_samples(root, case, "a"))
+
+    def test_archive_requires_the_original_cases(self):
+        cases = list(b.closeout_archive())
+        self.assertEqual(len(cases), 32)
+        self.assertEqual({c.height for c in cases if c.scenario == "Normal4v4"}, {1440, 1600})
+        self.assertFalse({c.key for c in cases}.intersection(c.key for c in b.profile_cases("closeout")))
+
+    def test_timeout_records_missing_evidence(self):
+        import subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            case = b.profile_cases("closeout")[0]
+            with patch.object(b.subprocess, "run", side_effect=subprocess.TimeoutExpired("test", 17)) as launch:
+                result = b.launch(case, path, "test", timeout=17)
+            self.assertEqual(launch.call_args.kwargs["timeout"], 17)
+            self.assertEqual(result["status"], "Missing")
+            self.assertEqual(b.resume(case, path), result)
+
+    def test_dry_run_and_tiny_budget_cannot_launch(self):
+        import contextlib
+        import io
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(folder)
+            player = root / "RTS_Demo.exe"
+            player.touch()
+            data = root / "RTS_Demo_Data"
+            data.mkdir()
+            (data / "revision.txt").write_text("a" * 40)
+            (data / "globalgamemanagers").touch()
+            out = root / "output"
+            args = ["benchmark.py", "--out", str(out), "--budget-minutes", "0.01"]
+            with patch.object(b, "PLAYER", player), patch.object(b, "launch") as launch:
+                with patch("sys.argv", args + ["--dry-run"]):
+                    self.assertEqual(b.main(), 0)
+                    self.assertFalse(out.exists())
+                with patch("sys.argv", args), patch.object(b.subprocess, "run") as git:
+                    git.return_value.returncode = 0
+                    self.assertEqual(b.main(), 1)
+                    self.assertIn("Budget deferred", (out / "summary.md").read_text(encoding="utf8"))
+                launch.assert_not_called()
