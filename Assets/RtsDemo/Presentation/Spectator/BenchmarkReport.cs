@@ -65,6 +65,8 @@ namespace RtsDemo.Presentation
         public bool DiagnosticsEnabled, Valid;
         public double RequestedSeconds, WarmupSeconds = 10, WarmupElapsedSeconds, TimeoutSeconds, TargetSpeed = 1;
         public uint LoadReachedTick;
+        public string WindowMode = "WallClock";
+        public int RequestedTicks;
         public string VictoryScreenshot;
         public List<string> UnavailableMetrics = new();
 
@@ -81,7 +83,9 @@ namespace RtsDemo.Presentation
 
         public void EvaluateWindow()
         {
-            if (WallElapsedSeconds < RequestedSeconds || Frames == null || Frames.Count == 0 ||
+            bool equal = WindowMode == "EqualWork";
+            bool incomplete = equal ? TickCount != RequestedTicks : WallElapsedSeconds < RequestedSeconds;
+            if (incomplete || WallElapsedSeconds <= 0 || Frames == null || Frames.Count == 0 ||
                 TickCount <= 0 || WindowEndTick - WindowStartTick != TickCount)
                 Fail(BenchmarkStatus.InsufficientWindow, "Incomplete frame or Tick window");
             else if (MinLiveMobileUnits < TargetUnits)
@@ -91,9 +95,16 @@ namespace RtsDemo.Presentation
                 Fail(BenchmarkStatus.InvalidLoad, "Lost two-sided combat continuity");
             else
             {
-                if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
+                if (equal)
+                {
+                    if (Frames.P95Ms > 33.33)
+                        Fail(BenchmarkStatus.MissedTarget, "Frame P95 above 33.33 ms");
+                    if (TargetAttainmentPercent < 97.5)
+                        Fail(BenchmarkStatus.MissedTarget, "Speed attainment below 97.5%");
+                }
+                else if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
                     Fail(BenchmarkStatus.MissedTarget, "Frame budget");
-                if (Math.Abs(ClockDriftSeconds) > 1.5)
+                if (!equal && Math.Abs(ClockDriftSeconds) > 1.5)
                     Fail(BenchmarkStatus.MissedTarget, "Clock drift");
                 if (FailureReasons.Count == 0) SetStatus(BenchmarkStatus.Passed);
             }
