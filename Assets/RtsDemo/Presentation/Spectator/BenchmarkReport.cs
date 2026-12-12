@@ -81,10 +81,19 @@ namespace RtsDemo.Presentation
             return ExitCode;
         }
 
+        bool ContinuousTicks()
+        {
+            if (TickSamples.Count != TickCount) return false;
+            uint expected = WindowStartTick;
+            foreach (var sample in TickSamples)
+                if (sample.Tick != ++expected) return false;
+            return true;
+        }
+
         public void EvaluateWindow()
         {
             bool equal = WindowMode == "EqualWork";
-            bool incomplete = equal ? TickCount != RequestedTicks : WallElapsedSeconds < RequestedSeconds;
+            bool incomplete = equal ? TickCount != RequestedTicks || !ContinuousTicks() : WallElapsedSeconds < RequestedSeconds;
             if (incomplete || WallElapsedSeconds <= 0 || Frames == null || Frames.Count == 0 ||
                 TickCount <= 0 || WindowEndTick - WindowStartTick != TickCount)
                 Fail(BenchmarkStatus.InsufficientWindow, "Incomplete frame or Tick window");

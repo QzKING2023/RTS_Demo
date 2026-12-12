@@ -79,6 +79,25 @@ namespace RtsDemo.Tests
             Assert.That(result.LastMainThreadBytes >= 256 || result.LastAllocationEvents > 0, Is.True);
         }
 
+        [Test] public void EqualWorkRejectsSkippedTickEvenIfCountAndEndpointsMatch()
+        {
+            var run = EqualWorkSample(3600, 4, 100, 10);
+            run.TickSamples[2] = run.TickSamples[3];
+            run.EvaluateWindow();
+            Assert.That(run.Status, Is.EqualTo("InsufficientWindow"));
+        }
+        [Test] public void DiagnosticReportPreservesModeAcrossSpeedSelection()
+        {
+            var args = BenchmarkArguments.Parse("-benchmark4v4","-report","run.json","-screenshotDir","imgs",
+                "-speed","4","-diagnostics");
+            var run = new BenchmarkReportData();
+            run.DescribeScenario(args,args.LaunchConfig());
+            Assert.That(run.Mode, Is.EqualTo("Diagnostics"));
+            Assert.That(run.DiagnosticsEnabled, Is.True);
+            Assert.That(run.WindowMode, Is.EqualTo("EqualWork"));
+            Assert.That(run.RequestedTicks, Is.EqualTo(1800));
+            Assert.That(run.TargetSpeed, Is.EqualTo(4));
+        }
         [Test] public void EmptyWindowAndSubsequentMatchWithZeroLoadHaveDistinctCostStates()
         {
             var empty = new BenchmarkReportData();

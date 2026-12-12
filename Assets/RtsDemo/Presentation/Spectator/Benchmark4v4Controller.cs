@@ -106,6 +106,38 @@ namespace RtsDemo.Presentation
                 sample.Tick-alpha < 150 && sample.Tick-bravo < 150 && sample.Tick-fire < 150;
         }
 
+        // Use the ECS single-step manager for matched PushTime/PopTime and allocator lifetime.
+        // During seek the coroutine owns stepping. Each timed phase starts with no time debt.
+        sealed class WindowRate : IRateManager
+        {
+            readonly RateUtils.FixedRateSimpleManager step = new(1f / MatchState.TickRate);
+            double origin;
+            int completed, limit;
+            bool pushed;
+
+            public float Timestep { get => step.Timestep; set => step.Timestep = value; }
+            public void Begin(World world, int ticks)
+            {
+                origin = world.Time.ElapsedTime;
+                completed = 0;
+                limit = ticks;
+            }
+
+            public bool ShouldGroupUpdate(ComponentSystemGroup group)
+            {
+                if (pushed)
+                {
+                    step.ShouldGroupUpdate(group);
+                    pushed = false;
+                }
+                if (completed >= limit || group.World.Time.ElapsedTime - origin < (completed + 1) * (double)Timestep)
+                    return false;
+                completed++;
+                pushed = step.ShouldGroupUpdate(group);
+                return pushed;
+            }
+        }
+
         void Advance(bool seekClash)
         {
             var rate = group.RateManager;
@@ -138,10 +170,8 @@ namespace RtsDemo.Presentation
             report.GraphicsDeviceVersion = SystemInfo.graphicsDeviceVersion;
             string revisionFile = Path.Combine(Application.dataPath, "revision.txt");
             report.Revision = args.Revision ?? (File.Exists(revisionFile) ? File.ReadAllText(revisionFile).Trim() : "Unknown");
-            report.RequestedSeconds = args.DurationSeconds;
-            report.TimeoutSeconds = args.TimeoutSeconds;
-            report.Level = args.DurationSeconds >= 60 && args.TargetUnits >= 3000 ? "Full" : "Smoke";
-            report.DiagnosticsEnabled = args.DiagnosticsEnabled;
+            var config = args.LaunchConfig();
+            report.DescribeScenario(args,config);
             if (!report.DiagnosticsEnabled) report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
                 Screen.SetResolution(args.Width,args.Height,FullScreenMode.Windowed);
@@ -173,8 +203,6 @@ namespace RtsDemo.Presentation
             report.ActualHeight = renderTarget ? renderTarget.height : Screen.height;
             report.AspectRatio = report.ActualWidth/(double)report.ActualHeight;
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
-            var config = args.LaunchConfig();
-            report.DescribeScenario(args,config);
             if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
             try { bootstrap.LaunchMatch(config); }
             catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
@@ -192,6 +220,8 @@ namespace RtsDemo.Presentation
             recorder.Bind(bootstrap.ActiveMatch, Record);
             group.AddSystemToUpdateList(recorder);
             group.SortSystems();
+            var window = args.EqualWork ? new WindowRate() : null;
+            if (window != null) group.RateManager = window;
             var timer = Stopwatch.StartNew();
             var endFrame = new WaitForEndOfFrame();
             yield return endFrame;
@@ -208,8 +238,13 @@ namespace RtsDemo.Presentation
             report.LoadReachedTick = latest.Tick;
             Time.timeScale = 1;
             timer.Restart();
-            while (timer.Elapsed.TotalSeconds < report.WarmupSeconds)
+            int warmupTicks = (int)(report.WarmupSeconds * MatchState.TickRate);
+            window?.Begin(world, warmupTicks);
+            while (args.EqualWork ? latest.Tick - report.LoadReachedTick < warmupTicks :
+                timer.Elapsed.TotalSeconds < report.WarmupSeconds)
             {
+                if (timer.Elapsed.TotalSeconds >= args.TimeoutSeconds)
+                { report.Fail(BenchmarkStatus.Timeout, "Warmup timed out"); yield break; }
                 if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during warmup"); yield break; }
                 yield return endFrame;
             }
@@ -224,15 +259,22 @@ namespace RtsDemo.Presentation
             report.BeginResourceWindow();
             measuring = true;
             report.StartStageCapture();
+            if (args.EqualWork)
+            {
+                hud.SetPlaybackSpeed(args.Speed);
+                window.Begin(world, report.RequestedTicks);
+            }
             timer.Restart();
             double previous = 0;
-            while (previous < args.DurationSeconds && !State.Finished)
+            while (!State.Finished && previous < args.TimeoutSeconds &&
+                (args.EqualWork ? report.TickCount < report.RequestedTicks : previous < args.DurationSeconds))
             {
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
                 report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
-                float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
+                double fraction = args.EqualWork ? report.TickCount / (double)report.RequestedTicks : now / args.DurationSeconds;
+                float progress = Mathf.Clamp01((float)fraction / .8f);
                 if (args.View == BenchmarkView.Sweep) zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
             report.StopStageCapture();
@@ -243,6 +285,9 @@ namespace RtsDemo.Presentation
             report.SummarizeTiming(previous);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;
             recorder.Unbind();
+            if (args.EqualWork) hud.SetPlaybackSpeed(1);
+            if (previous >= args.TimeoutSeconds)
+            { report.Fail(BenchmarkStatus.Timeout, "Sampling timed out"); yield break; }
             report.EvaluateWindow();
             if (args.Direct) report.ValidateScenario(args.Scenario);
             if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }

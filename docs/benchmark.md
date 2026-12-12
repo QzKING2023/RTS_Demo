@@ -45,3 +45,18 @@ Add fields or serializable groups on partial BenchmarkReportData. Consumers shou
 Repeat the same player invocation serially with the standalone switch `-diagnostics` and fresh output paths. Keep both reports. Compare frame and Tick means and P95 with the switch off and on at comparable actual load. Report the absolute delta in ms and 100 × (on − off) / off when the denominator is positive. Per-item worker probes can substantially change scheduling costs.
 
 Join each `Stages[].Samples` entry to `TickSamples` by Tick for simulation or to `FrameSamples` by Frame for presentation. A frame can contain zero or several Ticks. `Timing` covers all samples in the window, including intervals with no activity. The largest `Ms` in each series locates its peak. Read `StageAccounting` for nesting and `UnavailableMetrics` for measurement gaps. JobComplete measures elapsed time inside Complete including any work done on the caller. JobOnWorkers sums Execute wall time across workers, which may exceed the elapsed Tick. Presentation covers main-thread visual updates and HUD callbacks, excluding rendering on the GPU.
+
+## Equal work (#23)
+
+Run the player once per speed with fresh output paths, in sequence. For example, from the project root in PowerShell
+
+```powershell
+foreach ($speed in 1,2,4) {
+    $dir = "$PWD/Builds/bench/equal-$speed"
+    & ./Builds/Windows/RTS_Demo.exe -benchmark4v4 -seed 42 -targetUnits 3600 -speed $speed -report "$dir/report.json" -screenshotDir "$dir/images" | Out-Null
+}
+```
+
+Omit both `-speed` and `-duration` for the original 1× 60-second wall window. The two options are mutually exclusive. `WindowMode` is WallClock or EqualWork, independent of `Mode` (Timing or Diagnostics).
+
+For equal work, match the first qualifying Tick, warm up 300 Ticks at 1×, then run exactly 1,800 steps at the selected speed. Compare only runs with matching load, seed, scene, view and WindowStartTick. The interval excludes WindowStartTick and includes WindowEndTick. RequestedSeconds gives the ideal wall time of 60, 30 or 15 seconds. WallElapsedSeconds includes the last rendered frame. TargetAttainmentPercent is 100 × SimulationSpeed / TargetSpeed. Equal-work reports check 97.5% and 33.33 ms P95 inclusively. Apply the specification's high-speed acceptance to 3,600 units at 4× and 6,000 at 2×. Other equal-work configurations supply comparison data.
