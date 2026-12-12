@@ -424,7 +424,7 @@ namespace RtsDemo.Tests
             var pose = f.Manager.GetComponentData<UnitPose>(victim);
             var definition = Definition(f, victim);
             using var mapQuery = f.Manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
-            float plateauY = (int)ElevationTier.Plateau * mapQuery.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.TierHeight;
+            float plateauY = mapQuery.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.Elevations.PlateauY;
             float baseY = definition.Identity.Domain == CombatDomain.Air
                 ? math.max(pose.Elevation, plateauY) + 2f * definition.ChassisRadius : pose.Elevation;
             float centerY = baseY + (definition.Identity.Domain == CombatDomain.Submerged ? 0f : definition.ChassisRadius);

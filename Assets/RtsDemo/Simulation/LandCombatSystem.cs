@@ -121,7 +121,7 @@ namespace RtsDemo.Simulation
                     Yaw = yaws[entity]
                 };
                 b.StartPosition = b.Pose.Position;
-                b.PlateauY = (int)ElevationTier.Plateau * map.TierHeight;
+                b.PlateauY = map.Elevations.PlateauY;
                 b.SensorsOffline = connections.TryGetComponent(entity,out var network) && network.Disconnected ||
                     consumers.TryGetComponent(entity,out var energy) &&
                     (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));

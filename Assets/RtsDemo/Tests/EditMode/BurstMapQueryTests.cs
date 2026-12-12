@@ -15,18 +15,18 @@ namespace RtsDemo.Tests
         public void WorldSingletonSupportsNativeBurstQueries()
         {
             using var world = new World("Map query test");
-            var blueprint = new MapBlueprint(new int2(2, 1), 1, 1, 1.5f, MapSymmetry.MirrorZ,
+            var blueprint = new MapBlueprint(new int2(2, 1), 1, new MapElevations(-3, 1, 3, 4, 10), MapSymmetry.MirrorZ,
                 new[] { new MapCell(ElevationTier.Plains, RampDirection.PositiveX), new MapCell(ElevationTier.Plateau) },
                 System.Array.Empty<int2>());
             using var blob = MapBlueprintBlob.Create(blueprint, Allocator.Persistent);
-            using var result = new NativeArray<int>(3, Allocator.TempJob);
+            using var result = new NativeArray<int>(4, Allocator.TempJob);
             var manager = world.EntityManager;
             var entity = manager.CreateEntity(typeof(MapBlueprintSingleton));
             manager.SetComponentData(entity, new MapBlueprintSingleton { Blueprint = blob });
             using var query = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             new QueryJob { Blueprint = query.GetSingleton<MapBlueprintSingleton>().Blueprint, Result = result }
                 .Schedule().Complete();
-            Assert.That(result.ToArray(), Is.EqualTo(new[] { 3, 1, 1 }));
+            Assert.That(result.ToArray(), Is.EqualTo(new[] { 3, 1, 1, math.asint(7f) }));
             manager.DestroyEntity(entity);
         }
 
@@ -45,6 +45,8 @@ namespace RtsDemo.Tests
                 int compiled = 1;
                 MarkManaged(ref compiled);
                 Result[2] = compiled;
+                MapQuery.TryGetSurfaceHeight(ref map, new float2(.5f), out var y);
+                Result[3] = math.asint(y);
             }
 
             [BurstDiscard]

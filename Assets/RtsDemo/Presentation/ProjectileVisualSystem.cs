@@ -125,7 +125,7 @@ namespace RtsDemo.Presentation
                     bool submerged = id.ValueRO.Domain == CombatDomain.Submerged;
                     float height = pos.Elevation;
                     if (id.ValueRO.Domain == CombatDomain.Air)
-                        height = math.max(height,(int)ElevationTier.Plateau * map.Value.TierHeight) + 2 * def.ChassisRadius;
+                        height = math.max(height,map.Value.Elevations.PlateauY) + 2 * def.ChassisRadius;
                     int2 cell = (int2)math.floor(pos.Position / CellSize);
                     int next = heads.TryGetValue(cell,out int previous) ? previous : -1;
                     heads[cell] = sensors.Count;

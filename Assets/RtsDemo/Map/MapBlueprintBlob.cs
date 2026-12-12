@@ -13,20 +13,21 @@ namespace RtsDemo.Map
     {
         public int2 Size;
         public float CellSize;
-        public float TierHeight;
-        public float WaterY;
+        public MapElevations Elevations;
+        public float WaterY => Elevations.WaterY;
         public MapSymmetry Symmetry;
         public BlobArray<MapCell> Cells;
         public BlobArray<int2> MassDeposits;
 
         public static BlobAssetReference<MapBlueprintBlob> Create(MapBlueprint map, Allocator allocator)
         {
+            if (!map.Elevations.Validate(out var error))
+                throw new System.ArgumentException(error, nameof(map));
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<MapBlueprintBlob>();
             root.Size = map.Size;
             root.CellSize = map.CellSize;
-            root.TierHeight = map.TierHeight;
-            root.WaterY = map.WaterY;
+            root.Elevations = map.Elevations;
             root.Symmetry = map.Symmetry;
             var cells = builder.Allocate(ref root.Cells, map.Cells.Length);
             var deposits = builder.Allocate(ref root.MassDeposits, map.MassDeposits.Length);

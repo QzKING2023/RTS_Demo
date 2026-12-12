@@ -18,6 +18,47 @@ namespace RtsDemo.Map
         }
     }
 
+    public readonly struct MapElevations
+    {
+        public readonly float SeabedY, ShallowsY, WaterY, PlainsY, PlateauY;
+        public static MapElevations Legacy => new(0, 2, 3, 4, 6);
+
+        public MapElevations(float seabedY, float shallowsY, float waterY, float plainsY, float plateauY)
+        {
+            SeabedY = seabedY;
+            ShallowsY = shallowsY;
+            WaterY = waterY;
+            PlainsY = plainsY;
+            PlateauY = plateauY;
+        }
+
+        public bool Validate(out string error)
+        {
+            error = null;
+            if (!math.isfinite(SeabedY)) error = "SeabedY must be finite.";
+            else if (!math.isfinite(ShallowsY) || ShallowsY <= SeabedY)
+                error = "ShallowsY must be finite and above SeabedY.";
+            else if (!math.isfinite(WaterY) || WaterY <= ShallowsY)
+                error = "WaterY must be finite and above ShallowsY.";
+            else if (!math.isfinite(PlainsY) || PlainsY <= WaterY)
+                error = "PlainsY must be finite and above WaterY.";
+            else if (!math.isfinite(PlateauY) || PlateauY <= PlainsY)
+                error = "PlateauY must be finite and above PlainsY.";
+            else if (!math.isfinite(PlateauY - SeabedY))
+                error = "PlateauY minus SeabedY must be finite.";
+            return error == null;
+        }
+
+        public float this[ElevationTier tier] => tier switch
+        {
+            ElevationTier.Seabed => SeabedY,
+            ElevationTier.Shallows => ShallowsY,
+            ElevationTier.Plains => PlainsY,
+            ElevationTier.Plateau => PlateauY,
+            _ => float.NaN
+        };
+    }
+
     public sealed class MapBlueprint
     {
         private readonly MapCell[] cells;
@@ -25,8 +66,8 @@ namespace RtsDemo.Map
 
         public int2 Size { get; }
         public float CellSize { get; }
-        public float TierHeight { get; }
-        public float WaterY { get; }
+        public MapElevations Elevations { get; }
+        public float WaterY => Elevations.WaterY;
         public MapSymmetry Symmetry { get; }
         public ReadOnlySpan<MapCell> Cells => cells;
         public ReadOnlySpan<int2> MassDeposits => deposits;
@@ -34,11 +75,15 @@ namespace RtsDemo.Map
 
         public MapBlueprint(int2 size, float cellSize, float tierHeight, float waterY, MapSymmetry symmetry,
             MapCell[] cells, int2[] deposits)
+            : this(size, cellSize, new MapElevations(0, tierHeight, waterY, 2 * tierHeight, 3 * tierHeight),
+                symmetry, cells, deposits) { }
+
+        public MapBlueprint(int2 size, float cellSize, MapElevations elevations, MapSymmetry symmetry,
+            MapCell[] cells, int2[] deposits)
         {
             Size = size;
             CellSize = cellSize;
-            TierHeight = tierHeight;
-            WaterY = waterY;
+            Elevations = elevations;
             Symmetry = symmetry;
             this.cells = (MapCell[])cells.Clone();
             this.deposits = (int2[])deposits.Clone();

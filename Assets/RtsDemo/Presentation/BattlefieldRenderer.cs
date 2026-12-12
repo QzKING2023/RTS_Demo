@@ -84,7 +84,7 @@ namespace RtsDemo.Presentation
             foreach (var deposit in map.MassDeposits)
             {
                 var center = new Vector2(deposit.x + .5f, deposit.y + .5f) * map.CellSize;
-                float height = Mathf.Max(map.WaterY, (int)map[deposit].Tier * map.TierHeight) + OverlayLift;
+                float height = Mathf.Max(map.WaterY, map.Elevations[map[deposit].Tier]) + OverlayLift;
                 Ring(center, height, .25f * map.CellSize, .19f * map.CellSize);
                 Ring(center, height, .075f * map.CellSize, 0);
             }
@@ -103,7 +103,7 @@ namespace RtsDemo.Presentation
             Vector3 Point(int2 cell, Vector2 grid, float lift = 0)
             {
                 Vector2 local = grid - new Vector2(cell.x, cell.y);
-                float height = MapQuery.SurfaceHeight(map[cell], new float2(local.x, local.y), map.TierHeight);
+                float height = MapQuery.SurfaceHeight(map[cell], new float2(local.x, local.y), map.Elevations);
                 return new Vector3(grid.x * map.CellSize, height + lift, grid.y * map.CellSize);
             }
 

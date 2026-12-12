@@ -10,7 +10,11 @@ namespace RtsDemo.Map
         public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry) =>
             Generate(size, seed, symmetry, 0);
 
-        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, int extraDepositPairs)
+        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, int extraDepositPairs) =>
+            Generate(size, seed, symmetry, MapElevations.Legacy, extraDepositPairs);
+
+        public static MapBlueprint Generate(int2 size, uint seed, MapSymmetry symmetry, MapElevations elevations,
+            int extraDepositPairs = 0)
         {
             if (math.any(size < 16))
                 throw new ArgumentOutOfRangeException(nameof(size), "Both battlefield dimensions must be at least 16.");
@@ -64,7 +68,7 @@ namespace RtsDemo.Map
             }
             if (remaining > 0)
                 throw new ArgumentOutOfRangeException(nameof(extraDepositPairs), "Expansion deposits exceed the available plains.");
-            var map = new MapBlueprint(size, 4, 2, 3, symmetry, cells, deposits.ToArray());
+            var map = new MapBlueprint(size, 4, elevations, symmetry, cells, deposits.ToArray());
             var errors = MapValidator.Validate(map);
             if (errors.Count > 0)
                 throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
