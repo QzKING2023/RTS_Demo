@@ -55,6 +55,59 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TeamSwitchRevokesEventSelectionAndLocationEvenWhilePaused()
+        {
+            camGo = new GameObject("Team switch camera") { tag = "MainCamera" };
+            camGo.transform.position = new Vector3(34f, 40f, 10f);
+            camGo.transform.rotation = Quaternion.Euler(55f, 0f, 0f);
+            camGo.AddComponent<Camera>().orthographic = true;
+            var zoom = camGo.AddComponent<StrategicZoomController>();
+            zoom.ConfigureBounds(68f, 52f, 8f);
+            zoom.SetZoom(.8f);
+            var center = zoom.FocusPoint;
+            var hud = CreateHudAtResolution(2560, 1440);
+            yield return null;
+            hud.TogglePause();
+            var snapshot = BuildRichTimeSeriesSnapshot();
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.Charts);
+            hud.ApplySnapshot(snapshot);
+            Assert.That(hud.TryActivateChartMilestonePin(2), Is.True);
+            Assert.That(zoom.FocusPoint, Is.Not.EqualTo(center));
+            hud.SetAnalyticsDrawerOpen(false);
+            hud.SetObserverTeam(1);
+            Assert.That(zoom.FocusPoint, Is.EqualTo(center));
+            Assert.That(hud.TryActivateChartMilestonePin(2), Is.False);
+            Assert.That(hud.AnalyticsChartsView.CurrentMilestoneStatus, Does.Not.Contain("SubCoreDeployed"));
+            Assert.That(hud.TryFocusDoctrineEvent(3), Is.True);
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SetObserverTeam(0);
+            Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
+            Assert.That(hud.TryFocusDoctrineEvent(3), Is.False);
+            Assert.That(hud.TryActivateChartMilestonePin(3), Is.False);
+            Assert.That(hud.TimeSeries.Milestones.Count, Is.EqualTo(2));
+            Assert.That(hud.TimeSeries.GetSeatSample(0, 5).Enabled, Is.False);
+            Assert.That(hud.LatestSnapshot.Seats[5].Enabled, Is.False);
+            Assert.That(hud.LatestSnapshot.LatestDoctrineSequence, Is.EqualTo(2));
+            Assert.That(hud.LatestSnapshot.TeamBravo.ActiveMobileUnits, Is.Zero);
+            Assert.That(hud.AnalyticsChartsView.CurrentHoverReadout, Does.Not.Contain(" |  B "));
+            hud.SetObserverTeam(1);
+            Assert.That(hud.TryFocusDoctrineEvent(2), Is.False);
+            Assert.That(hud.TryFocusDoctrineEvent(3), Is.True);
+            hud.SetObserverTeam(-1);
+            Assert.That(hud.TimeSeries.Milestones.Count, Is.EqualTo(4));
+            Assert.That(hud.LatestSnapshot.Seats[5].Enabled, Is.True);
+            Assert.That(hud.TryFocusDoctrineEvent(2), Is.True);
+            zoom.Pan(new Vector2(-6, -4));
+            var manual = zoom.FocusPoint;
+            hud.SetObserverTeam(1);
+            Assert.That(zoom.FocusPoint, Is.EqualTo(manual));
+            snapshot.Finished = true;
+            hud.ApplySnapshot(snapshot);
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Count, Is.EqualTo(4));
+        }
+
+        [UnityTest]
         public IEnumerator AllFiveChartGroupsModesDomainFiltersAndPainter2DDrawExecuteWithoutOverlap()
         {
             var resolutions = new[] { new Vector2Int(2560, 1440), new Vector2Int(2560, 1600) };

@@ -536,9 +536,9 @@ namespace RtsDemo.Presentation.UI
             var alphaColor = Palette.GetColor(PaletteToken.SeatA1);
             var bravoColor = Palette.GetColor(PaletteToken.SeatB1);
 
-            DrawTeamCurve(painter, 0, alphaColor, plotLeft, plotTop, plotWidth, plotHeight);
-            DrawTeamCurve(painter, 1, bravoColor, plotLeft, plotTop, plotWidth, plotHeight);
-            LastDrawnSeriesCount = 2;
+            if (buffer.ObserverTeam != 1) DrawTeamCurve(painter, 0, alphaColor, plotLeft, plotTop, plotWidth, plotHeight);
+            if (buffer.ObserverTeam != 0) DrawTeamCurve(painter, 1, bravoColor, plotLeft, plotTop, plotWidth, plotHeight);
+            LastDrawnSeriesCount = buffer.ObserverTeam < 0 ? 2 : 1;
         }
 
         private void DrawTeamCurve(Painter2D painter, byte teamIndex, Color32 color,
@@ -651,6 +651,7 @@ namespace RtsDemo.Presentation.UI
                 plotLeft, plotTop, plotWidth, plotHeight, i => buffer.GetSample(i).SimEcsMs);
             DrawCustomSeries(painter, 0, cachedMaxLoadCount, unitsColor, 1.8f, fillAlpha: 0,
                 plotLeft, plotTop, plotWidth, plotHeight, i => buffer.GetSample(i).ActiveMobileUnits);
+            if (buffer.ObserverTeam >= 0) { LastDrawnSeriesCount = 3; return; }
             DrawCustomSeries(painter, 0, cachedMaxLoadCount, projColor, 1.8f, fillAlpha: 0,
                 plotLeft, plotTop, plotWidth, plotHeight, i => buffer.GetSample(i).PeakInFlightProjectiles);
             LastDrawnSeriesCount = 4;
@@ -776,6 +777,7 @@ namespace RtsDemo.Presentation.UI
                     3.3f, Palette.GetColor(PaletteToken.SeatA1), ink);
                 DrawDot(painter, x, ValueToY(sample.ActiveMobileUnits, 0, cachedMaxLoadCount, plotTop, plotHeight),
                     3.2f, Palette.GetColor(PaletteToken.MassDeposit), ink);
+                if (buffer.ObserverTeam >= 0) return;
                 DrawDot(painter, x, ValueToY(sample.PeakInFlightProjectiles, 0, cachedMaxLoadCount, plotTop, plotHeight),
                     3.2f, Palette.GetColor(PaletteToken.SeatB4), ink);
                 return;
@@ -783,9 +785,9 @@ namespace RtsDemo.Presentation.UI
 
             if (viewMode == TelemetrySeriesViewMode.TeamAggregate)
             {
-                DrawDot(painter, x, ValueToY(buffer.ReadTeamValue(hoveredSampleIndex, 0, group, subMetric, domainFilter),
+                if (buffer.ObserverTeam != 1) DrawDot(painter, x, ValueToY(buffer.ReadTeamValue(hoveredSampleIndex, 0, group, subMetric, domainFilter),
                     cachedMinY, cachedMaxY, plotTop, plotHeight), 3.8f, Palette.GetColor(PaletteToken.SeatA1), ink);
-                DrawDot(painter, x, ValueToY(buffer.ReadTeamValue(hoveredSampleIndex, 1, group, subMetric, domainFilter),
+                if (buffer.ObserverTeam != 0) DrawDot(painter, x, ValueToY(buffer.ReadTeamValue(hoveredSampleIndex, 1, group, subMetric, domainFilter),
                     cachedMinY, cachedMaxY, plotTop, plotHeight), 3.8f, Palette.GetColor(PaletteToken.SeatB1), ink);
             }
             else

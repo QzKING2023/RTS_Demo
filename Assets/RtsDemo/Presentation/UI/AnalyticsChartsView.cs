@@ -408,11 +408,12 @@ namespace RtsDemo.Presentation.UI
             bool showTeams = !isPerf && activeViewMode == TelemetrySeriesViewMode.TeamAggregate;
             bool showSeats = !isPerf && activeViewMode == TelemetrySeriesViewMode.AllSeats;
 
+            int team = activeBuffer?.ObserverTeam ?? -1;
             for (int i = 0; i < teamChips.Length; i++)
-                ToggleClass(teamChips[i], "charts-legend-chip--hidden", !showTeams);
+                ToggleClass(teamChips[i], "charts-legend-chip--hidden", !showTeams || team >= 0 && i != team);
 
             for (int i = 0; i < perfChips.Length; i++)
-                ToggleClass(perfChips[i], "charts-legend-chip--hidden", !isPerf);
+                ToggleClass(perfChips[i], "charts-legend-chip--hidden", !isPerf || team >= 0 && i == 3);
 
             for (int i = 0; i < TotalSeats; i++)
             {
@@ -473,12 +474,21 @@ namespace RtsDemo.Presentation.UI
             if (activeGroup == TelemetryChartGroup.PerformanceAndLoad)
             {
                 string budgetState = sample.FrameMs > PerformanceTelemetrySnapshot.TargetFrameBudgetMs ? "OVER" : "OK";
+                if (activeBuffer.ObserverTeam >= 0)
+                    return FormattableString.Invariant($"{prefix}  FRAME {sample.FrameMs:0.0} ms ({budgetState}) · ECS {sample.SimEcsMs:0.0} ms · UNITS {sample.ActiveMobileUnits}");
                 return FormattableString.Invariant(
                     $"{prefix}  FRAME {sample.FrameMs:0.0} ms ({budgetState}) · ECS {sample.SimEcsMs:0.0} ms · UNITS {sample.ActiveMobileUnits} · PROJ {sample.PeakInFlightProjectiles}");
             }
 
             if (activeViewMode == TelemetrySeriesViewMode.TeamAggregate)
             {
+                int team = activeBuffer.ObserverTeam;
+                if (team >= 0)
+                {
+                    double value = activeBuffer.ReadTeamValue(sampleIndex, (byte)team, activeGroup, activeSubMetric, activeDomain);
+                    string domain = activeGroup == TelemetryChartGroup.ActiveMobileForces ? $"[{FormatDomainTag(activeDomain)}] " : "";
+                    return FormattableString.Invariant($"{prefix}  {domain}{(team == 0 ? "ALPHA" : "BRAVO")} {FormatCompact(value)}");
+                }
                 return activeGroup switch
                 {
                     TelemetryChartGroup.MassAndReclaim => FormattableString.Invariant(

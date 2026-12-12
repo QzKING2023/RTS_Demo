@@ -149,6 +149,7 @@ namespace RtsDemo.Presentation
         }
 
         public int Capacity => samples.Length;
+        internal int ObserverTeam { get; set; } = -1;
         public int Count { get; private set; }
         public uint TotalSamplesRecorded { get; private set; }
         public bool HasWrapped => TotalSamplesRecorded > (uint)Capacity;
