@@ -1,6 +1,6 @@
 # B0 v1 · 正式空间参数与集成验收
 
-[规格 #28](https://github.com/QzKING2023/RTS_Demo/issues/28) 的[定稿 #42](https://github.com/QzKING2023/RTS_Demo/issues/42)采用集成提交 `3dbcf76`。地图生成器、目录生成器和默认目录的 Git 对象分别为 `5a729ef`、`f84e43d`、`40a0e29`。保留原有地图、水平尺寸和职责。下文引用的分项记录保留各自的试验配置与历史结果，正式选择及复跑结果以本文为准。
+[规格 #28](https://github.com/QzKING2023/RTS_Demo/issues/28) 的[定稿 #42](https://github.com/QzKING2023/RTS_Demo/issues/42)采用审查修复后的集成提交 `247ce9d`。地图生成器、目录生成器和默认目录的 Git 对象分别为 `5a729ef`、`f84e43d`、`40a0e29`。保留原有地图、水平尺寸和职责。下文引用的分项记录保留各自的试验配置与历史结果，正式选择及复跑结果以本文为准。
 
 ## Spec B 读取约定
 
@@ -26,16 +26,16 @@
 
 ## #28 的 13 项复验
 
-Unity 6000.7.0f1，Windows，功能筛选 EditMode 560/560，启用图形设备的 PlayMode 19/19，均无跳过。编号与规格顺序相同。以下入口均在同一提交运行。
+Unity 6000.7.0f1，Windows，功能筛选 EditMode 568/568，启用图形设备的 PlayMode 19/19，均无跳过。编号与规格顺序相同。以下入口均在同一提交运行。
 
 | 项 | 结果 | 复现入口、观测与边界 |
 | --- | --- | --- |
-| 1 独立标高 | 通过 | [MapElevationTests](../Assets/RtsDemo/Tests/EditMode/MapElevationTests.cs) 21 例及 FlightPlacementTests 9 例。分别改海底、浅滩、高地、飞行配置，检查烘焙格、四向坡端、悬崖断边及非法输入的定位。 |
+| 1 独立标高 | 通过 | [MapElevationTests](../Assets/RtsDemo/Tests/EditMode/MapElevationTests.cs) 21 例及 FlightPlacementTests 11 例。分别改海底、浅滩、高地、飞行配置，检查烘焙格、四向坡端、悬崖断边及非法输入的定位。 |
 | 2 目录与外观 | 通过 | [UnitSpaceTests](../Assets/RtsDemo/Tests/EditMode/UnitSpaceTests.cs) 19 例及 UnitCatalogAndVisualTests。同步、反序、重载、烘焙，逐行核对 v1 表。显示放大两倍，开局及随后 90 步摘要一致。DivePlacementTests 中下限恰合时，单改体高 0.5→0.502 或下方要求 0.25→0.251 均报 DiveBed。 |
 | 3 分层与跟随 | 通过 | [LayeredOccupancyTests](layered-occupancy.md) 26 例。105/121、104/120 在出生、出口、移动中验证同层避让和异层通过。只改 121 下方至 4 或 104 至 0.7，两组均差 0.20，受阻。两份 209 行飞行读数（T0–208）与 [#33](replays/flight/README.md) 逐行相符。 |
-| 4 水道 | 通过 | [DivePlacementTests](dive-placement.md) 与 [DiveRouteTests](dive-routing.md) 各 17 例。平底均过，浅滩分流，端点合格仍可在途中受阻。默认尺寸 104 封路 T24 到，120 封路在 (12.4,6) 报 DiveBed，T72 仍在起点，开放绕路 T45 到。 |
+| 4 水道 | 通过 | [DivePlacementTests](dive-placement.md) 17 例与 [DiveRouteTests](dive-routing.md) 20 例。平底均过，浅滩分流，端点合格仍可在途中受阻。默认尺寸 104 封路 T24 到，120 封路在 (12.4,6) 报 DiveBed，T72 仍在起点，开放绕路 T45 到。 |
 | 5 正式地图 | 通过，有编制限制 | [MapReachabilityTests](map-reachability.md) 19 例。种子 42，Twin Straits、Split Basin、High Cliffs 各 1v1、4v4。默认双方 24 个移动核心可达，6 个固定核心可落位。宽底盘优先的附加编制 1,110 个出生点、受控订单 1,080 个出口均可达指定区域。见下方反例。 |
-| 6 水平边界 | 通过 | [HeightEligibilityTests](replays/height-eligibility/README.md) 固定侦测。45 对 × 指定或搜索 × 15.99、16、16.01。前两者 T1 选中且 T45 已受损，超界均否。距 16 时排层或失去情报会失去资格，104→120 只加浅滩仍有资格但被遮挡。 |
+| 6 水平边界 | 通过 | [HeightEligibilityTests](replays/height-eligibility/README.md) 固定侦测。45 对 × 指定或搜索 × 15.99、16、16.01。前两者 T1 选中且 T45 已受损，超界均否。距 16 时排层或失去情报会失去资格，117 或 104→120 只加浅滩仍有资格但被遮挡。 |
 | 7 观察权限 | 通过 | 同组 46 步切换全知和双方，配合 TeamIntelTests、IntelPresentationTests、SpectatorChartsPlayModeTests。识别、隐藏、仅信号分别在距 8、36、16 检查。信号仅保留中性标记，未显示模型、实际高度、层级或调试边界。覆盖现有视图。 |
 | 8 逐步一致 | 通过 | [SimulationOptimizationParityTests](../Assets/RtsDemo/Tests/EditMode/SimulationOptimizationParityTests.cs) 和 MatchEntryParityTests。Twin Straits 1v1 种子 42，席 0/4 各 Atlas 101，按席位启动 AI，无外部指令。批跑与 1×、2×、4× 观战（工作线程 4、0、4）各 12,066 步一致，席 4 淘汰，队伍 0 胜。保留逆序实体分配对照。 |
 | 9 受控交错 | 通过 | [#41 混编与有序输入](replays/space-parity/README.md)。T1 空中同位 (26,14)，Y=4.5/9，水下同位 (26,22)，Y=2.5/1.25。只扰动 T2 中心即报告 Movement，另改单个开局空间参数报 T0 Space。 |
@@ -47,6 +47,13 @@ Unity 6000.7.0f1，Windows，功能筛选 EditMode 560/560，启用图形设备�
 **可达性限制。** 三项刻意按 ID 顺序追加兵种的反例仍会困住宽底盘。Split Basin 1v1 席 4 的 217、High Cliffs 1v1 席 4 的 217 及 4v4 席 2 的 122 在 T480 仍出不了高地。只让宽底盘先部署，三者均抵达本地目标，且静态路径可达对侧。此顺序只用在受控追加编制。未覆盖任意开局顺序、全部种子、出口布局或持续拥堵。飞行长步扫掠对贴边坡面可能保守拒绝。没有运行性能压测、平衡试验或 Spec B 正式镜头验收。
 
 **跨版首差。** 按[旧输入](replays/50a3830/README.md)将旧记录换算为身体中心再比对。受控浅滩上的 104 从 T1 开始前进，T26 越过 X=20。默认对局 T830 的首个 XZ 差异来自陆地避让扫掠的单精度舍入。另一侧 19 在 T917–920 改变绕行位置，18/19 首次进入 16 从 T1534 提前至 T1533，首次生命值变化从 T1552 提前至 T1551。只将 T920 的 19 恢复旧 XZ，实测恢复 T1552。首个中心 Y 差异更晚，在 T2355。经济首差 T4681，旧版 T17016 和新版 T12066 均为队伍 0 胜。首差复核不解释此后每个事件。
+
+## 集成审查与复测
+
+以 `50a3830` 为对照，审查 `dd5eba5` 的项目规范与规格覆盖。定稿前一轮 `3dbcf76` 通过 560 项 EditMode 与 19 项图形 PlayMode 检查。以下问题在 `5f2035f` 修复，合入 `247ce9d` 后重跑上表全部项目。两轮的整局与受控轨迹、飞行采样和 49 项烘焙表逐字节相同。
+
+- **项目规范**。按 ADR-0011，[敌方工厂和经济提示](replays/height-eligibility/README.md)即使光学可见也不显示生产进度和停滞信息。按 ADR-0006、0012，[母体占位](layered-occupancy.md)按实时质量更新索引和出口半径。落位查询统一从已验证的空间信息生成占位体。
+- **规格覆盖**。[潜航路线](dive-routing.md)验证异层友军留有净空时可穿越狭口，且位于 (12.1,6) 的合法出口能经相邻格驶出。[飞行路线](replays/flight/README.md)验证高空 Y=6.25 时封路改选可达位置，开放绕行后实际抵达。水面 117 的水中交互保留水线参照。两项路线修复同时回应了规范审查。
 
 ## 复跑方式
 
