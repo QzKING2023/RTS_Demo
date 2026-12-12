@@ -1,5 +1,7 @@
 # 同版本逐 Tick 验证
 
+四域空间规则请使用 [B0-13 复跑命令和首差记录](replays/space-parity/README.md)，其中包含本页的规则对照、观战与批跑入口、受控交错、潜航绕行、高度资格和旧版事件比较。
+
 在仓库根目录用 PowerShell 单独运行 EditMode。关闭此工作树的编辑器，保留 NUnit XML 与日志。此检查不采集性能样本。
 
 ```powershell

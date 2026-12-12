@@ -34,7 +34,7 @@ namespace RtsDemo.Tests
             });
         }
 
-        static CombatTestWorld Pair(bool open, HeightBand band, float height, float below, bool restrictedFirst)
+        internal static CombatTestWorld Pair(bool open, HeightBand band, float height, float below, bool restrictedFirst)
         {
             ushort[] roster = restrictedFirst ? new ushort[] { 101, 120, 104 } : new ushort[] { 101, 104, 120 };
             return Channel(open, unit =>
@@ -46,7 +46,7 @@ namespace RtsDemo.Tests
             }, roster);
         }
 
-        static void Order(CombatTestWorld world, int index) =>
+        internal static void Order(CombatTestWorld world, int index) =>
             world.Manager.SetComponentData(world.Units[index], new LandOrder
             {
                 HasGoal = true, GoalCell = DiveChannel.Goal,

@@ -1,14 +1,55 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
     public class SpaceReplayTests
     {
         const string Archive = "docs/replays/50a3830/";
+
+        // Pin only the #41 investigation. Future map / catalog changes may move this encounter.
+        static void CheckFirstHealthChange(MatchLaunchConfig config, bool restore)
+        {
+            using var game = new SpectatorEntryFixture(config);
+            while (game.State.Tick < 920) game.Step();
+            var manager = game.Manager;
+            using var query = manager.CreateEntityQuery(typeof(SimId));
+            using var units = query.ToEntityArray(Allocator.Temp);
+            var target = units.Single(e => manager.GetComponentData<SimId>(e).Value == 18);
+            var actor = units.Single(e => manager.GetComponentData<SimId>(e).Value == 19);
+            if (restore)
+            {
+                // Change only XZ after the encounter with SimId 8. Source: #29 Movement,19 at Tick 920.
+                var pose = manager.GetComponentData<UnitPose>(actor);
+                pose.Position = new float2(113.654808f, 41.0907249f);
+                manager.SetComponentData(actor, pose);
+            }
+
+            while (game.State.Tick < 1530) game.Step();
+            uint fired = 0;
+            while (game.State.Tick < 1553 && manager.GetComponentData<Health>(target).Current == 65)
+            {
+                game.Step();
+                foreach (var shot in manager.GetBuffer<Projectile>(game.Match, true))
+                    if (shot.SourceId == 19 && shot.LaunchTick == game.State.Tick)
+                    {
+                        Assert.That(manager.GetComponentData<WeaponState>(actor).TargetId, Is.EqualTo(18));
+                        fired = game.State.Tick;
+                    }
+            }
+            TestContext.WriteLine($"Restore #29 XZ = {restore}, launch {fired}, HP change {game.State.Tick}");
+            Assert.That(fired, Is.EqualTo(restore ? 1541 : 1540));
+            Assert.That(game.State.Tick, Is.EqualTo(restore ? 1552 : 1551));
+            Assert.That(manager.GetComponentData<Health>(target).Current, Is.EqualTo(40));
+        }
 
         [Test]
         public void ArchivedInputsExposeTheOldShoalBlockAndMatchOutcome()
@@ -28,6 +69,11 @@ namespace RtsDemo.Tests
         {
             const string path = "Logs/twin-straits.csv.gz";
             var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, 42);
+            if (Environment.GetEnvironmentVariable("RTS_CHECK_B0_41") == "1")
+            {
+                CheckFirstHealthChange(config, false);
+                CheckFirstHealthChange(config, true);
+            }
             using var game = new SpectatorEntryFixture(config);
             using (var output = new StreamWriter(new GZipStream(File.Create(path), CompressionMode.Compress)))
             {

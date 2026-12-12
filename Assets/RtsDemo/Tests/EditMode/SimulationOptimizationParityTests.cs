@@ -5,6 +5,7 @@ using RtsDemo.Presentation;
 using Unity.Jobs.LowLevel.Unsafe;
 using NUnit.Framework;
 using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -13,6 +14,123 @@ namespace RtsDemo.Tests
 {
     public class SimulationOptimizationParityTests
     {
+        [Test]
+        public void LayeredCrossingDetectsChangedCentersAndGapsInTheReplay()
+        {
+            List<TickDigest> Play(bool reverse, bool change)
+            {
+                using var game = LayeredOccupancyTests.Crossing(reverse);
+                var trace = new List<TickDigest> { TickDigest.Capture(game.Manager, game.Match) };
+                for (int tick = 1; tick <= 3; tick++)
+                {
+                    game.Step();
+                    if (tick == 1)
+                    {
+                        Assert.That(game.Pose(1).Position, Is.EqualTo(new float2(26, 14)));
+                        Assert.That(game.Pose(2).Position, Is.EqualTo(game.Pose(1).Position));
+                        Assert.That(game.Pose(2).Elevation, Is.GreaterThan(game.Pose(1).Elevation));
+                        Assert.That(game.Pose(3).Position, Is.EqualTo(new float2(26, 22)));
+                        Assert.That(game.Pose(4).Position, Is.EqualTo(game.Pose(3).Position));
+                        Assert.That(game.Pose(4).Elevation, Is.LessThan(game.Pose(3).Elevation));
+                        TestContext.WriteLine($"Tick 1 air {game.Pose(1).Center}/{game.Pose(2).Center}, " +
+                            $"divers {game.Pose(3).Center}/{game.Pose(4).Center}");
+                    }
+                    if (tick == 2 && change)
+                    {
+                        var pose = game.Pose(2);
+                        pose.Elevation += .125f;
+                        game.Manager.SetComponentData(game.Units[2], pose);
+                    }
+                    trace.Add(TickDigest.Capture(game.Manager, game.Match));
+                }
+                return trace;
+            }
+
+            var reference = Play(false, false);
+            var replay = Play(true, false);
+            Assert.That(TickDigest.FirstDifference(reference, replay), Is.Null);
+            StringAssert.StartsWith("Tick 2 Movement", TickDigest.FirstDifference(reference, Play(true, true)));
+            replay.RemoveAt(2);
+            StringAssert.StartsWith("Tick 2 missing", TickDigest.FirstDifference(reference, replay));
+            StringAssert.StartsWith("Tick 2 unexpected", TickDigest.FirstDifference(replay, reference));
+        }
+
+        [Test]
+        public void DeepDetourReplaysThroughTheBypassToTheOrderedGoal()
+        {
+            List<TickDigest> Play()
+            {
+                using var game = DiveRouteTests.Pair(true, HeightBand.Deep, .5f, .25f, false);
+                game.Place(game.Units[1], 6, 2);
+                game.Place(game.Units[2], 6, 6);
+                DiveRouteTests.Order(game, 2);
+                var trace = new List<TickDigest>();
+                bool crossed = false;
+                for (int tick = 1; tick <= 72; tick++)
+                {
+                    game.Step();
+                    trace.Add(TickDigest.Capture(game.Manager, game.Match));
+                    var position = game.Pose(2).Position;
+                    if (position.x >= 16 && position.x < 20)
+                    {
+                        Assert.That((int)(position.y / 4), Is.EqualTo(4));
+                        if (!crossed) TestContext.WriteLine($"Tick {tick} bypass {game.Pose(2).Center}");
+                        crossed = true;
+                    }
+                    if (math.all(position == new float2(30, 6))) break;
+                }
+                Assert.That(crossed);
+                Assert.That(game.Pose(2).Position, Is.EqualTo(new float2(30, 6)));
+                TestContext.WriteLine($"Tick {game.State.Tick} arrived");
+                return trace;
+            }
+            Assert.That(TickDigest.FirstDifference(Play(), Play()), Is.Null);
+        }
+
+        [TestCase(HeightBandMask.HighAir)]
+        [TestCase(HeightBandMask.None)]
+        public void HeightEligibilityReplaysAtTheHorizontalBoundary(HeightBandMask excluded)
+        {
+            List<TickDigest> Play()
+            {
+                using var game = HeightEligibilityTests.Pair(105, 121, 16, false, excluded);
+                var trace = new List<TickDigest>();
+                for (int tick = 1; tick <= 45; tick++)
+                {
+                    game.Step();
+                    trace.Add(TickDigest.Capture(game.Manager, game.Match));
+                    if (tick != 1) continue;
+                    var id = game.Manager.GetComponentData<WeaponState>(game.Units[1]).TargetId;
+                    TestContext.WriteLine($"Tick 1 excluded {excluded}, selected SimId {id}");
+                    Assert.That(id, Is.EqualTo(excluded == 0 ? 4u : 0u));
+                }
+                return trace;
+            }
+            Assert.That(TickDigest.FirstDifference(Play(), Play()), Is.Null);
+        }
+
+        [Test]
+        public void SpaceInputsMatterEvenBeforeTheFirstEncounter()
+        {
+            var seats = new[] { CombatTestWorld.Seat(0,1,1), CombatTestWorld.Seat(4,14,6) };
+            TickDigest[] Start(bool clearance = false, bool hill = false, bool flight = false)
+            {
+                var profile = FlightProfile.Default;
+                if (flight) profile.HighY += 1;
+                using var game = new CombatTestWorld(seats, flight: profile,
+                    terrain: (x, z) => new MapCell(hill && x == 8 ? ElevationTier.Plateau : ElevationTier.Plains),
+                    configure: def =>
+                    {
+                        if (clearance && def.UnitId == 105) def.Space.ClearanceAbove += .125f;
+                    });
+                return new[] { TickDigest.Capture(game.Manager, game.Match) };
+            }
+            var baseline = Start();
+            StringAssert.StartsWith("Tick 0 Space", TickDigest.FirstDifference(baseline, Start(clearance: true)));
+            StringAssert.StartsWith("Tick 0 Space", TickDigest.FirstDifference(baseline, Start(hill: true)));
+            StringAssert.StartsWith("Tick 0 Space", TickDigest.FirstDifference(baseline, Start(flight: true)));
+        }
+
         [Test]
         public void ControlledOrderDivergenceReportsFirstTickAndCategory()
         {
