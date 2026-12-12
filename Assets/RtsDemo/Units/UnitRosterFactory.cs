@@ -211,12 +211,12 @@ namespace RtsDemo.Units
                     }
                 }
             }
-            definition.Space = TrialSpace(id, domain, definition.Chassis.ChassisRadius);
+            definition.Space = DefaultSpace(id, domain, definition.Chassis.ChassisRadius);
             return definition;
         }
 
-        // B0 trial values only. The horizontal radius seeds the initial height once, never at bake time.
-        private static UnitSpace TrialSpace(ushort id, CombatDomain domain, float radius)
+        // B0 v1. The horizontal radius seeds the initial height once, never at bake time.
+        private static UnitSpace DefaultSpace(ushort id, CombatDomain domain, float radius)
         {
             var band = domain switch
             {

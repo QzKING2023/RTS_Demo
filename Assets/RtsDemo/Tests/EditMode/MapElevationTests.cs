@@ -87,7 +87,7 @@ namespace RtsDemo.Tests
         {
             var cells = new[] { new MapCell(ElevationTier.Plains),
                 new MapCell(ElevationTier.Plains, direction), new MapCell(landing) };
-            var map = new MapBlueprint(new int2(3, 1), 4, MapElevations.Legacy, MapSymmetry.MirrorZ,
+            var map = new MapBlueprint(new int2(3, 1), 4, MapElevations.Default, MapSymmetry.MirrorZ,
                 cells, System.Array.Empty<int2>());
             Assert.That(MapValidator.Validate(map), Has.Some.Contains(new int2(1, 0).ToString()));
         }

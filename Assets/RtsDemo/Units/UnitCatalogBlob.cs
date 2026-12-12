@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RtsDemo.Units
 {
-    // Centers in world units. Each catalog bake owns its experiment parameters.
+    // Centers in world units. Each catalog bake owns its flight profile.
     [Serializable]
     public struct FlightProfile
     {
