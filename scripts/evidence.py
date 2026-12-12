@@ -15,8 +15,33 @@ REPLAY = (
 )
 
 
+# Named rule checks prevent a green, internally consistent filtered export from
+# certifying unrelated regressions. Keep these aligned with the #17 boundaries.
+REQUIRED = {
+    "EditMode": {
+        "StreamingEconomyTests": ("DepositsCreditOnlyStableClaimantAndClampStorage",
+                                  "ReclaimDepletesWreckOnceAndFundsWorkInSameTick",
+                                  "PaidProductionWaitsForClearExitWithoutChargingAgain"),
+        "EnergyStallTests": ("MassThrottleIsSharedAndReducesOnlyProgressLinkedEnergy",
+                             "StorageRefillsWithoutPartialRestartAndRecoveryResumesTogether"),
+        "AssassinationMatchTests": ("CoincidentFinalHitsUseShotIdWithExplicitTeamAssignments",
+                                    "LastMotherMassEliminatesOnlyItsSeatAndDestroysVisualLayers"),
+        "AmalgamSimulationTests": ("CystRoutingAndAssassinationReleasesDepositInTheDeathTick",),
+        "AtlasRosterAndUniversalFactoryTests": ("RetoolBottleneckRemainingCostMatchesExactPrdNumbersToCompletion",),
+        "LatticeNetworkEconomyTests": ("OnlyPrimeLossEliminatesItsSeatInTwoVersusTwo",
+                                       "SharedPoolAndAssignedEngineerAreAttenuatedOnceAndBothOutputsPayFullCost"),
+        "MatchEntryParityTests": ("BothEntriesHarvestExpandAndResolveTheSameAssassination",),
+    },
+    "PlayMode": {
+        "PlayMode.BenchmarkLayoutTests": ("LayoutAt2560By1440", "LayoutAt2560By1600"),
+        "PlayMode.SpectatorHudPlayModeTests": ("BatchMatchesLiveSpectatorAssassination",
+                                               "DiagnosticsAreOptInAndHiddenFromTeamObservers"),
+    },
+}
+
+
 def regression(edit, play, revision):
-    checks = dict(revision=revision, functional=True, determinism=False)
+    checks = dict(revision=revision, functional=True, determinism=False, missing=[])
     for mode, path in (("EditMode", edit), ("PlayMode", play)):
         root = ET.parse(path).getroot()
         cases = root.findall(".//test-case")
@@ -27,7 +52,11 @@ def regression(edit, play, revision):
                     and int(suite.get("testcasecount")) == int(root.get("total"))
                     == len(cases) == len(passed) > 0)
         checks[mode] = f"{len(passed)}/{suite.get('testcasecount')} {path}"
-        checks["functional"] &= complete
+        present = {(c.get("classname"), c.get("methodname")) for c in passed}
+        missing = [f"{suite_name}.{method}" for suite_name, methods in REQUIRED[mode].items()
+                   for method in methods if ("RtsDemo.Tests." + suite_name, method) not in present]
+        checks["missing"].extend(missing)
+        checks["functional"] &= complete and not missing
         if mode == "EditMode":
             checks["determinism"] = complete and set(REPLAY) <= {c.get("methodname") for c in passed}
     return checks
@@ -72,7 +101,7 @@ def describe(path):
     r = json.loads(path.read_text(encoding="utf-8-sig"))
     data = {k: r.get(k) for k in (
         "Revision BuildGuid RunId Scenario Level Seed TargetHeight TargetSpeed DiagnosticsEnabled "
-        "PanelEnabled WindowMode Valid Status FailureReasons UnavailableMetrics").split()}
+        "PanelEnabled WindowMode Valid Status PerformanceStatus FailureReasons UnavailableMetrics").split()}
     if not r["Valid"] or r["ExitCode"] not in (0, 1):
         return data
     data.update({k: r[k] for k in (

@@ -37,6 +37,9 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(b.aggregate(case, samples, 3)["status"], "Invalid")
 
     def test_goals(self):
+        self.assertFalse(b.misses(b.Case("Normal4v4", speed=2), dict(Budget=0, Drift=20)))
+        self.assertTrue(b.misses(b.Case("Normal4v4", target=3600, speed=4),
+                                 dict(Budget=100, Drift=0, FrameP95=9, Attainment=95)))
         self.assertTrue(b.misses(b.Case("Normal4v4"), dict(Budget=95, Drift=1.51)))
         self.assertFalse(b.misses(b.Case("Static", target=6000, speed=2),
                                   dict(FrameP95=33.33, Attainment=97.5)))
@@ -112,8 +115,12 @@ class ReportTests(unittest.TestCase):
             self.assertTrue(b.summary(path, "smoke", data, {}, dict(checks, revision="other")))
             diagnostic = list(data)[2]
             del data[diagnostic][0]["values"]["MaxTickAllocation"]
-            self.assertTrue(b.summary(path, "smoke", data, {}, checks))
+            self.assertFalse(b.summary(path, "smoke", data, {}, checks))
             result = json.loads((path / "results.json").read_text())[diagnostic.key]
             self.assertEqual(result["values"]["FrameP95"], 8)
             self.assertIn("unavailable", result["reason"])
             self.assertEqual(result["status"], "Unavailable")
+            self.assertEqual(result["performance"], "Passed")
+            self.assertEqual(result["allocation"], "Unavailable")
+            del old[first.key]["values"]["LostCounter"]
+            self.assertFalse(b.summary(path, "smoke", data, old, checks))

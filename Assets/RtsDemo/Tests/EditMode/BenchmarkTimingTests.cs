@@ -44,6 +44,33 @@ namespace RtsDemo.Tests
             Assert.That(report.Status, Is.EqualTo("MissedTarget"));
         }
 
+        [TestCase(3600, 4, 90, "MissedTarget")]
+        [TestCase(3600, 4, 100, "Passed")]
+        [TestCase(3000, 2, 100, "Observed")]
+        public void NormalEqualWorkIgnoresLegacyDrift(int units, int speed, double attainment, string expected)
+        {
+            var report = EqualWorkSample(units, speed, attainment, 10);
+            report.Scenario = "Normal4v4";
+            report.TwoSidedCombatSustained = true;
+            report.PeakInFlightProjectiles = 1;
+            report.ClockDriftSeconds = attainment == 100 ? 30 : 0;
+            report.EvaluateWindow();
+            Assert.That(report.Status, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void MissingAllocationCounterIsExplicitAndPreservesMeasurement()
+        {
+            var report = EqualWorkSample(3600, 4, 100, 10);
+            report.DiagnosticsEnabled = true;
+            report.BeginResourceWindow();
+            report.Resources.ZeroAllocationStatus = "Unavailable";
+            report.EvaluateWindow();
+            Assert.That(report.Status, Is.EqualTo("Unavailable"));
+            Assert.That(report.Valid && !report.Passed && report.ExitCode == 0);
+            Assert.That(report.UnavailableMetrics.Exists(reason => reason.Contains("Tick allocation")));
+        }
+
         static BenchmarkReportData EqualWorkSample(int units, int speed, double attainment, double p95)
         {
             var run = new BenchmarkReportData
