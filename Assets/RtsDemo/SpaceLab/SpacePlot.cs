@@ -9,7 +9,7 @@ using static RtsDemo.Core.PaletteToken;
 namespace RtsDemo.SpaceLab
 {
     // Orthographic projections of the same immutable tick sample. No interpolation or hull offsets.
-    internal sealed class SpacePlot
+    internal sealed partial class SpacePlot
     {
         const float Cell = 62;
         readonly VisualElement canvas;
@@ -47,6 +47,15 @@ namespace RtsDemo.SpaceLab
             goal = trial.Center(trial.Goal);
             site = sample;
             side = section;
+            run = trial;
+            bool ramp = run.Scenario == LabCase.Ramp;
+            foreach (var label in labels) label.style.display = ramp ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!ramp)
+            {
+                ConfigureClearance();
+                canvas.MarkDirtyRepaint();
+                return site.Center.y;
+            }
             Caption(0, "DEEP SEA", 1.5f, side ? 352 : 80);
             Caption(1, "SHALLOWS", side ? 4 : 4.5f, side ? 275 : 80);
             Caption(2, "PLAINS", 6.5f, side ? 348 : 80);
@@ -77,7 +86,8 @@ namespace RtsDemo.SpaceLab
         void Paint(Painter2D p)
         {
             if (map == null) return;
-            if (side) Section(p);
+            if (run.Scenario != LabCase.Ramp) Clearance(p);
+            else if (side) Section(p);
             else Plan(p);
         }
 

@@ -4,7 +4,14 @@
         <ui:VisualElement class="lab">
             <ui:VisualElement class="row header">
                 <ui:Label text="B0   /   SPACE LAB" class="accent bold" />
-                <ui:Label text="01     Coastal ascent" class="title grow" />
+                <ui:VisualElement class="row grow tabs">
+                    <ui:Button name="Ramp" text="Ramp" />
+                    <ui:Button name="Coast" text="Flight" />
+                    <ui:Button name="Channel" text="Channel" />
+                    <ui:Button name="Shoal" text="Shoal" />
+                    <ui:Button name="AirPair" text="Air pair" />
+                    <ui:Button name="DivePair" text="Dive pair" />
+                </ui:VisualElement>
                 <ui:Label name="status" class="amber bold" />
                 <ui:Label name="tick" class="title" />
             </ui:VisualElement>
@@ -15,11 +22,19 @@
                         <ui:Button name="side" text="Section   XY" />
                         <ui:Label name="axis" class="muted grow right" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="plot" />
+                    <ui:VisualElement name="plot">
+                        <ui:VisualElement name="results">
+                            <ui:Label name="legend" class="muted" />
+                            <ui:Label name="actual" class="accent bold" />
+                            <ui:Label name="probe" class="amber" />
+                            <ui:Label name="block" />
+                            <ui:Label name="peer" class="green" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="panel inspector">
-                    <ui:Label text="ATLAS     /     101" class="accent bold" />
-                    <ui:Label text="Commander" class="title" />
+                    <ui:Label name="atlas" text="ATLAS     /     101" class="accent bold" />
+                    <ui:Label name="callsign" text="Commander" class="title" />
                     <ui:Label name="position" class="muted" />
                     <ui:Label text="WORLD Y     /     BODY CENTER" class="section" />
                     <ui:Label name="sim" class="accent value" />
@@ -31,19 +46,26 @@
                     <ui:Label name="below" class="amber" />
                     <ui:Label name="radius" class="accent" />
                     <ui:Label name="terrain" />
-                    <ui:Label text="TRIAL     /     PLATEAU RISE" class="section" />
-                    <ui:VisualElement class="row">
+                    <ui:Label name="variable" text="TRIAL     /     PLATEAU RISE" class="section" />
+                    <ui:VisualElement class="row" name="riseButtons">
                         <ui:Button name="down" text="−" />
                         <ui:Label name="rise" class="grow value center" />
                         <ui:Button name="up" text="+" />
                     </ui:VisualElement>
-                    <ui:Label text="Replays to this tick after each change" class="muted" />
+                    <ui:VisualElement class="row" name="choices">
+                        <ui:Button name="first" />
+                        <ui:Button name="second" />
+                        <ui:Button name="spawn" text="Spawn" />
+                    </ui:VisualElement>
+                    <ui:Label name="hint" text="Replays to this tick after each change" class="muted" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="row footer">
                 <ui:Button name="run" class="selected" />
                 <ui:Button name="step" text="+1 tick" />
                 <ui:Button name="mid" text="Ramp midpoint" />
+                <ui:Button name="minimum" text="Min below" />
+                <ui:Button name="end" text="Finish" />
                 <ui:Button name="replay" text="Replay" />
                 <ui:Button name="reset" text="Reset defaults" />
                 <ui:Label text="30 Hz     /     Local trial only" class="muted grow right" />

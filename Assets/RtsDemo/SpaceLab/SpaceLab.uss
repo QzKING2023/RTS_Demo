@@ -85,3 +85,21 @@
     color: var(--palette-ui-surface-inset);
 }
 .lab Button:active { background-color: var(--palette-energy-accent); }
+.tabs { margin-left: 30px; }
+#choices Button {
+    flex-grow: 1;
+    margin-right: 4px;
+    padding: 0 8px;
+}
+#results {
+    position: absolute;
+    top: 345px;
+    width: 100%;
+    height: 150px;
+    justify-content: space-between;
+    border-top-width: 1px;
+    border-top-color: var(--palette-ui-border-subtle);
+    padding-top: 6px;
+}
+#results Label { margin: 0; padding: 0; height: 26px; }
+.green { color: var(--palette-seat-a2); }
