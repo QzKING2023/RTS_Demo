@@ -30,7 +30,7 @@ namespace RtsDemo.Presentation.UI
         private SpectatorTelemetrySnapshot complete;
         private int displayedTeam = -1;
         private uint? focusedEvent;
-        private Vector3 eventFocus;
+        private Vector2 eventFocus;
         private readonly SeatCardRefs[] alphaCards = new SeatCardRefs[WingSlots];
         private readonly SeatCardRefs[] bravoCards = new SeatCardRefs[WingSlots];
         private readonly SeatRowRefs[] modalRows = new SeatRowRefs[TotalSeats];
@@ -100,6 +100,8 @@ namespace RtsDemo.Presentation.UI
         private AnalyticsDrawerView analyticsDrawerView;
         private Label doctrineFeedLabel;
         private Button analyticsPillBtn;
+        private Button nearView, tacticalView, mapView;
+        private StrategicZoomController cameraControl;
 
         // Match orchestrator modal
         private VisualElement modalBackdrop;
@@ -255,6 +257,12 @@ namespace RtsDemo.Presentation.UI
             }
 
             UpdateStallPulse(Time.unscaledTime);
+            if (cameraControl != null)
+            {
+                ToggleClass(nearView, "hud-btn--active", cameraControl.CurrentView == SpectatorView.Near);
+                ToggleClass(tacticalView, "hud-btn--active", cameraControl.CurrentView == SpectatorView.Tactical);
+                ToggleClass(mapView, "hud-btn--active", cameraControl.CurrentView == SpectatorView.FullMap);
+            }
 
             if (bootstrap != null && Application.isPlaying && bootstrap.ActiveWorld != null &&
                 bootstrap.ActiveWorld.IsCreated)
@@ -578,6 +586,9 @@ namespace RtsDemo.Presentation.UI
             if (matchmakerBtn != null) matchmakerBtn.clicked += ToggleMatchmaker;
             if (analyticsBtn != null) analyticsBtn.clicked += ToggleAnalyticsDrawer;
             if (analyticsPillBtn != null) analyticsPillBtn.clicked += ToggleAnalyticsDrawer;
+            nearView = BindViewButton("view-near-btn", SpectatorView.Near);
+            tacticalView = BindViewButton("view-tactical-btn", SpectatorView.Tactical);
+            mapView = BindViewButton("view-map-btn", SpectatorView.FullMap);
 
             if (victoryRematchBtn != null) victoryRematchBtn.clicked += LaunchRematch;
             if (victoryConfigBtn != null) victoryConfigBtn.clicked += OpenMatchmaker;
@@ -783,7 +794,7 @@ namespace RtsDemo.Presentation.UI
                 {
                     var camera = Camera.main;
                     if (camera != null && camera.TryGetComponent<StrategicZoomController>(out var zoom) &&
-                        zoom.FocusPoint == eventFocus)
+                        zoom.FocusLocation == eventFocus)
                         zoom.Recenter();
                     focusedEvent = null;
                 }
@@ -1181,8 +1192,9 @@ namespace RtsDemo.Presentation.UI
             var camera = Camera.main;
             if (camera != null && camera.TryGetComponent<StrategicZoomController>(out var zoom))
             {
-                zoom.FocusWorldPosition(worldPos, minZoom: 0.58f);
-                eventFocus = zoom.FocusPoint;
+                zoom.SetView(zoom.ZoomPercent == StrategicZoomMath.MaxZoom
+                    ? SpectatorView.Near : SpectatorView.Tactical, worldPos);
+                eventFocus = zoom.FocusLocation;
                 focusedEvent = sequence;
             }
             var entries = AnalyticsState.Entries;
@@ -1387,11 +1399,25 @@ namespace RtsDemo.Presentation.UI
             modalLaunchBtn?.SetEnabled(valid);
         }
 
+        private Button BindViewButton(string name, SpectatorView view)
+        {
+            var button = Root.Q<Button>(name);
+            if (button != null) button.clicked += () =>
+            {
+                if (cameraControl != null && !cameraControl.InputBlocked) cameraControl.SetView(view);
+            };
+            return button;
+        }
+
         private void SetCameraInputBlocked(bool blocked)
         {
             var cam = Camera.main;
             if (cam != null && cam.TryGetComponent<StrategicZoomController>(out var zoom))
+            {
+                cameraControl = zoom;
+                zoom.HudRoot = isActiveAndEnabled ? Root : null;
                 zoom.InputBlocked = benchmarkInputLocked || blocked;
+            }
         }
 
         private static void ToggleClass(VisualElement element, string className, bool enabled)

@@ -2,6 +2,31 @@
 
 [#44](https://github.com/QzKING2023/RTS_Demo/issues/44) · Unity 6000.7.0f1，URP。对照[工业试样战场](../../../prototype/strategic-zoom/art-study/README.md#daylight)中 A 的日光、天空、雾和植被，明度 100%、彩度 110%、岩石冷调 50%、海水冷调 100%。这些百分比描述浏览器方案。Unity 的 [Palette](../../art-bible.md#211-daylight-materials-in-spectator) 只给环境提供新色值，席位、警示和 HUD 颜色保持原样。
 
+## 机位验证
+
+[#46](https://github.com/QzKING2023/RTS_Demo/issues/46) 的检查沿用 #43 的三处公开接口。
+
+- 在 Spectator 切换机位，核对实际相机投影、模型与符号显示权重、岸线和坡道取景。读数不能代替实景检查。
+- 通过 HUD 切换暂停、倍速、观察方与事件定位，确认全图返回不会恢复越权事件位置。镜头不跟随实体。
+- 同一开场逐 Tick 对照 `TickDigest`，检查切换机位是否影响比赛。此项不计时。
+
+打开 `Assets/Scenes/Spectator.unity` 进入 Play。在全图上左键单击交战位置进入战术视角。按数字键或点 HUD 底栏的 **1 NEAR**、**2 TACTICAL**、**3 FULL MAP** 切换。滚轮、E/Q 或加减键每次切换一档。近景与战术下可用 WASD、方向键或按住鼠标中键、右键拖动。全图始终居中，再拉近会回到上次的位置。事件定位只保留当前观察方有权查看的位置，手动平移后独立取景。
+
+机位只记 XZ。高度取坡道插值地表与水面的较高者，再抬高 0.6。近景和战术均为透视，垂直视野 40°，偏航 −8°，俯角分别为 17° 和 46°。在 16:9 或 16:10 的屏幕上，焦平面水平跨度分别为 15 和 26。相机在高地以上留出近裁面和取景余量。全图复用原来的 74° 正交构图。调用 `zoom.SetView(SpectatorView.Near, new Vector2(144, 50))` 设置固定点，之后只传机位即可复现。此阶段没有连续过渡或实体跟随。
+
+在仓库根目录执行下列 PowerShell 命令。需使用图形设备。
+
+```powershell
+$env:RTS_COAST_CAPTURE = "$PWD/Builds/B1/46"
+New-Item -ItemType Directory -Force -Path $env:RTS_COAST_CAPTURE
+$editor = 'D:/Unity/Engine/6000.7.0f1/Editor/Unity.exe'
+$filter = 'CoastPlayModeTests;EngagementViewPlayModeTests;SpectatorChartsPlayModeTests'
+Start-Process -WindowStyle Hidden -Wait -FilePath $editor -ArgumentList "-batchmode -projectPath `"$PWD`" -runTests -testPlatform PlayMode -testFilter $filter -testResults `"$env:RTS_COAST_CAPTURE/results.xml`" -logFile `"$env:RTS_COAST_CAPTURE/run.log`""
+```
+
+- `CoastPlayModeTests` 在下文的 1v1 开局留存 `overview` 和 `view-*-Near/Tactical`。岸线、坡道、断崖、基地依次取 XZ (29,46)、(14,62)、(11,54)、(14,50)。用虚拟鼠标和键盘检查暂停时选点、切档、保留两倍速度与 Alpha 视角、弹窗输入。图表用例在全图中切换队伍，检查撤销的定位不会在近景恢复。
+- `EngagementViewPlayModeTests` 使用 `FixedEngagement` 的 Twin Straits 4v4、种子 42、全知、静态开场 16。席位 0 的 Atlas 111 与席位 4 的 Lattice 214 使用旧模型，从 (138,50) 与 (150,50) 相向行进。焦点 (144,50)，Tick 15 输出 `engagement-15-Near/Tactical/FullMap`。三张图检查同一次交火的侧面接地、双方轮廓和全图符号。固定全图与逐 Tick 切档两次开场在 Tick 0–30 的 31 份摘要一致。
+
 ## 取景
 
 在有图形设备的编辑器运行 PlayMode 用例 `CoastPlayModeTests`。启动前将环境变量 `RTS_COAST_CAPTURE` 指向本地输出目录，例如仓库下的 `Builds/B1/44/final`。生成以下八张 PNG。测试在现有 Spectator 场景启动 Twin Straits 默认 1v1、种子 42、席位 0 和 4、Atlas 对 Atlas、全知。地图 34 × 26 格，每格 4，海底、浅滩、水面、平原和高地分别为 0、2、3、4、6。

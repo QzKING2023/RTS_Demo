@@ -1,11 +1,15 @@
+using RtsDemo.Map;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 
 namespace RtsDemo.Presentation
 {
+    public enum SpectatorView { Near, Tactical, FullMap }
+
     [ExecuteAlways]
     [RequireComponent(typeof(Camera))]
     public sealed class StrategicZoomController : MonoBehaviour
@@ -15,10 +19,12 @@ namespace RtsDemo.Presentation
         [SerializeField, Min(.01f)] private float framingMargin = StrategicZoomMath.DefaultFramingMargin;
         [SerializeField, Min(1f)] private float iconHeightPixels = 28f;
         [SerializeField, Min(0f)] private float keyboardPanViewHeightsPerSecond = .7f;
-        [SerializeField, Min(0f)] private float keyboardZoomPerSecond = .5f;
-        [SerializeField, Min(0f)] private float scrollZoomPerNotch = .05f;
 
         private Camera spectatorCamera;
+        private MapBlueprint map;
+        private Quaternion overviewRotation;
+        private SpectatorView? preset;
+        private Vector2 location;
         private Bounds battlefield;
         private Vector3 focus;
         private float cameraDistance;
@@ -29,24 +35,31 @@ namespace RtsDemo.Presentation
         private bool ownsZoomEntity;
 
         public float ZoomPercent => zoomPercent;
+        public SpectatorView? CurrentView => preset;
         public Vector3 FocusPoint => focus;
+        internal Vector2 FocusLocation => location;
         public void Recenter()
         {
             if (!configured) return;
             focus = battlefield.center;
+            location = new Vector2(focus.x, focus.z);
             ApplyAndSync();
         }
         public bool InputBlocked { get; set; }
+        internal VisualElement HudRoot { get; set; }
 
         public void ConfigureBounds(float width, float depth, float maxElevation, World world = null) =>
             ConfigureBounds(new Bounds(new Vector3(width, maxElevation, depth) * .5f,
                 new Vector3(width, maxElevation, depth)), world);
 
-        public void ConfigureBounds(Bounds bounds, World world = null)
+        public void ConfigureBounds(Bounds bounds, World world = null, MapBlueprint terrain = null)
         {
             spectatorCamera = GetComponent<Camera>();
+            map = terrain;
             battlefield = bounds;
             focus = bounds.center;
+            location = new Vector2(focus.x, focus.z);
+            overviewRotation = transform.rotation;
             cameraDistance = Vector3.Dot(focus - transform.position, transform.forward);
             injectedWorld = world;
             configured = true;
@@ -56,6 +69,22 @@ namespace RtsDemo.Presentation
         public void SetZoom(float zoom)
         {
             zoomPercent = Mathf.Clamp(zoom, StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
+            preset = zoomPercent == StrategicZoomMath.MinZoom ? SpectatorView.FullMap : null;
+            ApplyAndSync();
+        }
+
+        // Keep only a static map location. Never retain an entity or its altitude.
+        public void SetView(SpectatorView view, Vector2? worldXZ = null)
+        {
+            if (!configured) return;
+            if (worldXZ.HasValue) location = worldXZ.Value;
+            preset = view;
+            zoomPercent = view switch
+            {
+                SpectatorView.Near => StrategicZoomMath.MaxZoom,
+                SpectatorView.Tactical => StrategicZoomMath.BlendStartZoom,
+                _ => StrategicZoomMath.MinZoom
+            };
             ApplyAndSync();
         }
 
@@ -71,17 +100,43 @@ namespace RtsDemo.Presentation
         public void FocusWorldPosition(Vector2 worldXZ, float? minZoom = null)
         {
             if (!configured) return;
+            location = worldXZ;
             focus = new Vector3(worldXZ.x, battlefield.center.y, worldXZ.y);
-            if (minZoom.HasValue)
-                zoomPercent = Mathf.Clamp(Mathf.Max(zoomPercent, minZoom.Value), StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
-            ApplyAndSync();
+            if (minZoom > zoomPercent) SetZoom(minZoom.Value);
+            else ApplyAndSync();
         }
 
-        public void ApplyAndSync()
+        private float SurfaceHeight(Vector2 xz)
         {
-            if (!configured)
-                return;
+            float2 grid = new float2(xz.x, xz.y) / map.CellSize;
+            int2 cell = math.clamp((int2)math.floor(grid), 0, map.Size - 1);
+            return Mathf.Max(map.WaterY, MapQuery.SurfaceHeight(map[cell], grid - cell, map.Elevations));
+        }
 
+        private float FrameLocal(bool near)
+        {
+            location.x = Mathf.Clamp(location.x, battlefield.min.x, battlefield.max.x);
+            location.y = Mathf.Clamp(location.y, battlefield.min.z, battlefield.max.z);
+            focus = new Vector3(location.x, map == null ? battlefield.center.y : SurfaceHeight(location) + .6f, location.y);
+            spectatorCamera.orthographic = false;
+            spectatorCamera.fieldOfView = 40;
+            // Fit a pair along X on both 16:9 and 16:10 displays. Keep the near plane above
+            // the highest terrain, even when looking across the shore from a low waterline.
+            float halfHeight = (near ? 7.5f : 13f) / Mathf.Min(16f / 9, spectatorCamera.aspect);
+            float distance = halfHeight / Mathf.Tan(spectatorCamera.fieldOfView * .5f * Mathf.Deg2Rad);
+            float rise = distance * Mathf.Sin((near ? 17f : 46f) * Mathf.Deg2Rad);
+            if (map != null)
+                rise = Mathf.Max(rise, map.Elevations.PlateauY + spectatorCamera.nearClipPlane + framingMargin - focus.y);
+            float pitch = Mathf.Asin(Mathf.Min(1, rise / distance)) * Mathf.Rad2Deg;
+            distance = Mathf.Max(distance, rise);
+            transform.rotation = Quaternion.Euler(pitch, -8, 0);
+            transform.position = focus - transform.forward * distance;
+            return distance * Mathf.Tan(spectatorCamera.fieldOfView * .5f * Mathf.Deg2Rad);
+        }
+
+        private float FrameOverhead()
+        {
+            transform.rotation = overviewRotation;
             Vector3 right = transform.right;
             Vector3 up = transform.up;
             Vector3 forward = transform.forward;
@@ -93,12 +148,24 @@ namespace RtsDemo.Presentation
             float distance = Mathf.Max(cameraDistance, depth + spectatorCamera.nearClipPlane + framingMargin);
             transform.position = focus - forward * distance;
             spectatorCamera.orthographic = true;
-            spectatorCamera.orthographicSize = size;
             spectatorCamera.farClipPlane = Mathf.Max(spectatorCamera.farClipPlane, distance + depth + framingMargin);
+            return size;
+        }
+
+        public void ApplyAndSync()
+        {
+            if (!configured) return;
+            float size = preset is SpectatorView.Near or SpectatorView.Tactical
+                ? FrameLocal(preset == SpectatorView.Near) : FrameOverhead();
+            // In perspective, publish the scale at the focal plane for billboards and panning.
+            spectatorCamera.orthographicSize = size;
 
             if (!isActiveAndEnabled)
                 return;
 
+            Vector3 right = transform.right;
+            Vector3 up = transform.up;
+            Vector3 forward = transform.forward;
             var weights = StrategicZoomMath.ComputeWeights(zoomPercent);
             Publish(new StrategicZoomSingleton
             {
@@ -125,14 +192,22 @@ namespace RtsDemo.Presentation
             float dt = Time.unscaledDeltaTime;
             float viewHeight = 2f * spectatorCamera.orthographicSize;
             Vector2 pan = Vector2.zero;
-            float zoomDelta = 0f;
+            float step = 0;
+            SpectatorView? requested = null;
 
             var mouse = Mouse.current;
             if (mouse != null)
             {
-                zoomDelta += mouse.scroll.ReadValue().y * scrollZoomPerNotch;
-                if (mouse.middleButton.isPressed || mouse.rightButton.isPressed)
-                    pan -= mouse.delta.ReadValue() * (viewHeight / Mathf.Max(1, spectatorCamera.pixelHeight));
+                bool pick = mouse.leftButton.wasPressedThisFrame && preset == SpectatorView.FullMap;
+                bool drag = mouse.middleButton.isPressed || mouse.rightButton.isPressed;
+                float scroll = mouse.scroll.ReadValue().y;
+                Vector2 pointer = mouse.position.ReadValue();
+                if ((pick || drag || scroll != 0) && OnBattlefield(pointer))
+                {
+                    if (pick) FocusMapPoint(pointer);
+                    if (drag) pan -= mouse.delta.ReadValue() * (viewHeight / Mathf.Max(1, spectatorCamera.pixelHeight));
+                    step = scroll;
+                }
             }
 
             var keyboard = Keyboard.current;
@@ -145,19 +220,67 @@ namespace RtsDemo.Presentation
                 var direction = new Vector2(Axis(right, left), Axis(up, down));
                 pan += Vector2.ClampMagnitude(direction, 1f) * (viewHeight * keyboardPanViewHeightsPerSecond * dt);
 
-                bool zoomIn = keyboard.eKey.isPressed || keyboard.equalsKey.isPressed || keyboard.numpadPlusKey.isPressed;
-                bool zoomOut = keyboard.qKey.isPressed || keyboard.minusKey.isPressed || keyboard.numpadMinusKey.isPressed;
-                zoomDelta += Axis(zoomIn, zoomOut) * keyboardZoomPerSecond * dt;
+                if (keyboard.digit1Key.wasPressedThisFrame) requested = SpectatorView.Near;
+                if (keyboard.digit2Key.wasPressedThisFrame) requested = SpectatorView.Tactical;
+                if (keyboard.digit3Key.wasPressedThisFrame) requested = SpectatorView.FullMap;
+                bool zoomIn = keyboard.eKey.wasPressedThisFrame || keyboard.equalsKey.wasPressedThisFrame ||
+                    keyboard.numpadPlusKey.wasPressedThisFrame;
+                bool zoomOut = keyboard.qKey.wasPressedThisFrame || keyboard.minusKey.wasPressedThisFrame ||
+                    keyboard.numpadMinusKey.wasPressedThisFrame;
+                step += Axis(zoomIn, zoomOut);
             }
 
             MoveFocus(pan);
-            zoomPercent = Mathf.Clamp(zoomPercent + zoomDelta, StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
-            ApplyAndSync();
+            if (step > 0) requested ??= preset == SpectatorView.FullMap ? SpectatorView.Tactical : SpectatorView.Near;
+            if (step < 0) requested ??= preset == SpectatorView.Near ? SpectatorView.Tactical : SpectatorView.FullMap;
+            if (requested.HasValue) SetView(requested.Value);
+            else ApplyAndSync();
+        }
+
+        private bool OnBattlefield(Vector2 pointer)
+        {
+            if (!spectatorCamera.pixelRect.Contains(pointer)) return false;
+            var panel = HudRoot?.panel;
+            if (panel == null) return true;
+            pointer.y = Screen.height - pointer.y;
+            var hit = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, pointer));
+            return hit == null || hit == HudRoot || !HudRoot.Contains(hit);
+        }
+
+        private void FocusMapPoint(Vector2 pointer)
+        {
+            if (map == null) return;
+            // Resolve the overhead ray against the visible surface only. A submerged unit
+            // or a tall model under the pointer cannot change where the camera lands.
+            var ray = spectatorCamera.ScreenPointToRay(pointer);
+            float low = map.WaterY, high = map.Elevations.PlateauY;
+            Vector3 point = default;
+            for (int i = 0; i < 12; i++)
+            {
+                float height = (low + high) * .5f;
+                point = ray.GetPoint((height - ray.origin.y) / ray.direction.y);
+                if (height > SurfaceHeight(new Vector2(point.x, point.z))) high = height;
+                else low = height;
+            }
+            if (battlefield.Contains(point))
+                SetView(SpectatorView.Tactical, new Vector2(point.x, point.z));
         }
 
         private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
 
-        private void MoveFocus(Vector2 delta) => focus += transform.right * delta.x + transform.up * delta.y;
+        private void MoveFocus(Vector2 delta)
+        {
+            if (delta == Vector2.zero || preset == SpectatorView.FullMap) return;
+            if (spectatorCamera.orthographic)
+            {
+                focus += transform.right * delta.x + transform.up * delta.y;
+                location = new Vector2(focus.x, focus.z);
+                return;
+            }
+            // Move on the map plane. Sampling terrain again keeps the target grounded on ramps.
+            Vector3 move = transform.right * delta.x + Vector3.Cross(transform.right, Vector3.up) * delta.y;
+            location += new Vector2(move.x, move.z);
+        }
 
         private void Publish(StrategicZoomSingleton value)
         {

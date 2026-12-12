@@ -193,7 +193,7 @@ namespace RtsDemo.Presentation
             bounds.SetMinMax(new Vector3(0, map.Elevations.SeabedY, 0),
                 new Vector3(map.Size.x * map.CellSize, map.Elevations.PlateauY + unitHeight, map.Size.y * map.CellSize));
             controller.SetZoom(StrategicZoomMath.MinZoom);
-            controller.ConfigureBounds(bounds, world);
+            controller.ConfigureBounds(bounds, world, map);
         }
 
         private Material GetUnitMaterial()

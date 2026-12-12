@@ -81,7 +81,11 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(hud.AnalyticsChartsView.CurrentMilestoneStatus, Does.Not.Contain("SubCoreDeployed"));
             Assert.That(hud.TryFocusDoctrineEvent(3), Is.True);
             hud.SetAnalyticsDrawerOpen(true);
+            zoom.SetView(SpectatorView.FullMap);
             hud.SetObserverTeam(0);
+            zoom.SetView(SpectatorView.Near);
+            Assert.That(zoom.FocusPoint.x, Is.EqualTo(center.x), "No return to a revoked event from the full map");
+            Assert.That(zoom.FocusPoint.z, Is.EqualTo(center.z));
             Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
             Assert.That(hud.TryFocusDoctrineEvent(3), Is.False);
             Assert.That(hud.TryActivateChartMilestonePin(3), Is.False);
@@ -411,7 +415,7 @@ namespace RtsDemo.Tests.PlayMode
                 {
                     Sequence = 3, Tick = 450, MatchTimeSeconds = 15.0, SeatIndex = 5, TeamIndex = 1,
                     Faction = Faction.Amalgam, EventKind = AiEventKind.ReclaimSpike,
-                    ValidFields = AiEventFields.Location, Position = new float2(34f, 26f), TargetCell = new int2(8, 6)
+                    ValidFields = AiEventFields.Location, Position = new float2(18f, 30f), TargetCell = new int2(4, 7)
                 },
                 new AiDoctrineEvent
                 {
