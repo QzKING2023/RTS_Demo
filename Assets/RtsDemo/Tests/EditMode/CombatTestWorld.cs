@@ -16,6 +16,8 @@ namespace RtsDemo.Tests
         readonly SystemHandle system, economy, topology;
         readonly BlobAssetReference<MapBlueprintBlob> map;
         readonly BlobAssetReference<UnitCatalogBlob> catalog;
+        public ref MapBlueprintBlob Map => ref map.Value;
+        public ref UnitCatalogBlob Catalog => ref catalog.Value;
         public EntityManager Manager => world.EntityManager;
         public Entity Match { get; }
         public MatchState State => Manager.GetComponentData<MatchState>(Match);
@@ -57,12 +59,22 @@ namespace RtsDemo.Tests
         public CombatTestWorld(SeatSetup[] seats, int width = 16, int height = 8,
             Func<int,int,MapCell> terrain = null, Action<UnitDefinitionAsset> configure = null, int padding = 0, int2[] deposits = null, bool reverseAllocation = false,
             FlightProfile? flight = null)
+            : this(Blueprint(width, height, terrain, deposits), new MatchSetup { Seats = seats },
+                configure, padding, reverseAllocation, flight) { }
+
+        static MapBlueprint Blueprint(int width, int height, Func<int,int,MapCell> terrain, int2[] deposits)
         {
             var cells = new MapCell[width*height];
             for (int i = 0; i < cells.Length; i++)
                 cells[i] = terrain?.Invoke(i%width,i/width) ?? new MapCell(ElevationTier.Plains);
-            map = MapBlueprintBlob.Create(new MapBlueprint(new int2(width,height),4,2,3,MapSymmetry.MirrorX,
-                cells,deposits ?? Array.Empty<int2>()),Allocator.Persistent);
+            return new MapBlueprint(new int2(width,height),4,2,3,MapSymmetry.MirrorX,
+                cells,deposits ?? Array.Empty<int2>());
+        }
+
+        public CombatTestWorld(MapBlueprint blueprint, MatchSetup setup, Action<UnitDefinitionAsset> configure = null,
+            int padding = 0, bool reverseAllocation = false, FlightProfile? flight = null)
+        {
+            map = MapBlueprintBlob.Create(blueprint, Allocator.Persistent);
             var asset = UnitRosterFactory.CreateDefaultCatalog();
             foreach (var definition in asset.Definitions) configure?.Invoke(definition);
             catalog = UnitCatalogBlob.Create(asset,Allocator.Persistent,flight);
@@ -70,7 +82,7 @@ namespace RtsDemo.Tests
             for (int i = 0; i < padding; i++) Manager.CreateEntity();
             Manager.AddComponentData(Manager.CreateEntity(),new MapBlueprintSingleton { Blueprint = map });
             Manager.AddComponentData(Manager.CreateEntity(),new UnitCatalogSingleton { Catalog = catalog });
-            Match = MatchSpawner.Start(Manager,new MatchSetup { Seats = seats });
+            Match = MatchSpawner.Start(Manager, setup);
             using var query = Manager.CreateEntityQuery(typeof(SimId));
             using var roots = query.ToEntityArray(Allocator.Temp);
             Units = roots.ToArray().OrderBy(e => Manager.GetComponentData<SimId>(e).Value).ToArray();
