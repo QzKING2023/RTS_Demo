@@ -1,0 +1,377 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Presentation;
+using RtsDemo.Presentation.UI;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Rendering;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+
+namespace RtsDemo.Tests.PlayMode
+{
+    public class MixedSpectatorPlayModeTests
+    {
+        private FixedEngagement game;
+        private SpectatorHudController hud;
+        private StrategicZoomController camera;
+        private uint hiddenSequence;
+        private string operation;
+        private SpectatorPlaybackState Playback => game.Spectator.PlaybackState;
+        private MatchState State => game.Manager.GetComponentData<MatchState>(game.Match);
+
+        [UnityTest, Timeout(180000)]
+        public IEnumerator ChangingViewAndObserverPreservesTheOpening() => Replay(false);
+
+        [UnityTest, Timeout(3600000)]
+        public IEnumerator NaturalMatchAgreesWithBatchThroughVictoryAndReview()
+        {
+            if (Environment.GetEnvironmentVariable("RTS_B1_MATCH") != "1")
+                Assert.Ignore("Set RTS_B1_MATCH=1 for the complete mixed 4v4 replay.");
+            yield return Replay(true);
+        }
+
+        private IEnumerator Replay(bool fullMatch)
+        {
+            var config = MatchLaunchConfig.CreateDefault(4, MapPreset.TwinStraits, 42);
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            using var session = game = new FixedEngagement();
+            camera = game.View.GetComponent<StrategicZoomController>();
+            var panel = new GameObject("Mixed match HUD");
+            try
+            {
+                panel.SetActive(false);
+                var renderer = panel.AddComponent<PanelRenderer>();
+                const string ui = "Assets/RtsDemo/Presentation/UI/";
+                renderer.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "SpectatorPanelSettings.asset");
+                renderer.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(ui + "SpectatorHud.uxml");
+                hud = panel.AddComponent<SpectatorHudController>();
+                panel.SetActive(true);
+                hud.SetBootstrap(game.Spectator);
+                yield return null;
+                hud.LoadDraftConfig(config);
+                Assert.That(hud.LaunchDraftMatch(), Is.True);
+                hud.SetPlaybackSpeed(1);
+                Assert.That(Time.timeScale, Is.EqualTo(1));
+                camera.SetView(SpectatorView.FullMap);
+                yield return null;
+
+                var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+                Assert.That(catalog, Is.Not.Null);
+                using var batch = BatchMatchRunner.Start(new BatchMatchRequest(config, 1), path, catalog);
+                var expected = new TickDigest[1];
+                var actual = new TickDigest[1];
+                var reference = new List<TickDigest>();
+                var seen = new HashSet<ushort>();
+                using var live = game.Manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity), typeof(Health));
+                batch.TickCompleted += (manager, match) => expected[0] = TickDigest.Capture(manager, match);
+                Mark();
+                for (int tick = 1; tick <= (fullMatch ? 36000 : 630); tick++)
+                {
+                    // Step the real fixed group once per digest. Render at least once per HUD sample.
+                    game.Step();
+                    expected[0] = null;
+                    batch.Advance(1);
+                    Assert.That(batch.Error, Is.Null, operation);
+                    Assert.That(expected[0], Is.Not.Null, $"Missing batch Tick {tick} after {operation}");
+                    actual[0] = TickDigest.Capture(game.Manager, game.Match);
+                    Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null, operation);
+                    if (!fullMatch) reference.Add(actual[0]);
+                    ObserveIds(live, seen);
+                    if (tick % 1000 == 0) Debug.Log($"4v4 Tick {tick} matched after {operation}");
+                    if (State.Finished) break;
+                    if (tick % MatchState.TickRate != 0) continue;
+                    yield return null;
+                    if (tick == 600) yield return SwitchViews();
+                    if (tick == 1200)
+                    {
+                        camera.SetView(SpectatorView.FullMap);
+                        hud.SetPlaybackSpeed(4);
+                        Assert.That(Time.timeScale, Is.EqualTo(4));
+                        hud.SetObserverTeam(-1);
+                        Mark();
+                    }
+                    if (tick == 4200)
+                    {
+                        yield return Still("battle");
+                        yield return ObserveBattle();
+                    }
+                    if (tick == 4230)
+                    {
+                        camera.SetView(SpectatorView.FullMap);
+                        hud.SetObserverTeam(0);
+                        Mark();
+                    }
+                }
+                if (fullMatch)
+                {
+                    Assert.That(batch.Status, Is.EqualTo(BatchRunStatus.Completed), operation);
+                    Debug.Log($"4v4 live IDs {string.Join(",", seen.OrderBy(id => id))}");
+                    yield return null;
+                    yield return Review(batch.Ledger.Records.Single());
+                }
+                else
+                {
+                    Assert.That(reference.Count, Is.EqualTo(630));
+                    yield return ReplayOpening(config, reference);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(panel);
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        private IEnumerator ReplayOpening(MatchLaunchConfig config, List<TickDigest> reference)
+        {
+            // Advance with H and G on, a moving camera and a different render cadence.
+            hud.SetObserverTeam(-1);
+            hud.SetPlaybackSpeed(1);
+            game.Spectator.LaunchMatch(config);
+            camera.SetView(SpectatorView.Near, new Vector2(144, 50));
+            hud.ToggleCleanView();
+            hud.ToggleCommonColor();
+            yield return null;
+            Mark();
+            for (int tick = 1; tick <= reference.Count; tick++)
+            {
+                game.Step();
+                var replay = TickDigest.Capture(game.Manager, game.Match);
+                Assert.That(TickDigest.FirstDifference(new[] { reference[tick - 1] }, new[] { replay }), Is.Null, operation);
+                if (tick % 15 != 0) continue;
+                if (tick == 300)
+                {
+                    camera.SetView(SpectatorView.Tactical, new Vector2(144, 104));
+                    Mark();
+                }
+                camera.Pan(new Vector2(1, 0));
+                yield return null;
+            }
+        }
+
+        private IEnumerator ObserveBattle()
+        {
+            // Follow the nearest active exchange, including shots by legacy units.
+            var manager = game.Manager;
+            using var units = manager.CreateEntityQuery(typeof(SimId), typeof(Health), typeof(UnitPose));
+            var roots = units.ToEntityArray(Allocator.Temp).ToArray()
+                .ToDictionary(e => manager.GetComponentData<SimId>(e).Value);
+            var shots = manager.GetBuffer<Projectile>(game.Match, true).AsNativeArray().ToArray();
+            var pair = (from shot in shots
+                        where roots.ContainsKey(shot.SourceId)
+                        let source = roots[shot.SourceId]
+                        where manager.HasComponent<WeaponState>(source)
+                        let targetId = manager.GetComponentData<WeaponState>(source).TargetId
+                        where roots.ContainsKey(targetId)
+                        let a = (Vector3)manager.GetComponentData<UnitPose>(source).Center
+                        let b = (Vector3)manager.GetComponentData<UnitPose>(roots[targetId]).Center
+                        orderby (a - b).sqrMagnitude, shot.ShotId
+                        select (a, b, shot.ShotId)).First();
+            var center = (pair.a + pair.b) * .5f;
+            camera.SetView(SpectatorView.Tactical, new Vector2(center.x, center.z));
+            Mark();
+            yield return null;
+            Debug.Log($"4v4 Tactical shot {pair.ShotId}, source {pair.a}, current target {pair.b}");
+            foreach (var point in new[] { pair.a, pair.b })
+            {
+                var screen = game.View.WorldToViewportPoint(point);
+                Assert.That(screen.z, Is.Positive);
+                Assert.That(screen.x, Is.InRange(0f, 1f));
+                Assert.That(screen.y, Is.InRange(0f, 1f));
+            }
+            yield return Still("combat");
+        }
+
+        private void Mark()
+        {
+            operation = $"Twin Straits 42 4v4 Tick {game.Tick} {camera.CurrentView} team {Playback.ObserverTeamIndex} " +
+                $"H={Playback.CleanView} G={Playback.CommonColor} speed={Time.timeScale}";
+            Debug.Log(operation);
+        }
+
+        private static void ObserveIds(EntityQuery live, HashSet<ushort> seen)
+        {
+            using var ids = live.ToComponentDataArray<UnitIdentity>(Allocator.Temp);
+            using var hp = live.ToComponentDataArray<Health>(Allocator.Temp);
+            for (int i = 0; i < ids.Length; i++)
+                if (hp[i].Current > 0) seen.Add(ids[i].UnitId);
+        }
+
+        private IEnumerator SwitchViews()
+        {
+            hud.TogglePause();
+            var events = hud.LatestSnapshot.DoctrineEvents.Select(e => e.Event).ToArray();
+            hiddenSequence = events.First(e => e.TeamIndex == 1 && (e.ValidFields & AiEventFields.Location) != 0).Sequence;
+            Assert.That(hud.TryFocusDoctrineEvent(hiddenSequence), Is.True);
+            hud.SetObserverTeam(0);
+            Assert.That(hud.TryFocusDoctrineEvent(hiddenSequence), Is.False);
+            Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
+            hud.SetObserverTeam(-1);
+            using var units = game.Manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity), typeof(Health));
+            var target = units.ToEntityArray(Allocator.Temp).ToArray()
+                .Where(e => game.Manager.GetComponentData<UnitIdentity>(e).UnitId == 111)
+                .OrderBy(e => game.Manager.GetComponentData<SimId>(e).Value).First();
+            Vector2 focus = game.Manager.GetComponentData<UnitPose>(target).Position;
+            camera.SetView(SpectatorView.Near, focus);
+            yield return CheckView(-1, SpectatorView.Near, false, false);
+            yield return Still("near");
+            hud.ToggleCleanView();
+            hud.SetObserverTeam(0);
+            yield return CheckView(0, SpectatorView.Near, true, false);
+            hud.ToggleCommonColor();
+            hud.SetObserverTeam(1);
+            camera.SetView(SpectatorView.Tactical, focus);
+            yield return CheckView(1, SpectatorView.Tactical, true, true);
+            hud.ToggleCleanView();
+            hud.SetObserverTeam(-1);
+            yield return CheckView(-1, SpectatorView.Tactical, false, true);
+            yield return Still("tactical");
+            hud.ToggleCommonColor();
+            camera.SetView(SpectatorView.FullMap);
+            hud.SetObserverTeam(0);
+            yield return CheckView(0, SpectatorView.FullMap, false, false);
+            hud.SetPlaybackSpeed(2);
+            Assert.That(Time.timeScale, Is.EqualTo(2));
+            Mark();
+        }
+
+        private IEnumerator CheckView(int team, SpectatorView view, bool clean, bool common)
+        {
+            yield return null;
+            yield return null;
+            Mark();
+            Assert.That(game.Tick, Is.EqualTo(600));
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(camera.CurrentView, Is.EqualTo(view));
+            Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(clean ? DisplayStyle.None : DisplayStyle.Flex));
+            Assert.That(Playback.CommonColor, Is.EqualTo(common));
+            var snapshot = hud.LatestSnapshot;
+            Assert.That(snapshot.Seats.Count(s => s.Enabled), Is.EqualTo(team < 0 ? 8 : 4));
+            if (team >= 0)
+            {
+                Assert.That(snapshot.DoctrineEvents.All(e => e.Event.TeamIndex == team), Is.True);
+                int other = team == 0 ? 4 : 0;
+                Assert.That(snapshot.Seats[other], Is.EqualTo(default(SeatTelemetrySnapshot)));
+                Assert.That(hud.TimeSeries.GetSeatSample(0, other), Is.EqualTo(default(SeatTimeSeriesSample)));
+            }
+
+            CheckBodies(team, view, clean, common);
+        }
+
+        private void CheckBodies(int team, SpectatorView view, bool clean, bool common)
+        {
+            var manager = game.Manager;
+            using var units = manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity), typeof(Health));
+            using var roots = units.ToEntityArray(Allocator.Temp);
+            var visible = new List<(ushort, Vector3)>();
+            var legacy = new HashSet<ushort>();
+            foreach (var unit in roots)
+            {
+                var id = manager.GetComponentData<UnitIdentity>(unit);
+                var owner = manager.GetComponentData<UnitSeatTeam>(unit);
+                var links = manager.GetComponentData<UnitLayerLinks>(unit);
+                bool known = team < 0 || owner.TeamIndex == team || (manager.HasComponent<TeamIntel>(unit) &&
+                    (manager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
+                bool body = known && view != SpectatorView.FullMap;
+                Assert.That(Shown(links.IconEntity), Is.EqualTo(known && !clean && view == SpectatorView.FullMap));
+                Assert.That(Shown(links.ChassisEntity), Is.EqualTo(body));
+                if (!known) Assert.That(Shown(links.ShadowEntity), Is.False);
+                if (!body) continue;
+                if (id.UnitId is 111 or 214 or 311)
+                    visible.Add((id.UnitId, manager.GetComponentData<UnitPose>(unit).Center));
+                else if (manager.HasComponent<MaterialMeshInfo>(links.ChassisEntity))
+                    legacy.Add(id.UnitId);
+            }
+            var models = Object.FindObjectsByType<UnitAppearance>();
+            CollectionAssert.AreEquivalent(visible, models.Select(m => (m.UnitId, m.transform.position)).ToArray(), operation);
+            if (team < 0)
+            {
+                CollectionAssert.IsSubsetOf(new ushort[] { 101, 201 }, legacy, "Commander and Prime Core");
+                CollectionAssert.IsSubsetOf(new ushort[] { 111, 214, 311 }, models.Select(m => m.UnitId).Distinct().ToArray());
+                if (common)
+                {
+                    var block = new MaterialPropertyBlock();
+                    foreach (var model in models)
+                    {
+                        model.SeatRegions.First().GetPropertyBlock(block);
+                        Assert.That(block.GetVector("_SeatColor"), Is.EqualTo((Vector4)UnitSeatColor.FromSeat(0, true).Value));
+                    }
+                }
+            }
+            bool Shown(Entity layer) => manager.GetComponentData<UnitVisualParams>(layer).Value.x > .001f;
+        }
+
+        private IEnumerator Review(BatchMatchRecord record)
+        {
+            var snapshot = hud.LatestSnapshot;
+            Assert.That(Playback.ObserverTeamIndex, Is.EqualTo(0));
+            Assert.That(snapshot.Finished, Is.True);
+            Assert.That(snapshot.Tick, Is.EqualTo(record.DurationTicks));
+            Assert.That(snapshot.WinningTeam, Is.EqualTo(record.WinningTeam).And.InRange(0, 1));
+            Assert.That(hud.Root.Q<Label>("victory-title").text,
+                Does.Contain(record.WinningTeam == 0 ? "TEAM ALPHA VICTORY" : "TEAM BRAVO VICTORY"));
+            Assert.That(hud.IsAnalyticsDrawerOpen, Is.True);
+            Assert.That(record.Seats, Has.Length.EqualTo(8));
+            Assert.That(snapshot.Seats.Any(s => s.TeamIndex == record.WinningTeam && s.LiveCores > 0), Is.True);
+            Assert.That(snapshot.Seats.Where(s => s.TeamIndex != record.WinningTeam)
+                .All(s => s.LiveCores == 0 && s.EliminationTick > 0), Is.True);
+            Assert.That(hud.ActiveAnalyticsTab, Is.EqualTo(AnalyticsDrawerTab.Ledger));
+            foreach (var expected in record.Seats)
+            {
+                var seat = snapshot.Seats[expected.SeatIndex];
+                Assert.That(seat.Enabled, Is.True);
+                Assert.That(seat.EliminationTick, Is.EqualTo(expected.EliminationTick));
+                Assert.That(seat.Ledger.TotalDamageDealt, Is.EqualTo(expected.TotalDamageDealt));
+                Assert.That(seat.Economy.TotalMassAcquired, Is.EqualTo(expected.TotalMassAcquired));
+            }
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.Charts);
+            yield return null;
+            Assert.That(hud.ActiveAnalyticsTab, Is.EqualTo(AnalyticsDrawerTab.Charts));
+            Assert.That(hud.TimeSeries.GetSample(hud.TimeSeries.Count - 1).Tick, Is.EqualTo(record.DurationTicks));
+            Assert.That(hud.TimeSeries.Count, Is.EqualTo(1 + Mathf.CeilToInt((float)record.DurationSeconds)));
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+            yield return null;
+            Assert.That(hud.ActiveAnalyticsTab, Is.EqualTo(AnalyticsDrawerTab.EventFeed));
+            var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match, true).AsNativeArray().ToArray();
+            CollectionAssert.AreEqual(events, snapshot.DoctrineEvents.Select(e => e.Event).ToArray());
+            Assert.That(hud.TryFocusDoctrineEvent(hiddenSequence), Is.True);
+            Debug.Log($"4v4 result {snapshot.Tick} ticks matched, team {snapshot.WinningTeam}, " +
+                $"{events.Length} events, {hud.TimeSeries.Count} chart samples, restored event {hiddenSequence}");
+        }
+
+        private IEnumerator Still(string name)
+        {
+            string folder = Environment.GetEnvironmentVariable("RTS_B1_MATCH_CAPTURE");
+            if (string.IsNullOrEmpty(folder)) yield break;
+            Directory.CreateDirectory(folder);
+            var target = RenderTexture.GetTemporary(1600, 900, 24);
+            var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                game.View.targetTexture = target;
+                yield return null;
+                game.CaptureFrame(target, frame);
+                File.WriteAllBytes(Path.Combine(folder, $"4v4-{game.Tick}-{name}.png"), frame.EncodeToPNG());
+            }
+            finally
+            {
+                game.View.targetTexture = null;
+                Object.DestroyImmediate(frame);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+    }
+}
+#endif
