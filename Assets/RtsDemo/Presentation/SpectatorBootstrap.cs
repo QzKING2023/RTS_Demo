@@ -241,6 +241,7 @@ namespace RtsDemo.Presentation
 
         private void LateUpdate()
         {
+            using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
             AttachNewUnits(manager);

@@ -31,6 +31,7 @@ namespace RtsDemo.Presentation
 
         public void RecordTick(ClashTickSample sample, int frame)
         {
+            CaptureStages(sample.Tick, frame, Stage.StrategicAI, Stage.Presentation);
             TickSamples.Add(new BenchmarkTickSample
             {
                 Tick = sample.Tick, Frame = frame, DurationMs = sample.DurationMs, LiveMobileUnits = sample.LiveMobileUnits,
@@ -49,6 +50,7 @@ namespace RtsDemo.Presentation
 
         public void RecordFrame(int frame, double durationMs, double hudSimEcsMs)
         {
+            CaptureStages(0, frame, Stage.Presentation, Stage.Count);
             FrameSamples.Add(new BenchmarkFrameSample
             {
                 Frame = frame, TickCount = pendingTicks, DurationMs = durationMs, HudSimEcsMs = hudSimEcsMs

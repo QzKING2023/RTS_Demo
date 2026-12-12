@@ -80,6 +80,7 @@ namespace RtsDemo.Presentation
                     finally { renderCamera.targetTexture = renderTarget; }
                 }
             }
+            report.StopStageCapture();
             ReleaseRenderTarget();
             recorder?.Unbind();
             int exit = report.Write(args.ReportPath);
@@ -140,7 +141,8 @@ namespace RtsDemo.Presentation
             report.RequestedSeconds = args.DurationSeconds;
             report.TimeoutSeconds = args.TimeoutSeconds;
             report.Level = args.DurationSeconds >= 60 && args.TargetUnits >= 3000 ? "Full" : "Smoke";
-            report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
+            report.DiagnosticsEnabled = args.DiagnosticsEnabled;
+            if (!report.DiagnosticsEnabled) report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
                 Screen.SetResolution(args.Width,args.Height,FullScreenMode.Windowed);
             for (int i = 0; i < 60; i++)
@@ -221,6 +223,7 @@ namespace RtsDemo.Presentation
                 world.EntityManager.AddComponentData(bootstrap.ActiveMatch, new FlowFieldMetrics());
             report.BeginResourceWindow();
             measuring = true;
+            report.StartStageCapture();
             timer.Restart();
             double previous = 0;
             while (previous < args.DurationSeconds && !State.Finished)
@@ -232,6 +235,7 @@ namespace RtsDemo.Presentation
                 float progress = Mathf.Clamp01((float)(now/args.DurationSeconds)/.8f);
                 if (args.View == BenchmarkView.Sweep) zoom.SetZoom(progress == 1 ? StrategicZoomMath.MinZoom : Mathf.SmoothStep(StrategicZoomMath.MaxZoom,StrategicZoomMath.MinZoom,progress));
             }
+            report.StopStageCapture();
             measuring = false;
             if (report.DiagnosticsEnabled)
                 world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
@@ -320,7 +324,7 @@ namespace RtsDemo.Presentation
             renderTarget = null;
         }
 
-        void OnDestroy() => ReleaseRenderTarget();
+        void OnDestroy() { report.StopStageCapture(); ReleaseRenderTarget(); }
 
         void Check(bool ok,string reason) { if (!ok) report.Fail(BenchmarkStatus.RuntimeError, reason); }
     }

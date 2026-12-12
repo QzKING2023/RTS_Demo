@@ -18,9 +18,10 @@ namespace RtsDemo.Simulation
         internal static void Merge(BlobAssetReference<MapBlueprintBlob> map, SpatialGrid team0, SpatialGrid team1, NativeList<Body> bodies,
             NativeArray<TeamIntel> output, float maxRange)
         {
+            using var intelScope = StageDiagnostics.Measure(Stage.Intelligence);
             var job = new Visibility { Map = map, Team0 = team0, Team1 = team1, Bodies = bodies.AsArray(), Output = output, Range = maxRange };
             if (bodies.Length < 64) job.Run(bodies.Length);
-            else job.Schedule(bodies.Length, 32).Complete();
+            else StageDiagnostics.RunParallel(job, bodies.Length, 32);
             for (int i = 0; i < bodies.Length; i++) bodies.ElementAt(i).Intel = output[i];
         }
 
@@ -34,6 +35,7 @@ namespace RtsDemo.Simulation
             [WriteOnly] public NativeArray<TeamIntel> Output;
             public void Execute(int i)
             {
+                using var jobScope = StageDiagnostics.ExecuteJob();
                 var target = Bodies[i];
                 TeamIntel intel = default;
                 if (target.Hp > 0)
