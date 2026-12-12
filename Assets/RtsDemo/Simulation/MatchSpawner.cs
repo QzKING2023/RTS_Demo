@@ -47,8 +47,7 @@ namespace RtsDemo.Simulation
                             float distance = math.distancesq((float2)cell, seat.Anchor);
                             if (distance >= best) continue;
                             float2 center = ((float2)cell + .5f) * map.CellSize;
-                            if (!DomainMovement.CanPlace(ref map, center, def.ChassisRadius, def.Identity,
-                                out float elevation)) continue;
+                            if (!UnitPlacement.TryPlace(ref map, def, center, out float elevation)) continue;
                             if (roster.Exists(r => DomainMovement.SharesMovementPlane(r.def.Identity.Domain,def.Identity.Domain) && math.distance(r.pose.Position, center) <
                                 r.def.ChassisRadius + def.ChassisRadius)) continue;
                             best = distance;

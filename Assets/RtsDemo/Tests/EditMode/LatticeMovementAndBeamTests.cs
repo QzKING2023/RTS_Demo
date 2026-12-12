@@ -97,11 +97,8 @@ namespace RtsDemo.Tests
             var shot = shots[0];
             Assert.That(shot.Tick,Is.EqualTo(f.State.Tick));
             Assert.That(shot.HitId,Is.EqualTo(f.Manager.GetComponentData<SimId>(target).Value));
-            Assert.That(shot.Start,Is.EqualTo(new float3(14,f.Pose(1).Elevation+1,14)));
-            using var catalogQuery = f.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
-            var catalog = catalogQuery.GetSingleton<UnitCatalogSingleton>().Catalog;
-            Assert.That(catalog.Value.TryGetById(101,out var victim),Is.True);
-            Assert.That(shot.End,Is.EqualTo(new float3(34,f.Pose(2).Elevation+victim.ChassisRadius,14)));
+            Assert.That(shot.Start,Is.EqualTo(new float3(14,5,14)));
+            Assert.That(shot.End,Is.EqualTo(f.Pose(2).Center));
             Assert.That(f.Manager.GetComponentData<Health>(target).Current,Is.EqualTo(hp-7));
             Assert.That(f.Economy[0].EnergyStored,Is.EqualTo(energy-5*rank));
             f.Step(2);
@@ -158,9 +155,6 @@ namespace RtsDemo.Tests
                 f.Manager.AddComponentData(f.Units[i],new EnergyShield { Current = 5, Max = 5,
                     Radius = i == 3 ? 6 : 10, PoweredSeconds = 10, Mode = ShieldMode.Active });
             }
-            using var query = f.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
-            var catalog = query.GetSingleton<UnitCatalogSingleton>().Catalog;
-            Assert.That(catalog.Value.TryGetById(101,out var victim),Is.True);
             float hp = f.Manager.GetComponentData<Health>(f.Units[2]).Current;
             for (int index = 4; index >= 3; index--)
             {
@@ -169,8 +163,8 @@ namespace RtsDemo.Tests
                 Assert.That(shots.Length,Is.EqualTo(1));
                 var shot = shots[0];
                 Assert.That(shot.HitId,Is.EqualTo(f.Manager.GetComponentData<SimId>(f.Units[index]).Value));
-                var end = new float3(34,f.Pose(2).Elevation+victim.ChassisRadius,14);
-                var center = new float3(f.Pose(index).Position.x,f.Pose(index).Elevation,f.Pose(index).Position.y);
+                var end = f.Pose(2).Center;
+                var center = new float3(f.Pose(index).Position.x,4,f.Pose(index).Position.y);
                 var shield = f.Manager.GetComponentData<EnergyShield>(f.Units[index]);
                 Assert.That(Ballistics.DomeEntry(shot.Start,end-shot.Start,0,1,center,shield.Radius,out float t),Is.True);
                 Assert.That(math.distance(shot.End,shot.Start+(end-shot.Start)*t),Is.LessThan(.0001f));

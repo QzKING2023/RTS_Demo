@@ -36,7 +36,7 @@ namespace RtsDemo.Tests
             var pose = f.Pose(0);
             f.Manager.GetBuffer<Projectile>(f.Match).Add(new Projectile
             {
-                Origin = new float3(pose.Position.x + offset, pose.Elevation + .8f, pose.Position.y),
+                Origin = new float3(pose.Position.x + offset, 4.8f, pose.Position.y),
                 Velocity = new float3(speed, 0, 0), ShotId = id, LaunchTick = f.State.Tick + 1,
                 Team = team, Lifetime = 1, Damage = damage, Gravity = gravity, SplashRadius = 4
             });

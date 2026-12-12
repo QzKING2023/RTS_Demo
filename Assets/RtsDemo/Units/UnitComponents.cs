@@ -44,7 +44,11 @@ namespace RtsDemo.Units
     public struct UnitPose : IComponentData
     {
         public float2 Position;
+        // Committed world-space body center. Presentation offsets never enter this value.
         public float Elevation;
+        public readonly float3 Center => new(Position.x, Elevation, Position.y);
+        public readonly float BottomY(UnitSpace space) => Elevation - space.HalfHeight;
+        public readonly float TopY(UnitSpace space) => Elevation + space.HalfHeight;
         public float HeadingRadians;
     }
 

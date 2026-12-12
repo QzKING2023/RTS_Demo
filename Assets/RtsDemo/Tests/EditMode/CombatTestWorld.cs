@@ -128,6 +128,12 @@ namespace RtsDemo.Tests
         {
             var pose = Manager.GetComponentData<UnitPose>(unit);
             pose.Position = new float2(x, z);
+            if (Manager.HasComponent<UnitIdentity>(unit))
+            {
+                var def = catalog.Value.GetByIndex(Manager.GetComponentData<UnitIdentity>(unit).CatalogIndex);
+                // Test teleports may intentionally overlap blocked ground or other entities.
+                pose.Elevation = UnitPlacement.At(ref map.Value, def, pose.Position).Center.y;
+            }
             Manager.SetComponentData(unit, pose);
         }
 

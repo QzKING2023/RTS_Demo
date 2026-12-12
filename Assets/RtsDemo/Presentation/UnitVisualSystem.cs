@@ -1,5 +1,6 @@
 using System;
 using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Burst;
@@ -61,6 +62,9 @@ namespace RtsDemo.Presentation
             bool identified = observerTeam < 0 || observerTeam == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
                 (manager.HasComponent<TeamIntel>(unit) && (manager.GetComponentData<TeamIntel>(unit).ForTeam(observerTeam).Mask & IntelMask.Optical) != 0);
             var layers = new UnitLayerLinks();
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
+            var initial = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom, map);
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
                 UnitMeshLibrary.GetChassisIndex(identity));
@@ -82,7 +86,7 @@ namespace RtsDemo.Presentation
                 manager.SetComponentData(slot, new UnitLayerTag { OwnerUnit = unit, Kind = kind });
                 RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
                     meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
-                var layer = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom).Get(kind);
+                var layer = initial.Get(kind);
                 manager.SetComponentData(slot, layer.Transform);
                 float alpha = identified && kind <= UnitLayerKind.TacticalIcon ? layer.Alpha : 0;
                 manager.SetComponentData(slot, new LocalToWorld { Value = alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() });
@@ -120,26 +124,29 @@ namespace RtsDemo.Presentation
         private readonly UnitPose pose;
         private readonly UnitTurretYaw turret;
         private readonly StrategicZoomSingleton zoom;
-        private readonly float scale;
+        private readonly float scale, shadowY;
 
         public UnitLayerPose(UnitDefinitionBlob definition, UnitPose pose, UnitTurretYaw turret,
-            UnitVisualState visual, StrategicZoomSingleton zoom)
+            UnitVisualState visual, StrategicZoomSingleton zoom, MapBlueprintSingleton map)
         {
             this.definition = definition;
             this.pose = pose;
             this.turret = turret;
             this.zoom = zoom;
             scale = definition.ChassisRadius * visual.VisualScale;
+            shadowY = pose.BottomY(definition.Space);
+            if (definition.Identity.Domain == CombatDomain.Air && map.Blueprint.IsCreated &&
+                MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, pose.Position, out float ground))
+                shadowY = math.max(ground, map.Blueprint.Value.WaterY);
         }
 
         public (LocalTransform Transform, float Alpha) Get(UnitLayerKind kind)
         {
             var domain = definition.Identity.Domain;
-            float3 basePosition = new(pose.Position.x, pose.Elevation, pose.Position.y);
             var heading = quaternion.RotateY(pose.HeadingRadians);
             bool submerged = domain == CombatDomain.Submerged;
             bool air = domain == CombatDomain.Air;
-            float3 chassis = basePosition + new float3(0, .06f + (air ? 2f * scale : 0f), 0);
+            float3 chassis = pose.Center + new float3(0, .06f, 0);
             float bodyAlpha = zoom.World25DAlpha * (submerged ? .58f : 1f);
 
             switch (kind)
@@ -148,7 +155,7 @@ namespace RtsDemo.Presentation
                     // Use one reference pixel unit for both shadow offsets, scaled with the chassis.
                     float shift = (air ? 14f : 3f) * (.06f * scale);
                     return (LocalTransform.FromPositionRotationScale(
-                            basePosition + new float3(shift, .025f, -shift), heading, scale),
+                            new float3(pose.Position.x + shift, shadowY + .025f, pose.Position.y - shift), heading, scale),
                         submerged ? 0f : zoom.World25DAlpha);
                 case UnitLayerKind.Chassis:
                     return (LocalTransform.FromPositionRotationScale(chassis, heading, scale), bodyAlpha);
@@ -246,7 +253,7 @@ namespace RtsDemo.Presentation
                 var unitVisual = visual;
                 if (mothers.TryGetComponent(entity, out var mother))
                     unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
-                var layerPose = new UnitLayerPose(definition, pose, turret, unitVisual, unitZoom);
+                var layerPose = new UnitLayerPose(definition, pose, turret, unitVisual, unitZoom, map);
                 var color = new float4(seatPalette[seat.SeatIndex], 1f);
                 var layers = links;
                 writer.Apply(layers.ShadowEntity, layerPose.Get(UnitLayerKind.Shadow), color);

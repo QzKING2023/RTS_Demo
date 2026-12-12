@@ -39,56 +39,43 @@ namespace RtsDemo.Simulation
         public static bool SharesMovementPlane(CombatDomain a, CombatDomain b) =>
             a == b || (a <= CombatDomain.SeaSurface && b <= CombatDomain.SeaSurface);
 
-        public static bool TryGetElevation(ref MapBlueprintBlob map, float2 position, CombatDomain domain, out float elevation, bool hover = false, bool amphibious = false)
-        {
-            elevation = 0;
-            if (!CanOccupy(ref map,(int2)math.floor(position/map.CellSize),domain,hover,amphibious) ||
-                !MapQuery.TryGetSurfaceHeight(ref map,position,out float ground)) return false;
-            elevation = hover || amphibious ? math.max(ground,map.WaterY) : domain switch
-            {
-                CombatDomain.Air => math.max(ground,map.WaterY),
-                CombatDomain.SeaSurface => map.WaterY,
-                CombatDomain.Submerged => (ground + map.WaterY) * .5f,
-                _ => ground
-            };
-            return domain != CombatDomain.Submerged || ground < map.WaterY;
-        }
+        // Coarse domain-only probe for terrain graphs and tests. For a real unit use UnitPlacement.
+        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain, bool hover = false, bool amphibious = false) =>
+            Check(ref map, from, to, radius, domain, hover, amphibious, false, out _) == PlacementBlock.None;
 
-        public static bool CanPlace(ref MapBlueprintBlob map, float2 position, float radius,
-            UnitIdentity identity, out float elevation)
-        {
-            elevation = 0;
-            if (!identity.IsUniversalFactory)
-                return Clear(ref map, position, position, radius, identity.Domain, identity.Hover, identity.IsAmphibious) &&
-                    TryGetElevation(ref map, position, identity.Domain, out elevation, identity.Hover, identity.IsAmphibious);
+        internal static PlacementBlock Check(ref MapBlueprintBlob map, float2 from, float2 to, float radius,
+            UnitIdentity id, out float2 blockedAt) =>
+            Check(ref map, from, to, radius, id.Domain, id.Hover, id.IsAmphibious, id.IsUniversalFactory, out blockedAt);
 
-            int2 lo = (int2)math.floor((position - radius) / map.CellSize);
-            int2 hi = (int2)math.floor((position + radius) / map.CellSize);
-            for (int z = lo.y; z <= hi.y; z++)
-            for (int x = lo.x; x <= hi.x; x++)
-            {
-                var cell = new int2(x, z);
-                if (!CanOccupy(ref map, cell, CombatDomain.Land) &&
-                    !CanOccupy(ref map, cell, CombatDomain.SeaSurface)) return false;
-            }
-            if (!MapQuery.TryGetSurfaceHeight(ref map, position, out float ground)) return false;
-            elevation = math.max(ground, map.WaterY);
-            return true;
-        }
-
-        public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain, bool hover = false, bool amphibious = false)
+        private static PlacementBlock Check(ref MapBlueprintBlob map, float2 from, float2 to, float radius,
+            CombatDomain domain, bool hover, bool amphibious, bool factory, out float2 blockedAt)
         {
-            int2 lo = (int2)math.floor((math.min(from,to) - radius) / map.CellSize);
-            int2 hi = (int2)math.floor((math.max(from,to) + radius) / map.CellSize);
+            float2 min = math.min(from, to) - radius, max = math.max(from, to) + radius;
+            int2 lo = (int2)math.floor(min / map.CellSize);
+            int2 hi = (int2)math.floor(max / map.CellSize);
             for (int z = lo.y; z <= hi.y; z++)
             for (int x = lo.x; x <= hi.x; x++)
             {
                 int2 c = new int2(x,z);
-                if (!CanOccupy(ref map,c,domain,hover,amphibious) ||
-                    (x > lo.x && !CanCross(ref map,c,c - new int2(1,0),domain,hover,amphibious)) ||
-                    (z > lo.y && !CanCross(ref map,c,c - new int2(0,1),domain,hover,amphibious))) return false;
+                float2 edge = (float2)c * map.CellSize;
+                blockedAt = (math.max(min, edge) + math.min(max, edge + map.CellSize)) * .5f;
+                if (math.any(c < 0 | c >= map.Size)) return PlacementBlock.OutsideMap;
+                // A universal factory can straddle any in-map combination of land and sea.
+                if (factory) continue;
+                if (!CanOccupy(ref map,c,domain,hover,amphibious)) return PlacementBlock.Terrain;
+                if (x > lo.x && !CanCross(ref map,c,c - new int2(1,0),domain,hover,amphibious))
+                {
+                    blockedAt.x = edge.x;
+                    return PlacementBlock.Edge;
+                }
+                if (z > lo.y && !CanCross(ref map,c,c - new int2(0,1),domain,hover,amphibious))
+                {
+                    blockedAt.y = edge.y;
+                    return PlacementBlock.Edge;
+                }
             }
-            return true;
+            blockedAt = default;
+            return PlacementBlock.None;
         }
     }
 }

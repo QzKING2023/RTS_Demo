@@ -120,7 +120,7 @@ namespace RtsDemo.Tests
             using var w=World();
             var pose=w.Pose(0);
             w.Manager.GetBuffer<Projectile>(w.Match).Add(new Projectile {ShotId=1,Team=1,LaunchTick=1,
-                Origin=new float3(pose.Position.x,pose.Elevation+1,pose.Position.y),
+                Origin=pose.Center,
                 TargetDomains=RtsDemo.Core.CombatDomainMask.Land,Damage=70,Lifetime=1});
             w.StepAiFull();
             Assert.That(w.Manager.GetComponentData<MotherMassState>(w.Units[0]).IsDegenerated,Is.True);

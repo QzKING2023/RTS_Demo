@@ -173,7 +173,7 @@ namespace RtsDemo.Simulation
                 var faction = SystemAPI.GetComponent<UnitIdentity>(pod.Entity).Faction;
                 if (!catalog.Value.TryGetSubCore(faction, out var core)) continue;
                 var pose = SystemAPI.GetComponent<UnitPose>(pod.Entity);
-                if (!DomainMovement.CanPlace(ref map,pose.Position,core.ChassisRadius,core.Identity,out pose.Elevation) ||
+                if (!UnitPlacement.TryPlace(ref map,core,pose.Position,out pose.Elevation) ||
                     !MapQuery.TryGetElevationTier(ref map,(int2)math.floor(pose.Position/map.CellSize),out var tier) ||
                     tier < ElevationTier.Plains) continue;
                 bool blocked = false, livePrime = false;

@@ -278,7 +278,7 @@ namespace RtsDemo.Simulation
                         target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
                         target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier ||
                         command.NewOrderId == 0 || FindUnsortedOrder(orders, command.NewOrderId) >= 0 ||
-                        !DomainMovement.CanPlace(ref map, exit, target.ChassisRadius, target.Identity, out _))
+                        !UnitPlacement.TryPlace(ref map, target, exit, out _))
                         continue;
                     if (module == FactoryModuleKind.None)
                         module = UniversalFactoryMath.ModuleForDomain(target.Identity.Domain);
@@ -517,7 +517,7 @@ namespace RtsDemo.Simulation
                         { anchored = true; break; }
                     }
                     if (!anchored || identity.IsCommandCore || identity.NodeKind == LatticeNodeKind.SubCore ||
-                        !DomainMovement.CanPlace(ref map,order.Position,request.Definition.ChassisRadius,identity,out _) ||
+                        !UnitPlacement.TryPlace(ref map,request.Definition,order.Position,out _) ||
                         Occupied(request.Definition,order.Position))
                     {
                         if (order.Progress == 0) order.Status = WorkStatus.Canceled;
@@ -628,7 +628,7 @@ namespace RtsDemo.Simulation
                 request.Definition.Identity.Faction != Faction.Lattice || request.Definition.Identity.IsStructure ||
                 request.Definition.Identity.Tier > gate.Tier ||
                 math.distance(producer.Pose.Position,order.Position) > producer.Definition.Economy.WorkRange ||
-                !DomainMovement.CanPlace(ref map,order.Position,request.Definition.ChassisRadius,request.Definition.Identity,out _))
+                !UnitPlacement.TryPlace(ref map,request.Definition,order.Position,out _))
             {
                 order.Status = WorkStatus.Canceled;
                 return false;
@@ -805,9 +805,7 @@ namespace RtsDemo.Simulation
                     orders[request.OrderIndex] = order;
                     continue;
                 }
-                float radius = request.Definition.ChassisRadius;
-                if (!DomainMovement.CanPlace(ref map, order.Position, radius, request.Definition.Identity,
-                    out float elevation)) continue;
+                if (!UnitPlacement.TryPlace(ref map, request.Definition, order.Position, out float elevation)) continue;
                 if (Occupied(request.Definition,order.Position)) continue;
                 if (request.Subnet != 0)
                 {
