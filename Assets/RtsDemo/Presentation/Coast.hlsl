@@ -1,0 +1,28 @@
+#ifndef RTS_COAST_INCLUDED
+#define RTS_COAST_INCLUDED
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+// Same coordinates across adjacent tiles and both banks of a ramp.
+float Grain(float2 cell)
+{
+    float3 p = frac(cell.xyx * float3(.1031, .1030, .0973));
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+
+float Noise(float2 p)
+{
+    float2 cell = floor(p), t = frac(p);
+    t = t * t * (3 - 2 * t);
+    return lerp(lerp(Grain(cell), Grain(cell + float2(1,0)), t.x),
+                lerp(Grain(cell + float2(0,1)), Grain(cell + 1), t.x), t.y);
+}
+
+float3 _CoastHaze;
+
+half3 Atmosphere(half3 color, float3 p)
+{
+    float fog = smoothstep(12, 120, distance(_WorldSpaceCameraPos, p));
+    return lerp(color, _CoastHaze, fog * .64 * (1 - unity_OrthoParams.w));
+}
+#endif

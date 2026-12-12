@@ -101,7 +101,8 @@ namespace RtsDemo.Presentation
                 var layer = identified && kind <= UnitLayerKind.TacticalIcon ? initial.Get(kind) : default;
                 manager.SetComponentData(slot, layer.Transform);
                 float alpha = layer.Alpha;
-                manager.SetComponentData(slot, new LocalToWorld { Value = alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() });
+                manager.SetComponentData(slot, UnitLayerPose.RenderMatrix(layer,
+                    kind == UnitLayerKind.Chassis ? initial.LandDepth : 0));
                 manager.SetComponentData(slot, identified && kind <= UnitLayerKind.TacticalIcon
                     ? seatColor : new UnitSeatColor { Value = new float4(1) });
                 manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(alpha, 0, 0, 0) });
@@ -155,13 +156,25 @@ namespace RtsDemo.Presentation
                 shadowY = math.max(ground, map.Blueprint.Value.WaterY);
         }
 
+        private const float ChassisLift = .06f;
+        public float LandDepth => !prefabBody && definition.Identity.Domain == CombatDomain.Land
+            ? definition.Space.HalfHeight + ChassisLift : 0;
+
+        public static LocalToWorld RenderMatrix((LocalTransform Transform, float Alpha) layer, float landDepth)
+        {
+            if (layer.Alpha <= .001f) return default;
+            var matrix = layer.Transform.ToMatrix();
+            if (landDepth > 0) matrix.c1.y = landDepth;
+            return new LocalToWorld { Value = matrix };
+        }
+
         public (LocalTransform Transform, float Alpha) Get(UnitLayerKind kind)
         {
             var domain = definition.Identity.Domain;
             var heading = quaternion.RotateY(pose.HeadingRadians);
             bool submerged = domain == CombatDomain.Submerged;
             bool air = domain == CombatDomain.Air;
-            float3 chassis = pose.Center + new float3(0, .06f, 0);
+            float3 chassis = pose.Center + new float3(0, ChassisLift, 0);
             float bodyAlpha = zoom.World25DAlpha * (submerged ? .58f : 1f);
 
             switch (kind)
@@ -281,7 +294,8 @@ namespace RtsDemo.Presentation
                 var layers = links;
                 writer.Apply(layers.ShadowEntity, identified ? layerPose.Get(UnitLayerKind.Shadow) : default, color);
                 bool dormant = identified && connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
-                writer.Apply(layers.ChassisEntity, identified ? layerPose.Get(UnitLayerKind.Chassis) : default, color,dormant);
+                writer.Apply(layers.ChassisEntity, identified ? layerPose.Get(UnitLayerKind.Chassis) : default,
+                    color, dormant, layerPose.LandDepth);
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
                 writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default, color);
@@ -316,10 +330,11 @@ namespace RtsDemo.Presentation
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitSeatColor> Colors;
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitVisualParams> VisualParams;
 
-            public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color, bool dormant = false)
+            public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color,
+                bool dormant = false, float landDepth = 0)
             {
                 Transforms[entity] = layer.Transform;
-                WorldTransforms[entity] = new LocalToWorld { Value = layer.Alpha <= .001f ? float4x4.zero : layer.Transform.ToMatrix() };
+                WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, landDepth);
                 if (dormant)
                 {
                     var grey = Palette.GetColor(PaletteToken.DormantGrey);

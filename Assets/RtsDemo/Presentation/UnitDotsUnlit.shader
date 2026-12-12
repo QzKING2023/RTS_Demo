@@ -48,6 +48,7 @@ Shader "RtsDemo/UnitDotsUnlit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
+                float side : TEXCOORD0;
                 half4 color : COLOR;
             };
 
@@ -56,6 +57,7 @@ Shader "RtsDemo/UnitDotsUnlit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS);
+                output.side = input.uv.y;
                 #ifdef UNITY_DOTS_INSTANCING_ENABLED
                     float4 seat = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SeatColor);
                     float4 visual = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _VisualParams);
@@ -68,9 +70,11 @@ Shader "RtsDemo/UnitDotsUnlit"
                 return output;
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            half4 Frag(Varyings input, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                if (input.color.a <= 0.001)
+                // The fallback sides use UV.y = -1. With depth writes off their far walls
+                // would otherwise show through the near ones. Flat layers stay two-sided.
+                if (input.color.a <= 0.001 || (input.side == -1 && !IS_FRONT_VFACE(front, true, false)))
                     discard;
                 return input.color;
             }

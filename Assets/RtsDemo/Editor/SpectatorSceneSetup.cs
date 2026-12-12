@@ -31,6 +31,12 @@ namespace RtsDemo.Editor
             PaletteUssGenerator.WriteAsset();
             var opaque = WriteMaterial("BattlefieldUnlitOpaque");
             var overlay = WriteMaterial("BattlefieldUnlitOverlay");
+            var sky = WriteMaterial("CoastSky");
+            sky.SetColor("_Sky", Palette.GetColor(PaletteToken.CoastSky));
+            sky.SetColor("_Haze", Palette.GetColor(PaletteToken.CoastHaze));
+            sky.SetColor("_Peak", Palette.GetColor(PaletteToken.CoastPeak));
+            sky.SetColor("_Frame", Palette.GetColor(PaletteToken.TerrainSeabed));
+            EditorUtility.SetDirty(sky);
             var unitMaterial = WriteMaterial("UnitDotsUnlit");
             var unitCatalog = EnsureDefaultCatalog();
             var panelSettings = EnsurePanelSettings();
@@ -54,7 +60,7 @@ namespace RtsDemo.Editor
             try
             {
                 SceneManager.SetActiveScene(scene);
-                RenderSettings.skybox = null;
+                RenderSettings.skybox = sky;
                 RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = Palette.GetColor(PaletteToken.TerrainPlains);
 
@@ -76,7 +82,7 @@ namespace RtsDemo.Editor
                 if (camera == null)
                     camera = cameraObject.AddComponent<Camera>();
                 camera.orthographic = true;
-                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.clearFlags = CameraClearFlags.Skybox;
                 camera.backgroundColor = Palette.GetColor(PaletteToken.TerrainSeabed);
                 camera.allowHDR = false;
                 float width = map.Size.x * map.CellSize, depth = map.Size.y * map.CellSize;

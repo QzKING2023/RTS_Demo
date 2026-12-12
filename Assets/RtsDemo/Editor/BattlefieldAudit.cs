@@ -55,7 +55,14 @@ namespace RtsDemo.Editor
             try
             {
                 SceneManager.SetActiveScene(scene);
-                if (RenderSettings.skybox != null || RenderSettings.ambientMode != AmbientMode.Flat ||
+                var sky = RenderSettings.skybox;
+                if (!UsesShader(sky, "RtsDemo/CoastSky") ||
+                    !((Color32)sky.GetColor("_Sky")).Equals(Palette.GetColor(PaletteToken.CoastSky)) ||
+                    !((Color32)sky.GetColor("_Haze")).Equals(Palette.GetColor(PaletteToken.CoastHaze)) ||
+                    !((Color32)sky.GetColor("_Peak")).Equals(Palette.GetColor(PaletteToken.CoastPeak)) ||
+                    !((Color32)sky.GetColor("_Frame")).Equals(Palette.GetColor(PaletteToken.TerrainSeabed)))
+                    issues.Add("Spectator must use the Palette daylight sky and overhead frame.");
+                if (RenderSettings.ambientMode != AmbientMode.Flat ||
                     !((Color32)RenderSettings.ambientLight).Equals(Palette.GetColor(PaletteToken.TerrainPlains)))
                     issues.Add("Spectator ambient settings differ from Palette.");
 
@@ -63,9 +70,9 @@ namespace RtsDemo.Editor
                     .SelectMany(root => root.GetComponentsInChildren<Component>(true)).ToArray();
                 var cameras = components.OfType<Camera>().ToArray();
                 if (cameras.Length != 1 || !cameras[0].orthographic ||
-                    cameras[0].clearFlags != CameraClearFlags.SolidColor ||
+                    cameras[0].clearFlags != CameraClearFlags.Skybox ||
                     !((Color32)cameras[0].backgroundColor).Equals(Palette.GetColor(PaletteToken.TerrainSeabed)))
-                    issues.Add("Spectator must use one orthographic camera with a solid palette clear.");
+                    issues.Add("Spectator must use one orthographic camera with the daylight sky.");
 
                 foreach (var component in components)
                     if (component is Terrain or Rigidbody or Collider ||

@@ -21,7 +21,12 @@ namespace RtsDemo.Tests
             "UiSurfaceHeader=141B24 UiBorderHard=0B0E12 UiBorderSubtle=263240 UiTextPrimary=F8FAFC " +
             "UiTextSecondary=CBD5E1 UiTextMuted=94A3B8 RampStripe=FFFFFF47 UiHardShadow=0000006B " +
             "EnergyShieldRim=00E5FFAD EnergyShieldFill=00E5FF1C AtlasHullBase=232C36 LatticeCoreBase=162330 " +
-            "AmalgamNucleus=FFFFFF TacticalIconBorder=090D14 SubmergedHydroRing=7DD3FC SonarContactPulse=38BDF8 KineticTracer=FDE047";
+            "AmalgamNucleus=FFFFFF TacticalIconBorder=090D14 SubmergedHydroRing=7DD3FC SonarContactPulse=38BDF8 KineticTracer=FDE047 " +
+            "CoastGrass=749F61 CoastHighland=88B588 CoastShelf=5BACCE CoastChannel=2E6EB2 " +
+            "CoastWater=397DC1AE CoastLagoon=68C2DEAE CoastFoam=DBF5E4DC " +
+            "CoastSky=69ADD9 CoastHaze=C4E2EE CoastPeak=729AAD CoastSun=FFF0D2 " +
+            "CoastField=B9BF83 CoastStone=7B899A CoastRim=ACBBC4 CoastRamp=988E7B " +
+            "CoastShade=283D5559 CoastPine=6B9652 CoastFir=30705C";
 
         [Test]
         public void PaletteAndGeneratedStylesheetMatchArtBible()

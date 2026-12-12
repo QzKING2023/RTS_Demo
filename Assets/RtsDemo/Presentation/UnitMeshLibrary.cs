@@ -108,6 +108,7 @@ namespace RtsDemo.Presentation
             var contour = variant == 0 ? Dart() : GetFactionSilhouetteContour(Faction.Lattice,true);
             if (variant == 2)
                 for (int i = 0; i < contour.Length; i++) contour[i] = Vector2.Scale(contour[i],new Vector2(.33f,1.45f));
+            mesh.AddLandSides(contour, PaletteToken.LatticeCoreBase);
             if (variant == 3)
             {
                 mesh.Ring(contour,PaletteMeshBuilder.Scale(contour,.66f),PaletteToken.LatticeCoreBase);
@@ -224,6 +225,7 @@ namespace RtsDemo.Presentation
                 _ => PaletteToken.DormantGrey
             };
             if (domain == CombatDomain.Submerged && faction != Faction.Lattice) hullColor = PaletteToken.TerrainShallows;
+            if (domain == CombatDomain.Land) mesh.AddLandSides(contour, hullColor);
             mesh.Outlined(contour, .9f, PaletteToken.UnitInkOutline, hullColor);
 
             switch (faction)
@@ -304,6 +306,16 @@ namespace RtsDemo.Presentation
             return contour;
         }
 
+        // The original top remains at local Y = 0. UnitLayerPose stretches only the
+        // underside to the ground, so changing horizontal scale cannot lift the feet.
+        public void AddLandSides(Vector2[] contour, PaletteToken hull)
+        {
+            var foot = Scale(contour, .84f);
+            Ring(foot, foot, PaletteToken.UnitInkOutline, outerY: -.6f, innerY: -1f);
+            Ring(contour, foot, hull, outerY: -.14f, innerY: -.6f);
+            Ring(contour, contour, PaletteToken.UnitInkOutline, innerY: -.14f);
+        }
+
         public void Outlined(Vector2[] contour, float innerScale, PaletteToken border, PaletteToken fill, float seatMask = 0f)
         {
             var inside = Scale(contour, innerScale);
@@ -334,21 +346,30 @@ namespace RtsDemo.Presentation
                 AddTriangle(first, first + 1 + i, first + 1 + (i + 1) % contour.Length);
         }
 
-        public void Ring(Vector2[] outer, Vector2[] inner, PaletteToken token, float seatMask = 0f)
+        public void Ring(Vector2[] outer, Vector2[] inner, PaletteToken token, float seatMask = 0f,
+            float outerY = 0, float innerY = 0)
         {
             int first = vertices.Count;
             var color = Palette.GetColor(token);
             for (int i = 0; i < outer.Length; i++)
             {
-                AddVertex(outer[i], color, seatMask);
-                AddVertex(inner[i], color, seatMask);
+                AddVertex(outer[i], color, seatMask, outerY, outerY != innerY);
+                AddVertex(inner[i], color, seatMask, innerY, outerY != innerY);
             }
             for (int i = 0; i < outer.Length; i++)
             {
                 int current = first + i * 2;
                 int next = first + ((i + 1) % outer.Length) * 2;
-                AddTriangle(current, next, current + 1);
-                AddTriangle(current + 1, next, next + 1);
+                if (outerY > innerY)
+                {
+                    AddTriangle(current, current + 1, next);
+                    AddTriangle(current + 1, next + 1, next);
+                }
+                else
+                {
+                    AddTriangle(current, next, current + 1);
+                    AddTriangle(current + 1, next, next + 1);
+                }
             }
         }
 
@@ -362,11 +383,11 @@ namespace RtsDemo.Presentation
             return mesh;
         }
 
-        private void AddVertex(Vector2 point, Color32 color, float seatMask)
+        private void AddVertex(Vector2 point, Color32 color, float seatMask, float y = 0, bool side = false)
         {
-            vertices.Add(onGround ? new Vector3(point.x, 0, point.y) : new Vector3(point.x, point.y, 0));
+            vertices.Add(onGround ? new Vector3(point.x, y, point.y) : new Vector3(point.x, point.y, 0));
             colors.Add(color);
-            uv.Add(new Vector2(seatMask, 0));
+            uv.Add(new Vector2(seatMask, side ? -1 : 0));
         }
 
         private void AddTriangle(int a, int b, int c)
