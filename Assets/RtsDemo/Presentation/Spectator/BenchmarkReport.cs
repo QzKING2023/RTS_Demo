@@ -62,7 +62,8 @@ namespace RtsDemo.Presentation
         public string Status = "Pending", RunId = Guid.NewGuid().ToString("N"), Revision;
         public string BuildGuid, BuildVersion, UnityVersion, OperatingSystem, GraphicsDeviceVersion;
         public string Scenario = "Normal4v4", Map = "TwinStraits", Mode = "Timing", Level;
-        public bool DiagnosticsEnabled, Valid;
+        public bool DiagnosticsEnabled, PanelEnabled, Valid;
+        public string FinalPanelText;
         public double RequestedSeconds, WarmupSeconds = 10, WarmupElapsedSeconds, TimeoutSeconds, TargetSpeed = 1;
         public uint LoadReachedTick;
         public string WindowMode = "WallClock";

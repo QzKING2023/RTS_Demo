@@ -7,7 +7,7 @@ namespace RtsDemo.Presentation
 {
     public sealed partial class BenchmarkArguments
     {
-        public bool Enabled, EqualWork, DiagnosticsEnabled;
+        public bool Enabled, EqualWork, DiagnosticsEnabled, PanelEnabled;
         public int Speed = 1;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
         public uint Seed = 42;
@@ -26,6 +26,7 @@ namespace RtsDemo.Presentation
                 if (i == 0 && !key.StartsWith("-")) continue; // executable
                 if (!seen.Add(key)) { a.Errors.Add("Duplicate argument " + key); continue; }
                 if (key == "-benchmark4v4") continue;
+                if (key == "-panel") { a.PanelEnabled = true; continue; }
                 if (key == "-diagnostics") { a.DiagnosticsEnabled = true; continue; }
                 if (i + 1 == tokens.Length || tokens[i+1].StartsWith("-"))
                 { a.Errors.Add("Missing value for " + key); continue; }
@@ -70,6 +71,7 @@ namespace RtsDemo.Presentation
                 if (seen.Contains("-duration")) a.Errors.Add("-duration and -speed are mutually exclusive");
                 a.DurationSeconds = 60f / a.Speed;
             }
+            if (a.PanelEnabled && !a.DiagnosticsEnabled) a.Errors.Add("-panel requires -diagnostics");
             a.ValidateScenario();
             if (a.ReportPath == null) a.Errors.Add("Missing -report");
             if (a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");

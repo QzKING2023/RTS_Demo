@@ -109,6 +109,7 @@
         <ui:VisualElement name="right-wing" class="wing-stack wing-stack--right" picking-mode="Ignore" />
 
         <!-- VICTORY BANNER -->
+        <ui:Label name="developer-diagnostics" class="panel-surface tabular-num diagnostics" picking-mode="Ignore" />
         <ui:VisualElement name="victory-host" class="victory-host" picking-mode="Ignore">
             <ui:VisualElement name="victory-banner" class="panel-surface victory-banner">
                 <ui:Label name="victory-title" text="TEAM ALPHA VICTORY · 00:00" class="victory-title tabular-num" />
