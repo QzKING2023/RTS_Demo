@@ -14,7 +14,7 @@ namespace RtsDemo.Presentation
     public partial class ProjectileVisualSystem : SystemBase
     {
         public const int BodyLimit = 256, FlashLimit = 32;
-        const int Flash = 1, FirstSpore = 2;
+        const int Flash = 1, FirstSpore = 2, FirstModelSpore = FirstSpore + MatchLaunchConfig.SeatCount;
         const float CellSize = 32;
         sealed class Batch
         {
@@ -31,13 +31,13 @@ namespace RtsDemo.Presentation
             public int Next;
         }
 
-        readonly Batch[] batches = new Batch[FirstSpore + MatchLaunchConfig.SeatCount];
+        readonly Batch[] batches = new Batch[FirstModelSpore + MatchLaunchConfig.SeatCount];
         readonly Faction[] factions = new Faction[MatchLaunchConfig.SeatCount];
         readonly Dictionary<int2,int> heads = new(4096);
         readonly List<Sensor> sensors = new(4096);
         Entity match;
         Material material;
-        Mesh commonSpore;
+        Mesh commonSpore, commonModelSpore;
         Camera camera;
         int indexedTeam = -1;
         uint indexedTick;
@@ -49,20 +49,29 @@ namespace RtsDemo.Presentation
             match = owner;
             camera = view;
             material = new Material(source) { enableInstancing = true };
-            commonSpore = BuildSpore(UnitSeatColor.CommonTint);
+            commonSpore = BuildMesh(FirstSpore, UnitSeatColor.CommonTint);
+            commonModelSpore = BuildSpore(UnitSeatColor.CommonTint);
             foreach (var seat in config.Seats) factions[seat.SeatIndex] = seat.Faction;
             for (int i = 0; i < batches.Length; i++)
                 batches[i] = new Batch { Mesh = BuildMesh(i), Matrices = new Matrix4x4[i == Flash ? FlashLimit : BodyLimit] };
         }
 
-        static Mesh BuildMesh(int index)
+        static Mesh BuildMesh(int index, PaletteToken? common = null)
         {
-            if (index >= FirstSpore) return BuildSpore(Palette.ForSeat((byte)(index - FirstSpore)));
+            if (index >= FirstModelSpore) return BuildSpore(Palette.ForSeat((byte)(index - FirstModelSpore)));
             var vertices = new List<Vector3>();
             var colors = new List<Color32>();
             var triangles = new List<int>();
-            Lobe(Vector3.zero, index == Flash ? new Vector3(.12f,.12f,.14f) : new Vector3(.05f,.05f,.29f), PaletteToken.KineticTracer);
-            var mesh = new Mesh { name = index == Flash ? "Muzzle flash" : "Kinetic tracer" };
+            if (index < FirstSpore)
+                Lobe(Vector3.zero, index == Flash ? new Vector3(.44f,.44f,.52f) : new Vector3(.13f,.13f,.76f), PaletteToken.KineticTracer);
+            else
+            {
+                var tint = common ?? Palette.ForSeat((byte)(index - FirstSpore));
+                Lobe(new Vector3(-.16f,0,-.22f), new Vector3(.24f,.21f,.38f), tint);
+                Lobe(new Vector3(.18f,.07f,-.06f), new Vector3(.25f,.22f,.34f), tint);
+                Lobe(new Vector3(0,.05f,.18f), new Vector3(.18f,.24f,.23f), PaletteToken.AmalgamNucleus);
+            }
+            var mesh = new Mesh { name = index == Flash ? "Muzzle flash" : index == 0 ? "Kinetic tracer" : "Spore glob" };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetTriangles(triangles,0);
@@ -128,9 +137,13 @@ namespace RtsDemo.Presentation
 
         public int TracerCount => batches[0].Count;
         public int FlashCount => batches[Flash].Count;
-        public int SporeCount(byte seat) => batches[FirstSpore + seat].Count;
-        public Matrix4x4 BodyMatrix(byte seat, int index) =>
-            batches[factions[seat] == Faction.Atlas ? 0 : FirstSpore + seat].Matrices[index];
+        public int SporeCount(byte seat) => batches[FirstSpore + seat].Count + batches[FirstModelSpore + seat].Count;
+        public Matrix4x4 BodyMatrix(byte seat, int index)
+        {
+            if (factions[seat] == Faction.Atlas) return batches[0].Matrices[index];
+            var legacy = batches[FirstSpore + seat];
+            return index < legacy.Count ? legacy.Matrices[index] : batches[FirstModelSpore + seat].Matrices[index - legacy.Count];
+        }
 
         protected override void OnUpdate()
         {
@@ -181,14 +194,16 @@ namespace RtsDemo.Presentation
                 float3 origin = view?.Origin(shot.SourceId, shot.LaunchTick, shot.Origin) ?? shot.Origin;
                 if (ticks == 0 || view != null && view.StartsAtEmitter(shot)) pos = origin;
                 bool enemy = team >= 0 && shot.Team != team;
+                bool model = view != null && view.HasModelEffect(shot.ShotId);
                 if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
                     (!enemy || Visible(ref map.Value,origin)))
-                    Add(Flash,origin,Quaternion.identity);
+                    Add(Flash,origin,Quaternion.identity,model);
                 if (!InView(pos) || enemy && !Visible(ref map.Value,pos)) continue;
                 view?.MarkVisible(shot.ShotId);
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
-                Add(faction == Faction.Atlas ? 0 : FirstSpore + shot.SourceSeat,pos,
-                    quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ? new float3(1,0,0) : new float3(0,1,0)));
+                int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
+                Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?
+                    new float3(1,0,0) : new float3(0,1,0)),model);
                 if (++bodies == BodyLimit) break;
             }
             var render = new RenderParams(material) { camera = camera, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
@@ -197,7 +212,8 @@ namespace RtsDemo.Presentation
             {
                 var batch = batches[i];
                 if (batch.Count == 0) continue;
-                var mesh = display.CommonColor && i >= FirstSpore ? commonSpore : batch.Mesh;
+                var mesh = !display.CommonColor || i < FirstSpore ? batch.Mesh :
+                    i >= FirstModelSpore ? commonModelSpore : commonSpore;
                 Graphics.RenderMeshInstanced(render,mesh,0,batch.Matrices,batch.Count);
             }
         }
@@ -226,10 +242,14 @@ namespace RtsDemo.Presentation
             return false;
         }
 
-        void Add(int index,Vector3 position,Quaternion rotation)
+        void Add(int index,Vector3 position,Quaternion rotation,bool model)
         {
             var batch = batches[index];
-            batch.Matrices[batch.Count++] = Matrix4x4.TRS(position,rotation,Vector3.one);
+            // Atlas shares the original mesh. Only a modeled emitter requests the smaller silhouette.
+            var scale = Vector3.one;
+            if (model && index == 0) scale = new Vector3(.05f/.13f, .05f/.13f, .29f/.76f);
+            if (model && index == Flash) scale = new Vector3(.12f/.44f, .12f/.44f, .14f/.52f);
+            batch.Matrices[batch.Count++] = Matrix4x4.TRS(position,rotation,scale);
         }
 
         public void Unbind()
@@ -243,7 +263,9 @@ namespace RtsDemo.Presentation
                 batches[i] = null;
             }
             if (commonSpore != null) Release(commonSpore);
+            if (commonModelSpore != null) Release(commonModelSpore);
             commonSpore = null;
+            commonModelSpore = null;
             if (material != null) Release(material);
             material = null;
             camera = null;

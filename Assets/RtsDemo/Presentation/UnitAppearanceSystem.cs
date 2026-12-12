@@ -36,6 +36,7 @@ namespace RtsDemo.Presentation
         private sealed class Binding
         {
             public Entity Unit, Chassis;
+            public uint Source;
             public float MoveSpeed;
             public UnitAppearance Prefab, Instance;
             public float3 Emission;
@@ -168,34 +169,53 @@ namespace RtsDemo.Presentation
 
         internal UnitAppearance Find(ushort id) => definitions.GetValueOrDefault(id);
 
-        internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, float moveSpeed) =>
-            bindings.Add(new Binding { Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = moveSpeed });
+        internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, float moveSpeed)
+        {
+            var binding = new Binding { Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = moveSpeed };
+            bindings.Add(binding);
+            if (!EntityManager.HasComponent<SimId>(unit)) return;
+            binding.Source = EntityManager.GetComponentData<SimId>(unit).Value;
+            emitters[binding.Source] = binding;
+        }
 
         private readonly HashSet<uint> identified = new();
         private readonly Dictionary<uint, Binding> emitters = new();
         // A shot may span several commits before its first draw. Keep that first visible
         // Tick with the authorization so pausing and repeated camera draws are idempotent.
-        private Dictionary<uint, uint> allowed = new(), current = new();
+        private struct ShotView
+        {
+            public uint FirstVisibleTick;
+            public bool HasModel;
+        }
+
+        private Dictionary<uint, ShotView> allowed = new(), current = new();
         private uint observedTick;
         private int observer = -2;
 
         internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
 
+        internal bool HasModelEffect(uint id) => allowed.TryGetValue(id, out var shot) && shot.HasModel;
+
         internal bool StartsAtEmitter(Projectile shot)
         {
-            if (!allowed.TryGetValue(shot.ShotId, out uint first) || first != 0 && first != observedTick)
+            if (!allowed.TryGetValue(shot.ShotId, out var state) ||
+                state.FirstVisibleTick != 0 && state.FirstVisibleTick != observedTick)
                 return false;
-            return emitters.TryGetValue(shot.SourceId, out var binding) && binding.EmissionTick == shot.LaunchTick;
+            return emitters.TryGetValue(shot.SourceId, out var binding) && binding.Instance != null &&
+                binding.Instance.Motion.Fire > 0 && binding.EmissionTick == shot.LaunchTick;
         }
 
         internal void MarkVisible(uint id)
         {
-            if (allowed.TryGetValue(id, out uint first) && first == 0) allowed[id] = observedTick;
+            if (!allowed.TryGetValue(id, out var shot) || shot.FirstVisibleTick != 0) return;
+            shot.FirstVisibleTick = observedTick;
+            allowed[id] = shot;
         }
 
         internal float3 Origin(uint source, uint tick, float3 fallback, bool follow = false)
         {
-            if (!emitters.TryGetValue(source, out var binding) || binding.Instance.Motion.ShotTick != tick)
+            if (!emitters.TryGetValue(source, out var binding) || binding.Instance == null ||
+                binding.Instance.Motion.Fire <= 0 || binding.EmissionTick != tick)
                 return fallback;
             return follow ? (float3)binding.Instance.EffectOrigin.position : binding.Emission;
         }
@@ -225,17 +245,19 @@ namespace RtsDemo.Presentation
             }
             foreach (var shot in rounds)
                 if (team < 0 || team == shot.Team || identified.Contains(shot.SourceId))
-                    Admit(shot.ShotId, shot.LaunchTick);
+                    Admit(shot.ShotId, shot.LaunchTick, shot.SourceId);
             foreach (var shot in beams)
                 if (team < 0 || identified.Contains(shot.SourceId) && identified.Contains(shot.HitId))
-                    Admit(shot.ShotId, shot.Tick);
+                    Admit(shot.ShotId, shot.Tick, shot.SourceId);
             (allowed, current) = (current, allowed);
             observedTick = tick;
 
-            void Admit(uint id, uint launch)
+            void Admit(uint id, uint launch, uint source)
             {
-                if (allowed.TryGetValue(id, out uint first) || launch == tick && observedTick != tick)
-                    current[id] = first;
+                // Keep the launch style even if the source is destroyed during flight.
+                if (allowed.TryGetValue(id, out var shot)) current[id] = shot;
+                else if (launch == tick && observedTick != tick)
+                    current[id] = new ShotView { HasModel = emitters.ContainsKey(source) };
             }
         }
 
@@ -250,7 +272,6 @@ namespace RtsDemo.Presentation
                 (!SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f);
             SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
             SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
-            emitters.Clear();
             // Consume only the pose, visibility and palette already authorized for this view.
             for (int i = bindings.Count - 1; i >= 0; i--)
             {
@@ -260,6 +281,7 @@ namespace RtsDemo.Presentation
                 {
                     if (playDeaths && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
                     binding.Release();
+                    emitters.Remove(binding.Source);
                     bindings[i] = bindings[^1];
                     bindings.RemoveAt(bindings.Count - 1);
                     continue;
@@ -280,14 +302,10 @@ namespace RtsDemo.Presentation
                 model.transform.localScale = Vector3.one * pose.Scale;
                 model.SetColors(color, visual);
                 model.Pose(binding.Pose(EntityManager, observedTick, map, pose));
-                if (model.Motion.Fire > 0 && model.EffectOrigin != null)
+                if (model.Motion.Fire > 0 && model.EffectOrigin != null && binding.EmissionTick != model.Motion.ShotTick)
                 {
-                    if (binding.EmissionTick != model.Motion.ShotTick)
-                    {
-                        binding.Emission = model.EffectOrigin.position;
-                        binding.EmissionTick = model.Motion.ShotTick;
-                    }
-                    emitters[EntityManager.GetComponentData<SimId>(binding.Unit).Value] = binding;
+                    binding.Emission = model.EffectOrigin.position;
+                    binding.EmissionTick = model.Motion.ShotTick;
                 }
             }
         }
