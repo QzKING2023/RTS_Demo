@@ -175,8 +175,10 @@ namespace RtsDemo.Presentation
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
             var config = args.LaunchConfig();
             report.DescribeScenario(args,config);
+            if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
             try { bootstrap.LaunchMatch(config); }
             catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
+            report.Resources?.Initialized();
             if (args.Direct && args.SpawnUnits < args.TargetUnits)
             { report.Fail(BenchmarkStatus.LoadNotReached,"Requested deployment below minimum load"); yield break; }
             zoom = Camera.main.GetComponent<StrategicZoomController>();
@@ -217,6 +219,9 @@ namespace RtsDemo.Presentation
             report.MobileFactionMaskAtEntry = latest.MobileFactionMask;
             report.MinLiveMobileUnits = int.MaxValue;
             report.TwoSidedCombatSustained = true;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.AddComponentData(bootstrap.ActiveMatch, new FlowFieldMetrics());
+            report.BeginResourceWindow();
             measuring = true;
             report.StartStageCapture();
             timer.Restart();
@@ -232,6 +237,8 @@ namespace RtsDemo.Presentation
             }
             report.StopStageCapture();
             measuring = false;
+            if (report.DiagnosticsEnabled)
+                world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
             report.WindowEndTick = latest.Tick;
             report.SummarizeTiming(previous);
             if (report.TickCount == 0) report.MinLiveMobileUnits = 0;

@@ -17,6 +17,7 @@ namespace RtsDemo.Presentation
         public uint LaunchSeed, EffectiveMapSeed, DurationTicks;
         public double DurationSeconds;
         public BatchSeatRecord[] Seats;
+        public BatchResources Resources;
     }
 
     [Serializable]
