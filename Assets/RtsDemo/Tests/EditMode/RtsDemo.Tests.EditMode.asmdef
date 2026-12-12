@@ -1,6 +1,7 @@
 {
   "name": "RtsDemo.Tests.EditMode",
   "references": [
+    "RtsDemo.Tests.Support",
     "RtsDemo.SpaceLab",
     "RtsDemo.Core",
     "RtsDemo.Map",

@@ -11,8 +11,8 @@ using Unity.Entities;
 
 namespace RtsDemo.Tests
 {
-    // Editor verification only. Hash semantic fields, never ECS handles or struct padding.
-    internal sealed class TickDigest
+    // Test verification only. Hash semantic fields, never ECS handles or struct padding.
+    public sealed class TickDigest
     {
         enum Category { Match, Space, Seats, Units, Movement, Intel, Economy, Orders, Faction, Combat, Events, Count }
         readonly ulong[] hashes = new ulong[(int)Category.Count];

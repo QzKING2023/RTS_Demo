@@ -36,6 +36,7 @@ namespace RtsDemo.Presentation
         private Entity catalogEntity;
         private BlobAssetReference<UnitCatalogBlob> catalogBlob;
         private UnitMeshLibrary meshLibrary;
+        private UnitAppearanceSystem appearanceSystem;
         private EconomyVisualMeshLibrary economyMeshes;
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
@@ -106,7 +107,9 @@ namespace RtsDemo.Presentation
             LaunchRuntime(null, SymmetricMapGenerator.Generate(new int2(size.x, size.y), seed, symmetry), null);
         }
 
-        public void LaunchMatch(MatchLaunchConfig config)
+        public void LaunchMatch(MatchLaunchConfig config) => LaunchMatch(config, null);
+
+        public void LaunchMatch(MatchLaunchConfig config, UnitAppearance[] appearances)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
             if (!Application.IsPlaying(gameObject) || !isActiveAndEnabled)
@@ -115,10 +118,11 @@ namespace RtsDemo.Presentation
             config = config.Clone();
             if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
             var map = config.BuildMap();
-            LaunchRuntime(config, map, null);
+            LaunchRuntime(config, map, null, appearances);
         }
 
-        private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup)
+        private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup,
+            UnitAppearance[] appearances = null)
         {
             var runtimeWorld = World.DefaultGameObjectInjectionWorld;
             if (runtimeWorld == null || !runtimeWorld.IsCreated)
@@ -138,6 +142,8 @@ namespace RtsDemo.Presentation
                 SpectatorMatchRuntime.InstallCatalog(manager, unitCatalog, ref catalogBlob, ref catalogEntity);
                 if (config != null) setup ??= config.BuildMatchSetup(map, catalogBlob);
                 meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
+                appearanceSystem = world.GetOrCreateSystemManaged<UnitAppearanceSystem>();
+                appearanceSystem.Bind(appearances ?? UnitAppearance.LoadDefaults());
 
                 var camera = Camera.main;
                 if (camera != null)
@@ -235,7 +241,7 @@ namespace RtsDemo.Presentation
             foreach (var unit in units)
             {
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team);
+                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team, appearanceSystem);
                 economyMeshes.Attach(manager, unit, identity);
             }
         }
@@ -300,7 +306,7 @@ namespace RtsDemo.Presentation
                 };
                 float turretYaw = math.radians((i * 137f + 85f) % 360f);
                 UnitPresentationSpawner.SpawnUnit(manager, ref catalog, identity.UnitId,
-                    (byte)(i % 8), pose, turretYaw, meshLibrary);
+                    (byte)(i % 8), pose, turretYaw, meshLibrary, appearanceSystem);
             }
         }
 
@@ -372,6 +378,7 @@ namespace RtsDemo.Presentation
             if (world != null && world.IsCreated)
             {
                 var manager = world.EntityManager;
+                appearanceSystem?.Clear();
                 world.GetExistingSystemManaged<ProjectileVisualSystem>()?.Unbind();
                 ReleaseMatchEntities(manager);
                 if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))
@@ -396,6 +403,7 @@ namespace RtsDemo.Presentation
             catalogEntity = Entity.Null;
             catalogBlob = default;
             meshLibrary = null;
+            appearanceSystem = null;
             fallbackMaterial = null;
             blob = default;
             mapEntity = Entity.Null;

@@ -1,6 +1,7 @@
 {
   "name": "RtsDemo.Tests.PlayMode",
   "references": [
+    "RtsDemo.Tests.Support",
     "RtsDemo.SpaceLab",
     "RtsDemo.Core",
     "RtsDemo.Map",

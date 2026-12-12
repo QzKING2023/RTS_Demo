@@ -19,8 +19,11 @@ namespace RtsDemo.Presentation
 
     public static class UnitPresentationSpawner
     {
+        internal const byte PrefabBody = 1;
+
         public static Entity SpawnUnit(EntityManager manager, ref UnitCatalogBlob catalog, ushort unitId,
-            byte seatIndex, UnitPose pose, float turretWorldYaw, UnitMeshLibrary meshLibrary)
+            byte seatIndex, UnitPose pose, float turretWorldYaw, UnitMeshLibrary meshLibrary,
+            UnitAppearanceSystem appearances = null)
         {
             if (!catalog.TryGetById(unitId, out var definition))
                 throw new ArgumentException($"Unknown unit ID {unitId}.", nameof(unitId));
@@ -32,7 +35,7 @@ namespace RtsDemo.Presentation
                 manager.SetComponentData(unit, new UnitSeatTeam { SeatIndex = seatIndex, TeamIndex = Palette.TeamForSeat(seatIndex) });
                 manager.SetComponentData(unit, pose);
                 manager.SetComponentData(unit, new UnitTurretYaw { WorldYawRadians = turretWorldYaw });
-                Attach(manager,unit,definition,meshLibrary);
+                Attach(manager, unit, definition, meshLibrary, appearances);
             }
             catch
             {
@@ -42,20 +45,23 @@ namespace RtsDemo.Presentation
             return unit;
         }
 
-        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary)
+        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary,
+            UnitAppearanceSystem appearances = null)
         {
             using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
             int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
-            Attach(manager, unit, definition, meshLibrary, team);
+            Attach(manager, unit, definition, meshLibrary, team, appearances);
         }
 
-        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary, int observerTeam)
+        public static void Attach(EntityManager manager, Entity unit, UnitDefinitionBlob definition, UnitMeshLibrary meshLibrary, int observerTeam,
+            UnitAppearanceSystem appearances = null)
         {
             var identity = definition.Identity;
             var seatColor = UnitSeatColor.FromSeat(manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex);
             var pose = manager.GetComponentData<UnitPose>(unit);
             var turret = manager.GetComponentData<UnitTurretYaw>(unit);
-            var visual = new UnitVisualState { VisualScale = 1f };
+            var prefab = appearances?.Find(identity.UnitId);
+            var visual = new UnitVisualState { VisualScale = 1f, Flags = prefab != null ? PrefabBody : (byte)0 };
             manager.AddComponentData(unit,visual);
             manager.AddComponent<UnitLayerLinks>(unit);
             var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
@@ -68,7 +74,9 @@ namespace RtsDemo.Presentation
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
                 UnitMeshLibrary.GetChassisIndex(identity));
-            if (identity.HasTurret)
+            if (prefab != null)
+                appearances.Track(layers.ChassisEntity, prefab);
+            else if (identity.HasTurret)
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
                 UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
@@ -84,8 +92,12 @@ namespace RtsDemo.Presentation
                     typeof(UnitSeatColor), typeof(UnitVisualParams), typeof(UnitLayerTag));
                 manager.SetComponentData(unit, layers);
                 manager.SetComponentData(slot, new UnitLayerTag { OwnerUnit = unit, Kind = kind });
-                RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
-                    meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
+                // Authored bodies retain the authorized transform without drawing a second mesh.
+                if (kind == UnitLayerKind.Chassis && prefab != null)
+                    manager.AddComponent<LocalToWorld>(slot);
+                else
+                    RenderMeshUtility.AddComponents(slot, manager, new RenderMeshDescription(ShadowCastingMode.Off),
+                        meshLibrary.RenderMeshes, UnitMeshLibrary.GetMaterialMeshInfo(meshIndex));
                 var layer = identified && kind <= UnitLayerKind.TacticalIcon ? initial.Get(kind) : default;
                 manager.SetComponentData(slot, layer.Transform);
                 float alpha = layer.Alpha;
@@ -126,6 +138,7 @@ namespace RtsDemo.Presentation
         private readonly UnitTurretYaw turret;
         private readonly StrategicZoomSingleton zoom;
         private readonly float scale, shadowY;
+        private readonly bool prefabBody;
 
         public UnitLayerPose(UnitDefinitionBlob definition, UnitPose pose, UnitTurretYaw turret,
             UnitVisualState visual, StrategicZoomSingleton zoom, MapBlueprintSingleton map)
@@ -134,6 +147,7 @@ namespace RtsDemo.Presentation
             this.pose = pose;
             this.turret = turret;
             this.zoom = zoom;
+            prefabBody = (visual.Flags & UnitPresentationSpawner.PrefabBody) != 0;
             scale = definition.ChassisRadius * visual.VisualScale;
             shadowY = pose.BottomY(definition.Space);
             if (definition.Identity.Domain == CombatDomain.Air && map.Blueprint.IsCreated &&
@@ -159,7 +173,7 @@ namespace RtsDemo.Presentation
                             new float3(pose.Position.x + shift, shadowY + .025f, pose.Position.y - shift), heading, scale),
                         submerged ? 0f : zoom.World25DAlpha);
                 case UnitLayerKind.Chassis:
-                    return (LocalTransform.FromPositionRotationScale(chassis, heading, scale), bodyAlpha);
+                    return (LocalTransform.FromPositionRotationScale(prefabBody ? pose.Center : chassis, heading, scale), bodyAlpha);
                 case UnitLayerKind.Turret:
                     float3 turretPosition = chassis + math.rotate(heading, definition.TurretOffset * scale);
                     turretPosition.y = math.max(chassis.y, turretPosition.y) + .035f * scale;
