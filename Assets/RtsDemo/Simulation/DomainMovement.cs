@@ -14,8 +14,8 @@ namespace RtsDemo.Simulation
             return domain switch
             {
                 CombatDomain.Air => true,
-                CombatDomain.Submerged => tier == ElevationTier.Seabed,
-                CombatDomain.SeaSurface => tier <= ElevationTier.Shallows,
+                // Coarse water mask. Only UnitPlacement can decide whether a particular diver fits.
+                CombatDomain.Submerged or CombatDomain.SeaSurface => tier <= ElevationTier.Shallows,
                 _ => tier != ElevationTier.Seabed
             };
         }
