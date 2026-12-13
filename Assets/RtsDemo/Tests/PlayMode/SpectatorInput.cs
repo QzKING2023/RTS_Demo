@@ -1,6 +1,9 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using NUnit.Framework;
+using RtsDemo.Presentation;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -33,6 +36,19 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             InputSystem.QueueStateEvent(Mouse, state.WithButton(MouseButton.Left, false));
             yield return null;
+        }
+
+        public IEnumerator WheelRoundTrip(Vector2 point, StrategicZoomController zoom, Entity followed)
+        {
+            for (int i = 0; i < 24; ++i)
+            {
+                var wheel = Vector2.up * (i < 12 ? -3 : 3);
+                InputSystem.QueueStateEvent(Mouse, new MouseState { position = point, scroll = wheel });
+                yield return null;
+                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(followed));
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
         }
 
         public void Dispose()

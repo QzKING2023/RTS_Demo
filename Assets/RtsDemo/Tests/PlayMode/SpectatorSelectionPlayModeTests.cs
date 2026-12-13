@@ -163,8 +163,16 @@ namespace RtsDemo.Tests.PlayMode
             observer.ApplyObserverIntel(manager);
             zoom.SetView(SpectatorView.FullMap);
             yield return null;
+            var friendly = manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity;
+            yield return input.Click(Pixel(friendly));
+            yield return input.Click(Pixel(friendly));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
             yield return input.Click(Pixel(links.IconEntity));
-            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+            yield return null;
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right), "Selection retains the new target's continuity");
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             duel.Launch(111, 111);
             Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
         }

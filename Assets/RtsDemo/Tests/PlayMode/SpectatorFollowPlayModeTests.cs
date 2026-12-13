@@ -69,7 +69,7 @@ namespace RtsDemo.Tests.PlayMode
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
             var start = new int2(34, 12);
-            duel.LaunchRoute(301, start, start);
+            duel.LaunchRoute((301, start, start));
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             yield return null;
             var center = duel.Manager.GetComponentData<UnitPose>(duel.Left).Center;
@@ -197,8 +197,8 @@ namespace RtsDemo.Tests.PlayMode
         {
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
-            void Open() => duel.LaunchRoute(111, new int2(34, 12), new int2(37, 12), 0,
-                111, new int2(36, 11), new int2(33, 11), allied: true);
+            void Open() => duel.LaunchRoute((111, new int2(34, 12), new int2(37, 12)), 0,
+                (111, new int2(36, 11), new int2(33, 11)), allied: true);
             Open();
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             yield return null;
@@ -233,7 +233,11 @@ namespace RtsDemo.Tests.PlayMode
                 {
                     Assert.That(SpectatorMotion.TryGetPose(duel.Manager, duel.Left, out var visible, out _));
                     Vector2 bodyPixel = duel.View.WorldToScreenPoint(visible.Center);
-                    Vector2 iconPixel = duel.View.WorldToScreenPoint(duel.Manager.GetComponentData<LocalToWorld>(icon).Position);
+                    var symbol = duel.Manager.GetComponentData<LocalToWorld>(icon);
+                    Vector2 iconPixel = duel.View.WorldToScreenPoint(symbol.Position);
+                    Vector3 span = symbol.Value.c1.xyz * TacticalIconMeshLibrary.NominalHeight;
+                    var tip = duel.View.WorldToScreenPoint((Vector3)symbol.Position + span);
+                    Assert.That(tip.y - iconPixel.y, Is.EqualTo(28).Within(.1f), $"Icon height at frame {i}");
                     Assert.That(Vector2.Distance(iconPixel, bodyPixel), Is.LessThan(.25f), $"Linebacker frame {i}");
                 }
                 Capture(duel, "linebacker", i);
@@ -249,15 +253,7 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
             Assert.That(Quaternion.Angle(rotation, duel.View.transform.rotation), Is.LessThan(.05f));
             // Repeat the round trip through the Input System while paused at the last commit.
-            for (int i = 0; i < 24; ++i)
-            {
-                var wheel = Vector2.up * (i < 12 ? -3 : 3);
-                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
-                yield return null;
-                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
-                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
-            }
-            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            yield return input.WheelRoundTrip(point, zoom, duel.Left);
             Assert.That(duel.Tick, Is.EqualTo(54));
             Open();
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));

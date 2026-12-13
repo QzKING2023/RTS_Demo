@@ -110,6 +110,18 @@ namespace RtsDemo.Tests.PlayMode
             InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = buttonPoint, scroll = Vector2.down });
             yield return null;
             Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            yield return input.WheelRoundTrip(point, zoom, building);
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.Digit2));
+            yield return null;
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
+            yield return null;
+            using (var submit = NavigationSubmitEvent.GetPooled())
+            {
+                submit.target = button;
+                button.SendEvent(submit);
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
             var before = duel.View.worldToCameraMatrix;
             foreach (int hiddenCell in new[] { 4, 48 })
             {

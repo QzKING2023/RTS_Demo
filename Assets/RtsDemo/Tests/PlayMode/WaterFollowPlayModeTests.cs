@@ -69,7 +69,7 @@ namespace RtsDemo.Tests.PlayMode
             {
                 var start = new int2(34, 24);
                 var target = new int2(36, 24);
-                duel.LaunchRoute(104, start, start, 0, 120, target, target);
+                duel.LaunchRoute((104, start, start), 0, (120, target, target));
                 var zoom = duel.View.GetComponent<StrategicZoomController>();
                 IntelMask Contact() => duel.Manager.GetComponentData<TeamIntel>(duel.Right).Team0.Mask;
                 duel.Step();
@@ -125,7 +125,7 @@ namespace RtsDemo.Tests.PlayMode
             {
                 // Replay from an identical camera, including its initial rotation and clipping planes.
                 using var duel = new FixedEngagement();
-                duel.LaunchRoute(104, new int2(34, 24), new int2(34, 30));
+                duel.LaunchRoute((104, new int2(34, 24), new int2(34, 30)));
                 yield return Dive(duel, input, duel.Left);
                 var playback = duel.Spectator.PlaybackState;
                 var view = duel.View;
@@ -187,7 +187,7 @@ namespace RtsDemo.Tests.PlayMode
             using var input = new SpectatorInput();
             foreach (ushort id in new ushort[] { 103, 104, 120 })
             {
-                void Open() => duel.LaunchRoute(id, new int2(34, 24), new int2(34, 30), observer: 0);
+                void Open() => duel.LaunchRoute((id, new int2(34, 24), new int2(34, 30)), observer: 0);
                 Open();
                 yield return null;
                 var view = duel.View;
@@ -250,15 +250,7 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(Quaternion.Angle(eye.rotation, side), Is.LessThan(.1f));
                 Assert.That(zoom.FocusPoint.z, Is.GreaterThan(start.Position.y));
                 // Repeat via real input while paused at the end of the route.
-                for (int i = 0; i < 24; i++)
-                {
-                    var wheel = Vector2.up * (i < 12 ? -3 : 3);
-                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
-                    yield return null;
-                    if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
-                    Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
-                }
-                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+                yield return input.WheelRoundTrip(point, zoom, duel.Left);
                 Assert.That(eye.position.y, Is.LessThan(MapElevations.Default.WaterY));
                 Open();
                 var baseline = new List<TickDigest>();
