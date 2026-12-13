@@ -150,7 +150,12 @@ namespace RtsDemo.Tests
                     if(config.ScenarioName==nameof(ScenarioKind.Scale4v4))
                         Assert.That(products.Contains(208) && products.Contains(213) && products.Contains(211),Is.True,"Lattice gate, relay and deployed sub-core");
                     else
-                        Assert.That(products.Contains(208) && (products.Contains(213) || products.Contains(211) || products.Contains(212)),Is.True,"Lattice gate and network expansion");
+                    {
+                        // Ordinary Lattice seats need a working gate. Reaching beyond
+                        // the anchor is exercised by DepositExpansionTests with a known mine.
+                        Assert.That(products.Contains(208) && products.Any(id=>id is >=202 and <=205 or >=214 and <=217),
+                            Is.True,"Lattice gate and completed combat unit");
+                    }
                 }
                 if(seats.Any(s=>s.Faction==Faction.Amalgam))
                 {
@@ -169,16 +174,13 @@ namespace RtsDemo.Tests
             {
                 using var batch=BatchMatchRunner.Start(new BatchMatchRequest(config,1),path);
                 var evidence=new Evidence();
-                // The runner releases the world on finish. Read intermediate mechanics while it is live.
-                const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
-                var worldField=typeof(BatchMatchRunner).GetField("world",flags);
-                var matchField=typeof(BatchMatchRunner).GetField("match",flags);
-                for(int ticks=0;ticks<36000 && batch.Status==BatchRunStatus.Running;ticks+=30)
+                // Observe the final tick as well, before the batch world is released.
+                batch.TickCompleted+=(manager,match)=>
                 {
-                    batch.Advance(30);
-                    if(batch.Status==BatchRunStatus.Running)
-                        evidence.Observe(((World)worldField.GetValue(batch)).EntityManager,(Entity)matchField.GetValue(batch),batch.CurrentTick);
-                }
+                    var state=manager.GetComponentData<MatchState>(match);
+                    if(state.Tick%30==0 || state.Finished) evidence.Observe(manager,match,state.Tick);
+                };
+                batch.Advance(36000);
                 Assert.That(batch.Status,Is.EqualTo(BatchRunStatus.Completed),batch.Error?.ToString());
                 var record=batch.Ledger.Records.Single();
                 Assert.That(record.Scenario,Is.EqualTo(config.ScenarioName));
@@ -210,6 +212,7 @@ namespace RtsDemo.Tests
             }
             game.AssertAssassination();
             AssertBatchParity(config,game,spectator);
+            TestContext.WriteLine($"Twin Straits 42, {size}v{size} rotation {rotation} matched at Tick {game.State.Tick}, winner {game.State.WinningTeam}.");
         }
     }
 }

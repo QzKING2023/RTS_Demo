@@ -161,6 +161,35 @@ namespace RtsDemo.Tests
             }
         }
 
+        [TestCase(true), TestCase(false)]
+        public void GroundScoutInvestigatesOffshoreRadarOnlyWhenTheCoastOffersOpticalRange(bool near)
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                Force(0, 2, 3, 101, 113), Force(4, 3, 9, 301)
+            }, width: 40, height: 16, terrain: (_, z) => new MapCell(z >= 6 ? ElevationTier.Seabed : ElevationTier.Plains),
+                configure: unit =>
+                {
+                    if (unit.UnitId != 301) return;
+                    unit.Combat.MoveSpeed = 0;
+                    unit.Weapon = default;
+                });
+            // The nearest shore center is z=22. Both targets start within radar range.
+            world.Place(world.Units[1], 14, 18);
+            world.Place(world.Units[2], 14, near ? 37 : 42);
+            world.EnableAi(42, 0);
+            Advance(world, 15);
+            IntelMask Seen() => world.Manager.GetComponentData<TeamIntel>(world.Units[2]).Team0.Mask;
+            Assert.That(Seen(), Is.EqualTo(IntelMask.Radar));
+            Assert.That(world.Events.Any(e => e.Objective == AiObjectiveKind.Assault), Is.False);
+            Advance(world, 120);
+            TestContext.WriteLine($"Scout {world.Pose(1).Position}, target {world.Pose(2).Position}, shots {world.State.NextShotId}.");
+            Assert.That(Seen().HasFlag(IntelMask.Optical), Is.EqualTo(near));
+            Assert.That(world.Events.Any(e => e.ActorSimId == 2 && e.Objective == AiObjectiveKind.Scout &&
+                math.all(e.TargetCell == new int2(3, 5))), Is.EqualTo(near));
+            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match, true)[0].TotalDamageDealt > 0, Is.EqualTo(near));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void SearchContinuesPastAnUnreachableMirrorUntilItFindsTheCore(bool divided)

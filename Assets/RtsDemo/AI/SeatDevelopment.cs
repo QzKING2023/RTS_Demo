@@ -33,6 +33,15 @@ namespace RtsDemo.AI
                         break;
                     }
                 }
+            // A productive gate can otherwise spend every new increment before
+            // a later-built engineer can connect an outlying deposit.
+            if (!plan.Recovery && !plan.HasUrgentNeed && plan.Expand && plan.Deposit.HasValue && !IncomePending)
+                foreach (var (actor, _) in builders)
+                {
+                    if (Producer(actor.Definition.Identity) || work.ContainsKey(actor.Id)) continue;
+                    (handled ??= new()).Add(actor.Id);
+                    yield return actor;
+                }
             foreach (var actor in c.Allies)
                 if (handled == null || !handled.Contains(actor.Id)) yield return actor;
         }
