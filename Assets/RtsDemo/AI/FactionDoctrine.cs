@@ -94,6 +94,7 @@ namespace RtsDemo.AI
         internal readonly HashSet<(byte seat, uint order)> Assigned = new();
         readonly Dictionary<int2,List<Footprint>> footprints = new();
         internal TerrainRoutes Routes;
+        internal FieldDispatch Field;
         internal DynamicBuffer<TraversalProfile> Profiles;
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
@@ -583,8 +584,11 @@ namespace RtsDemo.AI
 
     internal static class DoctrinePlanning
     {
-        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit) =>
-            c.Commands.Move(unit, ReachableGoal(c, unit, plan.ObjectiveCell), plan.Objective);
+        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit)
+        {
+            c.Field ??= new FieldDispatch(c);
+            c.Field.Dispatch(plan, c, unit);
+        }
 
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
             c.Routes.Resolve(c,u,target);

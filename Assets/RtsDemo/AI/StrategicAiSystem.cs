@@ -255,6 +255,7 @@ namespace RtsDemo.AI
                     if((echo.Mask & IntelMask.Optical)!=0)
                     {
                         var id=row.Identity;
+                        contact.CatalogIndex=id.CatalogIndex;
                         contact.Domain=id.Domain; contact.Tier=id.Tier; contact.Role=id.Role;
                         contact.Structure=id.IsStructure; contact.Core=id.IsCommandCore;
                         if (c.Endgame && id.IsCommandCore && row.Health.Current > 0 && row.Id.Value < c.FocusCoreId)
