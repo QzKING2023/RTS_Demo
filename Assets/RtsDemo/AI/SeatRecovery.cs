@@ -153,7 +153,7 @@ namespace RtsDemo.AI
             {
                 var order = orders[index];
                 if (order.SeatIndex != c.Seat.SeatIndex || order.Status != (pause ? WorkStatus.Active : WorkStatus.Paused) ||
-                    !c.Assigned.Contains((order.SeatIndex, order.Id)) ||
+                    !builders.Exists(b => work.TryGetValue(b.actor.Id, out var assigned) && assigned.Id == order.Id) ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 float2 remaining = Remaining(order, product);
                 if (pause && (remaining.y == 0 || Rate(order, true).y == 0)) continue;

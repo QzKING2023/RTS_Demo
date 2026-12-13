@@ -263,6 +263,30 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(extractorSurvives ? 4 : 0));
         }
 
+        [TestCase(WorkStatus.Active, 2)]
+        [TestCase(WorkStatus.Paused, 1)]
+        public void DeferredRetoolBudgetsOnlyTheCreditSettlementWillGive(WorkStatus prior, int products)
+        {
+            using var w = TwoFactories(53);
+            var initial = w.State.NextSimId;
+            w.Orders.Add(new WorkOrder
+            {
+                Id = 1, ProducerId = 3, UnitId = 111, Progress = .5f,
+                Kind = WorkKind.Production, Status = prior, Position = new float2(14, 10)
+            });
+            StreamingEconomyTests.Assign(w, 2, 1);
+            w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 3, NewOrderId = 2, TargetUnitId = 112, ExitPosition = new float2(14, 10)
+            });
+            w.StepAiFull();
+            w.StepFull(100);
+            Assert.That(w.State.NextSimId - initial, Is.EqualTo(products));
+            Assert.That(w.Orders.Length, Is.EqualTo(products + 1));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(products == 2 ? .5f : 18f).Within(.001));
+        }
+
         [TestCase(14, true), TestCase(-10, false), TestCase(94, false)]
         public void QueuedRetoolConsumesOneCommitmentAndRejectionReleasesIt(int x, bool legalExit)
         {

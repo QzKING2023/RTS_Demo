@@ -219,14 +219,8 @@ namespace RtsDemo.AI
                 TargetId = target, UpgradeTier = upgrade };
             if (kind == WorkKind.Production && work.TryGetValue(actor.Id, out var prior))
             {
-                if (prior.InvestedMass == 0 && prior.InvestedEnergy == 0 && prior.Progress > 0 &&
-                    c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
-                {
-                    prior.InvestedMass = prior.Progress * previous.Combat.MassCost;
-                    prior.InvestedEnergy = prior.Progress * previous.Combat.EnergyCost;
-                }
-                quote.Progress = UniversalFactoryMath.ComputeRetool(prior.InvestedMass, prior.InvestedEnergy,
-                    product.Combat.MassCost, product.Combat.EnergyCost).Progress;
+                c.Catalog.Value.TryGetById(prior.UnitId, out var previous);
+                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, previous, product, c.Observation.Economy.UsesEnergy).Progress;
             }
             return quote;
         }
@@ -255,6 +249,7 @@ namespace RtsDemo.AI
             if (work.TryGetValue(actor.Id, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 Committed -= Remaining(prior, previous);
+                if (prior.Status == WorkStatus.Paused) Paused -= Remaining(prior, previous);
                 if (prior.Kind == WorkKind.Production && IsCombat(previous) &&
                     (prior.Id == 0 || RoleNeeds.CanDeliver(c, actor, prior, previous)))
                     PendingRoles[(int)previous.Identity.Role]--;
