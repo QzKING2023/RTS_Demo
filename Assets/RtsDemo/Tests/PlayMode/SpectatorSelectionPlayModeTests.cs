@@ -56,7 +56,8 @@ namespace RtsDemo.Tests.PlayMode
             bool symbol = false;
             foreach (int direction in new[] { -1, 1 })
             {
-                for (int i = 0; i < 12; ++i)
+                double deadline = Time.unscaledTimeAsDouble + 1;
+                while (Time.unscaledTimeAsDouble < deadline)
                 {
                     var pixel = duel.View.WorldToScreenPoint(pose.Center);
                     InputSystem.QueueStateEvent(input.Mouse,
