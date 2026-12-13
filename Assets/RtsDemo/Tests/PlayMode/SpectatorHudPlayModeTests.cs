@@ -484,6 +484,13 @@ namespace RtsDemo.Tests.PlayMode
             try
             {
                 duel.View.targetTexture = target;
+                // Stack before the first presentation sample so a paused frame sees the new pose.
+                using (var units = duel.Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitPose)))
+                using (var all = units.ToEntityArray(Unity.Collections.Allocator.Temp))
+                {
+                    Entity Find(int id) => all.First(e => duel.Manager.GetComponentData<UnitIdentity>(e).UnitId == id);
+                    duel.Manager.SetComponentData(Find(103), duel.Manager.GetComponentData<UnitPose>(Find(111)));
+                }
                 foreach (var mode in new[] { SpectatorView.Tactical, SpectatorView.FullMap })
                 {
                     zoom.SetView(mode, new Vector2(138, 110));
@@ -529,7 +536,7 @@ namespace RtsDemo.Tests.PlayMode
                     var simId = Symbol(id).SimId;
                     return zoom.Projections.First(p => p.Value.SimId == simId).Key;
                 }
-                duel.Manager.SetComponentData(Unit(103), duel.Manager.GetComponentData<UnitPose>(Unit(111)));
+
                 yield return null;
                 yield return null;
                 Assert.That(Symbol(103).Anchor, Is.EqualTo(Symbol(111).Anchor));
