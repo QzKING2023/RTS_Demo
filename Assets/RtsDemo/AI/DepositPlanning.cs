@@ -6,21 +6,13 @@ namespace RtsDemo.AI
 {
     internal static class DepositPlanning
     {
-        internal static void ReleaseOccupied(DoctrineContext c)
+        internal static bool Occupied(DoctrineContext c, WorkOrder order)
         {
             // Only allied and optically identified structures enter this index. An anonymous
             // contact or a passing unit never forfeits the resources already invested.
-            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
-            c.Orders.Refresh(orders);
-            foreach (int index in c.Orders.Active)
-            {
-                var order = orders[index];
-                if (order.SeatIndex != c.Seat.SeatIndex || order.Kind != WorkKind.Construction ||
-                    order.Status > WorkStatus.Paused || !c.Structures.Contains(c.Cell(order.Position)) ||
-                    !c.Catalog.Value.TryGetById(order.UnitId, out var product) || product.Economy.ExtractionRate <= 0) continue;
-                order.Status = WorkStatus.Canceled;
-                orders[index] = order;
-            }
+            return order.Kind == WorkKind.Construction && c.Catalog.Value.TryGetById(order.UnitId, out var product) &&
+                product.Economy.ExtractionRate > 0 && (c.Structures.Contains(c.Cell(order.Position)) ||
+                !c.Free(product, order.Position, structuresOnly:true));
         }
 
         // A builder needs a route to a working position, not to the extractor's footprint.
@@ -77,7 +69,7 @@ namespace RtsDemo.AI
             }
             // Hold the cost and site for this decision only. Revalidate before paying or travelling again.
             if (!c.Catalog.Value.TryGetById(extractor, out var product)) return false;
-            c.Budget.Reserve(builder, product, WorkKind.Construction);
+            c.Budget.Reserve(c.Budget.Quote(builder, product, WorkKind.Construction));
             c.ReserveSite(product, c.Center(cell));
             progress.ToDeposit = true;
             c.Movement[builder.Id] = progress;

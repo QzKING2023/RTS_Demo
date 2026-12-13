@@ -47,9 +47,9 @@ namespace RtsDemo.AI
         protected override void OnCreate()
         {
             RequireForUpdate<AiControlledSeat>();
-            Registry.Register(new LatticeFactionDoctrine());
-            Registry.Register(new AmalgamFactionDoctrine());
-            Registry.Register(new AtlasFactionDoctrine());
+            Registry.Register(new LatticeFactionDoctrine(), c => new LatticeFactionDoctrine.Budget(c));
+            Registry.Register(new AmalgamFactionDoctrine(), c => new AmalgamFactionDoctrine.Budget(c));
+            Registry.Register(new AtlasFactionDoctrine(), c => new AtlasFactionDoctrine.Budget(c));
             live=GetEntityQuery(typeof(UnitSeatTeam),typeof(TeamIntel),typeof(Health));
             wrecks=GetEntityQuery(typeof(Wreckage),typeof(UnitPose));
         }
@@ -122,11 +122,7 @@ namespace RtsDemo.AI
                 c.Terrain=SystemAPI.GetSingletonBuffer<TraversalCell>(true);
                 c.PowerChanges=powerChanges;
                 Observe(c);
-                if (!large)
-                {
-                    DepositPlanning.ReleaseOccupied(c);
-                    observation.Budget = new SeatBudget(c);
-                }
+                if (!large) Registry.Prepare(c);
                 var plan=StrategicCommander.Evaluate(observation);
                 if (!large) plan.Needs.Observe(c.Tick, ref previousNeeds[seat.SeatIndex]);
                 if(large && assaultTick!=0 && c.Tick-assaultTick>=60*MatchState.TickRate)

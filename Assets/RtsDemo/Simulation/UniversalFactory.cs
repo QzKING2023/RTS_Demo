@@ -1,4 +1,5 @@
 using RtsDemo.Core;
+using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -50,6 +51,24 @@ namespace RtsDemo.Simulation
             CombatDomain.SeaSurface or CombatDomain.Submerged => FactoryModuleKind.Naval,
             _ => FactoryModuleKind.None
         };
+
+        public static RetoolResult QuoteRetool(in WorkOrder prior, in UnitDefinitionBlob previous,
+            in UnitDefinitionBlob target, bool usesEnergy)
+        {
+            float mass = 0, energy = 0;
+            if (prior.Kind == WorkKind.Production && prior.Status == WorkStatus.Active)
+            {
+                mass = prior.InvestedMass;
+                energy = prior.InvestedEnergy;
+                // Historical orders may record only progress. Never restore a previous swap's loss.
+                if (mass == 0 && energy == 0 && prior.Progress > 0)
+                {
+                    mass = prior.Progress * previous.Combat.MassCost;
+                    if (usesEnergy) energy = prior.Progress * previous.Combat.EnergyCost;
+                }
+            }
+            return ComputeRetool(mass, energy, target.Combat.MassCost, usesEnergy ? target.Combat.EnergyCost : 0);
+        }
 
         public static RetoolResult ComputeRetool(float investedMass, float investedEnergy,
             float newMassCost, float newEnergyCost)

@@ -58,7 +58,7 @@ namespace RtsDemo.Presentation
 
     [Serializable] public partial class BenchmarkReportData
     {
-        public int SchemaVersion = 1, ExitCode, TickCount;
+        public int SchemaVersion = 2, ExitCode, TickCount;
         public string PerformanceStatus, Status = "Pending", RunId = Guid.NewGuid().ToString("N"), Revision;
         public string BuildGuid, BuildVersion, UnityVersion, OperatingSystem, GraphicsDeviceVersion;
         public string Scenario = "Normal4v4", Map = "TwinStraits", Mode = "Timing", Level;

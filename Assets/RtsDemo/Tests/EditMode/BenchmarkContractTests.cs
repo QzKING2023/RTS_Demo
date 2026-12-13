@@ -126,6 +126,8 @@ namespace RtsDemo.Tests
             report.DescribeScenario(options, options.LaunchConfig());
             report.EvaluateWindow();
             Assert.That(report.Scenario, Is.EqualTo(scenario));
+            Assert.That(report.SchemaVersion, Is.EqualTo(2));
+            Assert.That(report.LoadSource, Is.EqualTo(scenario == "Normal4v4" ? "OrdinaryOpening" : "ScaleOpening"));
             Assert.That(report.Status, Is.EqualTo("InvalidLoad"));
         }
 

@@ -11,6 +11,49 @@ namespace RtsDemo.AI
     {
         public Faction Faction => Faction.Atlas;
 
+        internal sealed class Budget : SeatBudget
+        {
+            internal Budget(DoctrineContext context) : base(context) { }
+            protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
+            protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
+
+            protected override bool Eligible(FriendlyUnit actor, UnitDefinitionBlob product)
+            {
+                if (!Producer(actor.Definition.Identity)) return true;
+                var factory = c.Factory(actor);
+                return product.Identity.Tier <= factory.BaseTier && (factory.ActiveModule == FactoryModuleKind.None ||
+                    UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, product.Identity.Domain));
+            }
+
+            protected override bool Replace(FriendlyUnit actor, WorkOrder prior, UnitDefinitionBlob product, ref WorkOrder quote)
+            {
+                if (!Producer(actor.Definition.Identity) || prior.Kind != WorkKind.Production ||
+                    prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production ||
+                    !c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) return false;
+                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, previous, product, c.Observation.Economy.UsesEnergy).Progress;
+                return true;
+            }
+
+            internal override void Prepare()
+            {
+                base.Prepare();
+                foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
+                {
+                    var factory = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == queued.FactorySimId);
+                    if (factory.Id == 0) continue;
+                    if (queued.UpgradeBaseTier != 0)
+                    {
+                        if (!work.ContainsKey(factory.Id))
+                            Reserve(Quote(factory, factory.Definition, WorkKind.FactoryUpgrade, upgrade: queued.UpgradeBaseTier));
+                        continue;
+                    }
+                    if (!c.Catalog.Value.TryGetById(queued.TargetUnitId, out var product)) continue;
+                    Reserve(Quote(factory, product));
+                    c.ReserveSite(product, queued.ExitPosition, queued.NewOrderId);
+                }
+            }
+        }
+
         public void Apply(in StrategicPlan plan, DoctrineContext c)
         {
             ManagePower(plan,c,109);

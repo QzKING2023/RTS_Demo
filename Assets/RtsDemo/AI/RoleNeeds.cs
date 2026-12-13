@@ -1,6 +1,5 @@
 using RtsDemo.Core;
 using RtsDemo.Simulation;
-using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.AI
@@ -17,30 +16,6 @@ namespace RtsDemo.AI
         {
             fielded = observation.RoleCounts;
             pending = observation.Budget.PendingRoles;
-        }
-
-        // A disconnected gate still owns its investment but cannot cover a current
-        // gap. Evaluate the producer even when an assisting builder was seen first.
-        internal static bool CanDeliver(DoctrineContext c, FriendlyUnit actor, WorkOrder order, UnitDefinitionBlob product)
-        {
-            if (order.ProducerId != 0 && order.ProducerId != actor.Id)
-                actor = c.Allies.Find(u => u.Id == order.ProducerId && u.Seat == c.Seat.SeatIndex);
-            if (actor.Id == 0 || product.Identity.Faction != c.Seat.Faction) return false;
-            if (actor.Definition.Identity.NodeKind == LatticeNodeKind.WarGate)
-            {
-                if (c.Manager.GetComponentData<LatticeConnection>(actor.Entity).Disconnected ||
-                    product.Identity.Tier > c.Manager.GetComponentData<WarGateState>(actor.Entity).Tier) return false;
-            }
-            else if (actor.Definition.Identity.IsUniversalFactory)
-            {
-                var factory = c.Factory(actor);
-                if (product.Identity.Tier > factory.BaseTier || factory.ActiveModule != FactoryModuleKind.None &&
-                    !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, product.Identity.Domain)) return false;
-            }
-            if (math.distance(actor.Pose.Position, order.Position) > actor.Definition.Economy.WorkRange ||
-                !UnitPlacement.At(ref c.Map.Value, product, order.Position).Allowed) return false;
-            return order.Progress < 1 || !order.ExitBlocked && c.Free(product, order.Position, order.Id) ||
-                DoctrinePlanning.Site(c, actor, product, out _);
         }
 
         internal void Request(TacticalRole role) => required[(int)role]++;

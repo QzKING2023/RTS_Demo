@@ -177,6 +177,45 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(mass - 17.5 - (products - 1) * 35).Within(.001));
         }
 
+        [TestCase(Faction.Atlas, false), TestCase(Faction.Lattice, false)]
+        [TestCase(Faction.Atlas, true), TestCase(Faction.Lattice, true)]
+        public void MobileRepairTargetMustRemainInRangeOfAnAssignedBuilder(Faction faction, bool assistant)
+        {
+            ushort core = faction == Faction.Atlas ? (ushort)101 : (ushort)201;
+            ushort mobile = faction == Faction.Atlas ? (ushort)111 : (ushort)214;
+            var seat = CombatTestWorld.Funded(0, 3, 5, assistant ?
+                new[] { core, mobile, (ushort)(core + 5) } : new[] { core, mobile });
+            seat.Faction = faction;
+            seat.StartingMass = 42;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 12,
+                deposits: new[] { new int2(3, 7) });
+            w.Place(w.Units[1], 18, 22);
+            w.Manager.SetComponentData(w.Units[1], new Health { Current = 70 });
+            w.Orders.Add(new WorkOrder
+            {
+                Id = 1, ProducerId = 1, UnitId = mobile, TargetId = 2,
+                Kind = WorkKind.Repair, Position = w.Pose(1).Position
+            });
+            StreamingEconomyTests.Assign(w, 0, 1);
+            if (assistant)
+            {
+                w.Place(w.Units[2], 22, 22);
+                StreamingEconomyTests.Assign(w, 2, 1);
+            }
+            w.StepFull(15);
+            float paid = w.Orders[0].InvestedMass;
+            Assert.That(paid, Is.Positive);
+            w.Place(w.Units[1], 30, 22);
+            w.EnableAi(42, 0);
+            w.Ai.Update();
+            w.Manager.SetComponentData(w.Units[1], new LandOrder());
+            w.StepFull(120);
+            Assert.That(w.Orders[0].Status, Is.EqualTo(assistant ? WorkStatus.Complete : WorkStatus.Canceled));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(assistant ? 17.5f : paid).Within(.001));
+            if (assistant) Assert.That(w.Manager.GetComponentData<Health>(w.Units[1]).Current, Is.EqualTo(140));
+            else Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+        }
+
         [TestCase(WorkStatus.Active, false), TestCase(WorkStatus.Paused, false)]
         [TestCase(WorkStatus.Active, true), TestCase(WorkStatus.Canceled, false)]
         public void LosingOrCancelingTheBuilderReleasesItsSiteAndResources(WorkStatus status, bool detached)
@@ -224,21 +263,65 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(extractorSurvives ? 4 : 0));
         }
 
-        [TestCase(true), TestCase(false)]
-        public void QueuedRetoolConsumesOneCommitmentAndRejectionReleasesIt(bool legalExit)
+        [TestCase(WorkStatus.Active, 2)]
+        [TestCase(WorkStatus.Paused, 1)]
+        public void DeferredRetoolBudgetsOnlyTheCreditSettlementWillGive(WorkStatus prior, int products)
+        {
+            using var w = TwoFactories(53);
+            var initial = w.State.NextSimId;
+            w.Orders.Add(new WorkOrder
+            {
+                Id = 1, ProducerId = 3, UnitId = 111, Progress = .5f,
+                Kind = WorkKind.Production, Status = prior, Position = new float2(14, 10)
+            });
+            StreamingEconomyTests.Assign(w, 2, 1);
+            w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 3, NewOrderId = 2, TargetUnitId = 112, ExitPosition = new float2(14, 10)
+            });
+            w.StepAiFull();
+            w.StepFull(100);
+            Assert.That(w.State.NextSimId - initial, Is.EqualTo(products));
+            Assert.That(w.Orders.Length, Is.EqualTo(products + 1));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(products == 2 ? .5f : 18f).Within(.001));
+        }
+
+        [TestCase(14, true), TestCase(-10, false), TestCase(94, false)]
+        public void QueuedRetoolConsumesOneCommitmentAndRejectionReleasesIt(int x, bool legalExit)
         {
             using var w = TwoFactories(35);
             uint initial = w.State.NextSimId;
             w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 3, NewOrderId = 7, TargetModule = FactoryModuleKind.Land, TargetUnitId = 111,
-                ExitPosition = legalExit ? new float2(14, 10) : new float2(-10, -10)
+                ExitPosition = new float2(x, 10)
             });
             for (int tick = 0; tick < 120; tick++) w.StepAiFull();
             Assert.That(w.Orders.Length, Is.EqualTo(1));
             Assert.That(w.Orders[0].Id == 7, Is.EqualTo(legalExit));
             Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(w.State.NextSimId, Is.EqualTo(initial + 1));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.001));
+        }
+
+        [Test]
+        public void DistantExitCannotReplaceAPartlyPaidProduct()
+        {
+            using var w = TwoFactories(35);
+            void Queue(uint order, ushort product, float x) =>
+                w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
+                {
+                    FactorySimId = 3, NewOrderId = order, TargetUnitId = product, ExitPosition = new float2(x, 10)
+                });
+            Queue(7, 111, 14);
+            w.StepFull(45);
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(17.5).Within(.001));
+            Queue(8, 112, 94);
+            w.StepFull(45);
+            Assert.That(w.Orders.Length, Is.EqualTo(1));
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Manager.GetComponentData<UnitIdentity>(w.Find(w.State.NextSimId)).UnitId, Is.EqualTo(111));
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.001));
         }
 

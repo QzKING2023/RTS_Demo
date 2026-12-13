@@ -6,21 +6,19 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    internal sealed partial class SeatBudget
+    internal abstract partial class SeatBudget
     {
-        readonly List<(FriendlyUnit actor, LatticeConnection connection)> builders = new();
-        internal int DisconnectedGates { get; private set; }
-        internal bool RelayPending { get; private set; }
+        protected readonly List<FriendlyUnit> builders = new();
+        internal bool CapacityPending { get; private protected set; }
+        protected virtual bool RestoringCapacity => false;
         internal bool NeedsRecovery => c.Observation.Economy.UsesEnergy &&
             (c.Observation.Economy.EnergyStalled || WaitingForPower || Available.x < 0 ||
-             Generation.x == 0 && IncomePending || DisconnectedGates > 0 && (Producers == 0 || RelayPending));
+             Generation.x == 0 && IncomePending || RestoringCapacity);
 
-        // Per second at full Mass supply. Forecast the whole subnet again on restart:
-        // a Prime Core assigned to construction stops lending its power to War-Gates.
         internal float2 ActiveDemand => Demand(false);
         internal float2 RecoveryDemand => Demand(true);
 
-        bool Assigned(FriendlyUnit actor, WorkOrder proposal, out WorkOrder job)
+        protected bool Assigned(FriendlyUnit actor, WorkOrder proposal, out WorkOrder job)
         {
             if (actor.Id != proposal.ProducerId) return work.TryGetValue(actor.Id, out job);
             job = proposal;
@@ -31,7 +29,7 @@ namespace RtsDemo.AI
         {
             float2 total = new(0, Upkeep + (restart ? PausedUpkeep : 0));
             HashSet<uint> counted = new();
-            foreach (var (actor, _) in builders)
+            foreach (var actor in builders)
             {
                 if (!Assigned(actor, proposal, out var job) || !restart && job.Status == WorkStatus.Paused ||
                     job.Id != 0 && !counted.Add(job.Id)) continue;
@@ -40,42 +38,29 @@ namespace RtsDemo.AI
             return total;
         }
 
-        float2 Rate(WorkOrder job, bool restart, WorkOrder proposal = default)
+        protected float DirectPower(WorkOrder job, bool restart, WorkOrder proposal, float2 target, bool mobileOnly = false)
         {
-            if (!c.Catalog.Value.TryGetById(job.UnitId, out var product)) return default;
-            var target = job.Position;
-            var network = default(LatticeConnection);
-            bool gate = c.Seat.Faction == Faction.Lattice &&
-                job.Kind is WorkKind.GateUpgrade or WorkKind.Production;
-            if (gate)
-            {
-                var producer = builders.Find(b => b.actor.Id == job.ProducerId);
-                network = producer.connection;
-                if (network.SubnetId == 0) return default;
-                target = producer.actor.Pose.Position;
-            }
-            else if (job.Kind == WorkKind.Repair)
-                target = c.Allies.Find(a => a.Id == job.TargetId).Pose.Position;
-
-            float shared = 0, direct = 0;
-            int gates = 0;
-            foreach (var (actor, connection) in builders)
+            float direct = 0;
+            foreach (var actor in builders)
             {
                 var profile = actor.Definition.Economy;
-                bool assigned = Assigned(actor, proposal, out var other) && (restart || other.Status == WorkStatus.Active);
-                if (gate && connection.SubnetId == network.SubnetId && c.Assignment(actor).WreckId == 0)
-                {
-                    if (!assigned || other.Kind is not (WorkKind.Construction or WorkKind.Repair))
-                        shared += profile.BuildPower;
-                    if (assigned && actor.Definition.Identity.NodeKind == LatticeNodeKind.WarGate &&
-                        other.Kind is WorkKind.Production or WorkKind.GateUpgrade) gates++;
-                }
-                if (!assigned || other.Id != job.Id || job.Id == 0 && actor.Id != job.ProducerId ||
-                    gate && actor.Definition.Identity.IsStructure ||
+                if (!Assigned(actor, proposal, out var other) || !restart && other.Status != WorkStatus.Active ||
+                    other.Id != job.Id || job.Id == 0 && actor.Id != job.ProducerId ||
+                    mobileOnly && actor.Definition.Identity.IsStructure ||
                     math.distancesq(actor.Pose.Position, target) > profile.WorkRange * profile.WorkRange) continue;
                 direct += profile.BuildPower;
             }
-            float power = gate ? LatticeNetwork.GatePower(shared, math.max(1, gates), direct, network.Hops) : direct;
+            return direct;
+        }
+
+        protected virtual float Power(WorkOrder job, bool restart, WorkOrder proposal) =>
+            DirectPower(job, restart, proposal, job.Kind == WorkKind.Repair ?
+                c.Allies.Find(a => a.Id == job.TargetId).Pose.Position : job.Position);
+
+        float2 Rate(WorkOrder job, bool restart, WorkOrder proposal = default)
+        {
+            if (!c.Catalog.Value.TryGetById(job.UnitId, out var product)) return default;
+            float power = Power(job, restart, proposal);
             if (!WorkCosts.ForUpgrade(job.Kind, job.UpgradeTier, out var mass, out var energy, out var time))
             {
                 mass = product.Combat.MassCost;
@@ -132,8 +117,7 @@ namespace RtsDemo.AI
             {
                 float draw = unit.Definition.Economy.EnergyUpkeep;
                 if (unit.Seat != c.Seat.SeatIndex || draw <= 0 || !c.Manager.HasComponent<EnergyConsumer>(unit.Entity) ||
-                    unit.Definition.Identity.NodeKind != LatticeNodeKind.None &&
-                    c.Manager.GetComponentData<LatticeConnection>(unit.Entity).Disconnected) continue;
+                    !Online(unit)) continue;
                 var consumer = c.Manager.GetComponentData<EnergyConsumer>(unit.Entity);
                 if (consumer.Paused == pause || !pause && ActiveDemand.y + draw > Generation.y) continue;
                 consumer.Paused = pause;
@@ -153,7 +137,7 @@ namespace RtsDemo.AI
             {
                 var order = orders[index];
                 if (order.SeatIndex != c.Seat.SeatIndex || order.Status != (pause ? WorkStatus.Active : WorkStatus.Paused) ||
-                    !c.Assigned.Contains((order.SeatIndex, order.Id)) ||
+                    !builders.Exists(b => work.TryGetValue(b.Id, out var assigned) && assigned.Id == order.Id) ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 float2 remaining = Remaining(order, product);
                 if (pause && (remaining.y == 0 || Rate(order, true).y == 0)) continue;
@@ -169,7 +153,7 @@ namespace RtsDemo.AI
                 else if (generatorId != 0) continue;
                 order.Status = pause ? WorkStatus.Paused : WorkStatus.Active;
                 orders[index] = order;
-                foreach (var (actor, _) in builders)
+                foreach (var actor in builders)
                     if (work.TryGetValue(actor.Id, out var prior) && prior.Id == order.Id) work[actor.Id] = order;
                 Paused += pause ? remaining : -remaining;
                 c.Commands.Emit(pause ? AiEventKind.DemandPaused : AiEventKind.DemandResumed, order: order.Id);

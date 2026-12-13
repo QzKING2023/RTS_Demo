@@ -7,13 +7,12 @@ using Unity.Mathematics;
 namespace RtsDemo.AI
 {
     // One seat, one decision. Only the simulation actually pays for an order.
-    internal sealed partial class SeatBudget
+    internal abstract partial class SeatBudget
     {
-        readonly DoctrineContext c;
-        readonly Dictionary<uint, WorkOrder> work = new();
+        protected readonly DoctrineContext c;
+        protected readonly Dictionary<uint, WorkOrder> work = new();
         readonly HashSet<uint> submitted = new();
         readonly HashSet<uint> repairs = new();
-        readonly Dictionary<uint, float> mothers = new();
         // One unassisted T1 production cycle at Build Power 2. This income is shared
         // across the entire seat, never credited separately to each producer.
         const float FundingSeconds = 3;
@@ -31,34 +30,15 @@ namespace RtsDemo.AI
         internal bool Worker, IncomePending, ProducerPending, PowerPending, Shield, Generator;
         internal readonly int[] PendingRoles = new int[7];
 
-        internal float SpareMass(uint motherId) => mothers[motherId];
+        protected SeatBudget(DoctrineContext context) => c = context;
 
-        internal float MotherIncome(uint motherId)
-        {
-            float rate = 0;
-            foreach (var unit in c.Allies)
-                if (unit.Seat == c.Seat.SeatIndex && unit.Definition.Identity.IsSiphonCyst &&
-                    c.Manager.GetComponentData<SiphonCystState>(unit.Entity).ParentMotherId == motherId)
-                    rate += Extraction(unit);
-            return rate;
-        }
+        protected abstract bool Producer(UnitIdentity id);
+        protected virtual TechTier Tier(FriendlyUnit actor) => actor.Definition.Identity.Tier;
+        protected virtual bool Online(FriendlyUnit unit) => true;
+        protected virtual bool Eligible(FriendlyUnit actor, UnitDefinitionBlob product) => true;
+        protected virtual bool Replace(FriendlyUnit actor, WorkOrder prior, UnitDefinitionBlob product, ref WorkOrder quote) => false;
 
-        internal bool ReserveFission(uint motherId, UnitDefinitionBlob product, int2 cell, float split)
-        {
-            if (!mothers.TryGetValue(motherId, out float spare)) return false;
-            float cost = product.Identity.IsCommandCore ? split : product.Combat.MassCost;
-            if (cost < MotherMassRules.T1Mass || spare < cost) return false;
-            mothers[motherId] = spare - cost;
-            Count(product, true);
-            if (product.Identity.IsCommandCore) product.ChassisRadius = MotherMassRules.Radius(split);
-            c.ReserveSite(product, c.Center(cell));
-            return true;
-        }
-
-        static bool Producer(UnitIdentity id) => id.IsUniversalFactory || id.IsMotherMass ||
-            id.NodeKind == LatticeNodeKind.WarGate;
-
-        void Count(UnitDefinitionBlob def, bool pending)
+        protected virtual void Count(UnitDefinitionBlob def, bool pending)
         {
             var profile = def.Economy;
             var id = def.Identity;
@@ -75,7 +55,6 @@ namespace RtsDemo.AI
                 else Producers++;
             }
             if (!pending) return;
-            if (id.NodeKind == LatticeNodeKind.Relay) RelayPending = true;
             if (profile.ExtractionRate > 0) IncomePending = true;
             if (IsCombat(def)) PendingRoles[(int)id.Role]++;
         }
@@ -83,78 +62,93 @@ namespace RtsDemo.AI
         internal static bool IsCombat(UnitDefinitionBlob def) => !def.Identity.IsCommandCore && !def.Identity.IsStructure &&
             (def.Weapon.Mode != WeaponMode.None || def.Identity.Role == TacticalRole.ReconSensor);
 
-        internal SeatBudget(DoctrineContext context)
+        internal virtual void Prepare()
         {
-            c = context;
             var counted = new HashSet<uint>();
             foreach (var unit in c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex) continue;
-                if (unit.Definition.Identity.IsMotherMass)
+                if (!Online(unit)) continue;
+                Count(unit.Definition, false);
+                var profile = unit.Definition.Economy;
+                if (profile.BuildPower > 0) builders.Add(unit);
+                Generation += new float2(Extraction(unit), profile.EnergyGeneration);
+                if (profile.EnergyUpkeep > 0 && c.Manager.HasComponent<EnergyConsumer>(unit.Entity))
                 {
-                    var mother = c.Manager.GetComponentData<MotherMassState>(unit.Entity);
-                    mothers.Add(unit.Id, mother.CurrentMass - MotherMassRules.Floor(mother.CurrentTier));
+                    if (c.Manager.GetComponentData<EnergyConsumer>(unit.Entity).Paused) PausedUpkeep += profile.EnergyUpkeep;
+                    else Upkeep += profile.EnergyUpkeep;
                 }
-                var connection = unit.Definition.Identity.NodeKind == LatticeNodeKind.None ? default :
-                    c.Manager.GetComponentData<LatticeConnection>(unit.Entity);
-                if (connection.Disconnected && unit.Definition.Identity.NodeKind == LatticeNodeKind.WarGate)
-                    DisconnectedGates++;
-                if (!connection.Disconnected)
-                {
-                    Count(unit.Definition, false);
-                    var profile = unit.Definition.Economy;
-                    if (profile.BuildPower > 0) builders.Add((unit, connection));
-                    Generation += new float2(Extraction(unit), profile.EnergyGeneration);
-                    if (profile.EnergyUpkeep > 0 && c.Manager.HasComponent<EnergyConsumer>(unit.Entity))
-                    {
-                        if (c.Manager.GetComponentData<EnergyConsumer>(unit.Entity).Paused) PausedUpkeep += profile.EnergyUpkeep;
-                        else Upkeep += profile.EnergyUpkeep;
-                    }
-                }
-                if (unit.Definition.Economy.BuildPower <= 0 ||
+            }
+            ReleaseInvalidWork();
+            foreach (var unit in c.Allies)
+            {
+                if (unit.Seat != c.Seat.SeatIndex || unit.Definition.Economy.BuildPower <= 0 ||
                     !DoctrinePlanning.Active(c, unit, out var order) || order.SeatIndex != unit.Seat ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 work[unit.Id] = order;
                 if (!counted.Add(order.Id)) continue;
                 if (order.Kind == WorkKind.Repair) repairs.Add(order.TargetId);
                 if (order.Kind == WorkKind.Construction || order.Kind == WorkKind.Production &&
-                    (!IsCombat(product) || RoleNeeds.CanDeliver(c, unit, order, product))) Count(product, true);
+                    (!IsCombat(product) || CanDeliver(unit, order, product))) Count(product, true);
                 var remaining = Remaining(order, product);
                 Committed += remaining;
                 if (order.Status == WorkStatus.Paused) Paused += remaining;
             }
-            if (c.Seat.Faction == Faction.Atlas)
-                foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
-                {
-                    var factory = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == queued.FactorySimId);
-                    if (factory.Id == 0) continue;
-                    if (queued.UpgradeBaseTier != 0)
-                    {
-                        if (!work.ContainsKey(factory.Id))
-                            Reserve(factory, factory.Definition, WorkKind.FactoryUpgrade, upgrade: queued.UpgradeBaseTier);
-                        continue;
-                    }
-                    if (!c.Catalog.Value.TryGetById(queued.TargetUnitId, out var product)) continue;
-                    Reserve(factory, product, WorkKind.Production);
-                    c.ReserveSite(product, queued.ExitPosition, queued.NewOrderId);
-                }
-            if (mothers.Count > 0)
-                foreach (var queued in c.Manager.GetBuffer<AmalgamFissionCommand>(c.Match))
-                    if (c.Catalog.Value.TryGetById(queued.UnitId, out var product))
-                        ReserveFission(queued.MotherSimId, product, queued.SpawnCell, queued.SplitMass);
         }
 
-        float Extraction(FriendlyUnit unit)
+        // Account against the producer even if its assistant appeared first.
+        bool CanDeliver(FriendlyUnit actor, WorkOrder order, UnitDefinitionBlob product)
+        {
+            if (order.ProducerId != 0 && order.ProducerId != actor.Id)
+                actor = c.Allies.Find(u => u.Id == order.ProducerId && u.Seat == c.Seat.SeatIndex);
+            if (actor.Id == 0 || product.Identity.Faction != c.Seat.Faction || !Eligible(actor, product) ||
+                math.distance(actor.Pose.Position, order.Position) > actor.Definition.Economy.WorkRange ||
+                !UnitPlacement.At(ref c.Map.Value, product, order.Position).Allowed) return false;
+            return order.Progress < 1 || !order.ExitBlocked && c.Free(product, order.Position, order.Id) ||
+                DoctrinePlanning.Site(c, actor, product, out _);
+        }
+
+        void ReleaseInvalidWork()
+        {
+            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+            c.Orders.Refresh(orders);
+            foreach (int index in c.Orders.Active)
+            {
+                var order = orders[index];
+                if (order.SeatIndex != c.Seat.SeatIndex || order.Status > WorkStatus.Paused) continue;
+                if (order.Kind == WorkKind.Repair)
+                {
+                    var target = c.Allies.Find(u => u.Seat == order.SeatIndex && u.Id == order.TargetId);
+                    if (target.Id != 0 && builders.Exists(b => c.Assignment(b).OrderId == order.Id &&
+                        math.distance(b.Pose.Position, target.Pose.Position) <= b.Definition.Economy.WorkRange))
+                        continue;
+                }
+                else if (!DepositPlanning.Occupied(c, order)) continue;
+                orders.ElementAt(index).Status = WorkStatus.Canceled;
+            }
+        }
+
+        protected void ReleaseMine(WorkOrder order, UnitDefinitionBlob product)
+        {
+            var remaining = Remaining(order, product);
+            Committed -= remaining;
+            if (order.Status == WorkStatus.Paused) Paused -= remaining;
+            IncomePending = false;
+            foreach (var unit in c.Allies)
+                if (work.TryGetValue(unit.Id, out var job))
+                {
+                    if (job.Id == order.Id) work.Remove(unit.Id);
+                    else if (job.Kind == WorkKind.Construction &&
+                        c.Catalog.Value.TryGetById(job.UnitId, out var other) && other.Economy.ExtractionRate > 0)
+                        IncomePending = true;
+                }
+        }
+
+        protected virtual float Extraction(FriendlyUnit unit)
         {
             float rate = unit.Definition.Economy.ExtractionRate;
             if (rate <= 0) return 0;
             var cell = c.Cell(unit.Pose.Position);
-            if (unit.Definition.Identity.IsSiphonCyst)
-            {
-                var cyst = c.Manager.GetComponentData<SiphonCystState>(unit.Entity);
-                if (math.any(cyst.DepositCell != cell) ||
-                    !c.Allies.Exists(u => u.Seat == unit.Seat && u.Id == cyst.ParentMotherId)) return 0;
-            }
             for (int i = 0; i < c.Map.Value.MassDeposits.Length; i++)
                 if (math.all(c.Map.Value.MassDeposits[i] == cell)) return rate;
             return 0;
@@ -173,61 +167,66 @@ namespace RtsDemo.AI
             return new float2(product.Combat.MassCost, product.Combat.EnergyCost) * remaining;
         }
 
-        WorkOrder Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target, TechTier upgrade)
+        internal readonly struct WorkQuote
         {
-            var quote = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id, Position = actor.Pose.Position,
-                TargetId = target, UpgradeTier = upgrade };
-            if (kind == WorkKind.Production && work.TryGetValue(actor.Id, out var prior))
+            internal readonly WorkOrder Order;
+            internal readonly UnitDefinitionBlob Product;
+            internal readonly bool Available;
+
+            internal WorkQuote(WorkOrder order, UnitDefinitionBlob product, bool available)
             {
-                if (prior.InvestedMass == 0 && prior.InvestedEnergy == 0 && prior.Progress > 0 &&
-                    c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
-                {
-                    prior.InvestedMass = prior.Progress * previous.Combat.MassCost;
-                    prior.InvestedEnergy = prior.Progress * previous.Combat.EnergyCost;
-                }
-                quote.Progress = UniversalFactoryMath.ComputeRetool(prior.InvestedMass, prior.InvestedEnergy,
-                    product.Combat.MassCost, product.Combat.EnergyCost).Progress;
+                Order = order;
+                Product = product;
+                Available = available;
             }
-            return quote;
         }
 
-        internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production,
-            uint target = 0, TechTier upgrade = 0)
+        internal WorkQuote Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production,
+            uint target = 0, WorkStatus status = WorkStatus.Active, TechTier upgrade = 0)
         {
-            if (submitted.Contains(actor.Id) || kind == WorkKind.Repair && repairs.Contains(target)) return false;
-            float2 required = Committed + Remaining(Quote(actor, product, kind, target, upgrade), product);
-            if (work.TryGetValue(actor.Id, out var prior))
-            {
-                if (kind != WorkKind.Production || prior.Kind != WorkKind.Production ||
-                    prior.Status != WorkStatus.Active || !actor.Definition.Identity.IsUniversalFactory ||
-                    !c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) return false;
-                required -= Remaining(prior, previous);
-            }
+            var order = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id,
+                Position = actor.Pose.Position, TargetId = target, UpgradeTier = upgrade, Status = status };
+            bool available = !work.TryGetValue(actor.Id, out var prior) || Replace(actor, prior, product, ref order);
+            return new WorkQuote(order, product, available);
+        }
+
+        internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production) =>
+            CanFund(Quote(actor, product, kind));
+
+        internal bool CanFund(in WorkQuote quote)
+        {
+            var order = quote.Order;
+            if (!quote.Available || submitted.Contains(order.ProducerId) ||
+                order.Kind == WorkKind.Repair && repairs.Contains(order.TargetId)) return false;
+            float2 required = Committed + Remaining(order, quote.Product);
+            if (work.TryGetValue(order.ProducerId, out var prior) &&
+                c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) required -= Remaining(prior, previous);
             // The independently accumulated stock and progress can differ by a few
             // millionths. Stay within settlement's 1e-6 completion threshold.
-            return math.all(required <= FundingLimit + .00003f) || CanRestoreIncome(kind, product);
+            return math.all(required <= FundingLimit + .00003f) || CanRestoreIncome(order.Kind, quote.Product);
         }
 
-        internal void Reserve(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target = 0,
-            WorkStatus status = WorkStatus.Active, TechTier upgrade = 0)
+        internal void Reserve(in WorkQuote quote)
         {
-            if (CanRestoreIncome(kind, product)) ChangeWork(true);
-            if (work.TryGetValue(actor.Id, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
+            var order = quote.Order;
+            var product = quote.Product;
+            if (CanRestoreIncome(order.Kind, product)) ChangeWork(true);
+            if (work.TryGetValue(order.ProducerId, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
-                Committed -= Remaining(prior, previous);
+                var released = Remaining(prior, previous);
+                Committed -= released;
+                if (prior.Status == WorkStatus.Paused) Paused -= released;
                 if (prior.Kind == WorkKind.Production && IsCombat(previous) &&
-                    (prior.Id == 0 || RoleNeeds.CanDeliver(c, actor, prior, previous)))
+                    (prior.Id == 0 || CanDeliver(c.Allies.Find(u => u.Id == order.ProducerId), prior, previous)))
                     PendingRoles[(int)previous.Identity.Role]--;
             }
-            var order = Quote(actor, product, kind, target, upgrade);
-            order.Status = status;
-            if (kind == WorkKind.Repair) repairs.Add(target);
-            work[actor.Id] = order;
-            if (kind == WorkKind.Production || kind == WorkKind.Construction) Count(product, true);
+            if (order.Kind == WorkKind.Repair) repairs.Add(order.TargetId);
+            work[order.ProducerId] = order;
+            if (order.Kind == WorkKind.Production || order.Kind == WorkKind.Construction) Count(product, true);
             var remaining = Remaining(order, product);
             Committed += remaining;
-            if (status == WorkStatus.Paused) Paused += remaining;
-            submitted.Add(actor.Id);
+            if (order.Status == WorkStatus.Paused) Paused += remaining;
+            submitted.Add(order.ProducerId);
         }
     }
 }

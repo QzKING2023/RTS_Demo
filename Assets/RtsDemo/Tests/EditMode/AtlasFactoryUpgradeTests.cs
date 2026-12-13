@@ -132,6 +132,28 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void PausedProductionBlocksUpgradesButCarriesNoCreditIntoANewProduct()
+        {
+            using var w = World();
+            Produce(w, 1, 111);
+            w.StepEconomy(45);
+            var orders = w.Orders;
+            orders.ElementAt(0).Status = WorkStatus.Paused;
+            var held = orders[0];
+            Assert.That(held.InvestedMass, Is.EqualTo(17.5).Within(.001));
+            Upgrade(w, 2, TechTier.T2);
+            w.StepEconomy();
+            Assert.That(w.Orders.Length, Is.EqualTo(1));
+            var before = w.Economy[0];
+            Produce(w, 3, 112);
+            w.StepEconomy(90);
+            Assert.That(w.Orders[0], Is.EqualTo(held));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(before.MassStored - w.Economy[0].MassStored, Is.EqualTo(35).Within(.01));
+            Assert.That(before.EnergyStored - w.Economy[0].EnergyStored, Is.EqualTo(120).Within(.02));
+        }
+
+        [Test]
         public void AnUnassignedOrderCannotUnlockAnIdleFactory()
         {
             using var w = World();

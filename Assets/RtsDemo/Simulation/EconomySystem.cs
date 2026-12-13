@@ -293,6 +293,9 @@ namespace RtsDemo.Simulation
                     continue;
                 }
                 if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production) continue;
+                // A paused order occupies the line for upgrades, but only active
+                // production is canceled and exchanged for retool credit.
+                if (oldIndex >= 0 && orders[oldIndex].Status != WorkStatus.Active) oldIndex = -1;
 
                 var module = command.TargetModule;
                 var target = default(UnitDefinitionBlob);
@@ -304,6 +307,7 @@ namespace RtsDemo.Simulation
                         target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
                         target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier ||
                         command.NewOrderId == 0 || FindUnsortedOrder(orders, command.NewOrderId) >= 0 ||
+                        math.distancesq(unit.Pose.Position, exit) > unit.Definition.Economy.WorkRange * unit.Definition.Economy.WorkRange ||
                         !UnitPlacement.TryPlace(ref map, target, exit, out _))
                         continue;
                     if (module == FactoryModuleKind.None)
@@ -312,21 +316,16 @@ namespace RtsDemo.Simulation
                 }
                 else if (module == FactoryModuleKind.None) continue;
 
-                float investedMass = 0, investedEnergy = 0;
+                WorkOrder exchanged = default;
+                UnitDefinitionBlob oldDefinition = default;
                 if (oldIndex >= 0)
                 {
                     var oldOrder = orders[oldIndex];
-                    bool hasDefinition = catalog.TryGetById(oldOrder.UnitId, out var oldDefinition);
+                    bool hasDefinition = catalog.TryGetById(oldOrder.UnitId, out oldDefinition);
                     if (replacing || !hasDefinition ||
                         !UniversalFactoryMath.ModuleMatchesDomain(module, oldDefinition.Identity.Domain))
                     {
-                        investedMass = oldOrder.InvestedMass;
-                        investedEnergy = oldOrder.InvestedEnergy;
-                        if (investedMass == 0 && investedEnergy == 0 && oldOrder.Progress > 0 && hasDefinition)
-                        {
-                            investedMass = oldOrder.Progress * oldDefinition.Combat.MassCost;
-                            if (seat.UsesEnergy) investedEnergy = oldOrder.Progress * oldDefinition.Combat.EnergyCost;
-                        }
+                        exchanged = oldOrder;
                         oldOrder.Status = WorkStatus.Canceled;
                         orders[oldIndex] = oldOrder;
                         unit.Assignment.OrderId = 0;
@@ -335,13 +334,12 @@ namespace RtsDemo.Simulation
                     }
                 }
 
+                var result = UniversalFactoryMath.QuoteRetool(exchanged, oldDefinition, target, seat.UsesEnergy);
+                seat.TotalMassRetoolLoss += result.LostMass;
+                seat.TotalEnergyRetoolLoss += result.LostEnergy;
                 if (replacing)
                 {
                     if (oldIndex >= 0 && factory.ActiveModule != module) factory.LastHotSwapTick = tick;
-                    var result = UniversalFactoryMath.ComputeRetool(investedMass, investedEnergy,
-                        target.Combat.MassCost, seat.UsesEnergy ? target.Combat.EnergyCost : 0);
-                    seat.TotalMassRetoolLoss += result.LostMass;
-                    seat.TotalEnergyRetoolLoss += result.LostEnergy;
                     orders.Add(new WorkOrder
                     {
                         Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.Production,
@@ -352,11 +350,6 @@ namespace RtsDemo.Simulation
                     factory.ActiveOrderId = command.NewOrderId;
                     factory.RetoolProgress = result.Progress;
                     factory.RetoolFlashTicks = 30;
-                }
-                else
-                {
-                    seat.TotalMassRetoolLoss += investedMass;
-                    seat.TotalEnergyRetoolLoss += investedEnergy;
                 }
 
                 factory.ActiveModule = module;

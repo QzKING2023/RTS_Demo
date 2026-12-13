@@ -1,4 +1,4 @@
-# Windows benchmark report v1
+# Windows benchmark report v2
 
 ## Benchmark budget check
 
@@ -52,6 +52,10 @@ Normal4v4 uses Twin Straits, all eight seats and three factions. TargetUnits is 
 Each sampled tick contributes to mobile min/mean/max and separate structure, wreckage and in-flight projectile peaks. Combat requires eight seats, all factions, shots and damage by each team within each trailing five seconds. Frames uses nearest rank milliseconds and percent at or below 33.3 ms. AvgSimEcsMs and P95SimEcsMs are HUD per-frame values. Width and height use pixels, SystemMemorySize uses MB, times use the indicated suffix. Full baseline acceptance requires both sizes at 2560 wide, seed 42, at least 60 seconds, at least 3000 mobile units, P95 ≤33.3 ms, ≥95% within budget, absolute drift ≤1.5 seconds and passing visual audits. Smoke runs only assess their requested window.
 
 ## Consumer contract
+
+Report schema 2 requires both `Scenario` and `LoadSource`. Match `Normal4v4` with `OrdinaryOpening`, `Scale4v4` with `ScaleOpening`, `Growth` with `ParameterizedOpening`, and direct deployments with `Direct`. The serial matrix carries the source separately as `loadSource` in `results.json`, keeping the hardware and allocation-counter fields in their original positions.
+
+Schema 1 `Normal4v4` reports with `Opening` are readable in report-only mode as `Historical`. They retain the original measurements and cannot satisfy ordinary acceptance. A missing or mismatched opening source makes old medians incomparable and cannot trigger a regression repeat. The source for older direct and Growth medians can still be inferred from those unchanged scenarios. The Editor batch ledger has its own [version boundary](determinism.md).
 
 Check SchemaVersion, RunId, Level, Mode, configuration, process exit, Status, Valid, Passed and FailureReasons together. Only codes 0 and 1 have valid performance samples. Missing JSON is a failure. On output failure consult the player log. A malformed invocation without a usable report path can only return a process status.
 

@@ -28,7 +28,7 @@ namespace RtsDemo.AI
             if ((Recovery || !Budget.Generator) && !Budget.PowerPending) return BuildNeed.Power;
             if (Recovery) return BuildNeed.None;
             if (canTrainWorker && !Budget.Worker) return BuildNeed.Worker;
-            if (Budget.Producers == 0 && !Budget.ProducerPending && !Budget.RelayPending) return BuildNeed.Production;
+            if (Budget.Producers == 0 && !Budget.ProducerPending && !Budget.CapacityPending) return BuildNeed.Production;
             if (Shield && !Budget.Shield) return BuildNeed.Shield;
             if (Expand && canExpand && !Budget.IncomePending) return BuildNeed.Income;
             if (Power && !Budget.PowerPending) return BuildNeed.Power;
