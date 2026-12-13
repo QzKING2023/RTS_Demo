@@ -50,6 +50,7 @@ namespace RtsDemo.Tests.PlayMode
             yield return input.Click(point);
             yield return input.Click(point);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(unit));
+            Assert.That(zoom.IsChasing, Is.False);
             InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point }.WithButton(MouseButton.Left));
             yield return null;
             InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + Vector2.up * 80 });
@@ -211,11 +212,14 @@ namespace RtsDemo.Tests.PlayMode
                     trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
                     var state = new MouseState { position = origin + new Vector2(10, 6) * Mathf.Min(i - 1, steps) };
                     if (i <= steps) state = state.WithButton(MouseButton.Left);
-                    if (i > steps + 2) state.scroll = Vector2.up * (i <= steps + 17 ? -3 : 3);
-                    InputSystem.QueueStateEvent(input.Mouse, state);
+                    if (i <= steps + 1) InputSystem.QueueStateEvent(input.Mouse, state);
+                    // Change the zoom before the render. A wheel event in the following
+                    // Update would put the camera one frame ahead of the captured layers.
+                    if (i > steps + 2) zoom.ZoomBy(i <= steps + 17 ? -.075f : .075f);
                     yield return null;
                     Capture(duel, clip, i);
                     Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                    Assert.That(zoom.IsChasing, Is.False);
                     Assert.That(eye.position.y, Is.GreaterThan(view.nearClipPlane), "Clear the flat seabed");
                     if (zoom.CurrentView == SpectatorView.Near)
                     {
@@ -245,6 +249,17 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
                 Assert.That(Quaternion.Angle(eye.rotation, side), Is.LessThan(.1f));
                 Assert.That(zoom.FocusPoint.z, Is.GreaterThan(start.Position.y));
+                // Repeat via real input while paused at the end of the route.
+                for (int i = 0; i < 24; i++)
+                {
+                    var wheel = Vector2.up * (i < 12 ? -3 : 3);
+                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
+                    yield return null;
+                    if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                    Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                }
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+                Assert.That(eye.position.y, Is.LessThan(MapElevations.Default.WaterY));
                 Open();
                 var baseline = new List<TickDigest>();
                 foreach (var _ in trace)
