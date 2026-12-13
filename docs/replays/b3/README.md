@@ -44,3 +44,30 @@
 全图共 3,859 个可识别投影，含建筑。Ground 2,483、SeaSurface 39、LowAir 971、HighAir 366。以锚点落在 (360,210)–(920,510) 开区间粗查海峡，低空 14 单列、16 折叠，高空 17 单列、28 折叠。该矩形只用于复查截图。自然局这次展开后双击的是低空飞机，高空双击见受控的 [105 与 121](air.md)。Tick 600 的 tactical 画幅内有两名 LOD0 和三名 LOD1 的 111 与旧外观，三方同框另见 ShoreStack。
 
 首次整局运行在此处中断。未限制展开规模时点开 523，单击选中 947，第二击后仍未跟随，见 `69/large/`。保留原 0.4 秒窗口，将每次展开限制为最多 18 个。再点剩余数量时，从上一批末尾的 SimId 之后继续，到尾部再绕回。再次运行时两击间隔 0.134 秒。实际海量队形只走了一次展开，未逐一点击所有 3,859 个对象。在整屏都无空位时仍存在标签回到锚点的限制。
+
+## 一致性结果与复现入口
+
+在 47fe6df 上，带图形设备运行 PlayMode 的 `MixedSpectatorPlayModeTests`，2/2 通过。设置 `RTS_B1_MATCH=1` 以启用整局，`RTS_B1_MATCH_CAPTURE` 指向空目录。复现命令示例使用本机 Unity 目录和仓库根目录，先关闭占用该项目的编辑器。
+
+```powershell
+$env:RTS_B1_MATCH = '1'
+$env:RTS_B1_MATCH_CAPTURE = Join-Path $PWD 'Logs/B3/replay'
+$editor = 'D:/Unity/Engine/6000.7.0f1/Editor/Unity.exe'
+$arguments = "-batchmode -job-worker-count 3 -projectPath `"$PWD`" -runTests -testPlatform PlayMode -testFilter MixedSpectatorPlayModeTests -testResults Logs/b3.xml -logFile Logs/b3.log"
+Start-Process -FilePath $editor -ArgumentList $arguments -Wait -WindowStyle Hidden
+```
+
+本轮实测 **Bravo 获胜，Tick 1–8,964 逐一一致**，另一路 Tick 1–630 一致，均无首差。终局核对 72,470 条事件和 300 个图表采样，事件 3 可定位，重开后 Tick 0、选择、跟随与事件高亮复位。全局共出现 38 种对象，包括 105 与 121，未出现潜航单位。完整编号与未舍入统计见 `69/natural.log`，报告见 `69/natural.xml`。
+
+| 席位 | 阵营 | 剩余核心 | 淘汰 Tick | 损失 / 击杀 | 伤害 | 获取质量 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | Atlas | 0 | 6,377 | 579 / 48 | 22,890.00 | 69,171.20 |
+| 1 | Lattice | 0 | 6,622 | 559 / 350 | 131,088.33 | 70,761.60 |
+| 2 | Amalgam | 0 | 7,993 | 772 / 159 | 118,322.91 | 140,875.01 |
+| 3 | Atlas | 0 | 8,964 | 631 / 264 | 169,514.55 | 96,488.01 |
+| 4 | Atlas | 1 | — | 292 / 135 | 183,934.00 | 98,467.01 |
+| 5 | Lattice | 0 | 6,577 | 571 / 394 | 133,015.00 | 71,523.20 |
+| 6 | Amalgam | 5 | — | 267 / 216 | 169,842.90 | 159,970.31 |
+| 7 | Atlas | 1 | — | 140 / 161 | 50,072.62 | 97,371.31 |
+
+7f95c59 仅追加多页测试。设置 `RTS_DEPTH_CAPTURE`、`RTS_DENSE_CAPTURE` 到两个新目录，PlayMode 筛选 `DepthBands;DenseSymbols;OverlappingAir;AirBands;WaterFollowPlayModeTests;SpectatorFollowPlayModeTests;SpectatorSelectionPlayModeTests`，20/20 通过。见 `69/controlled.xml`、`69/controlled/` 和 `69/pages/`。在 64 单位静态配置下，共 66 个实例移到 (144,2,102)，全知全图 9 个单列，57 个折叠。两种画幅都连续点击数量标签四次，page-1 至 page-4 每帧 27 个单列、39 个折叠，累计可见实例依次为 27、45、63、66。循环没有困在前两页。
