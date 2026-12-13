@@ -128,8 +128,8 @@ namespace RtsDemo.Presentation
 
         public static int GetTurretIndex(Faction faction) => TurretStart + (int)faction;
 
-        public static int GetTacticalIconIndex(TacticalIconShape shape, TechTier tier) =>
-            TacticalIconStart + TacticalIconMeshLibrary.GetLocalIndex(shape, tier);
+        public static int GetTacticalIconIndex(TacticalIconShape shape, TechTier tier, Faction faction) =>
+            TacticalIconStart + TacticalIconMeshLibrary.GetLocalIndex(shape, tier, faction);
 
         public static MaterialMeshInfo GetMaterialMeshInfo(int meshIndex) =>
             MaterialMeshInfo.FromRenderMeshArrayIndices(MaterialIndex, meshIndex);

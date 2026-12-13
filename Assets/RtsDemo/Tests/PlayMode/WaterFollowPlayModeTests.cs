@@ -33,6 +33,8 @@ namespace RtsDemo.Tests.PlayMode
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.Projections.ContainsKey(target), Is.False);
+            Assert.That(zoom.SelectionDetails, Is.Empty);
             if (!sonar) return;
             var marker = manager.GetComponentData<LocalTransform>(links.SonarDiamond);
             Assert.That(marker.Position.y, Is.EqualTo(3.15f).Within(.001f));

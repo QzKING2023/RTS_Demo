@@ -72,16 +72,18 @@ namespace RtsDemo.Presentation
                 var icon = manager.GetComponentData<RenderBounds>(links.IconEntity).Value;
                 float px = iconHeightPixels / TacticalIconMeshLibrary.NominalHeight;
                 var symbol = new Rect(item.Anchor + (Vector2)(Vector3)icon.Min * px, (Vector2)(Vector3)icon.Extents * (2 * px));
-                if (aids && item.Band is HeightBand.LowAir or HeightBand.HighAir)
+                if (aids && item.Band is HeightBand.LowAir or HeightBand.HighAir or HeightBand.Shallow or HeightBand.Deep)
                 {
-                    bool high = item.Band == HeightBand.HighAir;
+                    bool doubleMark = item.Band is HeightBand.HighAir or HeightBand.Deep;
                     float x = icons ? symbol.xMax : Mathf.Max(model.xMax, center.x + 8);
-                    item.SideMark = new Rect(x + 2, center.y - (high ? 6 : 4), 12, high ? 14 : 9);
+                    item.SideMark = new Rect(x + 2, center.y - (doubleMark ? 6 : 4), 12, doubleMark ? 14 : 9);
                     if (zoomPercent > StrategicZoomMath.BlendEndZoom && map != null)
                         item.GuideEnd = spectatorCamera.WorldToScreenPoint(
                             new Vector3(pose.Position.x, SurfaceHeight(pose.Position), pose.Position.y));
                     symbol.xMax = item.SideMark.xMax;
-                    model.xMax = item.SideMark.xMax;
+                    model.xMax = Mathf.Max(model.xMax, item.SideMark.xMax);
+                    model.yMin = Mathf.Min(model.yMin, item.SideMark.yMin);
+                    model.yMax = Mathf.Max(model.yMax, item.SideMark.yMax);
                 }
                 item.SymbolBounds = icons ? symbol : default;
                 item.HitBounds = icons ? symbol : model;

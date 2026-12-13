@@ -79,7 +79,7 @@ namespace RtsDemo.Presentation
             else if (identity.HasTurret)
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
-                UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
+                UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier, identity.Faction));
 
             CreateLayer(ref layers.RadarSquare, UnitLayerKind.RadarSquare, UnitMeshLibrary.ContactStart + 0);
             CreateLayer(ref layers.RadarHeading, UnitLayerKind.RadarHeading, UnitMeshLibrary.ContactStart + 1);

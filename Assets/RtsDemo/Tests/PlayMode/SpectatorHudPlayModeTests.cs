@@ -85,6 +85,122 @@ namespace RtsDemo.Tests.PlayMode
         [UnityTest]
         public IEnumerator AirBandsAtTallScreen() => AirBands(800);
 
+        [UnityTest]
+        public IEnumerator DepthBandsAtWideScreen() => DepthBands(720);
+
+        [UnityTest]
+        public IEnumerator DepthBandsAtTallScreen() => DepthBands(800);
+
+        private IEnumerator DepthBands(int height)
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.LaunchRoute((104, new(34, 24), new(34, 30)), 0,
+                (120, new(34, 30), new(34, 24)), true,
+                (0, 111, new(30, 12)), (1, 214, new(34, 12)), (2, 311, new(38, 12)),
+                (0, 103, new(34, 27)), (0, 105, new(28, 24)), (3, 121, new(28, 30)));
+            var hud = CreateHudAtResolution(1280, height);
+            hud.SetBootstrap(duel.Spectator);
+            clonedSettings.clearColor = true;
+            var target = RenderTexture.GetTemporary(1280, height, 24);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            void Capture(string phase)
+            {
+                const string variable = "RTS_DEPTH_CAPTURE";
+                var folder = System.Environment.GetEnvironmentVariable(variable);
+                if (string.IsNullOrEmpty(folder)) return;
+                CaptureMarker(variable, $"{height}-{phase}-hud.png");
+                var frame = new Texture2D(target.width, height, TextureFormat.RGB24, false);
+                duel.CaptureFrame(target, frame);
+                File.WriteAllBytes(Path.Combine(folder, $"{height}-{phase}.png"), frame.EncodeToPNG());
+                Object.Destroy(frame);
+            }
+            try
+            {
+                duel.View.targetTexture = target;
+                foreach (var mode in new[] { SpectatorView.Tactical, SpectatorView.FullMap })
+                {
+                    zoom.SetView(mode, new Vector2(138, 110));
+                    yield return null;
+                    yield return null;
+                    var shallow = zoom.Projections[duel.Left];
+                    var deep = zoom.Projections[duel.Right];
+                    Assert.That(shallow.SideMark.width, Is.Positive);
+                    Assert.That(deep.SideMark.height, Is.GreaterThan(shallow.SideMark.height));
+                    Assert.That(deep.GuideEnd.HasValue, Is.EqualTo(mode == SpectatorView.Tactical));
+                    foreach (var unit in new[] { duel.Left, duel.Right })
+                    {
+                        if (mode == SpectatorView.Tactical)
+                        {
+                            zoom.SetView(mode, duel.Manager.GetComponentData<UnitPose>(unit).Position);
+                            yield return null;
+                            yield return null;
+                        }
+                        var mark = zoom.Projections[unit].SideMark.center;
+                        Assert.That(zoom.OnBattlefield(mark), Is.True, $"{mode} {mark}");
+                        yield return input.Click(mark);
+                        yield return null;
+                        Assert.That(zoom.SelectedUnit, Is.EqualTo(unit));
+                        var label = hud.Root.Q<Label>("selection-details");
+                        string band = unit == duel.Left ? "Shallow" : "Deep";
+                        Assert.That(label.text, Does.Contain("Submerged").And.Contain(band)
+                            .And.Contain($"{duel.Manager.GetComponentData<UnitPose>(unit).Elevation:F2}"));
+                        Capture($"{mode}-{band}");
+                    }
+                }
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.G));
+                yield return null;
+                yield return null;
+                Capture("Mono");
+                SpectatorProjection Symbol(int id) => zoom.Projections.Where(pair =>
+                    duel.Manager.GetComponentData<UnitIdentity>(pair.Key).UnitId == id)
+                    .OrderBy(pair => pair.Value.SimId).First().Value;
+                var widths = new[] { 111, 214, 311 }.Select(id => Mathf.RoundToInt(Symbol(id).SymbolBounds.width));
+                Assert.That(widths.Distinct().Count(), Is.EqualTo(3));
+                foreach (int id in new[] { 103, 111, 214, 311 })
+                {
+                    var symbol = Symbol(id);
+                    Assert.That(symbol.SideMark.width, Is.Zero);
+                    yield return input.Click(symbol.DisplayCenter);
+                    Assert.That(duel.Manager.GetComponentData<UnitIdentity>(zoom.SelectedUnit).UnitId, Is.EqualTo(id));
+                    Assert.That(zoom.SelectionDetails, Does.StartWith(id == 103 ? "SeaSurface" : "Land"));
+                }
+                Assert.That(Symbol(105).SideMark.width, Is.Positive);
+                Assert.That(Symbol(121).SideMark.width, Is.Positive);
+                var deepMark = zoom.Projections[duel.Right].SideMark.center;
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.V));
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections[duel.Right].HitBounds.Contains(deepMark), Is.False);
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.H));
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections[duel.Right].SymbolBounds.width, Is.Zero);
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.H, Key.V));
+                yield return null;
+                yield return null;
+                yield return input.Click(zoom.Projections[duel.Right].SideMark.center);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+                var observer = duel.Spectator.PlaybackState;
+                duel.Manager.SetComponentData(duel.Right, new TeamIntel { Team1 = new IntelEcho
+                    { Mask = IntelMask.Sonar, Position = duel.Manager.GetComponentData<UnitPose>(duel.Right).Position } });
+                observer.ObserverTeamIndex = 1;
+                observer.ApplyObserverIntel(duel.Manager);
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections.ContainsKey(duel.Right), Is.False);
+                Assert.That(zoom.SelectionDetails, Is.Empty);
+                Capture("Sonar");
+            }
+            finally
+            {
+                duel.View.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
         private IEnumerator AirBands(int height)
         {
             using var duel = new FixedEngagement();

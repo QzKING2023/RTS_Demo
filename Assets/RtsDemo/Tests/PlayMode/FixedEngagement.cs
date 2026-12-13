@@ -87,11 +87,12 @@ namespace RtsDemo.Tests.PlayMode
         // Let MatchSpawner create every component from the real catalog. The extra loadout
         // entries precede the static reserves in SimId order, even for duplicate unit types.
         public void LaunchRoute((ushort Id, int2 Start, int2 Goal) route, int observer = -1,
-            (ushort Id, int2 Start, int2 Goal)? other = null, bool allied = false)
+            (ushort Id, int2 Start, int2 Goal)? other = null, bool allied = false,
+            params (byte Seat, ushort Id, int2 Cell)[] companions)
         {
             var (unitId, start, goal) = route;
             var config = MatchLaunchConfig.CreateDefault(4);
-            config.Scenario = new ScenarioDeployment(ScenarioKind.Static, 16, new[] { 1, 0, 0, 0 });
+            config.Scenario = new ScenarioDeployment(ScenarioKind.Static, 16 + 2 * companions.Length, new[] { 1, 0, 0, 0 });
             byte second = allied ? (byte)3 : (byte)4;
             MatchSetup setup;
             using (var catalogs = Manager.CreateEntityQuery(typeof(UnitCatalogSingleton)))
@@ -104,19 +105,22 @@ namespace RtsDemo.Tests.PlayMode
                 }
                 config.SetSeatFaction(0, FactionFor(unitId));
                 if (other.HasValue) config.SetSeatFaction(second, FactionFor(other.Value.Id));
+                foreach (var extra in companions) config.SetSeatFaction(extra.Seat, FactionFor(extra.Id));
                 setup = config.BuildMatchSetup(config.BuildMap(), catalog);
             }
             void Add(byte seat, ushort id)
             {
                 var reserve = new StartingUnit { UnitId = id, Count = 1 };
-                setup.Seats[seat].Loadout = new[] { setup.Seats[seat].Loadout[0], reserve };
+                setup.Seats[seat].Loadout = setup.Seats[seat].Loadout.Append(reserve).ToArray();
             }
             Add(0, unitId);
             if (other.HasValue) Add(second, other.Value.Id);
+            foreach (var extra in companions) Add(extra.Seat, extra.Id);
             Spectator.PlaybackState.ObserverTeamIndex = observer;
             Spectator.LaunchMatch(config, null, setup);
             Left = Deploy(unitId, 0, start, goal);
             Right = other.HasValue ? Deploy(other.Value.Id, second, other.Value.Start, other.Value.Goal) : Entity.Null;
+            foreach (var extra in companions) CheckStart(Deploy(extra.Id, extra.Seat, extra.Cell, extra.Cell));
             CheckStart(Left);
             if (Right != Entity.Null) CheckStart(Right);
             var zoom = View.GetComponent<StrategicZoomController>();
