@@ -250,6 +250,7 @@ namespace RtsDemo.AI
                     {
                         if(orders[i].Id!=active.Id) continue;
                         active.Position=alternate;
+                        active.ExitBlocked=false;
                         orders[i]=active;
                         if (!c.Large) c.ReserveSite(blocked, alternate, active.Id);
                         c.Commands.Emit(AiEventKind.ExitRelocated,u.Id,active.Id,blocked,alternate);

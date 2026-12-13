@@ -872,7 +872,12 @@ namespace RtsDemo.Simulation
                     orders[request.OrderIndex] = order;
                     continue;
                 }
-                if (!TryFreePose(ref map, request.Definition, order.Position, out var pose)) continue;
+                if (!TryFreePose(ref map, request.Definition, order.Position, out var pose))
+                {
+                    if (order.Kind == WorkKind.Production) orders.ElementAt(request.OrderIndex).ExitBlocked = true;
+                    continue;
+                }
+                order.ExitBlocked = false;
                 if (request.Subnet != 0)
                 {
                     var gate = gates[request.Target];

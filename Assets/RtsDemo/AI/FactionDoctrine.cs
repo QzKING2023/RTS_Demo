@@ -660,10 +660,11 @@ namespace RtsDemo.AI
         internal static bool AlternateExit(DoctrineContext c, FriendlyUnit actor, WorkOrder order,
             UnitDefinitionBlob product, out float2 position)
         {
-            // A paid order left active by settlement is itself evidence of a blocked
-            // exit. Site excludes its reservation without identifying the obstacle.
+            // Site excludes this order's reservation. The settlement result covers
+            // obstacles the seat cannot identify without revealing the occupant.
             position = default;
-            return (!c.Large || !c.Free(product, order.Position, order.Id)) && Site(c, actor, product, out position);
+            return (!c.Large && order.ExitBlocked || !c.Free(product, order.Position, order.Id)) &&
+                Site(c, actor, product, out position);
         }
 
         internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,bool preferShallows=false)

@@ -39,7 +39,7 @@ namespace RtsDemo.AI
             }
             if (math.distance(actor.Pose.Position, order.Position) > actor.Definition.Economy.WorkRange ||
                 !UnitPlacement.At(ref c.Map.Value, product, order.Position).Allowed) return false;
-            return order.Progress < 1 || c.Free(product, order.Position, order.Id) ||
+            return order.Progress < 1 || !order.ExitBlocked && c.Free(product, order.Position, order.Id) ||
                 DoctrinePlanning.Site(c, actor, product, out _);
         }
 
