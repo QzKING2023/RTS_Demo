@@ -1,0 +1,47 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace RtsDemo.Tests.PlayMode
+{
+    // The batch editor has no focused Game view. Queue normal Input System events there.
+    internal sealed class SpectatorInput : IDisposable
+    {
+        private readonly InputSettings settings = InputSystem.settings;
+        private readonly InputSettings.EditorInputBehaviorInPlayMode editor;
+        private readonly InputSettings.BackgroundBehavior background;
+        public readonly Keyboard Keyboard;
+        public readonly Mouse Mouse;
+
+        public SpectatorInput()
+        {
+            editor = settings.editorInputBehaviorInPlayMode;
+            background = settings.backgroundBehavior;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            Keyboard = InputSystem.AddDevice<Keyboard>();
+            Mouse = InputSystem.AddDevice<Mouse>();
+        }
+
+        public IEnumerator Click(Vector2 position)
+        {
+            var state = new MouseState { position = position };
+            InputSystem.QueueStateEvent(Mouse, state.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(Mouse, state.WithButton(MouseButton.Left, false));
+            yield return null;
+        }
+
+        public void Dispose()
+        {
+            InputSystem.RemoveDevice(Mouse);
+            InputSystem.RemoveDevice(Keyboard);
+            settings.editorInputBehaviorInPlayMode = editor;
+            settings.backgroundBehavior = background;
+        }
+    }
+}
+#endif

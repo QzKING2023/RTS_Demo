@@ -32,8 +32,21 @@ namespace RtsDemo.Presentation
         private World publishedWorld;
         private Entity zoomEntity;
         private bool ownsZoomEntity;
+        private bool leftHeld, dragging, panning;
+        private Vector2 down, previous;
+        private float yaw, pitchOffset;
+        private uint selectionContinuity;
+        private double clickDeadline;
+        private readonly System.Collections.Generic.Dictionary<Entity, float> structures = new();
+        private BlobAssetReference<MapBlueprintBlob> terrainBlob;
+        private Vector3? orbitCenter;
+        private float orbitRadius;
+
+        internal void RegisterStructure(Entity unit, float radius) => structures[unit] = radius;
 
         public float ZoomPercent => zoomPercent;
+        public Entity SelectedUnit { get; private set; }
+        public event System.Action<Entity> DoubleClicked;
         public SpectatorView? CurrentView => zoomPercent switch
         {
             StrategicZoomMath.MaxZoom => SpectatorView.Near,
@@ -46,6 +59,7 @@ namespace RtsDemo.Presentation
         public void Recenter()
         {
             if (!configured) return;
+            orbitCenter = null;
             focus = battlefield.center;
             location = new Vector2(focus.x, focus.z);
             ApplyAndSync();
@@ -65,8 +79,14 @@ namespace RtsDemo.Presentation
             focus = bounds.center;
             location = new Vector2(focus.x, focus.z);
             overviewRotation = transform.rotation;
+            yaw = pitchOffset = 0;
             cameraDistance = Vector3.Dot(focus - transform.position, transform.forward);
             injectedWorld = world;
+            if (world != null && world.IsCreated)
+            {
+                using var maps = world.EntityManager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+                if (!maps.IsEmptyIgnoreFilter) terrainBlob = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+            }
             configured = true;
             ApplyAndSync();
         }
@@ -77,11 +97,14 @@ namespace RtsDemo.Presentation
             ApplyAndSync();
         }
 
-        // Keep only a static map location. Never retain an entity or its altitude.
         public void SetView(SpectatorView view, Vector2? worldXZ = null)
         {
             if (!configured) return;
-            if (worldXZ.HasValue) location = worldXZ.Value;
+            if (worldXZ.HasValue)
+            {
+                orbitCenter = null;
+                location = worldXZ.Value;
+            }
             zoomPercent = view switch
             {
                 SpectatorView.Near => StrategicZoomMath.MaxZoom,
@@ -103,6 +126,7 @@ namespace RtsDemo.Presentation
         public void FocusWorldPosition(Vector2 worldXZ, float? minZoom = null)
         {
             if (!configured) return;
+            orbitCenter = null;
             location = worldXZ;
             if (minZoom > zoomPercent) SetZoom(minZoom.Value);
             else ApplyAndSync();
@@ -119,7 +143,7 @@ namespace RtsDemo.Presentation
         {
             location.x = Mathf.Clamp(location.x, battlefield.min.x, battlefield.max.x);
             location.y = Mathf.Clamp(location.y, battlefield.min.z, battlefield.max.z);
-            var local = new Vector3(location.x, map == null ? battlefield.center.y : SurfaceHeight(location) + .6f, location.y);
+            var local = orbitCenter ?? new Vector3(location.x, map == null ? battlefield.center.y : SurfaceHeight(location) + .6f, location.y);
 
             var view = spectatorCamera;
             float aspect = view.aspect;
@@ -133,7 +157,8 @@ namespace RtsDemo.Presentation
             float detail = Mathf.InverseLerp(tactical, StrategicZoomMath.MaxZoom, zoomPercent);
             float overview = Mathf.InverseLerp(tactical, StrategicZoomMath.MinZoom, zoomPercent);
             float blend = Mathf.SmoothStep(0, 1, overview);
-            float size = Mathf.Lerp(13f, 7.5f, detail) / Mathf.Min(16f / 9, aspect);
+            float closeSize = orbitCenter.HasValue ? Mathf.Max(2, orbitRadius * 3.5f) : 7.5f;
+            float size = Mathf.Lerp(13f, closeSize, detail) / Mathf.Min(16f / 9, aspect);
             // Grow the field of view geometrically. Recenter in screen space so even a
             // corner of the map remains in view as the remembered location moves off axis.
             size *= Mathf.Pow(fit / size, overview);
@@ -141,13 +166,9 @@ namespace RtsDemo.Presentation
 
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
-            float pitch = Mathf.Lerp(46f, 17f, detail);
-            if (map != null)
-            {
-                float clearance = map.Elevations.PlateauY + view.nearClipPlane + framingMargin - focus.y;
-                pitch = Mathf.Max(pitch, Mathf.Asin(Mathf.Clamp01(clearance / distance)) * Mathf.Rad2Deg);
-            }
-            transform.rotation = Quaternion.Slerp(Quaternion.Euler(pitch, -8, 0), overviewRotation, blend);
+            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, 5f, 85f);
+            if (zoomPercent > StrategicZoomMath.BlendEndZoom) pitch = ClearOrbit(pitch, distance);
+            transform.rotation = Quaternion.Slerp(Quaternion.Euler(pitch, yaw - 8, 0), overviewRotation, blend);
             Vector3 forward = transform.forward;
             float reach = StrategicZoomMath.ComputeIconWorldScale(size, view.pixelHeight, markerReach);
             float drop = reach * Mathf.Sqrt(Mathf.Max(0, 1 - forward.y * forward.y));
@@ -208,8 +229,14 @@ namespace RtsDemo.Presentation
 
         private void Update()
         {
-            if (!configured || !Application.IsPlaying(gameObject) || InputBlocked)
+            if (!configured || !Application.IsPlaying(gameObject)) return;
+            TryGetSelection(out _);
+            if (InputBlocked)
+            {
+                leftHeld = panning = false;
+                clickDeadline = 0;
                 return;
+            }
 
             float dt = Time.unscaledDeltaTime;
             float viewHeight = 2f * spectatorCamera.orthographicSize;
@@ -220,16 +247,49 @@ namespace RtsDemo.Presentation
             var mouse = Mouse.current;
             if (mouse != null)
             {
-                bool pick = mouse.leftButton.wasPressedThisFrame && CurrentView == SpectatorView.FullMap;
-                bool drag = mouse.middleButton.isPressed || mouse.rightButton.isPressed;
                 float scroll = mouse.scroll.ReadValue().y;
                 Vector2 pointer = mouse.position.ReadValue();
-                if ((pick || drag || scroll != 0) && OnBattlefield(pointer))
+                if (mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame)
                 {
-                    if (pick) FocusMapPoint(pointer);
-                    if (drag) pan -= mouse.delta.ReadValue() * (viewHeight / Mathf.Max(1, spectatorCamera.pixelHeight));
-                    wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
+                    panning = OnBattlefield(pointer);
+                    clickDeadline = 0;
+                    leftHeld = false;
+                    previous = pointer;
                 }
+                if (panning)
+                {
+                    if (OnBattlefield(pointer))
+                        pan -= (pointer - previous) * (viewHeight / Mathf.Max(1, spectatorCamera.pixelHeight));
+                    panning = mouse.middleButton.isPressed || mouse.rightButton.isPressed;
+                }
+                else
+                {
+                    if (mouse.leftButton.wasPressedThisFrame)
+                    {
+                        leftHeld = OnBattlefield(pointer);
+                        if (!leftHeld) clickDeadline = 0;
+                        dragging = false;
+                        down = previous = pointer;
+                    }
+                    if (leftHeld && !OnBattlefield(pointer)) leftHeld = false;
+                    if (leftHeld)
+                    {
+                        dragging |= (pointer - down).sqrMagnitude >= 25;
+                        if (dragging)
+                        {
+                            clickDeadline = 0;
+                            Orbit(pointer - previous);
+                        }
+                        if (mouse.leftButton.wasReleasedThisFrame)
+                        {
+                            leftHeld = false;
+                            if (!dragging) Click(pointer);
+                        }
+                    }
+                }
+                previous = pointer;
+                if (scroll != 0 && OnBattlefield(pointer))
+                    wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
             }
 
             var keyboard = Keyboard.current;
@@ -287,6 +347,111 @@ namespace RtsDemo.Presentation
                 direction);
         }
 
+        private void Orbit(Vector2 delta)
+        {
+            if (CurrentView == SpectatorView.FullMap) return;
+            // Free orbit remembers a point in space. Only follow should move it on later ticks.
+            if (TryGetSelection(out var pose))
+            {
+                location = pose.Position;
+                orbitCenter = pose.Center;
+                orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
+                    publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
+            }
+            yaw += delta.x * .3f;
+            pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -41f, 68f);
+        }
+
+        private float ClearOrbit(float pitch, float distance)
+        {
+            if (!terrainBlob.IsCreated || publishedWorld == null || !publishedWorld.IsCreated) return pitch;
+            // Raise the eye until the entire sight line clears the stepped surface.
+            // The water plane is deliberately absent from this terrain query.
+            float margin = spectatorCamera.nearClipPlane + .12f;
+            while (pitch < 89)
+            {
+                var offset = Quaternion.Euler(pitch, yaw - 8, 0) * Vector3.back * distance;
+                bool blocked = MapQuery.IsBallisticPathBlocked(ref terrainBlob.Value,
+                    focus - Vector3.up * Mathf.Min(.2f, margin), offset, 0, 1);
+                if (!blocked)
+                {
+                    var segment = new Ray(focus, offset);
+                    foreach (var pair in structures)
+                    {
+                        if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, pair.Key, out var pose, out _)) continue;
+                        var bounds = new Bounds(pose.Center, Vector3.one * (pair.Value * 2.5f + 2 * margin));
+                        if (bounds.Contains(focus) || !bounds.IntersectRay(segment, out float hit) || hit > distance) continue;
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) return pitch;
+                pitch += 3;
+            }
+            return 89;
+        }
+
+        private void Click(Vector2 pointer)
+        {
+            if (publishedWorld != null && publishedWorld.IsCreated)
+            {
+                var unit = SpectatorPicking.Pick(publishedWorld.EntityManager, spectatorCamera,
+                    pointer, ScreenPointToRay(pointer));
+                if (unit != Entity.Null)
+                {
+                    Select(unit, unit == SelectedUnit && Time.unscaledTimeAsDouble < clickDeadline);
+                    return;
+                }
+            }
+            ClearSelection();
+            if (CurrentView == SpectatorView.FullMap) FocusMapPoint(pointer);
+        }
+
+        private void Select(Entity unit, bool doubleClick)
+        {
+            if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, unit, out _, out selectionContinuity))
+            {
+                ClearSelection();
+                return;
+            }
+            SelectedUnit = unit;
+            clickDeadline = doubleClick ? 0 : Time.unscaledTimeAsDouble + .4;
+            if (doubleClick) DoubleClicked?.Invoke(unit);
+        }
+
+        private bool TryGetSelection(out UnitPose pose)
+        {
+            pose = default;
+            if (SelectedUnit == Entity.Null) return false;
+            if (publishedWorld != null && publishedWorld.IsCreated &&
+                SpectatorMotion.TryGetPose(publishedWorld.EntityManager, SelectedUnit, out pose, out uint current) &&
+                current == selectionContinuity) return true;
+            ClearSelection();
+            return false;
+        }
+
+        private void ClearSelection()
+        {
+            SelectedUnit = Entity.Null;
+            clickDeadline = 0;
+        }
+
+        internal bool TryGetMarker(out Vector2 point, out float radius)
+        {
+            point = default;
+            radius = 0;
+            if (!TryGetSelection(out var pose)) return false;
+            var center = spectatorCamera.WorldToScreenPoint(pose.Center);
+            if (center.z <= spectatorCamera.nearClipPlane || !spectatorCamera.pixelRect.Contains(center)) return false;
+            point = new Vector2(center.x, Screen.height - center.y);
+            var manager = publishedWorld.EntityManager;
+            var chassis = manager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity;
+            var scale = manager.GetComponentData<Unity.Transforms.LocalTransform>(chassis).Scale;
+            var edge = spectatorCamera.WorldToScreenPoint((Vector3)pose.Center + transform.right * scale);
+            radius = Mathf.Max(iconHeightPixels * .65f, (edge.x - center.x) * 1.35f + 3);
+            return true;
+        }
+
         private void FocusMapPoint(Vector2 pointer)
         {
             if (map == null) return;
@@ -310,7 +475,10 @@ namespace RtsDemo.Presentation
 
         private void MoveFocus(Vector2 delta)
         {
-            if (delta == Vector2.zero || CurrentView == SpectatorView.FullMap) return;
+            if (delta == Vector2.zero) return;
+            clickDeadline = 0;
+            if (CurrentView == SpectatorView.FullMap) return;
+            orbitCenter = null;
             // Move on the map plane. Sampling terrain again keeps the target grounded on ramps.
             Vector3 move = transform.right * delta.x + Vector3.Cross(transform.right, Vector3.up) * delta.y;
             location += new Vector2(move.x, move.z);
@@ -335,7 +503,15 @@ namespace RtsDemo.Presentation
             manager.SetComponentData(zoomEntity, value);
         }
 
-        private void OnDisable() => ReleaseSingleton();
+        private void OnDisable()
+        {
+            structures.Clear();
+            terrainBlob = default;
+            orbitCenter = null;
+            leftHeld = panning = false;
+            ClearSelection();
+            ReleaseSingleton();
+        }
 
         private void ReleaseSingleton()
         {

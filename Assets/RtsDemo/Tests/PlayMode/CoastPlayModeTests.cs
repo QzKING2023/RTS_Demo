@@ -72,7 +72,17 @@ namespace RtsDemo.Tests.PlayMode
                 var click = new MouseState { position = view.WorldToScreenPoint(water) };
                 InputSystem.QueueStateEvent(mouse, click.WithButton(MouseButton.Left));
                 yield return null;
-                InputSystem.QueueStateEvent(mouse, click);
+                Assert.That(view.orthographic, Is.True, "Press alone can still become an orbit");
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = click.position + Vector2.right * 15 }
+                    .WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, click.WithButton(MouseButton.Left, false));
+                yield return null;
+                Assert.That(view.orthographic, Is.True, "Dragging away and back cancels the click");
+                InputSystem.QueueStateEvent(mouse, click.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, click.WithButton(MouseButton.Left, false));
+                yield return null;
                 Assert.That(view.orthographic, Is.False, "Click into the tactical view");
                 Assert.That(zoom.FocusPoint.z, Is.EqualTo(water.z).Within(.02f));
                 Assert.That(zoom.FocusPoint.x, Is.EqualTo(water.x).Within(.02f));

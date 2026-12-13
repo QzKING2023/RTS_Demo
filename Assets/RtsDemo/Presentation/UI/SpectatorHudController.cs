@@ -102,6 +102,7 @@ namespace RtsDemo.Presentation.UI
         private Button analyticsPillBtn;
         private Button nearView, tacticalView, mapView;
         private StrategicZoomController cameraControl;
+        private VisualElement selection;
 
         // Match orchestrator modal
         private VisualElement modalBackdrop;
@@ -285,6 +286,44 @@ namespace RtsDemo.Presentation.UI
             }
         }
 
+        private void LateUpdate()
+        {
+            if (selection == null) return;
+            if (cameraControl == null || activePlayback.CleanView ||
+                !cameraControl.TryGetMarker(out var pixel, out float radius))
+            {
+                selection.style.display = DisplayStyle.None;
+                return;
+            }
+            float scale = Root.contentRect.width / Screen.width;
+            selection.style.left = (pixel.x - radius) * scale;
+            selection.style.top = (pixel.y - radius) * scale;
+            selection.style.width = selection.style.height = 2 * radius * scale;
+            selection.style.display = DisplayStyle.Flex;
+        }
+
+        private static void DrawSelection(MeshGenerationContext context)
+        {
+            var painter = context.painter2D;
+            float size = context.visualElement.contentRect.width;
+            float line = Mathf.Clamp(size * .04f, 2, 5);
+            painter.BeginPath();
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i % 2 == 0 ? 1 : -1, y = i < 2 ? 1 : -1;
+                var corner = new Vector2(x > 0 ? line : size - line, y > 0 ? line : size - line);
+                painter.MoveTo(corner + Vector2.right * (x * size * .2f));
+                painter.LineTo(corner);
+                painter.LineTo(corner + Vector2.up * (y * size * .2f));
+            }
+            painter.lineWidth = 2 * line;
+            painter.strokeColor = Palette.GetColor(PaletteToken.UnitInkOutline);
+            painter.Stroke();
+            painter.lineWidth = line;
+            painter.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
+            painter.Stroke();
+        }
+
         private void OnUIReload(PanelRenderer renderer, VisualElement rootElement, int version)
         {
             if (rootElement == null || version == uiVersion) return;
@@ -292,6 +331,11 @@ namespace RtsDemo.Presentation.UI
             uiVersion = version;
             if (diagnosticsOpen) SetDiagnostics(false);
             Root = rootElement;
+            selection = new VisualElement { name = "selection-brackets", pickingMode = PickingMode.Ignore };
+            selection.style.position = Position.Absolute;
+            selection.style.display = DisplayStyle.None;
+            selection.generateVisualContent += DrawSelection;
+            Root.Insert(0, selection);
             diagnostics = rootElement.Q<Label>("developer-diagnostics");
 
             QueryElements(rootElement);

@@ -58,6 +58,61 @@ namespace RtsDemo.Tests.PlayMode
 
 #if UNITY_EDITOR
         [UnityTest]
+        public IEnumerator SelectionBracketsTrackTheIdentifiedTargetAndHideWithTheHud()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var hud = CreateHudAtResolution(Screen.width, Screen.height);
+            hud.SetBootstrap(duel.Spectator);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            var pose = duel.Manager.GetComponentData<UnitPose>(duel.Right);
+            zoom.SetView(SpectatorView.Tactical, pose.Position);
+            yield return null;
+            yield return null;
+            Vector2 point = duel.View.WorldToScreenPoint(pose.Center);
+            yield return input.Click(point);
+            yield return null;
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+            var marker = hud.Root.Q("selection-brackets");
+            Assert.That(marker, Is.Not.Null);
+            Assert.That(marker.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(Vector2.Distance(marker.worldBound.center, hud.Root.worldBound.center), Is.LessThan(2));
+            Assert.That(zoom.OnBattlefield(point), Is.True);
+            var folder = System.Environment.GetEnvironmentVariable("RTS_PICK_CAPTURE");
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+                var old = RenderTexture.active;
+                var image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGBA32, false);
+                try
+                {
+                    RenderTexture.active = targetTexture;
+                    image.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+                    File.WriteAllBytes(Path.Combine(folder, "brackets.png"), image.EncodeToPNG());
+                }
+                finally
+                {
+                    RenderTexture.active = old;
+                    Object.Destroy(image);
+                }
+            }
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.G));
+            yield return null;
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.H));
+            yield return null;
+            yield return null;
+            Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+            hud.ToggleCleanView();
+            hud.SetObserverTeam(0);
+            yield return null;
+            yield return null;
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(marker.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+        }
+
+        [UnityTest]
         public IEnumerator CleanViewShowsBothCombatantsInAllSixClips()
         {
             using var duel = new FixedEngagement();
