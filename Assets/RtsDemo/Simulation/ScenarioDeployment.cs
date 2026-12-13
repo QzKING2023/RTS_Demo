@@ -10,7 +10,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
-    public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice }
+    public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice, Scale4v4 }
     internal struct ScriptedOrders : IComponentData { public int Moved, CellCrossings, RampUnits, NearGoalUnits; }
     public sealed class DeploymentException : Exception
     {
@@ -20,13 +20,17 @@ namespace RtsDemo.Simulation
     public sealed class ScenarioDeployment
     {
         readonly ScenarioKind kind;
+        public string Name { get; }
         readonly int count;
         readonly int[] weights;
         static readonly ushort[,] Types = { {111,114,104,105}, {214,203,204,205}, {311,303,310,309} };
 
         public ScenarioDeployment(ScenarioKind kind, int count, int[] weights)
         {
+            if (kind == ScenarioKind.Normal4v4 || !Enum.IsDefined(typeof(ScenarioKind), kind))
+                throw new ArgumentOutOfRangeException(nameof(kind), "Ordinary matches have no scenario deployment.");
             this.kind = kind;
+            Name = kind.ToString();
             this.count = count;
             this.weights = (int[])weights.Clone();
         }
@@ -34,6 +38,7 @@ namespace RtsDemo.Simulation
         // Return true when explicit orders replace the opening production AI.
         public bool Apply(EntityManager manager, Entity match)
         {
+            if (kind == ScenarioKind.Scale4v4) return false;
             if (kind == ScenarioKind.Growth)
             {
                 var macro = manager.GetComponentData<LargeMatchMacroConfig>(match);

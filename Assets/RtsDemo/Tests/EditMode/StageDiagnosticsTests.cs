@@ -20,7 +20,8 @@ namespace RtsDemo.Tests
         [Test]
         public void CaptureOnlyWithinWindowPreservesEveryTick()
         {
-            var config = MatchLaunchConfig.CreateDefault(4, MapPreset.TwinStraits, 42);
+            // Exercise parallel jobs in the original 480-Tick window.
+            var config = MatchLaunchConfig.CreateScale4v4(MapPreset.TwinStraits, 42);
             var expected = new List<TickDigest>();
             var actual = new List<TickDigest>();
             using (var plain = new SpectatorEntryFixture(config))

@@ -13,6 +13,7 @@ namespace RtsDemo.Editor
         [Serializable]
         private sealed class Spec
         {
+            public string Scenario;
             public int SeatsPerTeam;
             public MapPreset MapPreset;
             public uint BaseSeed;
@@ -44,7 +45,7 @@ namespace RtsDemo.Editor
                     if (runner.Completed != before)
                     {
                         var record = runner.Ledger.Records[before];
-                        Debug.Log(FormattableString.Invariant($"Batch {runner.Completed}/{runner.Target} | {record.MapId} | winner {record.WinningTeam} | {record.DurationSeconds:F2}s"));
+                        Debug.Log(FormattableString.Invariant($"Batch {runner.Completed}/{runner.Target} | {record.Scenario} | {record.MapId} | winner {record.WinningTeam} | {record.DurationSeconds:F2}s"));
                     }
                 }
                 if (runner.Status != BatchRunStatus.Completed) throw runner.Error;
@@ -62,7 +63,12 @@ namespace RtsDemo.Editor
         {
             var spec = JsonUtility.FromJson<Spec>(json);
             if (spec?.Seats == null) throw new ArgumentException("Specify the participating seats.", nameof(json));
-            var config = MatchLaunchConfig.CreateDefault(spec.SeatsPerTeam, spec.MapPreset, spec.BaseSeed);
+            var config = spec.Scenario switch
+            {
+                null or "" or "Ordinary" => MatchLaunchConfig.CreateDefault(spec.SeatsPerTeam, spec.MapPreset, spec.BaseSeed),
+                "Scale4v4" when spec.SeatsPerTeam == 4 => MatchLaunchConfig.CreateScale4v4(spec.MapPreset, spec.BaseSeed),
+                _ => throw new ArgumentException("Use Ordinary or Scale4v4 with four seats per team.", nameof(json))
+            };
             for (int i = 0; i < config.Seats.Length; i++) config.Seats[i].Enabled = false;
             foreach (var entry in spec.Seats)
             {

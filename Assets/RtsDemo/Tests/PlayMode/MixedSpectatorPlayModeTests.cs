@@ -40,16 +40,17 @@ namespace RtsDemo.Tests.PlayMode
         public IEnumerator ChangingViewAndObserverPreservesTheOpening() => Replay(false);
 
         [UnityTest, Timeout(3600000)]
-        public IEnumerator NaturalMatchAgreesWithBatchThroughVictoryAndReview()
+        public IEnumerator ScaleMatchAgreesWithBatchThroughVictoryAndReview()
         {
             if (Environment.GetEnvironmentVariable("RTS_B1_MATCH") != "1")
-                Assert.Ignore("Set RTS_B1_MATCH=1 for the complete mixed 4v4 replay.");
+                Assert.Ignore("Set RTS_B1_MATCH=1 for the complete Scale4v4 replay.");
             yield return Replay(true);
         }
 
         private IEnumerator Replay(bool fullMatch)
         {
-            var config = MatchLaunchConfig.CreateDefault(4, MapPreset.TwinStraits, 42);
+            // The B1–B3 camera and group checks refer to this opening's units at Ticks 600 and 4200.
+            var config = MatchLaunchConfig.CreateScale4v4(MapPreset.TwinStraits, 42);
             var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
             using var session = game = new FixedEngagement();
             using var devices = input = new SpectatorInput();
@@ -78,6 +79,7 @@ namespace RtsDemo.Tests.PlayMode
                 Submit("modal-launch-btn");
                 Assert.That(hud.IsMatchmakerOpen, Is.False);
                 Assert.That(game.Spectator.CurrentConfig.SeatsPerTeam, Is.EqualTo(4));
+                Assert.That(hud.Root.Q<Label>("meta-map-label").text, Does.Contain("Scale4v4"));
                 Submit("speed-1-btn");
                 Assert.That(Time.timeScale, Is.EqualTo(1));
                 Submit("view-map-btn");
@@ -229,7 +231,7 @@ namespace RtsDemo.Tests.PlayMode
 
         private void Mark()
         {
-            operation = $"Twin Straits 42 4v4 Tick {game.Tick} {camera.CurrentView} team {Playback.ObserverTeamIndex} " +
+            operation = $"Twin Straits 42 Scale4v4 Tick {game.Tick} {camera.CurrentView} team {Playback.ObserverTeamIndex} " +
                 $"H={Playback.CleanView} G={Playback.CommonColor} speed={Time.timeScale}";
             Debug.Log(operation);
         }
@@ -464,6 +466,7 @@ namespace RtsDemo.Tests.PlayMode
             Submit("victory-rematch-btn");
             yield return null;
             Assert.That(game.Tick, Is.Zero);
+            Assert.That(game.Spectator.CurrentConfig.ScenarioName, Is.EqualTo("Scale4v4"));
             Assert.That(camera.SelectedUnit, Is.EqualTo(Entity.Null));
             Assert.That(camera.FollowedUnit, Is.EqualTo(Entity.Null));
             Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
@@ -528,7 +531,7 @@ namespace RtsDemo.Tests.PlayMode
             string folder = Environment.GetEnvironmentVariable("RTS_B1_MATCH_CAPTURE");
             if (string.IsNullOrEmpty(folder)) yield break;
             Directory.CreateDirectory(folder);
-            string prefix = Path.Combine(folder, $"4v4-{battlefield.height}-{game.Tick}-{name}");
+            string prefix = Path.Combine(folder, $"Scale4v4-{battlefield.height}-{game.Tick}-{name}");
             var frame = new Texture2D(battlefield.width, battlefield.height, TextureFormat.RGBA32, false);
             var old = RenderTexture.active;
             try

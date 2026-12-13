@@ -94,19 +94,20 @@ namespace RtsDemo.Presentation
         public void EvaluateWindow()
         {
             bool equal = WindowMode == "EqualWork";
+            bool fixedOpening = Scenario is "Normal4v4" or "Scale4v4";
             bool incomplete = equal ? TickCount != RequestedTicks || !ContinuousTicks() : WallElapsedSeconds < RequestedSeconds;
             if (incomplete || WallElapsedSeconds <= 0 || Frames == null || Frames.Count == 0 ||
                 TickCount <= 0 || WindowEndTick - WindowStartTick != TickCount)
                 Fail(BenchmarkStatus.InsufficientWindow, "Incomplete frame or Tick window");
             else if (MinLiveMobileUnits < TargetUnits)
                 Fail(BenchmarkStatus.InvalidLoad, $"Minimum mobile population {MinLiveMobileUnits} below {TargetUnits}");
-            else if (Scenario is "Normal4v4" or "Growth" or "Combat" &&
-                (!TwoSidedCombatSustained || (Scenario == "Normal4v4" && PeakInFlightProjectiles <= 0)))
+            else if ((fixedOpening || Scenario is "Growth" or "Combat") &&
+                (!TwoSidedCombatSustained || (fixedOpening && PeakInFlightProjectiles <= 0)))
                 Fail(BenchmarkStatus.InvalidLoad, "Lost two-sided combat continuity");
             else
             {
                 bool observed = false;
-                if (!equal && Scenario == "Normal4v4")
+                if (!equal && fixedOpening)
                 {
                     if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
                         Fail(BenchmarkStatus.MissedTarget, "Frame budget");

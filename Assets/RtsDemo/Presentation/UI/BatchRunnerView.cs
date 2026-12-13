@@ -139,7 +139,7 @@ namespace RtsDemo.Presentation.UI
         }
 
         private static string LastResult(BatchMatchRecord match) => FormattableString.Invariant(
-            $"Last match · {(match.WinningTeam == 0 ? "Alpha" : "Bravo")} won · {match.DurationSeconds:F1}s");
+            $"Last match · {match.Scenario} · {(match.WinningTeam == 0 ? "Alpha" : "Bravo")} won · {match.DurationSeconds:F1}s");
 
         private static string Stats(string name, BatchWinStats stats) => FormattableString.Invariant(
             $"{name} · {stats.Wins}/{stats.Games} wins ({stats.WinRate:P0}) · {stats.AverageDurationSeconds:F1}s avg");

@@ -147,14 +147,14 @@ namespace RtsDemo.Tests
                 }
                 if(seats.Any(s=>s.Faction==Faction.Lattice))
                 {
-                    if(config.SeatsPerTeam==4)
+                    if(config.ScenarioName==nameof(ScenarioKind.Scale4v4))
                         Assert.That(products.Contains(208) && products.Contains(213) && products.Contains(211),Is.True,"Lattice gate, relay and deployed sub-core");
                     else
                         Assert.That(products.Contains(208) && (products.Contains(213) || products.Contains(211) || products.Contains(212)),Is.True,"Lattice gate and network expansion");
                 }
                 if(seats.Any(s=>s.Faction==Faction.Amalgam))
                 {
-                    if(config.SeatsPerTeam==4)
+                    if(config.ScenarioName==nameof(ScenarioKind.Scale4v4))
                         Assert.That(products.Contains(307) && events.Contains(AiEventKind.MotherMassFission),Is.True,"Amalgam cyst and mother split");
                     else
                         Assert.That(products.Contains(307) && products.Any(id=>id>=302 && id<=312 && id!=307),Is.True,"Amalgam cyst and combat fission");
@@ -181,6 +181,7 @@ namespace RtsDemo.Tests
                 }
                 Assert.That(batch.Status,Is.EqualTo(BatchRunStatus.Completed),batch.Error?.ToString());
                 var record=batch.Ledger.Records.Single();
+                Assert.That(record.Scenario,Is.EqualTo(config.ScenarioName));
                 Assert.That(record.WinningTeam,Is.EqualTo(game.State.WinningTeam));
                 Assert.That(record.DurationTicks,Is.EqualTo(game.State.Tick));
                 Assert.That(record.Seats.Where(s=>!s.Won).All(s=>s.Eliminated && s.LiveCoresRemaining==0 && s.EliminationTick>0),Is.True);

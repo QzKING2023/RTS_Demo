@@ -97,6 +97,7 @@ namespace RtsDemo.Presentation
         public bool HasDoctrineEvent, Finished;
         public Entity Match;
         public uint Tick, Seed;
+        public string Scenario;
         public int WinningTeam = -1;
         public MapPreset MapPreset;
         public double MatchTimeSeconds => Tick / (double)MatchState.TickRate;
@@ -135,6 +136,7 @@ namespace RtsDemo.Presentation
             }
             view.Match = source.Match;
             view.Seed = source.Seed;
+            view.Scenario = source.Scenario;
             view.MapPreset = source.MapPreset;
             view.Tick = source.Tick;
             view.WinningTeam = source.WinningTeam;
@@ -242,6 +244,7 @@ namespace RtsDemo.Presentation
 
             snapshot.Match = match;
             snapshot.Seed = config?.Seed ?? 0;
+            snapshot.Scenario = config?.ScenarioName;
             snapshot.MapPreset = config?.MapPreset ?? default;
             snapshot.TeamAlpha = new TeamTelemetrySnapshot { TeamIndex = 0 };
             snapshot.TeamBravo = new TeamTelemetrySnapshot { TeamIndex = 1 };

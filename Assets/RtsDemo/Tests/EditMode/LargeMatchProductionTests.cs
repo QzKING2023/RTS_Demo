@@ -9,7 +9,7 @@ namespace RtsDemo.Tests
         [Test, Timeout(480000)]
         public void Seed42SustainsThreeThousandMobilesInCombatThenFinishes()
         {
-            var config=MatchLaunchConfig.CreateDefault(4,MapPreset.TwinStraits,42);
+            var config=MatchLaunchConfig.CreateScale4v4(MapPreset.TwinStraits,42);
             var spectator=new MatchEntryParityTests.Evidence();
             using var game=new SpectatorEntryFixture(config);
             using var metrics=new ClashMetricsSampler(game.Manager,game.Match);

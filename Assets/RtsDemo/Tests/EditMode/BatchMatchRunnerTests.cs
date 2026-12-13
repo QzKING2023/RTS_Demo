@@ -74,6 +74,7 @@ namespace RtsDemo.Tests
                 if (ordinal == 1 && seeds == BatchSeedStrategy.Incrementing) expected.Seed = 43;
                 if (ordinal == 1 && maps == BatchMapStrategy.CyclePresets) expected.MapPreset = MapPreset.SplitBasin;
                 var record = records[ordinal];
+                Assert.That(record.Scenario, Is.EqualTo("Ordinary"));
                 Assert.That(record.SeatsPerTeam, Is.EqualTo(size));
                 Assert.That(record.LaunchSeed, Is.EqualTo(expected.Seed));
                 Assert.That(record.MapPreset, Is.EqualTo(expected.MapPreset));
@@ -90,6 +91,20 @@ namespace RtsDemo.Tests
                 else AssertAgainstSingleMatch(expected, record);
             }
             Assert.That(runner.Status, Is.EqualTo(BatchRunStatus.Completed));
+        }
+
+        [Test]
+        public void ScaleArchiveCannotBeMistakenForOrdinaryResultsInEitherCsv()
+        {
+            File.WriteAllText(LedgerPath, @"{""Version"":2,""Records"":[
+                {""Scenario"":""Scale4v4"",""SeatsPerTeam"":4,""Seats"":[{""Won"":true},{""TeamIndex"":1}]}]}");
+            BatchMatchLedger.Load(LedgerPath).ExportCsv(directory);
+            foreach (var file in new[] { "matches.csv", "summary.csv" })
+            {
+                var rows = File.ReadAllLines(Path.Combine(directory, file));
+                Assert.That(rows[0], Does.EndWith(",Scenario"));
+                Assert.That(rows.Skip(1), Is.All.EndsWith(",Scale4v4"));
+            }
         }
 
         [Test]
@@ -137,6 +152,7 @@ namespace RtsDemo.Tests
             finally { CultureInfo.CurrentCulture = previous; }
             var rows = File.ReadAllLines(Path.Combine(directory, "matches.csv"));
             Assert.That(rows.Length, Is.EqualTo(9));
+            Assert.That(rows.Skip(1), Is.All.EndsWith(",Legacy"));
             Assert.That(rows[1], Does.Contain("\"A, B\""));
             Assert.That(rows[1], Does.Contain(",2.5,"));
             Assert.That(rows[1], Does.Contain(",Atlas,0,0,2,3,"));
@@ -179,6 +195,18 @@ namespace RtsDemo.Tests
                 Assert.That(Resources.FindObjectsOfTypeAll<UnitDefinitionAsset>().Length, Is.EqualTo(definitions));
             }
             finally { NativeLeakDetection.Mode = previous; }
+        }
+
+        [Test]
+        public void CliScaleOpeningRequiresAnExplicitScenario()
+        {
+            string seats = string.Join(",", Enumerable.Range(0, 8).Select(i =>
+                $"{{\"SeatIndex\":{i},\"TeamIndex\":{i / 4},\"Faction\":{i % 3}}}"));
+            string spec = $"{{\"SeatsPerTeam\":4,\"MatchCount\":2,\"Seats\":[{seats}]}}";
+            Assert.That(BatchMatchCli.ParseSpec(spec).ConfigFor(0).ScenarioName, Is.EqualTo("Ordinary"));
+            string scale = spec.Insert(1, "\"Scenario\":\"Scale4v4\",");
+            Assert.That(BatchMatchCli.ParseSpec(scale).ConfigFor(1).ScenarioName, Is.EqualTo("Scale4v4"));
+            Assert.Throws<ArgumentException>(() => BatchMatchCli.ParseSpec(scale.Replace("Scale4v4", "unknown")));
         }
 
         [Test]

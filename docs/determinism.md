@@ -1,6 +1,23 @@
 # 同版本逐 Tick 验证
 
-混编 4v4 的真实相机、HUD、自然对局与复盘请使用 [B1 PlayMode 对照](replays/mixed-spectator/README.md)。
+## C0 对局入口与历史回放
+
+从 C0-01（#71）开始，普通观战和批跑共用 `MatchLaunchConfig.CreateDefault(人数, 地图, 种子)`。每队可选 1 至 4 席。4v4 仍使用 72 × 52 地图和 32 对附加矿点。对局类型随配置复制、批跑换图换种子和 REMATCH 保留。在观战设置中选择人数会回到普通模式。
+
+| 批跑记录的 Scenario | 入口 | 开局与用途 |
+| --- | --- | --- |
+| Ordinary | 默认配置，玩家基准场景名为 Normal4v4 | 每席一个核心。Atlas 和 Lattice 为 210 物质、720 能量。Amalgam 为 560 体量，无能量。 |
+| Scale4v4 | `MatchLaunchConfig.CreateScale4v4()`，或在 4v4 批跑 JSON 中指定 `"Scenario":"Scale4v4"` | 从核心进行原规模增长。保留 840 物质、2880 能量、14 倍采集与发电、5 倍建造算力以及集中出击。 |
+| Growth | [参数化增长](synthetic-scenarios.md) | 在规模规则上指定目标产量。 |
+| Static、March 等 | [直接部署](synthetic-scenarios.md) | 按请求生成机动单位，使用场景命令。 |
+
+批跑账本 v2 在每条记录及两份 CSV 中写入 Scenario。读取 v1 账本时标为 Legacy，原文件保持不变。旧版未记录场景，须结合提交、配置与原实验目的解释。普通 4v4 的发布门槛见[基准说明](benchmark.md#boundaries-and-units)，规模与合成证据单列。
+
+**首个差异在 Tick 0。** 对 `c07917d` 的 Twin Straits、种子 42，旧入口的 4v4 Atlas 已有 840 物质，普通 1v1 至 3v3 为 210。旧版按人数选择了规模规则。C0 普通 4v4 的同席起始物质为 210。EditMode `MatchModeTests` 另以同库存、同一座采集器和发电设施、同一名指挥官施工六个 Tick。四种普通人数均取得 0.8 物质、2.4 能量、1/15 进度。显式 Scale4v4 取得 11.2 物质、33.6 能量、1/3 进度。隐蔽对照仅改变未被发现的敌军增援，队友无生产，逐 Tick 核对侦察单位的目的地与位置。
+
+**旧版覆盖迁移。** [B1](replays/mixed-spectator/README.md)、[B2](replays/b2/README.md) 与 [B3](replays/b3/README.md) 记录仍对应各自提交。`MixedSpectatorPlayModeTests` 现在显式使用 Scale4v4，保留 Tick 600 跟随 111、Tick 4200 集群、镜头切换、双向交火、复盘和重开检查。原 `RTS_B1_MATCH=1` 仍选择完整规模回放。截图前缀改为 Scale4v4。`StageDiagnosticsTests` 的 480 Tick 并行任务覆盖和 `LargeMatchProductionTests` 的八席存活、三阵营、至少 3,000 个存活机动单位、连续 60 秒双向交火及随后斩首也使用该场景。上述检查不会给普通对局指定部队数、固定时刻、胜方或终局 Tick。
+
+## 同版本模拟对照
 
 四域空间规则请使用 [B0-13 复跑命令和首差记录](replays/space-parity/README.md)，其中包含本页的规则对照、观战与批跑入口、受控交错、潜航绕行、高度资格和旧版事件比较。
 
