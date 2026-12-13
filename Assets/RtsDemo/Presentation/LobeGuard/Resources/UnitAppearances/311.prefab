@@ -176,3 +176,8 @@ MonoBehaviour:
   EffectOrigin: {fileID: 7020056005486509752}
   MovingParts: []
   MotionAmplitude: 0.28
+  Details:
+  - Filter: {fileID: 5678276434952738597}
+    Simplified: {fileID: 4300000, guid: 75de1e92aa516034c8dab3ce8b81db54, type: 2}
+    Silhouette: {fileID: 4300000, guid: 3c04fe76821d7a040955453b17542e8e, type: 2}
+    OmitSilhouette: 0
