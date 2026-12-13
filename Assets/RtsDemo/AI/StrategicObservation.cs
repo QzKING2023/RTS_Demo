@@ -32,6 +32,7 @@ namespace RtsDemo.AI
     public sealed class StrategicObservation
     {
         public SeatEconomy Economy;
+        internal SeatBudget Budget;
         public readonly List<Contact> Contacts = new();
         public readonly int[] RoleCounts = new int[7];
         public TechTier FactoryTier;

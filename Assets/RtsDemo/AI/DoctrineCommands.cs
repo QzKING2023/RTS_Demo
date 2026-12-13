@@ -60,10 +60,16 @@ namespace RtsDemo.AI
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
+            if (!c.Large)
+            {
+                if (status != WorkStatus.Paused && !c.Budget.CanFund(actor, def, kind, target)) return;
+                c.Budget.Reserve(actor, def, kind, target, status);
+            }
             uint id=NextId();
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
                 UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
+            if (!c.Large) c.Assigned.Add((actor.Seat, id));
             Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
                 AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
@@ -76,6 +82,11 @@ namespace RtsDemo.AI
             c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match).Add(new FactoryRetoolCommand {
                 FactorySimId=actor.Id,NewOrderId=id,TargetModule=module,TargetUnitId=def.Identity.UnitId,
                 UpgradeBaseTier=tier,ExitPosition=pos});
+            if (!c.Large && def.Identity.UnitId != 0)
+            {
+                c.Budget.Reserve(actor, def, WorkKind.Production);
+                c.ReserveSite(def, pos, id);
+            }
             Emit(tier!=0?AiEventKind.TierRequested:relocated?AiEventKind.ExitRelocated:
                 c.Factory(actor).ActiveModule==module?AiEventKind.ProductionOrdered:AiEventKind.FactoryRetooled,
                 actor.Id,id,def,pos,module,tier);
