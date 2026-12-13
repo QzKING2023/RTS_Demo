@@ -54,6 +54,7 @@ namespace RtsDemo.Tests.PlayMode
                 yield return input.Click(point);
                 yield return input.Click(point);
                 Assert.That(zoom.IsChasing, Is.True);
+                Assert.That(zoom.SelectionDetails, Does.Contain(id == 105 ? "Low" : "High"));
                 for (int i = 0; i <= 200; ++i)
                 {
                     if (i > 0)

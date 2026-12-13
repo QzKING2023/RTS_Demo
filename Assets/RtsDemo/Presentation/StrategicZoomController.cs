@@ -14,7 +14,7 @@ namespace RtsDemo.Presentation
     [ExecuteAlways]
     [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(Camera))]
-    public sealed class StrategicZoomController : MonoBehaviour
+    public sealed partial class StrategicZoomController : MonoBehaviour
     {
         [SerializeField, Range(StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom)]
         private float zoomPercent = StrategicZoomMath.MaxZoom;
@@ -50,6 +50,21 @@ namespace RtsDemo.Presentation
         public float ZoomPercent => zoomPercent;
         public Entity SelectedUnit { get; private set; }
         public Entity FollowedUnit { get; private set; }
+        public string SelectionDetails
+        {
+            get
+            {
+                if (!TryGetSelection(out _)) return string.Empty;
+                var manager = publishedWorld.EntityManager;
+                var identity = manager.GetComponentData<UnitIdentity>(SelectedUnit);
+                using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+                var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+                var band = catalog.Value.GetByIndex(identity.CatalogIndex).Space.Band;
+                float height = manager.GetComponentData<UnitPose>(SelectedUnit).Elevation;
+                return $"{identity.Domain}  {band}  ·  Sim Y {height:F2}";
+            }
+        }
+
         public bool IsChasing { get; private set; }
         public SpectatorView? CurrentView => zoomPercent switch
         {
@@ -274,6 +289,7 @@ namespace RtsDemo.Presentation
         private void LateUpdate()
         {
             if (FollowedUnit != Entity.Null) ApplyAndSync(IsChasing && !(leftHeld && dragging));
+            ProjectUnits();
         }
 
         private void Chase(UnitPose pose)
@@ -484,7 +500,7 @@ namespace RtsDemo.Presentation
             if (publishedWorld != null && publishedWorld.IsCreated)
             {
                 var unit = SpectatorPicking.Pick(publishedWorld.EntityManager, spectatorCamera,
-                    pointer, ScreenPointToRay(pointer));
+                    pointer, ScreenPointToRay(pointer), projections);
                 if (unit != Entity.Null)
                 {
                     Select(unit, unit == SelectedUnit && Time.unscaledTimeAsDouble < clickDeadline);
@@ -614,6 +630,7 @@ namespace RtsDemo.Presentation
         private void OnDisable()
         {
             structures.Clear();
+            projections.Clear();
             terrainBlob = default;
             orbitCenter = null;
             leftHeld = panning = false;

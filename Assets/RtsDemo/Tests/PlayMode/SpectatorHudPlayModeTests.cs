@@ -64,11 +64,11 @@ namespace RtsDemo.Tests.PlayMode
             {
                 Directory.CreateDirectory(folder);
                 var old = RenderTexture.active;
-                var image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGBA32, false);
+                var image = new Texture2D(targetTexture.width, targetTexture.height, TextureFormat.RGBA32, false);
                 try
                 {
                     RenderTexture.active = targetTexture;
-                    image.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+                    image.ReadPixels(new Rect(0, 0, targetTexture.width, targetTexture.height), 0, 0);
                     File.WriteAllBytes(Path.Combine(folder, file), image.EncodeToPNG());
                 }
                 finally
@@ -76,6 +76,136 @@ namespace RtsDemo.Tests.PlayMode
                     RenderTexture.active = old;
                     Object.Destroy(image);
                 }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AirBandsAtWideScreen() => AirBands(720);
+
+        [UnityTest]
+        public IEnumerator AirBandsAtTallScreen() => AirBands(800);
+
+        private IEnumerator AirBands(int height)
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            void Open() => duel.LaunchRoute((105, new(11, 25), new(17, 25)), 0,
+                (121, new(11, 28), new(17, 28)), allied: true);
+            Open();
+            var view = duel.View;
+            var hud = CreateHudAtResolution(1280, height);
+            hud.SetBootstrap(duel.Spectator);
+            clonedSettings.clearColor = true;
+            var target = RenderTexture.GetTemporary(1280, height, 24);
+            var folder = System.Environment.GetEnvironmentVariable("RTS_BANDS_CAPTURE");
+            var zoom = view.GetComponent<StrategicZoomController>();
+            var manager = duel.Manager;
+            var observer = duel.Spectator.PlaybackState;
+            var trace = new System.Collections.Generic.List<TickDigest>();
+            void Capture(string name)
+            {
+                if (string.IsNullOrEmpty(folder)) return;
+                Directory.CreateDirectory(folder);
+                CaptureMarker("RTS_BANDS_CAPTURE", $"{height}-{name}-hud.png");
+                var frame = new Texture2D(target.width, height, TextureFormat.RGB24, false);
+                duel.CaptureFrame(target, frame);
+                File.WriteAllBytes(Path.Combine(folder, $"{height}-{name}.png"), frame.EncodeToPNG());
+                Object.Destroy(frame);
+                foreach (var unit in new[] { duel.Left, duel.Right })
+                {
+                    if (!zoom.Projections.TryGetValue(unit, out var p)) continue;
+                    File.AppendAllText(Path.Combine(folder, "flight.csv"),
+                        $"{height},{name},{duel.Tick},{p.SimId},{p.Band},{p.Anchor.x:F2},{p.Anchor.y:F2},{p.ModelPixels:F2}," +
+                        $"{manager.GetComponentData<UnitPose>(unit).Elevation:F3},{zoom.SelectedUnit == unit},{zoom.FollowedUnit == unit}\n");
+                }
+            }
+            try
+            {
+                view.targetTexture = target;
+                zoom.SetView(SpectatorView.Tactical);
+                yield return null;
+                yield return null;
+                var low = zoom.Projections[duel.Left];
+                var high = zoom.Projections[duel.Right];
+                Assert.That(low.Band, Is.EqualTo(HeightBand.LowAir));
+                Assert.That(high.Band, Is.EqualTo(HeightBand.HighAir));
+                Assert.That(low.GuideEnd, Is.Not.Null);
+                Assert.That(high.SideMark.width, Is.Positive);
+                Assert.That(Vector2.Distance(low.Anchor, view.WorldToScreenPoint(manager.GetComponentData<UnitPose>(duel.Left).Center)), Is.LessThan(.5f));
+                yield return input.Click(low.Anchor);
+                yield return null;
+                var details = hud.Root.Q<Label>("selection-details");
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Left));
+                Assert.That(details.text, Does.Contain("LowAir"));
+                Capture("tactical");
+                yield return input.Click(low.Anchor);
+                Assert.That(zoom.IsChasing, Is.True);
+                for (int i = 0; i < 110; i++)
+                {
+                    duel.Step(.5f);
+                    trace.Add(TickDigest.Capture(manager, duel.Match));
+                    yield return null;
+                    Assert.That(zoom.SelectionDetails, Does.Contain($"{manager.GetComponentData<UnitPose>(duel.Left).Elevation:F2}"));
+                }
+                yield return null;
+                Capture("near");
+                var reading = details.text;
+                zoom.SetView(SpectatorView.FullMap);
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.G));
+                yield return null;
+                yield return null;
+                Capture("map");
+                var symbol = zoom.Projections[duel.Right];
+                Assert.That(symbol.GuideEnd, Is.Null);
+                Assert.That(symbol.HitBounds.Contains(symbol.SideMark.center), Is.True);
+                Assert.That(details.text, Is.EqualTo(reading));
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.V));
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections[duel.Right].SideMark.width, Is.Zero);
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.V));
+                yield return null;
+                yield return input.Click(symbol.SideMark.center);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+                yield return null;
+                Assert.That(details.text, Does.Contain("HighAir"));
+                yield return input.Click(symbol.SideMark.center);
+                Assert.That(zoom.IsChasing, Is.True);
+                yield return null;
+                Capture("return");
+                void Identify(IntelMask mask)
+                {
+                    manager.SetComponentData(duel.Right, new TeamIntel { Team1 = new IntelEcho
+                        { Mask = mask, Position = manager.GetComponentData<UnitPose>(duel.Right).Position } });
+                    observer.ObserverTeamIndex = 1;
+                    observer.ApplyObserverIntel(manager);
+                }
+                Identify(IntelMask.Radar);
+                Identify(IntelMask.Optical);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+                yield return null;
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                Identify(IntelMask.Radar);
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections.ContainsKey(duel.Right), Is.False);
+                Assert.That(details.text, Is.Empty);
+                Capture("radar");
+                Open();
+                var baseline = new System.Collections.Generic.List<TickDigest>();
+                foreach (var _ in trace)
+                {
+                    duel.Step();
+                    baseline.Add(TickDigest.Capture(manager, duel.Match));
+                }
+                Assert.That(TickDigest.FirstDifference(trace, baseline), Is.Null);
+            }
+            finally
+            {
+                view.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
             }
         }
 
