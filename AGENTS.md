@@ -2,6 +2,10 @@
 
 Unity 6.7 LTS (`6000.7.0f1`, Universal 3D / URP) RTS game design portfolio project.
 
+## First release
+
+When planning, resuming or reporting first-release work, read [ROADMAP.md](ROADMAP.md) for the current stage, next step and evidence. Update it when the handoff, scope or stage status changes.
+
 ## Agent skills
 
 ### Issue tracker
