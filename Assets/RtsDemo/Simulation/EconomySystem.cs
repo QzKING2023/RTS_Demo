@@ -293,6 +293,9 @@ namespace RtsDemo.Simulation
                     continue;
                 }
                 if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production) continue;
+                // A paused order occupies the line for upgrades, but only active
+                // production is canceled and exchanged for retool credit.
+                if (oldIndex >= 0 && orders[oldIndex].Status != WorkStatus.Active) oldIndex = -1;
 
                 var module = command.TargetModule;
                 var target = default(UnitDefinitionBlob);
