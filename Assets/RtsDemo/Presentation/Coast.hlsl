@@ -24,6 +24,6 @@ float _CoastSeconds;
 half3 Atmosphere(half3 color, float3 p)
 {
     float fog = smoothstep(12, 120, distance(_WorldSpaceCameraPos, p));
-    return lerp(color, _CoastHaze, fog * .64 * (1 - unity_OrthoParams.w));
+    return lerp(color, _CoastHaze, fog * .64 * (1 - UNITY_MATRIX_P._m33));
 }
 #endif

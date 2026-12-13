@@ -32,22 +32,18 @@ namespace RtsDemo.Presentation
             return Mathf.Max((halfWidth + margin) / aspect, halfHeight + margin);
         }
 
-        public static float ComputeOrthographicSize(float zoomPercent, float fitSize) =>
-            fitSize * MinZoom / Mathf.Clamp(zoomPercent, MinZoom, MaxZoom);
-
-        public static Vector3 ClampFocusPoint(Vector3 focus, float zoomPercent, Bounds battlefield,
-            Vector3 cameraRight, Vector3 cameraUp, float aspect, float orthoSize)
+        // Both matrices project the same rectangle at the focus distance. Normalize
+        // perspective w to 1 there so each row interpolates in the same units.
+        internal static Matrix4x4 Projection(float size, float aspect, float distance,
+            float near, float far, float blend)
         {
-            Vector3 center = battlefield.center;
-            if (zoomPercent <= MinZoom)
-                return center;
-
-            Vector3 delta = focus - center;
-            float xLimit = Mathf.Max(0f, ProjectHalfExtent(battlefield.extents, cameraRight) - orthoSize * aspect);
-            float yLimit = Mathf.Max(0f, ProjectHalfExtent(battlefield.extents, cameraUp) - orthoSize);
-            float x = Mathf.Clamp(Vector3.Dot(delta, cameraRight), -xLimit, xLimit);
-            float y = Mathf.Clamp(Vector3.Dot(delta, cameraUp), -yLimit, yLimit);
-            return center + cameraRight * x + cameraUp * y;
+            float fov = 2 * Mathf.Atan(size / distance) * Mathf.Rad2Deg;
+            var perspective = Matrix4x4.Perspective(fov, aspect, near, far);
+            var orthographic = Matrix4x4.Ortho(-size * aspect, size * aspect, -size, size, near, far);
+            var result = new Matrix4x4();
+            for (int i = 0; i < 4; i++)
+                result.SetRow(i, Vector4.Lerp(perspective.GetRow(i) / distance, orthographic.GetRow(i), blend));
+            return result;
         }
 
         public static float ComputeIconWorldScale(float orthoSize, int viewportHeightPx, float targetPixels) =>

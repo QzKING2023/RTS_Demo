@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Presentation;
 using RtsDemo.Units;
@@ -69,6 +70,52 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ModelAndFallbackShareTheSameScreenAnchorWithTheirSymbols()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 214, UnitAppearance.LoadDefaults().Where(model => model.UnitId == 111).ToArray());
+            var view = duel.View;
+            var zoom = view.GetComponent<StrategicZoomController>();
+            var target = RenderTexture.GetTemporary(1600, 900, 24);
+            var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                view.targetTexture = target;
+                var folder = System.Environment.GetEnvironmentVariable("RTS_COAST_CAPTURE");
+                for (int step = 0; step <= 20; step++)
+                {
+                    zoom.SetZoom(.44f + .02f * Mathf.Abs(step - 10));
+                    yield return null;
+                    foreach (var unit in new[] { duel.Left, duel.Right })
+                    {
+                        var links = duel.Manager.GetComponentData<UnitLayerLinks>(unit);
+                        float opacity = duel.Manager.GetComponentData<UnitVisualParams>(links.IconEntity).Value.x;
+                        float body = duel.Manager.GetComponentData<UnitVisualParams>(links.ChassisEntity).Value.x;
+                        Assert.That(body + opacity, Is.EqualTo(1).Within(.001f));
+                        if (opacity < .001f) continue;
+                        var icon = duel.Manager.GetComponentData<LocalToWorld>(links.IconEntity);
+                        var pose = duel.Manager.GetComponentData<UnitPose>(unit);
+                        Vector2 anchor = view.WorldToScreenPoint(pose.Center);
+                        Vector2 center = view.WorldToScreenPoint(icon.Position);
+                        Vector2 top = view.WorldToScreenPoint(icon.Position + icon.Value.c1.xyz);
+                        Assert.That(Vector2.Distance(center, anchor), Is.LessThan(.25f), $"step {step}");
+                        Assert.That(top.y - center.y, Is.EqualTo(14).Within(.1f), $"step {step}");
+                    }
+                    if (string.IsNullOrEmpty(folder)) continue;
+                    Directory.CreateDirectory(folder);
+                    duel.CaptureFrame(target, frame);
+                    File.WriteAllBytes(Path.Combine(folder, $"handoff-{step:D2}.png"), frame.EncodeToPNG());
+                }
+            }
+            finally
+            {
+                view.targetTexture = null;
+                Object.DestroyImmediate(frame);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator BothOpponentsFitAndSwitchingViewsPreservesEveryTick()
         {
             using var duel = new FixedEngagement();
@@ -96,7 +143,7 @@ namespace RtsDemo.Tests.PlayMode
                 for (int i = 0; i < actual.Length; i++)
                 {
                     if (i != 0) duel.Step();
-                    zoom.SetView(presets[i % presets.Length]);
+                    zoom.SetZoom(Mathf.Lerp(1, .15f, (15 - Mathf.Abs(i - 15)) / 15f));
                     yield return null;
                     if (i == 15)
                     {

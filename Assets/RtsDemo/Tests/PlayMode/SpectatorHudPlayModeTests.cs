@@ -189,6 +189,12 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(hud.Root.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
                 Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(icon).Value.x, Is.Zero);
                 Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(frame));
+                foreach (float level in new[] { .46f, .54f, .58f, .54f, .46f })
+                {
+                    zoom.SetZoom(level);
+                    yield return null;
+                    Assert.That(duel.Manager.GetComponentData<UnitVisualParams>(icon).Value.x, Is.Zero);
+                }
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
                 yield return null;
                 yield return null;
