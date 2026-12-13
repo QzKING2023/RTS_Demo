@@ -286,5 +286,43 @@ namespace RtsDemo.Tests
                 return trace;
             }
         }
+
+        [Test]
+        public void EngineerSearchIgnoresUnseenDepositsAndRestoresIncomeOnDiscovery()
+        {
+            var discovered = new int2(12, 3);
+            var trace = Trace(discovered);
+            CollectionAssert.AreEqual(trace, Trace(new int2(6, 10)));
+            CollectionAssert.AreEqual(trace, Trace(null));
+
+            List<(float2 position, int2 goal)> Trace(int2? deposit)
+            {
+                var seat = CombatTestWorld.Funded(0, 2, 3, 101, 106, 108, 109, 109, 109, 109);
+                seat.StartingMass = 35;
+                using var world = new CombatTestWorld(new[] { seat, Force(4, 29, 12, 201) },
+                    width: 32, height: 16, terrain: (x, _) => new MapCell(x == 16 ? ElevationTier.Seabed : ElevationTier.Plains),
+                    deposits: deposit.HasValue ? new[] { deposit.Value } : null, configure: unit =>
+                    {
+                        // Only the extractor is affordable, isolating the engineer's choice.
+                        if (unit.UnitId != 107) unit.Combat.MassCost = 100;
+                    });
+                world.Place(world.Units[1], 22, 14);
+                world.EnableAi(42, 0);
+                var result = new List<(float2, int2)>();
+                for (int i = 0; i < 120; i++)
+                {
+                    world.StepAiFull();
+                    result.Add((world.Pose(1).Position, world.Manager.GetComponentData<LandOrder>(world.Units[1]).GoalCell));
+                }
+                Assert.That(world.Orders.Length, Is.Zero);
+                if (deposit.HasValue && math.all(deposit.Value == discovered))
+                {
+                    Advance(world, 300);
+                    Assert.That(world.Economy[0].MassGeneration, Is.EqualTo(4));
+                    Assert.That(world.Economy[0].TotalMassGenerated, Is.Positive);
+                }
+                return result;
+            }
+        }
     }
 }

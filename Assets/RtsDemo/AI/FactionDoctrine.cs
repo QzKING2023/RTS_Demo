@@ -602,7 +602,7 @@ namespace RtsDemo.AI
         internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit)
         {
             c.Field ??= new FieldDispatch(c);
-            c.Field.Dispatch(plan, c, unit);
+            c.Field.Dispatch(plan, unit);
         }
 
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>

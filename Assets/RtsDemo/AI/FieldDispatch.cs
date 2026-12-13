@@ -6,16 +6,25 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    // One allocation per seat decision. The three doctrines submit their field units in SimId order.
+    // One allocation per seat decision. Allies are in SimId order for stable ties.
     internal sealed class FieldDispatch
     {
-        readonly uint guard;
-        readonly int2 post;
-        readonly uint scout;
-        readonly int2 echo;
+        readonly DoctrineContext c;
+        readonly (uint actor, int2 goal) guard, scout;
         readonly Dictionary<uint, int2> defenders = new();
 
-        internal FieldDispatch(DoctrineContext c)
+        internal FieldDispatch(DoctrineContext context)
+        {
+            c = context;
+            ReserveDefenders();
+            scout = InvestigateEcho();
+            guard = WatchDeposit();
+        }
+
+        bool Available(in FriendlyUnit unit) => unit.Seat == c.Seat.SeatIndex &&
+            unit.Definition.Combat.MoveSpeed > 0 && SeatBudget.IsCombat(unit.Definition) && !defenders.ContainsKey(unit.Id);
+
+        void ReserveDefenders()
         {
             foreach (var contact in c.Observation.Contacts)
             {
@@ -28,17 +37,21 @@ namespace RtsDemo.AI
                 int2 goal = default;
                 foreach (var unit in c.Allies)
                 {
-                    if (unit.Seat != c.Seat.SeatIndex || !SeatBudget.IsCombat(unit.Definition) ||
-                        defenders.ContainsKey(unit.Id)) continue;
+                    if (!Available(unit)) continue;
                     float distance = math.distancesq(contact.Echo.Position, unit.Pose.Position);
-                    if (distance >= best || !Approach(c, unit, contact, out var approach)) continue;
+                    if (distance >= best || !Approach(unit, contact, out var approach)) continue;
                     best = distance;
                     selected = unit.Id;
                     goal = approach;
                 }
                 if (selected != 0) defenders.Add(selected, goal);
             }
-            // The echo provides a location, never a unit identity or height.
+        }
+
+        // The echo provides a location, never a unit identity or height.
+        (uint, int2) InvestigateEcho()
+        {
+            (uint, int2) chosen = default;
             float nearest = float.PositiveInfinity;
             foreach (var contact in c.Observation.Contacts)
             {
@@ -50,47 +63,61 @@ namespace RtsDemo.AI
                 foreach (var unit in c.Allies)
                 {
                     var def = unit.Definition;
-                    if (unit.Seat != c.Seat.SeatIndex || !SeatBudget.IsCombat(def) || defenders.ContainsKey(unit.Id) ||
-                        def.Combat.OpticalRange <= range ||
+                    if (!Available(unit) || def.Combat.OpticalRange <= range ||
                         (contact.Echo.Mask & IntelMask.Sonar) != 0 && def.Combat.SonarRange <= 0 ||
-                        math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell)) continue;
-                    scout = unit.Id;
-                    echo = cell;
+                        !CanReach(unit, cell)) continue;
+                    chosen = (unit.Id, cell);
                     nearest = distance;
                     range = def.Combat.OpticalRange;
                 }
             }
-            if (c.Observation.CombatCount < 2) return;
+            return chosen;
+        }
+
+        bool CanReach(in FriendlyUnit unit, int2 cell) =>
+            math.all(DoctrinePlanning.ReachableGoal(c, unit, cell) == cell);
+
+        bool CanGuard(in FriendlyUnit unit) => Available(unit) && unit.Id != scout.actor &&
+            unit.Definition.Identity.Role != TacticalRole.ReconSensor &&
+            (unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0;
+
+        bool OpenPost(in FriendlyUnit unit, int2 cell) => !c.Structures.Contains(cell) &&
+            !c.Observation.Deposits.Contains(cell) && CanReach(unit, cell);
+
+        (uint, int2) WatchDeposit()
+        {
+            var deposits = c.Observation.Deposits;
+            if (deposits.Count == 0 || c.Observation.CombatCount - defenders.Count < 2) return default;
+
+            // Keep the current watch while its site is still visible, unclaimed and reachable.
+            foreach (var unit in c.Allies)
+            {
+                if (!CanGuard(unit) || !c.Movement.TryGetValue(unit.Id, out var progress) ||
+                    progress.Objective != AiObjectiveKind.Contest) continue;
+                var previous = c.Manager.GetComponentData<LandOrder>(unit.Entity);
+                if (!previous.HasGoal || !OpenPost(unit, previous.GoalCell)) continue;
+                for (int d = 0; d < 4; d++)
+                {
+                    var site = previous.GoalCell + TraversalCell.Direction(d);
+                    if (deposits.Contains(site) && CanReach(unit, site)) return (unit.Id, previous.GoalCell);
+                }
+            }
+
+            // Watch the approaches without occupying the collector's construction site.
             foreach (var deposit in c.Observation.Deposits)
             foreach (var unit in c.Allies)
             {
-                var def = unit.Definition;
-                if (unit.Seat != c.Seat.SeatIndex || !SeatBudget.IsCombat(def) || defenders.ContainsKey(unit.Id) ||
-                    unit.Id == scout || def.Identity.Role == TacticalRole.ReconSensor ||
-                    (def.Weapon.TargetDomains & CombatDomainMask.Land) == 0) continue;
-                // Prefer an existing legal watch over a newly revealed, slightly closer deposit.
-                var previous = c.Manager.GetComponentData<LandOrder>(unit.Entity);
-                bool returning = previous.HasGoal && math.csum(math.abs(previous.GoalCell - deposit)) == 1;
-                if (guard != 0 && !returning || math.any(DoctrinePlanning.ReachableGoal(c, unit, deposit) != deposit)) continue;
-                // Watch the approaches without occupying the collector's construction site.
+                if (!CanGuard(unit) || !CanReach(unit, deposit)) continue;
                 for (int d = 0; d < 4; d++)
                 {
                     var cell = deposit + TraversalCell.Direction(d);
-                    if (c.Structures.Contains(cell) || c.Observation.Deposits.Contains(cell) ||
-                        math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell)) continue;
-                    bool keep = returning && math.all(previous.GoalCell == cell);
-                    if (keep || guard == 0)
-                    {
-                        guard = unit.Id;
-                        post = cell;
-                    }
-                    if (keep) return;
-                    if (!returning) break;
+                    if (OpenPost(unit, cell)) return (unit.Id, cell);
                 }
             }
+            return default;
         }
 
-        static bool Approach(DoctrineContext c, in FriendlyUnit unit, in Contact contact, out int2 approach)
+        bool Approach(in FriendlyUnit unit, in Contact contact, out int2 approach)
         {
             var target = c.Catalog.Value.GetByIndex(contact.CatalogIndex);
             approach = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(contact.Echo.Position));
@@ -99,7 +126,7 @@ namespace RtsDemo.AI
                 math.distancesq(c.Center(approach), contact.Echo.Position), contact.Echo.Mask);
         }
 
-        internal void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit)
+        internal void Dispatch(StrategicPlan plan, in FriendlyUnit unit)
         {
             if (defenders.TryGetValue(unit.Id, out var cell))
             {
@@ -115,7 +142,7 @@ namespace RtsDemo.AI
                 int rank = contact.Core ? 3 : contact.Structure ? 2 : 1;
                 float distance = math.distancesq(contact.Echo.Position, unit.Pose.Position);
                 if (rank < priority || rank == priority && distance >= best ||
-                    !Approach(c, unit, contact, out var goal)) continue;
+                    !Approach(unit, contact, out var goal)) continue;
                 cell = goal;
                 priority = rank;
                 best = distance;
@@ -123,8 +150,8 @@ namespace RtsDemo.AI
             if (priority != 0)
                 c.Commands.Move(unit, cell, priority == 3 ? AiObjectiveKind.Assault :
                     priority == 2 ? AiObjectiveKind.Raid : AiObjectiveKind.Contest);
-            else if (unit.Id == scout) c.Commands.Move(unit, echo, AiObjectiveKind.Scout);
-            else if (unit.Id == guard) c.Commands.Move(unit, post, AiObjectiveKind.Contest);
+            else if (unit.Id == scout.actor) c.Commands.Move(unit, scout.goal, AiObjectiveKind.Scout);
+            else if (unit.Id == guard.actor) c.Commands.Move(unit, guard.goal, AiObjectiveKind.Contest);
             else
             {
                 var search = c.Observation.Contacts.Count == 0 ? plan.ObjectiveCell : c.Observation.Search;
