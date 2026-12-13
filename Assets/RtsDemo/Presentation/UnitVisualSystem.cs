@@ -81,6 +81,7 @@ namespace RtsDemo.Presentation
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
                 UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
 
+            manager.AddComponent<IconShift>(layers.IconEntity);
             CreateLayer(ref layers.RadarSquare, UnitLayerKind.RadarSquare, UnitMeshLibrary.ContactStart + 0);
             CreateLayer(ref layers.RadarHeading, UnitLayerKind.RadarHeading, UnitMeshLibrary.ContactStart + 1);
             CreateLayer(ref layers.SonarRings, UnitLayerKind.SonarRings, UnitMeshLibrary.ContactStart + 2);
@@ -270,6 +271,7 @@ namespace RtsDemo.Presentation
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var writer = new LayerWriter
             {
+                Shifts = SystemAPI.GetComponentLookup<IconShift>(true),
                 Zoom = zoom,
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
                 WorldTransforms = SystemAPI.GetComponentLookup<LocalToWorld>(),
@@ -370,6 +372,7 @@ namespace RtsDemo.Presentation
 
         private struct LayerWriter
         {
+            [ReadOnly] public ComponentLookup<IconShift> Shifts;
             public StrategicZoomSingleton Zoom;
             [NativeDisableParallelForRestriction] public ComponentLookup<LocalTransform> Transforms;
             [NativeDisableParallelForRestriction] public ComponentLookup<LocalToWorld> WorldTransforms;
@@ -394,6 +397,9 @@ namespace RtsDemo.Presentation
                         layer.Transform.Position = Zoom.CameraFocus + Zoom.CameraForward * Zoom.BillboardDepth
                             + (delta - Zoom.CameraForward * depth) * (planeW / w);
                         layer.Transform.Scale *= planeW;
+                        if (Shifts.TryGetComponent(entity, out var shift))
+                            layer.Transform.Position += layer.Transform.Scale *
+                                (Zoom.CameraRight * shift.Value.x + Zoom.CameraUp * shift.Value.y);
                     }
                 }
                 WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, hullDepth);

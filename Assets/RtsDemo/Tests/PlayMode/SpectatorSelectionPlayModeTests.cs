@@ -202,7 +202,7 @@ namespace RtsDemo.Tests.PlayMode
                 zoom.SetZoom(level);
                 yield return null;
                 var before = duel.View.worldToCameraMatrix;
-                Vector2 point = duel.View.WorldToScreenPoint(pose.Center);
+                var point = zoom.Projections[unit].DisplayCenter;
                 yield return input.Click(point);
                 Assert.That(zoom.SelectedUnit, Is.EqualTo(unit), $"pick {unit} at {level}, pixel {point}");
                 Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(before));

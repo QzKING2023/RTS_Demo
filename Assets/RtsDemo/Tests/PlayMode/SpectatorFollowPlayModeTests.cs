@@ -172,8 +172,7 @@ namespace RtsDemo.Tests.PlayMode
             observer.ObserverTeamIndex = 0;
             observer.ApplyObserverIntel(manager);
             yield return null;
-            var target = manager.GetComponentData<UnitPose>(unit);
-            Vector2 point = duel.View.WorldToScreenPoint(target.Center);
+            var point = zoom.Projections[unit].DisplayCenter;
             yield return input.Click(point);
             yield return input.Click(point);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(unit));

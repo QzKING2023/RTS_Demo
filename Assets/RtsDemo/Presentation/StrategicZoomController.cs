@@ -290,6 +290,7 @@ namespace RtsDemo.Presentation
         {
             if (FollowedUnit != Entity.Null) ApplyAndSync(IsChasing && !(leftHeld && dragging));
             ProjectUnits();
+            LayoutSymbols();
         }
 
         private void Chase(UnitPose pose)
@@ -569,6 +570,12 @@ namespace RtsDemo.Presentation
             if (!TryGetSelection(out var pose)) return false;
             var center = spectatorCamera.WorldToScreenPoint(pose.Center);
             if (center.z <= spectatorCamera.nearClipPlane || !spectatorCamera.pixelRect.Contains(center)) return false;
+            if (projections.TryGetValue(SelectedUnit, out var item) && item.SymbolBounds.width > 0)
+            {
+                point = new Vector2(item.DisplayCenter.x, OutputHeight - item.DisplayCenter.y);
+                radius = iconHeightPixels * .65f;
+                return true;
+            }
             point = new Vector2(center.x, OutputHeight - center.y);
             float scale = SelectionRadius();
             var edge = spectatorCamera.WorldToScreenPoint((Vector3)pose.Center + transform.right * scale);
@@ -631,6 +638,7 @@ namespace RtsDemo.Presentation
         {
             structures.Clear();
             projections.Clear();
+            previousSymbols.Clear();
             terrainBlob = default;
             orbitCenter = null;
             leftHeld = panning = false;
