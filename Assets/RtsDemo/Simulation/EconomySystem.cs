@@ -307,6 +307,7 @@ namespace RtsDemo.Simulation
                         target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
                         target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier ||
                         command.NewOrderId == 0 || FindUnsortedOrder(orders, command.NewOrderId) >= 0 ||
+                        math.distancesq(unit.Pose.Position, exit) > unit.Definition.Economy.WorkRange * unit.Definition.Economy.WorkRange ||
                         !UnitPlacement.TryPlace(ref map, target, exit, out _))
                         continue;
                     if (module == FactoryModuleKind.None)

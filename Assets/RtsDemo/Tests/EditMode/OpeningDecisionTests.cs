@@ -224,21 +224,41 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(extractorSurvives ? 4 : 0));
         }
 
-        [TestCase(true), TestCase(false)]
-        public void QueuedRetoolConsumesOneCommitmentAndRejectionReleasesIt(bool legalExit)
+        [TestCase(14, true), TestCase(-10, false), TestCase(94, false)]
+        public void QueuedRetoolConsumesOneCommitmentAndRejectionReleasesIt(int x, bool legalExit)
         {
             using var w = TwoFactories(35);
             uint initial = w.State.NextSimId;
             w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 3, NewOrderId = 7, TargetModule = FactoryModuleKind.Land, TargetUnitId = 111,
-                ExitPosition = legalExit ? new float2(14, 10) : new float2(-10, -10)
+                ExitPosition = new float2(x, 10)
             });
             for (int tick = 0; tick < 120; tick++) w.StepAiFull();
             Assert.That(w.Orders.Length, Is.EqualTo(1));
             Assert.That(w.Orders[0].Id == 7, Is.EqualTo(legalExit));
             Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(w.State.NextSimId, Is.EqualTo(initial + 1));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.001));
+        }
+
+        [Test]
+        public void DistantExitCannotReplaceAPartlyPaidProduct()
+        {
+            using var w = TwoFactories(35);
+            void Queue(uint order, ushort product, float x) =>
+                w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Add(new FactoryRetoolCommand
+                {
+                    FactorySimId = 3, NewOrderId = order, TargetUnitId = product, ExitPosition = new float2(x, 10)
+                });
+            Queue(7, 111, 14);
+            w.StepFull(45);
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(17.5).Within(.001));
+            Queue(8, 112, 94);
+            w.StepFull(45);
+            Assert.That(w.Orders.Length, Is.EqualTo(1));
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Manager.GetComponentData<UnitIdentity>(w.Find(w.State.NextSimId)).UnitId, Is.EqualTo(111));
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.001));
         }
 
