@@ -16,6 +16,20 @@ namespace RtsDemo.AI
     public sealed class FactionDoctrineRegistry
     {
         readonly Dictionary<Faction,IFactionDoctrine> doctrines = new();
+        readonly Dictionary<Faction,System.Func<DoctrineContext,SeatBudget>> budgets = new();
+
+        internal void Register(IFactionDoctrine doctrine, System.Func<DoctrineContext,SeatBudget> createBudget)
+        {
+            Register(doctrine);
+            budgets[doctrine.Faction] = createBudget;
+        }
+
+        internal void Prepare(DoctrineContext context)
+        {
+            context.Observation.Budget = budgets[context.Seat.Faction](context);
+            context.Budget.Prepare();
+        }
+
         public void Register(IFactionDoctrine doctrine) => doctrines[doctrine.Faction] = doctrine;
         public bool TryGet(Faction faction,out IFactionDoctrine doctrine) => doctrines.TryGetValue(faction,out doctrine);
     }

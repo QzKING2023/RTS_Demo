@@ -69,7 +69,7 @@ namespace RtsDemo.AI
             }
             // Hold the cost and site for this decision only. Revalidate before paying or travelling again.
             if (!c.Catalog.Value.TryGetById(extractor, out var product)) return false;
-            c.Budget.Reserve(builder, product, WorkKind.Construction);
+            c.Budget.Reserve(c.Budget.Quote(builder, product, WorkKind.Construction));
             c.ReserveSite(product, c.Center(cell));
             progress.ToDeposit = true;
             c.Movement[builder.Id] = progress;

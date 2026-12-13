@@ -9,6 +9,61 @@ namespace RtsDemo.AI
     public sealed class AmalgamFactionDoctrine : IFactionDoctrine
     {
         public Faction Faction => Faction.Amalgam;
+
+        internal sealed class Budget : SeatBudget
+        {
+            readonly Dictionary<uint, float> mothers = new();
+
+            internal Budget(DoctrineContext context) : base(context) { }
+            protected override bool Producer(UnitIdentity id) => id.IsMotherMass;
+
+            internal override void Prepare()
+            {
+                base.Prepare();
+                foreach (var unit in c.Allies)
+                {
+                    if (unit.Seat != c.Seat.SeatIndex || !unit.Definition.Identity.IsMotherMass) continue;
+                    var mother = c.Manager.GetComponentData<MotherMassState>(unit.Entity);
+                    mothers.Add(unit.Id, mother.CurrentMass - MotherMassRules.Floor(mother.CurrentTier));
+                }
+                foreach (var queued in c.Manager.GetBuffer<AmalgamFissionCommand>(c.Match))
+                    if (c.Catalog.Value.TryGetById(queued.UnitId, out var product))
+                        ReserveFission(queued.MotherSimId, product, queued.SpawnCell, queued.SplitMass);
+            }
+
+            protected override float Extraction(FriendlyUnit unit)
+            {
+                if (!unit.Definition.Identity.IsSiphonCyst) return 0;
+                var cyst = c.Manager.GetComponentData<SiphonCystState>(unit.Entity);
+                return math.all(cyst.DepositCell == c.Cell(unit.Pose.Position)) &&
+                    c.Allies.Exists(u => u.Seat == unit.Seat && u.Id == cyst.ParentMotherId) ? base.Extraction(unit) : 0;
+            }
+
+            internal float SpareMass(uint motherId) => mothers[motherId];
+
+            internal float MotherIncome(uint motherId)
+            {
+                float rate = 0;
+                foreach (var unit in c.Allies)
+                    if (unit.Seat == c.Seat.SeatIndex && unit.Definition.Identity.IsSiphonCyst &&
+                        c.Manager.GetComponentData<SiphonCystState>(unit.Entity).ParentMotherId == motherId)
+                        rate += Extraction(unit);
+                return rate;
+            }
+
+            internal bool ReserveFission(uint motherId, UnitDefinitionBlob product, int2 cell, float split)
+            {
+                if (!mothers.TryGetValue(motherId, out float spare)) return false;
+                float cost = product.Identity.IsCommandCore ? split : product.Combat.MassCost;
+                if (cost < MotherMassRules.T1Mass || spare < cost) return false;
+                mothers[motherId] = spare - cost;
+                Count(product, true);
+                if (product.Identity.IsCommandCore) product.ChassisRadius = MotherMassRules.Radius(split);
+                c.ReserveSite(product, c.Center(cell));
+                return true;
+            }
+        }
+
         public void Apply(in StrategicPlan plan,DoctrineContext c)
         {
             int mothers=0;
@@ -35,9 +90,9 @@ namespace RtsDemo.AI
         void PlanFission(StrategicPlan plan,DoctrineContext c,FriendlyUnit u,MotherMassState state,
             HashSet<int2> claimed,ref int mothers)
         {
-            float spare=c.Large ? state.CurrentMass-MotherMassRules.Floor(state.CurrentTier) : c.Budget.SpareMass(u.Id);
+            float spare=c.Large ? state.CurrentMass-MotherMassRules.Floor(state.CurrentTier) : ((Budget)c.Budget).SpareMass(u.Id);
             if(!c.Catalog.Value.TryGetById(307,out var cyst)) return;
-            float income = c.Large ? 0 : c.Budget.MotherIncome(u.Id);
+            float income = c.Large ? 0 : ((Budget)c.Budget).MotherIncome(u.Id);
             bool hasIncome=c.Large ? c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.IsSiphonCyst &&
                 c.Manager.GetComponentData<SiphonCystState>(a.Entity).ParentMotherId==u.Id) : income > 0;
             int cysts=0;
@@ -188,7 +243,7 @@ namespace RtsDemo.AI
             uint sequence = c.Large ? c.Tick*4u+ordinal : c.Tick;
             if (!c.Large)
             {
-                if (!c.Budget.ReserveFission(mother.Id, def, cell, split)) return;
+                if (!((Budget)c.Budget).ReserveFission(mother.Id, def, cell, split)) return;
                 foreach (var pending in queue)
                     if (pending.MotherSimId == mother.Id) sequence = math.max(sequence, pending.Sequence + 1);
             }

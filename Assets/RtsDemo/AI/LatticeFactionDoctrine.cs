@@ -13,6 +13,76 @@ namespace RtsDemo.AI
         static LatticeConnection Connection(DoctrineContext c,FriendlyUnit u) =>
             c.Manager.GetComponentData<LatticeConnection>(u.Entity);
 
+        internal sealed class Budget : SeatBudget
+        {
+            internal int DisconnectedGates { get; private set; }
+            internal Budget(DoctrineContext context) : base(context) { }
+
+            protected override bool Producer(UnitIdentity id) => id.NodeKind == LatticeNodeKind.WarGate;
+            protected override TechTier Tier(FriendlyUnit actor) => c.Manager.GetComponentData<WarGateState>(actor.Entity).Tier;
+            protected override bool Online(FriendlyUnit unit) =>
+                unit.Definition.Identity.NodeKind == LatticeNodeKind.None || !Connection(c, unit).Disconnected;
+            protected override bool Eligible(FriendlyUnit actor, UnitDefinitionBlob product) =>
+                !Producer(actor.Definition.Identity) || Online(actor) && product.Identity.Tier <= Tier(actor);
+            protected override bool RestoringCapacity => DisconnectedGates > 0 && (Producers == 0 || CapacityPending);
+
+            protected override void Count(UnitDefinitionBlob def, bool pending)
+            {
+                base.Count(def, pending);
+                if (pending && def.Identity.NodeKind == LatticeNodeKind.Relay) CapacityPending = true;
+            }
+
+            internal override void Prepare()
+            {
+                base.Prepare();
+                foreach (var unit in c.Allies)
+                    if (unit.Seat == c.Seat.SeatIndex && Producer(unit.Definition.Identity) && !Online(unit))
+                        DisconnectedGates++;
+                RestoreAnchors();
+            }
+
+            // A core working on construction or repair stops lending power to the subnet.
+            protected override float Power(WorkOrder job, bool restart, WorkOrder proposal)
+            {
+                if (job.Kind is not (WorkKind.GateUpgrade or WorkKind.Production)) return base.Power(job, restart, proposal);
+                var producer = builders.Find(b => b.Id == job.ProducerId);
+                if (producer.Id == 0 || !Producer(producer.Definition.Identity)) return 0;
+                var network = Connection(c, producer);
+                if (network.SubnetId == 0) return 0;
+                float shared = 0;
+                int gates = 0;
+                foreach (var actor in builders)
+                {
+                    var id = actor.Definition.Identity;
+                    if (id.NodeKind == LatticeNodeKind.None || Connection(c, actor).SubnetId != network.SubnetId ||
+                        c.Assignment(actor).WreckId != 0) continue;
+                    bool assigned = Assigned(actor, proposal, out var other) && (restart || other.Status == WorkStatus.Active);
+                    if (!assigned || other.Kind is not (WorkKind.Construction or WorkKind.Repair))
+                        shared += actor.Definition.Economy.BuildPower;
+                    if (assigned && Producer(id) && other.Kind is WorkKind.Production or WorkKind.GateUpgrade) gates++;
+                }
+                float direct = DirectPower(job, restart, proposal, producer.Pose.Position, mobileOnly:true);
+                return LatticeNetwork.GatePower(shared, math.max(1, gates), direct, network.Hops);
+            }
+
+            void RestoreAnchors()
+            {
+                if (!IncomePending) return;
+                var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+                for (int i = 0; i < c.Orders.Active.Count; i++)
+                {
+                    int index = c.Orders.Active[i];
+                    var order = orders[index];
+                    if (order.SeatIndex != c.Seat.SeatIndex || order.Kind != WorkKind.Construction ||
+                        order.Status > WorkStatus.Paused || !c.Assigned.Contains((order.SeatIndex, order.Id)) ||
+                        !c.Catalog.Value.TryGetById(order.UnitId, out var product) || product.Economy.ExtractionRate <= 0 ||
+                        Anchored(c, order.Position) || BridgeMine(c, order.Position)) continue;
+                    ReleaseMine(order, product);
+                    orders.ElementAt(index).Status = WorkStatus.Canceled;
+                }
+            }
+        }
+
         public void Apply(in StrategicPlan plan,DoctrineContext c)
         {
             DoctrinePlanning.ManagePower(plan,c,209);
@@ -44,23 +114,6 @@ namespace RtsDemo.AI
             return false;
         }
 
-        internal static void RestoreAnchors(DoctrineContext c)
-        {
-            if (!c.Budget.IncomePending) return;
-            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
-            for (int i = 0; i < c.Orders.Active.Count; i++)
-            {
-                int index = c.Orders.Active[i];
-                var order = orders[index];
-                if (order.SeatIndex != c.Seat.SeatIndex || order.Kind != WorkKind.Construction ||
-                    order.Status > WorkStatus.Paused || !c.Assigned.Contains((order.SeatIndex, order.Id)) ||
-                    !c.Catalog.Value.TryGetById(order.UnitId, out var product) || product.Economy.ExtractionRate <= 0 ||
-                    Anchored(c, order.Position) || BridgeMine(c, order.Position)) continue;
-                c.Budget.ReleaseMine(order, product);
-                orders.ElementAt(index).Status = WorkStatus.Canceled;
-            }
-        }
-
         static bool BridgeMine(DoctrineContext c, float2 mine)
         {
             if (!c.Catalog.Value.TryGetById(213, out var relay)) return false;
@@ -76,7 +129,7 @@ namespace RtsDemo.AI
                         LatticeNetwork.CanLink(ref c.Map.Value, job.Position, mine)) return true;
                     continue;
                 }
-                if (c.Budget.RelayPending || !c.Budget.CanFund(builder, relay, WorkKind.Construction) ||
+                if (c.Budget.CapacityPending || !c.Budget.CanFund(builder, relay, WorkKind.Construction) ||
                     !FirstRelay(c, relay, c.Cell(mine), out var site, builder, true)) continue;
                 c.Commands.Move(builder, c.Cell(builder.Pose.Position), AiObjectiveKind.Defend);
                 c.Commands.Work(builder, WorkKind.Construction, relay, site);
@@ -122,7 +175,7 @@ namespace RtsDemo.AI
             else
             {
                 bool collect = DepositPlanning.Select(c, u, 207, engineer, out var target, out var approach, Anchored);
-                if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
+                if (!p.Recovery && ((Budget)c.Budget).DisconnectedGates > 0 && !c.Budget.CapacityPending &&
                     !(p.EstablishIncome && collect) && TryReconnect(c, u, out var relaySite))
                     bridge = relaySite;
                 var need = bridge.HasValue ? BuildNeed.None : p.NextBuild(u, false, collect, collect);
