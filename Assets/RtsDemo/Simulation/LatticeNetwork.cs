@@ -38,6 +38,9 @@ namespace RtsDemo.Simulation
         public static float Efficiency(int hops) =>
             hops < 0 ? 0 : 1f / (1 + .25f * math.max(0, hops - 1));
 
+        public static float GatePower(float shared, int jobs, float assistance, int hops) =>
+            (shared / jobs + assistance) * Efficiency(hops);
+
         public static bool Backbone(LatticeNodeKind kind) =>
             kind == LatticeNodeKind.Prime || kind == LatticeNodeKind.SubCore || kind == LatticeNodeKind.Relay;
 

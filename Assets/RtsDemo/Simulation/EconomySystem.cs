@@ -617,7 +617,7 @@ namespace RtsDemo.Simulation
                 if (request.Subnet != 0)
                 {
                     var work = subnetWork[request.Subnet];
-                    request.Power = (work.Power / work.Count + request.Power) * LatticeNetwork.Efficiency(request.Hops);
+                    request.Power = LatticeNetwork.GatePower(work.Power, work.Count, request.Power, request.Hops);
                 }
                 var stats = request.Definition.Combat;
                 float remaining = orders[i].Kind == WorkKind.Repair
@@ -872,7 +872,12 @@ namespace RtsDemo.Simulation
                     orders[request.OrderIndex] = order;
                     continue;
                 }
-                if (!TryFreePose(ref map, request.Definition, order.Position, out var pose)) continue;
+                if (!TryFreePose(ref map, request.Definition, order.Position, out var pose))
+                {
+                    if (order.Kind == WorkKind.Production) orders.ElementAt(request.OrderIndex).ExitBlocked = true;
+                    continue;
+                }
+                order.ExitBlocked = false;
                 if (request.Subnet != 0)
                 {
                     var gate = gates[request.Target];
