@@ -8,7 +8,7 @@ namespace RtsDemo.Presentation
 {
     internal struct SpectatorDisplay : IComponentData
     {
-        public bool CleanView, CommonColor;
+        public bool CleanView, CommonColor, HideHeight;
 
         public readonly PaletteToken Tint(byte seat) => CommonColor ? UnitSeatColor.CommonTint : Palette.ForSeat(seat);
     }

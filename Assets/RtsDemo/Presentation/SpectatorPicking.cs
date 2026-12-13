@@ -13,7 +13,8 @@ namespace RtsDemo.Presentation
     {
         // Use the matrices that actually drew the last frame. Icons share a foreground
         // plane, so rank those by proximity to their projected center, then by SimId.
-        internal static Entity Pick(EntityManager manager, Camera camera, Vector2 pointer, Ray ray)
+        internal static Entity Pick(EntityManager manager, Camera camera, Vector2 pointer, Ray ray,
+            System.Collections.Generic.IReadOnlyDictionary<Entity, SpectatorProjection> projections)
         {
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
@@ -26,9 +27,21 @@ namespace RtsDemo.Presentation
             bool symbol = false;
             foreach (var unit in units)
             {
-                if (!SpectatorMotion.TryGetPose(manager, unit, out _, out _)) continue;
+                if (!projections.TryGetValue(unit, out var item) ||
+                    !SpectatorMotion.TryGetPose(manager, unit, out _, out var current) || item.Continuity != current) continue;
                 var links = manager.GetComponentData<UnitLayerLinks>(unit);
                 uint id = manager.GetComponentData<SimId>(unit).Value;
+                if (item.SideMark.Contains(pointer))
+                {
+                    float rank = (pointer - item.DisplayCenter).sqrMagnitude;
+                    if (!symbol || rank < score || rank == score && id < bestId)
+                    {
+                        best = unit;
+                        bestId = id;
+                        score = rank;
+                        symbol = true;
+                    }
+                }
                 Check(links.IconEntity, true);
                 if (symbol) continue;
                 Check(links.ChassisEntity);

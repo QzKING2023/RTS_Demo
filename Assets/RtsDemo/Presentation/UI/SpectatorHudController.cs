@@ -102,8 +102,8 @@ namespace RtsDemo.Presentation.UI
         private Button analyticsPillBtn;
         private Button nearView, tacticalView, mapView;
         private StrategicZoomController cameraControl;
-        private VisualElement selection;
-        private Label followMode;
+        private VisualElement selection, heightLayer;
+        private Label followMode, details;
 
         // Match orchestrator modal
         private VisualElement modalBackdrop;
@@ -260,6 +260,11 @@ namespace RtsDemo.Presentation.UI
                 {
                     if (keyboard.hKey.wasPressedThisFrame) ToggleCleanView();
                     if (keyboard.gKey.wasPressedThisFrame) ToggleCommonColor();
+                    if (keyboard.vKey.wasPressedThisFrame)
+                    {
+                        activePlayback.Display.HideHeight = !activePlayback.Display.HideHeight;
+                        bootstrap?.ApplyDisplay();
+                    }
                     if (activePlayback.CleanView)
                     {
                         if (keyboard.spaceKey.wasPressedThisFrame) TogglePause();
@@ -290,12 +295,15 @@ namespace RtsDemo.Presentation.UI
         private void LateUpdate()
         {
             if (selection == null) return;
+            heightLayer.MarkDirtyRepaint();
             if (cameraControl == null || activePlayback.CleanView ||
                 !cameraControl.TryGetMarker(out var pixel, out float radius))
             {
                 selection.style.display = DisplayStyle.None;
+                details.text = string.Empty;
                 return;
             }
+            details.text = cameraControl.SelectionDetails;
             bool following = cameraControl.FollowedUnit != Entity.Null;
             followMode.style.display = following ? DisplayStyle.Flex : DisplayStyle.None;
             followMode.text = cameraControl.IsChasing ? "F  CHASE" : "F  FREE";
@@ -309,6 +317,44 @@ namespace RtsDemo.Presentation.UI
             selection.style.top = (pixel.y - radius) * scale;
             selection.style.width = selection.style.height = 2 * radius * scale;
             selection.style.display = DisplayStyle.Flex;
+        }
+
+        private void DrawHeight(MeshGenerationContext context)
+        {
+            if (cameraControl == null || activePlayback.CleanView) return;
+            float scale = Root.contentRect.width / cameraControl.OutputWidth;
+            Vector2 Panel(Vector2 p) => new(p.x * scale, Root.contentRect.height - p.y * scale);
+            var pen = context.painter2D;
+            foreach (var pair in cameraControl.Projections)
+            {
+                var item = pair.Value;
+                var mark = item.SideMark;
+                if (mark.width == 0) continue;
+                if (item.GuideEnd is Vector2 foot)
+                {
+                    pen.BeginPath();
+                    pen.MoveTo(Panel(item.Anchor));
+                    pen.LineTo(Panel(foot));
+                    pen.MoveTo(Panel(foot - Vector2.right * 4));
+                    pen.LineTo(Panel(foot + Vector2.right * 4));
+                    pen.lineWidth = 1.4f * scale;
+                    pen.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
+                    pen.Stroke();
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    pen.BeginPath();
+                    for (float y = mark.yMin + 2; y < mark.yMax - 4; y += 6)
+                    {
+                        pen.MoveTo(Panel(new Vector2(mark.xMin + 2, y)));
+                        pen.LineTo(Panel(new Vector2(mark.center.x, y + 4)));
+                        pen.LineTo(Panel(new Vector2(mark.xMax - 2, y)));
+                    }
+                    pen.lineWidth = (i == 0 ? 4 : 2) * scale;
+                    pen.strokeColor = Palette.GetColor(i == 0 ? PaletteToken.TacticalIconBorder : PaletteToken.UiTextPrimary);
+                    pen.Stroke();
+                }
+            }
         }
 
         private static void DrawSelection(MeshGenerationContext context)
@@ -355,7 +401,13 @@ namespace RtsDemo.Presentation.UI
             selection.generateVisualContent += DrawSelection;
             followMode = new Label { name = "follow-mode", pickingMode = PickingMode.Ignore };
             selection.Add(followMode);
+            details = new Label { name = "selection-details", pickingMode = PickingMode.Ignore };
+            selection.Add(details);
             Root.Insert(0, selection);
+            heightLayer = new VisualElement { name = "height-guides", pickingMode = PickingMode.Ignore };
+            heightLayer.StretchToParentSize();
+            heightLayer.generateVisualContent += DrawHeight;
+            Root.Insert(0, heightLayer);
             diagnostics = rootElement.Q<Label>("developer-diagnostics");
 
             QueryElements(rootElement);
