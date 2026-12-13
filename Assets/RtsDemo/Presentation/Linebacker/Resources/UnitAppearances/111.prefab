@@ -308,6 +308,27 @@ MonoBehaviour:
   - {fileID: 8257879701323611173}
   - {fileID: 527054301042193935}
   MotionAmplitude: 1
+  Details:
+  - Filter: {fileID: 8940524167107538792}
+    Simplified: {fileID: 4300000, guid: c16b67626d4a0834fb2c20f81cf9085e, type: 2}
+    Silhouette: {fileID: 0}
+    OmitSilhouette: 1
+  - Filter: {fileID: 6219711845018022301}
+    Simplified: {fileID: 4300000, guid: 67d98848e541b6d43b1f7aeaf5888036, type: 2}
+    Silhouette: {fileID: 4300000, guid: 1466cdaa0758a2140841f5e31dfaa73c, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 7185111648790658379}
+    Simplified: {fileID: 4300000, guid: c230592710582774da44f50014728d0b, type: 2}
+    Silhouette: {fileID: 4300000, guid: 795aa7d29bd3b83499d48ddb98534007, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 1995788434995675620}
+    Simplified: {fileID: 4300000, guid: 41c7bc172d964bd4c8db73b1531be3e0, type: 2}
+    Silhouette: {fileID: 4300000, guid: 41c7bc172d964bd4c8db73b1531be3e0, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 347225898421631851}
+    Simplified: {fileID: 4300000, guid: 41c7bc172d964bd4c8db73b1531be3e0, type: 2}
+    Silhouette: {fileID: 4300000, guid: 41c7bc172d964bd4c8db73b1531be3e0, type: 2}
+    OmitSilhouette: 0
   Tracks: {fileID: 3664476746086585769}
   Hull: {fileID: 6503279409020087907}
   Turret: {fileID: 1129729946771080671}
