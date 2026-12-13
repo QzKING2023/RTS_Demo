@@ -87,6 +87,25 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(Vector3.Distance(duel.View.transform.position, camera), Is.GreaterThan(1.3f));
             Capture(duel, "orbit-identified");
+            // Put the building on the final, blended line of sight as models fade out.
+            observer.ObserverTeamIndex = 0;
+            observer.ApplyObserverIntel(manager);
+            zoom.SetZoom(.46f);
+            var obstruction = zoom.FocusPoint - duel.View.transform.forward * 10;
+            manager.SetComponentData(building, new UnitPose
+                { Position = new Unity.Mathematics.float2(obstruction.x, obstruction.z), Elevation = obstruction.y });
+            observer.ObserverTeamIndex = -1;
+            observer.ApplyObserverIntel(manager);
+            zoom.SetZoom(.4601f);
+            var raised = duel.View.transform.rotation;
+            foreach (float level in new[] { .46f, .4599f, .4601f })
+            {
+                zoom.SetZoom(level);
+                var ray = new Ray(zoom.FocusPoint, -duel.View.transform.forward);
+                Assert.That(Vector3.Cross(ray.direction, obstruction - ray.origin).magnitude, Is.GreaterThan(1f));
+                Assert.That(Quaternion.Angle(raised, duel.View.transform.rotation), Is.LessThan(.25f));
+            }
+            zoom.SetView(SpectatorView.Near);
             foreach (var button in new[] { MouseButton.Right, MouseButton.Middle })
             {
                 var location = zoom.FocusLocation;

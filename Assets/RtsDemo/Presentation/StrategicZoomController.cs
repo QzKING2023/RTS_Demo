@@ -174,19 +174,24 @@ namespace RtsDemo.Presentation
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
             float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
-            if (zoomPercent > StrategicZoomMath.BlendEndZoom) pitch = ClearOrbit(pitch, distance);
-            transform.rotation = BlendOverview(pitch, blend);
-            Vector3 forward = transform.forward;
+            var rotation = BlendOverview(pitch, blend);
+            Vector3 forward = rotation * Vector3.forward;
             float reach = StrategicZoomMath.ComputeIconWorldScale(size, view.pixelHeight, markerReach);
-            float drop = reach * Mathf.Sqrt(Mathf.Max(0, 1 - forward.y * forward.y));
-            float bias = forward.y < -.01f ? (battlefield.size.y + drop) / -forward.y : 0;
-            float depth = StrategicZoomMath.ProjectHalfExtent(battlefield.extents, forward);
-            float overhead = Mathf.Max(cameraDistance, depth + bias + view.nearClipPlane + framingMargin);
+            float FrontDepth(Vector3 axis)
+            {
+                float drop = reach * Mathf.Sqrt(Mathf.Max(0, 1 - axis.y * axis.y));
+                float bias = axis.y < -.01f ? (battlefield.size.y + drop) / -axis.y : 0;
+                return StrategicZoomMath.ProjectHalfExtent(battlefield.extents, axis) + bias;
+            }
+            float overhead = Mathf.Max(cameraDistance, FrontDepth(forward) + view.nearClipPlane + framingMargin);
             distance = Mathf.Lerp(distance, overhead, blend);
-            transform.position = focus - forward * distance;
+            if (blend < 1) rotation = ClearOrbit(rotation, distance, local);
+            forward = rotation * Vector3.forward;
+            float depth = StrategicZoomMath.ProjectHalfExtent(battlefield.extents, forward);
+            transform.SetPositionAndRotation(focus - forward * distance, rotation);
             view.farClipPlane = Mathf.Max(view.farClipPlane, distance + depth + framingMargin);
             // Render symbols in front of the terrain, keeping enough room for the near plane.
-            billboardDepth = Mathf.Max(-depth - bias, view.nearClipPlane + framingMargin - distance);
+            billboardDepth = Mathf.Max(-FrontDepth(forward), view.nearClipPlane + framingMargin - distance);
             projectionSlope = (1 - blend) / distance;
 
             view.ResetProjectionMatrix();
@@ -421,37 +426,47 @@ namespace RtsDemo.Presentation
             pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
         }
 
-        private float ClearOrbit(float pitch, float distance)
+        private Quaternion ClearOrbit(Quaternion rotation, float distance, Vector3 local)
         {
-            if (!terrainBlob.IsCreated || publishedWorld == null || !publishedWorld.IsCreated) return pitch;
-            // Raise the eye until the entire sight line clears the stepped surface.
-            // The water plane is deliberately absent from this terrain query.
+            if (!terrainBlob.IsCreated || publishedWorld == null || !publishedWorld.IsCreated) return rotation;
             float margin = spectatorCamera.nearClipPlane + .12f;
-            // Solve the flat basin limit continuously before checking local slopes
-            // and obstacles. Repeatedly stepping the pitch here makes a low orbit bob.
-            float rise = terrainBlob.Value.Elevations.SeabedY + margin - focus.y;
-            pitch = Mathf.Max(pitch, Mathf.Asin(Mathf.Clamp(rise / distance, -1, 1)) * Mathf.Rad2Deg);
-            while (pitch < 89)
+            float pitch = Mathf.Asin(-(rotation * Vector3.forward).y) * Mathf.Rad2Deg;
+            Quaternion At(float angle) => rotation * Quaternion.Euler(angle - pitch, 0, 0);
+
+            bool Blocked(float angle)
             {
-                var offset = Quaternion.Euler(pitch, yaw - 8, 0) * Vector3.back * distance;
-                bool blocked = MapQuery.IsBallisticPathBlocked(ref terrainBlob.Value,
-                    focus - Vector3.up * Mathf.Min(.2f, margin), offset, 0, 1);
-                if (!blocked)
+                var offset = At(angle) * Vector3.back * distance;
+                // Recentring can carry the mathematical focus inside a cliff. The
+                // terrain sightline starts at the actual subject and ends at the eye.
+                if (MapQuery.IsBallisticPathBlocked(ref terrainBlob.Value,
+                    local - Vector3.up * Mathf.Min(.2f, margin), focus + offset - local, 0, 1)) return true;
+                var segment = new Ray(focus, offset);
+                foreach (var pair in structures)
                 {
-                    var segment = new Ray(focus, offset);
-                    foreach (var pair in structures)
-                    {
-                        if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, pair.Key, out var pose, out _)) continue;
-                        var bounds = new Bounds(pose.Center, Vector3.one * (pair.Value * 2.5f + 2 * margin));
-                        if (bounds.Contains(focus) || !bounds.IntersectRay(segment, out float hit) || hit > distance) continue;
-                        blocked = true;
-                        break;
-                    }
+                    if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, pair.Key, out var pose, out _)) continue;
+                    var bounds = new Bounds(pose.Center, Vector3.one * (pair.Value * 2.5f + 2 * margin));
+                    if (!bounds.Contains(focus) && bounds.IntersectRay(segment, out float hit) && hit <= distance)
+                        return true;
                 }
-                if (!blocked) return pitch;
-                pitch += 3;
+                return false;
             }
-            return 89;
+
+            float rise = terrainBlob.Value.Elevations.SeabedY + margin - focus.y;
+            float clear = Mathf.Max(pitch, Mathf.Asin(Mathf.Clamp(rise / distance, -1, 1)) * Mathf.Rad2Deg);
+            if (Blocked(clear))
+            {
+                float low = clear;
+                clear = 89;
+                for (int i = 0; i < 13; ++i)
+                {
+                    float mid = (low + clear) * .5f;
+                    if (Blocked(mid)) low = mid;
+                    else clear = mid;
+                }
+            }
+            // Once only symbols remain, ease the correction out towards north-up.
+            float weight = Mathf.InverseLerp(StrategicZoomMath.MinZoom, StrategicZoomMath.BlendEndZoom, zoomPercent);
+            return At(Mathf.SmoothStep(pitch, clear, weight));
         }
 
         private void Click(Vector2 pointer)
