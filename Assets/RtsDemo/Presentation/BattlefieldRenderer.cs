@@ -59,6 +59,8 @@ namespace RtsDemo.Presentation
             properties.SetVector("_CoastSun", Geometry.Tint(PaletteToken.CoastSun));
             properties.SetVector("_CoastHaze", Geometry.Tint(PaletteToken.CoastHaze));
             properties.SetVector("_CoastField", Geometry.Tint(PaletteToken.CoastField));
+            properties.SetVector("_CoastChannel", Geometry.Tint(PaletteToken.CoastChannel));
+            properties.SetFloat("_WaterY", map.WaterY);
             target.SetPropertyBlock(properties);
             var solid = new Geometry();
             var markings = new Geometry();

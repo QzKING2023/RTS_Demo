@@ -204,14 +204,14 @@ namespace RtsDemo.Presentation
             {
                 var wake = PaletteMeshBuilder.Ellipse(new Vector2(0, -.18f), new Vector2(.92f, 1.15f), 64);
                 var innerWake = PaletteMeshBuilder.Ellipse(new Vector2(0, -.18f), new Vector2(.88f, 1.11f), 64);
-                mesh.Ring(wake, innerWake, PaletteToken.SubmergedHydroRing);
+                mesh.Ring(wake, innerWake, PaletteToken.SubmergedHydroRing, outerY: -1, innerY: -1);
             }
             else if (domain == CombatDomain.SeaSurface)
             {
                 mesh.Fill(new Vector2[] { new(-.65f, -1.02f), new(0, -1.32f), new(0, -1.44f), new(-.72f, -1.1f) },
-                    PaletteToken.SubmergedHydroRing);
+                    PaletteToken.SubmergedHydroRing, y: -1);
                 mesh.Fill(new Vector2[] { new(.65f, -1.02f), new(0, -1.32f), new(0, -1.44f), new(.72f, -1.1f) },
-                    PaletteToken.SubmergedHydroRing);
+                    PaletteToken.SubmergedHydroRing, y: -1);
             }
             else if (domain == CombatDomain.Submerged)
             {
@@ -339,7 +339,7 @@ namespace RtsDemo.Presentation
         public void Rect(float left, float bottom, float right, float top, PaletteToken token, float seatMask = 0f) =>
             Fill(new Vector2[] { new(right, top), new(left, top), new(left, bottom), new(right, bottom) }, token, seatMask);
 
-        public void Fill(Vector2[] contour, PaletteToken token, float seatMask = 0f, Vector2? center = null)
+        public void Fill(Vector2[] contour, PaletteToken token, float seatMask = 0f, Vector2? center = null, float y = 0)
         {
             int first = vertices.Count;
             var color = Palette.GetColor(token);
@@ -352,9 +352,9 @@ namespace RtsDemo.Presentation
                     pivot += point;
                 pivot /= contour.Length;
             }
-            AddVertex(pivot, color, seatMask);
+            AddVertex(pivot, color, seatMask, y);
             foreach (var point in contour)
-                AddVertex(point, color, seatMask);
+                AddVertex(point, color, seatMask, y);
             for (int i = 0; i < contour.Length; i++)
                 AddTriangle(first, first + 1 + i, first + 1 + (i + 1) % contour.Length);
         }

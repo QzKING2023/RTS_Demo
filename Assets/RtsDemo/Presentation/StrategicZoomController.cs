@@ -237,6 +237,7 @@ namespace RtsDemo.Presentation
             {
                 ZoomPercent = zoomPercent,
                 World25DAlpha = weights.World25DAlpha,
+                WaterImmersion = map == null ? 0 : Mathf.SmoothStep(0, 1, .5f + 2 * (map.WaterY - transform.position.y)),
                 TacticalIconAlpha = weights.TacticalIconAlpha,
                 DiegeticBadgesVisible = weights.DiegeticBadgesVisible ? (byte)1 : (byte)0,
                 IconWorldScale = StrategicZoomMath.ComputeIconWorldScale(size, spectatorCamera.pixelHeight,
@@ -418,6 +419,10 @@ namespace RtsDemo.Presentation
             // Raise the eye until the entire sight line clears the stepped surface.
             // The water plane is deliberately absent from this terrain query.
             float margin = spectatorCamera.nearClipPlane + .12f;
+            // Solve the flat basin limit continuously before checking local slopes
+            // and obstacles. Repeatedly stepping the pitch here makes a low orbit bob.
+            float rise = terrainBlob.Value.Elevations.SeabedY + margin - focus.y;
+            pitch = Mathf.Max(pitch, Mathf.Asin(Mathf.Clamp(rise / distance, -1, 1)) * Mathf.Rad2Deg);
             while (pitch < 89)
             {
                 var offset = Quaternion.Euler(pitch, yaw - 8, 0) * Vector3.back * distance;

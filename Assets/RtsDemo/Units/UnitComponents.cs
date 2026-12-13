@@ -85,6 +85,7 @@ namespace RtsDemo.Units
     {
         public float ZoomPercent;
         public float World25DAlpha;
+        public float WaterImmersion;
         public float TacticalIconAlpha;
         public byte DiegeticBadgesVisible;
         public float IconWorldScale;

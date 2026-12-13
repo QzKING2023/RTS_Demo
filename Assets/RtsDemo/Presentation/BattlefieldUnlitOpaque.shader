@@ -14,6 +14,8 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
 
             float3 _CoastField;
             float3 _CoastSun;
+            float3 _CoastChannel;
+            float _WaterY;
 
             struct Attributes
             {
@@ -68,7 +70,19 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
                     color *= .84 + .24 * blades + .12 * Noise(p.xz * 4) + .14 * step(.967, chips);
                 }
                 color *= input.light * (1 - .16 * cloud);
-                return half4(Atmosphere(color, p), 1);
+                color = Atmosphere(color, p);
+                float immersion = smoothstep(-.25, .25, _WaterY - _WorldSpaceCameraPos.y);
+                if (immersion > 0)
+                {
+                    // World-space variation puts the floor in perspective, while
+                    // scattering softens the opposite bank at grazing angles.
+                    float bed = smoothstep(0, 1, _WaterY - p.y);
+                    float sediment = Noise(1.8 * p.xz + 3 * broad);
+                    color *= 1 + bed * immersion * (.36 * broad + .3 * sediment - .52);
+                    float mist = smoothstep(2, 42, distance(_WorldSpaceCameraPos, p));
+                    color = lerp(color, _CoastChannel, .86 * immersion * mist);
+                }
+                return half4(color, 1);
             }
             ENDHLSL
         }
