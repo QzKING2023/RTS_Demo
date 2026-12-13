@@ -45,8 +45,9 @@ namespace RtsDemo.AI
                 e.PendingRecoveryEnergyDemand = o.Budget.RecoveryDemand.y;
             }
             float deficit = math.max(e.EnergyDemand,e.PendingRecoveryEnergyDemand) - e.EnergyGeneration;
-            bool recovery = e.UsesEnergy && (e.EnergyStalled || deficit > 0 &&
-                (e.EnergyStored <= deficit * 2 || o.Budget?.WaitingForPower == true));
+            // The last settlement can still report a stall after supply or assignments changed.
+            bool recovery = e.UsesEnergy && (e.EnergyStalled && o.Budget == null ||
+                deficit > 0 && (e.EnergyStalled || e.EnergyStored <= deficit * 2 || o.Budget?.WaitingForPower == true));
             var p = new StrategicPlan { TargetTier = o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
                 Domains = CombatDomainMask.Land, Recovery = recovery, Power = e.UsesEnergy &&
                 (recovery || e.EnergyGeneration <= e.EnergyDemand), Deposit = o.Deposit, Wreck = o.Wreck,

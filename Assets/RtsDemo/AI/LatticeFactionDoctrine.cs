@@ -78,21 +78,18 @@ namespace RtsDemo.AI
                 else if(!DoctrinePlanning.Pending(c,209) && c.Planned(209)<2+gates) id=209;
                 else return false;
             }
-            else if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
-                (!p.EstablishIncome || !p.Deposit.HasValue || c.Budget.IncomePending) &&
-                TryReconnect(c, u, out var relaySite))
-            {
-                id = 213;
-                bridge = relaySite;
-            }
             else
             {
                 bool collect = DepositPlanning.Select(c, u, 207, engineer, out var target, out var approach, Anchored);
-                var need = p.NextBuild(false, collect, collect);
+                if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
+                    !(p.EstablishIncome && collect) && TryReconnect(c, u, out var relaySite))
+                    bridge = relaySite;
+                var need = bridge.HasValue ? BuildNeed.None : p.NextBuild(false, collect, collect);
                 if (DepositPlanning.Travel(c, u, 207, target, need == BuildNeed.Income ? approach : null)) return true;
                 if (need == BuildNeed.Income) goal = target;
                 id = need switch
                 {
+                    BuildNeed.None when bridge.HasValue => 213,
                     BuildNeed.Power => 209, BuildNeed.Production => 208,
                     BuildNeed.Income => 207, BuildNeed.Shield => 210, _ => (ushort)0
                 };
@@ -198,11 +195,14 @@ namespace RtsDemo.AI
                 if(u.Seat==c.Seat.SeatIndex && LatticeNetwork.Backbone(u.Definition.Identity.NodeKind) && !Connection(c,u).Disconnected)
                     queue.Enqueue((u.Pose.Position,default,true));
             int radius=(int)math.ceil(LatticeNetwork.LinkRange/c.Map.Value.CellSize);
+            bool fixedBuilder = builder.Id != 0 && builder.Definition.Identity.IsStructure;
             while(queue.Count>0)
             {
                 var node=queue.Dequeue();
                 if(!node.root && LatticeNetwork.CanLink(ref c.Map.Value,node.pos,c.Center(target)))
                 { position=c.Center(node.first);return true; }
+                // A fixed core can close the last gap. Longer chains need a mobile builder.
+                if (fixedBuilder && !node.root) continue;
                 for(int y=-radius;y<=radius;y++)
                 for(int x=-radius;x<=radius;x++)
                 {
@@ -210,12 +210,8 @@ namespace RtsDemo.AI
                     var pos=c.Center(cell);
                     if(seen.Contains(cell) || c.Observation.Deposits.Contains(cell) ||
                         !LatticeNetwork.CanLink(ref c.Map.Value,node.pos,pos) || !c.Free(relay,pos)) continue;
-                    if (builder.Id != 0 && builder.Definition.Identity.IsStructure)
-                    {
-                        // A core can reach less far than a link. Longer chains need a mobile builder.
-                        if (!node.root || math.distance(builder.Pose.Position, pos) > builder.Definition.Economy.WorkRange)
-                            continue;
-                    }
+                    if (fixedBuilder && math.distance(builder.Pose.Position, pos) > builder.Definition.Economy.WorkRange)
+                        continue;
                     seen.Add(cell);
                     queue.Enqueue((pos,node.root?cell:node.first,false));
                 }

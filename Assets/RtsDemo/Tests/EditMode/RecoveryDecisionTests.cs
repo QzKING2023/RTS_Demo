@@ -28,6 +28,36 @@ namespace RtsDemo.Tests
             for (int i = 0; i < ticks; i++) w.StepAiFull();
         }
 
+        [TestCase(Faction.Atlas)]
+        [TestCase(Faction.Lattice)]
+        public void RestoredGenerationClearsTheStallWithoutOrderingAnExtraGenerator(Faction faction)
+        {
+            bool atlas = faction == Faction.Atlas;
+            var seat = CombatTestWorld.Funded(0, 4, 4, atlas ? new ushort[] { 101, 108, 109, 106 }
+                : new ushort[] { 201, 208, 209 });
+            seat.Faction = faction;
+            seat.StartingEnergy = 0;
+            seat.StartingMass = 70;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 10,
+                configure: a => { if (a.UnitId is 109 or 209) a.Economy.EnergyGeneration = 100; });
+            w.Place(w.Units[1], 22, 18);
+            var generator = w.Units[2];
+            var hp = w.Manager.GetComponentData<Health>(generator);
+            w.Manager.RemoveComponent<Health>(generator);
+            Produce(w, 1, 1, atlas ? (ushort)111 : (ushort)214, new float2(26, 18));
+            w.StepFull();
+            Assert.That(w.Economy[0].EnergyStalled, Is.True);
+            w.Manager.AddComponentData(generator, hp);
+            w.EnableAi(42, 0);
+            w.StepAiFull();
+            Assert.That(w.Economy[0].EnergyStalled, Is.False);
+            Assert.That(w.Orders[0].Progress, Is.Positive);
+            w.StepFull(95);
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Orders.Length, Is.EqualTo(1));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(35).Within(.001));
+        }
+
         [TestCase(14, false)]
         [TestCase(15, true)]
         public void OnlyTheFedMotherCanResumeFissionAtHerOwnFloor(int recovered, bool cyst)
@@ -95,16 +125,22 @@ namespace RtsDemo.Tests
             Assert.That(w.State.NextSimId, Is.EqualTo(loseSubCore ? 6 : 5));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void BrokenBridgeUsesLocalSubCoreOrRepairsBridgeBeforeReplacingGate(bool subCore)
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void BrokenBridgeUsesLocalSubCoreOrRepairsBridgeBeforeReplacingGate(bool subCore, bool unanchoredDeposit)
         {
             var seat = CombatTestWorld.Funded(0, 2, 3, subCore ? new ushort[] { 201, 208, 209, 213, 211 }
                 : new ushort[] { 201, 208, 209, 213 });
             seat.Faction = Faction.Lattice;
             seat.StartingMass = subCore ? 35 : 70;
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 10,
-                configure: a => { if (a.UnitId == 209) a.Economy.EnergyGeneration = 200; });
+                deposits: unanchoredDeposit ? new[] { new int2(5, 4) } : null,
+                configure: a =>
+                {
+                    if (a.UnitId == 209) a.Economy.EnergyGeneration = 200;
+                    if (a.UnitId == 201) a.Combat.OpticalRange = 20;
+                });
             w.Place(w.Units[1], 30, 14);
             w.Place(w.Units[2], 10, 18);
             w.Place(w.Units[3], 18, 14);
