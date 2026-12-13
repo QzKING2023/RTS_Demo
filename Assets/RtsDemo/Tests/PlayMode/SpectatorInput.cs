@@ -45,6 +45,7 @@ namespace RtsDemo.Tests.PlayMode
                 var wheel = Vector2.up * (i < 12 ? -3 : 3);
                 InputSystem.QueueStateEvent(Mouse, new MouseState { position = point, scroll = wheel });
                 yield return null;
+                if (i == 11 || i == 23) yield return new WaitForSecondsRealtime(.21f);
                 if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
                 Assert.That(zoom.FollowedUnit, Is.EqualTo(followed));
             }
