@@ -330,6 +330,16 @@ namespace RtsDemo.Presentation.UI
             foreach (var pair in cameraControl.Projections)
             {
                 var item = pair.Value;
+                if (item.DisplayCenter != item.Anchor)
+                {
+                    var direction = (item.DisplayCenter - item.Anchor).normalized;
+                    pen.BeginPath();
+                    pen.MoveTo(Panel(item.DisplayCenter - direction * 12));
+                    pen.LineTo(Panel(item.Anchor));
+                    pen.lineWidth = 1.5f * scale;
+                    pen.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
+                    pen.Stroke();
+                }
                 var mark = item.SideMark;
                 if (mark.width == 0) continue;
                 if (item.GuideEnd is Vector2 foot)

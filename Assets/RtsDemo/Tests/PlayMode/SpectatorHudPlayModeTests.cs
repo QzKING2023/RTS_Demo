@@ -80,6 +80,160 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator OverlappingAirWide() => OverlappingAir(720);
+
+        [UnityTest]
+        public IEnumerator OverlappingAirTall() => OverlappingAir(800);
+
+        private IEnumerator OverlappingAir(int height)
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.LaunchRoute((105, new(15, 25), new(17, 25)), 0,
+                (121, new(15, 25), new(18, 27)), allied: true);
+            var hud = CreateHudAtResolution(1280, height);
+            hud.SetBootstrap(duel.Spectator);
+            clonedSettings.clearColor = true;
+            var target = RenderTexture.GetTemporary(1280, height, 24);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var folder = System.Environment.GetEnvironmentVariable("RTS_LAYOUT_CAPTURE");
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, $"layout-{height}.csv"),
+                    "stage,frame,sim,anchorX,anchorY,displayX,displayY,selected,followed\n");
+                File.WriteAllText(Path.Combine(folder, $"clicks-{height}.csv"), "frame,x,y,selected,followed\n");
+            }
+            IEnumerator Click(Vector2 point, Entity expected)
+            {
+                Assert.That(zoom.OnBattlefield(point), Is.True);
+                yield return input.Click(point);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(expected));
+                if (!string.IsNullOrEmpty(folder))
+                    File.AppendAllText(Path.Combine(folder, $"clicks-{height}.csv"),
+                        $"{Time.frameCount},{point.x:F2},{point.y:F2},{zoom.Projections[expected].SimId},{zoom.FollowedUnit == expected}\n");
+            }
+            void Capture(string stage)
+            {
+                if (string.IsNullOrEmpty(folder)) return;
+                CaptureMarker("RTS_LAYOUT_CAPTURE", $"{height}-{stage}-hud.png");
+                var frame = new Texture2D(target.width, height, TextureFormat.RGB24, false);
+                duel.CaptureFrame(target, frame);
+                File.WriteAllBytes(Path.Combine(folder, $"{height}-{stage}.png"), frame.EncodeToPNG());
+                Object.Destroy(frame);
+                foreach (var pair in zoom.Projections)
+                {
+                    var p = pair.Value;
+                    File.AppendAllText(Path.Combine(folder, $"layout-{height}.csv"),
+                        $"{stage},{Time.frameCount},{p.SimId},{p.Anchor.x:F2},{p.Anchor.y:F2}," +
+                        $"{p.DisplayCenter.x:F2},{p.DisplayCenter.y:F2},{zoom.SelectedUnit == pair.Key},{zoom.FollowedUnit == pair.Key}\n");
+                }
+            }
+            try
+            {
+                duel.View.targetTexture = target;
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                var low = zoom.Projections[duel.Left];
+                var high = zoom.Projections[duel.Right];
+                Assert.That(Vector2.Distance(low.Anchor, high.Anchor), Is.LessThan(6f));
+                Assert.That(low.SymbolBounds.Overlaps(high.SymbolBounds), Is.False);
+                Capture("pair");
+                yield return null;
+                Capture("paused");
+                Assert.That(zoom.Projections[duel.Right].DisplayCenter, Is.EqualTo(high.DisplayCenter));
+                // At the old high-air anchor only the low aircraft remains.
+                yield return Click(high.Anchor, duel.Left);
+                yield return Click(high.DisplayCenter, duel.Right);
+                yield return Click(high.DisplayCenter, duel.Right);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Right));
+
+                yield return null;
+                Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)duel.Manager.GetComponentData<UnitPose>(duel.Right).Center));
+                yield return input.WheelRoundTrip(new Vector2(640, height / 2), zoom, duel.Right);
+
+                // Identical aircraft cross on adjacent parallel tracks, a friendly unit below.
+                duel.LaunchRoute((105, new(14, 25), new(24, 25)), 0,
+                    (105, new(16, 26), new(6, 26)), allied: true);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                zoom.SetView(SpectatorView.FullMap);
+                var manager = duel.Manager;
+                Entity ally, enemy;
+                using (var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam)))
+                using (var units = query.ToEntityArray(Unity.Collections.Allocator.Temp))
+                {
+                    ally = units.First(e => manager.GetComponentData<UnitSeatTeam>(e).SeatIndex == 1);
+                    enemy = units.First(e => manager.GetComponentData<UnitSeatTeam>(e).TeamIndex == 1);
+                }
+                manager.SetComponentData(ally, new UnitPose { Position = new Unity.Mathematics.float2(62, 102), Elevation = 2 });
+                yield return null;
+                yield return null;
+                var trio = new[] { duel.Left, duel.Right, ally };
+                void CheckTrio()
+                {
+                    foreach (var a in trio)
+                    foreach (var b in trio)
+                    {
+                        if (a == b) continue;
+                        var left = zoom.Projections[a];
+                        Assert.That(left.SymbolBounds.Overlaps(zoom.Projections[b].SymbolBounds), Is.False);
+                        Assert.That(zoom.OnBattlefield(left.DisplayCenter), Is.True);
+                    }
+                }
+                CheckTrio();
+                Capture("three");
+                foreach (var level in new[] { .151f, .15f })
+                {
+                    zoom.SetZoom(level);
+                    yield return null;
+                    CheckTrio();
+                    var shifted = zoom.Projections[duel.Right];
+                    Assert.That(shifted.DisplayCenter.y - shifted.Anchor.y, Is.EqualTo(40).Within(.1f));
+                }
+                var edge = zoom.Projections.First(pair => pair.Value.SimId == 4);
+                yield return Click(edge.Value.DisplayCenter, edge.Key);
+                yield return null;
+                Capture("edge");
+                var centers = trio.Select(e => zoom.Projections[e].DisplayCenter).ToArray();
+                manager.SetComponentData(enemy, new UnitPose { Position = new Unity.Mathematics.float2(62, 102), Elevation = -12 });
+                manager.SetComponentData(enemy, new TeamIntel { Team0 = new IntelEcho
+                    { Mask = IntelMask.Sonar, Position = new Unity.Mathematics.float2(62, 102) } });
+                yield return null;
+                Assert.That(zoom.Projections.ContainsKey(enemy), Is.False);
+                Assert.That(trio.Select(e => zoom.Projections[e].DisplayCenter), Is.EqualTo(centers));
+                foreach (var unit in trio)
+                {
+                    yield return Click(zoom.Projections[unit].DisplayCenter, unit);
+                    CheckTrio();
+                }
+                var tracked = duel.Right;
+                var click = zoom.Projections[tracked].DisplayCenter;
+                yield return Click(click, tracked);
+                yield return Click(click, tracked);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(tracked));
+                zoom.SetView(SpectatorView.FullMap);
+                for (int i = 0; i < 180; ++i)
+                {
+                    duel.Step();
+                    yield return null;
+                    Assert.That(zoom.FollowedUnit, Is.EqualTo(tracked));
+                    if (i is 15 or 16 or 17 or 179) Capture($"cross-{i}");
+                }
+                Assert.That(zoom.Projections[tracked].Anchor.x, Is.LessThan(zoom.Projections[duel.Left].Anchor.x));
+                Assert.That(zoom.Projections[tracked].DisplayCenter, Is.EqualTo(zoom.Projections[tracked].Anchor));
+                zoom.SetView(SpectatorView.Near);
+                yield return null;
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(tracked));
+            }
+            finally
+            {
+                duel.View.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator AirBandsAtWideScreen() => AirBands(720);
 
         [UnityTest]
