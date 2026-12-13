@@ -333,7 +333,14 @@ namespace RtsDemo.Presentation
                     samples.Observe(tick, time, team, teams, body, aim);
                     samples.Interpolate(time, ref body, ref aim);
                 }
-                var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, zoom, map) : default;
+                var localZoom = zoom;
+                if (samples.Detail != UnitDetail.Legacy)
+                {
+                    bool symbol = samples.Detail == UnitDetail.Symbol;
+                    localZoom.World25DAlpha = symbol ? 0 : 1;
+                    localZoom.TacticalIconAlpha = symbol && !cleanView ? 1 : 0;
+                }
+                var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, localZoom, map) : default;
                 var neutral = new float4(1);
                 var color = identified ? new float4(seatPalette[seat.SeatIndex], 1f) : neutral;
                 var layers = links;

@@ -335,6 +335,7 @@ namespace RtsDemo.Presentation
                 var model = binding.Instance;
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
+                model.SetDetail(EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail);
                 model.SetColors(color, visual);
                 model.Pose(binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime));
             }

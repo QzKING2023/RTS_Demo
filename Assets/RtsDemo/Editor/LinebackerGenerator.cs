@@ -34,6 +34,23 @@ namespace RtsDemo.Editor
                 var rail = Rail();
                 model.Port = Part(model.Turret, rail, "Port");
                 model.Starboard = Part(model.Turret, rail, "Starboard");
+                var sole = new Press();
+                foreach (float x in new[] { -.77f, .77f })
+                    sole.Plate(x, Ink, Mark.Plain, Mark.Plain, Mark.Plain,
+                        (-1, .205f, -.9f, .91f, .05f), (-.48f, .23f, -1.08f, 1.11f, .075f));
+                var tracks = sole.Build("Treads");
+                var railPress = new Press();
+                railPress.Plate(0, Dark, Mark.Rail, Mark.Rail, Mark.End,
+                    (-.045f, .12f, .44f, 1.97f, .04f), (.195f, .12f, .44f, 1.97f, .04f));
+                var simpleRail = railPress.Build("Beam");
+                model.Details = new[]
+                {
+                    Detail(model.Tracks, tracks, null),
+                    Detail(model.Hull, Body(false), Body(true)),
+                    Detail(model.Turret, Crown(false), Crown(true)),
+                    Detail(model.Port, simpleRail, simpleRail),
+                    Detail(model.Starboard, simpleRail, simpleRail)
+                };
                 model.PortTip = Marker(model.Port);
                 model.StarboardTip = Marker(model.Starboard);
                 model.MovingParts = new[] { model.Tracks, model.Hull, model.Turret, model.Port, model.Starboard };
@@ -75,6 +92,37 @@ namespace RtsDemo.Editor
         private static Color Steel => Tint(PaletteToken.WreckageNeutral);
         private static Color Panel => Color.Lerp(Dark, Steel, .52f);
         private static Color Enamel => Color.Lerp(Tint(PaletteToken.CoastRim), Tint(PaletteToken.TurretHighlight), .54f);
+
+        private static UnitAppearance.DetailPart Detail(Transform part, Mesh simple, Mesh silhouette) =>
+            new() { Filter = part.GetComponent<MeshFilter>(), Simplified = simple, Silhouette = silhouette,
+                OmitSilhouette = silhouette == null };
+
+        private static Mesh Body(bool silhouette)
+        {
+            var mesh = new Press();
+            mesh.Plate(0, silhouette ? Dark : Panel, Mark.Glacis, Mark.Plain, Mark.Tail,
+                (silhouette ? -1 : -.8f, .96f, -1.1f, 1.2f, .17f), (-.3f, 1, -1.04f, 1.03f, .15f));
+            foreach (float x in new[] { -.79f, .79f })
+            {
+                if (!silhouette)
+                    mesh.Plate(x, Steel, Mark.Intake, Mark.Skirt, Mark.Headlight,
+                        (-.8f, .26f, -1.14f, 1.24f, .09f), (-.31f, .26f, -1.08f, 1.04f, .08f));
+                mesh.Plate(x, Enamel, Mark.Shoulder, Mark.Shoulder, Mark.Plain,
+                    (-.68f, .28f, .02f, 1.13f, .08f), (-.235f, .23f, .06f, .99f, .06f));
+            }
+            return mesh.Build(silhouette ? "BodyFar" : "BodyMid");
+        }
+
+        private static Mesh Crown(bool silhouette)
+        {
+            var mesh = new Press();
+            mesh.Plate(0, Panel, silhouette ? Mark.Roof : Mark.Plain, Mark.SideStripe, Mark.Brow,
+                (-.22f, .56f, -.72f, .72f, .15f), (silhouette ? .41f : .3f, .49f, -.65f, .52f, .11f));
+            if (!silhouette)
+                mesh.Plate(0, Enamel, Mark.Roof, Mark.Plain, Mark.Plain,
+                    (.29f, .49f, -.65f, .52f, .13f), (.41f, .44f, -.61f, .46f, .096f));
+            return mesh.Build(silhouette ? "CrownFar" : "CrownMid");
+        }
 
         private static Mesh Tracks()
         {

@@ -17,6 +17,7 @@ namespace RtsDemo.Presentation
         public Vector2? GuideEnd;
         public float ModelPixels;
         public bool Crowded;
+        public UnitDetail Detail;
         public Rect SymbolBounds, SideMark, HitBounds;
     }
 
@@ -36,7 +37,7 @@ namespace RtsDemo.Presentation
             var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
             var display = displays.GetSingleton<SpectatorDisplay>();
             var appearances = publishedWorld.GetExistingSystemManaged<UnitAppearanceSystem>();
-            bool icons = !display.CleanView && StrategicZoomMath.ComputeWeights(zoomPercent).TacticalIconAlpha > .001f;
+            bool legacyIcons = !display.CleanView && StrategicZoomMath.ComputeWeights(zoomPercent).TacticalIconAlpha > .001f;
             bool aids = !display.CleanView && !display.HideHeight && zoomPercent <= StrategicZoomMath.BlendStartZoom;
             using var query = manager.CreateEntityQuery(typeof(UnitLayerLinks), typeof(SimId));
             using var units = query.ToEntityArray(Allocator.Temp);
@@ -70,6 +71,19 @@ namespace RtsDemo.Presentation
                     SimId = manager.GetComponentData<SimId>(unit).Value, Continuity = continuity,
                     ModelPixels = Mathf.Max(model.width, model.height)
                 };
+                bool icons = legacyIcons;
+                if (prefab != null && prefab.HasDetails)
+                {
+                    var samples = manager.GetComponentData<UnitPoseSamples>(unit);
+                    item.Detail = CurrentView == SpectatorView.FullMap ? UnitDetail.Symbol :
+                        ChooseDetail(samples.Detail, item.ModelPixels);
+                    if (samples.Detail != item.Detail)
+                    {
+                        samples.Detail = item.Detail;
+                        manager.SetComponentData(unit, samples);
+                    }
+                    icons = !display.CleanView && item.Detail == UnitDetail.Symbol;
+                }
                 var icon = manager.GetComponentData<RenderBounds>(links.IconEntity).Value;
                 float px = iconHeightPixels / TacticalIconMeshLibrary.NominalHeight;
                 var symbol = new Rect(item.Anchor + (Vector2)(Vector3)icon.Min * px, (Vector2)(Vector3)icon.Extents * (2 * px));
@@ -88,6 +102,16 @@ namespace RtsDemo.Presentation
                 item.HitBounds = icons ? symbol : model;
                 projections.Add(unit, item);
             }
+        }
+
+        // Crossing several thresholds in one frame is legal. The last displayed
+        // level owns its overlap band until identification continuity is lost.
+        private static UnitDetail ChooseDetail(UnitDetail previous, float pixels)
+        {
+            if (pixels >= (previous == UnitDetail.Lod0 ? 180 : 210)) return UnitDetail.Lod0;
+            if (pixels >= (previous is UnitDetail.Lod0 or UnitDetail.Lod1 ? 90 : 106)) return UnitDetail.Lod1;
+            if (pixels >= (previous == UnitDetail.Symbol ? 48 : 40)) return UnitDetail.Lod2;
+            return UnitDetail.Symbol;
         }
 
         private Rect ProjectBounds(Bounds bounds, Matrix4x4 transformMatrix)
