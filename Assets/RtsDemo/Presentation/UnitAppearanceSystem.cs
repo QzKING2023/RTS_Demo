@@ -21,10 +21,7 @@ namespace RtsDemo.Presentation
         internal bool CanIdentify(Entity unit)
         {
             if (!SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer)) return false;
-            int team = observer.TeamIndex;
-            return team < 0 || team == EntityManager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
-                (EntityManager.HasComponent<TeamIntel>(unit) &&
-                 (EntityManager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
+            return Observation.Allows(Observation.Teams(EntityManager, unit), observer.TeamIndex);
         }
 
         internal event Action Observed;
@@ -41,9 +38,8 @@ namespace RtsDemo.Presentation
             foreach (var (samples, pose, yaw, owner, intel) in SystemAPI.Query<RefRW<UnitPoseSamples>, RefRO<UnitPose>,
                          RefRO<UnitTurretYaw>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithAll<UnitLayerLinks>())
             {
-                bool identified = team < 0 || team == owner.ValueRO.TeamIndex ||
-                    (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0;
-                samples.ValueRW.Observe(state.Tick, time, team, identified, pose.ValueRO, yaw.ValueRO);
+                int teams = Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO);
+                samples.ValueRW.Observe(state.Tick, time, team, teams, pose.ValueRO, yaw.ValueRO);
             }
             World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(match, team);
             Observed?.Invoke();
@@ -67,23 +63,22 @@ namespace RtsDemo.Presentation
             private uint nextFire, deathTick;
             private float health;
             private bool known;
+            private int historyTeams;
 
             public void Observe(EntityManager manager, uint tick, int team)
             {
                 if (!manager.Exists(Chassis))
                 {
-                    if (deathTick == 0 && known && manager.HasComponent<Wreckage>(Unit) &&
-                        (team < 0 || manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex == team))
-                        deathTick = tick;
+                    if (!manager.HasComponent<Wreckage>(Unit) ||
+                        (team >= 0 && manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team))
+                        Release();
+                    else if (deathTick == 0 && known) deathTick = tick;
                     return;
                 }
-                if (team >= 0 && manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team &&
-                    (!manager.HasComponent<TeamIntel>(Unit) ||
-                     (manager.GetComponentData<TeamIntel>(Unit).ForTeam(team).Mask & IntelMask.Optical) == 0))
-                {
-                    Release();
-                    return;
-                }
+                int teams = Observation.Teams(manager, Unit);
+                if (known && !Observation.Allows(historyTeams & teams, team)) Release();
+                if (!Observation.Allows(teams, team)) return;
+                historyTeams = known ? historyTeams & teams : teams;
                 Sample(manager, tick);
             }
 
@@ -205,7 +200,7 @@ namespace RtsDemo.Presentation
             emitters[binding.Source] = binding;
         }
 
-        private readonly Dictionary<uint, Entity> identified = new();
+        private readonly Dictionary<uint, (Entity Unit, int Teams)> sources = new();
         private readonly Dictionary<uint, Binding> emitters = new();
         // A shot may span several commits before its first draw. Keep that first visible
         // Tick with the authorization so pausing and repeated camera draws are idempotent.
@@ -214,11 +209,11 @@ namespace RtsDemo.Presentation
             public uint FirstVisibleTick;
             public float3 Emission;
             public bool HasModel;
+            public int Teams;
         }
 
         private Dictionary<uint, ShotView> allowed = new(), current = new();
         private uint observedTick;
-        private int observer = -2;
 
         internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
 
@@ -255,7 +250,7 @@ namespace RtsDemo.Presentation
             if (!emitters.TryGetValue(source, out var binding))
             {
                 // Legacy bodies emit from the center, with no authored marker.
-                return identified.TryGetValue(source, out var unit) && SpectatorMotion.TryGetPose(EntityManager, unit, out var pose, out _)
+                return sources.TryGetValue(source, out var entry) && SpectatorMotion.TryGetPose(EntityManager, entry.Unit, out var pose, out _)
                     ? pose.Center : fallback;
             }
             if (binding.Instance == null ||
@@ -268,12 +263,6 @@ namespace RtsDemo.Presentation
         internal void Observe(Entity match, int team)
         {
             uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
-            if (team != observer)
-            {
-                foreach (var binding in bindings) binding.Release();
-                allowed.Clear();
-                observer = team;
-            }
             foreach (var binding in bindings) binding.Observe(EntityManager, tick, team);
 
             // Admit effects only at launch, then require uninterrupted authorization.
@@ -283,26 +272,27 @@ namespace RtsDemo.Presentation
             current.Clear();
             if (rounds.Length > 0 || beams.Length > 0)
             {
-                identified.Clear();
+                sources.Clear();
                 foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithEntityAccess())
-                    if (team < 0 || owner.ValueRO.TeamIndex == team || (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0)
-                        identified.Add(id.ValueRO.Value, entity);
+                    sources.Add(id.ValueRO.Value, (entity, Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO)));
             }
             foreach (var shot in rounds)
-                if (team < 0 || team == shot.Team || identified.ContainsKey(shot.SourceId))
-                    Admit(shot.ShotId, shot.LaunchTick, shot.SourceId);
+                Admit(shot.ShotId, shot.LaunchTick, shot.SourceId, (1 << shot.Team) | Teams(shot.SourceId));
             foreach (var shot in beams)
-                if (team < 0 || identified.ContainsKey(shot.SourceId) && identified.ContainsKey(shot.HitId))
-                    Admit(shot.ShotId, shot.Tick, shot.SourceId);
+                Admit(shot.ShotId, shot.Tick, shot.SourceId, Teams(shot.SourceId) & Teams(shot.HitId));
             (allowed, current) = (current, allowed);
             observedTick = tick;
 
-            void Admit(uint id, uint launch, uint source)
+            int Teams(uint id) => sources.TryGetValue(id, out var entry) ? entry.Teams : 0;
+
+            void Admit(uint id, uint launch, uint source, int teams)
             {
                 // Keep the launch style even if the source is destroyed during flight.
-                if (allowed.TryGetValue(id, out var shot)) current[id] = shot;
+                if (allowed.TryGetValue(id, out var shot)) shot.Teams &= teams;
                 else if (launch == tick && observedTick != tick)
-                    current[id] = new ShotView { HasModel = emitters.ContainsKey(source) };
+                    shot = new ShotView { HasModel = emitters.ContainsKey(source), Teams = teams };
+                else return;
+                if (Observation.Allows(shot.Teams, team)) current[id] = shot;
             }
         }
 
@@ -358,10 +348,9 @@ namespace RtsDemo.Presentation
             definitions.Clear();
             emitters.Clear();
             observedTick = 0;
-            observer = -2;
             allowed.Clear();
             current.Clear();
-            identified.Clear();
+            sources.Clear();
         }
 
         protected override void OnDestroy() => Clear();

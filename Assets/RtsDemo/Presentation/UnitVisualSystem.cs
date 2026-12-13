@@ -66,8 +66,7 @@ namespace RtsDemo.Presentation
             manager.AddComponent<UnitPoseSamples>(unit);
             manager.AddComponent<UnitLayerLinks>(unit);
             var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
-            bool identified = observerTeam < 0 || observerTeam == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
-                (manager.HasComponent<TeamIntel>(unit) && (manager.GetComponentData<TeamIntel>(unit).ForTeam(observerTeam).Mask & IntelMask.Optical) != 0);
+            bool identified = Observation.Allows(Observation.Teams(manager, unit), observerTeam);
             var layers = new UnitLayerLinks();
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
@@ -317,9 +316,10 @@ namespace RtsDemo.Presentation
                 in UnitTurretYaw turret, in UnitVisualState visual, in UnitLayerLinks links, ref UnitPoseSamples samples)
             {
                 var definition = catalog.Value.GetByIndex(identity.CatalogIndex);
-                bool friendly = team < 0 || team == seat.TeamIndex;
-                IntelEcho echo = !friendly && intel.TryGetComponent(entity,out var contacts) ? contacts.ForTeam(team) : default;
-                bool identified = friendly || (echo.Mask & IntelMask.Optical) != 0;
+                intel.TryGetComponent(entity, out var contacts);
+                int teams = Observation.Teams(seat.TeamIndex, contacts);
+                bool identified = Observation.Allows(teams, team);
+                IntelEcho echo = identified ? default : contacts.ForTeam(team);
                 var unitVisual = visual;
                 if (mothers.TryGetComponent(entity, out var mother))
                     unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
@@ -328,7 +328,7 @@ namespace RtsDemo.Presentation
                 if (sampleMotion)
                 {
                     // Seed before the first step, also refreshing permission while paused.
-                    samples.Observe(tick, time, team, identified, body, aim);
+                    samples.Observe(tick, time, team, teams, body, aim);
                     samples.Interpolate(time, ref body, ref aim);
                 }
                 var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, zoom, map) : default;

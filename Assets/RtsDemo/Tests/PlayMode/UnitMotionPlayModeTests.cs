@@ -188,6 +188,42 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PausedObserverKeepsOnlyContinuouslyAuthorizedMotionAndShots()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            var manager = duel.Manager;
+            var observer = duel.Spectator.PlaybackState;
+            var shots = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+            while (duel.Tick < 40 && manager.GetComponentData<WeaponState>(duel.Left).NextFireTick == 0)
+                duel.Step(.5f);
+            yield return null;
+            Assert.That(shots.TracerCount, Is.EqualTo(2));
+            // Bravo loses sight of Alpha between draws while the spectator remains omniscient.
+            manager.SetComponentData(duel.Left, default(TeamIntel));
+            observer.ApplyObserverIntel(manager);
+            duel.Step(.5f);
+            yield return null;
+            var own = duel.Model(duel.Right);
+            var center = own.transform.position;
+            var recoil = own.Motion.Fire;
+            Assert.That(recoil, Is.Positive);
+            Assert.That(center, Is.Not.EqualTo((Vector3)manager.GetComponentData<UnitPose>(duel.Right).Center));
+            // Both Atlas tracers share one batch. The right-hand shot moves left.
+            var tracer = new[] { shots.BodyMatrix(4, 0), shots.BodyMatrix(4, 1) }.Single(m => m.m02 < 0);
+            observer.ObserverTeamIndex = 1;
+            observer.ApplyObserverIntel(manager);
+            yield return null;
+            Assert.That(duel.Model(duel.Right).transform.position, Is.EqualTo(center));
+            Assert.That(duel.Model(duel.Right).Motion.Fire, Is.EqualTo(recoil));
+            Assert.That(shots.TracerCount, Is.EqualTo(1));
+            Assert.That(shots.BodyMatrix(4, 0), Is.EqualTo(tracer));
+            Assert.That(duel.Model(duel.Left).Motion.Fire, Is.Zero);
+            Assert.That(duel.Model(duel.Left).transform.position,
+                Is.EqualTo((Vector3)manager.GetComponentData<UnitPose>(duel.Left).Center));
+        }
+
+        [UnityTest]
         public IEnumerator AHiddenTickBreaksContinuityEvenBetweenTwoFullMapDraws()
         {
             using var duel = new FixedEngagement();

@@ -176,7 +176,8 @@ namespace RtsDemo.Tests.PlayMode
 
         public UnitAppearance Model(Entity unit)
         {
-            Vector3 center = Manager.GetComponentData<UnitPose>(unit).Center;
+            if (!SpectatorMotion.TryGetPose(Manager, unit, out var pose, out _)) return null;
+            Vector3 center = pose.Center;
             return Object.FindObjectsByType<UnitAppearance>().SingleOrDefault(m => m.transform.position == center);
         }
 
