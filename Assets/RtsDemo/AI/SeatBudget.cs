@@ -107,7 +107,8 @@ namespace RtsDemo.AI
                 work[unit.Id] = order;
                 if (!counted.Add(order.Id)) continue;
                 if (order.Kind == WorkKind.Repair) repairs.Add(order.TargetId);
-                if (order.Kind == WorkKind.Production || order.Kind == WorkKind.Construction) Count(product, true);
+                if (order.Kind == WorkKind.Construction || order.Kind == WorkKind.Production &&
+                    (!IsCombat(product) || RoleNeeds.CanDeliver(c, unit, order, product))) Count(product, true);
                 var remaining = Remaining(order, product);
                 Committed += remaining;
                 if (order.Status == WorkStatus.Paused) Paused += remaining;
@@ -204,7 +205,9 @@ namespace RtsDemo.AI
             if (work.TryGetValue(actor.Id, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 Committed -= Remaining(prior, previous);
-                if (prior.Kind == WorkKind.Production && IsCombat(previous)) PendingRoles[(int)previous.Identity.Role]--;
+                if (prior.Kind == WorkKind.Production && IsCombat(previous) &&
+                    (prior.Id == 0 || RoleNeeds.CanDeliver(c, actor, prior, previous)))
+                    PendingRoles[(int)previous.Identity.Role]--;
             }
             var order = Quote(actor, product, kind, target, upgrade);
             order.Status = status;

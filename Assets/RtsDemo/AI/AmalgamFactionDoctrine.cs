@@ -91,6 +91,7 @@ namespace RtsDemo.AI
                     var def=c.Catalog.Value.GetByIndex(i);
                     var id=def.Identity;
                     if(id.Faction!=Faction || id.IsCommandCore || id.IsStructure || id.Tier>state.CurrentTier || def.Combat.MassCost>budget) continue;
+                    if (!c.Large && !SeatBudget.IsCombat(def)) continue;
                     if(c.Endgame && id.UnitId!=(u.Id==c.HomeCoreId?312:305)) continue;
                     int score=DoctrinePlanning.Utility(plan,def);
                     if(score<best || score==best && id.UnitId>=product.Identity.UnitId || !Site(c,u,def,out var cell,c.Large?claimed:null)) continue;

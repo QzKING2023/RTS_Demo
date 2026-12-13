@@ -100,6 +100,8 @@ namespace RtsDemo.Simulation
         public WorkKind Kind;
         public WorkStatus Status;
         public ushort UnitId;
+        // Own settlement feedback. No information about the obstacle is exposed.
+        public bool ExitBlocked;
         public float2 Position;
         public float Progress;
         public float InvestedMass, InvestedEnergy;

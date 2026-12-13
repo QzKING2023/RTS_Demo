@@ -30,6 +30,7 @@ namespace RtsDemo.AI
     {
         public FactionDoctrineRegistry Registry { get; } = new();
         readonly Dictionary<byte,StrategicInfluenceMap> maps=new();
+        readonly (uint tick, int roles)[] previousNeeds = new (uint, int)[8];
         readonly Dictionary<uint,MoveProgress> movement=new();
         readonly List<UnitSnapshot> snapshot=new();
         readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
@@ -58,7 +59,11 @@ namespace RtsDemo.AI
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
             var state=EntityManager.GetComponentData<MatchState>(match);
             if(state.Finished) return;
-            if(match!=lastMatch) { routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match; }
+            if(match!=lastMatch)
+            {
+                routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
+                Array.Clear(previousNeeds, 0, previousNeeds.Length);
+            }
             var seats=EntityManager.GetBuffer<SeatState>(match);
             var control=EntityManager.GetBuffer<AiControlledSeat>(match);
             var economies=EntityManager.GetBuffer<SeatEconomy>(match);
@@ -123,6 +128,7 @@ namespace RtsDemo.AI
                     observation.Budget = new SeatBudget(c);
                 }
                 var plan=StrategicCommander.Evaluate(observation);
+                if (!large) plan.Needs.Observe(c.Tick, ref previousNeeds[seat.SeatIndex]);
                 if(large && assaultTick!=0 && c.Tick-assaultTick>=60*MatchState.TickRate)
                 {
                     // Pursue an observed core first, otherwise advance on the mirrored home sector.

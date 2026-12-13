@@ -9,6 +9,16 @@ namespace RtsDemo.AI
     public sealed class StrategicPlan
     {
         internal SeatBudget Budget;
+        internal RoleNeeds Needs;
+        internal bool HasUrgentNeed => Needs?.Any ?? false;
+        internal int UrgentNeed(TacticalRole role) => Needs?.Missing(role) ?? 0;
+
+        internal void RequestCounter(TacticalRole role)
+        {
+            if (Needs != null) Needs.Request(role);
+            else RoleWeights[(int)role] += 6;
+        }
+
         internal bool EstablishIncome, Expand;
 
         // Re-read commitments between builders so two free actors can satisfy different needs.
@@ -54,6 +64,12 @@ namespace RtsDemo.AI
                 Storage = e.MassStorageCap > 0 && e.MassStored >= .9f * e.MassStorageCap,
                 ObjectiveCell = o.Search, Budget = o.Budget, EstablishIncome = e.MassGeneration <= 0,
                 Expand = !recovery && e.MassGeneration > 0 && o.CombatCount != 0 };
+            if (o.Budget != null)
+            {
+                p.Needs = new RoleNeeds(o);
+                p.RoleWeights[(int)TacticalRole.AAInterceptor] = 0;
+                p.RoleWeights[(int)TacticalRole.AntiSub] = 0;
+            }
             if (o.Budget != null && e.UsesEnergy && e.EnergyGeneration < 40 && o.Budget.Producers > 0)
                 p.Power = true;
             if (o.CombatCount >= 2 && !recovery && o.Budget?.NeedsRecovery != true && e.MassThrottle >= .9f &&
@@ -65,9 +81,9 @@ namespace RtsDemo.AI
             {
                 bool optical = (c.Echo.Mask & IntelMask.Optical) != 0;
                 if (optical && c.Domain == CombatDomain.Air)
-                { p.RoleWeights[4] += 6; p.Domains |= CombatDomainMask.Air; }
+                { p.RequestCounter(TacticalRole.AAInterceptor); p.Domains |= CombatDomainMask.Air; }
                 if ((c.Echo.Mask & IntelMask.Sonar) != 0 || optical && c.Domain == CombatDomain.Submerged)
-                { p.RoleWeights[5] += 6; p.Domains |= CombatDomainMask.SeaSurface | CombatDomainMask.Submerged; }
+                { p.RequestCounter(TacticalRole.AntiSub); p.Domains |= CombatDomainMask.SeaSurface | CombatDomainMask.Submerged; }
                 if (optical && (c.Shield || c.Role == TacticalRole.HeavyBreacher ||
                     c.Structure && c.Terrain == ElevationTier.Plateau))
                 { p.RoleWeights[2] += 5; p.RoleWeights[3] += 5; }
@@ -83,7 +99,8 @@ namespace RtsDemo.AI
                     near ? AiObjectiveKind.Defend : c.Structure ? AiObjectiveKind.Raid : AiObjectiveKind.Contest;
             }
             if (o.Contacts.Count == 0) p.RoleWeights[6] += 4;
-            for (int i=0;i<7;i++) p.RoleWeights[i] -= 2 * o.RoleCounts[i];
+            if (p.Needs == null)
+                for (int i=0;i<7;i++) p.RoleWeights[i] -= 2 * o.RoleCounts[i];
             return p;
         }
     }
