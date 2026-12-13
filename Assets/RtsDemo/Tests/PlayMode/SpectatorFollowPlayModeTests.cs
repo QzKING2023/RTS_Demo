@@ -2,6 +2,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using RtsDemo.Presentation.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
 using NUnit.Framework;
 using RtsDemo.Core;
 using RtsDemo.Map;
@@ -18,6 +23,79 @@ using UnityEngine.TestTools;
 
 namespace RtsDemo.Tests.PlayMode
 {
+    public class FullMapFollowTests
+    {
+        private Scene scene;
+
+        [UnityTearDown]
+        public IEnumerator Unload()
+        {
+            if (scene.isLoaded) yield return SceneManager.UnloadSceneAsync(scene);
+        }
+
+        [UnityTest]
+        public IEnumerator OnlyValidInwardScrollAtOverviewReleasesFollow()
+        {
+            yield return SceneManager.LoadSceneAsync("Spectator", LoadSceneMode.Additive);
+            scene = SceneManager.GetSceneByName("Spectator");
+            SceneManager.SetActiveScene(scene);
+            var spectator = Object.FindAnyObjectByType<SpectatorBootstrap>();
+            var hud = Object.FindAnyObjectByType<SpectatorHudController>();
+            var view = Camera.main;
+            var zoom = view.GetComponent<StrategicZoomController>();
+            using var input = new SpectatorInput();
+            spectator.PlaybackState.IsPaused = true;
+            spectator.LaunchMatch(MatchLaunchConfig.CreateDefault(1, seed: 42));
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            yield return null;
+            var map = view.worldToCameraMatrix;
+            var unit = zoom.Projections.First(p => !p.Value.Crowded && zoom.OnBattlefield(p.Value.DisplayCenter));
+            yield return input.Click(unit.Value.DisplayCenter);
+            yield return input.Click(zoom.Projections[unit.Key].DisplayCenter);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(unit.Key));
+
+            void Roll(Vector2 position, int steps) => InputSystem.QueueStateEvent(input.Mouse,
+                new MouseState { position = position, scroll = Vector2.up * steps });
+            for (int i = 0; i < 12; ++i)
+            {
+                Roll(view.pixelRect.center, -3);
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+            Assert.That(view.worldToCameraMatrix, Is.EqualTo(map));
+
+            var water = new Vector3(59, 3, 46);
+            Vector2 destination = view.WorldToScreenPoint(water);
+            Vector2 blank = view.WorldToScreenPoint(new Vector3(-2, 4, 52));
+            Assert.That(zoom.OnBattlefield(blank), Is.True);
+            Roll(blank, 3);
+            yield return null;
+            Roll(new Vector2(-10, destination.y), 3);
+            yield return null;
+            var button = hud.Root.Q<UnityEngine.UIElements.Button>("view-map-btn").worldBound.center;
+            var bounds = hud.Root.worldBound;
+            Roll(new Vector2(button.x / bounds.width * Screen.width, (1 - button.y / bounds.height) * Screen.height), 3);
+            yield return null;
+            hud.OpenMatchmaker();
+            Roll(destination, 3);
+            yield return null;
+            hud.CloseMatchmaker();
+            Roll(destination, 0);
+            yield return null;
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(unit.Key));
+            Roll(destination, 3);
+            yield return null;
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.IsChasing, Is.False);
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(Vector2.Distance(view.WorldToScreenPoint(water), destination), Is.LessThanOrEqualTo(2));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+        }
+    }
+
     public class SpectatorFollowPlayModeTests
     {
         [UnityTest]
@@ -48,6 +126,7 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 Assert.That(zoom.FocusPoint, Is.EqualTo(model.transform.position));
             }
+            yield return input.BeginPullback(duel.View);
             duel.Manager.SetComponentData(duel.Left, new Health { Current = 0 });
             duel.Step();
             Assert.That(duel.Manager.HasComponent<Wreckage>(duel.Left));
@@ -61,6 +140,38 @@ namespace RtsDemo.Tests.PlayMode
                 baseline.Add(TickDigest.Capture(duel.Manager, duel.Match));
             }
             Assert.That(TickDigest.FirstDifference(trace, baseline), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LocalWheelKeepsManualOrbitUntilLeavingTheOverview()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var view = duel.View;
+            var zoom = view.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.Near, new Vector2(59, 46));
+            yield return null;
+            var standard = view.transform.rotation;
+            Vector2 center = view.pixelRect.center;
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = center }.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = center + new Vector2(80, 120) });
+            yield return null;
+            var manual = view.transform.rotation;
+            Assert.That(manual.eulerAngles.x, Is.LessThan(30));
+            yield return input.BeginPullback(view);
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(Quaternion.Angle(view.transform.rotation, manual), Is.LessThan(.1f));
+            zoom.SetView(SpectatorView.FullMap);
+            for (int i = 0; i < 12; ++i)
+            {
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = center, scroll = Vector2.up * 3 });
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(Quaternion.Angle(view.transform.rotation, standard), Is.LessThan(.1f));
         }
 
         [UnityTest]

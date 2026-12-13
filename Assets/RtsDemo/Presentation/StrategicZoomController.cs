@@ -36,7 +36,8 @@ namespace RtsDemo.Presentation
         private bool ownsZoomEntity;
         private bool leftHeld, dragging, panning;
         private Vector2 down, previous;
-        private float yaw, pitchOffset;
+        private float yaw;
+        private float? manualPitch;
         private float? wheelTarget;
         private (Vector2 pointer, Vector3 point)? wheelAnchor;
         private float wheelStart;
@@ -110,7 +111,8 @@ namespace RtsDemo.Presentation
             focus = bounds.center;
             location = new Vector2(focus.x, focus.z);
             overviewRotation = transform.rotation;
-            yaw = pitchOffset = 0;
+            yaw = 0;
+            manualPitch = null;
             cameraDistance = Vector3.Dot(focus - transform.position, transform.forward);
             injectedWorld = world;
             if (world != null && world.IsCreated)
@@ -232,11 +234,10 @@ namespace RtsDemo.Presentation
             fit /= Mathf.Max(.5f, 1 - 2 * markerReach / Mathf.Max(1, shortEdge));
 
             float tactical = StrategicZoomMath.BlendStartZoom;
-            float detail = Mathf.InverseLerp(tactical, StrategicZoomMath.MaxZoom, zoomPercent);
             float overview = Mathf.InverseLerp(tactical, StrategicZoomMath.MinZoom, zoomPercent);
             float blend = Mathf.SmoothStep(0, 1, overview);
             float closeSize = orbitCenter.HasValue ? Mathf.Max(2, orbitRadius * 3.5f) : 7.5f;
-            float size = Mathf.Lerp(13f, closeSize, detail) / Mathf.Min(16f / 9, aspect);
+            float size = Mathf.Lerp(13f, closeSize, Detail) / Mathf.Min(16f / 9, aspect);
             // Grow the field of view geometrically. Recenter in screen space so even a
             // corner of the map remains in view as the remembered location moves off axis.
             size *= Mathf.Pow(fit / size, overview);
@@ -245,8 +246,7 @@ namespace RtsDemo.Presentation
 
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
-            float basePitch = orbitCenter.HasValue ? Mathf.Lerp(46f, 17f, detail) : Mathf.Lerp(65f, 55f, detail);
-            float pitch = Mathf.Clamp(basePitch + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
+            float pitch = Mathf.Clamp(manualPitch ?? DefaultPitch, MinimumPitch, 85f);
             var rotation = BlendOverview(pitch, blend);
             Vector3 forward = rotation * Vector3.forward;
             float reach = StrategicZoomMath.ComputeIconWorldScale(size, view.pixelHeight, markerReach);
@@ -354,7 +354,11 @@ namespace RtsDemo.Presentation
             float response = 1 - Mathf.Exp(-6 * dt);
             float turn = Mathf.DeltaAngle(yaw - 8, pose.HeadingRadians * Mathf.Rad2Deg);
             yaw += Mathf.Clamp(turn * response, -210 * dt, 210 * dt);
-            pitchOffset = Mathf.Lerp(pitchOffset, 0, response);
+            if (manualPitch is float pitch)
+            {
+                float next = Mathf.Lerp(pitch, DefaultPitch, response);
+                manualPitch = Mathf.Abs(next - DefaultPitch) < .01f ? null : next;
+            }
         }
 
         private void Update()
@@ -429,6 +433,13 @@ namespace RtsDemo.Presentation
                 {
                     if (TryGetSurfacePoint(pointer, out var point))
                     {
+                        if (scroll > 0 && CurrentView == SpectatorView.FullMap)
+                        {
+                            StopFollowing();
+                            orbitCenter = null;
+                            yaw = 0;
+                            manualPitch = null;
+                        }
                         wheelAnchor = orbitCenter.HasValue ? null : (pointer, point);
                         wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
                     }
@@ -519,12 +530,16 @@ namespace RtsDemo.Presentation
             return manager.GetComponentData<Unity.Transforms.LocalTransform>(chassis).Scale;
         }
 
+        private float Detail => Mathf.InverseLerp(StrategicZoomMath.BlendStartZoom, StrategicZoomMath.MaxZoom, zoomPercent);
+        private float DefaultPitch => orbitCenter.HasValue ? Mathf.Lerp(46f, 17f, Detail) : Mathf.Lerp(65f, 55f, Detail);
+        private float MinimumPitch => orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, Detail) : 5f;
+
         private void Orbit(Vector2 delta)
         {
             if (CurrentView == SpectatorView.FullMap) return;
             CancelWheel();
             yaw += delta.x * .3f;
-            pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
+            manualPitch = Mathf.Clamp((manualPitch ?? DefaultPitch) - delta.y * .25f, MinimumPitch, 85f);
         }
 
         private Quaternion ClearOrbit(Quaternion rotation, float distance, Vector3 local)
