@@ -71,6 +71,8 @@ namespace RtsDemo.Presentation
         }
         public bool InputBlocked { get; set; }
         internal VisualElement HudRoot { get; set; }
+        internal int OutputWidth => spectatorCamera.targetTexture != null ? spectatorCamera.targetTexture.width : Screen.width;
+        private int OutputHeight => spectatorCamera.targetTexture != null ? spectatorCamera.targetTexture.height : Screen.height;
 
         public void ConfigureBounds(float width, float depth, float maxElevation, World world = null) =>
             ConfigureBounds(new Bounds(new Vector3(width, maxElevation, depth) * .5f,
@@ -390,7 +392,7 @@ namespace RtsDemo.Presentation
             if (!configured || InputBlocked || !spectatorCamera.pixelRect.Contains(pointer)) return false;
             var panel = HudRoot?.panel;
             if (panel == null) return true;
-            pointer.y = Screen.height - pointer.y;
+            pointer.y = OutputHeight - pointer.y;
             var hit = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, pointer));
             return hit == null || hit == HudRoot || !HudRoot.Contains(hit);
         }
@@ -495,13 +497,14 @@ namespace RtsDemo.Presentation
 
         private void Select(Entity unit, bool doubleClick)
         {
-            if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, unit, out _, out selectionContinuity))
+            if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, unit, out _, out var continuity))
             {
                 ClearSelection();
                 return;
             }
             if (SelectedUnit != unit) StopFollowing();
             SelectedUnit = unit;
+            selectionContinuity = continuity;
             clickDeadline = doubleClick ? 0 : Time.unscaledTimeAsDouble + .4;
             if (!doubleClick) return;
             FollowedUnit = unit;
@@ -550,7 +553,7 @@ namespace RtsDemo.Presentation
             if (!TryGetSelection(out var pose)) return false;
             var center = spectatorCamera.WorldToScreenPoint(pose.Center);
             if (center.z <= spectatorCamera.nearClipPlane || !spectatorCamera.pixelRect.Contains(center)) return false;
-            point = new Vector2(center.x, Screen.height - center.y);
+            point = new Vector2(center.x, OutputHeight - center.y);
             float scale = SelectionRadius();
             var edge = spectatorCamera.WorldToScreenPoint((Vector3)pose.Center + transform.right * scale);
             radius = Mathf.Max(iconHeightPixels * .65f, (edge.x - center.x) * 1.35f + 3);

@@ -304,7 +304,7 @@ namespace RtsDemo.Presentation.UI
                 selection.EnableInClassList("following", following);
                 selection.MarkDirtyRepaint();
             }
-            float scale = Root.contentRect.width / Screen.width;
+            float scale = Root.contentRect.width / cameraControl.OutputWidth;
             selection.style.left = (pixel.x - radius) * scale;
             selection.style.top = (pixel.y - radius) * scale;
             selection.style.width = selection.style.height = 2 * radius * scale;
