@@ -493,9 +493,11 @@ namespace RtsDemo.Tests.PlayMode
             var point = member.Value.SideMark.width > 0 ? member.Value.SideMark.center : member.Value.DisplayCenter;
             Debug.Log($"4v4 select {member.Value.SimId} at {point}");
             yield return input.Click(point);
+            double first = Time.unscaledTimeAsDouble;
             Assert.That(camera.SelectedUnit, Is.EqualTo(member.Key));
             Assert.That(camera.FollowedUnit, Is.EqualTo(Entity.Null));
             yield return input.Click(point);
+            Debug.Log($"4v4 double {Time.unscaledTimeAsDouble - first:F3}s");
             yield return Still("follow");
             Assert.That(camera.FollowedUnit, Is.EqualTo(member.Key));
             yield return input.WheelRoundTrip(game.View.pixelRect.center, camera, member.Key);
