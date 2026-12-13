@@ -120,7 +120,15 @@ namespace RtsDemo.Presentation
             ApplyAndSync();
         }
 
-        public void ZoomBy(float delta) => SetZoom(zoomPercent + delta);
+        public void ZoomBy(float delta)
+        {
+            // A full wheel traversal is 34 increments. Absorb only endpoint roundoff.
+            const float tolerance = 1e-6f;
+            float next = zoomPercent + delta;
+            if (next < StrategicZoomMath.MinZoom + tolerance) next = StrategicZoomMath.MinZoom;
+            if (next > StrategicZoomMath.MaxZoom - tolerance) next = StrategicZoomMath.MaxZoom;
+            SetZoom(next);
+        }
 
         // Pan is expressed in world units on the camera's right/up plane.
         public void Pan(Vector2 delta)
