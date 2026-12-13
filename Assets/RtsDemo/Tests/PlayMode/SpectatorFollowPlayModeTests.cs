@@ -178,9 +178,19 @@ namespace RtsDemo.Tests.PlayMode
                 duel.Step(.5f);
                 trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
                 float wheel = i <= 12 ? -3 : i > 39 ? 3 : 0;
-                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = Vector2.up * wheel });
+                // Render the same zoom that produced the ECS icon. A queued wheel event would
+                // already have moved the camera in the next Update before this coroutine resumes.
+                if (wheel != 0) zoom.ZoomBy(wheel * .025f);
                 yield return null;
                 Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                var icon = duel.Manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity;
+                if (duel.Manager.GetComponentData<UnitVisualParams>(icon).Value.x > .001f)
+                {
+                    Assert.That(SpectatorMotion.TryGetPose(duel.Manager, duel.Left, out var visible, out _));
+                    Vector2 bodyPixel = duel.View.WorldToScreenPoint(visible.Center);
+                    Vector2 iconPixel = duel.View.WorldToScreenPoint(duel.Manager.GetComponentData<LocalToWorld>(icon).Position);
+                    Assert.That(Vector2.Distance(iconPixel, bodyPixel), Is.LessThan(.25f), $"Linebacker frame {i}");
+                }
                 Capture(duel, "linebacker", i);
                 if (i == 36)
                 {
@@ -193,6 +203,17 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(SpectatorMotion.TryGetPose(duel.Manager, duel.Left, out var pose, out _));
             Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
             Assert.That(Quaternion.Angle(rotation, duel.View.transform.rotation), Is.LessThan(.05f));
+            // Repeat the round trip through the Input System while paused at the last commit.
+            for (int i = 0; i < 24; ++i)
+            {
+                var wheel = Vector2.up * (i < 12 ? -3 : 3);
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
+                yield return null;
+                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            Assert.That(duel.Tick, Is.EqualTo(54));
             Open();
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
