@@ -219,11 +219,32 @@ namespace RtsDemo.Presentation
             return Mathf.Max(map.WaterY, MapQuery.SurfaceHeight(map[cell], grid - cell, map.Elevations));
         }
 
+        // Keep the focus above ground without stepping up a sheer bank in one frame.
+        // Sample the nearest point of neighbouring cells and approach higher surfaces
+        // along a 1:1 slope. Picking and unit guides still use the exact terrain.
+        private float FocusHeight(Vector2 xz)
+        {
+            float2 grid = new float2(xz.x, xz.y) / map.CellSize;
+            int2 center = (int2)math.floor(grid);
+            float height = map.WaterY;
+            for (int z = math.max(0, center.y - 1); z <= math.min(map.Size.y - 1, center.y + 1); ++z)
+            for (int x = math.max(0, center.x - 1); x <= math.min(map.Size.x - 1, center.x + 1); ++x)
+            {
+                var cell = new int2(x, z);
+                var offset = grid - cell;
+                var nearest = math.saturate(offset);
+                float surface = MapQuery.SurfaceHeight(map[cell], nearest, map.Elevations);
+                height = math.max(height, surface - math.distance(offset, nearest) * map.CellSize);
+            }
+            return height;
+        }
+
+
         private float Frame(out float billboardDepth, out float projectionSlope, out float localWeight)
         {
             location.x = Mathf.Clamp(location.x, battlefield.min.x, battlefield.max.x);
             location.y = Mathf.Clamp(location.y, battlefield.min.z, battlefield.max.z);
-            var local = orbitCenter ?? new Vector3(location.x, map == null ? battlefield.center.y : SurfaceHeight(location) + .6f, location.y);
+            var local = orbitCenter ?? new Vector3(location.x, map == null ? battlefield.center.y : FocusHeight(location) + .6f, location.y);
 
             var view = spectatorCamera;
             float aspect = view.aspect;
@@ -721,10 +742,10 @@ namespace RtsDemo.Presentation
             var offset = (point - ray.GetPoint((point.y - ray.origin.y) / ray.direction.y)) / localWeight;
             var flat = location + new Vector2(offset.x, offset.z);
             var slope = new Vector2(ray.direction.x, ray.direction.z) / ray.direction.y;
-            float initial = SurfaceHeight(location);
+            float initial = FocusHeight(location);
             float low = map.WaterY, high = map.Elevations.PlateauY;
             Vector2 next = flat;
-            if (SurfaceHeight(flat) == initial)
+            if (FocusHeight(flat) == initial)
             {
                 location = flat;
                 return true;
@@ -733,7 +754,7 @@ namespace RtsDemo.Presentation
             {
                 float height = (low + high) * .5f;
                 next = flat + slope * (height - initial);
-                if (height > SurfaceHeight(next)) high = height;
+                if (height > FocusHeight(next)) high = height;
                 else low = height;
             }
             location = next;

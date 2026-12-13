@@ -41,6 +41,43 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator WheelReversalKeepsTheDisplayedUnitPickable()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            var pose = duel.Manager.GetComponentData<UnitPose>(duel.Left);
+            zoom.SetView(SpectatorView.Tactical, pose.Position);
+            yield return null;
+
+            // Roll through the model/symbol handoff and back without settling.
+            bool symbol = false;
+            foreach (int direction in new[] { -1, 1 })
+            {
+                double deadline = Time.unscaledTimeAsDouble + 1;
+                while (Time.unscaledTimeAsDouble < deadline)
+                {
+                    var pixel = duel.View.WorldToScreenPoint(pose.Center);
+                    InputSystem.QueueStateEvent(input.Mouse,
+                        new MouseState { position = pixel, scroll = Vector2.up * (3 * direction) });
+                    yield return null;
+                    Vector2 expected = duel.View.WorldToScreenPoint(pose.Center);
+                    yield return null; // LateUpdate published the preceding frame's projection.
+                    var item = zoom.Projections[duel.Left];
+                    Assert.That(Vector2.Distance(item.Anchor, expected), Is.LessThan(1));
+                    symbol = item.SymbolBounds.width > 0;
+                    if (symbol == (direction < 0)) break;
+                }
+                Assert.That(symbol, Is.EqualTo(direction < 0));
+                var point = zoom.Projections[duel.Left].DisplayCenter;
+                yield return input.Click(point);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Left));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator OrbitFramesTheSelectedBodyAndClearsOnlyIdentifiedStructures()
         {
             using var duel = new FixedEngagement();
