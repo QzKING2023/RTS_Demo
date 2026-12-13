@@ -29,6 +29,7 @@ namespace RtsDemo.Simulation
         public ushort TargetUnitId;
         public uint NewOrderId;
         public float2 ExitPosition;
+        // A tier request is a separate order. Leave both target fields empty and supply a fresh NewOrderId.
         public TechTier UpgradeBaseTier;
     }
 

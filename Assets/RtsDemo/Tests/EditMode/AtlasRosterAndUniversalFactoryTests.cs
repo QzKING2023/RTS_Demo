@@ -178,10 +178,11 @@ namespace RtsDemo.Tests
             retools.Add(new FactoryRetoolCommand
             {
                 FactorySimId = landFactoryId,
-                UpgradeBaseTier = TechTier.T2,
                 TargetModule = FactoryModuleKind.Land
             });
-            f.StepEconomy();
+            retools.Add(new FactoryRetoolCommand
+                { FactorySimId = landFactoryId, UpgradeBaseTier = TechTier.T2, NewOrderId = 2 });
+            f.StepEconomy(180);
             var state = f.Manager.GetComponentData<UniversalFactoryState>(landFactory);
             Assert.That(state.BaseTier, Is.EqualTo(TechTier.T2));
             Assert.That(state.ActiveModule, Is.EqualTo(FactoryModuleKind.Land));

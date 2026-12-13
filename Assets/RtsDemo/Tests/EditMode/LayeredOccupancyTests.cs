@@ -60,10 +60,11 @@ namespace RtsDemo.Tests
             using var world = Pair(air, same, tight);
             world.Place(world.Units[1], 18, 14);
             var exit = world.Pose(2).Position;
+            world.Manager.SetComponentData(world.Units[3], new UniversalFactoryState { BaseTier = TechTier.T2 });
             world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 4, NewOrderId = 1, ExitPosition = exit,
-                UpgradeBaseTier = TechTier.T2, TargetUnitId = air ? (ushort)105 : (ushort)104
+                TargetUnitId = air ? (ushort)105 : (ushort)104
             });
             world.StepEconomy(3);
             Assert.That(world.Orders[0].Progress, Is.EqualTo(1));

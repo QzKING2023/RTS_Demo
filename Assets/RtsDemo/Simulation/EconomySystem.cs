@@ -244,7 +244,7 @@ namespace RtsDemo.Simulation
                 PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map, buildPower);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes);
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes);
                 economy[i] = seat;
             }
 
@@ -272,7 +272,27 @@ namespace RtsDemo.Simulation
                 while (seatSlot < seats.Length && seats[seatSlot].SeatIndex != unit.Owner.SeatIndex) seatSlot++;
                 if (seatSlot == seats.Length || seatSlot >= economy.Length || seats[seatSlot].LiveCores == 0) continue;
                 var seat = economy[seatSlot];
-                if (command.UpgradeBaseTier > factory.BaseTier) factory.BaseTier = command.UpgradeBaseTier;
+                int oldIndex = FindPendingOrder(orders, factory.ActiveOrderId, seat.SeatIndex);
+                if (oldIndex < 0 && unit.Assignment.OrderId != factory.ActiveOrderId)
+                    oldIndex = FindPendingOrder(orders, unit.Assignment.OrderId, seat.SeatIndex);
+                if (command.UpgradeBaseTier != 0)
+                {
+                    if (oldIndex >= 0 || command.TargetUnitId != 0 || command.TargetModule != FactoryModuleKind.None ||
+                        command.UpgradeBaseTier != factory.BaseTier + 1 || command.NewOrderId == 0 ||
+                        FindUnsortedOrder(orders, command.NewOrderId) >= 0) continue;
+                    orders.Add(new WorkOrder
+                    {
+                        Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.FactoryUpgrade,
+                        ProducerId = unit.Id, UnitId = unit.Definition.Identity.UnitId, Position = unit.Pose.Position,
+                        UpgradeTier = command.UpgradeBaseTier
+                    });
+                    factory.ActiveOrderId = unit.Assignment.OrderId = command.NewOrderId;
+                    factories[unit.Entity] = factory;
+                    assignments[unit.Entity] = unit.Assignment;
+                    participants[index] = unit;
+                    continue;
+                }
+                if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production) continue;
 
                 var module = command.TargetModule;
                 var target = default(UnitDefinitionBlob);
@@ -296,9 +316,6 @@ namespace RtsDemo.Simulation
                     continue;
                 }
 
-                int oldIndex = FindActiveProduction(orders, factory.ActiveOrderId, seat.SeatIndex);
-                if (oldIndex < 0)
-                    oldIndex = FindActiveProduction(orders, unit.Assignment.OrderId, seat.SeatIndex);
                 float investedMass = 0, investedEnergy = 0;
                 if (oldIndex >= 0)
                 {
@@ -332,7 +349,7 @@ namespace RtsDemo.Simulation
                     orders.Add(new WorkOrder
                     {
                         Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.Production,
-                        Status = WorkStatus.Active, UnitId = command.TargetUnitId, Position = exit,
+                        ProducerId = unit.Id, Status = WorkStatus.Active, UnitId = command.TargetUnitId, Position = exit,
                         Progress = result.Progress, InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
                     });
                     unit.Assignment.OrderId = command.NewOrderId;
@@ -362,14 +379,13 @@ namespace RtsDemo.Simulation
             return -1;
         }
 
-        private static int FindActiveProduction(DynamicBuffer<WorkOrder> orders, uint id, byte seat)
+        private static int FindPendingOrder(DynamicBuffer<WorkOrder> orders, uint id, byte seat)
         {
             if (id == 0) return -1;
             int i = FindUnsortedOrder(orders, id);
             if (i < 0) return -1;
             var order = orders[i];
-            return order.SeatIndex == seat && order.Kind == WorkKind.Production && order.Status == WorkStatus.Active
-                ? i : -1;
+            return order.SeatIndex == seat && order.Status <= WorkStatus.Paused ? i : -1;
         }
 
         private void SyncFactories(DynamicBuffer<WorkOrder> orders, ComponentLookup<UniversalFactoryState> factories)
@@ -385,9 +401,10 @@ namespace RtsDemo.Simulation
                 if (i >= 0)
                 {
                     var order = orders[i];
-                    if (order.SeatIndex == unit.Owner.SeatIndex && order.Kind == WorkKind.Production)
+                    if (order.SeatIndex == unit.Owner.SeatIndex &&
+                        (order.Kind == WorkKind.Production || order.Kind == WorkKind.FactoryUpgrade))
                     {
-                        if (order.Status == WorkStatus.Active) factory.ActiveOrderId = order.Id;
+                        if (order.Status <= WorkStatus.Paused) factory.ActiveOrderId = order.Id;
                         if (order.Status != WorkStatus.Canceled) factory.RetoolProgress = order.Progress;
                     }
                 }
@@ -494,6 +511,19 @@ namespace RtsDemo.Simulation
                     request.Position = target.Pose.Position;
                     request.Definition = target.Definition;
                 }
+                else if (order.Kind == WorkKind.FactoryUpgrade)
+                {
+                    if (!byId.TryGetValue(order.ProducerId, out int index) ||
+                        !BelongsTo(participants[index], seat.SeatIndex) ||
+                        !factories.TryGetComponent(participants[index].Entity, out var factory) ||
+                        factory.ActiveOrderId != order.Id || factory.BaseTier + 1 != order.UpgradeTier ||
+                        !PrepareUpgrade(order, participants[index], ref request))
+                    {
+                        order.Status = WorkStatus.Canceled;
+                        orders[i] = order;
+                        continue;
+                    }
+                }
                 else if (order.Kind == WorkKind.GateUpgrade || faction == Faction.Lattice && order.Kind == WorkKind.Production)
                 {
                     if (!PrepareGateOrder(ref order, ref request, ref catalog, ref map, orders, gates))
@@ -554,9 +584,9 @@ namespace RtsDemo.Simulation
                 if (!request.Valid || math.distancesq(unit.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
                 if (orders[i].Kind == WorkKind.Production && unit.Definition.Identity.IsUniversalFactory &&
-                    factories.TryGetComponent(unit.Entity, out var factory) && factory.ActiveModule != FactoryModuleKind.None &&
-                    (!UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, request.Definition.Identity.Domain) ||
-                    request.Definition.Identity.Tier > factory.BaseTier)) continue;
+                    factories.TryGetComponent(unit.Entity, out var factory) &&
+                    (request.Definition.Identity.Tier > factory.BaseTier || factory.ActiveModule != FactoryModuleKind.None &&
+                    !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, request.Definition.Identity.Domain))) continue;
                 if (request.Definition.Identity.IsSiphonCyst)
                 {
                     if (!unit.Definition.Identity.IsMotherMass) continue;
@@ -595,8 +625,24 @@ namespace RtsDemo.Simulation
                 request.Progress = math.min(remaining, request.Power * buildPower * Step / stats.BuildTime);
                 request.Mass = request.Progress * stats.MassCost;
                 request.Energy = seat.UsesEnergy ? request.Progress * stats.EnergyCost : 0;
+                // Float accumulation can leave a few millionths after 360 ticks. Charge the exact balance.
+                if (orders[i].Kind == WorkKind.FactoryUpgrade && request.Power > 0 && remaining - request.Progress < 5e-6f)
+                {
+                    request.Progress = remaining;
+                    request.Mass = math.max(0, stats.MassCost - orders[i].InvestedMass);
+                    request.Energy = math.max(0, stats.EnergyCost - orders[i].InvestedEnergy);
+                }
                 requests[slot] = request;
             }
+        }
+
+        private static bool PrepareUpgrade(WorkOrder order, Participant producer, ref Request request)
+        {
+            request.Definition = producer.Definition;
+            request.Target = producer.Entity;
+            request.Position = producer.Pose.Position;
+            ref var stats = ref request.Definition.Combat;
+            return WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out stats.MassCost, out stats.EnergyCost, out stats.BuildTime);
         }
 
         private bool PrepareGateOrder(ref WorkOrder order, ref Request request, ref UnitCatalogBlob catalog,
@@ -618,16 +664,11 @@ namespace RtsDemo.Simulation
             }
             if (order.Kind == WorkKind.GateUpgrade)
             {
-                int rank = (int)order.UpgradeTier;
-                if (rank != (int)gate.Tier + 1 || rank > (int)TechTier.Experimental)
+                if (order.UpgradeTier != gate.Tier + 1 || !PrepareUpgrade(order, producer, ref request))
                 {
                     order.Status = WorkStatus.Canceled;
                     return false;
                 }
-                request.Definition = producer.Definition;
-                request.Definition.Combat.BuildTime = 6*rank;
-                request.Definition.Combat.MassCost = 35*rank*rank;
-                request.Definition.Combat.EnergyCost = 120*rank*rank;
             }
             else if (!catalog.TryGetById(order.UnitId,out request.Definition) ||
                 request.Definition.Identity.Faction != Faction.Lattice || request.Definition.Identity.IsStructure ||
@@ -673,6 +714,15 @@ namespace RtsDemo.Simulation
             }
             pose = candidate.Pose;
             return true;
+        }
+
+        internal static void CancelFactoryUpgrade(DynamicBuffer<WorkOrder> orders, uint id, uint producerId)
+        {
+            int index = FindOrder(orders, id);
+            if (index < 0) return;
+            ref var order = ref orders.ElementAt(index);
+            if (order.Kind == WorkKind.FactoryUpgrade && order.ProducerId == producerId && order.Status <= WorkStatus.Paused)
+                order.Status = WorkStatus.Canceled;
         }
 
         private static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)
@@ -799,7 +849,7 @@ namespace RtsDemo.Simulation
 
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
             EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
-            DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes)
+            ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes)
         {
             for (int i = 0; i < requests.Length; i++)
             {
@@ -807,9 +857,16 @@ namespace RtsDemo.Simulation
                 var order = orders[request.OrderIndex];
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
-                if (order.Kind == WorkKind.GateUpgrade)
+                if (order.Kind == WorkKind.GateUpgrade || order.Kind == WorkKind.FactoryUpgrade)
                 {
-                    gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
+                    if (order.Kind == WorkKind.GateUpgrade)
+                        gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
+                    else
+                    {
+                        var factory = factories[request.Target];
+                        factory.BaseTier = order.UpgradeTier;
+                        factories[request.Target] = factory;
+                    }
                     order.Status = WorkStatus.Complete;
                     orders[request.OrderIndex] = order;
                     continue;
