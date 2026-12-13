@@ -551,6 +551,7 @@ namespace RtsDemo.Tests.PlayMode
                     Assert.That(symbol.SideMark.width, Is.Zero);
                     var hit = id == 103 && offset.x != 0 ? symbol.DisplayCenter : symbol.DisplayCenter + offset;
                     yield return input.Click(hit);
+                    yield return null; // Let selection priority settle before aiming at the next symbol.
                     Assert.That(zoom.SelectedUnit, Is.EqualTo(unit), $"Unit {id} at {hit}");
                     Assert.That(zoom.SelectionDetails, Does.StartWith(id == 103 ? "SeaSurface" : "Land"));
                 }
