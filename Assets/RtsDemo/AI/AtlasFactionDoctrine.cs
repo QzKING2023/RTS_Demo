@@ -28,8 +28,7 @@ namespace RtsDemo.AI
                 else if (!id.IsStructure)
                 {
                     if(c.Large) { c.Maneuver(unit,plan); continue; }
-                    var goal = ReachableGoal(c,unit,plan.ObjectiveCell);
-                    c.Commands.Move(unit,goal,plan.Objective);
+                    Dispatch(plan, c, unit);
                 }
             }
         }
@@ -59,13 +58,16 @@ namespace RtsDemo.AI
                 else if(!p.Recovery && factories<c.Macro.FactoriesPerSeat) id=108;
                 else if(!Pending(c,109) && generators<2+factories) id=109;
             }
-            else if(!Has(c,109)) id=109;
-            else if(!p.Recovery && p.Deposit.HasValue && (!Has(c,107) || u.Definition.Identity.UnitId==106)) id=107;
-            else if(!p.Recovery && !Has(c,106)) id=106;
-            else if(!p.Recovery && !Has(c,108)) id=108;
-            else if((p.Power || econ.EnergyGeneration<40) && econ.MassStored>=35 &&
-                !Pending(c,109)) id=109;
-            else if(p.Shield && !Has(c,110)) id=110;
+            else
+            {
+                var need = p.NextBuild(u.Definition.Identity.IsCommandCore, deposit.HasValue,
+                    deposit.HasValue && !u.Definition.Identity.IsCommandCore);
+                id = need switch
+                {
+                    BuildNeed.Power => 109, BuildNeed.Worker => 106, BuildNeed.Production => 108,
+                    BuildNeed.Income => 107, BuildNeed.Shield => 110, _ => (ushort)0
+                };
+            }
             if(id!=0 && c.Catalog.Value.TryGetById(id,out var def))
             {
                 float2 pos;
@@ -168,7 +170,8 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if(targetTier>state.BaseTier)
+            if(targetTier>state.BaseTier && (c.Large ||
+                c.Budget.CanFund(u, u.Definition, WorkKind.FactoryUpgrade, upgrade: state.BaseTier + 1)))
             {
                 if(!active) c.Commands.Retool(u,default,u.Pose.Position,state.BaseTier+1);
                 return;
@@ -194,8 +197,8 @@ namespace RtsDemo.AI
                     id.Tier>state.BaseTier) continue;
                 if(c.Endgame && id.UnitId!=122) continue;
                 var e=c.Observation.Economy;
-                if(def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
-                    def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration) continue;
+                if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
+                    def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
                 int utility=Utility(p,def);
                 if(utility<minimumUtility) continue;
                 if(utility<=best || !Site(c,u,def,out var pos)) continue;

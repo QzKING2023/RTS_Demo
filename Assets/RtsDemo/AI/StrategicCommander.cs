@@ -5,8 +5,25 @@ using Unity.Mathematics;
 namespace RtsDemo.AI
 {
     public enum AiObjectiveKind : byte { Scout, Raid, Contest, Defend, Assault }
+    internal enum BuildNeed : byte { None, Income, Power, Worker, Production, Shield }
     public sealed class StrategicPlan
     {
+        internal SeatBudget Budget;
+        internal bool EstablishIncome, Expand;
+
+        // Re-read commitments between builders so two free actors can satisfy different needs.
+        internal BuildNeed NextBuild(bool canTrainWorker, bool canCollect, bool canExpand)
+        {
+            if (!Recovery && EstablishIncome && canCollect && !Budget.IncomePending) return BuildNeed.Income;
+            if ((Recovery || !Budget.Generator) && !Budget.PowerPending) return BuildNeed.Power;
+            if (Recovery) return BuildNeed.None;
+            if (canTrainWorker && !Budget.Worker) return BuildNeed.Worker;
+            if (Budget.Producers == 0 && !Budget.ProducerPending) return BuildNeed.Production;
+            if (Shield && !Budget.Shield) return BuildNeed.Shield;
+            if (Expand && canExpand && !Budget.IncomePending) return BuildNeed.Income;
+            if (Power && !Budget.PowerPending) return BuildNeed.Power;
+            return BuildNeed.None;
+        }
         public int[] RoleWeights = {4,2,1,1,1,1,2};
         public CombatDomainMask Domains;
         public TechTier TargetTier;
@@ -20,15 +37,24 @@ namespace RtsDemo.AI
         public static StrategicPlan Evaluate(in StrategicObservation o)
         {
             var e = o.Economy;
+            if (o.Budget != null)
+            {
+                e.MassGeneration = o.Budget.Generation.x;
+                e.EnergyGeneration = o.Budget.Generation.y;
+            }
             float deficit = math.max(e.EnergyDemand,e.PendingRecoveryEnergyDemand) - e.EnergyGeneration;
             bool recovery = e.UsesEnergy && (e.EnergyStalled || deficit > 0 && e.EnergyStored <= deficit * 2);
             var p = new StrategicPlan { TargetTier = o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
                 Domains = CombatDomainMask.Land, Recovery = recovery, Power = e.UsesEnergy &&
                 (recovery || e.EnergyGeneration <= e.EnergyDemand), Deposit = o.Deposit, Wreck = o.Wreck,
                 Storage = e.MassStorageCap > 0 && e.MassStored >= .9f * e.MassStorageCap,
-                ObjectiveCell = o.Search };
+                ObjectiveCell = o.Search, Budget = o.Budget, EstablishIncome = e.MassGeneration <= 0,
+                Expand = !recovery && e.MassGeneration > 0 && o.CombatCount != 0 };
+            if (o.Budget != null && e.UsesEnergy && e.EnergyGeneration < 40 && o.Budget.Producers > 0)
+                p.Power = true;
             if (o.CombatCount >= 2 && !recovery && e.MassThrottle >= .9f &&
-                e.MassStored + e.MotherMassStored + e.MassGeneration * 10 > e.MassDemand * 10 &&
+                (o.Budget == null ? e.MassStored + e.MotherMassStored + e.MassGeneration * 10 > e.MassDemand * 10 :
+                    e.UsesEnergy && math.all(o.Budget.Available > 0)) &&
                 p.TargetTier < TechTier.Experimental) p.TargetTier++;
             float best = float.NegativeInfinity;
             foreach (var c in o.Contacts)

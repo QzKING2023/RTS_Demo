@@ -32,7 +32,7 @@ namespace RtsDemo.AI
                 }
                 else if(c.Large && !id.IsStructure) c.Maneuver(u,plan);
                 else if(!id.IsStructure)
-                    c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,plan.ObjectiveCell),plan.Objective);
+                    DoctrinePlanning.Dispatch(plan, c, u);
             }
         }
 
@@ -77,14 +77,18 @@ namespace RtsDemo.AI
                 else if(!DoctrinePlanning.Pending(c,209) && c.Planned(209)<2+gates) id=209;
                 else return false;
             }
-            else if(p.Shield && !DoctrinePlanning.Has(c,210)) id=210;
-            else if(!DoctrinePlanning.Has(c,209) || (p.Power || econ.EnergyGeneration<36) &&
-                (p.Recovery || DoctrinePlanning.Has(c,208)) && !DoctrinePlanning.Pending(c,209)) id=209;
-            else if(p.Recovery) return false;
-            else if(p.Deposit.HasValue && Anchored(c,c.Center(goal)) && !DoctrinePlanning.Pending(c,207) &&
-                (engineer || math.distance(c.Center(goal),u.Pose.Position)<=u.Definition.Economy.WorkRange)) id=207;
-            else if(!DoctrinePlanning.Has(c,208)) id=208;
             else
+            {
+                bool collect = p.Deposit.HasValue && Anchored(c,c.Center(goal)) &&
+                    (engineer || math.distance(c.Center(goal),u.Pose.Position)<=u.Definition.Economy.WorkRange);
+                id = p.NextBuild(false, collect, collect) switch
+                {
+                    BuildNeed.Power => 209, BuildNeed.Production => 208,
+                    BuildNeed.Income => 207, BuildNeed.Shield => 210, _ => (ushort)0
+                };
+                if (id == 0 && p.Recovery) return false;
+            }
+            if (id == 0)
             {
                 bool reconnect=false;
                 foreach(var ally in c.Allies)
@@ -258,12 +262,13 @@ namespace RtsDemo.AI
             if(c.Large) tier=forward || gateSlot==4?TechTier.T2:gateSlot==7?TechTier.T3:TechTier.T1;
             int strikeProduct=gateSlot%4==1?205:217;
             if(c.Endgame) tier=strikeProduct==217?TechTier.Experimental:TechTier.T2;
-            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2))
+            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2) &&
+                (c.Large || c.Budget.CanFund(u, u.Definition, WorkKind.GateUpgrade, upgrade: gate.Tier + 1)))
             {
                 c.Commands.Work(u,WorkKind.GateUpgrade,u.Definition,u.Pose.Position,upgrade:(TechTier)((int)gate.Tier+1));
                 return;
             }
-            ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward?(ushort)212:(ushort)0;
+            ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward && gate.Tier>=TechTier.T2?(ushort)212:(ushort)0;
             if(c.Large && c.Planned(206)<6 && (!forward || c.Planned(206)==0)) required=206;
             if(c.Endgame)
             {
@@ -281,6 +286,7 @@ namespace RtsDemo.AI
                 var id=def.Identity;
                 if(id.Faction!=Faction.Lattice || id.IsStructure || id.Tier>gate.Tier ||
                     (required!=0?id.UnitId!=required:def.Weapon.Mode==WeaponMode.None)) continue;
+                if (!c.Large && !c.Budget.CanFund(u, def)) continue;
                 int score=DoctrinePlanning.Utility(p,def);
                 if(score<best || score==best && id.UnitId>=product.Identity.UnitId || !DoctrinePlanning.Site(c,u,def,out var site)) continue;
                 best=score;product=def;exit=site;

@@ -22,7 +22,7 @@ namespace RtsDemo.AI
                 if(!identity.IsCommandCore)
                 {
                     if(c.Large) c.Maneuver(u,plan);
-                    else c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,plan.ObjectiveCell),plan.Objective);
+                    else DoctrinePlanning.Dispatch(plan, c, u);
                     continue;
                 }
                 var state=c.Manager.GetComponentData<MotherMassState>(u.Entity);
@@ -35,7 +35,7 @@ namespace RtsDemo.AI
         void PlanFission(StrategicPlan plan,DoctrineContext c,FriendlyUnit u,MotherMassState state,
             HashSet<int2> claimed,ref int mothers)
         {
-            float spare=state.CurrentMass-MotherMassRules.Floor(state.CurrentTier);
+            float spare=c.Large ? state.CurrentMass-MotherMassRules.Floor(state.CurrentTier) : c.Budget.SpareMass(u.Id);
             if(!c.Catalog.Value.TryGetById(307,out var cyst)) return;
             bool hasIncome=c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.IsSiphonCyst &&
                 c.Manager.GetComponentData<SiphonCystState>(a.Entity).ParentMotherId==u.Id);
@@ -51,6 +51,7 @@ namespace RtsDemo.AI
             }
             foreach(var deposit in c.Observation.Deposits)
             {
+                if (!c.Large && hasIncome && !plan.Expand) break;
                 if(c.Large && (cysts>=(u.Id==c.HomeCoreId || mothers>=c.Macro.MothersPerSeat?2:1) || !c.InExpansionArea(deposit))) continue;
                 if(spare<cyst.Combat.MassCost || claimed.Contains(deposit) || !c.Free(cyst,c.Center(deposit))) continue;
                 Queue(c,u,cyst,deposit);
@@ -160,8 +161,16 @@ namespace RtsDemo.AI
 
         static void Queue(DoctrineContext c,FriendlyUnit mother,UnitDefinitionBlob def,int2 cell,float split=0,uint ordinal=0)
         {
-            c.Manager.GetBuffer<AmalgamFissionCommand>(c.Match).Add(new AmalgamFissionCommand {
-                MotherSimId=mother.Id,Sequence=c.Large?c.Tick*4u+ordinal:c.Tick,UnitId=def.Identity.UnitId,SpawnCell=cell,SplitMass=split,ProtectTierFloor=1});
+            var queue = c.Manager.GetBuffer<AmalgamFissionCommand>(c.Match);
+            uint sequence = c.Large ? c.Tick*4u+ordinal : c.Tick;
+            if (!c.Large)
+            {
+                if (!c.Budget.ReserveFission(mother.Id, def, cell, split)) return;
+                foreach (var pending in queue)
+                    if (pending.MotherSimId == mother.Id) sequence = math.max(sequence, pending.Sequence + 1);
+            }
+            queue.Add(new AmalgamFissionCommand {
+                MotherSimId=mother.Id,Sequence=sequence,UnitId=def.Identity.UnitId,SpawnCell=cell,SplitMass=split,ProtectTierFloor=1});
             if(split==0) c.Commands.Emit(AiEventKind.ProductionOrdered,mother.Id,def:def,pos:c.Center(cell));
         }
     }

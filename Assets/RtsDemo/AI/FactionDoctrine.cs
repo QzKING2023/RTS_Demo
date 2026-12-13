@@ -91,11 +91,13 @@ namespace RtsDemo.AI
         readonly HashSet<byte> alliedSeats = new();
         readonly HashSet<ushort> pendingTypes = new();
         readonly Dictionary<uint,int> activeOrders = new();
+        internal readonly HashSet<(byte seat, uint order)> Assigned = new();
         readonly Dictionary<int2,List<Footprint>> footprints = new();
         internal TerrainRoutes Routes;
         internal DynamicBuffer<TraversalProfile> Profiles;
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
+        internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;
         internal LargeMatchMacroConfig Macro;
@@ -225,12 +227,23 @@ namespace RtsDemo.AI
             maxRadius=math.max(maxRadius,body.Radius);
         }
 
+        internal void ReserveSite(UnitDefinitionBlob product, float2 position, uint order = 0)
+        {
+            var site = UnitPlacement.At(ref Map.Value, product, position);
+            if (site.Allowed) IndexFootprint(new UnitOccupancy(product, site), order:order);
+        }
+
         internal void IndexObservation()
         {
             foreach(var u in Allies)
             {
                 var identity=u.Definition.Identity;
                 alliedSeats.Add(u.Seat);
+                if (!Large && u.Definition.Economy.BuildPower > 0)
+                {
+                    var assignment = Assignment(u);
+                    if (assignment.OrderId != 0) Assigned.Add((u.Seat, assignment.OrderId));
+                }
                 // Allies are SimId-sorted. Later sub-cores and splits do not move sector boundaries.
                 if(Large && identity.IsCommandCore && !homeCores.ContainsKey(u.Seat))
                 {
@@ -240,7 +253,8 @@ namespace RtsDemo.AI
                 if(u.Seat==Seat.SeatIndex)
                 {
                     OwnedTypes.Add(identity.UnitId);
-                    if(Large) { CountProduct(identity.UnitId); if(!identity.IsStructure) MobileCount++; }
+                    CountProduct(identity.UnitId);
+                    if (!identity.IsStructure) MobileCount++;
                 }
                 if(identity.IsStructure) Structures.Add(Cell(u.Pose.Position));
                 IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id);
@@ -263,17 +277,16 @@ namespace RtsDemo.AI
                 int index=Orders.Active[indexedOrders++];
                 var o=orders[index];
                 if(o.Status>WorkStatus.Paused) continue;
+                if (!Large && !Assigned.Contains((o.SeatIndex, o.Id))) continue;
                 activeOrders[o.Id]=index;
+                bool product = o.Kind == WorkKind.Construction || o.Kind == WorkKind.Production;
                 if(o.SeatIndex==Seat.SeatIndex)
                 {
-                    pendingTypes.Add(o.UnitId);
-                    if(Large && (o.Kind==WorkKind.Construction || o.Kind==WorkKind.Production)) CountProduct(o.UnitId);
+                    if (product || Large) pendingTypes.Add(o.UnitId);
+                    if (product) CountProduct(o.UnitId);
                 }
-                if(o.Kind!=WorkKind.Repair && alliedSeats.Contains(o.SeatIndex) && Catalog.Value.TryGetById(o.UnitId,out var def))
-                {
-                    var site = UnitPlacement.At(ref Map.Value, def, o.Position);
-                    if (site.Allowed) IndexFootprint(new UnitOccupancy(def, site), order:o.Id);
-                }
+                if ((product || Large && o.Kind != WorkKind.Repair) && alliedSeats.Contains(o.SeatIndex) &&
+                    Catalog.Value.TryGetById(o.UnitId, out var def)) ReserveSite(def, o.Position, o.Id);
             }
         }
 
@@ -289,7 +302,7 @@ namespace RtsDemo.AI
             if(activeOrders.TryGetValue(id,out int index))
             {
                 order=Manager.GetBuffer<WorkOrder>(Match)[index];
-                return true;
+                return order.Status <= WorkStatus.Paused;
             }
             order=default;
             return false;
@@ -570,6 +583,9 @@ namespace RtsDemo.AI
 
     internal static class DoctrinePlanning
     {
+        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit) =>
+            c.Commands.Move(unit, ReachableGoal(c, unit, plan.ObjectiveCell), plan.Objective);
+
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
             c.Routes.Resolve(c,u,target);
 
@@ -611,6 +627,7 @@ namespace RtsDemo.AI
             {
                 var order=orders[i];
                 if(order.SeatIndex!=c.Seat.SeatIndex || order.Status>WorkStatus.Paused) continue;
+                if (!c.Large && !c.Assigned.Contains((order.SeatIndex, order.Id))) continue;
                 bool pause=p.Recovery;
                 if(pause && order.UnitId==generatorId && !economy.EnergyStalled) continue;
                 if(pause==(order.Status==WorkStatus.Paused)) continue;
@@ -650,6 +667,8 @@ namespace RtsDemo.AI
             for(int x=-radius;x<=radius;x++)
             {
                 var cell=c.Cell(actor.Pose.Position)+new int2(x,y);
+                if (!c.Large && product.Identity.IsStructure && product.Economy.ExtractionRate == 0 &&
+                    c.Observation.Deposits.Contains(cell)) continue;
                 var pos=c.Center(cell);
                 float d=math.distance(pos,actor.Pose.Position);
                 if(d>range || !c.Free(product,pos)) continue;
@@ -662,7 +681,7 @@ namespace RtsDemo.AI
         }
 
         internal static int Utility(StrategicPlan p,UnitDefinitionBlob def) =>
-            8*p.RoleWeights[(int)def.Identity.Role]+(int)def.Identity.Tier+
+            8*(p.RoleWeights[(int)def.Identity.Role]-2*(p.Budget?.PendingRoles[(int)def.Identity.Role] ?? 0))+(int)def.Identity.Tier+
             ((((int)p.Domains & (1<<(int)def.Identity.Domain))!=0)?4:0);
 
     }

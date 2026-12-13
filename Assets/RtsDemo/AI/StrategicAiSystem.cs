@@ -117,6 +117,7 @@ namespace RtsDemo.AI
                 c.Terrain=SystemAPI.GetSingletonBuffer<TraversalCell>(true);
                 c.PowerChanges=powerChanges;
                 Observe(c);
+                if (!large) observation.Budget = new SeatBudget(c);
                 var plan=StrategicCommander.Evaluate(observation);
                 if(large && assaultTick!=0 && c.Tick-assaultTick>=60*MatchState.TickRate)
                 {
@@ -290,7 +291,7 @@ namespace RtsDemo.AI
                     }
                     else if(identity.IsUniversalFactory)
                         o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Factory.BaseTier);
-                    else if(!identity.IsStructure && (u.Definition.Weapon.Mode!=WeaponMode.None || identity.Role==TacticalRole.ReconSensor))
+                    else if(SeatBudget.IsCombat(u.Definition))
                     { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
                 }
                 if(row.Connection.Disconnected) continue;

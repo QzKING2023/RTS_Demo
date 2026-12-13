@@ -60,10 +60,16 @@ namespace RtsDemo.AI
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
+            if (!c.Large)
+            {
+                if (status != WorkStatus.Paused && !c.Budget.CanFund(actor, def, kind, target, upgrade)) return;
+                c.Budget.Reserve(actor, def, kind, target, status, upgrade);
+            }
             uint id=NextId();
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
                 UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
+            if (!c.Large) c.Assigned.Add((actor.Seat, id));
             Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
                 AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
@@ -72,10 +78,20 @@ namespace RtsDemo.AI
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module=def.Identity.UnitId==0?FactoryModuleKind.None:UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
+            if (!c.Large && tier != 0)
+            {
+                if (!c.Budget.CanFund(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier)) return;
+                c.Budget.Reserve(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier);
+            }
             uint id=def.Identity.UnitId==0 && tier==0?0:NextId();
             c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match).Add(new FactoryRetoolCommand {
                 FactorySimId=actor.Id,NewOrderId=id,TargetModule=module,TargetUnitId=def.Identity.UnitId,
                 UpgradeBaseTier=tier,ExitPosition=pos});
+            if (!c.Large && def.Identity.UnitId != 0)
+            {
+                c.Budget.Reserve(actor, def, WorkKind.Production);
+                c.ReserveSite(def, pos, id);
+            }
             Emit(tier!=0?AiEventKind.TierRequested:relocated?AiEventKind.ExitRelocated:
                 c.Factory(actor).ActiveModule==module?AiEventKind.ProductionOrdered:AiEventKind.FactoryRetooled,
                 actor.Id,id,def,pos,module,tier);
