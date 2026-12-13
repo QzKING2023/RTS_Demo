@@ -50,6 +50,103 @@ namespace RtsDemo.Tests.PlayMode
         }
 
 #if UNITY_EDITOR
+        private void SetOutput(int height)
+        {
+            Object.Destroy(target);
+            target = new RenderTexture(2560, height, 24);
+            view.targetTexture = target;
+            view.aspect = 2560f / height;
+        }
+
+        [UnityTest]
+        public IEnumerator WheelFramesShoreRampAndAllFourCorners()
+        {
+            using var input = new SpectatorInput();
+            zoom.InputBlocked = false;
+            foreach (int height in new[] { 1440, 1600 })
+            foreach (var point in new[] {
+                new Vector3(29, 3, 46), new Vector3(14, 5, 62),
+                new Vector3(2, 4, 2), new Vector3(2, 4, 102),
+                new Vector3(134, 4, 2), new Vector3(134, 4, 102) })
+            {
+                SetOutput(height);
+                zoom.SetView(SpectatorView.Near, new Vector2(point.x, point.z));
+                foreach (int direction in new[] { -1, 1 })
+                {
+                    float free = 0, constrained = 0, motion = 0;
+                    var end = direction < 0 ? SpectatorView.FullMap : SpectatorView.Near;
+                    Vector2 pixel = view.WorldToScreenPoint(point);
+                    for (int i = 0; i < 100 && zoom.CurrentView != end; ++i)
+                    {
+                        if (i < 34)
+                        {
+                            pixel = view.WorldToScreenPoint(point);
+                            Assert.That(zoom.OnBattlefield(pixel), Is.True, $"{point} {pixel}");
+                            InputSystem.QueueStateEvent(input.Mouse,
+                                new MouseState { position = pixel, scroll = Vector2.up * direction });
+                        }
+                        Vector2 last = view.WorldToScreenPoint(point);
+                        var previous = zoom.ZoomPercent;
+                        yield return null;
+                        Assert.That((zoom.ZoomPercent - previous) * direction, Is.Positive);
+                        Assert.That(view.transform.position.y, Is.GreaterThan(6 + view.nearClipPlane));
+                        Vector2 current = view.WorldToScreenPoint(point);
+                        Assert.That(view.pixelRect.Contains(current), Is.True, $"{point} {current}");
+                        // Allow sub-pixel rounding at rest. Limit correction to a quarter
+                        // of the output height per detent, even for the farthest corner.
+                        float detents = Mathf.Abs(zoom.ZoomPercent - previous) / .025f;
+                        float shift = Vector2.Distance(last, current);
+                        Assert.That(shift, Is.LessThanOrEqualTo(2 + height * .25f * detents));
+                        motion = Mathf.Max(motion, shift);
+                        var offset = Vector2.Distance(pixel, current);
+                        var focus = zoom.FocusLocation;
+                        if (focus.x == 0 || focus.x == 136 || focus.y == 0 || focus.y == 104 || view.orthographic)
+                            constrained = Mathf.Max(constrained, offset);
+                        else free = Mathf.Max(free, offset);
+                    }
+                    TestContext.Out.WriteLine($"{height} {point} to {end} peak free {free:F3}px boundary/overview {constrained:F3}px max frame {motion:F1}px");
+                    Assert.That(zoom.CurrentView, Is.EqualTo(end));
+                    Assert.That(free, Is.LessThanOrEqualTo(2));
+                    if (view.orthographic)
+                    foreach (float x in new[] { 0f, 136f })
+                    foreach (float z in new[] { 0f, 104f })
+                    {
+                        Vector2 corner = view.WorldToScreenPoint(new Vector3(x, 4, z));
+                        Assert.That(corner.x, Is.InRange(28f, 2560f - 28));
+                        Assert.That(corner.y, Is.InRange(28f, height - 28f));
+                    }
+                }
+            }
+        }
+
+
+        [UnityTest]
+        public IEnumerator WheelCrossesShoreWithoutLosingWaterAnchor()
+        {
+            using var input = new SpectatorInput();
+            zoom.InputBlocked = false;
+            SetOutput(1600);
+            zoom.SetView(SpectatorView.Tactical, new Vector2(27.6f, 46));
+            var water = new Vector3(29, 3, 46);
+            Vector2 pixel = view.WorldToScreenPoint(water);
+            float peak = 0;
+            foreach (int step in new[] { 1, -1 })
+            {
+                for (int i = 0; i < 15; ++i)
+                {
+                    float before = zoom.FocusPoint.y;
+                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = pixel, scroll = Vector2.up * step });
+                    yield return null;
+                    Assert.That(Mathf.Abs(zoom.FocusPoint.y - before), Is.LessThan(.5f), "Shore height discontinuity");
+                    peak = Mathf.Max(peak, Vector2.Distance(pixel, view.WorldToScreenPoint(water)));
+                }
+                yield return new WaitForSecondsRealtime(.21f);
+                peak = Mathf.Max(peak, Vector2.Distance(pixel, view.WorldToScreenPoint(water)));
+                TestContext.Out.WriteLine($"shore {step} peak {peak:F4}px {zoom.FocusLocation}");
+            }
+            Assert.That(peak, Is.LessThanOrEqualTo(2));
+        }
+
         [UnityTest]
         public IEnumerator WheelLocksVisibleSurfaceUntilAnotherScroll()
         {
