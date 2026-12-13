@@ -58,6 +58,7 @@ namespace RtsDemo.AI
             }
             ushort id=0;
             int2 goal=p.Deposit??p.ObjectiveCell;
+            float2? bridge = null;
             if(c.Large)
             {
                 var deposit=c.Expansion(u,207);
@@ -80,11 +81,15 @@ namespace RtsDemo.AI
             else
             {
                 bool collect = DepositPlanning.Select(c, u, 207, engineer, out var target, out var approach, Anchored);
-                var need = p.NextBuild(false, collect, collect);
+                if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
+                    !(p.EstablishIncome && collect) && TryReconnect(c, u, out var relaySite))
+                    bridge = relaySite;
+                var need = bridge.HasValue ? BuildNeed.None : p.NextBuild(false, collect, collect);
                 if (DepositPlanning.Travel(c, u, 207, target, need == BuildNeed.Income ? approach : null)) return true;
                 if (need == BuildNeed.Income) goal = target;
                 id = need switch
                 {
+                    BuildNeed.None when bridge.HasValue => 213,
                     BuildNeed.Power => 209, BuildNeed.Production => 208,
                     BuildNeed.Income => 207, BuildNeed.Shield => 210, _ => (ushort)0
                 };
@@ -110,7 +115,8 @@ namespace RtsDemo.AI
             }
             if(!c.Catalog.Value.TryGetById(id,out var def)) return false;
             float2 position;
-            if(id==207) position=c.Center(goal);
+            if (bridge.HasValue) position = bridge.Value;
+            else if(id==207) position=c.Center(goal);
             else if(id==213)
             {
                 if(!FirstRelay(c,def,goal,out position)) return false;
@@ -166,7 +172,22 @@ namespace RtsDemo.AI
             return true;
         }
 
-        static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position)
+        static bool TryReconnect(DoctrineContext c, FriendlyUnit builder, out float2 site)
+        {
+            site = default;
+            if (!c.Catalog.Value.TryGetById(213, out var relay) ||
+                !c.Budget.CanFund(builder, relay, WorkKind.Construction)) return false;
+            foreach (var gate in c.Allies)
+            {
+                if (gate.Seat != builder.Seat || gate.Definition.Identity.NodeKind != LatticeNodeKind.WarGate ||
+                    !Connection(c, gate).Disconnected) continue;
+                if (FirstRelay(c, relay, c.Cell(gate.Pose.Position), out site, builder)) return true;
+            }
+            return false;
+        }
+
+        static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position,
+            FriendlyUnit builder = default)
         {
             var queue=new Queue<(float2 pos,int2 first,bool root)>();
             var seen=new HashSet<int2>();
@@ -174,11 +195,14 @@ namespace RtsDemo.AI
                 if(u.Seat==c.Seat.SeatIndex && LatticeNetwork.Backbone(u.Definition.Identity.NodeKind) && !Connection(c,u).Disconnected)
                     queue.Enqueue((u.Pose.Position,default,true));
             int radius=(int)math.ceil(LatticeNetwork.LinkRange/c.Map.Value.CellSize);
+            bool fixedBuilder = builder.Id != 0 && builder.Definition.Identity.IsStructure;
             while(queue.Count>0)
             {
                 var node=queue.Dequeue();
                 if(!node.root && LatticeNetwork.CanLink(ref c.Map.Value,node.pos,c.Center(target)))
                 { position=c.Center(node.first);return true; }
+                // A fixed core can close the last gap. Longer chains need a mobile builder.
+                if (fixedBuilder && !node.root) continue;
                 for(int y=-radius;y<=radius;y++)
                 for(int x=-radius;x<=radius;x++)
                 {
@@ -186,6 +210,8 @@ namespace RtsDemo.AI
                     var pos=c.Center(cell);
                     if(seen.Contains(cell) || c.Observation.Deposits.Contains(cell) ||
                         !LatticeNetwork.CanLink(ref c.Map.Value,node.pos,pos) || !c.Free(relay,pos)) continue;
+                    if (fixedBuilder && math.distance(builder.Pose.Position, pos) > builder.Definition.Economy.WorkRange)
+                        continue;
                     seen.Add(cell);
                     queue.Enqueue((pos,node.root?cell:node.first,false));
                 }

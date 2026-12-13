@@ -7,7 +7,7 @@ using Unity.Mathematics;
 namespace RtsDemo.AI
 {
     // One seat, one decision. Only the simulation actually pays for an order.
-    internal sealed class SeatBudget
+    internal sealed partial class SeatBudget
     {
         readonly DoctrineContext c;
         readonly Dictionary<uint, WorkOrder> work = new();
@@ -65,6 +65,7 @@ namespace RtsDemo.AI
                 else Producers++;
             }
             if (!pending) return;
+            if (id.NodeKind == LatticeNodeKind.Relay) RelayPending = true;
             if (profile.ExtractionRate > 0) IncomePending = true;
             if (IsCombat(def)) PendingRoles[(int)id.Role]++;
         }
@@ -84,11 +85,15 @@ namespace RtsDemo.AI
                     var mother = c.Manager.GetComponentData<MotherMassState>(unit.Entity);
                     mothers.Add(unit.Id, mother.CurrentMass - MotherMassRules.Floor(mother.CurrentTier));
                 }
-                if (unit.Definition.Identity.NodeKind == LatticeNodeKind.None ||
-                    !c.Manager.GetComponentData<LatticeConnection>(unit.Entity).Disconnected)
+                var connection = unit.Definition.Identity.NodeKind == LatticeNodeKind.None ? default :
+                    c.Manager.GetComponentData<LatticeConnection>(unit.Entity);
+                if (connection.Disconnected && unit.Definition.Identity.NodeKind == LatticeNodeKind.WarGate)
+                    DisconnectedGates++;
+                if (!connection.Disconnected)
                 {
                     Count(unit.Definition, false);
                     var profile = unit.Definition.Economy;
+                    if (profile.BuildPower > 0) builders.Add((unit, connection));
                     Generation += new float2(Extraction(unit), profile.EnergyGeneration);
                     if (profile.EnergyUpkeep > 0 && c.Manager.HasComponent<EnergyConsumer>(unit.Entity))
                     {
@@ -160,7 +165,7 @@ namespace RtsDemo.AI
 
         WorkOrder Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target, TechTier upgrade)
         {
-            var quote = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id,
+            var quote = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id, Position = actor.Pose.Position,
                 TargetId = target, UpgradeTier = upgrade };
             if (kind == WorkKind.Production && work.TryGetValue(actor.Id, out var prior))
             {
@@ -188,12 +193,15 @@ namespace RtsDemo.AI
                     !c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) return false;
                 required -= Remaining(prior, previous);
             }
-            return math.all(required <= FundingLimit);
+            // The independently accumulated stock and progress can differ by a few
+            // millionths. Stay within settlement's 1e-6 completion threshold.
+            return math.all(required <= FundingLimit + .00003f) || CanRestoreIncome(kind, product);
         }
 
         internal void Reserve(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target = 0,
             WorkStatus status = WorkStatus.Active, TechTier upgrade = 0)
         {
+            if (CanRestoreIncome(kind, product)) ChangeWork(true);
             if (work.TryGetValue(actor.Id, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 Committed -= Remaining(prior, previous);

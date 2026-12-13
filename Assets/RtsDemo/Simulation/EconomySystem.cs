@@ -617,7 +617,7 @@ namespace RtsDemo.Simulation
                 if (request.Subnet != 0)
                 {
                     var work = subnetWork[request.Subnet];
-                    request.Power = (work.Power / work.Count + request.Power) * LatticeNetwork.Efficiency(request.Hops);
+                    request.Power = LatticeNetwork.GatePower(work.Power, work.Count, request.Power, request.Hops);
                 }
                 var stats = request.Definition.Combat;
                 float remaining = orders[i].Kind == WorkKind.Repair

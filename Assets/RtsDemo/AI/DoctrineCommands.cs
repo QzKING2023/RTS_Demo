@@ -62,7 +62,8 @@ namespace RtsDemo.AI
             if(actor.Seat!=c.Seat.SeatIndex) return;
             if (!c.Large)
             {
-                if (status != WorkStatus.Paused && !c.Budget.CanFund(actor, def, kind, target, upgrade)) return;
+                if (status == WorkStatus.Paused ? c.Budget.Available.x < def.Combat.MassCost :
+                    !c.Budget.CanFund(actor, def, kind, target, upgrade)) return;
                 c.Budget.Reserve(actor, def, kind, target, status, upgrade);
             }
             uint id=NextId();

@@ -606,6 +606,11 @@ namespace RtsDemo.AI
 
         internal static void ManagePower(StrategicPlan p,DoctrineContext c,ushort generatorId)
         {
+            if (!c.Large)
+            {
+                c.Budget.ManagePower(p, generatorId);
+                return;
+            }
             var economy=c.Observation.Economy;
             bool resumed=false;
             bool generatorPending=Pending(c,generatorId);
@@ -627,7 +632,6 @@ namespace RtsDemo.AI
             {
                 var order=orders[i];
                 if(order.SeatIndex!=c.Seat.SeatIndex || order.Status>WorkStatus.Paused) continue;
-                if (!c.Large && !c.Assigned.Contains((order.SeatIndex, order.Id))) continue;
                 bool pause=p.Recovery;
                 if(pause && order.UnitId==generatorId && !economy.EnergyStalled) continue;
                 if(pause==(order.Status==WorkStatus.Paused)) continue;
