@@ -1,4 +1,5 @@
 using System;
+using RtsDemo.Core;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -61,14 +62,40 @@ namespace RtsDemo.Simulation
         }
     }
 
-    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade }
+    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade, FactoryUpgrade }
     public enum WorkStatus : byte { Active, Paused, Canceled, Complete }
+
+    public static class WorkCosts
+    {
+        public static bool ForUpgrade(WorkKind kind, TechTier target, out float mass, out float energy, out float work)
+        {
+            mass = energy = work = 0;
+            if (target < TechTier.T2 || target > TechTier.Experimental) return false;
+            if (kind == WorkKind.GateUpgrade)
+            {
+                int rank = (int)target;
+                mass = 35 * rank * rank;
+                energy = 120 * rank * rank;
+                work = 6 * rank;
+                return true;
+            }
+            if (kind != WorkKind.FactoryUpgrade) return false;
+            // Atlas prices can be tuned independently of the War-Gate formula.
+            switch (target)
+            {
+                case TechTier.T2: mass = 140; energy = 480; work = 12; return true;
+                case TechTier.T3: mass = 315; energy = 1080; work = 18; return true;
+                case TechTier.Experimental: mass = 560; energy = 1920; work = 24; return true;
+                default: return false;
+            }
+        }
+    }
 
     // Order IDs are assigned by the command producer and must be unique within the match.
     public struct WorkOrder : IBufferElementData, IComparable<WorkOrder>
     {
         public uint Id, TargetId, ProducerId;
-        public RtsDemo.Core.TechTier UpgradeTier;
+        public TechTier UpgradeTier;
         public byte SeatIndex;
         public WorkKind Kind;
         public WorkStatus Status;

@@ -85,10 +85,11 @@ namespace RtsDemo.Tests
             Assert.That(report.Reachable);
             Assert.That(report.StartOccupied);
             Assert.That(report.Describe("DiveChannel open", 0, "factory exit"), Does.Contain("occupied"));
+            world.Manager.SetComponentData(world.Units[2], new UniversalFactoryState { BaseTier = TechTier.T3 });
             world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 3, NewOrderId = 1, ExitPosition = exit,
-                UpgradeBaseTier = TechTier.T3, TargetUnitId = 120
+                TargetUnitId = 120
             });
             world.StepEconomy(3);
             Assert.That(world.Orders[0].Progress, Is.EqualTo(1));
@@ -311,9 +312,10 @@ namespace RtsDemo.Tests
             switch (product.Faction)
             {
                 case Faction.Atlas:
+                    manager.SetComponentData(actor, new UniversalFactoryState { BaseTier = TechTier.Experimental });
                     manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
                     {
-                        FactorySimId = id, NewOrderId = order, UpgradeBaseTier = TechTier.Experimental,
+                        FactorySimId = id, NewOrderId = order,
                         ExitPosition = exit, TargetUnitId = product.UnitId
                     });
                     break;

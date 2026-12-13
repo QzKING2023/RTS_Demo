@@ -468,7 +468,13 @@ namespace RtsDemo.Simulation
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
                     if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);
                     if (SystemAPI.HasComponent<UniversalFactoryState>(b.Entity))
+                    {
+                        // A dead seat may never run another economy pass, including for paused upgrades.
+                        var factory = SystemAPI.GetComponent<UniversalFactoryState>(b.Entity);
+                        if (factory.ActiveOrderId != 0 && SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work))
+                            EconomySystem.CancelFactoryUpgrade(work, factory.ActiveOrderId, b.Id);
                         ecb.RemoveComponent<UniversalFactoryState>(b.Entity);
+                    }
                     if (SystemAPI.HasComponent<UniversalFactoryVisualLinks>(b.Entity))
                     {
                         var links = SystemAPI.GetComponent<UniversalFactoryVisualLinks>(b.Entity);

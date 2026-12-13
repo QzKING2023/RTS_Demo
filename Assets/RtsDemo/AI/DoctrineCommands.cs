@@ -72,7 +72,7 @@ namespace RtsDemo.AI
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module=def.Identity.UnitId==0?FactoryModuleKind.None:UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
-            uint id=def.Identity.UnitId==0?0:NextId();
+            uint id=def.Identity.UnitId==0 && tier==0?0:NextId();
             c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match).Add(new FactoryRetoolCommand {
                 FactorySimId=actor.Id,NewOrderId=id,TargetModule=module,TargetUnitId=def.Identity.UnitId,
                 UpgradeBaseTier=tier,ExitPosition=pos});

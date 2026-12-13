@@ -214,14 +214,24 @@ namespace RtsDemo.Tests
         [Test]
         public void FactoryAdvancesThroughEveryTierByCommand()
         {
-            using var w=Base(101,108,111,112,109);
+            var seat=CombatTestWorld.Funded(0,4,4,101,108,111,112,109);
+            seat.StartingMass=seat.MassStorageCap=1800;
+            seat.StartingEnergy=seat.EnergyStorageCap=6000;
+            using var w=new CombatTestWorld(new[]{seat,CombatTestWorld.Funded(4,28,4)},32,10);
             w.EnableAi(1,0);
+            // A request for the highest tier still needs three separate, paid orders.
+            w.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(Faction.Atlas,new AtlasFactionDoctrine(),
+                plan=>plan.TargetTier=TechTier.Experimental));
             foreach(var tier in new[]{TechTier.T2,TechTier.T3,TechTier.Experimental})
             {
                 w.Ai.Update();
                 var cmd=w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).AsNativeArray().ToArray();
-                Assert.That(cmd.Any(r=>r.UpgradeBaseTier==tier),Is.True);
-                w.StepEconomy(15);
+                var id=cmd.Single(r=>r.UpgradeBaseTier==tier).NewOrderId;
+                Assert.That(w.Events.Any(e=>e.EventKind==AiEventKind.TierRequested && e.OrderId==id),Is.True);
+                w.StepEconomy(90*(int)tier);
+                var order=w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==id);
+                Assert.That(order.Kind,Is.EqualTo(WorkKind.FactoryUpgrade));
+                Assert.That(order.Status,Is.EqualTo(WorkStatus.Complete));
                 Assert.That(w.Manager.GetComponentData<UniversalFactoryState>(w.Units[1]).BaseTier,Is.EqualTo(tier));
             }
         }
@@ -275,8 +285,11 @@ namespace RtsDemo.Tests
             var blocked=w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==initial.NewOrderId);
             Assert.That(blocked.Progress,Is.EqualTo(1));
             Assert.That(blocked.Status,Is.EqualTo(WorkStatus.Active));
+            w.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(Faction.Atlas,new AtlasFactionDoctrine(),
+                plan=>plan.TargetTier=TechTier.T2));
             w.Ai.Update();
             var replacement=w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match)[0];
+            Assert.That(replacement.TargetUnitId,Is.EqualTo(initial.TargetUnitId));
             Assert.That(replacement.ExitPosition,Is.Not.EqualTo(initial.ExitPosition));
             w.StepEconomy();
             Assert.That(w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==replacement.NewOrderId).Status,Is.EqualTo(WorkStatus.Complete));

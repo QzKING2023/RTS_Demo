@@ -160,16 +160,17 @@ namespace RtsDemo.AI
             var state=c.Factory(u);
             var targetTier=c.Large ? (factorySlot==7?TechTier.T3:factorySlot==4?TechTier.T2:TechTier.T1) : p.TargetTier;
             if(c.Endgame) targetTier=TechTier.Experimental;
-            if(targetTier>state.BaseTier)
-            {
-                c.Commands.Retool(u,default,u.Pose.Position,(TechTier)((int)state.BaseTier+1));
-                return;
-            }
             bool active=Active(c,u,out var order);
+            if(active && order.Kind==WorkKind.FactoryUpgrade) return;
             if(active && order.Progress>=1 && c.Catalog.Value.TryGetById(order.UnitId,out var blocked))
             {
                 if(!c.Free(blocked,order.Position,order.Id) && Site(c,u,blocked,out var alternate))
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
+                return;
+            }
+            if(targetTier>state.BaseTier)
+            {
+                if(!active) c.Commands.Retool(u,default,u.Pose.Position,state.BaseTier+1);
                 return;
             }
             bool macroSwap=c.Large && active;
