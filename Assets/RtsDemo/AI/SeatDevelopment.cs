@@ -19,8 +19,7 @@ namespace RtsDemo.AI
                 {
                     if (!plan.HasUrgentNeed) break;
                     if (work.ContainsKey(actor.Id) || !Producer(actor.Definition.Identity)) continue;
-                    var tier = actor.Definition.Identity.IsUniversalFactory ? c.Factory(actor).BaseTier :
-                        c.Manager.GetComponentData<WarGateState>(actor.Entity).Tier;
+                    var tier = Tier(actor);
                     for (int i = 0; i < c.Catalog.Value.Count; i++)
                     {
                         var product = c.Catalog.Value.GetByIndex(i);
@@ -85,14 +84,35 @@ namespace RtsDemo.AI
             return Generation.y < demand.y ? BuildNeed.Power : BuildNeed.Production;
         }
 
+        TechTier Tier(FriendlyUnit actor) => actor.Definition.Identity.IsUniversalFactory ? c.Factory(actor).BaseTier :
+            c.Manager.GetComponentData<WarGateState>(actor.Entity).Tier;
+
+        // An inland line cannot substitute for access to a naval exit. Include
+        // upgrades already commissioned this decision to avoid paying twice.
+        bool CanSupplyElsewhere(FriendlyUnit actor, TacticalRole role)
+        {
+            foreach (var (other, _) in builders)
+            {
+                if (other.Id == actor.Id || !Producer(other.Definition.Identity)) continue;
+                var tier = Tier(other);
+                if (work.TryGetValue(other.Id, out var job) && job.UpgradeTier > tier) tier = job.UpgradeTier;
+                for (int i = 0; i < c.Catalog.Value.Count; i++)
+                {
+                    var product = c.Catalog.Value.GetByIndex(i);
+                    var id = product.Identity;
+                    if (id.Faction == c.Seat.Faction && id.Role == role && id.Tier <= tier && IsCombat(product) &&
+                        DoctrinePlanning.Site(c, other, product, out _)) return true;
+                }
+            }
+            return false;
+        }
+
         internal bool ShouldUpgrade(StrategicPlan plan, FriendlyUnit actor, TechTier tier, WorkKind kind)
         {
             if (tier == TechTier.Experimental || !CanFund(actor, actor.Definition, kind, upgrade: tier + 1))
                 return false;
             if (plan.TargetTier > tier) return true;
-            if (NeedsRecovery || tier < c.Observation.FactoryTier) return false;
-            foreach (var job in work.Values)
-                if (job.UpgradeTier > tier) return false;
+            if (NeedsRecovery) return false;
 
             var proposal = Quote(actor, actor.Definition, kind, 0, tier + 1);
             // A paid upgrade occupies a line once. Allow one equal-length refill
@@ -113,7 +133,10 @@ namespace RtsDemo.AI
                 if (priority <= (id.Tier > tier ? locked : ready) ||
                     !DoctrinePlanning.Site(c, actor, product, out _)) continue;
                 if (id.Tier <= tier && plan.UrgentNeed(id.Role) > 0) return false;
-                if (id.Tier > tier) locked = priority;
+                if (id.Tier > tier)
+                {
+                    if (!CanSupplyElsewhere(actor, id.Role)) locked = priority;
+                }
                 else ready = priority;
             }
             return locked > ready;

@@ -229,6 +229,47 @@ namespace RtsDemo.Tests
             Assert.That(product.InvestedMass, Is.EqualTo(35).Within(.001));
         }
 
+        [TestCase(true), TestCase(false)]
+        public void OnlyAnExistingNavalExitCanCoverAnAntiSubRequest(bool highTierOnCoast)
+        {
+            var seat = CombatTestWorld.Funded(0, 4, 4, 101, 108, 108, 106, 107, 109);
+            seat.StartingMass = seat.MassStorageCap = 500;
+            seat.StartingEnergy = seat.EnergyStorageCap = 1800;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) },
+                32, 16, terrain: (_, y) => new MapCell(y >= 9 ? ElevationTier.Seabed : ElevationTier.Plains),
+                deposits: new[] { new int2(4, 6) }, configure: def =>
+                {
+                    if (def.UnitId == 107) def.Economy.ExtractionRate = 60;
+                    if (def.UnitId == 109) def.Economy.EnergyGeneration = 220;
+                });
+            w.Place(w.Units[1], 22, highTierOnCoast ? 34 : 18);
+            w.Place(w.Units[2], 34, 34);
+            w.Place(w.Units[4], 18, 26);
+            w.Manager.SetComponentData(w.Units[1], new UniversalFactoryState { BaseTier = TechTier.T2 });
+            w.EnableAi(42, 0);
+            for (int i = 0; i < (highTierOnCoast ? 1 : 2); i++)
+            {
+                w.Manager.SetComponentData(w.Units.Last(), new TeamIntel
+                    { Team0 = new IntelEcho { Mask = IntelMask.Sonar, Position = new float2(94, 42) } });
+                w.StepAiFull();
+                w.StepFull(179);
+            }
+            var orders = w.Orders.AsNativeArray().ToArray();
+            var upgrades = orders.Where(o => o.Kind == WorkKind.FactoryUpgrade).ToArray();
+            Assert.That(upgrades, Has.Length.EqualTo(highTierOnCoast ? 0 : 1));
+            if (!highTierOnCoast)
+            {
+                Assert.That(upgrades[0].ProducerId, Is.EqualTo(3));
+                Assert.That(upgrades[0].InvestedMass, Is.EqualTo(140).Within(.01));
+                Assert.That(upgrades[0].InvestedEnergy, Is.EqualTo(480).Within(.01));
+            }
+            var naval = orders.Single(o => o.Kind == WorkKind.Production &&
+                w.Catalog.TryGetById(o.UnitId, out var def) && def.Identity.Role == TacticalRole.AntiSub);
+            Assert.That(naval.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(naval.ProducerId, Is.EqualTo(highTierOnCoast ? 2 : 3));
+            Assert.That(naval.Position.y, Is.GreaterThan(36));
+        }
+
         [TestCase(Faction.Atlas, 4, 84, false), TestCase(Faction.Atlas, 24, 84, false)]
         [TestCase(Faction.Atlas, 24, 84, true), TestCase(Faction.Atlas, 12, 48, false)]
         [TestCase(Faction.Lattice, 4, 168, false), TestCase(Faction.Lattice, 48, 168, false)]
