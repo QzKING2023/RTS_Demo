@@ -161,6 +161,34 @@ namespace RtsDemo.Tests
             }
         }
 
+        [Test]
+        public void DefenderReachesTheShoreCenterToEngageAnOffshoreIncursion()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                Force(0, 2, 4, 101, 111), Force(4, 28, 5, 101, 114)
+            }, width: 32, height: 12, terrain: (_, y) =>
+                new MapCell(y >= 6 ? ElevationTier.Seabed : ElevationTier.Plains), configure: unit =>
+            {
+                if (unit.UnitId == 111) unit.Weapon.Range = 4.5f;
+                else if (unit.UnitId is 101 or 114)
+                {
+                    unit.Weapon = default;
+                    unit.Combat.MoveSpeed = 0;
+                }
+            });
+            world.Place(world.Units[1], 14, 14);
+            world.Place(world.Units[3], 14, 26);
+            world.StepFull(15);
+            world.EnableAi(42, 0);
+            for (int i = 0; i < 120 && world.State.NextShotId == 0; i++) world.StepAiFull();
+            Assert.That(world.Events.Any(e => e.ActorSimId == 2 && e.Objective == AiObjectiveKind.Defend), Is.True);
+            Assert.That(math.distance(world.Pose(1).Position, new float2(14, 26)), Is.LessThanOrEqualTo(4.5f),
+                $"Defender {world.Pose(1).Position}, incursion {world.Pose(3).Position}, shots {world.State.NextShotId}");
+            Advance(world, 30);
+            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match, true)[0].TotalDamageDealt, Is.Positive);
+        }
+
         [TestCase(true), TestCase(false)]
         public void GroundScoutInvestigatesOffshoreRadarOnlyWhenTheCoastOffersOpticalRange(bool near)
         {

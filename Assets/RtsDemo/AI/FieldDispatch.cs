@@ -12,7 +12,7 @@ namespace RtsDemo.AI
         readonly DoctrineContext c;
         readonly (uint actor, int2 goal) guard;
         readonly (uint actor, int2 goal, float2? destination) scout;
-        readonly Dictionary<uint, int2> defenders = new();
+        readonly Dictionary<uint, (int2 goal, float2? destination)> defenders = new();
 
         internal FieldDispatch(DoctrineContext context)
         {
@@ -45,7 +45,7 @@ namespace RtsDemo.AI
                     selected = unit.Id;
                     goal = approach;
                 }
-                if (selected != 0) defenders.Add(selected, goal);
+                if (selected != 0) defenders.Add(selected, (goal, Destination(goal, contact)));
             }
         }
 
@@ -137,13 +137,19 @@ namespace RtsDemo.AI
                 math.distancesq(c.Center(approach), contact.Echo.Position), contact.Echo.Mask);
         }
 
+        // Approach checks range from the cell center. Stopping at the near edge of
+        // an adjacent cell can leave a land unit unable to engage from the shore.
+        float2? Destination(int2 goal, in Contact contact) =>
+            math.any(goal != c.Cell(contact.Echo.Position)) ? c.Center(goal) : null;
+
         internal void Dispatch(StrategicPlan plan, in FriendlyUnit unit)
         {
-            if (defenders.TryGetValue(unit.Id, out var cell))
+            if (defenders.TryGetValue(unit.Id, out var defense))
             {
-                c.Commands.Move(unit, cell, AiObjectiveKind.Defend);
+                c.Commands.Move(unit, defense.goal, AiObjectiveKind.Defend, defense.destination);
                 return;
             }
+            int2 cell = default;
             int priority = 0;
             float best = float.PositiveInfinity;
             float2? destination = null;
@@ -156,9 +162,7 @@ namespace RtsDemo.AI
                 if (rank < priority || rank == priority && distance >= best ||
                     !Approach(unit, contact, out var goal)) continue;
                 cell = goal;
-                // Eligibility used the approach center. A land unit would otherwise
-                // stop at the near edge of the cell, potentially still out of range.
-                destination = math.any(cell != c.Cell(contact.Echo.Position)) ? c.Center(cell) : null;
+                destination = Destination(cell, contact);
                 priority = rank;
                 best = distance;
             }
