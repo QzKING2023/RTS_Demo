@@ -49,8 +49,17 @@ class Case:
         return f"{self.scenario}-{self.seed}-{self.height}-{self.target}-{window}-{self.view}-{self.mode}"
 
     @property
+    def fixed_opening(self):
+        return self.scenario in ("Normal4v4", "Scale4v4")
+
+    @property
+    def load_source(self):
+        return {"Normal4v4": "OrdinaryOpening", "Scale4v4": "ScaleOpening",
+                "Growth": "ParameterizedOpening", "Batch": None}.get(self.scenario, "Direct")
+
+    @property
     def spawn(self):
-        if self.scenario == "Normal4v4":
+        if self.fixed_opening:
             return 0
         if self.scenario == "Combat":
             return {3600: 4800, 6000: 7200, 10000: 11500}[self.target]
@@ -101,7 +110,7 @@ def estimate(case):
     if case.scenario == "Batch":
         return 35
     # Player startup, warmup, evidence and (for normal matches) seek and assassination.
-    return (60 // case.speed if case.speed else case.duration) + (90 if case.scenario == "Normal4v4" else 20)
+    return (60 // case.speed if case.speed else case.duration) + (90 if case.fixed_opening else 20)
 
 
 def plan(level):
@@ -134,7 +143,7 @@ def plan(level):
 
 def performance_misses(case, values):
     failed = []
-    if case.scenario == "Normal4v4" and not case.speed:
+    if case.fixed_opening and not case.speed:
         if values.get("FrameP95", 0) > 33.3:
             failed.append("P95 >33.3")
         if values["Budget"] < 95:
@@ -169,13 +178,13 @@ def aggregate(case, samples, count):
     if len(samples) != count or any(s["status"] == "Missing" for s in samples):
         return dict(status="Missing")
     first = samples[0]
-    if any(s["status"] != "Valid" or
+    if any(s["status"] != "Valid" or s.get("loadSource") != first.get("loadSource") or
            any(s[k] != first[k] for k in ("revision", "build", "host")) or
            s["values"].keys() != first["values"].keys() for s in samples):
         return dict(status="Incomparable")
     values = {k: median(s["values"][k] for s in samples) for k in first["values"]}
     reasons = misses(case, values)
-    target = ((case.scenario == "Normal4v4" and not case.speed) or
+    target = ((case.fixed_opening and not case.speed) or
               (case.speed <= 1 and case.target in SCALES) or
               (case.target, case.speed) in ((3600, 4), (6000, 2)))
     performance = "Observed" if not target else "MissedTarget" if performance_misses(case, values) else "Passed"
@@ -189,7 +198,11 @@ def aggregate(case, samples, count):
             reasons.append("Tick allocation counter unavailable")
         else:
             allocation = "MissedTarget" if values["MaxTickAllocation"] > 0 else "Passed"
-    return dict(status=status, performance=performance, allocation=allocation, values=values,
+    source = first.get("loadSource")
+    if source == "Opening":
+        status = "Historical"
+        reasons.append("Legacy accelerated opening, outside ordinary acceptance")
+    return dict(status=status, performance=performance, allocation=allocation, values=values, loadSource=source,
                 reason=", ".join(reasons), host=first["host"], revision=first["revision"],
                 build=first["build"])
 
@@ -207,7 +220,7 @@ def batch_metrics(case, report, code, meta):
     return dict(status="Valid", values=values, **meta)
 
 
-def read(case, directory, code, meta=None):
+def read(case, directory, code, meta=None, *, historical=False):
     path = directory / "report.json"
     if not path.is_file():
         return dict(status="Missing", reason=f"no output, exit {code}")
@@ -217,7 +230,13 @@ def read(case, directory, code, meta=None):
             return batch_metrics(case, r, code, meta)
         if code != r["ExitCode"] or not r["Valid"] or code not in (0, 1):
             raise ValueError(f'exit {code}: {r.get("Status")} {r.get("FailureReasons")}')
-        expected = dict(SchemaVersion=1, Seed=case.seed, Scenario=case.scenario, Map="TwinStraits",
+        schema, source = 2, case.load_source
+        if r.get("SchemaVersion") == 1:
+            if not case.fixed_opening:
+                schema = 1  # Direct and Growth kept their meanings.
+            elif historical and case.scenario == "Normal4v4":
+                schema, source = 1, "Opening"
+        expected = dict(SchemaVersion=schema, LoadSource=source, Seed=case.seed, Scenario=case.scenario, Map="TwinStraits",
                         ActualWidth=2560, ActualHeight=case.height, SpawnUnits=case.spawn,
                         TargetUnits=case.target, TargetSpeed=case.speed or 1, View=case.view,
                         WindowMode="EqualWork" if case.speed else "WallClock",
@@ -233,7 +252,7 @@ def read(case, directory, code, meta=None):
                 or (n != 1800 if case.speed else r["WallElapsedSeconds"] < case.duration)):
             raise ValueError("Insufficient load or samples")
         shots = ["Closeup", "Fullmap"]
-        if case.scenario == "Normal4v4":
+        if case.fixed_opening:
             shots.append("Victory")
             if r["MobileFactionMaskAtEntry"] != 7 or r["LiveSeatsAtEntry"] != 8:
                 raise ValueError("Incomplete 4v4 roster")
@@ -271,7 +290,7 @@ def read(case, directory, code, meta=None):
                                "SystemMemorySize", "OperatingSystem", "UnityVersion",
                                "SeatFactions", "DomainWeights")]
         host += [unit, r["WindowStartTick"] if case.speed else None]
-        return dict(status="Valid", values=values, revision=r["Revision"], build=r["BuildGuid"],
+        return dict(status="Valid", values=values, revision=r["Revision"], build=r["BuildGuid"], loadSource=source,
                     host=host, reason=", ".join(r["FailureReasons"]))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as error:
         return dict(status="Invalid", reason=str(error))
@@ -283,11 +302,17 @@ CONTEXT = {"Min", "Avg", "Max", "Projectiles", "Drift", "WallSeconds"}
 
 def overhead(result, timing, metric):
     before = timing.get("values", {}).get(metric)
-    if not before or result["host"][:-2] != timing["host"][:-2]:
+    if not before or result.get("loadSource") != timing.get("loadSource") or result["host"][:-2] != timing["host"][:-2]:
         return ""
     if any(result[k] != timing[k] for k in ("revision", "build")):
         return ""
     return change(result["values"][metric], before, False)[1]
+
+
+def comparable_load(case, before, now):
+    # Historical medians omitted the source. Only unchanged scenarios can infer it.
+    fallback = None if case.fixed_opening else case.load_source
+    return before.get("loadSource", fallback) == now.get("loadSource", fallback) == case.load_source
 
 
 def comparable_host(before, now, metric):
@@ -335,9 +360,11 @@ def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
                 details.append(f'{i} {sample["status"]} {sample.get("reason", "")}')
         if case.mode != "Timing" and values:
             details.append(f'performance={result["performance"]} allocation={result["allocation"]}')
-        if not values or (case.scenario == "Normal4v4" and
+        if not values or (case.fixed_opening and
                           (status != "Passed" or any(s.get("reason") for s in samples))):
             gates.append(case.key)
+        if result.get("loadSource"):
+            details.append(result["loadSource"])
         if values:
             details.append(f'{result["revision"][:12]} {result["build"]}')
         if case.target in SCALES and case.speed <= 1 and case.mode == "Timing":
@@ -359,7 +386,8 @@ def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
                 label = "Missing"
             elif old["status"] in ("Invalid", "Incomparable"):
                 label = old["status"]
-            elif before is None or not comparable_host(old.get("host"), result["host"], metric):
+            elif (before is None or not comparable_load(case, old, result) or
+                  not comparable_host(old.get("host"), result["host"], metric)):
                 label = "Incomparable"
             elif metric in CONTEXT and not (metric == "WallSeconds" and case.speed):
                 label = "Context"
@@ -402,19 +430,19 @@ def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
 
 
 
-def resume(case, directory):
+def resume(case, directory, *, historical=False):
     done = directory / "run.json"
     if done.exists():
         run = json.loads(done.read_text(encoding="utf-8"))
-        return read(case, directory, run["exit"], run["meta"])
+        return read(case, directory, run["exit"], run["meta"], historical=historical)
 
 
-def archived_samples(root, case, revision):
+def archived_samples(root, case, revision, *, historical=False):
     """Only import complete triplets from the original matrix, never a subset."""
     folders = [root / case.key / str(i) for i in range(1, 4)]
     if not all((folder / "run.json").is_file() for folder in folders):
         return []
-    samples = [(folder, resume(case, folder)) for folder in folders]
+    samples = [(folder, resume(case, folder, historical=historical)) for folder in folders]
     if any(s.get("revision") != revision or s["status"] != "Valid" for _, s in samples):
         return []
     return samples
@@ -467,7 +495,7 @@ def needs_repeat(case, sample, old):
         return False
     values = sample["values"]
     limits = {}
-    if case.scenario == "Normal4v4":
+    if case.fixed_opening:
         limits = {"FrameP95": 33.3, "Drift": 1.5, "Budget": 95}
     elif case.speed:
         limits = {"FrameP95": 33.33, "Attainment": 97.5}
@@ -479,7 +507,7 @@ def needs_repeat(case, sample, old):
     if any(abs(values[k] - v) <= .05 * (100 - v if k in ("Budget", "Attainment") else v)
            for k, v in limits.items()):
         return True
-    if old.get("host") != sample["host"]:
+    if old.get("host") != sample["host"] or not comparable_load(case, old, sample):
         return False
     return any(change(v, old.get("values", {}).get(k), k in HIGHER)[0] in ("Warning", "Blocked")
                for k, v in values.items() if k not in CONTEXT)
@@ -551,7 +579,7 @@ def run_profile(args, parser):
         # Keep 60 s archive groups distinct from V2's 30 s observations.
         historical = list(closeout_archive())
         for case in historical:
-            group = archived_samples(archive, case, revision)
+            group = archived_samples(archive, case, revision, historical=True)
             if not group:
                 parser.error(f"Missing or invalid archived triplet: {case.key}")
             for directory, sample in group:
@@ -562,7 +590,7 @@ def run_profile(args, parser):
     for case in cases:
         for i in range(1, 4):
             directory = runs / case.key / str(i)
-            sample = resume(case, directory)
+            sample = resume(case, directory, historical=args.report_only)
             if sample is not None:
                 if len(data[case]) != i - 1:
                     parser.error(f"Missing earlier sample in {directory}")
@@ -667,7 +695,7 @@ def main():
     data = defaultdict(list)
     for case in cases:
         for i in range(1, count + 1):
-            sample = resume(case, out / case.key / str(i))
+            sample = resume(case, out / case.key / str(i), historical=args.report_only)
             if sample is not None:
                 if i != len(data[case]) + 1:
                     parser.error(f"Gap in {case.key} before sample {i}")

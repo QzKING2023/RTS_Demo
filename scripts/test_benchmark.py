@@ -3,6 +3,71 @@ import benchmark as b
 
 
 class ReportTests(unittest.TestCase):
+    def test_openings_require_explicit_matching_sources_even_when_the_case_key_is_unchanged(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        case = b.Case("Normal4v4")
+        stats = dict(Count=1, PercentWithinBudget=100, MeanMs=8, P50Ms=8, P95Ms=8, P99Ms=8, MaxMs=8)
+        report = dict(SchemaVersion=1, LoadSource="Opening", ExitCode=0, Valid=True, Seed=42, Scenario="Normal4v4",
+                      Map="TwinStraits", ActualWidth=2560, ActualHeight=1600, SpawnUnits=0, TargetUnits=3000,
+                      TargetSpeed=1, View="Sweep", WindowMode="WallClock", RequestedSeconds=60, WarmupSeconds=10,
+                      DiagnosticsEnabled=False, VSync=0, TargetFrameRate=-1, TickCount=1, TickSamples=[{}],
+                      Frames=stats, Ticks=stats, FrameSamples=[{}], WallElapsedSeconds=60, MobileFactionMaskAtEntry=7,
+                      LiveSeatsAtEntry=8, TwoSidedCombatSustained=True, PeakInFlightProjectiles=1,
+                      MinLiveMobileUnits=3000, AvgLiveMobileUnits=3000, MaxLiveMobileUnits=3000, Fps=125,
+                      ClockDriftSeconds=0, TargetAttainmentPercent=100, TicksPerSecond=30, SimulationSpeed=1,
+                      MsPerThousandMobileUnits=2, ProcessorType="cpu", GraphicsDeviceName="gpu",
+                      GraphicsDeviceVersion="a", SystemMemorySize=8192, OperatingSystem="win", UnityVersion="6",
+                      SeatFactions="mixed", DomainWeights=None, Revision="a", BuildGuid="b", FailureReasons=[])
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            for name in ("Closeup", "Fullmap", "Victory"):
+                (path / name).touch()
+                report[name + "Screenshot"] = name
+            def sample(**changes):
+                (path / "report.json").write_text(json.dumps(dict(report, **changes)))
+                return b.read(case, path, 0)
+            self.assertEqual(sample()["status"], "Incomparable")
+            legacy = b.read(case, path, 0, historical=True)
+            self.assertEqual(legacy["status"], "Valid")
+            self.assertEqual(legacy["loadSource"], "Opening")
+            self.assertTrue(b.summary(path, "smoke", {case: [legacy]}, {}, None, cases=[case]))
+            self.assertEqual(json.loads((path / "results.json").read_text())[case.key]["status"], "Historical")
+            (path / "run.json").write_text(json.dumps(dict(exit=0, meta={})))
+            self.assertEqual(b.resume(case, path)["status"], "Incomparable")
+            self.assertEqual(b.resume(case, path, historical=True), legacy)
+            self.assertEqual(sample(SchemaVersion=2)["status"], "Incomparable")
+            self.assertEqual(sample(SchemaVersion=2, LoadSource="ScaleOpening")["status"], "Incomparable")
+            self.assertEqual(sample(SchemaVersion=3, LoadSource="OrdinaryOpening")["status"], "Incomparable")
+            current = sample(SchemaVersion=2, LoadSource="OrdinaryOpening")
+            self.assertEqual(current["status"], "Valid")
+            self.assertEqual(b.aggregate(case, [current, legacy, current], 3)["status"], "Incomparable")
+            self.assertEqual(b.overhead(current, legacy, "FrameP95"), "")
+            self.assertFalse(b.summary(path, "smoke", {case: [current]}, {}, None, cases=[case]))
+            baseline = json.loads((path / "results.json").read_text())
+            self.assertEqual(baseline[case.key]["loadSource"], "OrdinaryOpening")
+            self.assertFalse(b.summary(path, "smoke", {case: [current]}, baseline, None, cases=[case]))
+            baseline[case.key]["values"]["FrameP95"] = 6
+            for incompatible in ("Opening", "ScaleOpening", None):
+                old = baseline[case.key]
+                if incompatible:
+                    old["loadSource"] = incompatible
+                else:
+                    del old["loadSource"]
+                self.assertTrue(b.summary(path, "smoke", {case: [current]}, baseline, None, cases=[case]))
+                self.assertIn("FrameP95 Incomparable", (path / "summary.md").read_text(encoding="utf8"))
+                self.assertFalse(b.needs_repeat(case, current, old))
+            case = b.Case("Scale4v4")
+            self.assertEqual(sample(SchemaVersion=2, Scenario=case.scenario, LoadSource="ScaleOpening")["status"], "Valid")
+            case = b.Case("Static")
+            direct = sample(Scenario=case.scenario, LoadSource="Direct", SpawnUnits=3000)
+            self.assertEqual(direct["status"], "Valid")
+            old_direct = dict(direct)
+            del old_direct["loadSource"]
+            self.assertTrue(b.comparable_load(case, old_direct, direct))
+            self.assertEqual(len(direct["host"]), 10)
+
     def test_change(self):
         for current, expected in [(90, "Significant"), (95, "Improved"), (96, "Noise"),
                                   (105, "Warning"), (110, "Warning"), (111, "Blocked")]:
@@ -97,7 +162,7 @@ class ReportTests(unittest.TestCase):
         from pathlib import Path
         with TemporaryDirectory() as folder:
             path = Path(folder)
-            data = {c: [dict(status="Valid", revision="a", build="x", host="cpu",
+            data = {c: [dict(status="Valid", revision="a", build="x", host="cpu", loadSource=c.load_source,
                              values=dict(Budget=99, Drift=0, FrameP95=8, FrameP99=14, MaxTickAllocation=0))]
                     for c in b.plan("smoke")}
             checks = dict(functional=True, determinism=True, revision="a")
