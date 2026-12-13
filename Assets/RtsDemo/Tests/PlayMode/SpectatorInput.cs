@@ -29,6 +29,9 @@ namespace RtsDemo.Tests.PlayMode
             Mouse = InputSystem.AddDevice<Mouse>();
         }
 
+        public void Roll(Vector2 position, float steps) => InputSystem.QueueStateEvent(Mouse,
+            new MouseState { position = position, scroll = Vector2.up * steps });
+
         public IEnumerator Click(Vector2 position)
         {
             var state = new MouseState { position = position };
