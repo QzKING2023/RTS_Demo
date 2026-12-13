@@ -44,6 +44,8 @@ namespace RtsDemo.AI
     }
     public static class StrategicCommander
     {
+        internal static bool NearHome(int2 cell, int2 home) => math.distancesq((float2)cell, home) <= 16;
+
         public static StrategicPlan Evaluate(in StrategicObservation o)
         {
             var e = o.Economy;
@@ -89,10 +91,10 @@ namespace RtsDemo.AI
                 { p.RoleWeights[2] += 5; p.RoleWeights[3] += 5; }
                 if (!optical) p.RoleWeights[6] += 4;
                 var cell = (int2)math.floor(c.Echo.Position / o.CellSize);
-                bool near = math.distancesq((float2)cell,o.Home) <= 16;
+                bool near = NearHome(cell, o.Home);
                 if (near) { p.RoleWeights[0] += 3; p.Shield = !recovery && e.EnergyGeneration-e.EnergyDemand >= 10; }
                 if (optical && c.Structure) p.RoleWeights[1] += 3;
-                float rank = (c.Core ? 10000 : near ? 1000 : optical ? 500 : 0) - math.distance((float2)cell,o.Home);
+                float rank = (optical && c.Core ? 10000 : near ? 1000 : optical ? 500 : 0) - math.distance((float2)cell,o.Home);
                 if (rank <= best) continue;
                 best = rank; p.ObjectiveCell = cell;
                 p.Objective = !optical ? AiObjectiveKind.Scout : c.Core ? AiObjectiveKind.Assault :

@@ -32,6 +32,7 @@ namespace RtsDemo.AI
     {
         internal float2 Position;
         internal uint Tick;
+        internal AiObjectiveKind Objective;
         internal bool Detour, ToDeposit;
     }
 
@@ -78,6 +79,7 @@ namespace RtsDemo.AI
         public BlobAssetReference<MapBlueprintBlob> Map;
         public SeatState Seat;
         public uint Tick, Seed;
+        internal uint SearchSeed => math.hash(new uint2(Seed, Seat.SeatIndex));
         public StrategicObservation Observation;
         public readonly List<FriendlyUnit> Allies = new();
         public readonly List<(uint id,int2 cell,float2 position)> Wrecks = new();
@@ -94,6 +96,7 @@ namespace RtsDemo.AI
         internal readonly HashSet<(byte seat, uint order)> Assigned = new();
         readonly Dictionary<int2,List<Footprint>> footprints = new();
         internal TerrainRoutes Routes;
+        internal FieldDispatch Field;
         internal DynamicBuffer<TraversalProfile> Profiles;
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
@@ -532,6 +535,19 @@ namespace RtsDemo.AI
             return goal;
         }
 
+        internal int2 Explore(DoctrineContext c, FriendlyUnit actor, int2 target)
+        {
+            var goal = Resolve(c, actor, target);
+            // Keep an explicit waypoint. For open-ended exploration, a distant shore or
+            // isolated plateau must not pin the search to the same reachable edge forever.
+            if (math.all(goal == target) || math.any(target != c.Observation.Search) || !Inside(goal)) return goal;
+            int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
+            var regions = profiles[profile];
+            int region = regions[Index(goal)];
+            return region == 0 ? goal : c.Observation.Influence.Search(ref map.Value,
+                c.Observation.Home, c.SearchSeed, regions, region);
+        }
+
         int2 ResolveFrom(DoctrineContext c, int profile, int[] components, int source, int2 target)
         {
             int component = components[source];
@@ -583,8 +599,11 @@ namespace RtsDemo.AI
 
     internal static class DoctrinePlanning
     {
-        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit) =>
-            c.Commands.Move(unit, ReachableGoal(c, unit, plan.ObjectiveCell), plan.Objective);
+        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit)
+        {
+            c.Field ??= new FieldDispatch(c);
+            c.Field.Dispatch(plan, unit);
+        }
 
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
             c.Routes.Resolve(c,u,target);
