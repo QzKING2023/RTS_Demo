@@ -55,11 +55,9 @@ namespace RtsDemo.Tests.PlayMode
             yield return input.Click(zoom.Projections[unit.Key].DisplayCenter);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(unit.Key));
 
-            void Roll(Vector2 position, int steps) => InputSystem.QueueStateEvent(input.Mouse,
-                new MouseState { position = position, scroll = Vector2.up * steps });
             for (int i = 0; i < 12; ++i)
             {
-                Roll(view.pixelRect.center, -3);
+                input.Roll(view.pixelRect.center, -3);
                 yield return null;
             }
             yield return new WaitForSecondsRealtime(.21f);
@@ -70,23 +68,26 @@ namespace RtsDemo.Tests.PlayMode
             Vector2 destination = view.WorldToScreenPoint(water);
             Vector2 blank = view.WorldToScreenPoint(new Vector3(-2, 4, 52));
             Assert.That(zoom.OnBattlefield(blank), Is.True);
-            Roll(blank, 3);
+            input.Roll(blank, 3);
+            input.Roll(destination, 0);
             yield return null;
-            Roll(new Vector2(-10, destination.y), 3);
+            input.Roll(new Vector2(-10, destination.y), 3);
             yield return null;
             var button = hud.Root.Q<UnityEngine.UIElements.Button>("view-map-btn").worldBound.center;
             var bounds = hud.Root.worldBound;
-            Roll(new Vector2(button.x / bounds.width * Screen.width, (1 - button.y / bounds.height) * Screen.height), 3);
+            input.Roll(new Vector2(button.x / bounds.width * Screen.width, (1 - button.y / bounds.height) * Screen.height), 3);
+            input.Roll(destination, 0);
             yield return null;
             hud.OpenMatchmaker();
-            Roll(destination, 3);
+            input.Roll(destination, 3);
             yield return null;
             hud.CloseMatchmaker();
-            Roll(destination, 0);
+            input.Roll(destination, 0);
             yield return null;
             Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
             Assert.That(zoom.FollowedUnit, Is.EqualTo(unit.Key));
-            Roll(destination, 3);
+            input.Roll(destination, 3);
+            input.Roll(blank, 0);
             yield return null;
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             Assert.That(zoom.IsChasing, Is.False);
@@ -98,6 +99,33 @@ namespace RtsDemo.Tests.PlayMode
 
     public class SpectatorFollowPlayModeTests
     {
+        [UnityTest]
+        public IEnumerator ReleasedFollowResumesOrdinaryWheel()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var view = duel.View;
+            var zoom = view.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            var pose = duel.Manager.GetComponentData<UnitPose>(duel.Right);
+            zoom.SetView(SpectatorView.Tactical, pose.Position);
+            yield return null;
+            Vector2 point = view.WorldToScreenPoint(pose.Center);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Right));
+            yield return null;
+            var before = view.worldToCameraMatrix;
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(view.worldToCameraMatrix, Is.EqualTo(before));
+            input.Roll(view.pixelRect.center, -2);
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(view.transform.eulerAngles.x, Is.InRange(54f, 60f));
+        }
+
         [UnityTest]
         public IEnumerator DoubleClickFollowsTheMovingInstanceThroughTheOverviewAndBack()
         {
@@ -426,6 +454,9 @@ namespace RtsDemo.Tests.PlayMode
                     }
                     else Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(views[i - 1]));
                 }
+                input.Roll(duel.View.pixelRect.center, -2);
+                yield return new WaitForSecondsRealtime(.21f);
+                Assert.That(duel.View.transform.eulerAngles.x, Is.InRange(54f, 60f));
                 var links = manager.GetComponentData<UnitLayerLinks>(unit);
                 var symbol = mask == IntelMask.Radar ? links.RadarSquare : links.SonarDiamond;
                 zoom.SetView(SpectatorView.Tactical, new Vector2(132, 90));

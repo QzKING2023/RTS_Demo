@@ -153,8 +153,6 @@ namespace RtsDemo.Tests.PlayMode
             using var input = new SpectatorInput();
             view.targetTexture = null;
             zoom.InputBlocked = false;
-            void Roll(Vector2 position, float steps) => InputSystem.QueueStateEvent(input.Mouse,
-                new MouseState { position = position, scroll = Vector2.up * steps });
 
             foreach (var point in new[] { new Vector3(59, 3, 46), new Vector3(14, 4, 50), new Vector3(14, 5, 62) })
             {
@@ -166,12 +164,12 @@ namespace RtsDemo.Tests.PlayMode
                 foreach (float step in new[] { .5f, 3, 3, -2 })
                 {
                     float before = zoom.ZoomPercent;
-                    Roll(pointer, step);
+                    input.Roll(pointer, step);
                     yield return null;
                     Assert.That((zoom.ZoomPercent - before) * step, Is.Positive);
                     Measure();
                 }
-                Roll(view.pixelRect.center, 0);
+                input.Roll(view.pixelRect.center, 0);
                 double start = Time.unscaledTimeAsDouble;
                 do
                 {
@@ -189,9 +187,9 @@ namespace RtsDemo.Tests.PlayMode
             foreach (bool move in new[] { false, true })
             foreach (int direction in new[] { -3, 3 })
             {
-                Roll(fixedPixel, direction);
+                input.Roll(fixedPixel, direction);
                 yield return null;
-                if (move) Roll(view.pixelRect.center, 0);
+                if (move) input.Roll(view.pixelRect.center, 0);
                 double start = Time.unscaledTimeAsDouble;
                 do
                 {
@@ -205,20 +203,20 @@ namespace RtsDemo.Tests.PlayMode
             zoom.SetView(SpectatorView.FullMap);
             Vector2 blank = view.WorldToScreenPoint(new Vector3(-2, 4, 52));
             Assert.That(zoom.OnBattlefield(blank), Is.True);
-            Roll(blank, 2);
+            input.Roll(blank, 2);
             yield return null;
             var water = new Vector3(52, 3, 46);
             Vector2 strait = view.WorldToScreenPoint(water);
-            Roll(strait, 0);
+            input.Roll(strait, 0);
             yield return null;
             Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
-            Roll(strait, 3);
+            input.Roll(strait, 3);
             yield return null;
             Assert.That(zoom.CurrentView, Is.Null);
             Assert.That(Vector2.Distance(strait, view.WorldToScreenPoint(water)), Is.LessThanOrEqualTo(2));
             var other = new Vector3(80, 3, 52);
             Vector2 next = view.WorldToScreenPoint(other);
-            Roll(next, 3);
+            input.Roll(next, 3);
             double change = Time.unscaledTimeAsDouble;
             do
             {
@@ -281,9 +279,6 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(zoom.OnBattlefield(pointer), Is.True);
             var water = new Vector3(56, 3, 46);
             float Span() => view.WorldToScreenPoint(water + Vector3.right).x - view.WorldToScreenPoint(water).x;
-            void Roll(float steps) => InputSystem.QueueStateEvent(input.Mouse,
-                new MouseState { position = pointer, scroll = Vector2.up * steps });
-
             foreach (float speed in new[] { 0f, .5f, 1f, 2f, 4f })
             {
                 if (speed > 0) hud.SetPlaybackSpeed(speed);
@@ -291,13 +286,13 @@ namespace RtsDemo.Tests.PlayMode
                 float previous = Span();
                 for (int i = 0; i < 3; ++i)
                 {
-                    Roll(3);
+                    input.Roll(pointer, 3);
                     yield return null;
                     Assert.That(Span(), Is.GreaterThan(previous));
                     previous = Span();
                 }
                 float reversal = zoom.ZoomPercent;
-                Roll(-.5f);
+                input.Roll(pointer, -.5f);
                 yield return null;
                 double start = Time.unscaledTimeAsDouble;
                 Assert.That(Span(), Is.LessThan(previous), $"reverse at {speed}x");
