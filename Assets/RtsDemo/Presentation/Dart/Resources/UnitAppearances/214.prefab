@@ -462,6 +462,27 @@ MonoBehaviour:
   - {fileID: 6786351070331955533}
   - {fileID: 6943172849089254391}
   MotionAmplitude: 0.075
+  Details:
+  - Filter: {fileID: 4276338375708428779}
+    Simplified: {fileID: 4300000, guid: 086ced8e8de62094ead33434faed3375, type: 2}
+    Silhouette: {fileID: 4300000, guid: 1201eca4ef84c42408af9786f4b90380, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 782490213505141364}
+    Simplified: {fileID: 4300000, guid: 086ced8e8de62094ead33434faed3375, type: 2}
+    Silhouette: {fileID: 4300000, guid: 1201eca4ef84c42408af9786f4b90380, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 8823822902104639821}
+    Simplified: {fileID: 4300000, guid: 0ab01fd0f28c8f14a986bc74e4cdeac3, type: 2}
+    Silhouette: {fileID: 4300000, guid: 3737cd87777913c44b1c7b8405c50ed5, type: 2}
+    OmitSilhouette: 0
+  - Filter: {fileID: 8368927527317586082}
+    Simplified: {fileID: 4300000, guid: 0ab01fd0f28c8f14a986bc74e4cdeac3, type: 2}
+    Silhouette: {fileID: 0}
+    OmitSilhouette: 1
+  - Filter: {fileID: 7154051551813961522}
+    Simplified: {fileID: 4300000, guid: 1033ed063915b43468b9fc7b73e1ecea, type: 2}
+    Silhouette: {fileID: 0}
+    OmitSilhouette: 1
   Hover: {fileID: 8646342368065219079}
   Left: {fileID: 4007147261133997074}
   Right: {fileID: 847459646053679465}
