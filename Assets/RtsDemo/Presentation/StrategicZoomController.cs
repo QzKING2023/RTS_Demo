@@ -38,6 +38,7 @@ namespace RtsDemo.Presentation
         private Vector2 down, previous;
         private float yaw, pitchOffset;
         private float? wheelTarget;
+        private (Vector2 pointer, Vector3 point)? wheelAnchor;
         private float wheelStart;
         private double wheelStartTime;
         private uint selectionContinuity;
@@ -86,7 +87,7 @@ namespace RtsDemo.Presentation
             expanded = null;
             orbitCenter = null;
             StopFollowing();
-            wheelTarget = null;
+            CancelWheel();
             focus = battlefield.center;
             location = new Vector2(focus.x, focus.z);
             ApplyAndSync();
@@ -102,7 +103,7 @@ namespace RtsDemo.Presentation
 
         public void ConfigureBounds(Bounds bounds, World world = null, MapBlueprint terrain = null)
         {
-            wheelTarget = null;
+            CancelWheel();
             spectatorCamera = GetComponent<Camera>();
             map = terrain;
             battlefield = bounds;
@@ -123,7 +124,7 @@ namespace RtsDemo.Presentation
 
         public void SetZoom(float zoom)
         {
-            wheelTarget = null;
+            CancelWheel();
             zoomPercent = Mathf.Clamp(zoom, StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
             ApplyAndSync();
         }
@@ -131,7 +132,7 @@ namespace RtsDemo.Presentation
         public void SetView(SpectatorView view, Vector2? worldXZ = null)
         {
             if (!configured) return;
-            wheelTarget = null;
+            CancelWheel();
             if (worldXZ.HasValue)
             {
                 orbitCenter = null;
@@ -160,6 +161,12 @@ namespace RtsDemo.Presentation
             return next;
         }
 
+        private void CancelWheel()
+        {
+            wheelTarget = null;
+            wheelAnchor = null;
+        }
+
         private void AdvanceWheel(float delta)
         {
             if (delta != 0)
@@ -176,12 +183,12 @@ namespace RtsDemo.Presentation
                     wheelStartTime = Time.unscaledTimeAsDouble - Mathf.Min(Time.unscaledDeltaTime, 1f / 60);
                 }
             }
-            if (!wheelTarget.HasValue) return;
+            if (!wheelTarget.HasValue) { wheelAnchor = null; return; }
             const float duration = .12f;
             float remaining = 1 - Mathf.Clamp01((float)(Time.unscaledTimeAsDouble - wheelStartTime) / duration);
             float target = wheelTarget.Value;
             zoomPercent = Mathf.Lerp(target, wheelStart, remaining * remaining);
-            if (zoomPercent == target) wheelTarget = null;
+
         }
 
         // Pan is expressed in world units on the camera's right/up plane.
@@ -197,7 +204,7 @@ namespace RtsDemo.Presentation
             expanded = null;
             orbitCenter = null;
             StopFollowing();
-            wheelTarget = null;
+            CancelWheel();
             location = worldXZ;
             if (minZoom > zoomPercent) SetZoom(minZoom.Value);
             else ApplyAndSync();
@@ -210,7 +217,7 @@ namespace RtsDemo.Presentation
             return Mathf.Max(map.WaterY, MapQuery.SurfaceHeight(map[cell], grid - cell, map.Elevations));
         }
 
-        private float Frame(out float billboardDepth, out float projectionSlope)
+        private float Frame(out float billboardDepth, out float projectionSlope, out float localWeight)
         {
             location.x = Mathf.Clamp(location.x, battlefield.min.x, battlefield.max.x);
             location.y = Mathf.Clamp(location.y, battlefield.min.z, battlefield.max.z);
@@ -233,6 +240,7 @@ namespace RtsDemo.Presentation
             // Grow the field of view geometrically. Recenter in screen space so even a
             // corner of the map remains in view as the remembered location moves off axis.
             size *= Mathf.Pow(fit / size, overview);
+            localWeight = 1 - blend * size / fit;
             focus = overview == 1 ? battlefield.center : Vector3.Lerp(local, battlefield.center, blend * size / fit);
 
             const float fieldOfView = 40;
@@ -294,7 +302,12 @@ namespace RtsDemo.Presentation
                 CenterOnSelection(pose);
                 if (updateChase) Chase(pose);
             }
-            float size = Frame(out var billboardDepth, out var projectionSlope);
+            float size = Frame(out var billboardDepth, out var projectionSlope, out float localWeight);
+            if (wheelAnchor is { } anchor && !orbitCenter.HasValue && localWeight > .0001f &&
+                CompensateWheel(anchor.pointer, anchor.point, localWeight))
+                size = Frame(out billboardDepth, out projectionSlope, out _);
+
+            if (zoomPercent == wheelTarget) CancelWheel();
 
             if (!isActiveAndEnabled)
                 return;
@@ -413,7 +426,19 @@ namespace RtsDemo.Presentation
                 }
                 previous = pointer;
                 if (scroll != 0 && OnBattlefield(pointer))
-                    wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
+                {
+                    if (TryGetSurfacePoint(pointer, out var point))
+                    {
+                        wheelAnchor = orbitCenter.HasValue ? null : (pointer, point);
+                        wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
+                    }
+                    else if (CurrentView != SpectatorView.FullMap)
+                    {
+                        // Allow zooming back out even when the pointer is beyond a map edge.
+                        wheelAnchor = null;
+                        wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
+                    }
+                }
             }
 
             var keyboard = Keyboard.current;
@@ -497,7 +522,7 @@ namespace RtsDemo.Presentation
         private void Orbit(Vector2 delta)
         {
             if (CurrentView == SpectatorView.FullMap) return;
-            wheelTarget = null;
+            CancelWheel();
             yaw += delta.x * .3f;
             pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
         }
@@ -652,21 +677,52 @@ namespace RtsDemo.Presentation
 
         private void FocusMapPoint(Vector2 pointer)
         {
-            if (map == null) return;
-            // Resolve the overhead ray against the visible surface only. A submerged unit
-            // or a tall model under the pointer cannot change where the camera lands.
+            if (TryGetSurfacePoint(pointer, out var point))
+                SetView(SpectatorView.Tactical, new Vector2(point.x, point.z));
+        }
+
+        private bool TryGetSurfacePoint(Vector2 pointer, out Vector3 point)
+        {
+            point = default;
+            if (map == null || !terrainBlob.IsCreated) return false;
             var ray = ScreenPointToRay(pointer);
+            if (ray.direction.y >= 0 || !battlefield.IntersectRay(ray, out float entry)) return false;
+            // Start inside the grid, then take the first ramp, cliff or land hit before water.
+            var start = ray.GetPoint(Mathf.Max(0, entry) + .0001f);
+            float travel = (map.WaterY - start.y) / ray.direction.y;
+            if (travel < 0) return false;
+            if (MapQuery.TryGetBallisticTerrainHit(ref terrainBlob.Value, start, ray.direction, 0, travel, out float hit))
+                travel = hit;
+            point = start + ray.direction * travel;
+            return battlefield.Contains(point);
+        }
+
+        private bool CompensateWheel(Vector2 pointer, Vector3 point, float localWeight)
+        {
+            var ray = ScreenPointToRay(pointer);
+            if (ray.direction.y >= -.001f) return false;
+            // Translating the camera translates its entire ray. Undo overview recentering
+            // to express that translation in local map units, accounting for sloped ground.
+            var offset = (point - ray.GetPoint((point.y - ray.origin.y) / ray.direction.y)) / localWeight;
+            var flat = location + new Vector2(offset.x, offset.z);
+            var slope = new Vector2(ray.direction.x, ray.direction.z) / ray.direction.y;
+            float initial = SurfaceHeight(location);
             float low = map.WaterY, high = map.Elevations.PlateauY;
-            Vector3 point = default;
-            for (int i = 0; i < 12; i++)
+            Vector2 next = flat;
+            if (SurfaceHeight(flat) == initial)
+            {
+                location = flat;
+                return true;
+            }
+            for (int i = 0; i < 16; ++i)
             {
                 float height = (low + high) * .5f;
-                point = ray.GetPoint((height - ray.origin.y) / ray.direction.y);
-                if (height > SurfaceHeight(new Vector2(point.x, point.z))) high = height;
+                next = flat + slope * (height - initial);
+                if (height > SurfaceHeight(next)) high = height;
                 else low = height;
             }
-            if (battlefield.Contains(point))
-                SetView(SpectatorView.Tactical, new Vector2(point.x, point.z));
+            location = next;
+            return true;
         }
 
         private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -674,7 +730,7 @@ namespace RtsDemo.Presentation
         private void MoveFocus(Vector2 delta)
         {
             if (delta == Vector2.zero) return;
-            wheelTarget = null;
+            CancelWheel();
             StopFollowing();
             if (CurrentView == SpectatorView.FullMap) return;
             orbitCenter = null;
@@ -704,7 +760,7 @@ namespace RtsDemo.Presentation
 
         private void OnDisable()
         {
-            wheelTarget = null;
+            CancelWheel();
             structures.Clear();
             projections.Clear();
             previousSymbols.Clear();
