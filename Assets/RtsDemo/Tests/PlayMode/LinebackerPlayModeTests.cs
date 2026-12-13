@@ -114,14 +114,20 @@ namespace RtsDemo.Tests.PlayMode
                 var overlap = new System.Collections.Generic.List<UnitDetail>();
                 var levels = new System.Collections.Generic.HashSet<UnitDetail>();
                 foreach (float value in new[] { 1f, .87f, .78f, .72f, .66f, .62f, .59f, .56f, .53f, .50f,
-                    .47f, .44f, .41f, .38f, .35f, .32f, .15f, .43f, .50f, .51f, .50f, .50f, .58f, .65f, 1f })
+                    .47f, .44f, .41f, .38f, .35f, .32f, .15f, .43f, .50f, .56f, .50f, .50f, .58f, .65f, 1f })
                 {
                     zoom.SetZoom(value);
                     yield return null;
                     Save("zoom");
                     var item = zoom.Projections[duel.Right];
                     levels.Add(item.Detail);
-                    if (value == .50f) overlap.Add(item.Detail);
+                    // Cross the 106 px re-entry threshold before revisiting the overlap band.
+                    if (value == .56f) Assert.That(item.ModelPixels, Is.GreaterThanOrEqualTo(106f));
+                    if (value == .50f)
+                    {
+                        Assert.That(item.ModelPixels, Is.GreaterThanOrEqualTo(90f).And.LessThan(106f));
+                        overlap.Add(item.Detail);
+                    }
                     var current = duel.Model(duel.Right);
                     if (item.Detail == UnitDetail.Symbol) Assert.That(current, Is.Null);
                     else

@@ -16,6 +16,8 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
@@ -28,6 +30,44 @@ namespace RtsDemo.Tests.PlayMode
         [UnityTest, Timeout(1800000)] public IEnumerator TwoPerTeam() => Replay(2);
         [UnityTest, Timeout(1800000)] public IEnumerator ThreePerTeam() => Replay(3);
         [UnityTest, Timeout(1800000)] public IEnumerator FourPerTeam() => Replay(4);
+
+        [UnityTest]
+        public IEnumerator WheelZoomLeavesOrdinaryMatchDigestsUnchanged()
+        {
+            using var input = new SpectatorInput();
+            using var game = new FixedEngagement();
+            var config = MatchLaunchConfig.CreateDefault(4, MapPreset.TwinStraits, 42);
+            var zoom = game.View.GetComponent<StrategicZoomController>();
+            var control = new TickDigest[24];
+            var moving = new TickDigest[control.Length];
+            foreach (var run in new[] { control, moving })
+            {
+                game.Spectator.LaunchMatch(config);
+                zoom.SetView(SpectatorView.Near, new Vector2(14, 14));
+                yield return null;
+                Assert.That(game.Tick, Is.Zero);
+                for (int i = 0; i < run.Length; i++)
+                {
+                    if (run == moving)
+                    {
+                        InputSystem.QueueStateEvent(input.Mouse, new MouseState
+                        {
+                            position = game.View.pixelRect.center,
+                            scroll = Vector2.up * (i < 12 ? -3 : 3)
+                        });
+                    }
+                    yield return null;
+                    if (i == 11)
+                    {
+                        if (run == moving) Assert.That(zoom.ZoomPercent, Is.LessThan(1f));
+                        else Assert.That(zoom.ZoomPercent, Is.EqualTo(1f));
+                    }
+                    game.Step();
+                    run[i] = TickDigest.Capture(game.Manager, game.Match);
+                }
+            }
+            Assert.That(TickDigest.FirstDifference(control, moving), Is.Null);
+        }
 
         private static IEnumerator Replay(int size)
         {
