@@ -32,7 +32,7 @@ namespace RtsDemo.AI
     {
         internal float2 Position;
         internal uint Tick;
-        internal bool Detour;
+        internal bool Detour, ToDeposit;
     }
 
     internal sealed class DecisionOrders

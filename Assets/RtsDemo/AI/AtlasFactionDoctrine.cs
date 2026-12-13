@@ -60,8 +60,11 @@ namespace RtsDemo.AI
             }
             else
             {
-                var need = p.NextBuild(u.Definition.Identity.IsCommandCore, deposit.HasValue,
-                    deposit.HasValue && !u.Definition.Identity.IsCommandCore);
+                bool core = u.Definition.Identity.IsCommandCore;
+                bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach);
+                var need = p.NextBuild(core, collect, collect && !core);
+                if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
+                deposit = target;
                 id = need switch
                 {
                     BuildNeed.Power => 109, BuildNeed.Worker => 106, BuildNeed.Production => 108,

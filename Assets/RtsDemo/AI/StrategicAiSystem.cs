@@ -122,7 +122,11 @@ namespace RtsDemo.AI
                 c.Terrain=SystemAPI.GetSingletonBuffer<TraversalCell>(true);
                 c.PowerChanges=powerChanges;
                 Observe(c);
-                if (!large) observation.Budget = new SeatBudget(c);
+                if (!large)
+                {
+                    DepositPlanning.ReleaseOccupied(c);
+                    observation.Budget = new SeatBudget(c);
+                }
                 var plan=StrategicCommander.Evaluate(observation);
                 if (!large) plan.Needs.Observe(c.Tick, ref previousNeeds[seat.SeatIndex]);
                 if(large && assaultTick!=0 && c.Tick-assaultTick>=60*MatchState.TickRate)
@@ -330,10 +334,10 @@ namespace RtsDemo.AI
             for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
             {
                 var p=c.Map.Value.MassDeposits[i];
-                if(!influence.Visible(p,c.Tick) ||
-                    c.Structures.Contains(p)) continue;
+                if(!influence.Visible(p,c.Tick) || c.Structures.Contains(p)) continue;
+                if (!c.Large && (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) ||
+                    terrain < ElevationTier.Plains)) continue;
                 o.Deposits.Add(p);
-
             }
             o.Deposits.Sort((a,b)=> (math.distancesq((float2)a,o.Home),a.y,a.x).CompareTo((math.distancesq((float2)b,o.Home),b.y,b.x)));
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];
