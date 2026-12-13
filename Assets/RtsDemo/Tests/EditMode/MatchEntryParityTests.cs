@@ -120,6 +120,7 @@ namespace RtsDemo.Tests
         {
             readonly HashSet<byte> harvested=new();
             readonly HashSet<ushort> products=new();
+            readonly HashSet<Faction> combat=new();
             readonly HashSet<AiEventKind> events=new();
             int read;
 
@@ -132,7 +133,15 @@ namespace RtsDemo.Tests
                 while(read<log.Length) events.Add(log[read++].EventKind);
                 using var query=manager.CreateEntityQuery(ComponentType.ReadOnly<UnitIdentity>());
                 using var identities=query.ToComponentDataArray<UnitIdentity>(Allocator.Temp);
-                foreach(var id in identities) products.Add(id.UnitId);
+                using var definitions=manager.CreateEntityQuery(ComponentType.ReadOnly<UnitCatalogSingleton>());
+                var catalog=definitions.GetSingleton<UnitCatalogSingleton>().Catalog;
+                foreach(var id in identities)
+                {
+                    if (!products.Add(id.UnitId) || id.IsCommandCore || id.IsStructure) continue;
+                    var definition=catalog.Value.GetByIndex(id.CatalogIndex);
+                    if (definition.Weapon.Mode != WeaponMode.None || id.Role == TacticalRole.ReconSensor)
+                        combat.Add(id.Faction);
+                }
             }
 
             public void Verify(MatchLaunchConfig config)
@@ -143,7 +152,7 @@ namespace RtsDemo.Tests
                 if(seats.Any(s=>s.Faction==Faction.Atlas))
                 {
                     Assert.That(products.Contains(108) && events.Contains(AiEventKind.FactoryRetooled),Is.True,"Atlas factory retool");
-                    Assert.That(products.Any(id=>id>=102 && id<=105 || id>=111 && id<=122),Is.True,"Atlas combat production");
+                    Assert.That(combat.Contains(Faction.Atlas),Is.True,"Atlas combat production");
                 }
                 if(seats.Any(s=>s.Faction==Faction.Lattice))
                 {
@@ -153,7 +162,7 @@ namespace RtsDemo.Tests
                     {
                         // Ordinary Lattice seats need a working gate. Reaching beyond
                         // the anchor is exercised by DepositExpansionTests with a known mine.
-                        Assert.That(products.Contains(208) && products.Any(id=>id is >=202 and <=205 or >=214 and <=217),
+                        Assert.That(products.Contains(208) && combat.Contains(Faction.Lattice),
                             Is.True,"Lattice gate and completed combat unit");
                     }
                 }
@@ -162,7 +171,7 @@ namespace RtsDemo.Tests
                     if(config.ScenarioName==nameof(ScenarioKind.Scale4v4))
                         Assert.That(products.Contains(307) && events.Contains(AiEventKind.MotherMassFission),Is.True,"Amalgam cyst and mother split");
                     else
-                        Assert.That(products.Contains(307) && products.Any(id=>id>=302 && id<=312 && id!=307),Is.True,"Amalgam cyst and combat fission");
+                        Assert.That(products.Contains(307) && combat.Contains(Faction.Amalgam),Is.True,"Amalgam cyst and combat fission");
                 }
             }
         }
@@ -191,6 +200,31 @@ namespace RtsDemo.Tests
                 evidence.Verify(config);
             }
             finally { if(File.Exists(path)) File.Delete(path); }
+        }
+
+        [Test]
+        public void OpeningEvidenceRecognizesRenumberedLatticeCombatProducts()
+        {
+            var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, 42);
+            config.SetSeatFaction(0, Faction.Lattice);
+            config.SetSeatFaction(4, Faction.Lattice);
+            var catalog = UnitRosterFactory.CreateDefaultCatalog();
+            try
+            {
+                foreach (var def in catalog.Definitions)
+                    if (def.Faction == Faction.Lattice && !def.Chassis.IsStructure &&
+                        (def.Weapon.Mode != WeaponMode.None || def.Role == TacticalRole.ReconSensor))
+                        def.UnitId += 200;
+                using var game = new SpectatorEntryFixture(config, catalog);
+                var evidence = new Evidence();
+                while (!game.State.Finished && game.State.Tick < 750)
+                {
+                    game.Step();
+                    if (game.State.Tick % 30 == 0) evidence.Observe(game.Manager, game.Match, game.State.Tick);
+                }
+                evidence.Verify(config);
+            }
+            finally { UnitVisualTestWorld.DestroyCatalog(catalog); }
         }
 
         [Timeout(360000)]
