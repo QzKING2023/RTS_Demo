@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -353,14 +354,16 @@ namespace RtsDemo.Presentation.UI
                     pen.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
                     pen.Stroke();
                 }
+                bool down = item.Band is HeightBand.Shallow or HeightBand.Deep;
                 for (int i = 0; i < 2; i++)
                 {
                     pen.BeginPath();
                     for (float y = mark.yMin + 2; y < mark.yMax - 4; y += 6)
                     {
-                        pen.MoveTo(Panel(new Vector2(mark.xMin + 2, y)));
-                        pen.LineTo(Panel(new Vector2(mark.center.x, y + 4)));
-                        pen.LineTo(Panel(new Vector2(mark.xMax - 2, y)));
+                        float edge = down ? y + 4 : y;
+                        pen.MoveTo(Panel(new Vector2(mark.xMin + 2, edge)));
+                        pen.LineTo(Panel(new Vector2(mark.center.x, down ? y : y + 4)));
+                        pen.LineTo(Panel(new Vector2(mark.xMax - 2, edge)));
                     }
                     pen.lineWidth = (i == 0 ? 4 : 2) * scale;
                     pen.strokeColor = Palette.GetColor(i == 0 ? PaletteToken.TacticalIconBorder : PaletteToken.UiTextPrimary);

@@ -165,7 +165,7 @@ namespace RtsDemo.Tests
                 UnitMeshLibrary.GetChassisIndex(identity.Faction, domain, identity.IsCommandCore));
             var shape = TacticalIconClassifier.Classify(domain, identity.Role, identity.IsCommandCore);
             AssertLayer(fixture, unit, layers.IconEntity, UnitLayerKind.TacticalIcon,
-                UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier));
+                UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier, identity.Faction));
             Assert.That(chassis.colors32, Does.Contain(Palette.GetColor(PaletteToken.UnitInkOutline)));
 
             var shadow = manager.GetComponentData<LocalTransform>(layers.ShadowEntity);

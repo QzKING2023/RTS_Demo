@@ -219,20 +219,21 @@ namespace RtsDemo.Tests
             {
                 TacticalIconMeshLibrary.Fill(meshes, offset);
                 var slots = new HashSet<int>();
+                foreach (Faction faction in Enum.GetValues(typeof(Faction)))
                 foreach (TacticalIconShape shape in Enum.GetValues(typeof(TacticalIconShape)))
                 foreach (TechTier tier in Enum.GetValues(typeof(TechTier)))
                 {
-                    int slot = TacticalIconMeshLibrary.GetLocalIndex(shape, tier);
+                    int slot = TacticalIconMeshLibrary.GetLocalIndex(shape, tier, faction);
                     Assert.That(slots.Add(slot), Is.True);
-                    Assert.That(UnitMeshLibrary.GetTacticalIconIndex(shape, tier), Is.EqualTo(UnitMeshLibrary.TacticalIconStart + slot));
+                    Assert.That(UnitMeshLibrary.GetTacticalIconIndex(shape, tier, faction), Is.EqualTo(UnitMeshLibrary.TacticalIconStart + slot));
                     Mesh mesh = meshes[offset + slot];
-                    Assert.That(mesh.name, Is.EqualTo($"{shape} {tier}"));
+                    Assert.That(mesh.name, Is.EqualTo($"{faction} {shape} {tier}"));
                     Assert.That(mesh.GetIndexCount(0), Is.GreaterThan(0));
                     var points = mesh.vertices;
                     var colors = mesh.colors32;
                     var uv = mesh.uv;
                     Assert.That(points.All(point => point.z == 0f), Is.True);
-                    foreach (var outline in TacticalIconMeshLibrary.GetOuterContour(shape))
+                    foreach (var outline in TacticalIconMeshLibrary.GetOuterContour(shape, faction))
                     {
                         Assert.That(Enumerable.Range(0, points.Length).Any(i =>
                             (Vector2)points[i] == outline && colors[i].Equals(border) && uv[i].x == 0f), Is.True);
@@ -258,7 +259,7 @@ namespace RtsDemo.Tests
                     else
                         Assert.That(innerMarks, Is.Empty);
                 }
-                Assert.That(slots, Is.EquivalentTo(Enumerable.Range(0, 28)));
+                Assert.That(slots, Is.EquivalentTo(Enumerable.Range(0, 84)));
                 Assert.That(meshes.Take(offset).All(mesh => mesh == null), Is.True);
             }
             finally
