@@ -523,12 +523,28 @@ namespace RtsDemo.Tests.PlayMode
                     .OrderBy(pair => pair.Value.SimId).First().Value;
                 var widths = new[] { 111, 214, 311 }.Select(id => Mathf.RoundToInt(Symbol(id).SymbolBounds.width));
                 Assert.That(widths.Distinct().Count(), Is.EqualTo(3));
+                // Isolate picking at a shared anchor without advancing the match.
+                Entity Unit(int id)
+                {
+                    var simId = Symbol(id).SimId;
+                    return zoom.Projections.First(p => p.Value.SimId == simId).Key;
+                }
+                duel.Manager.SetComponentData(Unit(103), duel.Manager.GetComponentData<UnitPose>(Unit(111)));
+                yield return null;
+                yield return null;
+                Assert.That(Symbol(103).Anchor, Is.EqualTo(Symbol(111).Anchor));
+                Assert.That(Symbol(103).SymbolBounds.Overlaps(Symbol(111).SymbolBounds), Is.False);
+                Capture("ShoreStack");
+                // At nominal 28 px the faction ears span x=12 and the tier plaque spans y=-12.
+                foreach (var offset in new[] { Vector2.right * 12, Vector2.down * 12 })
                 foreach (int id in new[] { 103, 111, 214, 311 })
                 {
-                    var symbol = Symbol(id);
+                    var unit = Unit(id);
+                    var symbol = zoom.Projections[unit];
                     Assert.That(symbol.SideMark.width, Is.Zero);
-                    yield return input.Click(symbol.DisplayCenter);
-                    Assert.That(duel.Manager.GetComponentData<UnitIdentity>(zoom.SelectedUnit).UnitId, Is.EqualTo(id));
+                    var hit = id == 103 && offset.x != 0 ? symbol.DisplayCenter : symbol.DisplayCenter + offset;
+                    yield return input.Click(hit);
+                    Assert.That(zoom.SelectedUnit, Is.EqualTo(unit), $"Unit {id} at {hit}");
                     Assert.That(zoom.SelectionDetails, Does.StartWith(id == 103 ? "SeaSurface" : "Land"));
                 }
                 Assert.That(Symbol(105).SideMark.width, Is.Positive);
