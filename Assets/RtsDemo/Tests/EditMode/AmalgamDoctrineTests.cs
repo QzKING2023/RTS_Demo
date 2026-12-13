@@ -72,14 +72,25 @@ namespace RtsDemo.Tests
             w.StepAiFull();
             var original=w.Find(w.State.NextSimId);
             Assert.That(w.Manager.GetComponentData<SiphonCystState>(original).ParentMotherId,Is.EqualTo(1));
+            w.StepFull(30);
+            Assert.That(w.Economy[0].MassGeneration,Is.EqualTo(4));
+            Assert.That(w.Economy[0].TotalMassGenerated,Is.EqualTo(4).Within(.001));
             w.Kill(0);
             w.StepAiFull();
             Assert.That(w.Manager.HasComponent<Wreckage>(original),Is.True);
+            Assert.That(w.Economy[0].MassGeneration,Is.Zero);
+            Assert.That(w.Manager.GetComponentData<MotherMassState>(w.Units[1]).CurrentMass,Is.EqualTo(560));
             for(int i=0;i<30;i++) w.StepAiFull();
             using var query=w.Manager.CreateEntityQuery(typeof(SiphonCystState));
             var replacement=query.GetSingleton<SiphonCystState>();
             Assert.That(replacement.DepositCell,Is.EqualTo(deposit));
             Assert.That(replacement.ParentMotherId,Is.EqualTo(2));
+            Assert.That(w.Economy[0].MassGeneration,Is.EqualTo(4));
+            double before=w.Economy[0].TotalMassGenerated;
+            w.StepFull(30);
+            Assert.That(w.Economy[0].TotalMassGenerated-before,Is.EqualTo(4).Within(.001));
+            Assert.That(w.Manager.GetComponentData<MotherMassState>(w.Units[1]).CurrentMass,
+                Is.EqualTo(560-35+w.Economy[0].TotalMassGenerated-4+w.Economy[0].TotalMassReclaimed).Within(.01));
         }
 
         static Unity.Entities.Entity Wreck(CombatTestWorld w,float2 position)
