@@ -29,10 +29,15 @@ namespace RtsDemo.AI
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
-            if(actor.Definition.Combat.MoveSpeed>0 && actor.Definition.Identity.Domain!=CombatDomain.Air)
+            bool route = actor.Definition.Combat.MoveSpeed > 0 && actor.Definition.Identity.Domain != CombatDomain.Air;
+            bool reassigned = false;
+            if (route || !c.Large)
             {
                 c.Movement.TryGetValue(actor.Id,out var progress);
-                if(progress.Tick==0 || c.Tick-progress.Tick>=15)
+                // An optical confirmation can change scouting to assault at the same cell.
+                reassigned = !c.Large && progress.Objective != objective;
+                if (reassigned) progress.Objective = objective;
+                if (route && (progress.Tick == 0 || c.Tick - progress.Tick >= 15))
                 {
                     bool blocked=progress.Tick!=0 && previous.HasGoal && !math.all(c.Cell(actor.Pose.Position)==previous.GoalCell) &&
                         math.distancesq(actor.Pose.Position,progress.Position)<.04f;
@@ -41,7 +46,8 @@ namespace RtsDemo.AI
                     progress.Tick=c.Tick;
                     c.Movement[actor.Id]=progress;
                 }
-                if(progress.Detour)
+                else if (reassigned) c.Movement[actor.Id] = progress;
+                if (route && progress.Detour)
                 {
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
                     if(!math.all(waypoint==goal))
@@ -51,9 +57,10 @@ namespace RtsDemo.AI
                     }
                 }
             }
-            if(previous.HasGoal && math.all(previous.GoalCell==goal) && previous.HasDestination==destination.HasValue &&
-                (!destination.HasValue || math.all(previous.Destination==destination.Value))) return;
-            c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
+            bool unchanged = previous.HasGoal && math.all(previous.GoalCell == goal) &&
+                previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value));
+            if (unchanged && !reassigned) return;
+            if (!unchanged) c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
             Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective);
         }
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,

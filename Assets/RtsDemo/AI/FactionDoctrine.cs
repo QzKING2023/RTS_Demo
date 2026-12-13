@@ -32,6 +32,7 @@ namespace RtsDemo.AI
     {
         internal float2 Position;
         internal uint Tick;
+        internal AiObjectiveKind Objective;
         internal bool Detour, ToDeposit;
     }
 
@@ -78,6 +79,7 @@ namespace RtsDemo.AI
         public BlobAssetReference<MapBlueprintBlob> Map;
         public SeatState Seat;
         public uint Tick, Seed;
+        internal uint SearchSeed => math.hash(new uint2(Seed, Seat.SeatIndex));
         public StrategicObservation Observation;
         public readonly List<FriendlyUnit> Allies = new();
         public readonly List<(uint id,int2 cell,float2 position)> Wrecks = new();
@@ -531,6 +533,19 @@ namespace RtsDemo.AI
                 nearest = distance;
             }
             return goal;
+        }
+
+        internal int2 Explore(DoctrineContext c, FriendlyUnit actor, int2 target)
+        {
+            var goal = Resolve(c, actor, target);
+            // Keep an explicit waypoint. For open-ended exploration, a distant shore or
+            // isolated plateau must not pin the search to the same reachable edge forever.
+            if (math.all(goal == target) || math.any(target != c.Observation.Search) || !Inside(goal)) return goal;
+            int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
+            var regions = profiles[profile];
+            int region = regions[Index(goal)];
+            return region == 0 ? goal : c.Observation.Influence.Search(ref map.Value,
+                c.Observation.Home, c.SearchSeed, regions, region);
         }
 
         int2 ResolveFrom(DoctrineContext c, int profile, int[] components, int source, int2 target)

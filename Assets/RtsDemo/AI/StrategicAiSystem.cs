@@ -335,7 +335,7 @@ namespace RtsDemo.AI
             if (!c.Large) c.Allies.Sort((a,b)=>a.Id.CompareTo(b.Id));
             o.Contacts.Sort(Contact.CompareObserved);
             c.IndexObservation();
-            o.Search=influence.Search(ref c.Map.Value,o.Home,math.hash(new uint2(c.Seed,c.Seat.SeatIndex)));
+            o.Search=influence.Search(ref c.Map.Value,o.Home,c.SearchSeed);
             for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
             {
                 var p=c.Map.Value.MassDeposits[i];
