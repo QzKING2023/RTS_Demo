@@ -90,7 +90,7 @@ namespace RtsDemo.Tests.PlayMode
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
             void Open() => duel.LaunchRoute((105, new(11, 25), new(17, 25)), 0,
-                (121, new(11, 28), new(17, 28)), allied: true);
+                (121, new(12, 27), new(18, 27)), allied: true);
             Open();
             var view = duel.View;
             var hud = CreateHudAtResolution(1280, height);
@@ -122,7 +122,7 @@ namespace RtsDemo.Tests.PlayMode
             try
             {
                 view.targetTexture = target;
-                zoom.SetView(SpectatorView.Tactical);
+                zoom.SetView(SpectatorView.Tactical, new Vector2(48, 107));
                 yield return null;
                 yield return null;
                 var low = zoom.Projections[duel.Left];
@@ -131,12 +131,16 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(high.Band, Is.EqualTo(HeightBand.HighAir));
                 Assert.That(low.GuideEnd, Is.Not.Null);
                 Assert.That(high.SideMark.width, Is.Positive);
+                Assert.That(zoom.OnBattlefield(high.SideMark.center), Is.True);
+                Assert.That(zoom.OnBattlefield(low.SideMark.center), Is.True);
+                Assert.That(Mathf.Abs(low.ModelPixels - high.ModelPixels), Is.GreaterThan(.5f));
                 Assert.That(Vector2.Distance(low.Anchor, view.WorldToScreenPoint(manager.GetComponentData<UnitPose>(duel.Left).Center)), Is.LessThan(.5f));
                 yield return input.Click(low.Anchor);
                 yield return null;
                 var details = hud.Root.Q<Label>("selection-details");
                 Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Left));
                 Assert.That(details.text, Does.Contain("LowAir"));
+                Assert.That(details.text, Does.Contain("5.50"));
                 Capture("tactical");
                 yield return input.Click(low.Anchor);
                 Assert.That(zoom.IsChasing, Is.True);
@@ -150,6 +154,7 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 Capture("near");
                 var reading = details.text;
+                Assert.That(reading, Does.Contain("LowAir").And.Contain("4.50"));
                 zoom.SetView(SpectatorView.FullMap);
                 InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.G));
                 yield return null;
@@ -157,15 +162,21 @@ namespace RtsDemo.Tests.PlayMode
                 Capture("map");
                 var symbol = zoom.Projections[duel.Right];
                 Assert.That(symbol.GuideEnd, Is.Null);
+                Assert.That(symbol.ModelPixels, Is.LessThan(high.ModelPixels));
+                Assert.That(symbol.SymbolBounds.Contains(symbol.SideMark.center), Is.True);
                 Assert.That(symbol.HitBounds.Contains(symbol.SideMark.center), Is.True);
                 Assert.That(details.text, Is.EqualTo(reading));
                 InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.V));
                 yield return null;
                 yield return null;
                 Assert.That(zoom.Projections[duel.Right].SideMark.width, Is.Zero);
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.H));
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections[duel.Right].SymbolBounds.width, Is.Zero);
                 InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
                 yield return null;
-                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.V));
+                InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.H, Key.V));
                 yield return null;
                 yield return input.Click(symbol.SideMark.center);
                 Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
@@ -193,6 +204,8 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(zoom.Projections.ContainsKey(duel.Right), Is.False);
                 Assert.That(details.text, Is.Empty);
                 Capture("radar");
+                yield return input.Click(new Vector2(target.width / 2, height / 2));
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
                 Open();
                 var baseline = new System.Collections.Generic.List<TickDigest>();
                 foreach (var _ in trace)
