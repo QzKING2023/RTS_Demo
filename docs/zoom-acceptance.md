@@ -4,7 +4,7 @@
 
 Unity 6000.7.0f1、Windows x64、构建提交 `dd0415a`，包含评审修复 `df7e81a`。下文路径相对本机 `D:\Unity\Project\RTS_Demo\.builds\spec80`，包、日志与录像未放入 Git。
 
-- 整个 `final-clean/Player` 目录一起复制，运行 `RTS_Demo.exe`。普通 WindowsStandaloneBuilder 构建，GUID `e95bed5927f04caab32413946c6541de`。移除录制脚本后构建，已检查程序集并独立启动 8 秒（`final-clean/smoke.log`）。启动检查没有操作镜头。
+- 解压 `final-clean/RTS_Demo-80-win64.zip`（已排除 Unity 备份目录），打开 Player 文件夹，运行 `RTS_Demo.exe`。普通 WindowsStandaloneBuilder 构建，GUID `e95bed5927f04caab32413946c6541de`。移除录制脚本后构建，已检查程序集并独立启动 8 秒（`final-clean/smoke.log`）。启动检查没有操作镜头。
 - 在普通对局中选 Twin Straits、4v4、种子 42、默认席位、全知视角。按 3 进全图，双击席位 0 核心跟随，滚轮拉远到完整全图，指向海峡水面再拉近。要复现暂停时刻、两次反向和地图角落的完整输入，见[基线脚本与逐帧时间表](zoom-baseline.md)。
 - 实际转场取证用相同代码加临时输入与读帧脚本的独立包 `final-after/Player`，GUID `1f3fe763e29c4631b912da96f8f4af9b`。两种画幅各自对照修改前后 CSV 的帧号、Tick、指针、滚轮与点击，差异均为零。四段均为暂停 Tick 12、390 帧，回放按 30 Hz，实际帧间隔见各自 `trace.csv` 的 dt。
 
@@ -17,16 +17,22 @@ Unity 6000.7.0f1、Windows x64、构建提交 `dd0415a`，包含评审修复 `df
 
 ## 自动化
 
-默认套件证据在 `tests86`，运行 Unity 批处理 `-runTests -testPlatform EditMode` 和 `-runTests -testPlatform PlayMode`，保留图形设备。EditMode.xml 通过 820 项，跳过 5 项（4 项依赖已有基准报告，1 项要求 Builds/Windows 下的包）。首次 PlayMode.xml 有一项 Linebacker 反向细节切换失败。普通俯角调整后，测试采用 0.56 替代 0.51 进入高细节区，并直接核对投影长边达到 106 px、返回时在 [90,106) px 内。原先的细节序列和运行时代码都保留。复跑 PlayModeFinal.xml 通过 101 项，跳过 4 项（普通 2v2 至 4v4 与 Scale4v4 的可选长回放）。此前分项记录在 `tests82` 至 `tests85`。
+默认套件证据在 `tests86`，运行 Unity 批处理 `-runTests -testPlatform EditMode` 和 `-runTests -testPlatform PlayMode`，保留图形设备。EditMode.xml 通过 820 项，跳过 5 项（4 项依赖已有基准报告，1 项要求 Builds/Windows 下的包）。首次 PlayMode.xml 有一项 Linebacker 反向细节切换失败。普通俯角调整后，测试采用 0.56 替代 0.51 进入高细节区，并直接核对投影长边达到 106 px、返回时在 [90,106) px 内。原先的细节序列和运行时代码都保留。复跑 PlayModeFinal.xml 通过 101 项，跳过 4 项（普通 2v2 至 4v4 与 Scale4v4 的可选长回放）。评审后 ReviewedEdit.xml 再次通过 820 项、跳过 5 项，ReviewedPlay.xml 通过 102 项，跳过同样 4 项。两轮评审后复测均零失败，Unity 退出码 0，脚本因跳过项返回 1。下表使用评审后数据。此前分项记录在 `tests82` 至 `tests85`。
 
 | 场景 | 观测 |
 | --- | --- |
-| 落点 | `WheelLocksVisibleSurfaceUntilAnotherScroll` 对水、平地、坡道分测，包含换点及停滚后移鼠标，峰值依次为 0.0162、0.0088、0.0173 px。 |
-| 手感 | 34 格双向到端，含小数输入。暂停、0.5×、1×、2×、4× 时地表可见尺度均在下一次更新反向，分别用 120.7、119.6、120.0、119.4、119.8 ms 收稳，低于 200 ms。普通近景与战术默认俯角为 55°、65°。 |
-| 地形与全图 | `WheelFramesShoreRampAndAllFourCorners` 分别按 1600、1440 高测量，无约束峰值 0.167、0.123 px，均小于 2 px。焦点触边或正交全图为容纳整图及标记而让位，峰值 1249.893、1123.678 px，单帧最大 76.7、70.3 px。每条双向路径详见 XML 的 boundary/overview 行。另验过岸往返、符号交接及点选。 |
+| 落点 | `WheelLocksVisibleSurfaceUntilAnotherScroll` 对水、平地、坡道分测，包含换点及停滚后移鼠标，峰值依次为 0.0147、0.0057、0.0106 px。 |
+| 手感 | 34 格双向到端，含小数输入。暂停、0.5×、1×、2×、4× 时地表可见尺度均在下一次更新反向，分别用 118.9、119.8、119.3、119.5、119.1 ms 收稳，低于 200 ms。普通近景与战术默认俯角为 55°、65°。 |
+| 地形与全图 | `WheelFramesShoreRampAndAllFourCorners` 分别按 1600、1440 高测量，无约束峰值 0.145、0.116 px，均小于 2 px。焦点触边或正交全图为容纳整图及标记而让位，峰值 1249.698、1123.791 px，单帧最大 90.7、77.0 px。每条双向路径详见 XML 的 boundary/overview 行。另验过岸往返、符号交接及点选。 |
 | 转场 | 跟随时在抵达全图前反向仍锁定。全图留白忽略滚轮，移入地图后有效拉近才退出。另验手动环绕角度与从全图恢复。 |
 | 输入接管 | 快捷机位、HUD、配置窗口、事件定位、重开、平移均有场景回归。 |
 | 权限与回归 | 陆空水面水下跟随、切换观察方、失去识别、隐藏信息与目标销毁回归通过。普通 4v4 种子 42 的 `WheelZoomLeavesOrdinaryMatchDigestsUnchanged` 在真实相机滚轮与无输入两轮中对照 Tick 1–24 的摘要。普通 1v1 观战与批跑从 Tick 0 至 17586 逐 Tick 一致。 |
+
+## 集成审查
+
+审查范围为 `5e4c150...e5ddde2`。项目规范审查发现路线图和美术指南仍描述旧阶段与跟随行为，已同步。场景测试共享 SpectatorInput.Roll，帧间隔由各测试控制。
+
+规格审查发现同帧后续鼠标移动可以改变滚轮落点，以及退出跟随后旧焦点可能阻碍普通缩放。修复后按输入事件记录位置，观战镜头启用期间关闭 Input System 冗余事件合并，最后一个监听者停用后恢复原值。退出跟随保留最后合法构图，新的普通滚轮操作恢复地表定位。已复跑场景测试并重建以上两个 Windows 包。
 
 ## 人工评审待验
 
