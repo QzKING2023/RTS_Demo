@@ -103,7 +103,7 @@ namespace RtsDemo.Presentation
                 manager.SetComponentData(slot, layer.Transform);
                 float alpha = layer.Alpha;
                 manager.SetComponentData(slot, UnitLayerPose.RenderMatrix(layer,
-                    kind == UnitLayerKind.Chassis ? initial.LandDepth : 0));
+                    kind == UnitLayerKind.Chassis ? initial.HullDepth : 0));
                 manager.SetComponentData(slot, identified && kind <= UnitLayerKind.TacticalIcon
                     ? seatColor : new UnitSeatColor { Value = new float4(1) });
                 manager.SetComponentData(slot, new UnitVisualParams { Value = new float4(alpha, 0, 0, 0) });
@@ -180,14 +180,14 @@ namespace RtsDemo.Presentation
         public float3 IconAnchor => pose.Center;
 
         private const float ChassisLift = .06f;
-        public float LandDepth => !prefabBody && definition.Identity.Domain == CombatDomain.Land
+        public float HullDepth => !prefabBody
             ? definition.Space.HalfHeight + ChassisLift : 0;
 
-        public static LocalToWorld RenderMatrix((LocalTransform Transform, float Alpha) layer, float landDepth)
+        public static LocalToWorld RenderMatrix((LocalTransform Transform, float Alpha) layer, float hullDepth)
         {
             if (layer.Alpha <= .001f) return default;
             var matrix = layer.Transform.ToMatrix();
-            if (landDepth > 0) matrix.c1.y = landDepth;
+            if (hullDepth > 0) matrix.c1.y = hullDepth;
             return new LocalToWorld { Value = matrix };
         }
 
@@ -337,7 +337,7 @@ namespace RtsDemo.Presentation
                 writer.Apply(layers.ShadowEntity, identified ? layerPose.Get(UnitLayerKind.Shadow) : default, color);
                 bool dormant = identified && connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
                 writer.Apply(layers.ChassisEntity, identified ? layerPose.Get(UnitLayerKind.Chassis) : default,
-                    color, dormant, layerPose.LandDepth);
+                    color, dormant, layerPose.HullDepth);
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
                 writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default,
@@ -376,7 +376,7 @@ namespace RtsDemo.Presentation
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitVisualParams> VisualParams;
 
             public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color,
-                bool dormant = false, float landDepth = 0, bool billboard = false, float3 anchor = default)
+                bool dormant = false, float hullDepth = 0, bool billboard = false, float3 anchor = default)
             {
                 Transforms[entity] = layer.Transform;
                 if (billboard && layer.Alpha > .001f)
@@ -395,7 +395,7 @@ namespace RtsDemo.Presentation
                         layer.Transform.Scale *= planeW;
                     }
                 }
-                WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, landDepth);
+                WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, hullDepth);
                 if (dormant)
                 {
                     var grey = Palette.GetColor(PaletteToken.DormantGrey);
