@@ -45,6 +45,17 @@ namespace RtsDemo.Editor
                 var lens = Part(core, "Lens", sphere, glass);
                 lens.localScale = Vector3.one * 1.24f;
                 var orbit = Part(cradle, "Orbit", Orbit(), crystal);
+                var midWing = Wing(1);
+                var farWing = Wing(2);
+                var midCore = Eclipse("CoreMid", 6, 10);
+                dart.Details = new[]
+                {
+                    Detail(left, midWing, farWing),
+                    Detail(right, midWing, farWing),
+                    Detail(core, midCore, Eclipse("CoreFar", 3, 5)),
+                    Detail(lens, midCore, null),
+                    Detail(orbit, Orbit(4), null)
+                };
                 dart.Hover = cradle;
                 dart.Left = left;
                 dart.Right = right;
@@ -70,6 +81,10 @@ namespace RtsDemo.Editor
             }
             finally { Object.DestroyImmediate(root); }
         }
+
+        private static UnitAppearance.DetailPart Detail(Transform part, Mesh simple, Mesh silhouette) =>
+            new() { Filter = part.GetComponent<MeshFilter>(), Simplified = simple, Silhouette = silhouette,
+                OmitSilhouette = silhouette == null };
 
         private static Transform Child(Transform parent, string name)
         {
@@ -100,22 +115,29 @@ namespace RtsDemo.Editor
             return shape.Build("Spindle");
         }
 
-        private static Mesh Wing()
+        private static Mesh Wing(int level = 0)
         {
             var shape = new Facets();
             // Stagger the leading, trailing and ventral planes around the open core.
+            if (level == 2)
+            {
+                shape.Prism(new(1.17f, .49f, -1.23f), new(.14f, -.07f, .96f), .39f, .36f);
+                shape.Prism(new(.23f, -.14f, .3f), new(.67f, -.43f, -.73f), .19f, .2f, PaletteToken.DormantGrey);
+                return shape.Build("VanesFar");
+            }
             shape.Prism(new(.91f, .17f, -1.02f), new(.14f, -.07f, .96f), .28f, .24f,
                 PaletteToken.TurretHighlight, .41f);
             shape.Prism(new(.54f, .14f, -.13f), new(1.17f, .49f, -1.23f), .18f, .21f, PaletteToken.CoastHaze);
             shape.Prism(new(.96f, -.07f, -.82f), new(.61f, -.13f, .54f), .13f, .12f);
             shape.Prism(new(.23f, -.14f, .3f), new(.67f, -.43f, -.73f), .15f, .16f, PaletteToken.DormantGrey);
             shape.Prism(new(.34f, .11f, -.18f), new(.31f, .71f, -.74f), .1f, .18f);
+            if (level == 1) return shape.Build("VanesMid");
             for (int i = 0; i < 3; i++)
                 shape.Gem(new(.87f, .07f + i * .033f, -.95f - i * .14f), .036f - i * .006f, .065f, i == 0);
             return shape.Build("Vanes");
         }
 
-        private static Mesh Orbit()
+        private static Mesh Orbit(int stride = 1)
         {
             var shape = new Facets();
             const float radius = .317f;
@@ -123,19 +145,18 @@ namespace RtsDemo.Editor
             for (int quadrant = 0; quadrant < 80; quadrant += 20)
             {
                 shape.Gem(Point(quadrant), .016f, .032f, true);
-                for (int i = 0; i < 17; i++)
+                for (int i = 0; i < 17; i += stride)
                 {
-                    Vector3 a = Point(quadrant + i), b = Point(quadrant + i + 1);
+                    Vector3 a = Point(quadrant + i), b = Point(quadrant + Mathf.Min(17, i + stride));
                     float inset = .925f + i * .0028f;
                     shape.Arc(a, b, a * inset, b * (inset + .0028f), i < 3);
                 }
             }
-            return shape.Build("Corona");
+            return shape.Build(stride == 1 ? "Corona" : "CoronaMid");
         }
 
-        private static Mesh Eclipse()
+        private static Mesh Eclipse(string name = "Eclipse", int rings = 16, int sides = 32)
         {
-            const int rings = 16, sides = 32;
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             for (int row = 0; row <= rings; row++)
@@ -156,7 +177,7 @@ namespace RtsDemo.Editor
             mesh.SetTriangles(indices, 0);
             mesh.normals = vertices.ConvertAll(v => v.normalized).ToArray();
             mesh.uv2 = vertices.ConvertAll(_ => new Vector2((int)Surface.Eclipse, 0)).ToArray();
-            return GeneratedUnitAsset.Save(mesh, Folder + "/Eclipse.asset");
+            return GeneratedUnitAsset.Save(mesh, Folder + "/" + name + ".asset");
         }
 
         // Barycentric coordinates on each face let the shader cut inlays into the prism
