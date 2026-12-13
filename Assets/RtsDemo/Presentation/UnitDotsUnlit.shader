@@ -48,7 +48,7 @@ Shader "RtsDemo/UnitDotsUnlit"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float side : TEXCOORD0;
+                nointerpolation float side : TEXCOORD0;
                 half4 color : COLOR;
             };
 
@@ -72,7 +72,7 @@ Shader "RtsDemo/UnitDotsUnlit"
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                // The fallback sides use UV.y = -1. With depth writes off their far walls
+                // Closed hull faces use UV.y = -1. With depth writes off the far walls
                 // would otherwise show through the near ones. Flat layers stay two-sided.
                 if (input.color.a <= 0.001 || (input.side == -1 && !IS_FRONT_VFACE(front, true, false)))
                     discard;

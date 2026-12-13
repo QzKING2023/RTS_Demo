@@ -41,6 +41,7 @@ namespace RtsDemo.Presentation
         private readonly System.Collections.Generic.Dictionary<Entity, float> structures = new();
         private BlobAssetReference<MapBlueprintBlob> terrainBlob;
         private Vector3? orbitCenter;
+        private bool canOrbitBelow;
         private float orbitRadius;
 
         internal void RegisterStructure(Entity unit, float radius) => structures[unit] = radius;
@@ -48,6 +49,7 @@ namespace RtsDemo.Presentation
         public float ZoomPercent => zoomPercent;
         public Entity SelectedUnit { get; private set; }
         public Entity FollowedUnit { get; private set; }
+        public bool IsChasing { get; private set; }
         public event System.Action<Entity> DoubleClicked;
         public SpectatorView? CurrentView => zoomPercent switch
         {
@@ -171,9 +173,9 @@ namespace RtsDemo.Presentation
 
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
-            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, 5f, 85f);
+            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
             if (zoomPercent > StrategicZoomMath.BlendEndZoom) pitch = ClearOrbit(pitch, distance);
-            transform.rotation = Quaternion.Slerp(Quaternion.Euler(pitch, yaw - 8, 0), overviewRotation, blend);
+            transform.rotation = BlendOverview(pitch, blend);
             Vector3 forward = transform.forward;
             float reach = StrategicZoomMath.ComputeIconWorldScale(size, view.pixelHeight, markerReach);
             float drop = reach * Mathf.Sqrt(Mathf.Max(0, 1 - forward.y * forward.y));
@@ -200,10 +202,28 @@ namespace RtsDemo.Presentation
             return size;
         }
 
-        public void ApplyAndSync()
+        private Quaternion BlendOverview(float pitch, float blend)
+        {
+            // Keep the same arc throughout a zoom. Re-selecting the shortest arc when
+            // the target crosses due south flips the intermediate view by up to 180°.
+            var overview = overviewRotation.eulerAngles;
+            if (blend == 0 || blend == 1)
+                yaw = overview.y + Mathf.DeltaAngle(overview.y, yaw - 8) + 8;
+            if (blend == 1) return overviewRotation;
+            return Quaternion.Euler(Mathf.LerpAngle(pitch, overview.x, blend),
+                Mathf.Lerp(yaw - 8, overview.y, blend), Mathf.LerpAngle(0, overview.z, blend));
+        }
+
+        public void ApplyAndSync() => ApplyAndSync(false);
+
+        private void ApplyAndSync(bool updateChase)
         {
             if (!configured) return;
-            if (FollowedUnit != Entity.Null && TryGetSelection(out var pose)) CenterOnSelection(pose);
+            if (FollowedUnit != Entity.Null && TryGetSelection(out var pose))
+            {
+                CenterOnSelection(pose);
+                if (updateChase) Chase(pose);
+            }
             float size = Frame(out var billboardDepth, out var projectionSlope);
 
             if (!isActiveAndEnabled)
@@ -237,7 +257,18 @@ namespace RtsDemo.Presentation
         // HUD LateUpdate and the ECS presentation group draw this same interpolated pose.
         private void LateUpdate()
         {
-            if (FollowedUnit != Entity.Null) ApplyAndSync();
+            if (FollowedUnit != Entity.Null) ApplyAndSync(IsChasing && !(leftHeld && dragging));
+        }
+
+        private void Chase(UnitPose pose)
+        {
+            // Movement commits its last travel heading even at rest. Use that interpolated
+            // heading, independent of any mesh animation. Integrate once per display frame.
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .04f);
+            float response = 1 - Mathf.Exp(-6 * dt);
+            float turn = Mathf.DeltaAngle(yaw - 8, pose.HeadingRadians * Mathf.Rad2Deg);
+            yaw += Mathf.Clamp(turn * response, -210 * dt, 210 * dt);
+            pitchOffset = Mathf.Lerp(pitchOffset, 0, response);
         }
 
         private void Update()
@@ -309,6 +340,8 @@ namespace RtsDemo.Presentation
             if (keyboard != null)
             {
                 if (keyboard.escapeKey.wasPressedThisFrame) StopFollowing();
+                if (keyboard.fKey.wasPressedThisFrame && FollowedUnit != Entity.Null)
+                    IsChasing = !IsChasing;
                 bool left = keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed;
                 bool right = keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed;
                 bool down = keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed;
@@ -365,6 +398,7 @@ namespace RtsDemo.Presentation
         {
             location = pose.Position;
             orbitCenter = pose.Center;
+            canOrbitBelow = publishedWorld.EntityManager.GetComponentData<UnitIdentity>(SelectedUnit).Domain != Core.CombatDomain.Land;
             orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
                 publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
         }
@@ -375,7 +409,7 @@ namespace RtsDemo.Presentation
             // Free orbit remembers a point in space. Only follow should move it on later ticks.
             if (TryGetSelection(out var pose)) CenterOnSelection(pose);
             yaw += delta.x * .3f;
-            pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -41f, 68f);
+            pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
         }
 
         private float ClearOrbit(float pitch, float distance)
@@ -435,6 +469,7 @@ namespace RtsDemo.Presentation
             clickDeadline = doubleClick ? 0 : Time.unscaledTimeAsDouble + .4;
             if (!doubleClick) return;
             FollowedUnit = unit;
+            IsChasing = publishedWorld.EntityManager.GetComponentData<UnitIdentity>(unit).Domain == Core.CombatDomain.Air;
             SetView(SpectatorView.Near);
             DoubleClicked?.Invoke(unit);
         }
@@ -458,6 +493,7 @@ namespace RtsDemo.Presentation
             clickDeadline = 0;
             if (FollowedUnit == Entity.Null) return;
             FollowedUnit = Entity.Null;
+            IsChasing = false;
             // A map-wide view has no local focus to preserve on release.
             if (CurrentView != SpectatorView.FullMap) return;
             orbitCenter = null;

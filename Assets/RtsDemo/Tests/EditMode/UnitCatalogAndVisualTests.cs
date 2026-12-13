@@ -146,6 +146,7 @@ namespace RtsDemo.Tests
         [TestCase(102, CombatDomain.Land, 3, true)]
         [TestCase(103, CombatDomain.SeaSurface, 3, true)]
         [TestCase(104, CombatDomain.Submerged, 0, false)]
+        [TestCase(120, CombatDomain.Submerged, 0, false)]
         [TestCase(205, CombatDomain.Air, 14, true)]
         public void SpawnAndUpdateApplyLayerMeshAndDomainRules(int id, CombatDomain domain, int offset, bool hasTurret)
         {
@@ -179,13 +180,10 @@ namespace RtsDemo.Tests
                 CheckFloat3(shadow.Position, new float3(pose.Position.x + shift, pose.BottomY(definition.Space) + .025f, pose.Position.y - shift));
             }
             CheckFloat3(body.Position, new float3(pose.Position.x, pose.Elevation + .06f, pose.Position.y));
-            if (domain == CombatDomain.Land)
-            {
-                var rendered = manager.GetComponentData<LocalToWorld>(layers.ChassisEntity).Value;
-                float contact = math.transform(rendered, new float3(0, chassis.bounds.min.y, 0)).y;
-                Assert.That(contact, Is.EqualTo(pose.BottomY(definition.Space)).Within(1e-4f),
-                    "The legacy land silhouette should reach the committed ground at its center.");
-            }
+            var rendered = manager.GetComponentData<LocalToWorld>(layers.ChassisEntity).Value;
+            float contact = math.transform(rendered, new float3(0, chassis.bounds.min.y, 0)).y;
+            Assert.That(contact, Is.EqualTo(pose.BottomY(definition.Space)).Within(1e-4f),
+                "A fallback hull seen side-on must extend to its committed lower surface.");
             Assert.That(icon.Position.y, Is.GreaterThan(body.Position.y));
             Assert.That(icon.Scale, Is.EqualTo(.45f));
             Assert.That(Alpha(manager, layers.IconEntity), Is.EqualTo(.3f));

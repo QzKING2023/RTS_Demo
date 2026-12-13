@@ -110,7 +110,7 @@ namespace RtsDemo.Presentation
             var contour = variant == 0 ? Dart() : GetFactionSilhouetteContour(Faction.Lattice,true);
             if (variant == 2)
                 for (int i = 0; i < contour.Length; i++) contour[i] = Vector2.Scale(contour[i],new Vector2(.33f,1.45f));
-            mesh.AddLandSides(contour, PaletteToken.LatticeCoreBase);
+            mesh.AddHullSides(contour, PaletteToken.LatticeCoreBase);
             if (variant == 3)
             {
                 mesh.Ring(contour,PaletteMeshBuilder.Scale(contour,.66f),PaletteToken.LatticeCoreBase);
@@ -227,7 +227,7 @@ namespace RtsDemo.Presentation
                 _ => PaletteToken.DormantGrey
             };
             if (domain == CombatDomain.Submerged && faction != Faction.Lattice) hullColor = PaletteToken.TerrainShallows;
-            if (domain == CombatDomain.Land) mesh.AddLandSides(contour, hullColor);
+            mesh.AddHullSides(contour, hullColor, closeBottom: domain != CombatDomain.Land);
             mesh.Outlined(contour, .9f, PaletteToken.UnitInkOutline, hullColor);
 
             switch (faction)
@@ -282,6 +282,7 @@ namespace RtsDemo.Presentation
     internal sealed class PaletteMeshBuilder
     {
         private readonly bool onGround;
+        private bool closedHull;
         private readonly List<Vector3> vertices = new();
         private readonly List<Color32> colors = new();
         private readonly List<Vector2> uv = new();
@@ -308,11 +309,21 @@ namespace RtsDemo.Presentation
             return contour;
         }
 
-        // The original top remains at local Y = 0. UnitLayerPose stretches only the
-        // underside to the ground, so changing horizontal scale cannot lift the feet.
-        public void AddLandSides(Vector2[] contour, PaletteToken hull)
+        // UnitLayerPose aligns local -1 with the body's lower surface independently
+        // of horizontal scale. Leave the ground open under land units and gates.
+        public void AddHullSides(Vector2[] contour, PaletteToken hull, bool closeBottom = false)
         {
             var foot = Scale(contour, .84f);
+            closedHull = closeBottom;
+            if (closeBottom)
+            {
+                int center = vertices.Count;
+                var ink = Palette.GetColor(PaletteToken.UnitInkOutline);
+                AddVertex(Vector2.zero, ink, .35f, -1);
+                foreach (var point in foot) AddVertex(point, ink, 0, -1);
+                for (int i = 0; i < foot.Length; i++)
+                    AddTriangle(center, center + 1 + (i + 1) % foot.Length, center + 1 + i);
+            }
             Ring(foot, foot, PaletteToken.UnitInkOutline, outerY: -.6f, innerY: -1f);
             Ring(contour, foot, hull, outerY: -.14f, innerY: -.6f);
             Ring(contour, contour, PaletteToken.UnitInkOutline, innerY: -.14f);
@@ -389,7 +400,7 @@ namespace RtsDemo.Presentation
         {
             vertices.Add(onGround ? new Vector3(point.x, y, point.y) : new Vector3(point.x, point.y, 0));
             colors.Add(color);
-            uv.Add(new Vector2(seatMask, side ? -1 : 0));
+            uv.Add(new Vector2(seatMask, side || closedHull ? -1 : 0));
         }
 
         private void AddTriangle(int a, int b, int c)

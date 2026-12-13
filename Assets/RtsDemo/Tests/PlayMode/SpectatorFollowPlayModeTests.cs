@@ -271,9 +271,9 @@ namespace RtsDemo.Tests.PlayMode
             }
         }
 
-        private static void Capture(FixedEngagement duel, string clip, int frame)
+        internal static void Capture(FixedEngagement duel, string clip, int frame, string environmentVariable = "RTS_FOLLOW_CAPTURE")
         {
-            var folder = System.Environment.GetEnvironmentVariable("RTS_FOLLOW_CAPTURE");
+            var folder = System.Environment.GetEnvironmentVariable(environmentVariable);
             if (string.IsNullOrEmpty(folder)) return;
             Directory.CreateDirectory(folder);
             string csv = Path.Combine(folder, clip + ".csv");
