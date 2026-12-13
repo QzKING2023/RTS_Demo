@@ -107,7 +107,7 @@ namespace RtsDemo.Presentation
                 if (view != null && !view.CanShowShot(shot.ShotId)) continue;
                 if (age >= 3 || (state.Finished && now-tickTime >= (3-age)/(double)MatchState.TickRate)) continue;
                 if (team >= 0 && !(visible.ContainsKey(shot.SourceId) && visible.ContainsKey(shot.HitId))) continue;
-                float3 start = view?.Origin(shot.SourceId, shot.Tick, shot.Start, follow: true) ?? shot.Start;
+                float3 start = view?.Origin(shot.SourceId, shot.Tick, shot.Start) ?? shot.Start;
                 renderer.Library.DrawStrip(camera,start,shot.End,LanceWidth(camera,start,shot.End),1,display.Tint(shot.SeatIndex));
             }
         }

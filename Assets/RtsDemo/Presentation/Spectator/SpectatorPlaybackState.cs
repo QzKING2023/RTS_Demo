@@ -50,6 +50,8 @@ namespace RtsDemo.Presentation
             var entity = query.TryGetSingletonEntity<IntelObserverSingleton>(out var existing)
                 ? existing : manager.CreateEntity(typeof(IntelObserverSingleton));
             manager.SetComponentData(entity, new IntelObserverSingleton { TeamIndex = ObserverTeamIndex });
+            // Several observer changes can happen without another step or draw.
+            manager.World.GetExistingSystemManaged<UnitMotionSystem>()?.Observe();
         }
     }
 }

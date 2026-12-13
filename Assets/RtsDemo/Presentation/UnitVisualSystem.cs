@@ -63,6 +63,7 @@ namespace RtsDemo.Presentation
             var prefab = appearances?.Find(identity.UnitId);
             var visual = new UnitVisualState { VisualScale = 1f, Flags = prefab != null ? PrefabBody : (byte)0 };
             manager.AddComponentData(unit,visual);
+            manager.AddComponent<UnitPoseSamples>(unit);
             manager.AddComponent<UnitLayerLinks>(unit);
             var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
             bool identified = observerTeam < 0 || observerTeam == manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
@@ -138,7 +139,8 @@ namespace RtsDemo.Presentation
         private readonly UnitPose pose;
         private readonly UnitTurretYaw turret;
         private readonly StrategicZoomSingleton zoom;
-        private readonly float scale, shadowY;
+        private readonly float scale;
+        private readonly float3 shadowPosition, shadowNormal;
         private readonly bool prefabBody;
 
         public UnitLayerPose(UnitDefinitionBlob definition, UnitPose pose, UnitTurretYaw turret,
@@ -150,10 +152,29 @@ namespace RtsDemo.Presentation
             this.zoom = zoom;
             prefabBody = (visual.Flags & UnitPresentationSpawner.PrefabBody) != 0;
             scale = definition.ChassisRadius * visual.VisualScale;
-            shadowY = pose.BottomY(definition.Space);
-            if (definition.Identity.Domain == CombatDomain.Air && map.Blueprint.IsCreated &&
-                MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, pose.Position, out float ground))
+            float shift = (definition.Identity.Domain == CombatDomain.Air ? 14f : 3f) * (.06f * scale);
+            var receiver = pose.Position + new float2(shift, -shift);
+            float shadowY = pose.BottomY(definition.Space);
+            shadowNormal = math.up();
+            if (map.Blueprint.IsCreated && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, receiver, out float ground))
+            {
                 shadowY = math.max(ground, map.Blueprint.Value.WaterY);
+                if (ground >= map.Blueprint.Value.WaterY) shadowNormal = GroundNormal(map, receiver);
+            }
+            shadowPosition = new float3(receiver.x, shadowY + .025f, receiver.y);
+        }
+
+        internal static float3 GroundNormal(MapBlueprintSingleton map, float2 position)
+        {
+            if (!map.Blueprint.IsCreated) return math.up();
+            ref var terrain = ref map.Blueprint.Value;
+            int2 cell = (int2)math.floor(position / terrain.CellSize);
+            if (math.any(cell < 0 | cell >= terrain.Size)) return math.up();
+            var tile = terrain.Cells[cell.y * terrain.Size.x + cell.x];
+            if (tile.Ramp == RampDirection.None) return math.up();
+            var uphill = MapSymmetryTransform.Offset(tile.Ramp);
+            float rise = terrain.Elevations[tile.Tier + 1] - terrain.Elevations[tile.Tier];
+            return math.normalize(new float3(-uphill.x * rise, terrain.CellSize, -uphill.y * rise));
         }
 
         public float3 IconAnchor => pose.Center;
@@ -175,17 +196,14 @@ namespace RtsDemo.Presentation
             var domain = definition.Identity.Domain;
             var heading = quaternion.RotateY(pose.HeadingRadians);
             bool submerged = domain == CombatDomain.Submerged;
-            bool air = domain == CombatDomain.Air;
             float3 chassis = pose.Center + new float3(0, ChassisLift, 0);
             float bodyAlpha = zoom.World25DAlpha * (submerged ? .58f : 1f);
 
             switch (kind)
             {
                 case UnitLayerKind.Shadow:
-                    // Use one reference pixel unit for both shadow offsets, scaled with the chassis.
-                    float shift = (air ? 14f : 3f) * (.06f * scale);
-                    return (LocalTransform.FromPositionRotationScale(
-                            new float3(pose.Position.x + shift, shadowY + .025f, pose.Position.y - shift), heading, scale),
+                    var slope = quaternion.LookRotationSafe(math.cross(math.right(), shadowNormal), shadowNormal);
+                    return (LocalTransform.FromPositionRotationScale(shadowPosition, math.mul(slope, heading), scale),
                         submerged ? 0f : zoom.World25DAlpha);
                 case UnitLayerKind.Chassis:
                     return (LocalTransform.FromPositionRotationScale(prefabBody ? pose.Center : chassis, heading, scale), bodyAlpha);
@@ -266,8 +284,10 @@ namespace RtsDemo.Presentation
                 for (int i = 0; i < colors.Length; i++) colors[i] = common;
             }
             using var schedule = StageDiagnostics.Measure(Stage.PresentationSchedule);
+            bool live = SystemAPI.TryGetSingleton<MatchState>(out var match);
             state.Dependency = new UpdateLayers
             {
+                sampleMotion = live && SystemAPI.HasSingleton<IntelObserverSingleton>(), tick = match.Tick, time = SystemAPI.Time.ElapsedTime,
                 catalog = catalog, zoom = zoom, team = team, intel = intel, hasMap = hasMap, map = map,
                 mothers = mothers, connections = connections, seatPalette = colors,
                 cleanView = display.CleanView, pulse = pulse, breathing = breathing, writer = writer
@@ -282,6 +302,9 @@ namespace RtsDemo.Presentation
             public RtsDemo.Map.MapBlueprintSingleton map;
             public int team;
             public bool hasMap, cleanView;
+            public bool sampleMotion;
+            public uint tick;
+            public double time;
             public float pulse, breathing;
             public FixedList128Bytes<float3> seatPalette;
             [ReadOnly] public ComponentLookup<TeamIntel> intel;
@@ -290,7 +313,7 @@ namespace RtsDemo.Presentation
             public LayerWriter writer;
 
             private void Execute(Entity entity, in UnitIdentity identity, in UnitSeatTeam seat, in UnitPose pose,
-                in UnitTurretYaw turret, in UnitVisualState visual, in UnitLayerLinks links)
+                in UnitTurretYaw turret, in UnitVisualState visual, in UnitLayerLinks links, ref UnitPoseSamples samples)
             {
                 var definition = catalog.Value.GetByIndex(identity.CatalogIndex);
                 bool friendly = team < 0 || team == seat.TeamIndex;
@@ -299,7 +322,15 @@ namespace RtsDemo.Presentation
                 var unitVisual = visual;
                 if (mothers.TryGetComponent(entity, out var mother))
                     unitVisual.VisualScale *= MotherMassRules.Scale(mother.CurrentMass) * breathing;
-                var layerPose = identified ? new UnitLayerPose(definition, pose, turret, unitVisual, zoom, map) : default;
+                var body = pose;
+                var aim = turret;
+                if (sampleMotion)
+                {
+                    // Seed before the first step, also refreshing permission while paused.
+                    samples.Observe(tick, time, team, identified, body, aim);
+                    samples.Interpolate(time, ref body, ref aim);
+                }
+                var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, zoom, map) : default;
                 var neutral = new float4(1);
                 var color = identified ? new float4(seatPalette[seat.SeatIndex], 1f) : neutral;
                 var layers = links;

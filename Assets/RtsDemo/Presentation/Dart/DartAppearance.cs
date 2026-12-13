@@ -11,8 +11,8 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
-            // Nothing advances between commits. The first visible shot already has
-            // a focused prism, even if the frame skipped several ticks.
+            // The first visible shot already has a focused prism, even if the
+            // frame skipped several ticks.
             float t = motion.Time;
             float focus = Mathf.SmoothStep(0, 1, motion.Fire * 1.65f);
             float collapse = motion.Death * motion.Death;

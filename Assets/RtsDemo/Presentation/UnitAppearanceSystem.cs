@@ -18,12 +18,32 @@ namespace RtsDemo.Presentation
     {
         protected override void OnCreate() => RequireForUpdate<IntelObserverSingleton>();
 
-        protected override void OnUpdate()
+        internal bool CanIdentify(Entity unit)
+        {
+            if (!SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer)) return false;
+            int team = observer.TeamIndex;
+            return team < 0 || team == EntityManager.GetComponentData<UnitSeatTeam>(unit).TeamIndex ||
+                (EntityManager.HasComponent<TeamIntel>(unit) &&
+                 (EntityManager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
+        }
+
+        protected override void OnUpdate() => Observe();
+
+        internal void Observe()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
-            if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match))
-                World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(
-                    match, SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex);
+            if (!SystemAPI.TryGetSingletonEntity<MatchState>(out var match)) return;
+            var state = SystemAPI.GetComponent<MatchState>(match);
+            int team = SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex;
+            double time = SystemAPI.Time.ElapsedTime;
+            foreach (var (samples, pose, yaw, owner, intel) in SystemAPI.Query<RefRW<UnitPoseSamples>, RefRO<UnitPose>,
+                         RefRO<UnitTurretYaw>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithAll<UnitLayerLinks>())
+            {
+                bool identified = team < 0 || team == owner.ValueRO.TeamIndex ||
+                    (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0;
+                samples.ValueRW.Observe(state.Tick, time, team, identified, pose.ValueRO, yaw.ValueRO);
+            }
+            World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(match, team);
         }
     }
 
@@ -39,10 +59,8 @@ namespace RtsDemo.Presentation
             public uint Source;
             public float MoveSpeed;
             public UnitAppearance Prefab, Instance;
-            public float3 Emission;
-            public uint EmissionTick;
             private UnitPose last;
-            private UnitMotion motion;
+            private UnitMotion motion, previous;
             private uint nextFire, deathTick;
             private float health;
             private bool known;
@@ -74,7 +92,9 @@ namespace RtsDemo.Presentation
                 uint cooldown = manager.HasComponent<WeaponState>(Unit)
                     ? manager.GetComponentData<WeaponState>(Unit).NextFireTick : 0;
                 float hp = manager.HasComponent<Health>(Unit) ? manager.GetComponentData<Health>(Unit).Current : 0;
-                if (known && tick == motion.Tick + 1)
+                previous = motion;
+                bool adjacent = known && tick == motion.Tick + 1;
+                if (adjacent)
                 {
                     float distance = math.distance(last.Position, pose.Position);
                     motion.Speed = math.saturate(distance * MatchState.TickRate / math.max(.001f, MoveSpeed));
@@ -97,24 +117,27 @@ namespace RtsDemo.Presentation
                 motion.Time = tick / (float)MatchState.TickRate;
                 last = pose;
                 known = true;
+                if (!adjacent) previous = motion;
                 return motion;
             }
 
-            public UnitMotion Pose(EntityManager manager, uint tick, MapBlueprintSingleton map, LocalTransform body)
+            public UnitMotion Pose(EntityManager manager, uint tick, MapBlueprintSingleton map, LocalTransform body, double time)
             {
-                Sample(manager, tick);
-                motion.GroundNormal = Vector3.up;
-                if (!map.Blueprint.IsCreated) return motion;
-                ref var terrain = ref map.Blueprint.Value;
-                int2 cell = (int2)math.floor(body.Position.xz / terrain.CellSize);
-                if (math.any(cell < 0 | cell >= terrain.Size)) return motion;
-                var tile = terrain.Cells[cell.y * terrain.Size.x + cell.x];
-                if (tile.Ramp == RampDirection.None) return motion;
-                var uphill = MapSymmetryTransform.Offset(tile.Ramp);
-                float rise = terrain.Elevations[tile.Tier + 1] - terrain.Elevations[tile.Tier];
-                var normal = math.normalize(new float3(-uphill.x * rise, terrain.CellSize, -uphill.y * rise));
-                motion.GroundNormal = math.rotate(math.inverse(body.Rotation), normal);
-                return motion;
+                var frame = Sample(manager, tick);
+                var samples = manager.GetComponentData<UnitPoseSamples>(Unit);
+                float t = samples.Phase(time);
+                frame.Time = math.lerp(previous.Time, motion.Time, t);
+                frame.Speed = math.lerp(previous.Speed, motion.Speed, t);
+                frame.Turn = math.lerp(previous.Turn, motion.Turn, t);
+                var pose = last;
+                var yaw = manager.GetComponentData<UnitTurretYaw>(Unit);
+                samples.Interpolate(time, ref pose, ref yaw);
+                frame.AimDegrees = Mathf.DeltaAngle(math.degrees(pose.HeadingRadians), math.degrees(yaw.WorldYawRadians));
+                // Action onset belongs to the committed event. Smooth only its recovery.
+                if (previous.ShotTick == motion.ShotTick) frame.Fire = math.lerp(previous.Fire, motion.Fire, t);
+                if (previous.HitTick == motion.HitTick) frame.Hit = math.lerp(previous.Hit, motion.Hit, t);
+                frame.GroundNormal = math.rotate(math.inverse(body.Rotation), UnitLayerPose.GroundNormal(map, body.Position.xz));
+                return frame;
             }
 
             public bool PresentDeath(EntityManager manager, uint tick, bool commonColor)
@@ -139,9 +162,7 @@ namespace RtsDemo.Presentation
                 last = default;
                 health = 0;
                 nextFire = 0;
-                motion = default;
-                Emission = default;
-                EmissionTick = 0;
+                motion = previous = default;
                 deathTick = 0;
                 Hide();
             }
@@ -178,13 +199,14 @@ namespace RtsDemo.Presentation
             emitters[binding.Source] = binding;
         }
 
-        private readonly HashSet<uint> identified = new();
+        private readonly Dictionary<uint, Entity> identified = new();
         private readonly Dictionary<uint, Binding> emitters = new();
         // A shot may span several commits before its first draw. Keep that first visible
         // Tick with the authorization so pausing and repeated camera draws are idempotent.
         private struct ShotView
         {
             public uint FirstVisibleTick;
+            public float3 Emission;
             public bool HasModel;
         }
 
@@ -202,22 +224,39 @@ namespace RtsDemo.Presentation
                 state.FirstVisibleTick != 0 && state.FirstVisibleTick != observedTick)
                 return false;
             return emitters.TryGetValue(shot.SourceId, out var binding) && binding.Instance != null &&
-                binding.Instance.Motion.Fire > 0 && binding.EmissionTick == shot.LaunchTick;
+                binding.Instance.Motion.Fire > 0 && binding.Instance.Motion.ShotTick == shot.LaunchTick;
         }
 
-        internal void MarkVisible(uint id)
+        internal void MarkVisible(uint id, float3 origin)
         {
-            if (!allowed.TryGetValue(id, out var shot) || shot.FirstVisibleTick != 0) return;
+            if (!allowed.TryGetValue(id, out var shot) ||
+                shot.FirstVisibleTick != 0 && shot.FirstVisibleTick != observedTick) return;
             shot.FirstVisibleTick = observedTick;
+            shot.Emission = origin;
             allowed[id] = shot;
         }
 
-        internal float3 Origin(uint source, uint tick, float3 fallback, bool follow = false)
+        internal float3 Origin(Projectile shot)
         {
-            if (!emitters.TryGetValue(source, out var binding) || binding.Instance == null ||
-                binding.Instance.Motion.Fire <= 0 || binding.EmissionTick != tick)
+            if (allowed.TryGetValue(shot.ShotId, out var state) &&
+                state.FirstVisibleTick != 0 && state.FirstVisibleTick != observedTick)
+                return state.Emission;
+            return Origin(shot.SourceId, shot.LaunchTick, shot.Origin);
+        }
+
+        internal float3 Origin(uint source, uint tick, float3 fallback)
+        {
+            if (!emitters.TryGetValue(source, out var binding))
+            {
+                // Legacy bodies emit from the center, with no authored marker.
+                return identified.TryGetValue(source, out var unit) && SpectatorMotion.TryGetPose(EntityManager, unit, out var pose, out _)
+                    ? pose.Center : fallback;
+            }
+            if (binding.Instance == null ||
+                binding.Instance.Motion.Fire <= 0 || binding.Instance.Motion.ShotTick != tick ||
+                binding.Instance.EffectOrigin == null)
                 return fallback;
-            return follow ? (float3)binding.Instance.EffectOrigin.position : binding.Emission;
+            return binding.Instance.EffectOrigin.position;
         }
 
         internal void Observe(Entity match, int team)
@@ -236,18 +275,18 @@ namespace RtsDemo.Presentation
             var rounds = EntityManager.GetBuffer<Projectile>(match, true);
             var beams = EntityManager.GetBuffer<LaserLance>(match, true);
             current.Clear();
-            if (team >= 0 && (rounds.Length > 0 || beams.Length > 0))
+            if (rounds.Length > 0 || beams.Length > 0)
             {
                 identified.Clear();
-                foreach (var (id, owner, intel) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>())
-                    if (owner.ValueRO.TeamIndex == team || (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0)
-                        identified.Add(id.ValueRO.Value);
+                foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithEntityAccess())
+                    if (team < 0 || owner.ValueRO.TeamIndex == team || (intel.ValueRO.ForTeam(team).Mask & IntelMask.Optical) != 0)
+                        identified.Add(id.ValueRO.Value, entity);
             }
             foreach (var shot in rounds)
-                if (team < 0 || team == shot.Team || identified.Contains(shot.SourceId))
+                if (team < 0 || team == shot.Team || identified.ContainsKey(shot.SourceId))
                     Admit(shot.ShotId, shot.LaunchTick, shot.SourceId);
             foreach (var shot in beams)
-                if (team < 0 || identified.Contains(shot.SourceId) && identified.Contains(shot.HitId))
+                if (team < 0 || identified.ContainsKey(shot.SourceId) && identified.ContainsKey(shot.HitId))
                     Admit(shot.ShotId, shot.Tick, shot.SourceId);
             (allowed, current) = (current, allowed);
             observedTick = tick;
@@ -301,12 +340,7 @@ namespace RtsDemo.Presentation
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
                 model.SetColors(color, visual);
-                model.Pose(binding.Pose(EntityManager, observedTick, map, pose));
-                if (model.Motion.Fire > 0 && model.EffectOrigin != null && binding.EmissionTick != model.Motion.ShotTick)
-                {
-                    binding.Emission = model.EffectOrigin.position;
-                    binding.EmissionTick = model.Motion.ShotTick;
-                }
+                model.Pose(binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime));
             }
         }
 

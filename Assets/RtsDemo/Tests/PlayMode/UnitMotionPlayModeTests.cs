@@ -1,11 +1,15 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
 using UnityEditor;
@@ -21,6 +25,217 @@ namespace RtsDemo.Tests.PlayMode
 
         [UnityTest]
         public IEnumerator CombatAndTerrain() => FixedEngagement.Check(111, Sample);
+
+        [UnityTest]
+        public IEnumerator MovingAndTurningHalfwayBetweenCommits()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            yield return null;
+            var model = duel.Model(duel.Left);
+            var start = model.transform.position;
+            var facing = model.transform.rotation;
+            duel.Step(.5f);
+            yield return null;
+            var end = duel.Manager.GetComponentData<UnitPose>(duel.Left);
+            var heading = Quaternion.Euler(0, math.degrees(end.HeadingRadians), 0);
+            Assert.That(Vector3.Distance(start, end.Center), Is.GreaterThan(.01f));
+            Assert.That(Quaternion.Angle(facing, heading), Is.GreaterThan(10));
+            Assert.That(Vector3.Distance(model.transform.position, (start + (Vector3)end.Center) / 2), Is.LessThan(.0001f));
+            Assert.That(Quaternion.Angle(model.transform.rotation, Quaternion.Slerp(facing, heading, .5f)), Is.LessThan(.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator MixedAppearancesShareEachFrameAndKeepCommittedActionTimes()
+        {
+            using var duel = new FixedEngagement();
+            var world = duel.Spectator.ActiveWorld;
+            var manager = duel.Manager;
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var effects = world.GetExistingSystemManaged<ProjectileVisualSystem>();
+            var folder = System.Environment.GetEnvironmentVariable("B2_MOTION_CAPTURE_DIR");
+            foreach (ushort id in new ushort[] { 111, 214, 311 })
+            {
+                ushort legacy = (ushort)(id == 111 ? 311 : 111);
+                var definitions = UnitAppearance.LoadDefaults().Where(p => p.UnitId == id).ToArray();
+                var baseline = new TickDigest[19];
+                var actual = new TickDigest[baseline.Length];
+                duel.Launch(id, legacy, definitions);
+                uint firstShot = 0;
+                for (int i = 0; i < baseline.Length; i++)
+                {
+                    duel.Step();
+                    baseline[i] = TickDigest.Capture(manager, duel.Match);
+                    if (firstShot == 0 && manager.GetComponentData<WeaponState>(duel.Left).NextFireTick > 0) firstShot = duel.Tick;
+                }
+                Assert.That(firstShot, Is.InRange(1, 17));
+
+                duel.Launch(id, legacy, definitions);
+                var view = id == 214 ? SpectatorView.Tactical : SpectatorView.Near;
+                zoom.SetView(view, new Vector2(144, 50));
+                yield return null;
+                var model = duel.Model(duel.Left);
+                var body = manager.GetComponentData<UnitLayerLinks>(duel.Right).ChassisEntity;
+                for (int i = 0; i < actual.Length; i++)
+                {
+                    var from = manager.GetComponentData<UnitPose>(duel.Right);
+                    duel.Step(.5f);
+                    actual[i] = TickDigest.Capture(manager, duel.Match);
+                    yield return null;
+                    var to = manager.GetComponentData<UnitPose>(duel.Right);
+                    var position = manager.GetComponentData<LocalTransform>(body).Position;
+                    Assert.That(math.distance(position, (from.Center + to.Center) / 2 + math.up() * .06f), Is.LessThan(.0001f));
+                    Assert.That(model.Motion.ShotTick, Is.EqualTo(duel.Tick >= firstShot ? firstShot : 0));
+                    if (duel.Tick > 2 && (duel.Tick + 1 < firstShot || duel.Tick > firstShot + 2)) continue;
+                    CheckFrame("half");
+                    var time = world.Time;
+                    try
+                    {
+                        // Finish this same interval without advancing simulation.
+                        world.SetTime(new Unity.Core.TimeData(time.ElapsedTime + .5 / MatchState.TickRate, 0));
+                        world.GetExistingSystem<UnitVisualSystem>().Update(world.Unmanaged);
+                        world.GetExistingSystemManaged<UnitAppearanceSystem>().Update();
+                        effects.Update();
+                        CheckFrame("end");
+                    }
+                    finally { world.SetTime(time); }
+                }
+                Assert.That(TickDigest.FirstDifference(baseline, actual), Is.Null);
+
+                void CheckFrame(string phase)
+                {
+                    Assert.That(SpectatorMotion.TryGetPose(manager, duel.Left, out var displayed, out _));
+                    Assert.That((Vector3)displayed.Center, Is.EqualTo(model.transform.position));
+                    if (duel.Tick == firstShot)
+                    {
+                        Assert.That(SpectatorMotion.TryGetPose(manager, duel.Right, out var other, out _));
+                        Assert.That(Vector3.Distance(other.Center, effects.BodyMatrix(4, 0).MultiplyPoint3x4(Vector3.zero)),
+                            Is.LessThan(.001f), $"Legacy {legacy} at {duel.Tick} {phase}");
+                    }
+                    if (duel.Tick >= firstShot && id != 214)
+                    {
+                        using var rounds = manager.GetBuffer<Projectile>(duel.Match).ToNativeArray(Allocator.Temp);
+                        var round = rounds.Single(p => p.SourceSeat == 0);
+                        var expected = duel.Tick == firstShot ? model.EffectOrigin.position :
+                            (Vector3)Ballistics.Position(round.Origin, round.Velocity, round.Gravity, (duel.Tick - firstShot) / 30f);
+                        Assert.That(Vector3.Distance(expected, effects.BodyMatrix(0, 0).MultiplyPoint3x4(Vector3.zero)),
+                            Is.LessThan(.001f), $"{id} at {duel.Tick} {phase}");
+                    }
+                    if (string.IsNullOrEmpty(folder)) return;
+                    Directory.CreateDirectory(folder);
+                    var target = RenderTexture.GetTemporary(1280, 720, 24);
+                    var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+                    try
+                    {
+                        duel.View.targetTexture = target;
+                        duel.CaptureFrame(target, image);
+                        var name = $"{id}-vs-{legacy}-{duel.Tick:D2}-{phase}";
+                        File.WriteAllBytes(Path.Combine(folder, name + ".png"), image.EncodeToPNG());
+                        Debug.Log($"{name} {view} center={model.transform.position:F5} tip={model.EffectOrigin.position:F5} shot={model.Motion.ShotTick}");
+                    }
+                    finally
+                    {
+                        duel.View.targetTexture = null;
+                        Object.DestroyImmediate(image);
+                        RenderTexture.ReleaseTemporary(target);
+                    }
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RampShadowAndArticulationShareTheInterpolatedBody()
+        {
+            using var duel = new FixedEngagement();
+            foreach (ushort id in new ushort[] { 111, 214, 311 })
+            {
+                duel.Launch(id, id);
+                var map = duel.Spectator.CurrentConfig.BuildMap();
+                int index = System.Array.FindIndex(map.Cells.ToArray(), c => c.Tier == ElevationTier.Plains && c.Ramp != RampDirection.None);
+                var cell = new int2(index % map.Size.x, index / map.Size.x);
+                duel.Place(duel.Right, cell, cell + MapSymmetryTransform.Offset(map[cell].Ramp));
+                yield return null;
+                var model = duel.Model(duel.Right);
+                var start = model.transform.position;
+                duel.Step(.5f);
+                yield return null;
+                var manager = duel.Manager;
+                var end = manager.GetComponentData<UnitPose>(duel.Right);
+                Assert.That(SpectatorMotion.TryGetPose(manager, duel.Right, out var pose, out _));
+                Assert.That(pose.Elevation, Is.GreaterThan(start.y));
+                Assert.That(pose.Elevation, Is.LessThan(end.Elevation));
+                Assert.That((Vector3)pose.Center, Is.EqualTo(model.transform.position));
+                var shadow = manager.GetComponentData<UnitLayerLinks>(duel.Right).ShadowEntity;
+                var transform = manager.GetComponentData<LocalTransform>(shadow);
+                Vector3 normal = model.transform.TransformDirection(model.Motion.GroundNormal);
+                Assert.That(Vector3.Angle(normal, transform.Up()), Is.LessThan(.1f), "Receiver slope");
+                using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+                Assert.That(MapQuery.TryGetSurfaceHeight(ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value,
+                    transform.Position.xz, out float surface));
+                Assert.That(transform.Position.y, Is.EqualTo(surface + .025f).Within(.001f));
+                Assert.That(model.Motion.Time, Is.EqualTo(1f / 60).Within(.0001f));
+                Assert.That(model.Motion.Speed, Is.EqualTo(.5f).Within(.001f));
+                manager.SetComponentData(duel.Right, default(LandOrder));
+                duel.Step(.5f);
+                yield return null;
+                Assert.That((Vector3)end.Center, Is.EqualTo(model.transform.position), $"Stopping {id}");
+                Assert.That(model.Motion.Speed, Is.EqualTo(.5f).Within(.001f));
+                duel.Step(.5f);
+                yield return null;
+                Assert.That(model.Motion.Speed, Is.Zero);
+                Assert.That((Vector3)end.Center, Is.EqualTo(model.transform.position));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AHiddenTickBreaksContinuityEvenBetweenTwoFullMapDraws()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            var manager = duel.Manager;
+            var unit = duel.Right;
+            var observer = duel.Spectator.PlaybackState;
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            while (duel.Tick < 15) duel.Step();
+            yield return null;
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out var before));
+            observer.ObserverTeamIndex = 0;
+            observer.ApplyObserverIntel(manager);
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out var stillKnown));
+            Assert.That(stillKnown, Is.EqualTo(before));
+
+            var map = duel.Spectator.CurrentConfig.BuildMap();
+            int index = System.Array.FindIndex(map.Cells.ToArray(), c => c.Tier == ElevationTier.Plains && c.Ramp != RampDirection.None);
+            var remote = new int2(index % map.Size.x, index / map.Size.x);
+            duel.Place(unit, remote, remote + MapSymmetryTransform.Offset(map[remote].Ramp));
+            duel.Step();
+            Assert.That(manager.GetComponentData<TeamIntel>(unit).Team0.Mask & IntelMask.Optical, Is.EqualTo(IntelMask.None));
+            duel.Place(unit, new int2(37, 12), new int2(34, 12));
+            duel.Step(.25f);
+            yield return null;
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out var pose, out var after));
+            Assert.That(after, Is.Not.EqualTo(before));
+            Assert.That(pose.Center, Is.EqualTo(manager.GetComponentData<UnitPose>(unit).Center));
+            zoom.SetView(SpectatorView.Near);
+            yield return null;
+            Assert.That(duel.Model(unit).Motion.Speed, Is.Zero);
+            Assert.That(duel.Model(unit).Motion.ShotNumber, Is.Zero);
+
+            observer.ObserverTeamIndex = -1;
+            observer.ApplyObserverIntel(manager);
+            manager.SetComponentData(unit, new TeamIntel { Team0 = new IntelEcho { Mask = IntelMask.Radar } });
+            observer.ObserverTeamIndex = 0;
+            observer.ApplyObserverIntel(manager);
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out _), Is.False);
+            observer.ObserverTeamIndex = -1;
+            observer.ApplyObserverIntel(manager);
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out var renewed));
+            Assert.That(renewed, Is.Not.EqualTo(after));
+            duel.Launch(111, 111);
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out _), Is.False);
+        }
 
         [UnityTest]
         public IEnumerator AssassinationClearsTheDefeatedModelsWithoutAnotherTick()
@@ -44,6 +259,7 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(manager.GetComponentData<MatchState>(duel.Match).Finished, Is.True);
             Assert.That(manager.HasComponent<Wreckage>(duel.Right), Is.True);
+            Assert.That(SpectatorMotion.TryGetPose(manager, duel.Right, out _, out _), Is.False);
             Assert.That(defeated == null || !defeated.gameObject.activeInHierarchy, Is.True);
             Assert.That(duel.Model(duel.Left), Is.Not.Null);
         }
