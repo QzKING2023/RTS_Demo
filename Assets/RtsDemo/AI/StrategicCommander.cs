@@ -22,7 +22,7 @@ namespace RtsDemo.AI
         internal bool EstablishIncome, Expand;
 
         // Re-read commitments between builders so two free actors can satisfy different needs.
-        internal BuildNeed NextBuild(bool canTrainWorker, bool canCollect, bool canExpand)
+        internal BuildNeed NextBuild(FriendlyUnit builder, bool canTrainWorker, bool canCollect, bool canExpand)
         {
             if (!Recovery && EstablishIncome && canCollect && !Budget.IncomePending) return BuildNeed.Income;
             if ((Recovery || !Budget.Generator) && !Budget.PowerPending) return BuildNeed.Power;
@@ -32,7 +32,7 @@ namespace RtsDemo.AI
             if (Shield && !Budget.Shield) return BuildNeed.Shield;
             if (Expand && canExpand && !Budget.IncomePending) return BuildNeed.Income;
             if (Power && !Budget.PowerPending) return BuildNeed.Power;
-            return BuildNeed.None;
+            return Budget.DevelopmentBuild(this, builder);
         }
         public int[] RoleWeights = {4,2,1,1,1,1,2};
         public CombatDomainMask Domains;
@@ -58,7 +58,7 @@ namespace RtsDemo.AI
             // The last settlement can still report a stall after supply or assignments changed.
             bool recovery = e.UsesEnergy && (e.EnergyStalled && o.Budget == null ||
                 deficit > 0 && (e.EnergyStalled || e.EnergyStored <= deficit * 2 || o.Budget?.WaitingForPower == true));
-            var p = new StrategicPlan { TargetTier = o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
+            var p = new StrategicPlan { TargetTier = o.Budget != null || o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
                 Domains = CombatDomainMask.Land, Recovery = recovery, Power = e.UsesEnergy &&
                 (recovery || e.EnergyGeneration <= e.EnergyDemand), Deposit = o.Deposit, Wreck = o.Wreck,
                 Storage = e.MassStorageCap > 0 && e.MassStored >= .9f * e.MassStorageCap,
@@ -72,9 +72,8 @@ namespace RtsDemo.AI
             }
             if (o.Budget != null && e.UsesEnergy && e.EnergyGeneration < 40 && o.Budget.Producers > 0)
                 p.Power = true;
-            if (o.CombatCount >= 2 && !recovery && o.Budget?.NeedsRecovery != true && e.MassThrottle >= .9f &&
-                (o.Budget == null ? e.MassStored + e.MotherMassStored + e.MassGeneration * 10 > e.MassDemand * 10 :
-                    e.UsesEnergy && math.all(o.Budget.Available > 0)) &&
+            if (o.Budget == null && o.CombatCount >= 2 && !recovery && e.MassThrottle >= .9f &&
+                e.MassStored + e.MotherMassStored + e.MassGeneration * 10 > e.MassDemand * 10 &&
                 p.TargetTier < TechTier.Experimental) p.TargetTier++;
             float best = float.NegativeInfinity;
             foreach (var c in o.Contacts)

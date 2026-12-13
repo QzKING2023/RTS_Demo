@@ -33,6 +33,16 @@ namespace RtsDemo.AI
 
         internal float SpareMass(uint motherId) => mothers[motherId];
 
+        internal float MotherIncome(uint motherId)
+        {
+            float rate = 0;
+            foreach (var unit in c.Allies)
+                if (unit.Seat == c.Seat.SeatIndex && unit.Definition.Identity.IsSiphonCyst &&
+                    c.Manager.GetComponentData<SiphonCystState>(unit.Entity).ParentMotherId == motherId)
+                    rate += Extraction(unit);
+            return rate;
+        }
+
         internal bool ReserveFission(uint motherId, UnitDefinitionBlob product, int2 cell, float split)
         {
             if (!mothers.TryGetValue(motherId, out float spare)) return false;

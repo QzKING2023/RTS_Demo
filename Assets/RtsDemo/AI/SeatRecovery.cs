@@ -20,20 +20,27 @@ namespace RtsDemo.AI
         internal float2 ActiveDemand => Demand(false);
         internal float2 RecoveryDemand => Demand(true);
 
-        float2 Demand(bool restart)
+        bool Assigned(FriendlyUnit actor, WorkOrder proposal, out WorkOrder job)
+        {
+            if (actor.Id != proposal.ProducerId) return work.TryGetValue(actor.Id, out job);
+            job = proposal;
+            return true;
+        }
+
+        float2 Demand(bool restart, WorkOrder proposal = default)
         {
             float2 total = new(0, Upkeep + (restart ? PausedUpkeep : 0));
             HashSet<uint> counted = new();
             foreach (var (actor, _) in builders)
             {
-                if (!work.TryGetValue(actor.Id, out var job) || !restart && job.Status == WorkStatus.Paused ||
+                if (!Assigned(actor, proposal, out var job) || !restart && job.Status == WorkStatus.Paused ||
                     job.Id != 0 && !counted.Add(job.Id)) continue;
-                total += Rate(job, restart);
+                total += Rate(job, restart, proposal);
             }
             return total;
         }
 
-        float2 Rate(WorkOrder job, bool restart)
+        float2 Rate(WorkOrder job, bool restart, WorkOrder proposal = default)
         {
             if (!c.Catalog.Value.TryGetById(job.UnitId, out var product)) return default;
             var target = job.Position;
@@ -55,7 +62,7 @@ namespace RtsDemo.AI
             foreach (var (actor, connection) in builders)
             {
                 var profile = actor.Definition.Economy;
-                bool assigned = work.TryGetValue(actor.Id, out var other) && (restart || other.Status == WorkStatus.Active);
+                bool assigned = Assigned(actor, proposal, out var other) && (restart || other.Status == WorkStatus.Active);
                 if (gate && connection.SubnetId == network.SubnetId && c.Assignment(actor).WreckId == 0)
                 {
                     if (!assigned || other.Kind is not (WorkKind.Construction or WorkKind.Repair))

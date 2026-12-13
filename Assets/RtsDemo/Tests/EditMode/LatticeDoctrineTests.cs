@@ -125,6 +125,9 @@ namespace RtsDemo.Tests
         {
             using var w=Scenario(new ushort[]{208,208,206,214,214,209,209,209});
             w.Place(w.Units[2],125,14);
+            // This stock-only scenario checks local execution of a requested tier.
+            w.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(RtsDemo.Core.Faction.Lattice,
+                new LatticeFactionDoctrine(), p => p.TargetTier = RtsDemo.Core.TechTier.Experimental));
             for(int i=0;i<4000 && w.Manager.GetComponentData<WarGateState>(w.Units[1]).Tier!=RtsDemo.Core.TechTier.Experimental;i++)
                 w.StepAiFull();
             var upgrades=w.Events.Where(e=>e.ActorSimId==2 && e.EventKind==AiEventKind.TierRequested).Select(e=>(int)e.TechTier).ToArray();
