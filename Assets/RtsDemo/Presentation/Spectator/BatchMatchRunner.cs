@@ -83,7 +83,8 @@ namespace RtsDemo.Presentation
             new(request, jsonPath, catalog);
 
 #if UNITY_EDITOR
-        // Read-only verification hook. The final tick is observable before the batch world is released.
+        // Read-only verification hooks. Observe Tick 0 and the last tick before world disposal.
+        public event Action<EntityManager, Entity> MatchStarted;
         public event Action<EntityManager, Entity> TickCompleted;
 #endif
 
@@ -174,6 +175,9 @@ namespace RtsDemo.Presentation
             outcomes = world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
             manager.AddComponentData(match, new FlowFieldMetrics());
             resources.Ready();
+#if UNITY_EDITOR
+            MatchStarted?.Invoke(manager, match);
+#endif
         }
 
         private BatchMatchRecord Capture(EntityManager manager, MatchState state)
