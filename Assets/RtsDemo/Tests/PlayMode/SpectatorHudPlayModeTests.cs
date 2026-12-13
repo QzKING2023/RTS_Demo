@@ -283,6 +283,31 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 Capture("corner");
                 Assert.That(zoom.Projections.Values.All(p => !p.Crowded && zoom.OnBattlefield(p.DisplayCenter)), Is.True);
+
+                var opening = MatchLaunchConfig.CreateDefault(4);
+                opening.Scenario = new ScenarioDeployment(ScenarioKind.Static, 64, new[] { 1, 0, 0, 0 });
+                duel.Spectator.LaunchMatch(opening);
+                manager = duel.Manager;
+                Stack(144, 102);
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                yield return null;
+                var remaining = zoom.Projections.Where(pair => pair.Value.Crowded).Select(pair => pair.Key).ToHashSet();
+                Assert.That(remaining.Count, Is.GreaterThan(36));
+                for (int page = 1; page <= 4; page++)
+                {
+                    yield return input.Click(BadgePoint());
+                    yield return null;
+                    Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                    var visible = zoom.Projections.Where(p => !p.Value.Crowded).Select(p => p.Key).ToArray();
+                    remaining.ExceptWith(visible);
+                    var count = hud.Root.Q<Label>(className: "symbol-count");
+                    Assert.That(count, Is.Not.Null);
+                    Assert.That(int.Parse(count.text) + visible.Length, Is.EqualTo(zoom.Projections.Count));
+                    Capture($"page-{page}");
+                }
+                Assert.That(remaining, Is.Empty, "The count should advance beyond the first two pages");
             }
             finally
             {
