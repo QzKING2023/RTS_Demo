@@ -52,6 +52,7 @@ namespace RtsDemo.Presentation
         private bool known;
         private int previousTeams, currentTeams;
         public uint Continuity;
+        public UnitDetail Detail;
 
         public void Observe(uint now, double time, int team, int teams, UnitPose pose, UnitTurretYaw yaw)
         {

@@ -4,6 +4,8 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
+    public enum UnitDetail : byte { Legacy, Lod0, Lod1, Lod2, Symbol }
+
     public struct UnitMotion
     {
         public uint Tick, ShotTick, HitTick, ShotNumber;
@@ -22,6 +24,50 @@ namespace RtsDemo.Presentation
         public Transform EffectOrigin;
         public Transform[] MovingParts = Array.Empty<Transform>();
         public float MotionAmplitude;
+
+        [Serializable]
+        public class DetailPart
+        {
+            public MeshFilter Filter;
+            public Mesh Simplified, Silhouette;
+            public bool OmitSilhouette;
+            [NonSerialized] internal Mesh Original;
+        }
+
+        public DetailPart[] Details = Array.Empty<DetailPart>();
+        public UnitDetail Detail { get; private set; }
+
+        internal bool HasDetails
+        {
+            get
+            {
+                bool visible = false;
+                foreach (var part in Details)
+                {
+                    if (part?.Filter == null || part.Filter.sharedMesh == null || part.Simplified == null ||
+                        (!part.OmitSilhouette && part.Silhouette == null)) return false;
+                    visible |= !part.OmitSilhouette;
+                }
+                return visible;
+            }
+        }
+
+        internal void SetDetail(UnitDetail next)
+        {
+            if (Detail == next) return;
+            foreach (var part in Details)
+            {
+                part.Original ??= part.Filter.sharedMesh;
+                if (part.OmitSilhouette) part.Filter.GetComponent<Renderer>().enabled = next != UnitDetail.Lod2;
+                part.Filter.sharedMesh = next switch
+                {
+                    UnitDetail.Lod1 => part.Simplified,
+                    UnitDetail.Lod2 => part.OmitSilhouette ? part.Simplified : part.Silhouette,
+                    _ => part.Original
+                };
+            }
+            Detail = next;
+        }
 
         public UnitMotion Motion { get; private set; }
 
