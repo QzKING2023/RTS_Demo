@@ -62,8 +62,8 @@ namespace RtsDemo.AI
             if(actor.Seat!=c.Seat.SeatIndex) return;
             if (!c.Large)
             {
-                if (status != WorkStatus.Paused && !c.Budget.CanFund(actor, def, kind, target)) return;
-                c.Budget.Reserve(actor, def, kind, target, status);
+                if (status != WorkStatus.Paused && !c.Budget.CanFund(actor, def, kind, target, upgrade)) return;
+                c.Budget.Reserve(actor, def, kind, target, status, upgrade);
             }
             uint id=NextId();
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
@@ -78,6 +78,11 @@ namespace RtsDemo.AI
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module=def.Identity.UnitId==0?FactoryModuleKind.None:UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
+            if (!c.Large && tier != 0)
+            {
+                if (!c.Budget.CanFund(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier)) return;
+                c.Budget.Reserve(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier);
+            }
             uint id=def.Identity.UnitId==0 && tier==0?0:NextId();
             c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match).Add(new FactoryRetoolCommand {
                 FactorySimId=actor.Id,NewOrderId=id,TargetModule=module,TargetUnitId=def.Identity.UnitId,

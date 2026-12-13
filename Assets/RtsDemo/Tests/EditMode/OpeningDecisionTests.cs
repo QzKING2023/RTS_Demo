@@ -1,5 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -157,7 +158,7 @@ namespace RtsDemo.Tests
         {
             using var w = TwoFactories(mass);
             uint initial = w.State.NextSimId;
-            // Atlas replacement orders in the simulation can have no ProducerId.
+            // Also cover an order identified only by its WorkAssignment.
             w.Orders.Add(new WorkOrder
             {
                 Id = 9, SeatIndex = 0, Kind = WorkKind.Production, Status = WorkStatus.Paused,
@@ -239,6 +240,34 @@ namespace RtsDemo.Tests
             Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(w.State.NextSimId, Is.EqualTo(initial + 1));
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.001));
+        }
+
+        [TestCase(Faction.Atlas, 140, 0), TestCase(Faction.Atlas, 175, 1)]
+        [TestCase(Faction.Lattice, 140, 0), TestCase(Faction.Lattice, 175, 1)]
+        public void UpgradesAndProductionShareTheSameBudget(Faction faction, int mass, int extraUnits)
+        {
+            var seat = CombatTestWorld.Funded(0, 4, 4, faction == Faction.Atlas
+                ? new ushort[] { 101, 106, 108, 108, 109, 109, 109, 109, 111, 112 }
+                : new ushort[] { 201, 206, 208, 208, 209, 209, 209, 209, 214, 214 });
+            seat.Faction = faction;
+            seat.StartingMass = mass;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 10);
+            w.EnableAi(42, 0);
+            w.StepFull(15);
+            uint initial = w.State.NextSimId;
+            // Isolate execution of an authorized investment from the development policy.
+            IFactionDoctrine doctrine = faction == Faction.Atlas ? new AtlasFactionDoctrine() : new LatticeFactionDoctrine();
+            w.Ai.Registry.Register(new StrategicIntelTests.PlanOverride(faction, doctrine, p => p.TargetTier = TechTier.T2));
+            w.StepAiFull();
+            w.StepFull(200);
+            var orders = w.Orders.AsNativeArray().ToArray();
+            Assert.That(orders, Has.Length.EqualTo(extraUnits + 1));
+            Assert.That(orders.All(o => o.Status == WorkStatus.Complete), Is.True);
+            var upgrade = orders.Single(o => o.UpgradeTier == TechTier.T2);
+            Assert.That(upgrade.InvestedMass, Is.EqualTo(140).Within(.01));
+            Assert.That(upgrade.InvestedEnergy, Is.EqualTo(480).Within(.01));
+            Assert.That(w.State.NextSimId - initial, Is.EqualTo(extraUnits));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.01));
         }
     }
 }

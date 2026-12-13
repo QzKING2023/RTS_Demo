@@ -111,7 +111,14 @@ namespace RtsDemo.AI
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
                 {
                     var factory = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == queued.FactorySimId);
-                    if (factory.Id == 0 || !c.Catalog.Value.TryGetById(queued.TargetUnitId, out var product)) continue;
+                    if (factory.Id == 0) continue;
+                    if (queued.UpgradeBaseTier != 0)
+                    {
+                        if (!work.ContainsKey(factory.Id))
+                            Reserve(factory, factory.Definition, WorkKind.FactoryUpgrade, upgrade: queued.UpgradeBaseTier);
+                        continue;
+                    }
+                    if (!c.Catalog.Value.TryGetById(queued.TargetUnitId, out var product)) continue;
                     Reserve(factory, product, WorkKind.Production);
                     c.ReserveSite(product, queued.ExitPosition, queued.NewOrderId);
                 }
@@ -140,6 +147,8 @@ namespace RtsDemo.AI
         float2 Remaining(WorkOrder order, UnitDefinitionBlob product)
         {
             float remaining = 1 - order.Progress;
+            if (WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out var mass, out var energy, out _))
+                return remaining * new float2(mass, energy);
             if (order.Kind == WorkKind.Repair)
             {
                 var target = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == order.TargetId);
@@ -148,10 +157,10 @@ namespace RtsDemo.AI
             return new float2(product.Combat.MassCost, product.Combat.EnergyCost) * remaining;
         }
 
-        WorkOrder Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target)
+        WorkOrder Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target, TechTier upgrade)
         {
-            var quote = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id };
-            quote.TargetId = target;
+            var quote = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id,
+                TargetId = target, UpgradeTier = upgrade };
             if (kind == WorkKind.Production && work.TryGetValue(actor.Id, out var prior))
             {
                 if (prior.InvestedMass == 0 && prior.InvestedEnergy == 0 && prior.Progress > 0 &&
@@ -166,10 +175,11 @@ namespace RtsDemo.AI
             return quote;
         }
 
-        internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production, uint target = 0)
+        internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production,
+            uint target = 0, TechTier upgrade = 0)
         {
             if (submitted.Contains(actor.Id) || kind == WorkKind.Repair && repairs.Contains(target)) return false;
-            float2 required = Committed + Remaining(Quote(actor, product, kind, target), product);
+            float2 required = Committed + Remaining(Quote(actor, product, kind, target, upgrade), product);
             if (work.TryGetValue(actor.Id, out var prior))
             {
                 if (kind != WorkKind.Production || prior.Kind != WorkKind.Production ||
@@ -181,14 +191,14 @@ namespace RtsDemo.AI
         }
 
         internal void Reserve(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind, uint target = 0,
-            WorkStatus status = WorkStatus.Active)
+            WorkStatus status = WorkStatus.Active, TechTier upgrade = 0)
         {
             if (work.TryGetValue(actor.Id, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 Committed -= Remaining(prior, previous);
                 if (prior.Kind == WorkKind.Production && IsCombat(previous)) PendingRoles[(int)previous.Identity.Role]--;
             }
-            var order = Quote(actor, product, kind, target);
+            var order = Quote(actor, product, kind, target, upgrade);
             order.Status = status;
             if (kind == WorkKind.Repair) repairs.Add(target);
             work[actor.Id] = order;

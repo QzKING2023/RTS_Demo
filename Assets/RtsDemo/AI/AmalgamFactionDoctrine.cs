@@ -22,7 +22,7 @@ namespace RtsDemo.AI
                 if(!identity.IsCommandCore)
                 {
                     if(c.Large) c.Maneuver(u,plan);
-                    else c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,plan.ObjectiveCell),plan.Objective);
+                    else DoctrinePlanning.Dispatch(plan, c, u);
                     continue;
                 }
                 var state=c.Manager.GetComponentData<MotherMassState>(u.Entity);

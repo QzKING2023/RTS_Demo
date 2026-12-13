@@ -583,6 +583,9 @@ namespace RtsDemo.AI
 
     internal static class DoctrinePlanning
     {
+        internal static void Dispatch(StrategicPlan plan, DoctrineContext c, FriendlyUnit unit) =>
+            c.Commands.Move(unit, ReachableGoal(c, unit, plan.ObjectiveCell), plan.Objective);
+
         internal static int2 ReachableGoal(DoctrineContext c,FriendlyUnit u,int2 target) =>
             c.Routes.Resolve(c,u,target);
 

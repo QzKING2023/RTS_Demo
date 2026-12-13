@@ -32,7 +32,7 @@ namespace RtsDemo.AI
                 }
                 else if(c.Large && !id.IsStructure) c.Maneuver(u,plan);
                 else if(!id.IsStructure)
-                    c.Commands.Move(u,DoctrinePlanning.ReachableGoal(c,u,plan.ObjectiveCell),plan.Objective);
+                    DoctrinePlanning.Dispatch(plan, c, u);
             }
         }
 
@@ -262,12 +262,13 @@ namespace RtsDemo.AI
             if(c.Large) tier=forward || gateSlot==4?TechTier.T2:gateSlot==7?TechTier.T3:TechTier.T1;
             int strikeProduct=gateSlot%4==1?205:217;
             if(c.Endgame) tier=strikeProduct==217?TechTier.Experimental:TechTier.T2;
-            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2))
+            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2) &&
+                (c.Large || c.Budget.CanFund(u, u.Definition, WorkKind.GateUpgrade, upgrade: gate.Tier + 1)))
             {
                 c.Commands.Work(u,WorkKind.GateUpgrade,u.Definition,u.Pose.Position,upgrade:(TechTier)((int)gate.Tier+1));
                 return;
             }
-            ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward?(ushort)212:(ushort)0;
+            ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward && gate.Tier>=TechTier.T2?(ushort)212:(ushort)0;
             if(c.Large && c.Planned(206)<6 && (!forward || c.Planned(206)==0)) required=206;
             if(c.Endgame)
             {

@@ -28,8 +28,7 @@ namespace RtsDemo.AI
                 else if (!id.IsStructure)
                 {
                     if(c.Large) { c.Maneuver(unit,plan); continue; }
-                    var goal = ReachableGoal(c,unit,plan.ObjectiveCell);
-                    c.Commands.Move(unit,goal,plan.Objective);
+                    Dispatch(plan, c, unit);
                 }
             }
         }
@@ -171,7 +170,8 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if(targetTier>state.BaseTier)
+            if(targetTier>state.BaseTier && (c.Large ||
+                c.Budget.CanFund(u, u.Definition, WorkKind.FactoryUpgrade, upgrade: state.BaseTier + 1)))
             {
                 if(!active) c.Commands.Retool(u,default,u.Pose.Position,state.BaseTier+1);
                 return;
