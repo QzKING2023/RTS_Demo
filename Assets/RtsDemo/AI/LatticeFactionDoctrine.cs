@@ -58,6 +58,7 @@ namespace RtsDemo.AI
             }
             ushort id=0;
             int2 goal=p.Deposit??p.ObjectiveCell;
+            float2? bridge = null;
             if(c.Large)
             {
                 var deposit=c.Expansion(u,207);
@@ -76,6 +77,13 @@ namespace RtsDemo.AI
                 else if(!p.Recovery && gates<c.Macro.WarGatesPerSeat) id=208;
                 else if(!DoctrinePlanning.Pending(c,209) && c.Planned(209)<2+gates) id=209;
                 else return false;
+            }
+            else if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
+                (!p.EstablishIncome || !p.Deposit.HasValue || c.Budget.IncomePending) &&
+                TryReconnect(c, u, out var relaySite))
+            {
+                id = 213;
+                bridge = relaySite;
             }
             else
             {
@@ -108,7 +116,8 @@ namespace RtsDemo.AI
             }
             if(!c.Catalog.Value.TryGetById(id,out var def)) return false;
             float2 position;
-            if(id==207) position=c.Center(goal);
+            if (bridge.HasValue) position = bridge.Value;
+            else if(id==207) position=c.Center(goal);
             else if(id==213)
             {
                 if(!FirstRelay(c,def,goal,out position)) return false;
@@ -164,7 +173,22 @@ namespace RtsDemo.AI
             return true;
         }
 
-        static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position)
+        static bool TryReconnect(DoctrineContext c, FriendlyUnit builder, out float2 site)
+        {
+            site = default;
+            if (!c.Catalog.Value.TryGetById(213, out var relay) ||
+                !c.Budget.CanFund(builder, relay, WorkKind.Construction)) return false;
+            foreach (var gate in c.Allies)
+            {
+                if (gate.Seat != builder.Seat || gate.Definition.Identity.NodeKind != LatticeNodeKind.WarGate ||
+                    !Connection(c, gate).Disconnected) continue;
+                if (FirstRelay(c, relay, c.Cell(gate.Pose.Position), out site, builder)) return true;
+            }
+            return false;
+        }
+
+        static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position,
+            FriendlyUnit builder = default)
         {
             var queue=new Queue<(float2 pos,int2 first,bool root)>();
             var seen=new HashSet<int2>();
@@ -184,6 +208,12 @@ namespace RtsDemo.AI
                     var pos=c.Center(cell);
                     if(seen.Contains(cell) || c.Observation.Deposits.Contains(cell) ||
                         !LatticeNetwork.CanLink(ref c.Map.Value,node.pos,pos) || !c.Free(relay,pos)) continue;
+                    if (builder.Id != 0 && builder.Definition.Identity.IsStructure)
+                    {
+                        // A core can reach less far than a link. Longer chains need a mobile builder.
+                        if (!node.root || math.distance(builder.Pose.Position, pos) > builder.Definition.Economy.WorkRange)
+                            continue;
+                    }
                     seen.Add(cell);
                     queue.Enqueue((pos,node.root?cell:node.first,false));
                 }

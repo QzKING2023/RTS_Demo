@@ -18,7 +18,7 @@ namespace RtsDemo.AI
             if ((Recovery || !Budget.Generator) && !Budget.PowerPending) return BuildNeed.Power;
             if (Recovery) return BuildNeed.None;
             if (canTrainWorker && !Budget.Worker) return BuildNeed.Worker;
-            if (Budget.Producers == 0 && !Budget.ProducerPending) return BuildNeed.Production;
+            if (Budget.Producers == 0 && !Budget.ProducerPending && !Budget.RelayPending) return BuildNeed.Production;
             if (Shield && !Budget.Shield) return BuildNeed.Shield;
             if (Expand && canExpand && !Budget.IncomePending) return BuildNeed.Income;
             if (Power && !Budget.PowerPending) return BuildNeed.Power;
@@ -41,9 +41,12 @@ namespace RtsDemo.AI
             {
                 e.MassGeneration = o.Budget.Generation.x;
                 e.EnergyGeneration = o.Budget.Generation.y;
+                e.EnergyDemand = o.Budget.ActiveDemand.y;
+                e.PendingRecoveryEnergyDemand = o.Budget.RecoveryDemand.y;
             }
             float deficit = math.max(e.EnergyDemand,e.PendingRecoveryEnergyDemand) - e.EnergyGeneration;
-            bool recovery = e.UsesEnergy && (e.EnergyStalled || deficit > 0 && e.EnergyStored <= deficit * 2);
+            bool recovery = e.UsesEnergy && (e.EnergyStalled || deficit > 0 &&
+                (e.EnergyStored <= deficit * 2 || o.Budget?.WaitingForPower == true));
             var p = new StrategicPlan { TargetTier = o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
                 Domains = CombatDomainMask.Land, Recovery = recovery, Power = e.UsesEnergy &&
                 (recovery || e.EnergyGeneration <= e.EnergyDemand), Deposit = o.Deposit, Wreck = o.Wreck,
@@ -52,7 +55,7 @@ namespace RtsDemo.AI
                 Expand = !recovery && e.MassGeneration > 0 && o.CombatCount != 0 };
             if (o.Budget != null && e.UsesEnergy && e.EnergyGeneration < 40 && o.Budget.Producers > 0)
                 p.Power = true;
-            if (o.CombatCount >= 2 && !recovery && e.MassThrottle >= .9f &&
+            if (o.CombatCount >= 2 && !recovery && o.Budget?.NeedsRecovery != true && e.MassThrottle >= .9f &&
                 (o.Budget == null ? e.MassStored + e.MotherMassStored + e.MassGeneration * 10 > e.MassDemand * 10 :
                     e.UsesEnergy && math.all(o.Budget.Available > 0)) &&
                 p.TargetTier < TechTier.Experimental) p.TargetTier++;
