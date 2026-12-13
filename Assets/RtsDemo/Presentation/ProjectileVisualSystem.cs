@@ -191,7 +191,7 @@ namespace RtsDemo.Presentation
                 float t = ticks / (float)MatchState.TickRate;
                 if (t >= shot.Lifetime) continue;
                 float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
-                float3 origin = view?.Origin(shot.SourceId, shot.LaunchTick, shot.Origin) ?? shot.Origin;
+                float3 origin = view?.Origin(shot) ?? shot.Origin;
                 if (ticks == 0 || view != null && view.StartsAtEmitter(shot)) pos = origin;
                 bool enemy = team >= 0 && shot.Team != team;
                 bool model = view != null && view.HasModelEffect(shot.ShotId);
@@ -199,7 +199,7 @@ namespace RtsDemo.Presentation
                     (!enemy || Visible(ref map.Value,origin)))
                     Add(Flash,origin,Quaternion.identity,model);
                 if (!InView(pos) || enemy && !Visible(ref map.Value,pos)) continue;
-                view?.MarkVisible(shot.ShotId);
+                view?.MarkVisible(shot.ShotId, origin);
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
                 int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
                 Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?

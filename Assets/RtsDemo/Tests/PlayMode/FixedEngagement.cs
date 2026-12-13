@@ -113,7 +113,7 @@ namespace RtsDemo.Tests.PlayMode
             return Object.FindObjectsByType<UnitAppearance>().SingleOrDefault(m => m.transform.position == center);
         }
 
-        public void Step() => Step(Spectator);
+        public void Step(float phase = 1) => Step(Spectator, phase);
 
         public static IEnumerator Check(ushort id, UnitAppearance sample = null)
         {
@@ -260,7 +260,7 @@ namespace RtsDemo.Tests.PlayMode
             finally { RenderTexture.active = previous; }
         }
 
-        internal static void Step(SpectatorBootstrap spectator)
+        internal static void Step(SpectatorBootstrap spectator, float phase = 1)
         {
             var world = spectator.ActiveWorld;
             var manager = world.EntityManager;
@@ -273,7 +273,8 @@ namespace RtsDemo.Tests.PlayMode
                 group.RateManager = null;
                 group.Enabled = true;
                 var tick = manager.GetComponentData<MatchState>(spectator.ActiveMatch).Tick + 1;
-                world.SetTime(new Unity.Core.TimeData(tick / (double)MatchState.TickRate, 1f / MatchState.TickRate));
+                // Restore a display time 'phase' of a fixed interval after this commit.
+                world.SetTime(new Unity.Core.TimeData(time.ElapsedTime - phase / (double)MatchState.TickRate, 1f / MatchState.TickRate));
                 group.Update();
                 Assert.That(manager.GetComponentData<MatchState>(spectator.ActiveMatch).Tick, Is.EqualTo(tick));
             }

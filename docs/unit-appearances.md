@@ -24,11 +24,15 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 
 ## 动作与表现挂点
 
-继承 `UnitAppearance`，重写 `protected override void OnMotion(UnitMotion motion)`。实战和预览通过 `model.Pose(motion)` 应用姿态，`model.Motion` 可读回。按绝对值设置子节点或着色器，不累加位移。暂停中可多次收到同一姿态。根节点直接使用已提交中心和方向，转向余量只作用于局部动作。
+继承 `UnitAppearance`，重写 `protected override void OnMotion(UnitMotion motion)`。实战和预览通过 `model.Pose(motion)` 应用姿态，`model.Motion` 可读回。按绝对值设置子节点或着色器，不累加位移。暂停中可多次收到同一姿态。根节点在相邻的两个获准 Tick 之间插值，转向余量只作用于局部动作。
+
+镜头在当帧固定步结束后调用 [`SpectatorMotion.TryGetPose(manager, unit, out var pose, out var continuity)`](../Assets/RtsDemo/Presentation/SpectatorMotion.cs)。`pose.Center` 和 `pose.HeadingRadians` 与模型、旧外观和战术标记共享同一基准，不含装饰性振动、倾斜、抬高或形变。插值相位取 ECS 显示时间与最近一次固定步时间之差除以 1/30 秒，限制在 0 至 1。暂停冻结相位。
+
+选择和跟随需要同时保存本局的 `Entity` 和 `continuity`。每帧重验，包括全图。查询失败或该实体的 `continuity` 改变就解除目标。即使只在两帧之间失去一个 Tick 的光学识别，旧记录也会失效。暂停切队调用 `ApplyObserverIntel` 立即重验，双方都能识别的对象保持同一身份，新观察方的插值从当前样本重新开始。重开时清除本局引用。
 
 | 输入 | 约定 |
 | --- | --- |
-| `Tick`、`Time` | 30 Hz 的提交序号和比赛秒数。暂停保持，变速随提交推进。 |
+| `Tick`、`Time` | 30 Hz 的最新提交序号和插值后的表现秒数。暂停保持，变速随比赛推进。 |
 | `Speed`、`Turn` | 实际水平速度占目录速度的比例，范围 0 到 1。带符号的转向余量在 −1 到 1 之间，向右为正，每 Tick 衰减。 |
 | `AimDegrees`、`GroundNormal` | 相对主体的瞄准角（度）及局部地面法线。平地法线为 `Vector3.up`。 |
 | `ShotTick`、`HitTick` | 本次连续识别中最近一次真实发射及掉血的 Tick，0 表示尚未发生。用冷却推进判定发射，耗能失败不会触发。 |
@@ -36,7 +40,7 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 | `ShotNumber` | 连续观察期间的发射序号，从 1 开始。多挂点模型可在 `OnMotion` 中切换 `EffectOrigin`。 |
 | `Death` | 存活为 0。全知或己方可见残骸时，转换后依次为 1/6 至 1，随后回收。基础样模直接隐去，子类可演出这六个 Tick。终局停止推进，未结束的摧毁动作立即回收。 |
 
-姿态生效后读取挂点世界位置。发射闪光和首帧弹体从该点出现，闪光留在原地，弹体之后沿既有模拟轨迹。短光束起点跟随挂点，终点仍为实际事件位置。全图隐藏模型期间，持续识别的单位仍保留动作与发射记录。观察方切换或来源失去识别都会取消旧效果。
+姿态生效后读取挂点世界位置。旧外观使用插值后的中心。模型的首个可见 Tick 内，闪光和弹体随当前挂点移动。之后闪光留在最后的发射位置，弹体沿既有模拟轨迹。短光束起点跟随挂点，终点仍为实际事件位置。全图隐藏模型期间，持续识别的单位仍保留动作与发射记录。观察方切换或来源失去识别都会取消旧效果。
 
 ## 固定交战与截图
 
@@ -45,6 +49,8 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 [FixedEngagement](../Assets/RtsDemo/Tests/PlayMode/FixedEngagement.cs) 复用 Twin Straits 种子 42 的 4v4 静止开场，16 个机动单位，额外部署全为陆地。席位 0、4 选择指定阵营，各抽一个代表单位置于格 (34,12)、(37,12)，目标格互换。全知视角下沿岸相向移动，起点 XZ 分别为 (138,50)、(150,50)，首轮攻击在 Tick 15。检查攻击、受击、摧毁和重开后的坡道接地与双方视野。与同一开场的旧外观逐 Tick 对照模拟摘要。
 
 两两对照可用 `using var duel = new FixedEngagement(); duel.Launch(111, 214);`。等一个渲染帧后调用 `duel.Step()` 推进一个 Tick，`yield return null` 等待表现更新。用 `duel.View` 调整机位，`duel.CaptureFrame(target, pixels)` 捕获当帧效果。测试夹具会恢复自动推进。
+
+`duel.Step(.5f)` 在相邻提交正中取景，默认相位 1 保留 B1 的提交帧检查。把 `B2_MOTION_CAPTURE_DIR` 设为绝对输出目录，运行 `UnitMotionPlayModeTests.MixedAppearancesShareEachFrameAndKeepCommittedActionTimes`，可保存 1280×720 全知视角下的连续帧。111 对旧 311、311 对旧 111 使用近景，214 对旧 111 使用战术机位。文件名中的 `half` 与 `end` 分别对应同一 Tick 的中间和终点。测试覆盖第 1 至 19 Tick，在第 1、2 和 14 至 17 Tick 取图。
 
 运行 [UnitMotionPlayModeTests](../Assets/RtsDemo/Tests/PlayMode/UnitMotionPlayModeTests.cs) 可单独检查样模。EditMode 的 `HeightEligibilityTests.IdentificationLossAndChangingTheViewDoNotChangeCommittedEvents` 用已有的水下单位 104、120 验证声呐仅显示水面上方 0.15 的匿名信号。
 
