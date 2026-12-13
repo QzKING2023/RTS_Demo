@@ -310,11 +310,7 @@ namespace RtsDemo.Simulation
                         module = UniversalFactoryMath.ModuleForDomain(target.Identity.Domain);
                     if (!UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain)) continue;
                 }
-                else if (module == FactoryModuleKind.None)
-                {
-                    factories[unit.Entity] = factory;
-                    continue;
-                }
+                else if (module == FactoryModuleKind.None) continue;
 
                 float investedMass = 0, investedEnergy = 0;
                 if (oldIndex >= 0)
@@ -404,8 +400,13 @@ namespace RtsDemo.Simulation
                     if (order.SeatIndex == unit.Owner.SeatIndex &&
                         (order.Kind == WorkKind.Production || order.Kind == WorkKind.FactoryUpgrade))
                     {
-                        if (order.Status <= WorkStatus.Paused) factory.ActiveOrderId = order.Id;
-                        if (order.Status != WorkStatus.Canceled) factory.RetoolProgress = order.Progress;
+                        if (order.Status <= WorkStatus.Paused)
+                        {
+                            factory.ActiveOrderId = order.Id;
+                            factory.RetoolProgress = order.Progress;
+                        }
+                        else if (order.Kind == WorkKind.Production && order.Status == WorkStatus.Complete)
+                            factory.RetoolProgress = order.Progress;
                     }
                 }
                 factories[unit.Entity] = factory;
@@ -513,8 +514,8 @@ namespace RtsDemo.Simulation
                 }
                 else if (order.Kind == WorkKind.FactoryUpgrade)
                 {
-                    if (!byId.TryGetValue(order.ProducerId, out int index) ||
-                        !BelongsTo(participants[index], seat.SeatIndex) ||
+                    if (order.Id == 0 || faction != Faction.Atlas || !byId.TryGetValue(order.ProducerId, out int index) ||
+                        !BelongsTo(participants[index], seat.SeatIndex) || participants[index].Assignment.OrderId != order.Id ||
                         !factories.TryGetComponent(participants[index].Entity, out var factory) ||
                         factory.ActiveOrderId != order.Id || factory.BaseTier + 1 != order.UpgradeTier ||
                         !PrepareUpgrade(order, participants[index], ref request))

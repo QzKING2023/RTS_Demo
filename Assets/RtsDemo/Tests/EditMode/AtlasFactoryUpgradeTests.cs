@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using RtsDemo.Core;
+using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -8,11 +10,11 @@ namespace RtsDemo.Tests
 {
     public class AtlasFactoryUpgradeTests
     {
-        static CombatTestWorld World(float power = 2, float mass = 1200, float energy = 4000)
+        static CombatTestWorld World(float power = 2)
         {
             var seat = StreamingEconomyTests.Seat(0, 108, 108);
-            seat.StartingMass = seat.MassStorageCap = mass;
-            seat.StartingEnergy = seat.EnergyStorageCap = energy;
+            seat.StartingMass = seat.MassStorageCap = 1200;
+            seat.StartingEnergy = seat.EnergyStorageCap = 4000;
             return new CombatTestWorld(new[] { seat, StreamingEconomyTests.Seat(4) }, configure: a =>
             {
                 StreamingEconomyTests.Quiet(a);
@@ -33,6 +35,72 @@ namespace RtsDemo.Tests
                 NewOrderId = order, FactorySimId = producer, TargetUnitId = unit, UpgradeBaseTier = tier,
                 ExitPosition = producer == 2 ? new float2(14, 10) : new float2(6, 18)
             });
+
+        [Test]
+        public void MassThrottleAndPowerLossReplayThroughRecoveryAndSpectatorUnlock()
+        {
+            List<TickDigest> Run(bool reverse)
+            {
+                var seat = CombatTestWorld.Funded(0, 2, 3, 101, 108, 109, 107);
+                seat.StartingMass = 0;
+                seat.StartingEnergy = 120;
+                using var w = new CombatTestWorld(new[] { seat, StreamingEconomyTests.Seat(4) },
+                    deposits: new[] { new int2(5, 3) }, reverseAllocation: reverse, configure: a =>
+                    {
+                        StreamingEconomyTests.Quiet(a);
+                        if (a.UnitId == 107) a.Economy.ExtractionRate = 35f / 3;
+                        if (a.UnitId == 109) a.Economy.EnergyGeneration = 90;
+                    });
+                w.Place(w.Units[3], 22, 14);
+                var generator = w.Units[2];
+                var hp = w.Manager.GetComponentData<Health>(generator);
+                w.Manager.RemoveComponent<Health>(generator);
+                var trace = new List<TickDigest>();
+                var collector = new SpectatorTelemetryCollector(8);
+                var snapshot = new SpectatorTelemetrySnapshot();
+                SeatTelemetrySnapshot Advance(int ticks)
+                {
+                    for (int i = 0; i < ticks; i++)
+                    {
+                        w.StepEconomy();
+                        trace.Add(TickDigest.Capture(w.Manager, w.Match));
+                    }
+                    collector.Sample(w.Manager, w.Match, null, snapshot, 1);
+                    return snapshot.Seats[0];
+                }
+
+                Upgrade(w, 1, TechTier.T2);
+                var limited = Advance(45);
+                Assert.That(limited.Anomalies, Is.EqualTo(SeatAnomalyFlags.MassStall));
+                Assert.That(limited.Economy.MassThrottle, Is.EqualTo(.5).Within(.001));
+                Assert.That(limited.Economy.EnergyStored, Is.EqualTo(60).Within(.001));
+                Assert.That(w.Orders[0].Progress, Is.EqualTo(.125).Within(.001));
+                var stalled = Advance(47);
+                Assert.That(stalled.Anomalies, Is.EqualTo(SeatAnomalyFlags.EnergyStall));
+                Assert.That(stalled.Economy.PendingRecoveryEnergyDemand, Is.EqualTo(80).Within(.001));
+                Assert.That(stalled.FactoryTier, Is.EqualTo(TechTier.T1));
+                var held = w.Orders[0];
+                Assert.That(held.Progress, Is.EqualTo(.25).Within(.001));
+                Advance(15);
+                Assert.That(w.Orders[0], Is.EqualTo(held));
+
+                w.Manager.AddComponentData(generator, hp);
+                var resumed = Advance(1);
+                Assert.That(resumed.Economy.EnergyStalled, Is.False);
+                Assert.That(w.Orders[0].Progress, Is.GreaterThan(held.Progress));
+                var completed = Advance(254);
+                Assert.That(completed.FactoryTier, Is.EqualTo(TechTier.T2));
+                Assert.That(completed.Factories, Is.EqualTo(1));
+                Assert.That(completed.Ledger.Land.Built, Is.Zero);
+                Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+                Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(140).Within(.001));
+                Assert.That(w.Orders[0].InvestedEnergy, Is.EqualTo(480).Within(.001));
+                Assert.That(Factory(w).RetoolProgress, Is.Zero, "No upgrade credit carries over to production.");
+                return trace;
+            }
+
+            Assert.That(TickDigest.FirstDifference(Run(false), Run(true)), Is.Null);
+        }
 
         [TestCase(false, false)]
         [TestCase(false, true)]
@@ -61,6 +129,19 @@ namespace RtsDemo.Tests
             Assert.That(w.Orders[0].Progress, Is.LessThan(1));
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(before.MassStored));
             Assert.That(w.Economy[0].EnergyStored, Is.EqualTo(before.EnergyStored));
+        }
+
+        [Test]
+        public void AnUnassignedOrderCannotUnlockAnIdleFactory()
+        {
+            using var w = World();
+            w.Orders.Add(new WorkOrder
+                { Kind = WorkKind.FactoryUpgrade, ProducerId = 2, UpgradeTier = TechTier.T2, Progress = 1 });
+            w.StepEconomy();
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
+            Assert.That(Factory(w).BaseTier, Is.EqualTo(TechTier.T1));
+            Assert.That(w.Economy[0].MassSpent, Is.Zero);
+            Assert.That(w.Economy[0].EnergySpent, Is.Zero);
         }
 
         [Test]
