@@ -103,6 +103,7 @@ namespace RtsDemo.Presentation.UI
         private Button nearView, tacticalView, mapView;
         private StrategicZoomController cameraControl;
         private VisualElement selection;
+        private Label followMode;
 
         // Match orchestrator modal
         private VisualElement modalBackdrop;
@@ -296,6 +297,8 @@ namespace RtsDemo.Presentation.UI
                 return;
             }
             bool following = cameraControl.FollowedUnit != Entity.Null;
+            followMode.style.display = following ? DisplayStyle.Flex : DisplayStyle.None;
+            followMode.text = cameraControl.IsChasing ? "F  CHASE" : "F  FREE";
             if (selection.ClassListContains("following") != following)
             {
                 selection.EnableInClassList("following", following);
@@ -350,6 +353,8 @@ namespace RtsDemo.Presentation.UI
             selection.style.position = Position.Absolute;
             selection.style.display = DisplayStyle.None;
             selection.generateVisualContent += DrawSelection;
+            followMode = new Label { name = "follow-mode", pickingMode = PickingMode.Ignore };
+            selection.Add(followMode);
             Root.Insert(0, selection);
             diagnostics = rootElement.Q<Label>("developer-diagnostics");
 
