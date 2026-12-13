@@ -311,7 +311,7 @@ Start in Free Orbit. Orbit any battlefield point or identifiable object. Free Fl
 
 Free Follow tracks position while the viewer chooses the angle and distance. Chase Follow eases behind and above the direction of travel, filtering out roll and vibration. Aircraft default to Chase Follow and other objects to Free Follow. Allow switching and manual orbit in either mode.
 
-When zooming out, gradually reduce the target's influence on framing. Zooming back in returns to its current position if it remains identifiable. Panning, choosing another object, destruction or losing identification cancels the previous follow, even at full map. Release camera motion smoothly without sampling any newly hidden position. Radar and sonar contacts alone never authorize a follow.
+When zooming out, gradually reduce the target's influence on framing. Reversing before the full map is displayed returns to the target if it remains identifiable. Once the full map is displayed, scrolling in over terrain or water releases follow and zooms toward the pointer. Scrolling over the HUD or map margins leaves follow intact. Panning, choosing another object, destruction or losing identification cancels the previous follow, even at full map. Release camera motion smoothly without sampling any newly hidden position. Radar and sonar contacts alone never authorize a follow.
 
 **Underwater observation.** Allow a continuous passage through the water surface to explore the seabed or follow an identified submerged unit. Use light attenuation, underwater fog and suspended particles to convey depth. Keep the waterline and seabed readable from both sides. Entering the water grants no additional vision.
 
