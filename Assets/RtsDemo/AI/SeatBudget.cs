@@ -111,7 +111,11 @@ namespace RtsDemo.AI
                         else Upkeep += profile.EnergyUpkeep;
                     }
                 }
-                if (unit.Definition.Economy.BuildPower <= 0 ||
+            }
+            ReleaseInvalidWork();
+            foreach (var unit in c.Allies)
+            {
+                if (unit.Seat != c.Seat.SeatIndex || unit.Definition.Economy.BuildPower <= 0 ||
                     !DoctrinePlanning.Active(c, unit, out var order) || order.SeatIndex != unit.Seat ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 work[unit.Id] = order;
@@ -142,6 +146,26 @@ namespace RtsDemo.AI
                 foreach (var queued in c.Manager.GetBuffer<AmalgamFissionCommand>(c.Match))
                     if (c.Catalog.Value.TryGetById(queued.UnitId, out var product))
                         ReserveFission(queued.MotherSimId, product, queued.SpawnCell, queued.SplitMass);
+        }
+
+        void ReleaseInvalidWork()
+        {
+            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+            c.Orders.Refresh(orders);
+            foreach (int index in c.Orders.Active)
+            {
+                var order = orders[index];
+                if (order.SeatIndex != c.Seat.SeatIndex || order.Status > WorkStatus.Paused) continue;
+                if (order.Kind == WorkKind.Repair)
+                {
+                    var target = c.Allies.Find(u => u.Seat == order.SeatIndex && u.Id == order.TargetId);
+                    if (target.Id != 0 && builders.Exists(b => c.Assignment(b.actor).OrderId == order.Id &&
+                        math.distance(b.actor.Pose.Position, target.Pose.Position) <= b.actor.Definition.Economy.WorkRange))
+                        continue;
+                }
+                else if (!DepositPlanning.Occupied(c, order)) continue;
+                orders.ElementAt(index).Status = WorkStatus.Canceled;
+            }
         }
 
         internal void ReleaseMine(WorkOrder order, UnitDefinitionBlob product)

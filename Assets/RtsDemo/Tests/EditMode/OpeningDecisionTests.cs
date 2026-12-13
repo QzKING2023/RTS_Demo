@@ -177,6 +177,45 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(mass - 17.5 - (products - 1) * 35).Within(.001));
         }
 
+        [TestCase(Faction.Atlas, false), TestCase(Faction.Lattice, false)]
+        [TestCase(Faction.Atlas, true), TestCase(Faction.Lattice, true)]
+        public void MobileRepairTargetMustRemainInRangeOfAnAssignedBuilder(Faction faction, bool assistant)
+        {
+            ushort core = faction == Faction.Atlas ? (ushort)101 : (ushort)201;
+            ushort mobile = faction == Faction.Atlas ? (ushort)111 : (ushort)214;
+            var seat = CombatTestWorld.Funded(0, 3, 5, assistant ?
+                new[] { core, mobile, (ushort)(core + 5) } : new[] { core, mobile });
+            seat.Faction = faction;
+            seat.StartingMass = 42;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 12,
+                deposits: new[] { new int2(3, 7) });
+            w.Place(w.Units[1], 18, 22);
+            w.Manager.SetComponentData(w.Units[1], new Health { Current = 70 });
+            w.Orders.Add(new WorkOrder
+            {
+                Id = 1, ProducerId = 1, UnitId = mobile, TargetId = 2,
+                Kind = WorkKind.Repair, Position = w.Pose(1).Position
+            });
+            StreamingEconomyTests.Assign(w, 0, 1);
+            if (assistant)
+            {
+                w.Place(w.Units[2], 22, 22);
+                StreamingEconomyTests.Assign(w, 2, 1);
+            }
+            w.StepFull(15);
+            float paid = w.Orders[0].InvestedMass;
+            Assert.That(paid, Is.Positive);
+            w.Place(w.Units[1], 30, 22);
+            w.EnableAi(42, 0);
+            w.Ai.Update();
+            w.Manager.SetComponentData(w.Units[1], new LandOrder());
+            w.StepFull(120);
+            Assert.That(w.Orders[0].Status, Is.EqualTo(assistant ? WorkStatus.Complete : WorkStatus.Canceled));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(assistant ? 17.5f : paid).Within(.001));
+            if (assistant) Assert.That(w.Manager.GetComponentData<Health>(w.Units[1]).Current, Is.EqualTo(140));
+            else Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+        }
+
         [TestCase(WorkStatus.Active, false), TestCase(WorkStatus.Paused, false)]
         [TestCase(WorkStatus.Active, true), TestCase(WorkStatus.Canceled, false)]
         public void LosingOrCancelingTheBuilderReleasesItsSiteAndResources(WorkStatus status, bool detached)
