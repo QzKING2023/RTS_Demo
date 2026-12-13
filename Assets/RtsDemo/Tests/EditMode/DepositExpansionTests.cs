@@ -127,6 +127,31 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(8).Within(.001));
         }
 
+        [TestCase(false), TestCase(true)]
+        public void LatticeAddsARelayOnlyWhenItsSecondMineNeedsOne(bool outsideAnchor)
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 201);
+            seat.Faction = Faction.Lattice;
+            var second = new int2(outsideAnchor ? 7 : 5, 5);
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Seat(4, 37, 5, 201, troops: 0) }, 40, 12,
+                configure: def => { if (def.UnitId == 201) def.Combat.OpticalRange = 20; },
+                deposits: new[] { new int2(2, 5), second });
+            w.EnableAi(42, 0);
+            for (int i = 0; i < 2400 && !w.State.Finished && w.Economy[0].MassGeneration < 8; i++) w.StepAiFull();
+            TestContext.WriteLine($"Second deposit {second}, income {w.Economy[0].MassGeneration} at Tick {w.State.Tick}.");
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(8));
+            var mine = OwnedExtractor(w, second, 207);
+            var link = w.Manager.GetComponentData<LatticeConnection>(mine);
+            Assert.That(link.Disconnected, Is.False);
+            var parent = w.Manager.GetComponentData<UnitIdentity>(w.Find(link.ParentId));
+            Assert.That(parent.NodeKind, Is.EqualTo(outsideAnchor ? LatticeNodeKind.Relay : LatticeNodeKind.Prime));
+            Assert.That(w.Orders.AsNativeArray().ToArray().Any(o => o.UnitId == 213 && o.Status == WorkStatus.Complete),
+                Is.EqualTo(outsideAnchor));
+            double before = w.Economy[0].TotalMassGenerated;
+            w.StepFull(30);
+            Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(8).Within(.001));
+        }
+
         [TestCase(true), TestCase(false)]
         public void LatticeRebuildsInAConnectedAnchorAreaDespiteCloserIneligibleDeposits(bool shallows)
         {

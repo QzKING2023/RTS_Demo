@@ -10,7 +10,8 @@ namespace RtsDemo.AI
     internal sealed class FieldDispatch
     {
         readonly DoctrineContext c;
-        readonly (uint actor, int2 goal) guard, scout;
+        readonly (uint actor, int2 goal) guard;
+        readonly (uint actor, int2 goal, float2? destination) scout;
         readonly Dictionary<uint, int2> defenders = new();
 
         internal FieldDispatch(DoctrineContext context)
@@ -49,9 +50,9 @@ namespace RtsDemo.AI
         }
 
         // The echo provides a location, never a unit identity or height.
-        (uint, int2) InvestigateEcho()
+        (uint, int2, float2?) InvestigateEcho()
         {
-            (uint, int2) chosen = default;
+            (uint, int2, float2?) chosen = default;
             float nearest = float.PositiveInfinity;
             foreach (var contact in c.Observation.Contacts)
             {
@@ -59,16 +60,26 @@ namespace RtsDemo.AI
                 var cell = c.Cell(contact.Echo.Position);
                 float distance = math.distancesq((float2)cell, c.Observation.Home);
                 if (distance >= nearest) continue;
-                float range = 0;
+                float range = 0, travel = float.PositiveInfinity;
                 foreach (var unit in c.Allies)
                 {
                     var def = unit.Definition;
-                    if (!Available(unit) || def.Combat.OpticalRange <= range ||
-                        (contact.Echo.Mask & IntelMask.Sonar) != 0 && def.Combat.SonarRange <= 0 ||
-                        !CanReach(unit, cell)) continue;
-                    chosen = (unit.Id, cell);
+                    if (!Available(unit) || def.Combat.OpticalRange <= 0 || def.Combat.OpticalRange < range ||
+                        (contact.Echo.Mask & IntelMask.Sonar) != 0 && def.Combat.SonarRange <= 0) continue;
+                    // A radar echo can be within sight from a reachable shore. Only the
+                    // simulation may resolve identity and occlusion after the scout arrives.
+                    var approach = DoctrinePlanning.ReachableGoal(c, unit, cell);
+                    bool fromShore = math.any(approach != cell);
+                    if (fromShore && ((contact.Echo.Mask & IntelMask.Radar) == 0 ||
+                        math.distance(c.Center(approach), contact.Echo.Position) > def.Combat.OpticalRange)) continue;
+                    // At equal sight range prefer direct access, then the closer
+                    // observation point. Keep SimId order for equivalent choices.
+                    float leg = fromShore ? math.distancesq(unit.Pose.Position, c.Center(approach)) : 0;
+                    if (def.Combat.OpticalRange == range && leg >= travel) continue;
+                    chosen = (unit.Id, approach, fromShore ? c.Center(approach) : null);
                     nearest = distance;
                     range = def.Combat.OpticalRange;
+                    travel = leg;
                 }
             }
             return chosen;
@@ -135,6 +146,7 @@ namespace RtsDemo.AI
             }
             int priority = 0;
             float best = float.PositiveInfinity;
+            float2? destination = null;
             foreach (var contact in c.Observation.Contacts)
             {
                 if ((contact.Echo.Mask & IntelMask.Optical) == 0 || contact.Health <= 0) continue;
@@ -144,13 +156,16 @@ namespace RtsDemo.AI
                 if (rank < priority || rank == priority && distance >= best ||
                     !Approach(unit, contact, out var goal)) continue;
                 cell = goal;
+                // Eligibility used the approach center. A land unit would otherwise
+                // stop at the near edge of the cell, potentially still out of range.
+                destination = math.any(cell != c.Cell(contact.Echo.Position)) ? c.Center(cell) : null;
                 priority = rank;
                 best = distance;
             }
             if (priority != 0)
                 c.Commands.Move(unit, cell, priority == 3 ? AiObjectiveKind.Assault :
-                    priority == 2 ? AiObjectiveKind.Raid : AiObjectiveKind.Contest);
-            else if (unit.Id == scout.actor) c.Commands.Move(unit, scout.goal, AiObjectiveKind.Scout);
+                    priority == 2 ? AiObjectiveKind.Raid : AiObjectiveKind.Contest, destination);
+            else if (unit.Id == scout.actor) c.Commands.Move(unit, scout.goal, AiObjectiveKind.Scout, scout.destination);
             else if (unit.Id == guard.actor) c.Commands.Move(unit, guard.goal, AiObjectiveKind.Contest);
             else
             {
