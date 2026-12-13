@@ -87,6 +87,8 @@ namespace RtsDemo.Tests.PlayMode
             duel.Launch(111, 111);
             var hud = CreateHudAtResolution(Screen.width, Screen.height);
             hud.SetBootstrap(duel.Spectator);
+            // This offscreen panel has no camera underneath to clear the previous frame.
+            clonedSettings.clearColor = true;
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             var pose = duel.Manager.GetComponentData<UnitPose>(duel.Left);
             zoom.SetView(SpectatorView.Tactical, pose.Position);
