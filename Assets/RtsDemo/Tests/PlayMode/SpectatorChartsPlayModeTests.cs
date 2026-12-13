@@ -84,9 +84,16 @@ namespace RtsDemo.Tests.PlayMode
             yield return input.Click(point);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
             Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
-            hud.ApplySnapshot(BuildRichTimeSeriesSnapshot());
-            Assert.That(hud.TryFocusDoctrineEvent(3), Is.False);
-            Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
+            var before = duel.View.worldToCameraMatrix;
+            foreach (int hiddenCell in new[] { 4, 48 })
+            {
+                hud.ApplySnapshot(BuildRichTimeSeriesSnapshot(hiddenCell));
+                Assert.That(hud.TryFocusDoctrineEvent(3), Is.False);
+                Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
+                Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(before));
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(building));
+            }
             Assert.That(hud.TryFocusDoctrineEvent(2), Is.True);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             duel.Step();
@@ -351,7 +358,7 @@ namespace RtsDemo.Tests.PlayMode
 #endif
         }
 
-        private static SpectatorTelemetrySnapshot BuildRichTimeSeriesSnapshot()
+        private static SpectatorTelemetrySnapshot BuildRichTimeSeriesSnapshot(int bravoCellX = 4)
         {
             var snapshot = new SpectatorTelemetrySnapshot
             {
@@ -456,7 +463,7 @@ namespace RtsDemo.Tests.PlayMode
                 {
                     Sequence = 3, Tick = 450, MatchTimeSeconds = 15.0, SeatIndex = 5, TeamIndex = 1,
                     Faction = Faction.Amalgam, EventKind = AiEventKind.ReclaimSpike,
-                    ValidFields = AiEventFields.Location, Position = new float2(18f, 30f), TargetCell = new int2(4, 7)
+                    ValidFields = AiEventFields.Location, Position = new float2(4 * bravoCellX + 2, 30f), TargetCell = new int2(bravoCellX, 7)
                 },
                 new AiDoctrineEvent
                 {

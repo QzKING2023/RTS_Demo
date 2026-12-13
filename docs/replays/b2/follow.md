@@ -27,6 +27,8 @@ duel.Order(duel.Left, new int2(34, 12));
 
 ## 验证
 
+**集成复验**　[整局与四域实拍](README.md#集成验证)在 `3d53f93` 修正了下述陆地序列的截图时序，现看 `Logs/B2/60/linebacker-000.png` 至 `054` 和同目录的 CSV。移动时每步在渲染前调用 `ZoomBy`，沿用下文的缩放增量与指令。Tick 54 暂停后另由 Input System 发送滚轮事件核对全图往返。以下保留首次采集条件。
+
 Windows，Unity 6000.7.0f1，提交 `5fc0e9c`。启动编辑器前设 `RTS_FOLLOW_CAPTURE` 指向本机输出目录。本次用图形设备运行 PlayMode，游戏视口 640×480。Input System 虚拟设备发送鼠标和键盘事件，HUD 按钮接收 UI Toolkit 的提交事件。战场和 HUD 分开截帧。
 
 - `SpectatorFollowPlayModeTests` 在全知下双击全图 111，连续 20 次在相邻 Tick 的中点核对可见模型和相机焦点，另查销毁和重开。队伍 0 下按上例开场，跟随 SimId 2。暂停左拖 (85, −35) 像素。Tick 1–12 每帧滚轮 −3，保持至 39，40–54 每帧 +3，42 前给出返程目标。36 时两辆 111 已在全图交错，54 时回到 X≈141.8 的原车。两条路径与相同开场和指令、无跟随的逐 Tick 摘要分别对照至 20、54。
