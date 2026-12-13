@@ -25,3 +25,5 @@
 - 两种画幅都曾在首击 SimId 7 后切 Alpha 时把第二击交给原处的另一实例。保留 0.4 秒内原处小于 5 px 的重复点击保护，失去识别资格时不再选择邻居。隐藏该单位、改变它的深度与位置并只给匿名声呐后，获准成员的显示坐标不变。另检查 H 隐藏后恢复、成员死亡及重开。
 - 合入 #67 后 7bdb9a3 工作树运行 DenseSymbols、OverlappingAir、DepthBands、AirBands、WaterFollowPlayModeTests、SpectatorSelectionPlayModeTests、SpectatorFollowPlayModeTests，共 20/20 通过。Logs/B3/65/sonar 的 echo-deep 和 echo-shallow 共 26 对 PNG，整帧 SHA256 逐对相同。
 - 合入 #68 后 16f616e 工作树重跑上述 20 项，20/20 通过。额外把队形放在 (1, 2, 206) 角落，依次拖动数量标签 9 px、打开配置框点击原标签位置、点击分析抽屉、关闭抽屉再展开，检查每个显示中心都能接收战场输入。见 corner 帧和 Logs/B3/runs/16f616e/65-PlayMode-20261212-192523-604.xml。
+
+#69 的整局验证发现单次展开数百名成员后双击未能跟随。自 47fe6df 起每次最多展开 18 名，剩余人数仍用数量标签表示，再点按 SimId 翻页。详见[整局复查](README.md#第-4200-tick-的实测)。

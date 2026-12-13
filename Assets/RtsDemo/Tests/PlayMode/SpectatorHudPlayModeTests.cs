@@ -283,6 +283,31 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 Capture("corner");
                 Assert.That(zoom.Projections.Values.All(p => !p.Crowded && zoom.OnBattlefield(p.DisplayCenter)), Is.True);
+
+                var opening = MatchLaunchConfig.CreateDefault(4);
+                opening.Scenario = new ScenarioDeployment(ScenarioKind.Static, 64, new[] { 1, 0, 0, 0 });
+                duel.Spectator.LaunchMatch(opening);
+                manager = duel.Manager;
+                Stack(144, 102);
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                yield return null;
+                var remaining = zoom.Projections.Where(pair => pair.Value.Crowded).Select(pair => pair.Key).ToHashSet();
+                Assert.That(remaining.Count, Is.GreaterThan(36));
+                for (int page = 1; page <= 4; page++)
+                {
+                    yield return input.Click(BadgePoint());
+                    yield return null;
+                    Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                    var visible = zoom.Projections.Where(p => !p.Value.Crowded).Select(p => p.Key).ToArray();
+                    remaining.ExceptWith(visible);
+                    var count = hud.Root.Q<Label>(className: "symbol-count");
+                    Assert.That(count, Is.Not.Null);
+                    Assert.That(int.Parse(count.text) + visible.Length, Is.EqualTo(zoom.Projections.Count));
+                    Capture($"page-{page}");
+                }
+                Assert.That(remaining, Is.Empty, "The count should advance beyond the first two pages");
             }
             finally
             {
@@ -484,6 +509,13 @@ namespace RtsDemo.Tests.PlayMode
             try
             {
                 duel.View.targetTexture = target;
+                // Stack before the first presentation sample so a paused frame sees the new pose.
+                using (var units = duel.Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitPose)))
+                using (var all = units.ToEntityArray(Unity.Collections.Allocator.Temp))
+                {
+                    Entity Find(int id) => all.First(e => duel.Manager.GetComponentData<UnitIdentity>(e).UnitId == id);
+                    duel.Manager.SetComponentData(Find(103), duel.Manager.GetComponentData<UnitPose>(Find(111)));
+                }
                 foreach (var mode in new[] { SpectatorView.Tactical, SpectatorView.FullMap })
                 {
                     zoom.SetView(mode, new Vector2(138, 110));
@@ -523,12 +555,30 @@ namespace RtsDemo.Tests.PlayMode
                     .OrderBy(pair => pair.Value.SimId).First().Value;
                 var widths = new[] { 111, 214, 311 }.Select(id => Mathf.RoundToInt(Symbol(id).SymbolBounds.width));
                 Assert.That(widths.Distinct().Count(), Is.EqualTo(3));
+                // Isolate picking at a shared anchor without advancing the match.
+                Entity Unit(int id)
+                {
+                    var simId = Symbol(id).SimId;
+                    return zoom.Projections.First(p => p.Value.SimId == simId).Key;
+                }
+
+                yield return null;
+                yield return null;
+                Assert.That(Symbol(103).Anchor, Is.EqualTo(Symbol(111).Anchor));
+                Assert.That(Symbol(103).SymbolBounds.Overlaps(Symbol(111).SymbolBounds), Is.False);
+                Capture("ShoreStack");
+                // Nominal 28 px. Sample inside the cut corner, facet, lobe or ear, then the tier plaque.
+                foreach (bool tier in new[] { false, true })
                 foreach (int id in new[] { 103, 111, 214, 311 })
                 {
-                    var symbol = Symbol(id);
+                    var unit = Unit(id);
+                    var symbol = zoom.Projections[unit];
                     Assert.That(symbol.SideMark.width, Is.Zero);
-                    yield return input.Click(symbol.DisplayCenter);
-                    Assert.That(duel.Manager.GetComponentData<UnitIdentity>(zoom.SelectedUnit).UnitId, Is.EqualTo(id));
+                    float edge = id switch { 111 => 10, 214 => 13, _ => 12 };
+                    var hit = symbol.DisplayCenter + (tier ? Vector2.down * 12 : Vector2.right * edge);
+                    yield return input.Click(hit);
+                    yield return null; // Let selection priority settle before aiming at the next symbol.
+                    Assert.That(zoom.SelectedUnit, Is.EqualTo(unit), $"Unit {id} at {hit}");
                     Assert.That(zoom.SelectionDetails, Does.StartWith(id == 103 ? "SeaSurface" : "Land"));
                 }
                 Assert.That(Symbol(105).SideMark.width, Is.Positive);

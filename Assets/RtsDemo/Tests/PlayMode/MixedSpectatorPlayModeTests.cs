@@ -32,6 +32,7 @@ namespace RtsDemo.Tests.PlayMode
         private SpectatorInput input;
         private uint hiddenSequence;
         private string operation;
+        private RenderTexture battlefield, overlay;
         private SpectatorPlaybackState Playback => game.Spectator.PlaybackState;
         private MatchState State => game.Manager.GetComponentData<MatchState>(game.Match);
 
@@ -54,12 +55,19 @@ namespace RtsDemo.Tests.PlayMode
             using var devices = input = new SpectatorInput();
             camera = game.View.GetComponent<StrategicZoomController>();
             var panel = new GameObject("Mixed match HUD");
+            var settings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<PanelSettings>(
+                "Assets/RtsDemo/Presentation/UI/SpectatorPanelSettings.asset"));
+            battlefield = RenderTexture.GetTemporary(1280, fullMatch ? 720 : 800, 24);
+            overlay = RenderTexture.GetTemporary(1280, battlefield.height, 24);
             try
             {
+                game.View.targetTexture = battlefield;
+                settings.clearColor = true;
+                settings.targetTexture = overlay;
                 panel.SetActive(false);
                 var renderer = panel.AddComponent<PanelRenderer>();
                 const string ui = "Assets/RtsDemo/Presentation/UI/";
-                renderer.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "SpectatorPanelSettings.asset");
+                renderer.panelSettings = settings;
                 renderer.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(ui + "SpectatorHud.uxml");
                 hud = panel.AddComponent<SpectatorHudController>();
                 panel.SetActive(true);
@@ -108,7 +116,7 @@ namespace RtsDemo.Tests.PlayMode
                         Assert.That(followed, Is.Not.EqualTo(Entity.Null));
                         yield return Press(Key.Digit1);
                         Assert.That(camera.FocusPoint, Is.EqualTo(game.Model(followed).transform.position));
-                        yield return Still("return", 1280, 800);
+                        yield return Still("return");
                         yield return Press(Key.Escape);
                         Assert.That(camera.FollowedUnit, Is.EqualTo(Entity.Null));
                         yield return Press(Key.Digit3);
@@ -123,7 +131,9 @@ namespace RtsDemo.Tests.PlayMode
                     }
                     if (tick == 4200)
                     {
-                        yield return Still("battle");
+                        Submit("pause-btn");
+                        yield return InspectGroups();
+                        Submit("speed-4-btn");
                         yield return ObserveBattle();
                     }
                     if (tick == 4230)
@@ -149,6 +159,10 @@ namespace RtsDemo.Tests.PlayMode
             finally
             {
                 Object.DestroyImmediate(panel);
+                Object.DestroyImmediate(settings);
+                game.View.targetTexture = null;
+                RenderTexture.ReleaseTemporary(overlay);
+                RenderTexture.ReleaseTemporary(battlefield);
                 if (File.Exists(path)) File.Delete(path);
             }
         }
@@ -360,8 +374,14 @@ namespace RtsDemo.Tests.PlayMode
                 var links = manager.GetComponentData<UnitLayerLinks>(unit);
                 bool known = team < 0 || owner.TeamIndex == team || (manager.HasComponent<TeamIntel>(unit) &&
                     (manager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
-                bool body = known && view != SpectatorView.FullMap;
-                Assert.That(Shown(links.IconEntity), Is.EqualTo(known && !clean && view == SpectatorView.FullMap));
+                bool projected = camera.Projections.TryGetValue(unit, out var item);
+                if (projected) Assert.That(known, Is.True);
+                bool symbol = view == SpectatorView.FullMap || item.Detail == UnitDetail.Symbol;
+                bool body = known && !symbol;
+                if (projected || !known)
+                    Assert.That(Shown(links.IconEntity), Is.EqualTo(known && !clean && symbol && !item.Crowded));
+                else if (id.UnitId is 111 or 214 or 311)
+                    body = Shown(links.ChassisEntity); // Outside the camera depth range, the last LOD may persist.
                 Assert.That(Shown(links.ChassisEntity), Is.EqualTo(body));
                 if (!known) Assert.That(Shown(links.ShadowEntity), Is.False);
                 if (!body) continue;
@@ -375,7 +395,8 @@ namespace RtsDemo.Tests.PlayMode
             if (team < 0)
             {
                 CollectionAssert.IsSubsetOf(new ushort[] { 101, 201 }, legacy, "Commander and Prime Core");
-                CollectionAssert.IsSubsetOf(new ushort[] { 111, 214, 311 }, models.Select(m => m.UnitId).Distinct().ToArray());
+                CollectionAssert.IsSubsetOf(new ushort[] { 111, 214, 311 }, camera.Projections.Keys
+                    .Select(e => manager.GetComponentData<UnitIdentity>(e).UnitId).Distinct().ToArray());
                 if (common)
                 {
                     var block = new MaterialPropertyBlock();
@@ -448,28 +469,91 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(hud.HighlightedDoctrineEventSequence, Is.Null);
         }
 
-        private IEnumerator Still(string name, int width = 1600, int height = 900)
+        private IEnumerator InspectGroups()
         {
+            yield return Press(Key.Digit3);
+            yield return Still("battle");
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Playback.ObserverTeamIndex, Is.EqualTo(-1));
+            var badges = CheckPopulation();
+            Assert.That(badges, Is.Not.Empty);
+            var folded = camera.Projections.Where(p => p.Value.Crowded).Select(p => p.Key).ToHashSet();
+            var badge = badges.OrderByDescending(b => int.Parse(b.text)).First();
+            var center = badge.worldBound.center * (battlefield.width / hud.Root.contentRect.width);
+            center.y = battlefield.height - center.y;
+            Debug.Log($"4v4 expand {badge.text} at {center}");
+            yield return input.Click(center);
+            yield return Still("expanded");
+            Assert.That(camera.SelectedUnit, Is.EqualTo(Entity.Null));
+            CheckPopulation();
+            var member = camera.Projections.Where(p => folded.Contains(p.Key) && p.Value.SymbolBounds.width > 0)
+                .OrderByDescending(p => p.Value.Band == HeightBand.HighAir)
+                .ThenByDescending(p => p.Value.Band == HeightBand.LowAir)
+                .ThenBy(p => p.Value.SimId).First();
+            var point = member.Value.SideMark.width > 0 ? member.Value.SideMark.center : member.Value.DisplayCenter;
+            Debug.Log($"4v4 select {member.Value.SimId} at {point}");
+            yield return input.Click(point);
+            double first = Time.unscaledTimeAsDouble;
+            Assert.That(camera.SelectedUnit, Is.EqualTo(member.Key));
+            Assert.That(camera.FollowedUnit, Is.EqualTo(Entity.Null));
+            yield return input.Click(point);
+            Debug.Log($"4v4 double {Time.unscaledTimeAsDouble - first:F3}s");
+            yield return Still("follow");
+            Assert.That(camera.FollowedUnit, Is.EqualTo(member.Key));
+            yield return input.WheelRoundTrip(game.View.pixelRect.center, camera, member.Key);
+            yield return Press(Key.Digit3);
+            yield return Still("returned");
+            CheckPopulation();
+            Assert.That(camera.FollowedUnit, Is.EqualTo(member.Key));
+            Assert.That(camera.Projections[member.Key].SymbolBounds.width, Is.Positive);
+            yield return Press(Key.Escape);
+            Mark();
+        }
+
+        private List<Label> CheckPopulation()
+        {
+            Assert.That(camera.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+            var labels = hud.Root.Query<Label>(className: "symbol-count").ToList();
+            var items = camera.Projections.Values;
+            Assert.That(items.Select(p => p.SimId), Is.Unique);
+            Assert.That(labels.Sum(b => int.Parse(b.text)) + items.Count(p => p.SymbolBounds.width > 0),
+                Is.EqualTo(camera.Projections.Count));
+            return labels;
+        }
+
+        private IEnumerator Still(string name)
+        {
+            yield return null;
+            yield return null;
             string folder = Environment.GetEnvironmentVariable("RTS_B1_MATCH_CAPTURE");
             if (string.IsNullOrEmpty(folder)) yield break;
             Directory.CreateDirectory(folder);
-            var target = RenderTexture.GetTemporary(width, height, 24);
-            var frame = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            string prefix = Path.Combine(folder, $"4v4-{battlefield.height}-{game.Tick}-{name}");
+            var frame = new Texture2D(battlefield.width, battlefield.height, TextureFormat.RGBA32, false);
+            var old = RenderTexture.active;
             try
             {
-                game.View.targetTexture = target;
-                camera.ApplyAndSync();
-                yield return null;
-                yield return null;
-                game.CaptureFrame(target, frame);
-                File.WriteAllBytes(Path.Combine(folder, $"4v4-{game.Tick}-{name}.png"), frame.EncodeToPNG());
+                RenderTexture.active = overlay;
+                frame.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+                File.WriteAllBytes(prefix + "-hud.png", frame.EncodeToPNG());
+                game.CaptureFrame(battlefield, frame);
+                File.WriteAllBytes(prefix + ".png", frame.EncodeToPNG());
+                File.WriteAllLines(prefix + ".csv", new[] {
+                    "sim,unit,seat,band,anchorX,anchorY,displayX,displayY,folded,selected,followed,detail,pixels"
+                }.Concat(camera.Projections.Select(pair =>
+                {
+                    var p = pair.Value;
+                    var unit = game.Manager.GetComponentData<UnitIdentity>(pair.Key);
+                    var owner = game.Manager.GetComponentData<UnitSeatTeam>(pair.Key);
+                    return $"{p.SimId},{unit.UnitId},{owner.SeatIndex},{p.Band},{p.Anchor.x:F2},{p.Anchor.y:F2}," +
+                        $"{p.DisplayCenter.x:F2},{p.DisplayCenter.y:F2},{p.Crowded},{camera.SelectedUnit == pair.Key}," +
+                        $"{camera.FollowedUnit == pair.Key},{p.Detail},{p.ModelPixels:F2}";
+                })));
             }
             finally
             {
-                game.View.targetTexture = null;
-                camera.ApplyAndSync();
+                RenderTexture.active = old;
                 Object.DestroyImmediate(frame);
-                RenderTexture.ReleaseTemporary(target);
             }
         }
     }

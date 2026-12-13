@@ -35,13 +35,29 @@ namespace RtsDemo.Presentation
         internal IReadOnlyList<SymbolGroup> Groups => groups;
 
         private SymbolGroup expanded;
+        private uint pageEnd;
+        private const int PageSize = 18;
 
         private bool ClickBadge(Vector2 pointer)
         {
             foreach (var group in groups)
             {
                 if (!group.Badge.Contains(pointer)) continue;
-                expanded = group;
+                // Cycle after the previous page, even when its members have folded
+                // back into the remaining count. Never reuse a revoked identity.
+                uint after = expanded != null && (group.Anchor - expanded.Anchor).sqrMagnitude <= 80 * 80
+                    ? pageEnd : 0;
+                expanded = new SymbolGroup { Anchor = group.Anchor };
+                for (int pass = 0; pass < 2 && expanded.Members.Count < PageSize; pass++)
+                foreach (var unit in symbolOrder)
+                {
+                    if (!group.Members.TryGetValue(unit, out uint token)) continue;
+                    uint id = projections[unit].SimId;
+                    if ((id > after) != (pass == 0)) continue;
+                    expanded.Members.Add(unit, token);
+                    pageEnd = id;
+                    if (expanded.Members.Count == PageSize) break;
+                }
                 clickDeadline = 0;
                 return true;
             }
