@@ -37,6 +37,9 @@ namespace RtsDemo.Presentation
         private bool leftHeld, dragging, panning;
         private Vector2 down, previous;
         private float yaw, pitchOffset;
+        private float? wheelTarget;
+        private float wheelStart;
+        private double wheelStartTime;
         private uint selectionContinuity;
         private double clickDeadline;
         private double memberRetryDeadline;
@@ -83,6 +86,7 @@ namespace RtsDemo.Presentation
             expanded = null;
             orbitCenter = null;
             StopFollowing();
+            wheelTarget = null;
             focus = battlefield.center;
             location = new Vector2(focus.x, focus.z);
             ApplyAndSync();
@@ -98,6 +102,7 @@ namespace RtsDemo.Presentation
 
         public void ConfigureBounds(Bounds bounds, World world = null, MapBlueprint terrain = null)
         {
+            wheelTarget = null;
             spectatorCamera = GetComponent<Camera>();
             map = terrain;
             battlefield = bounds;
@@ -118,6 +123,7 @@ namespace RtsDemo.Presentation
 
         public void SetZoom(float zoom)
         {
+            wheelTarget = null;
             zoomPercent = Mathf.Clamp(zoom, StrategicZoomMath.MinZoom, StrategicZoomMath.MaxZoom);
             ApplyAndSync();
         }
@@ -125,6 +131,7 @@ namespace RtsDemo.Presentation
         public void SetView(SpectatorView view, Vector2? worldXZ = null)
         {
             if (!configured) return;
+            wheelTarget = null;
             if (worldXZ.HasValue)
             {
                 orbitCenter = null;
@@ -141,14 +148,40 @@ namespace RtsDemo.Presentation
             ApplyAndSync();
         }
 
-        public void ZoomBy(float delta)
+        public void ZoomBy(float delta) => SetZoom(StepZoom(zoomPercent, delta));
+
+        private static float StepZoom(float current, float delta)
         {
             // A full wheel traversal is 34 increments. Absorb only endpoint roundoff.
             const float tolerance = 1e-6f;
-            float next = zoomPercent + delta;
+            float next = current + delta;
             if (next < StrategicZoomMath.MinZoom + tolerance) next = StrategicZoomMath.MinZoom;
             if (next > StrategicZoomMath.MaxZoom - tolerance) next = StrategicZoomMath.MaxZoom;
-            SetZoom(next);
+            return next;
+        }
+
+        private void AdvanceWheel(float delta)
+        {
+            if (delta != 0)
+            {
+                // Accumulate detents in one direction. Reverse from the visible frame,
+                // discarding any untravelled distance from the previous gesture.
+                float basis = wheelTarget ?? zoomPercent;
+                if ((basis - zoomPercent) * delta < 0) basis = zoomPercent;
+                float next = StepZoom(basis, delta);
+                if (basis != next)
+                {
+                    wheelTarget = next;
+                    wheelStart = zoomPercent;
+                    wheelStartTime = Time.unscaledTimeAsDouble - Mathf.Min(Time.unscaledDeltaTime, 1f / 60);
+                }
+            }
+            if (!wheelTarget.HasValue) return;
+            const float duration = .12f;
+            float remaining = 1 - Mathf.Clamp01((float)(Time.unscaledTimeAsDouble - wheelStartTime) / duration);
+            float target = wheelTarget.Value;
+            zoomPercent = Mathf.Lerp(target, wheelStart, remaining * remaining);
+            if (zoomPercent == target) wheelTarget = null;
         }
 
         // Pan is expressed in world units on the camera's right/up plane.
@@ -164,6 +197,7 @@ namespace RtsDemo.Presentation
             expanded = null;
             orbitCenter = null;
             StopFollowing();
+            wheelTarget = null;
             location = worldXZ;
             if (minZoom > zoomPercent) SetZoom(minZoom.Value);
             else ApplyAndSync();
@@ -203,7 +237,8 @@ namespace RtsDemo.Presentation
 
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
-            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
+            float basePitch = orbitCenter.HasValue ? Mathf.Lerp(46f, 17f, detail) : Mathf.Lerp(65f, 55f, detail);
+            float pitch = Mathf.Clamp(basePitch + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
             var rotation = BlendOverview(pitch, blend);
             Vector3 forward = rotation * Vector3.forward;
             float reach = StrategicZoomMath.ComputeIconWorldScale(size, view.pixelHeight, markerReach);
@@ -315,6 +350,11 @@ namespace RtsDemo.Presentation
             TryGetSelection(out _);
             if (InputBlocked)
             {
+                if (wheelTarget.HasValue)
+                {
+                    AdvanceWheel(0);
+                    if (FollowedUnit == Entity.Null) ApplyAndSync();
+                }
                 leftHeld = panning = false;
                 clickDeadline = 0;
                 return;
@@ -405,8 +445,11 @@ namespace RtsDemo.Presentation
 
             MoveFocus(pan);
             if (requested.HasValue) SetView(requested.Value);
-            else if (wheel != 0) ZoomBy(wheel);
-            else if (FollowedUnit == Entity.Null) ApplyAndSync();
+            else
+            {
+                AdvanceWheel(wheel);
+                if (FollowedUnit == Entity.Null) ApplyAndSync();
+            }
         }
 
         public bool OnBattlefield(Vector2 pointer)
@@ -454,6 +497,7 @@ namespace RtsDemo.Presentation
         private void Orbit(Vector2 delta)
         {
             if (CurrentView == SpectatorView.FullMap) return;
+            wheelTarget = null;
             yaw += delta.x * .3f;
             pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
         }
@@ -630,6 +674,7 @@ namespace RtsDemo.Presentation
         private void MoveFocus(Vector2 delta)
         {
             if (delta == Vector2.zero) return;
+            wheelTarget = null;
             StopFollowing();
             if (CurrentView == SpectatorView.FullMap) return;
             orbitCenter = null;
@@ -659,6 +704,7 @@ namespace RtsDemo.Presentation
 
         private void OnDisable()
         {
+            wheelTarget = null;
             structures.Clear();
             projections.Clear();
             previousSymbols.Clear();

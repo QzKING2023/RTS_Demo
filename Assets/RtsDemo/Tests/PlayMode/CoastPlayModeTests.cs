@@ -49,6 +49,99 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
         }
 
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator WheelTravels34StepsBothWaysAndYieldsToNewFraming()
+        {
+            using var input = new SpectatorInput();
+            view.targetTexture = null;
+            zoom.InputBlocked = false;
+            Vector2 point = view.pixelRect.center;
+            IEnumerator Roll(int direction)
+            {
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = Vector2.up * direction });
+                yield return null;
+            }
+
+            zoom.SetView(SpectatorView.Near);
+            foreach (int direction in new[] { -1, 1 })
+            {
+                for (int step = 0; step < 34; ++step) yield return Roll(direction);
+                Assert.That(zoom.CurrentView, Is.Null);
+                yield return new WaitForSecondsRealtime(.21f);
+                Assert.That(zoom.CurrentView, Is.EqualTo(direction < 0 ? SpectatorView.FullMap : SpectatorView.Near));
+            }
+            yield return Roll(-3);
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.Digit2));
+            yield return null;
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+            yield return new WaitForSecondsRealtime(.21f);
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+
+            foreach (var operation in new System.Action[] {
+                () => zoom.Pan(Vector2.right),
+                () => zoom.FocusWorldPosition(new Vector2(56, 46)),
+                () => zoom.Recenter(),
+                () => spectator.LaunchMatch(MatchLaunchConfig.CreateDefault(1, seed: 42))
+            })
+            {
+                yield return Roll(3);
+                operation();
+                var framing = view.worldToCameraMatrix;
+                yield return new WaitForSecondsRealtime(.21f);
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(framing));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WheelReversesVisibleScaleImmediatelyAndSettlesAtEveryPlaybackSpeed()
+        {
+            using var input = new SpectatorInput();
+            var hud = Object.FindAnyObjectByType<SpectatorHudController>();
+            view.targetTexture = null;
+            zoom.InputBlocked = false;
+            Vector2 pointer = view.pixelRect.center;
+            Assert.That(zoom.OnBattlefield(pointer), Is.True);
+            var water = new Vector3(56, 3, 46);
+            float Span() => view.WorldToScreenPoint(water + Vector3.right).x - view.WorldToScreenPoint(water).x;
+            void Roll(float steps) => InputSystem.QueueStateEvent(input.Mouse,
+                new MouseState { position = pointer, scroll = Vector2.up * steps });
+
+            foreach (float speed in new[] { 0f, .5f, 1f, 2f, 4f })
+            {
+                if (speed > 0) hud.SetPlaybackSpeed(speed);
+                zoom.SetView(SpectatorView.Tactical, new Vector2(water.x, water.z));
+                float previous = Span();
+                for (int i = 0; i < 3; ++i)
+                {
+                    Roll(3);
+                    yield return null;
+                    Assert.That(Span(), Is.GreaterThan(previous));
+                    previous = Span();
+                }
+                float reversal = zoom.ZoomPercent;
+                Roll(-.5f);
+                yield return null;
+                double start = Time.unscaledTimeAsDouble;
+                Assert.That(Span(), Is.LessThan(previous), $"reverse at {speed}x");
+                float targetZoom = reversal - .0125f;
+                Assert.That(zoom.ZoomPercent, Is.GreaterThan(targetZoom));
+                while (zoom.ZoomPercent != targetZoom)
+                {
+                    previous = Span();
+                    yield return null;
+                    Assert.That(Span(), Is.LessThanOrEqualTo(previous + .001f));
+                    Assert.That(zoom.ZoomPercent, Is.GreaterThanOrEqualTo(targetZoom));
+                    Assert.That(Time.unscaledTimeAsDouble - start, Is.LessThanOrEqualTo(.2));
+                }
+                TestContext.Out.WriteLine($"{speed}x settled in {Time.unscaledTimeAsDouble - start:F4}s");
+                previous = Span();
+                yield return new WaitForSecondsRealtime(.21f);
+                Assert.That(Span(), Is.EqualTo(previous));
+            }
+        }
+
+#endif
         [UnityTest]
         public IEnumerator MapClickAndShortcutsWorkAtPauseAndRespectTheSetupDialog()
         {
@@ -95,12 +188,16 @@ namespace RtsDemo.Tests.PlayMode
                 float between = zoom.ZoomPercent;
                 Assert.That(between, Is.GreaterThan(.15f).And.LessThan(.62f));
                 Assert.That(zoom.CurrentView, Is.Null);
+                Assert.That(between, Is.GreaterThan(.595f));
+                yield return new WaitForSecondsRealtime(.21f);
+                Assert.That(zoom.ZoomPercent, Is.EqualTo(.595f).Within(.0001f));
                 var held = view.projectionMatrix;
                 yield return null;
                 Assert.That(view.projectionMatrix, Is.EqualTo(held));
                 wheel.scroll = Vector2.up;
                 InputSystem.QueueStateEvent(mouse, wheel);
                 yield return null;
+                yield return new WaitForSecondsRealtime(.21f);
                 Assert.That(zoom.ZoomPercent, Is.EqualTo(.62f).Within(.0001f));
                 Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
 
@@ -112,13 +209,25 @@ namespace RtsDemo.Tests.PlayMode
                 InputSystem.QueueStateEvent(mouse, wheel);
                 yield return null;
                 Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical), "HUD consumes scroll");
+                wheel.position = new Vector2(-10, view.pixelRect.center.y);
+                InputSystem.QueueStateEvent(mouse, wheel);
+                yield return null;
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical), "Outside the viewport");
+
+                wheel.position = view.pixelRect.center;
+                InputSystem.QueueStateEvent(mouse, wheel);
+                yield return null;
+                Assert.That(zoom.CurrentView, Is.Null);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
                 yield return null;
-                Assert.That(view.transform.eulerAngles.x, Is.LessThan(30));
+                Assert.That(view.transform.eulerAngles.x, Is.EqualTo(55f).Within(.1f));
                 hud.OpenMatchmaker();
+                wheel.scroll = Vector2.down;
+                InputSystem.QueueStateEvent(mouse, wheel);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit3));
                 yield return null;
                 Assert.That(view.orthographic, Is.False, "Typing a seed leaves the view alone");
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
                 hud.CloseMatchmaker();
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Q));
                 yield return null;
@@ -139,6 +248,10 @@ namespace RtsDemo.Tests.PlayMode
                 foreach (var (control, expected) in new[] { ("view-near-btn", SpectatorView.Near),
                     ("view-tactical-btn", SpectatorView.Tactical), ("view-map-btn", SpectatorView.FullMap) })
                 {
+                    wheel.scroll = zoom.CurrentView == SpectatorView.Near ? Vector2.down : Vector2.up;
+                    InputSystem.QueueStateEvent(mouse, wheel);
+                    yield return null;
+                    Assert.That(zoom.CurrentView, Is.Null);
                     using (var submit = NavigationSubmitEvent.GetPooled())
                     {
                         var controlButton = hud.Root.Q<Button>(control);
@@ -146,6 +259,8 @@ namespace RtsDemo.Tests.PlayMode
                         controlButton.SendEvent(submit);
                     }
                     yield return null;
+                    Assert.That(zoom.CurrentView, Is.EqualTo(expected));
+                    yield return new WaitForSecondsRealtime(.21f);
                     Assert.That(zoom.CurrentView, Is.EqualTo(expected));
                     if (expected == SpectatorView.Tactical) Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
                 }
@@ -246,13 +361,13 @@ namespace RtsDemo.Tests.PlayMode
                     if (preset == SpectatorView.Near)
                     {
                         Assert.That(view.worldToCameraMatrix, Is.EqualTo(closeup));
-                        Assert.That(view.transform.eulerAngles.x, Is.InRange(10f, 30f));
+                        Assert.That(view.transform.eulerAngles.x, Is.EqualTo(55f).Within(.1f));
                     }
                     else
                     {
                         Assert.That(view.WorldToViewportPoint(surface + Vector3.right).x - .5f,
                             Is.LessThan(nearSpan * .75f));
-                        Assert.That(view.transform.eulerAngles.x, Is.InRange(35f, 60f));
+                        Assert.That(view.transform.eulerAngles.x, Is.EqualTo(65f).Within(.1f));
                     }
                     if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("RTS_COAST_CAPTURE")))
                         Capture($"view-{name}-{preset}");
