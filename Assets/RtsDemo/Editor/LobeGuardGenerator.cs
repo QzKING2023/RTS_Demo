@@ -20,14 +20,23 @@ namespace RtsDemo.Editor
             if (!AssetDatabase.IsValidFolder(Folder + "/Resources/UnitAppearances"))
                 AssetDatabase.CreateFolder(Folder + "/Resources", "UnitAppearances");
 
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Folder + "/Mantle.asset");
-            if (mesh == null)
+            Mesh Mantle(string name, int resolution)
             {
-                mesh = new Mesh { name = "Mantle" };
-                AssetDatabase.CreateAsset(mesh, Folder + "/Mantle.asset");
+                var path = $"{Folder}/{name}.asset";
+                var surface = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                if (surface == null)
+                {
+                    surface = new Mesh { name = name };
+                    AssetDatabase.CreateAsset(surface, path);
+                }
+                Sculpt(surface, resolution);
+                EditorUtility.SetDirty(surface);
+                return surface;
             }
-            Sculpt(mesh);
-            EditorUtility.SetDirty(mesh);
+
+            var mesh = Mantle("Mantle", 16);
+            var simplified = Mantle("MantleMid", 8);
+            var silhouette = Mantle("MantleFar", 5);
 
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(Folder + "/Membrane.shader");
             var coat = AssetDatabase.LoadAssetAtPath<Material>(Folder + "/Membrane.mat");
@@ -51,12 +60,17 @@ namespace RtsDemo.Editor
             {
                 var mantle = new GameObject("Mantle");
                 mantle.transform.SetParent(root.transform, false);
-                mantle.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var filter = mantle.AddComponent<MeshFilter>();
+                filter.sharedMesh = mesh;
                 var skin = mantle.AddComponent<MeshRenderer>();
                 skin.sharedMaterial = coat;
                 skin.shadowCastingMode = ShadowCastingMode.Off;
                 var guard = root.AddComponent<LobeGuard>();
                 guard.UnitId = 311;
+                guard.Details = new[]
+                {
+                    new UnitAppearance.DetailPart { Filter = filter, Simplified = simplified, Silhouette = silhouette }
+                };
                 guard.SeatRegions = new Renderer[] { skin };
                 guard.MotionAmplitude = .28f;
                 guard.EffectOrigin = new GameObject("Spore").transform;
@@ -123,10 +137,11 @@ namespace RtsDemo.Editor
 
         // Surface nets. Average the edge crossings in each cell, then connect its
         // vertex with its three already visited neighbours around each grid edge.
-        private static void Sculpt(Mesh mesh)
+        private static void Sculpt(Mesh mesh, int resolution)
         {
-            const int width = 57, height = 45, depth = 69;
-            const float step = 1f / 16;
+            int width = Mathf.CeilToInt(3.5f * resolution) + 1, height = Mathf.CeilToInt(2.75f * resolution) + 1,
+                depth = Mathf.CeilToInt(4.25f * resolution) + 1;
+            float step = 1f / resolution;
             var origin = new Vector3(-1.75f, -.625f, -2.125f);
             var field = new float[width * height * depth];
             var index = new int[field.Length];
