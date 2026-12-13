@@ -62,8 +62,10 @@ namespace RtsDemo.Tests.PlayMode
                         trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
                     }
                     float wheel = i < 4 || i is >= 150 and < 159 ? -3 : i >= 180 ? 3 : 0;
-                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = Vector2.up * wheel });
                     var previous = camera.rotation;
+                    // Drive the same wheel increment before yielding. A queued event would
+                    // change the camera again in Update before we capture the last ECS draw.
+                    if (wheel != 0) zoom.ZoomBy(wheel * .025f);
                     yield return null;
                     SpectatorFollowPlayModeTests.Capture(duel, $"flight-{id}", i, "RTS_FLIGHT_CAPTURE");
                     Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
@@ -118,7 +120,7 @@ namespace RtsDemo.Tests.PlayMode
                 if (i == 13) Identify(IntelMask.Radar);
                 if (i == 26) Identify(IntelMask.Optical);
                 float wheel = i < 12 ? -3 : i >= 14 ? 3 : 0;
-                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = Vector2.up * wheel });
+                if (wheel != 0) zoom.ZoomBy(wheel * .025f);
                 yield return null;
                 SpectatorFollowPlayModeTests.Capture(duel, "air-radar", i, "RTS_FLIGHT_CAPTURE");
                 if (i == 12) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
@@ -192,6 +194,15 @@ namespace RtsDemo.Tests.PlayMode
             }
             yield return new WaitForSecondsRealtime(1);
             Assert.That(camera.forward.x, Is.GreaterThan(.9f));
+            for (int i = 0; i < 24; ++i)
+            {
+                var wheel = Vector2.up * (i < 12 ? -3 : 3);
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
+                yield return null;
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
             // Crossing due south while partway back to north-up must not flip the view.
             zoom.SetZoom(.38f);
             duel.Order(duel.Left, new int2(34, 8));
