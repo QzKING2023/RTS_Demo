@@ -184,6 +184,13 @@ namespace RtsDemo.Tests
             float contact = math.transform(rendered, new float3(0, chassis.bounds.min.y, 0)).y;
             Assert.That(contact, Is.EqualTo(pose.BottomY(definition.Space)).Within(1e-4f),
                 "A fallback hull seen side-on must extend to its committed lower surface.");
+            if (domain == CombatDomain.SeaSurface)
+            {
+                int wake = Array.IndexOf(chassis.colors32, Palette.GetColor(PaletteToken.SubmergedHydroRing));
+                Assert.That(wake, Is.GreaterThanOrEqualTo(0));
+                Assert.That(math.transform(rendered, chassis.vertices[wake]).y, Is.EqualTo(contact).Within(.001f),
+                    "The stern wake belongs at the waterline.");
+            }
             Assert.That(icon.Position.y, Is.GreaterThan(body.Position.y));
             Assert.That(icon.Scale, Is.EqualTo(.45f));
             Assert.That(Alpha(manager, layers.IconEntity), Is.EqualTo(.3f));
