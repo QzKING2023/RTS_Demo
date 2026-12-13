@@ -80,6 +80,218 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DenseSymbolsWide() => DenseSymbols(720);
+
+        [UnityTest]
+        public IEnumerator DenseSymbolsTall() => DenseSymbols(800);
+
+        private IEnumerator DenseSymbols(int height)
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.LaunchRoute((105, new(15, 25), new(17, 25)), -1,
+                (121, new(16, 25), new(18, 27)));
+            var hud = CreateHudAtResolution(1280, height);
+            hud.SetBootstrap(duel.Spectator);
+            clonedSettings.clearColor = true;
+            var target = RenderTexture.GetTemporary(1280, height, 24);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            try
+            {
+                duel.View.targetTexture = target;
+                zoom.SetView(SpectatorView.FullMap);
+                var manager = duel.Manager;
+                void Stack(float x, float z)
+                {
+                    using var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitPose));
+                    using var units = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+                    foreach (var unit in units)
+                        manager.SetComponentData(unit, new UnitPose { Position = new Unity.Mathematics.float2(x, z), Elevation = 2 });
+                }
+                Stack(8, 102);
+                yield return null;
+                yield return null;
+                yield return null;
+                var badge = hud.Root.Q<Label>(className: "symbol-count");
+                Assert.That(badge, Is.Not.Null, $"No badge for {zoom.Projections.Count} overlapping units");
+                Assert.That(int.Parse(badge.text) + zoom.Projections.Values.Count(p => p.SymbolBounds.width > 0),
+                    Is.EqualTo(zoom.Projections.Count));
+                Vector2 BadgePoint()
+                {
+                    var center = hud.Root.Q<Label>(className: "symbol-count").worldBound.center;
+                    center *= 1280f / hud.Root.contentRect.width;
+                    return new Vector2(center.x, height - center.y);
+                }
+
+                var folder = System.Environment.GetEnvironmentVariable("RTS_DENSE_CAPTURE");
+                void Capture(string stage)
+                {
+                    if (string.IsNullOrEmpty(folder)) return;
+                    CaptureMarker("RTS_DENSE_CAPTURE", $"{height}-{stage}-hud.png");
+                    var frame = new Texture2D(1280, height, TextureFormat.RGB24, false);
+                    duel.CaptureFrame(target, frame);
+                    File.WriteAllBytes(Path.Combine(folder, $"{height}-{stage}.png"), frame.EncodeToPNG());
+                    Object.Destroy(frame);
+                    File.WriteAllLines(Path.Combine(folder, $"{height}-{stage}.csv"),
+                        new[] { "frame,sim,anchorX,anchorY,displayX,displayY,folded,selected,followed" }
+                            .Concat(zoom.Projections.Select(pair =>
+                            {
+                                var p = pair.Value;
+                                return $"{Time.frameCount},{p.SimId},{p.Anchor.x:F2},{p.Anchor.y:F2}," +
+                                    $"{p.DisplayCenter.x:F2},{p.DisplayCenter.y:F2},{p.Crowded}," +
+                                    $"{zoom.SelectedUnit == pair.Key},{zoom.FollowedUnit == pair.Key}";
+                            })));
+                }
+                Capture("folded");
+                var focus = zoom.FocusPoint;
+                var members = zoom.Projections.Where(pair => pair.Value.Crowded).Select(pair => pair.Key).ToArray();
+                var point = BadgePoint();
+                Assert.That(zoom.OnBattlefield(point), Is.True, point.ToString());
+                yield return input.Click(point);
+                yield return null;
+                Capture("expanded");
+                Assert.That(zoom.FocusPoint, Is.EqualTo(focus));
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                Assert.That(hud.Root.Q<Label>(className: "symbol-count"), Is.Null);
+                foreach (var a in members)
+                {
+                    var symbol = zoom.Projections[a];
+                    Assert.That(symbol.SymbolBounds.width, Is.Positive);
+                    Assert.That(zoom.OnBattlefield(symbol.DisplayCenter), Is.True);
+                    foreach (var b in zoom.Projections)
+                        if (b.Key != a) Assert.That(symbol.SymbolBounds.Overlaps(b.Value.SymbolBounds), Is.False);
+                }
+                var blank = new Vector2(850, height / 2);
+                yield return input.Click(blank);
+                yield return null;
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                Assert.That(hud.Root.Q<Label>(className: "symbol-count"), Is.Not.Null);
+                Capture("collapsed");
+                yield return input.Click(blank);
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                yield return input.Click(BadgePoint());
+                yield return null;
+                var chosen = height == 720 ? duel.Right : members.Single(e => zoom.Projections[e].SimId == 9);
+                Assert.That(members, Does.Contain(chosen));
+                var click = zoom.Projections[chosen].DisplayCenter;
+                yield return input.Click(click);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(chosen));
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+                Capture("single");
+                yield return input.Click(click);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(chosen));
+                Assert.That(zoom.IsChasing, Is.EqualTo(height == 720));
+                yield return null;
+                Capture("double");
+                yield return input.WheelRoundTrip(blank, zoom, chosen);
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections[chosen].Crowded, Is.False);
+                Capture("return");
+                int team = manager.GetComponentData<UnitSeatTeam>(chosen).TeamIndex;
+                hud.SetObserverTeam(1 - team);
+                yield return null;
+                yield return null;
+                Assert.That(zoom.Projections.ContainsKey(chosen), Is.False);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                Capture("switch");
+                hud.SetObserverTeam(-1);
+                yield return null;
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                yield return null;
+                yield return input.Click(BadgePoint());
+                yield return null;
+                var former = zoom.Projections[duel.Right].DisplayCenter;
+                yield return input.Click(former);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+                hud.SetObserverTeam(0);
+                yield return null;
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                yield return input.Click(former);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null), "The second click must not select a replacement");
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                var authorized = zoom.Projections.Values.Select(p => p.DisplayCenter).ToArray();
+                manager.SetComponentData(duel.Right, new UnitPose { Position = new Unity.Mathematics.float2(250, 180), Elevation = -12 });
+                manager.SetComponentData(duel.Right, new TeamIntel { Team0 = new IntelEcho
+                    { Mask = IntelMask.Sonar, Position = new Unity.Mathematics.float2(8, 102) } });
+                yield return null;
+                Assert.That(zoom.Projections.Values.Select(p => p.DisplayCenter), Is.EqualTo(authorized));
+                Assert.That(zoom.FocusPoint, Is.EqualTo(focus));
+                hud.ToggleCleanView();
+                yield return null;
+                yield return null;
+                Assert.That(hud.Root.Q<Label>(className: "symbol-count"), Is.Null);
+                hud.ToggleCleanView();
+                yield return null;
+                yield return null;
+                Assert.That(hud.Root.Q<Label>(className: "symbol-count"), Is.Not.Null);
+                yield return input.Click(BadgePoint());
+                yield return null;
+                manager.SetComponentData(duel.Left, new Health { Current = 0 });
+                duel.Step();
+                yield return null;
+                Assert.That(zoom.Projections.ContainsKey(duel.Left), Is.False);
+                duel.LaunchRoute((105, new(15, 25), new(17, 25)), 0);
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                yield return input.Click(blank);
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+
+                duel.LaunchRoute((105, new(15, 25), new(17, 25)));
+                manager = duel.Manager;
+                Stack(1, 206);
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                yield return null;
+                yield return null;
+                var corner = BadgePoint();
+                var drag = new MouseState { position = corner }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left);
+                InputSystem.QueueStateEvent(input.Mouse, drag);
+                yield return null;
+                drag.position += Vector2.right * 9;
+                InputSystem.QueueStateEvent(input.Mouse, drag);
+                yield return null;
+                InputSystem.QueueStateEvent(input.Mouse, drag.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left, false));
+                yield return null;
+                Assert.That(hud.Root.Q<Label>(className: "symbol-count"), Is.Not.Null);
+                hud.OpenMatchmaker();
+                yield return null;
+                yield return input.Click(corner);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                hud.CloseMatchmaker();
+                hud.SetAnalyticsDrawerOpen(true);
+                yield return null;
+                yield return null;
+                var drawer = hud.Root.Q("analytics-drawer-host").worldBound.center * (1280f / hud.Root.contentRect.width);
+                var overHud = new Vector2(drawer.x, height - drawer.y);
+                Assert.That(zoom.OnBattlefield(overHud), Is.False);
+                yield return input.Click(overHud);
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                hud.SetAnalyticsDrawerOpen(false);
+                yield return null;
+                yield return null;
+                yield return input.Click(BadgePoint());
+                yield return null;
+                Capture("corner");
+                Assert.That(zoom.Projections.Values.All(p => !p.Crowded && zoom.OnBattlefield(p.DisplayCenter)), Is.True);
+            }
+            finally
+            {
+                duel.View.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator OverlappingAirWide() => OverlappingAir(720);
 
         [UnityTest]

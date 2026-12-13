@@ -296,6 +296,7 @@ namespace RtsDemo.Presentation.UI
         private void LateUpdate()
         {
             if (selection == null) return;
+            UpdateCounts();
             heightLayer.MarkDirtyRepaint();
             if (cameraControl == null || activePlayback.CleanView ||
                 !cameraControl.TryGetMarker(out var pixel, out float radius))
@@ -322,12 +323,49 @@ namespace RtsDemo.Presentation.UI
             selection.style.display = DisplayStyle.Flex;
         }
 
+        private void UpdateCounts()
+        {
+            var groups = cameraControl == null || activePlayback.CleanView ? null : cameraControl.Groups;
+            int count = groups?.Count ?? 0;
+            while (heightLayer.childCount > count)
+                heightLayer.RemoveAt(heightLayer.childCount - 1);
+            if (count == 0) return;
+            float scale = Root.contentRect.width / cameraControl.OutputWidth;
+            for (int i = 0; i < count; i++)
+            {
+                if (i == heightLayer.childCount)
+                {
+                    var label = new Label { pickingMode = PickingMode.Ignore };
+                    label.AddToClassList("symbol-count");
+                    heightLayer.Add(label);
+                }
+                var marker = (Label)heightLayer[i];
+                var rect = groups[i].Badge;
+                marker.text = groups[i].Members.Count.ToString(CultureInfo.InvariantCulture);
+                marker.style.fontSize = 16 * scale;
+                marker.style.left = rect.xMin * scale;
+                marker.style.top = Root.contentRect.height - rect.yMax * scale;
+                marker.style.width = rect.width * scale;
+                marker.style.height = rect.height * scale;
+            }
+        }
+
         private void DrawHeight(MeshGenerationContext context)
         {
             if (cameraControl == null || activePlayback.CleanView) return;
             float scale = Root.contentRect.width / cameraControl.OutputWidth;
             Vector2 Panel(Vector2 p) => new(p.x * scale, Root.contentRect.height - p.y * scale);
             var pen = context.painter2D;
+            foreach (var group in cameraControl.Groups)
+            {
+                if (group.Badge.Contains(group.Anchor)) continue;
+                pen.BeginPath();
+                pen.MoveTo(Panel(group.Badge.center));
+                pen.LineTo(Panel(group.Anchor));
+                pen.lineWidth = 1.5f * scale;
+                pen.strokeColor = Palette.GetColor(PaletteToken.EnergyAccent);
+                pen.Stroke();
+            }
             foreach (var pair in cameraControl.Projections)
             {
                 var item = pair.Value;
@@ -338,7 +376,9 @@ namespace RtsDemo.Presentation.UI
                     pen.MoveTo(Panel(item.DisplayCenter - direction * 12));
                     pen.LineTo(Panel(item.Anchor));
                     pen.lineWidth = 1.5f * scale;
-                    pen.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
+                    Color ink = Palette.GetColor(PaletteToken.UiTextPrimary);
+                    if (item.Expanded && pair.Key != cameraControl.SelectedUnit) ink.a *= .45f;
+                    pen.strokeColor = ink;
                     pen.Stroke();
                 }
                 var mark = item.SideMark;

@@ -39,6 +39,8 @@ namespace RtsDemo.Presentation
         private float yaw, pitchOffset;
         private uint selectionContinuity;
         private double clickDeadline;
+        private double memberRetryDeadline;
+        private Vector2 memberClick;
         private readonly System.Collections.Generic.Dictionary<Entity, float> structures = new();
         private BlobAssetReference<MapBlueprintBlob> terrainBlob;
         private Vector3? orbitCenter;
@@ -78,6 +80,7 @@ namespace RtsDemo.Presentation
         public void Recenter()
         {
             if (!configured) return;
+            expanded = null;
             orbitCenter = null;
             StopFollowing();
             focus = battlefield.center;
@@ -128,6 +131,7 @@ namespace RtsDemo.Presentation
                 StopFollowing();
                 location = worldXZ.Value;
             }
+            expanded = null;
             zoomPercent = view switch
             {
                 SpectatorView.Near => StrategicZoomMath.MaxZoom,
@@ -157,6 +161,7 @@ namespace RtsDemo.Presentation
         public void FocusWorldPosition(Vector2 worldXZ, float? minZoom = null)
         {
             if (!configured) return;
+            expanded = null;
             orbitCenter = null;
             StopFollowing();
             location = worldXZ;
@@ -500,15 +505,33 @@ namespace RtsDemo.Presentation
         {
             if (publishedWorld != null && publishedWorld.IsCreated)
             {
+                // A revoked identity clears selection immediately. Still consume its
+                // second click if another member has since inherited this slot.
+                bool retry = Time.unscaledTimeAsDouble < memberRetryDeadline &&
+                    (pointer - memberClick).sqrMagnitude < 25;
+                memberRetryDeadline = 0;
+                if (!retry && ClickBadge(pointer)) return;
                 var unit = SpectatorPicking.Pick(publishedWorld.EntityManager, spectatorCamera,
                     pointer, ScreenPointToRay(pointer), projections);
+                if (retry && (unit == Entity.Null || unit != SelectedUnit)) return;
                 if (unit != Entity.Null)
                 {
-                    Select(unit, unit == SelectedUnit && Time.unscaledTimeAsDouble < clickDeadline);
+                    bool twice = unit == SelectedUnit && Time.unscaledTimeAsDouble < clickDeadline;
+                    if (!twice && expanded != null)
+                    {
+                        memberClick = pointer;
+                        memberRetryDeadline = Time.unscaledTimeAsDouble + .4;
+                    }
+                    Select(unit, twice);
                     return;
                 }
             }
             clickDeadline = 0;
+            if (expanded != null)
+            {
+                expanded = null;
+                return;
+            }
             if (CurrentView == SpectatorView.FullMap) FocusMapPoint(pointer);
         }
 
@@ -639,6 +662,9 @@ namespace RtsDemo.Presentation
             structures.Clear();
             projections.Clear();
             previousSymbols.Clear();
+            groups.Clear();
+            memberRetryDeadline = 0;
+            expanded = null;
             terrainBlob = default;
             orbitCenter = null;
             leftHeld = panning = false;
