@@ -32,16 +32,7 @@ namespace RtsDemo.Presentation
                 var links = manager.GetComponentData<UnitLayerLinks>(unit);
                 uint id = manager.GetComponentData<SimId>(unit).Value;
                 if (item.SideMark.Contains(pointer))
-                {
-                    float rank = (pointer - item.DisplayCenter).sqrMagnitude;
-                    if (!symbol || rank < score || rank == score && id < bestId)
-                    {
-                        best = unit;
-                        bestId = id;
-                        score = rank;
-                        symbol = true;
-                    }
-                }
+                    Rank(true, (pointer - item.DisplayCenter).sqrMagnitude);
                 Check(links.IconEntity, true);
                 if (symbol) continue;
                 Check(links.ChassisEntity);
@@ -81,6 +72,12 @@ namespace RtsDemo.Presentation
                     float rank = icon
                         ? (pointer - (Vector2)camera.WorldToScreenPoint(transform.GetColumn(3))).sqrMagnitude
                         : distance;
+                    Rank(icon, rank, hit, distance);
+                }
+
+                void Rank(bool icon, float rank, Vector3 hit = default, float distance = 0)
+                {
+                    if (symbol && !icon) return;
                     if (icon == symbol && (rank > score || rank == score && id >= bestId)) return;
                     if (!icon && map.IsCreated &&
                         MapQuery.IsBallisticPathBlocked(ref map.Value, hit, -ray.direction, 0, distance)) return;

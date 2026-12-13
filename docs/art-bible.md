@@ -227,6 +227,8 @@ Choose mesh and effect detail per object using projected size. A nearby aircraft
 
 Blend transitions and use different entry and exit thresholds to prevent rapid toggling. Tune geometry budgets and projected-size thresholds with the three prototypes. Keep the same action and effect attachment through a transition.
 
+**B3 exception to the [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) crossfade.** [#66](https://github.com/QzKING2023/RTS_Demo/issues/66) requires a single visible target and pick identity throughout the transition. A displaced icon can sit several slots away from the model, so fading both together would show two targets. Linebacker, Dart and Lobe Guard switch exclusively to the symbol below 40 projected pixels and return to the silhouette at 48 pixels. Full map always uses symbols. Other units and buildings retain the existing crossfade. See the [calibration frames](replays/b3/linebacker.md).
+
 - **Strategic Theater View** — Tactical symbols encode the following attributes.
   1. **Outer Shape (`Combat Domain` / `Tactical Role`)**:
      - `Air`: Swept delta chevron (`▲`)

@@ -337,6 +337,9 @@ namespace RtsDemo.Presentation.UI
                 {
                     var label = new Label { pickingMode = PickingMode.Ignore };
                     label.AddToClassList("symbol-count");
+                    label.AddToClassList("tabular-num");
+                    if (monoFontAsset != null)
+                        label.style.unityFontDefinition = FontDefinition.FromSDFFont(monoFontAsset);
                     heightLayer.Add(label);
                 }
                 var marker = (Label)heightLayer[i];
