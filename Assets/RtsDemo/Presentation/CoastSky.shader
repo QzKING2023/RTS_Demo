@@ -44,7 +44,10 @@ Shader "RtsDemo/CoastSky"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                if (unity_OrthoParams.w > .5) return half4(_Frame, 1);
+                // The skybox cube is centered at the transform, not the virtual eye.
+                // From tactical pitch upward the whole frame looks below the horizon.
+                if (UNITY_MATRIX_P._m33 > 0)
+                    return half4(lerp(_Peak, _Frame, UNITY_MATRIX_P._m33), 1);
                 float3 ray = normalize(input.ray);
                 float h = ray.y;
                 half3 color = lerp(_Haze, _Sky, smoothstep(.01, .24, h));
