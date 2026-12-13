@@ -17,6 +17,7 @@ namespace RtsDemo.Presentation
         public Vector2? GuideEnd;
         public float ModelPixels;
         public bool Crowded;
+        internal bool Expanded;
         public UnitDetail Detail;
         public Rect SymbolBounds, SideMark, HitBounds;
     }

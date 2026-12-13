@@ -405,8 +405,11 @@ namespace RtsDemo.Presentation
                             + (delta - Zoom.CameraForward * depth) * (planeW / w);
                         layer.Transform.Scale *= planeW;
                         if (Shifts.TryGetComponent(entity, out var shift))
+                        {
+                            if (shift.Folded) layer.Alpha = 0;
                             layer.Transform.Position += layer.Transform.Scale *
                                 (Zoom.CameraRight * shift.Value.x + Zoom.CameraUp * shift.Value.y);
+                        }
                     }
                 }
                 WorldTransforms[entity] = UnitLayerPose.RenderMatrix(layer, hullDepth);

@@ -9,6 +9,7 @@ namespace RtsDemo.Presentation
     internal struct IconShift : IComponentData
     {
         public Unity.Mathematics.float2 Value;
+        public bool Folded;
     }
 
     public sealed partial class StrategicZoomController
@@ -23,9 +24,87 @@ namespace RtsDemo.Presentation
             new(52, 40), new(-52, 40), new(52, -40), new(-52, -40)
         };
 
+        internal sealed class SymbolGroup
+        {
+            public Vector2 Anchor;
+            public Rect Badge;
+            public readonly Dictionary<Entity, uint> Members = new();
+        }
+
+        private readonly List<SymbolGroup> groups = new();
+        internal IReadOnlyList<SymbolGroup> Groups => groups;
+
+        private SymbolGroup expanded;
+
+        private bool ClickBadge(Vector2 pointer)
+        {
+            foreach (var group in groups)
+            {
+                if (!group.Badge.Contains(pointer)) continue;
+                expanded = group;
+                clickDeadline = 0;
+                return true;
+            }
+            return false;
+        }
+
+        private void Fold(Entity unit, ref SpectatorProjection item)
+        {
+            SymbolGroup group = null;
+            foreach (var existing in groups)
+                if ((existing.Anchor - item.Anchor).sqrMagnitude <= 80 * 80)
+                {
+                    group = existing;
+                    break;
+                }
+
+            if (group == null)
+            {
+                group = new SymbolGroup { Anchor = item.Anchor };
+                groups.Add(group);
+            }
+            group.Members.Add(unit, item.Continuity);
+            item.Crowded = true;
+            item.SymbolBounds = item.HitBounds = item.SideMark = default;
+        }
+
+        // Search outward in 52 x 40 px rings, including inward slots at viewport edges.
+        private bool FindSpace(Rect bounds, out Vector2 shift)
+        {
+            int limit = Mathf.CeilToInt(Mathf.Max(OutputWidth / 52f, OutputHeight / 40f)) + 1;
+            for (int ring = 0; ring <= limit; ring++)
+            for (int i = -ring; i <= ring; i++)
+            for (int side = 0; side < 4; side++)
+            {
+                shift = side switch
+                {
+                    0 => new Vector2(i * 52, ring * 40),
+                    1 => new Vector2(i * 52, -ring * 40),
+                    2 => new Vector2(ring * 52, i * 40),
+                    _ => new Vector2(-ring * 52, i * 40)
+                };
+                if (Fits(Move(bounds, shift), 2)) return true;
+            }
+            shift = default;
+            return false;
+        }
+
+        private void PlaceBadges()
+        {
+            foreach (var group in groups)
+            {
+                var badge = new Rect(group.Anchor - new Vector2(22, 15), new Vector2(44, 30));
+                FindSpace(badge, out var shift);
+                group.Badge = Move(badge, shift);
+                occupied.Add(group.Badge);
+            }
+        }
+
         private void LayoutSymbols()
         {
             symbolOrder.Clear();
+            groups.Clear();
+            bool open = false;
             occupied.Clear();
             foreach (var pair in projections)
                 if (pair.Value.SymbolBounds.width > 0 && spectatorCamera.pixelRect.Contains(pair.Value.Anchor))
@@ -42,6 +121,8 @@ namespace RtsDemo.Presentation
                 Vector2 shift = default;
                 bool displaced = previousSymbols.TryGetValue(unit, out var last) &&
                     last.Continuity == item.Continuity && last.DisplayCenter != last.Anchor;
+                // Expanded slots belong to a single opening. Never carry them into a closed group.
+                if (displaced && unit != SelectedUnit && last.Expanded) displaced = false;
                 bool fits = Fits(bounds, displaced ? 5 : 2);
                 // Do not move a previously shifted target under the second click.
                 if (fits && displaced && unit == SelectedUnit)
@@ -75,7 +156,23 @@ namespace RtsDemo.Presentation
                     }
                 }
 
-                item.Crowded = !fits;
+                if (!fits && !InputBlocked)
+                {
+                    bool member = expanded != null && expanded.Members.TryGetValue(unit, out uint token)
+                        && token == item.Continuity;
+                    if (member || unit == SelectedUnit)
+                    {
+                        fits = FindSpace(bounds, out shift);
+                        item.Expanded = fits && member;
+                        open |= item.Expanded;
+                    }
+                }
+                if (!fits && !InputBlocked && unit != SelectedUnit && HudRoot?.panel != null)
+                {
+                    Fold(unit, ref item);
+                    projections[unit] = item;
+                    continue;
+                }
                 item.DisplayCenter += shift;
                 item.SymbolBounds = Move(bounds, shift);
                 if (item.SideMark.width > 0) item.SideMark = Move(item.SideMark, shift);
@@ -84,6 +181,8 @@ namespace RtsDemo.Presentation
                 occupied.Add(item.SymbolBounds);
             }
 
+            if (!open) expanded = null;
+            PlaceBadges();
             previousSymbols.Clear();
             if (projections.Count == 0) return;
             var manager = publishedWorld.EntityManager;
@@ -92,7 +191,7 @@ namespace RtsDemo.Presentation
                 var item = pair.Value;
                 var icon = manager.GetComponentData<UnitLayerLinks>(pair.Key).IconEntity;
                 Vector2 shift = (item.DisplayCenter - item.Anchor) * (TacticalIconMeshLibrary.NominalHeight / iconHeightPixels);
-                manager.SetComponentData(icon, new IconShift { Value = shift });
+                manager.SetComponentData(icon, new IconShift { Value = shift, Folded = item.Crowded });
                 if (item.SymbolBounds.width > 0) previousSymbols.Add(pair.Key, item);
             }
         }

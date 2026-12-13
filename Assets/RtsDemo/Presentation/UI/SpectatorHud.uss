@@ -1549,3 +1549,16 @@
     color: var(--palette-ui-text-primary);
     white-space: nowrap;
 }
+
+.symbol-count {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--palette-energy-accent);
+    background-color: var(--palette-ui-surface-primary);
+    color: var(--palette-ui-text-primary);
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+}
