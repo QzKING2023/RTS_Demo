@@ -308,6 +308,50 @@ namespace RtsDemo.Tests.PlayMode
                     Capture($"page-{page}");
                 }
                 Assert.That(remaining, Is.Empty, "The count should advance beyond the first two pages");
+
+                var distant = zoom.Projections.First(p => !p.Value.Crowded &&
+                    Vector2.Distance(p.Value.DisplayCenter, p.Value.Anchor) > 80);
+                yield return input.Click(distant.Value.DisplayCenter);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(distant.Key));
+                var second = zoom.Projections.First(p => p.Key != distant.Key && !p.Value.Crowded);
+                yield return input.Click(second.Value.DisplayCenter);
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(second.Key));
+                yield return input.Click(new Vector2(950, height / 2));
+                yield return null;
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                var formerSlot = zoom.Projections[distant.Key];
+                Assert.That(formerSlot.Crowded || Vector2.Distance(formerSlot.DisplayCenter, formerSlot.Anchor) < 80,
+                    Is.True, "Closing an expansion must release a formerly selected distant slot");
+
+                // Leave just a 3 x 3 patch of local slots in the HUD.
+                var anchor = zoom.Projections[second.Key].Anchor;
+                var scale = hud.Root.contentRect.width / 1280f;
+                void Cover(float x, float y, float w, float h)
+                {
+                    var mask = new VisualElement();
+                    mask.style.position = Position.Absolute;
+                    mask.style.left = x * scale;
+                    mask.style.bottom = y * scale;
+                    mask.style.width = w * scale;
+                    mask.style.height = h * scale;
+                    hud.Root.Add(mask);
+                }
+                Cover(0, 0, anchor.x - 80, height);
+                Cover(anchor.x + 80, 0, 1280, height);
+                Cover(0, 0, 1280, anchor.y - 60);
+                Cover(0, anchor.y + 60, 1280, height);
+                yield return null;
+                yield return null;
+                yield return null;
+                var safePoint = BadgePoint();
+                Assert.That(zoom.OnBattlefield(safePoint), Is.True);
+                var safeBadge = new Rect(safePoint - new Vector2(22, 15), new Vector2(44, 30));
+                Assert.That(zoom.Projections.Values.Any(p => !p.Crowded && p.SymbolBounds.Overlaps(safeBadge)), Is.False);
+                Assert.That(zoom.Projections[second.Key].Crowded, Is.False);
+                var hidden = zoom.Projections.Where(p => p.Value.Crowded).Select(p => p.Key).ToArray();
+                yield return input.Click(safePoint);
+                yield return null;
+                Assert.That(hidden.Any(e => !zoom.Projections[e].Crowded), Is.True);
             }
             finally
             {
@@ -400,7 +444,9 @@ namespace RtsDemo.Tests.PlayMode
                 using (var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam)))
                 using (var units = query.ToEntityArray(Unity.Collections.Allocator.Temp))
                 {
-                    ally = units.First(e => manager.GetComponentData<UnitSeatTeam>(e).SeatIndex == 1);
+                    // Seat 1 also owns a base. ECS chunk order varies across suite runs.
+                    // Use the mobile reserve from the recorded crossing, leaving the base at the edge.
+                    ally = units.Single(e => manager.GetComponentData<SimId>(e).Value == 12);
                     enemy = units.First(e => manager.GetComponentData<UnitSeatTeam>(e).TeamIndex == 1);
                 }
                 manager.SetComponentData(ally, new UnitPose { Position = new Unity.Mathematics.float2(62, 102), Elevation = 2 });
@@ -420,13 +466,21 @@ namespace RtsDemo.Tests.PlayMode
                 }
                 CheckTrio();
                 Capture("three");
+                // Preserve all three collision-free slots through small reversals.
+                var offsets = trio.ToDictionary(e => e,
+                    e => zoom.Projections[e].DisplayCenter - zoom.Projections[e].Anchor);
+                Assert.That(offsets[duel.Right].y, Is.EqualTo(40).Within(.1f));
                 foreach (var level in new[] { .151f, .15f })
                 {
                     zoom.SetZoom(level);
                     yield return null;
                     CheckTrio();
-                    var shifted = zoom.Projections[duel.Right];
-                    Assert.That(shifted.DisplayCenter.y - shifted.Anchor.y, Is.EqualTo(40).Within(.1f));
+                    foreach (var e in trio)
+                    {
+                        var shifted = zoom.Projections[e];
+                        Assert.That(Vector2.Distance(shifted.DisplayCenter - shifted.Anchor, offsets[e]),
+                            Is.LessThan(.1f), $"Slot changed for {shifted.SimId} at {level}");
+                    }
                 }
                 var edge = zoom.Projections.First(pair => pair.Value.SimId == 4);
                 yield return Click(edge.Value.DisplayCenter, edge.Key);

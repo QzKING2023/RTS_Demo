@@ -28,6 +28,7 @@ namespace RtsDemo.Presentation
         {
             public Vector2 Anchor;
             public Rect Badge;
+            public bool Saturated;
             public readonly Dictionary<Entity, uint> Members = new();
         }
 
@@ -47,8 +48,9 @@ namespace RtsDemo.Presentation
                 // back into the remaining count. Never reuse a revoked identity.
                 uint after = expanded != null && (group.Anchor - expanded.Anchor).sqrMagnitude <= 80 * 80
                     ? pageEnd : 0;
-                expanded = new SymbolGroup { Anchor = group.Anchor };
-                for (int pass = 0; pass < 2 && expanded.Members.Count < PageSize; pass++)
+                expanded = new SymbolGroup { Anchor = group.Anchor, Saturated = group.Saturated };
+                int limit = group.Saturated ? 1 : PageSize;
+                for (int pass = 0; pass < 2 && expanded.Members.Count < limit; pass++)
                 foreach (var unit in symbolOrder)
                 {
                     if (!group.Members.TryGetValue(unit, out uint token)) continue;
@@ -56,7 +58,7 @@ namespace RtsDemo.Presentation
                     if ((id > after) != (pass == 0)) continue;
                     expanded.Members.Add(unit, token);
                     pageEnd = id;
-                    if (expanded.Members.Count == PageSize) break;
+                    if (expanded.Members.Count == limit) break;
                 }
                 clickDeadline = 0;
                 return true;
@@ -110,9 +112,54 @@ namespace RtsDemo.Presentation
             foreach (var group in groups)
             {
                 var badge = new Rect(group.Anchor - new Vector2(22, 15), new Vector2(44, 30));
-                FindSpace(badge, out var shift);
+                if (!FindSpace(badge, out var shift))
+                {
+                    CoalesceBadges();
+                    return;
+                }
                 group.Badge = Move(badge, shift);
                 occupied.Add(group.Badge);
+            }
+        }
+
+        // At saturation one count replaces all local counts. Reclaim ordinary slots
+        // only, keeping selection and the current page independently clickable.
+        private void CoalesceBadges()
+        {
+            var count = groups[0];
+            count.Saturated = true;
+            occupied.Clear();
+            foreach (var unit in symbolOrder)
+            {
+                var item = projections[unit];
+                if (!item.Crowded && (unit == SelectedUnit || item.Expanded))
+                    occupied.Add(item.SymbolBounds);
+            }
+            var badge = new Rect(count.Anchor - new Vector2(22, 15), new Vector2(44, 30));
+            // If even one page took the last slot, reserve the count before that page.
+            if (!FindSpace(badge, out var shift))
+            {
+                occupied.Clear();
+                if (projections.TryGetValue(SelectedUnit, out var selected)) occupied.Add(selected.SymbolBounds);
+                if (!FindSpace(badge, out shift))
+                {
+                    // No usable battlefield remains outside the HUD and selection.
+                    groups.Clear();
+                    return;
+                }
+            }
+
+            count.Badge = Move(badge, shift);
+            groups.RemoveRange(1, groups.Count - 1);
+            count.Members.Clear();
+            foreach (var unit in symbolOrder)
+            {
+                var item = projections[unit];
+                if (!item.Crowded && !item.SymbolBounds.Overlaps(count.Badge)) continue;
+                count.Members.Add(unit, item.Continuity);
+                item.Crowded = true;
+                item.SymbolBounds = item.HitBounds = item.SideMark = default;
+                projections[unit] = item;
             }
         }
 
@@ -127,6 +174,19 @@ namespace RtsDemo.Presentation
                     symbolOrder.Add(pair.Key);
 
             symbolOrder.Sort((a, b) => projections[a].SimId.CompareTo(projections[b].SimId));
+            // A saturated page gets the first free slot after the selection. Otherwise
+            // ordinary local slots can consume every available position on every click.
+            Entity priority = Entity.Null;
+            if (expanded is { Saturated: true })
+            {
+                foreach (var pair in expanded.Members)
+                    if (projections.TryGetValue(pair.Key, out var current) &&
+                        current.Continuity == pair.Value && symbolOrder.Remove(pair.Key))
+                    {
+                        priority = pair.Key;
+                        symbolOrder.Insert(0, priority);
+                    }
+            }
             if (TryGetSelection(out _) && symbolOrder.Remove(SelectedUnit))
                 symbolOrder.Insert(0, SelectedUnit);
 
@@ -158,6 +218,8 @@ namespace RtsDemo.Presentation
                     if (displaced && Fits(Move(bounds, last.DisplayCenter - last.Anchor), 1))
                     {
                         shift = last.DisplayCenter - last.Anchor;
+                        item.Expanded = last.Expanded;
+                        open |= item.Expanded && expanded != null && expanded.Members.ContainsKey(unit);
                         fits = true;
                     }
                     else
@@ -189,6 +251,7 @@ namespace RtsDemo.Presentation
                     projections[unit] = item;
                     continue;
                 }
+                if (unit == priority) open = item.Expanded = true;
                 item.DisplayCenter += shift;
                 item.SymbolBounds = Move(bounds, shift);
                 if (item.SideMark.width > 0) item.SideMark = Move(item.SideMark, shift);
