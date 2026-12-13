@@ -90,7 +90,14 @@ namespace RtsDemo.Tests.PlayMode
                 {
                     Advance();
                     yield return null;
-                    if (duel.Tick <= 3) Save("turn");
+                    if (duel.Tick > 3) continue;
+                    var turn = right.Motion;
+                    Save("turn");
+                    zoom.SetZoom(.54f);
+                    yield return null;
+                    Assert.That(right.Motion, Is.EqualTo(turn));
+                    Save("turn");
+                    zoom.SetView(SpectatorView.Near);
                 }
                 var motion = right.Motion;
                 foreach (float pitch in new[] { 16f, 84f })
@@ -104,6 +111,7 @@ namespace RtsDemo.Tests.PlayMode
                         Assert.That(right.Motion, Is.EqualTo(motion));
                     }
                 }
+                var overlap = new System.Collections.Generic.List<UnitDetail>();
                 var levels = new System.Collections.Generic.HashSet<UnitDetail>();
                 foreach (float value in new[] { 1f, .87f, .78f, .72f, .66f, .62f, .59f, .56f, .53f, .50f,
                     .47f, .44f, .41f, .38f, .35f, .32f, .15f, .43f, .50f, .51f, .50f, .50f, .58f, .65f, 1f })
@@ -113,6 +121,7 @@ namespace RtsDemo.Tests.PlayMode
                     Save("zoom");
                     var item = zoom.Projections[duel.Right];
                     levels.Add(item.Detail);
+                    if (value == .50f) overlap.Add(item.Detail);
                     var current = duel.Model(duel.Right);
                     if (item.Detail == UnitDetail.Symbol) Assert.That(current, Is.Null);
                     else
@@ -122,6 +131,8 @@ namespace RtsDemo.Tests.PlayMode
                     }
                 }
                 Assert.That(levels.Count, Is.EqualTo(4));
+                Assert.That(overlap, Is.EqualTo(new[]
+                    { UnitDetail.Lod1, UnitDetail.Lod2, UnitDetail.Lod1, UnitDetail.Lod1 }));
                 right = duel.Model(duel.Right);
                 bool hit = false, death = false;
                 while (duel.Tick < 80 && right != null)
@@ -159,6 +170,22 @@ namespace RtsDemo.Tests.PlayMode
                 if (pixels != null) Object.DestroyImmediate(pixels);
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator WheelRoundTripKeepsTheFollowedLinebacker()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            yield return input.Click(zoom.Projections[duel.Right].DisplayCenter);
+            yield return input.Click(zoom.Projections[duel.Right].DisplayCenter);
+            yield return input.WheelRoundTrip(duel.View.pixelRect.center, zoom, duel.Right);
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
         }
 
         [UnityTest]
