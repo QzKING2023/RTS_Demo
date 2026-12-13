@@ -23,7 +23,13 @@ namespace RtsDemo.Presentation
             Level = (args.EqualWork || args.DurationSeconds >= 60) && args.TargetUnits >= 3000 ? "Full" : "Smoke";
             DiagnosticsEnabled = args.DiagnosticsEnabled;
             Mode = DiagnosticsEnabled ? "Diagnostics" : "Timing";
-            LoadSource = args.Direct ? "Direct" : args.Scenario == ScenarioKind.Growth ? "ParameterizedOpening" : "Opening";
+            LoadSource = args.Scenario switch
+            {
+                ScenarioKind.Normal4v4 => "OrdinaryOpening",
+                ScenarioKind.Scale4v4 => "ScaleOpening",
+                ScenarioKind.Growth => "ParameterizedOpening",
+                _ => "Direct"
+            };
             Scenario = args.Scenario.ToString();
             Map = args.Map.ToString();
             View = args.View.ToString();
@@ -61,7 +67,8 @@ namespace RtsDemo.Presentation
         public int SpawnUnits;
         public Faction[] Factions;
         public int[] Domains;
-        public bool Direct => Scenario >= ScenarioKind.Static;
+        private bool FixedOpening => Scenario is ScenarioKind.Normal4v4 or ScenarioKind.Scale4v4;
+        public bool Direct => !FixedOpening && Scenario != ScenarioKind.Growth;
         public bool RequiresCombat => !Direct || Scenario == ScenarioKind.Combat;
 
         static bool Named<T>(string value, out T option) where T : struct, Enum =>
@@ -90,11 +97,11 @@ namespace RtsDemo.Presentation
 
         void ValidateScenario()
         {
-            if (Scenario == ScenarioKind.Normal4v4 && Factions != null)
+            if (FixedOpening && Factions != null)
                 Errors.Add("-factions requires Growth or a direct scenario");
-            if (Scenario == ScenarioKind.Normal4v4 && SpawnUnits != 0)
+            if (FixedOpening && SpawnUnits != 0)
                 Errors.Add("-spawnUnits requires Growth or a direct scenario");
-            if (Scenario != ScenarioKind.Normal4v4 && (SpawnUnits < 8 || SpawnUnits > 100000))
+            if (!FixedOpening && (SpawnUnits < 8 || SpawnUnits > 100000))
                 Errors.Add("Specify -spawnUnits in [8,100000]");
             if (!Direct && Domains != null) Errors.Add("-domains requires direct deployment");
             if (Scenario == ScenarioKind.Mixed && Domains != null && Domains.Contains(0))
@@ -104,11 +111,12 @@ namespace RtsDemo.Presentation
 
         public MatchLaunchConfig LaunchConfig()
         {
+            if (Scenario == ScenarioKind.Scale4v4) return MatchLaunchConfig.CreateScale4v4(Map, Seed);
             var config = MatchLaunchConfig.CreateDefault(4, Map, Seed);
-            if (Scenario != ScenarioKind.Normal4v4 && Factions != null)
+            if (Scenario == ScenarioKind.Normal4v4) return config;
+            if (Factions != null)
                 for (int i = 0; i < 8; i++) config.SetSeatFaction(i, Factions[i]);
-            if (Scenario != ScenarioKind.Normal4v4)
-                config.Scenario = new ScenarioDeployment(Scenario, SpawnUnits, Domains);
+            config.Scenario = new ScenarioDeployment(Scenario, SpawnUnits, Domains);
             return config;
         }
     }

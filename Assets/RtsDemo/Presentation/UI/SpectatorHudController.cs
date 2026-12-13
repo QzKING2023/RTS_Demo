@@ -1040,7 +1040,10 @@ namespace RtsDemo.Presentation.UI
             int displayScale = activeTeamSeats > 0 ? activeTeamSeats : (draftConfig?.SeatsPerTeam ?? 4);
             var mapSpec = MapPresetSpec.For(data.MapPreset);
             if (metaMapLabel != null)
-                SetText(metaMapLabel, FormattableString.Invariant($"{displayScale}v{displayScale} · {mapSpec.DisplayName}"));
+            {
+                string label = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
+                SetText(metaMapLabel, $"{label} · {mapSpec.DisplayName}");
+            }
             if (metaSeedLabel != null)
                 SetText(metaSeedLabel, FormattableString.Invariant($"SEED {data.Seed}"));
 
@@ -1508,6 +1511,8 @@ namespace RtsDemo.Presentation.UI
         public void SetDraftSeatsPerTeam(int seatsPerTeam)
         {
             draftConfig.SetSeatsPerTeam(seatsPerTeam);
+            // Picking a team size starts an ordinary draft. Rematch keeps the full launch config.
+            draftConfig.Scenario = null;
             RefreshModalFromDraft();
         }
 
@@ -1561,6 +1566,8 @@ namespace RtsDemo.Presentation.UI
         private void RefreshModalFromDraft()
         {
             if (draftConfig == null || Root == null) return;
+            if (modalLaunchBtn != null)
+                modalLaunchBtn.text = draftConfig.Scenario == null ? "LAUNCH / RESTART" : $"LAUNCH {draftConfig.ScenarioName}";
 
             if (scaleButtons != null)
             {

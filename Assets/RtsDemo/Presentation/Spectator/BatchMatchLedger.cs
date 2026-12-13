@@ -13,7 +13,7 @@ namespace RtsDemo.Presentation
     {
         public int Ordinal, SeatsPerTeam, WinningTeam;
         public MapPreset MapPreset;
-        public string MapId;
+        public string MapId, Scenario;
         public uint LaunchSeed, EffectiveMapSeed, DurationTicks;
         public double DurationSeconds;
         public BatchSeatRecord[] Seats;
@@ -139,14 +139,21 @@ namespace RtsDemo.Presentation
         public static BatchMatchLedger Load(string path)
         {
             var archive = JsonUtility.FromJson<Archive>(File.ReadAllText(path));
-            if (archive == null || archive.Version != 1 || archive.Records == null)
+            if (archive == null || archive.Version is not (1 or 2) || archive.Records == null)
                 throw new InvalidDataException("Unsupported batch ledger archive.");
+            // A batch request keeps one scenario across its maps and seeds. V1 never recorded it.
+            foreach (var record in archive.Records)
+            {
+                if (archive.Version == 1) record.Scenario = "Legacy";
+                if (string.IsNullOrWhiteSpace(record.Scenario) || record.Scenario != archive.Records[0].Scenario)
+                    throw new InvalidDataException("Expected one identified scenario per batch.");
+            }
             return new BatchMatchLedger(archive.Records);
         }
 
         internal void Commit(string path, BatchMatchRecord record)
         {
-            var archive = new Archive { Version = 1, Records = records.Append(record).ToArray() };
+            var archive = new Archive { Version = 2, Records = records.Append(record).ToArray() };
             string temporary = path + $".{Guid.NewGuid():N}.tmp";
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             try
@@ -174,7 +181,7 @@ namespace RtsDemo.Presentation
             {
                 raw.WriteLine("Ordinal,SeatsPerTeam,MapPreset,MapId,LaunchSeed,EffectiveMapSeed,WinningTeam,DurationTicks,DurationSeconds," +
                     "SeatIndex,TeamIndex,Faction,SpawnSide,SpawnSlot,SpawnAnchorX,SpawnAnchorZ,Won,Eliminated,EliminationTick,LiveCoresRemaining," +
-                    "UnitsBuilt,UnitsLost,UnitsKilled,TotalDamageDealt,MassKilled,MassLost,TotalMassAcquired,TotalMassReclaimed,TotalMassLoss,TotalEnergyGenerated,ShieldDamageIntercepted");
+                    "UnitsBuilt,UnitsLost,UnitsKilled,TotalDamageDealt,MassKilled,MassLost,TotalMassAcquired,TotalMassReclaimed,TotalMassLoss,TotalEnergyGenerated,ShieldDamageIntercepted,Scenario");
                 foreach (var match in records)
                 foreach (var seat in match.Seats)
                     WriteRow(raw, match.Ordinal, match.SeatsPerTeam, match.MapPreset, match.MapId, match.LaunchSeed,
@@ -183,22 +190,23 @@ namespace RtsDemo.Presentation
                         seat.SpawnAnchorX, seat.SpawnAnchorZ, seat.Won, seat.Eliminated, seat.EliminationTick,
                         seat.LiveCoresRemaining, seat.UnitsBuilt, seat.UnitsLost, seat.UnitsKilled, seat.TotalDamageDealt,
                         seat.MassKilled, seat.MassLost, seat.TotalMassAcquired, seat.TotalMassReclaimed,
-                        seat.TotalMassLoss, seat.TotalEnergyGenerated, seat.ShieldDamageIntercepted);
+                        seat.TotalMassLoss, seat.TotalEnergyGenerated, seat.ShieldDamageIntercepted, match.Scenario);
             }
 
             var summary = Summarize();
+            string scenario = records.FirstOrDefault()?.Scenario;
             using var output = File.CreateText(Path.Combine(directory, "summary.csv"));
-            output.WriteLine("Dimension,Faction,SideA,SideB,MapPreset,SeatsPerTeam,SpawnSide,SpawnSlot,SpawnAnchorX,SpawnAnchorZ,Games,Wins,WinRate,SideBWins,SideBWinRate,AverageDurationSeconds");
+            output.WriteLine("Dimension,Faction,SideA,SideB,MapPreset,SeatsPerTeam,SpawnSide,SpawnSlot,SpawnAnchorX,SpawnAnchorZ,Games,Wins,WinRate,SideBWins,SideBWinRate,AverageDurationSeconds,Scenario");
             foreach (var (faction, stats) in summary.Factions)
                 WriteRow(output, "Faction", faction, null, null, null, null, null, null, null, null,
-                    stats.Games, stats.Wins, stats.WinRate, null, null, stats.AverageDurationSeconds);
+                    stats.Games, stats.Wins, stats.WinRate, null, null, stats.AverageDurationSeconds, scenario);
             foreach (var (key, stats) in summary.Matchups)
                 WriteRow(output, "Matchup", null, key.SideA, key.SideB, null, null, null, null, null, null,
-                    stats.MatchCount, stats.SideAWins, stats.SideAWinRate, stats.SideBWins, stats.SideBWinRate, stats.AverageDurationSeconds);
+                    stats.MatchCount, stats.SideAWins, stats.SideAWinRate, stats.SideBWins, stats.SideBWinRate, stats.AverageDurationSeconds, scenario);
             foreach (var (key, stats) in summary.SpawnPositions)
                 WriteRow(output, "Spawn", null, null, null, key.MapPreset, key.SeatsPerTeam, key.SpawnSide,
                     key.SpawnSlot, stats.Anchor?.X, stats.Anchor?.Z, stats.Games, stats.Wins, stats.WinRate, null, null,
-                    stats.AverageDurationSeconds);
+                    stats.AverageDurationSeconds, scenario);
         }
 
         private static void WriteRow(TextWriter writer, params object[] fields) => writer.WriteLine(string.Join(",",

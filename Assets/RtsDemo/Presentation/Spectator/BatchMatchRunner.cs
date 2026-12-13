@@ -213,7 +213,8 @@ namespace RtsDemo.Presentation
             var preset = MapPresetSpec.For(config.MapPreset);
             return new BatchMatchRecord
             {
-                Ordinal = Completed, SeatsPerTeam = config.SeatsPerTeam, MapPreset = config.MapPreset, MapId = preset.DisplayName,
+                Ordinal = Completed, Scenario = config.ScenarioName, SeatsPerTeam = config.SeatsPerTeam,
+                MapPreset = config.MapPreset, MapId = preset.DisplayName,
                 LaunchSeed = config.Seed, EffectiveMapSeed = config.Seed ^ preset.SeedSalt, WinningTeam = state.WinningTeam,
                 DurationTicks = state.Tick, DurationSeconds = state.MatchElapsedSeconds, Seats = rows
             };

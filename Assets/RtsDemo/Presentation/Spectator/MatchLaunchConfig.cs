@@ -50,6 +50,7 @@ namespace RtsDemo.Presentation
         public MapPreset MapPreset { get; set; }
         public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
+        public string ScenarioName => Scenario?.Name ?? "Ordinary";
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
 
@@ -65,6 +66,13 @@ namespace RtsDemo.Presentation
                     SeatIndex = i, TeamIndex = Palette.TeamForSeat(i), Faction = (Faction)((i % 4) % 3)
                 };
             config.SetSeatsPerTeam(seatsPerTeam);
+            return config;
+        }
+
+        public static MatchLaunchConfig CreateScale4v4(MapPreset mapPreset = MapPreset.TwinStraits, uint seed = 42)
+        {
+            var config = CreateDefault(4, mapPreset, seed);
+            config.Scenario = new ScenarioDeployment(ScenarioKind.Scale4v4, 0, Array.Empty<int>());
             return config;
         }
 
@@ -124,6 +132,11 @@ namespace RtsDemo.Presentation
         public bool Validate(out string error)
         {
             if (!Elevations.Validate(out error)) return false;
+            if (Scenario != null && SeatsPerTeam != 4)
+            {
+                error = "Scale and synthetic scenarios require four seats per team.";
+                return false;
+            }
             if (SeatsPerTeam < 1 || SeatsPerTeam > 4 || !Enum.IsDefined(typeof(MapPreset), MapPreset))
             {
                 error = "Select a valid map preset and one to four seats per team.";
@@ -174,7 +187,8 @@ namespace RtsDemo.Presentation
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (!Validate(out string error)) throw new InvalidOperationException(error);
 
-            bool large = SeatsPerTeam == 4;
+            // Only explicit scenarios use the accelerated economy and coordinated assault.
+            bool large = Scenario != null;
             MatchSetup setup = large ? new LargeMatchSetup() : new MatchSetup();
             setup.Seats = new SeatSetup[2 * SeatsPerTeam];
             float mass = large ? LargeMatchSettings.StartingMass : 210;

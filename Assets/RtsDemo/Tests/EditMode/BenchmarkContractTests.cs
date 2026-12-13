@@ -109,6 +109,26 @@ namespace RtsDemo.Tests
             Assert.That(f.PercentWithinBudget, Is.EqualTo(34));
         }
 
+        [TestCase("Normal4v4", true, 0)]
+        [TestCase("Scale4v4", true, 0)]
+        [TestCase("Scale4v4", false, 1)]
+        public void CoreOpeningsRequireSustainedTwoSidedCombatAndLiveProjectiles(string scenario, bool sustained, int peak)
+        {
+            var options = BenchmarkArguments.Parse("-benchmark4v4", "-scenario", scenario,
+                "-report", "report.json", "-screenshotDir", "images");
+            Assert.That(options.Errors, Is.Empty);
+            var report = new BenchmarkReportData
+            {
+                TargetUnits = 3000, MinLiveMobileUnits = 3000, WallElapsedSeconds = 60, WindowEndTick = 1800,
+                TickCount = 1800, TwoSidedCombatSustained = sustained, PeakInFlightProjectiles = peak,
+                Frames = new FrameTimingSummary { Count = 100, PercentWithinBudget = 100 }
+            };
+            report.DescribeScenario(options, options.LaunchConfig());
+            report.EvaluateWindow();
+            Assert.That(report.Scenario, Is.EqualTo(scenario));
+            Assert.That(report.Status, Is.EqualTo("InvalidLoad"));
+        }
+
         [TestCase(3000, 60, 33.3, 0, true)]
         [TestCase(3000, 60, 33.31, 1, true)]
         [TestCase(2999, 60, 33.3, 8, false)]
