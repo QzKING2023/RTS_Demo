@@ -121,6 +121,11 @@ namespace RtsDemo.AI
                 c.Commands.Reclaim(u,wreck.id,wreck.cell);
                 c.Commands.Move(u,ReachableGoal(c,u,wreck.cell),AiObjectiveKind.Contest);
             }
+            else if (!c.Large)
+            {
+                if (c.Budget.Generation.x <= 0 && !c.Budget.IncomePending)
+                    c.Commands.Move(u, c.Routes.Explore(c, u, c.Observation.Search), AiObjectiveKind.Scout);
+            }
             else if(econ.MassGeneration==0 && c.Map.Value.MassDeposits.Length>0)
             {
                 int2 nearest=c.Observation.Search;
