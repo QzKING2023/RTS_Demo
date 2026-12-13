@@ -77,8 +77,12 @@ namespace RtsDemo.Tests.PlayMode
                 duel.Step();
                 Assert.That(Contact() & IntelMask.Optical, Is.EqualTo(IntelMask.Optical));
                 yield return Dive(duel, input, duel.Right);
-                if (overview) zoom.SetView(SpectatorView.FullMap);
-                yield return null;
+                if (overview)
+                {
+                    zoom.SetView(SpectatorView.FullMap);
+                    yield return null;
+                }
+                else yield return input.BeginPullback(duel.View);
                 string clip = $"sensor-{(overview ? "map" : "dive")}-{(sonar ? "sonar" : "lost")}";
                 Capture(duel, clip, 0);
                 var retreat = new int2(sonar ? 32 : 28, 24);
@@ -95,8 +99,12 @@ namespace RtsDemo.Tests.PlayMode
                 playback.ObserverTeamIndex = 1;
                 playback.ApplyObserverIntel(duel.Manager);
                 yield return Dive(duel, input, duel.Right);
-                if (overview) zoom.SetView(SpectatorView.FullMap);
-                yield return null;
+                if (overview)
+                {
+                    zoom.SetView(SpectatorView.FullMap);
+                    yield return null;
+                }
+                else yield return input.BeginPullback(duel.View);
                 Capture(duel, clip, 2);
                 playback.ObserverTeamIndex = 0;
                 playback.ApplyObserverIntel(duel.Manager);
@@ -123,6 +131,7 @@ namespace RtsDemo.Tests.PlayMode
             using var input = new SpectatorInput();
             var camera = new List<Matrix4x4>();
             var diamonds = new List<float4x4>();
+            var settled = Matrix4x4.identity;
             for (int run = 0; run < 2; run++)
             {
                 // Replay from an identical camera, including its initial rotation and clipping planes.
@@ -137,6 +146,7 @@ namespace RtsDemo.Tests.PlayMode
                 var body = manager.GetComponentData<UnitPose>(target);
                 string clip = run == 0 ? "echo-shallow" : "echo-deep";
                 Capture(duel, clip, 0);
+                yield return input.BeginPullback(view);
                 manager.SetComponentData(target, new TeamIntel { Team1 = new IntelEcho
                     { Position = body.Position, Mask = IntelMask.Sonar } });
                 playback.ObserverTeamIndex = 1;
@@ -147,6 +157,10 @@ namespace RtsDemo.Tests.PlayMode
                 // simulation tick. The last permitted pose is identical in both runs.
                 body.Elevation = run == 0 ? 2.5f : 1.25f;
                 manager.SetComponentData(target, body);
+                yield return new WaitForSecondsRealtime(.21f);
+                CheckContact(duel, target, true);
+                if (run == 0) settled = view.projectionMatrix * view.worldToCameraMatrix;
+                else Assert.That(view.projectionMatrix * view.worldToCameraMatrix, Is.EqualTo(settled));
                 var diamond = manager.GetComponentData<UnitLayerLinks>(target).SonarDiamond;
                 for (int i = 0; i <= 24; i++)
                 {

@@ -38,6 +38,14 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
         }
 
+        public IEnumerator BeginPullback(Camera view)
+        {
+            var zoom = view.GetComponent<StrategicZoomController>();
+            InputSystem.QueueStateEvent(Mouse, new MouseState { position = view.pixelRect.center, scroll = Vector2.down * 3 });
+            yield return null;
+            Assert.That(zoom.ZoomPercent, Is.GreaterThan(.925f).And.LessThan(1f));
+        }
+
         public IEnumerator WheelRoundTrip(Vector2 point, StrategicZoomController zoom, Entity followed)
         {
             for (int i = 0; i < 24; ++i)
@@ -45,8 +53,9 @@ namespace RtsDemo.Tests.PlayMode
                 var wheel = Vector2.up * (i < 12 ? -3 : 3);
                 InputSystem.QueueStateEvent(Mouse, new MouseState { position = point, scroll = wheel });
                 yield return null;
-                if (i == 11 || i == 23) yield return new WaitForSecondsRealtime(.21f);
-                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                // Reverse on the first frame targeting full map, before it is displayed.
+                if (i == 10 || i == 23) yield return new WaitForSecondsRealtime(.21f);
+                if (i == 11) Assert.That(zoom.ZoomPercent, Is.GreaterThan(.15f).And.LessThan(.17501f));
                 Assert.That(zoom.FollowedUnit, Is.EqualTo(followed));
             }
             Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
