@@ -5,6 +5,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UIElements;
 
 namespace RtsDemo.Presentation
@@ -165,26 +166,47 @@ namespace RtsDemo.Presentation
 
         private void CancelWheel()
         {
+            rolls.Clear();
             wheelTarget = null;
             wheelAnchor = null;
         }
 
-        private void AdvanceWheel(float delta)
+        private void ApplyRoll(Vector2 pointer, float steps)
         {
-            if (delta != 0)
+            if (!OnBattlefield(pointer)) return;
+            bool onMap = TryGetSurfacePoint(pointer, out var point);
+            if (CurrentView == SpectatorView.FullMap)
             {
-                // Accumulate detents in one direction. Reverse from the visible frame,
-                // discarding any untravelled distance from the previous gesture.
-                float basis = wheelTarget ?? zoomPercent;
-                if ((basis - zoomPercent) * delta < 0) basis = zoomPercent;
-                float next = StepZoom(basis, delta);
-                if (basis != next)
+                if (!onMap) return;
+                if (steps > 0)
                 {
-                    wheelTarget = next;
-                    wheelStart = zoomPercent;
-                    wheelStartTime = Time.unscaledTimeAsDouble - Mathf.Min(Time.unscaledDeltaTime, 1f / 60);
+                    StopFollowing();
+                    orbitCenter = null;
+                    yaw = 0;
+                    manualPitch = null;
                 }
             }
+            // Release freezes the last legal framing until a new gesture. Only
+            // an intentional orbit should keep its local pivot after follow ends.
+            if (FollowedUnit == Entity.Null && !manualPitch.HasValue)
+                orbitCenter = null;
+            wheelAnchor = onMap && !orbitCenter.HasValue ? (pointer, point) : null;
+            float delta = Mathf.Clamp(steps, -3f, 3f) * .025f;
+            // Accumulate detents in one direction. Reverse from the visible frame,
+            // discarding any untravelled distance from the previous gesture.
+            float basis = wheelTarget ?? zoomPercent;
+            if ((basis - zoomPercent) * delta < 0) basis = zoomPercent;
+            float next = StepZoom(basis, delta);
+            if (basis != next || wheelTarget.HasValue && next == zoomPercent)
+            {
+                wheelTarget = next;
+                wheelStart = zoomPercent;
+                wheelStartTime = Time.unscaledTimeAsDouble - Mathf.Min(Time.unscaledDeltaTime, 1f / 60);
+            }
+        }
+
+        private void AdvanceWheel()
+        {
             if (!wheelTarget.HasValue) { wheelAnchor = null; return; }
             const float duration = .12f;
             float remaining = 1 - Mathf.Clamp01((float)(Time.unscaledTimeAsDouble - wheelStartTime) / duration);
@@ -356,7 +378,34 @@ namespace RtsDemo.Presentation
             });
         }
 
-        private void OnEnable() => ApplyAndSync();
+        private static int wheelListeners;
+        private static bool previousMergingDisabled;
+        private bool listening;
+        private readonly System.Collections.Generic.List<(Vector2 pointer, float steps)> rolls = new();
+
+        private void OnEnable()
+        {
+            ApplyAndSync();
+            if (!Application.IsPlaying(gameObject)) return;
+            // FastMouse otherwise merges scroll into a later motion before onEvent.
+            if (wheelListeners++ == 0)
+            {
+                previousMergingDisabled = InputSystem.settings.disableRedundantEventsMerging;
+                InputSystem.settings.disableRedundantEventsMerging = true;
+            }
+            InputSystem.onEvent += CaptureWheel;
+            listening = true;
+        }
+
+        private void CaptureWheel(InputEventPtr input, InputDevice device)
+        {
+            if (!configured || InputBlocked || input.handled || device is not Mouse mouse ||
+                !(input.IsA<StateEvent>() || input.IsA<DeltaStateEvent>())) return;
+            if (!mouse.scroll.y.ReadValueFromEvent(input, out float steps) || steps == 0) return;
+            if (!mouse.position.ReadValueFromEvent(input, out Vector2 pointer))
+                pointer = mouse.position.ReadValue();
+            rolls.Add((pointer, steps));
+        }
 
         // ECS simulation runs after MonoBehaviour.Update. Publish the final camera before
         // HUD LateUpdate and the ECS presentation group draw this same interpolated pose.
@@ -388,9 +437,10 @@ namespace RtsDemo.Presentation
             TryGetSelection(out _);
             if (InputBlocked)
             {
+                rolls.Clear();
                 if (wheelTarget.HasValue)
                 {
-                    AdvanceWheel(0);
+                    AdvanceWheel();
                     if (FollowedUnit == Entity.Null) ApplyAndSync();
                 }
                 leftHeld = panning = false;
@@ -401,13 +451,11 @@ namespace RtsDemo.Presentation
             float dt = Time.unscaledDeltaTime;
             float viewHeight = 2f * spectatorCamera.orthographicSize;
             Vector2 pan = Vector2.zero;
-            float wheel = 0;
             SpectatorView? requested = null;
 
             var mouse = Mouse.current;
             if (mouse != null)
             {
-                float scroll = mouse.scroll.ReadValue().y;
                 Vector2 pointer = mouse.position.ReadValue();
                 if (mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame)
                 {
@@ -450,28 +498,9 @@ namespace RtsDemo.Presentation
                     }
                 }
                 previous = pointer;
-                if (scroll != 0 && OnBattlefield(pointer))
-                {
-                    if (TryGetSurfacePoint(pointer, out var point))
-                    {
-                        if (scroll > 0 && CurrentView == SpectatorView.FullMap)
-                        {
-                            StopFollowing();
-                            orbitCenter = null;
-                            yaw = 0;
-                            manualPitch = null;
-                        }
-                        wheelAnchor = orbitCenter.HasValue ? null : (pointer, point);
-                        wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
-                    }
-                    else if (CurrentView != SpectatorView.FullMap)
-                    {
-                        // Allow zooming back out even when the pointer is beyond a map edge.
-                        wheelAnchor = null;
-                        wheel = Mathf.Clamp(scroll, -3f, 3f) * .025f;
-                    }
-                }
             }
+            foreach (var roll in rolls) ApplyRoll(roll.pointer, roll.steps);
+            rolls.Clear();
 
             var keyboard = Keyboard.current;
             if (keyboard != null)
@@ -504,7 +533,7 @@ namespace RtsDemo.Presentation
             if (requested.HasValue) SetView(requested.Value);
             else
             {
-                AdvanceWheel(wheel);
+                AdvanceWheel();
                 if (FollowedUnit == Entity.Null) ApplyAndSync();
             }
         }
@@ -796,6 +825,13 @@ namespace RtsDemo.Presentation
 
         private void OnDisable()
         {
+            if (listening)
+            {
+                InputSystem.onEvent -= CaptureWheel;
+                listening = false;
+                if (--wheelListeners == 0)
+                    InputSystem.settings.disableRedundantEventsMerging = previousMergingDisabled;
+            }
             CancelWheel();
             structures.Clear();
             projections.Clear();
