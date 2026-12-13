@@ -1,0 +1,308 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+
+namespace RtsDemo.Tests.PlayMode
+{
+    public class SpectatorFollowPlayModeTests
+    {
+        [UnityTest]
+        public IEnumerator DoubleClickFollowsTheMovingInstanceThroughTheOverviewAndBack()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            var start = duel.Manager.GetComponentData<UnitPose>(duel.Left);
+            var overview = duel.View.worldToCameraMatrix;
+            Vector2 point = duel.View.WorldToScreenPoint(start.Center);
+            yield return input.Click(point);
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Left));
+            Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(overview));
+            yield return input.Click(point);
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            yield return null;
+            var model = duel.Model(duel.Left);
+            var trace = new List<TickDigest>();
+            for (int i = 1; i <= 20; ++i)
+            {
+                duel.Step(.5f);
+                trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
+                yield return null;
+                Assert.That(zoom.FocusPoint, Is.EqualTo(model.transform.position));
+            }
+            duel.Manager.SetComponentData(duel.Left, new Health { Current = 0 });
+            duel.Step();
+            Assert.That(duel.Manager.HasComponent<Wreckage>(duel.Left));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+            duel.Launch(111, 111);
+            var baseline = new List<TickDigest>();
+            foreach (var _ in trace)
+            {
+                duel.Step();
+                baseline.Add(TickDigest.Capture(duel.Manager, duel.Match));
+            }
+            Assert.That(TickDigest.FirstDifference(trace, baseline), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator ManualTakeoverFromFullMapDropsTheReturnPoint()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            var center = zoom.FocusPoint;
+            var unit = duel.Manager.GetComponentData<UnitPose>(duel.Left);
+            Vector2 point = duel.View.WorldToScreenPoint(unit.Center);
+            foreach (var (key, button) in new[] { (Key.Escape, MouseButton.Left), (Key.D, MouseButton.Left),
+                (Key.UpArrow, MouseButton.Left), (Key.None, MouseButton.Right), (Key.None, MouseButton.Middle) })
+            {
+                yield return input.Click(point);
+                yield return input.Click(point);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+                if (key != Key.None)
+                {
+                    InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(key));
+                    yield return null;
+                    InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
+                }
+                else
+                {
+                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point }.WithButton(button));
+                    yield return null;
+                    InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + Vector2.right * 40 });
+                }
+                yield return null;
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null), key.ToString());
+                Assert.That(zoom.FocusPoint, Is.EqualTo(center));
+                zoom.SetView(SpectatorView.Near);
+                Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(center.x, center.z)));
+                zoom.SetView(SpectatorView.FullMap);
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AHiddenCommitCancelsMapFollowBeforeTheNextDraw()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var manager = duel.Manager;
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var observer = duel.Spectator.PlaybackState;
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            var center = zoom.FocusPoint;
+            var map = duel.Spectator.CurrentConfig.BuildMap();
+            int index = System.Array.FindIndex(map.Cells.ToArray(), c => c.Tier == ElevationTier.Plains && c.Ramp != RampDirection.None);
+            var remote = new int2(index % map.Size.x, index / map.Size.x);
+            var unit = duel.Right;
+            while (duel.Tick < 15) duel.Step();
+            observer.ObserverTeamIndex = 0;
+            observer.ApplyObserverIntel(manager);
+            yield return null;
+            var target = manager.GetComponentData<UnitPose>(unit);
+            Vector2 point = duel.View.WorldToScreenPoint(target.Center);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(unit));
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            duel.Place(unit, remote, remote + MapSymmetryTransform.Offset(map[remote].Ramp));
+            duel.Step();
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out _), Is.False);
+            duel.Place(unit, new int2(37, 12), new int2(34, 12));
+            duel.Step(.25f);
+            Assert.That(SpectatorMotion.TryGetPose(manager, unit, out _, out _), Is.True);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+            zoom.SetView(SpectatorView.Near);
+            yield return null;
+            Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(center.x, center.z)));
+        }
+
+        [UnityTest]
+        public IEnumerator WheelReturnKeepsTheSameLinebackerAfterTwoPassEachOther()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            void Open() => duel.LaunchRoute(111, new int2(34, 12), new int2(37, 12), 0,
+                111, new int2(36, 11), new int2(33, 11), allied: true);
+            Open();
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            yield return null;
+            var model = duel.Model(duel.Left);
+            Vector2 point = duel.View.WorldToScreenPoint(model.transform.position);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point }.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + new Vector2(85, -35) }.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + new Vector2(85, -35) });
+            yield return null;
+            var rotation = duel.View.transform.rotation;
+            Assert.That(rotation.eulerAngles.y, Is.InRange(16f, 19f));
+            Capture(duel, "linebacker", 0);
+            var trace = new List<TickDigest>();
+            for (int i = 1; i <= 54; i++)
+            {
+                if (i == 42) duel.Order(duel.Left, new int2(34, 12));
+                duel.Step(.5f);
+                trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
+                float wheel = i <= 12 ? -3 : i > 39 ? 3 : 0;
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = Vector2.up * wheel });
+                yield return null;
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                Capture(duel, "linebacker", i);
+                if (i == 36)
+                {
+                    Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                    Assert.That(duel.Manager.GetComponentData<UnitPose>(duel.Left).Position.x,
+                        Is.GreaterThan(duel.Manager.GetComponentData<UnitPose>(duel.Right).Position.x));
+                }
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            Assert.That(SpectatorMotion.TryGetPose(duel.Manager, duel.Left, out var pose, out _));
+            Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
+            Assert.That(Quaternion.Angle(rotation, duel.View.transform.rotation), Is.LessThan(.05f));
+            Open();
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+            var baseline = new List<TickDigest>();
+            for (int i = 1; i <= trace.Count; i++)
+            {
+                if (i == 42) duel.Order(duel.Left, new int2(34, 12));
+                duel.Step();
+                baseline.Add(TickDigest.Capture(duel.Manager, duel.Match));
+            }
+            Assert.That(TickDigest.FirstDifference(trace, baseline), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator ASignalCannotSteerTheCameraOrRecoverTheFollow()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            var views = new List<Matrix4x4>();
+            foreach (var mask in new[] { IntelMask.Radar, IntelMask.Sonar })
+            for (int run = 0; run < 2; ++run)
+            {
+                duel.Spectator.PlaybackState.ObserverTeamIndex = -1;
+                duel.Launch(111, 111);
+                var manager = duel.Manager;
+                var zoom = duel.View.GetComponent<StrategicZoomController>();
+                zoom.InputBlocked = false;
+                var unit = duel.Right;
+                var pose = manager.GetComponentData<UnitPose>(unit);
+                zoom.SetView(SpectatorView.Tactical, pose.Position);
+                yield return null;
+                Vector2 point = duel.View.WorldToScreenPoint(pose.Center);
+                yield return input.Click(point);
+                yield return input.Click(point);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(unit));
+                yield return null;
+                if (run == 0) Capture(duel, mask.ToString(), 0);
+                var before = duel.View.worldToCameraMatrix;
+                manager.SetComponentData(unit, new TeamIntel { Team0 = new IntelEcho
+                    { Mask = mask, Position = new float2(132, 90) } });
+                var playback = duel.Spectator.PlaybackState;
+                playback.ObserverTeamIndex = 0;
+                playback.ApplyObserverIntel(manager);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                yield return null;
+                Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(before), "Hold the last authorized framing on release");
+                if (run == 0) Capture(duel, mask.ToString(), 1);
+                for (int i = 1; i <= 12; i++)
+                {
+                    pose.Position.x += run == 0 ? 1 : -1;
+                    manager.SetComponentData(unit, pose);
+                    zoom.SetZoom(1 - Mathf.Min(i, 12 - i) * .1f);
+                    yield return null;
+                    if (run == 0)
+                    {
+                        Capture(duel, mask.ToString(), i + 1);
+                        views.Add(duel.View.worldToCameraMatrix);
+                    }
+                    else Assert.That(duel.View.worldToCameraMatrix, Is.EqualTo(views[i - 1]));
+                }
+                var links = manager.GetComponentData<UnitLayerLinks>(unit);
+                var symbol = mask == IntelMask.Radar ? links.RadarSquare : links.SonarDiamond;
+                zoom.SetView(SpectatorView.Tactical, new Vector2(132, 90));
+                yield return null;
+                point = duel.View.WorldToScreenPoint(manager.GetComponentData<LocalToWorld>(symbol).Position);
+                yield return input.Click(point);
+                yield return input.Click(point);
+                playback.ObserverTeamIndex = -1;
+                playback.ApplyObserverIntel(manager);
+                zoom.SetView(SpectatorView.Near);
+                yield return null;
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+                Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
+                if (run == 1) views.Clear();
+            }
+        }
+
+        private static void Capture(FixedEngagement duel, string clip, int frame)
+        {
+            var folder = System.Environment.GetEnvironmentVariable("RTS_FOLLOW_CAPTURE");
+            if (string.IsNullOrEmpty(folder)) return;
+            Directory.CreateDirectory(folder);
+            string csv = Path.Combine(folder, clip + ".csv");
+            if (frame == 0)
+                File.WriteAllText(csv, "frame,renderFrame,tick,team,zoom,selected,followed,focusX,focusY,focusZ,eyeX,eyeY,eyeZ,screenX,screenY\n");
+            var view = duel.View;
+            var zoom = view.GetComponent<StrategicZoomController>();
+            var eye = view.transform.position;
+            var focus = zoom.FocusPoint;
+            uint Id(Entity unit) => unit == Entity.Null ? 0 : duel.Manager.GetComponentData<SimId>(unit).Value;
+            var pixel = zoom.FollowedUnit != Entity.Null && SpectatorMotion.TryGetPose(duel.Manager, zoom.FollowedUnit, out var pose, out _)
+                ? view.WorldToScreenPoint(pose.Center) : new Vector3(-1, -1, 0);
+            File.AppendAllText(csv, System.FormattableString.Invariant(
+                $"{frame},{Time.frameCount},{duel.Tick},{duel.Spectator.PlaybackState.ObserverTeamIndex},{zoom.ZoomPercent},{Id(zoom.SelectedUnit)},{Id(zoom.FollowedUnit)},{focus.x},{focus.y},{focus.z},{eye.x},{eye.y},{eye.z},{pixel.x},{pixel.y}\n"));
+            var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24);
+            var pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                view.targetTexture = target;
+                duel.CaptureFrame(target, pixels);
+                File.WriteAllBytes(Path.Combine(folder, $"{clip}-{frame:D3}.png"), pixels.EncodeToPNG());
+            }
+            finally
+            {
+                view.targetTexture = null;
+                Object.Destroy(pixels);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+    }
+}
+#endif

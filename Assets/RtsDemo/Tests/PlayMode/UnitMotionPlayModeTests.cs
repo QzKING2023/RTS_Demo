@@ -246,6 +246,15 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             var defeated = duel.Model(duel.Right);
             Assert.That(defeated, Is.Not.Null);
+            using var input = new SpectatorInput();
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.Tactical, duel.Manager.GetComponentData<UnitPose>(duel.Right).Position);
+            yield return null;
+            Vector2 point = duel.View.WorldToScreenPoint(defeated.transform.position);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Right));
             var manager = duel.Manager;
             using (var query = manager.CreateEntityQuery(typeof(Health), typeof(UnitIdentity), typeof(UnitSeatTeam)))
             using (var units = query.ToEntityArray(Allocator.Temp))
@@ -259,6 +268,8 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(manager.GetComponentData<MatchState>(duel.Match).Finished, Is.True);
             Assert.That(manager.HasComponent<Wreckage>(duel.Right), Is.True);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
             Assert.That(SpectatorMotion.TryGetPose(manager, duel.Right, out _, out _), Is.False);
             Assert.That(defeated == null || !defeated.gameObject.activeInHierarchy, Is.True);
             Assert.That(duel.Model(duel.Left), Is.Not.Null);

@@ -71,8 +71,8 @@ namespace RtsDemo.Tests.PlayMode
             config.SetSeatFaction(0, FactionOf(left));
             config.SetSeatFaction(4, FactionOf(right));
             Spectator.LaunchMatch(config, definitions);
-            Left = Deploy(left, 0, 34, 37);
-            Right = Deploy(right, 4, 37, 34);
+            Left = Deploy(left, 0, new int2(34, 12), new int2(37, 12));
+            Right = Deploy(right, 4, new int2(37, 12), new int2(34, 12));
             var zoom = View.GetComponent<StrategicZoomController>();
             zoom.InputBlocked = true;
             zoom.FocusWorldPosition(new Vector2(144, 50), StrategicZoomMath.MaxZoom);
@@ -84,13 +84,80 @@ namespace RtsDemo.Tests.PlayMode
             _ => throw new ArgumentOutOfRangeException(nameof(id))
         };
 
-        private Entity Deploy(ushort id, byte seat, int x, int goal)
+        // Let MatchSpawner create every component from the real catalog. The extra loadout
+        // entries precede the static reserves in SimId order, even for duplicate unit types.
+        public void LaunchRoute(ushort unitId, int2 start, int2 goal, int observer = -1,
+            ushort? otherId = null, int2 otherStart = default, int2 otherGoal = default, bool allied = false)
+        {
+            var config = MatchLaunchConfig.CreateDefault(4);
+            config.Scenario = new ScenarioDeployment(ScenarioKind.Static, 16, new[] { 1, 0, 0, 0 });
+            byte second = allied ? (byte)3 : (byte)4;
+            MatchSetup setup;
+            using (var catalogs = Manager.CreateEntityQuery(typeof(UnitCatalogSingleton)))
+            {
+                var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+                Faction FactionFor(ushort id)
+                {
+                    Assert.That(catalog.Value.TryGetById(id, out var definition), Is.True, $"Unknown unit {id}");
+                    return definition.Identity.Faction;
+                }
+                config.SetSeatFaction(0, FactionFor(unitId));
+                if (otherId.HasValue) config.SetSeatFaction(second, FactionFor(otherId.Value));
+                setup = config.BuildMatchSetup(config.BuildMap(), catalog);
+            }
+            void Add(byte seat, ushort id)
+            {
+                var reserve = new StartingUnit { UnitId = id, Count = 1 };
+                setup.Seats[seat].Loadout = new[] { setup.Seats[seat].Loadout[0], reserve };
+            }
+            Add(0, unitId);
+            if (otherId.HasValue) Add(second, otherId.Value);
+            Spectator.PlaybackState.ObserverTeamIndex = observer;
+            Spectator.LaunchMatch(config, null, setup);
+            Left = Deploy(unitId, 0, start, goal);
+            Right = otherId.HasValue ? Deploy(otherId.Value, second, otherStart, otherGoal) : Entity.Null;
+            CheckStart(Left);
+            if (Right != Entity.Null) CheckStart(Right);
+            var zoom = View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.Tactical, Manager.GetComponentData<UnitPose>(Left).Position);
+        }
+
+        private void CheckStart(Entity unit)
+        {
+            using var catalogs = Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            UnitOccupancy Body(Entity entity) => new(
+                catalog.Value.GetByIndex(Manager.GetComponentData<UnitIdentity>(entity).CatalogIndex),
+                Manager.GetComponentData<UnitPose>(entity));
+            var body = Body(unit);
+            using var query = Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitPose));
+            using var units = query.ToEntityArray(Allocator.Temp);
+            foreach (var other in units)
+                if (unit != other)
+                    Assert.That(body.Conflicts(Body(other)), Is.False, $"{unit} overlaps {other}");
+        }
+
+        public void Order(Entity unit, int2 goal)
+        {
+            using var maps = Manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            using var catalogs = Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
+            var id = Manager.GetComponentData<UnitIdentity>(unit);
+            var def = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog.Value.GetByIndex(id.CatalogIndex);
+            var destination = UnitPlacement.At(ref map, def, ((float2)goal + .5f) * map.CellSize);
+            Assert.That(destination.Allowed, Is.True, $"{id.UnitId} goal {goal} blocked by {destination.Reason}");
+            Manager.SetComponentData(unit, new LandOrder { HasGoal = true, GoalCell = goal });
+        }
+
+        private Entity Deploy(ushort id, byte seat, int2 start, int2 goal)
         {
             using var query = Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam));
             using var units = query.ToEntityArray(Allocator.Temp);
-            var unit = units.First(e => Manager.GetComponentData<UnitIdentity>(e).UnitId == id &&
-                Manager.GetComponentData<UnitSeatTeam>(e).SeatIndex == seat);
-            Place(unit, new int2(x, 12), new int2(goal, 12));
+            var unit = units.Where(e => Manager.GetComponentData<UnitIdentity>(e).UnitId == id &&
+                Manager.GetComponentData<UnitSeatTeam>(e).SeatIndex == seat)
+                .OrderBy(e => Manager.GetComponentData<SimId>(e).Value).First();
+            Place(unit, start, goal);
             return unit;
         }
 
@@ -102,9 +169,9 @@ namespace RtsDemo.Tests.PlayMode
             var id = Manager.GetComponentData<UnitIdentity>(unit);
             var def = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog.Value.GetByIndex(id.CatalogIndex);
             var site = UnitPlacement.At(ref map, def, ((float2)cell + .5f) * map.CellSize);
-            Assert.That(site.Allowed, Is.True);
+            Assert.That(site.Allowed, Is.True, $"{id.UnitId} start {cell} blocked by {site.Reason}");
             Manager.SetComponentData(unit, new UnitPose { Position = site.Center.xz, Elevation = site.Center.y });
-            Manager.SetComponentData(unit, new LandOrder { HasGoal = true, GoalCell = goal });
+            Order(unit, goal);
         }
 
         public UnitAppearance Model(Entity unit)

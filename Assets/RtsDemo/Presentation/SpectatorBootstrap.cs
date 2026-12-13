@@ -110,7 +110,10 @@ namespace RtsDemo.Presentation
 
         public void LaunchMatch(MatchLaunchConfig config) => LaunchMatch(config, null);
 
-        public void LaunchMatch(MatchLaunchConfig config, UnitAppearance[] appearances)
+        public void LaunchMatch(MatchLaunchConfig config, UnitAppearance[] appearances) =>
+            LaunchMatch(config, appearances, null);
+
+        public void LaunchMatch(MatchLaunchConfig config, UnitAppearance[] appearances, MatchSetup setup)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
             if (!Application.IsPlaying(gameObject) || !isActiveAndEnabled)
@@ -119,7 +122,7 @@ namespace RtsDemo.Presentation
             config = config.Clone();
             if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
             var map = config.BuildMap();
-            LaunchRuntime(config, map, null, appearances);
+            LaunchRuntime(config, map, setup, appearances);
         }
 
         private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup,
@@ -156,6 +159,7 @@ namespace RtsDemo.Presentation
                         zoomController = camera.gameObject.AddComponent<StrategicZoomController>();
                     ConfigureCameraBounds(zoomController, map);
                     zoomController.enabled = true;
+                    world.GetExistingSystemManaged<UnitMotionSystem>().Observed += zoomController.RevalidateSelection;
                 }
 
                 if (setup != null)
@@ -393,6 +397,8 @@ namespace RtsDemo.Presentation
             if (world != null && world.IsCreated)
             {
                 var manager = world.EntityManager;
+                if (zoomController != null)
+                    world.GetExistingSystemManaged<UnitMotionSystem>().Observed -= zoomController.RevalidateSelection;
                 appearanceSystem?.Clear();
                 world.GetExistingSystemManaged<ProjectileVisualSystem>()?.Unbind();
                 ReleaseMatchEntities(manager);
