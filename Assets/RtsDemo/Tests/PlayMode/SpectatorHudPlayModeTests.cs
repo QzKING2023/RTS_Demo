@@ -542,14 +542,15 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(Symbol(103).Anchor, Is.EqualTo(Symbol(111).Anchor));
                 Assert.That(Symbol(103).SymbolBounds.Overlaps(Symbol(111).SymbolBounds), Is.False);
                 Capture("ShoreStack");
-                // At nominal 28 px the faction ears span x=12 and the tier plaque spans y=-12.
-                foreach (var offset in new[] { Vector2.right * 12, Vector2.down * 12 })
+                // Nominal 28 px. Sample inside the cut corner, facet, lobe or ear, then the tier plaque.
+                foreach (bool tier in new[] { false, true })
                 foreach (int id in new[] { 103, 111, 214, 311 })
                 {
                     var unit = Unit(id);
                     var symbol = zoom.Projections[unit];
                     Assert.That(symbol.SideMark.width, Is.Zero);
-                    var hit = id == 103 && offset.x != 0 ? symbol.DisplayCenter : symbol.DisplayCenter + offset;
+                    float edge = id switch { 111 => 10, 214 => 13, _ => 12 };
+                    var hit = symbol.DisplayCenter + (tier ? Vector2.down * 12 : Vector2.right * edge);
                     yield return input.Click(hit);
                     yield return null; // Let selection priority settle before aiming at the next symbol.
                     Assert.That(zoom.SelectedUnit, Is.EqualTo(unit), $"Unit {id} at {hit}");
