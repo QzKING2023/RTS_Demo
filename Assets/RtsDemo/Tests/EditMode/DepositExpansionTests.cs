@@ -1,0 +1,198 @@
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    public class DepositExpansionTests
+    {
+        static float2 Center(int2 cell) => ((float2)cell + .5f) * 4;
+
+        static Entity OwnedExtractor(CombatTestWorld w, int2 cell, ushort unitId)
+        {
+            using var query = w.Manager.CreateEntityQuery(typeof(Health), typeof(UnitIdentity), typeof(UnitPose));
+            using var live = query.ToEntityArray(Allocator.Temp);
+            var extractor = live.ToArray().Single(e => w.Manager.GetComponentData<UnitIdentity>(e).UnitId == unitId &&
+                math.all(w.Manager.GetComponentData<UnitPose>(e).Position == Center(cell)));
+            Assert.That(w.Manager.GetComponentData<UnitSeatTeam>(extractor).SeatIndex, Is.Zero);
+            return extractor;
+        }
+
+        [Test]
+        public void ABlockedFootprintEndsTravelWithoutStoppingProductionAndCanBecomeAvailableAgain()
+        {
+            var mine = new int2(3, 12);
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111);
+            seat.StartingMass = seat.MassStorageCap = 700;
+            seat.StartingEnergy = seat.EnergyStorageCap = 2400;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15,
+                configure: def =>
+                {
+                    if (def.UnitId == 101) def.Combat.OpticalRange = 30;
+                    if (def.UnitId == 109) def.Chassis.ChassisRadius = 1.8f;
+                },
+                deposits: new[] { new int2(2, 5), mine });
+            w.Place(w.Units[1], 10, 34);
+            w.EnableAi(42, 0);
+            w.StepAiFull();
+            w.StepFull(14);
+            var engineer = w.Units[1];
+            Assert.That(w.Manager.GetComponentData<LandOrder>(engineer).HasDestination, Is.True);
+            var generator = w.Pose(4).Position;
+            // An adjacent cell is occupied, and its footprint extends into the mine.
+            w.Place(w.Units[4], 11.9f, 50);
+            w.StepAiFull();
+            var stopped = w.Pose(1).Position;
+            w.StepFull(89);
+            Assert.That(w.Pose(1).Position, Is.EqualTo(stopped));
+            Assert.That(w.Orders.AsNativeArray().ToArray().Any(o => o.UnitId == 107), Is.False);
+            Assert.That(w.Orders.AsNativeArray().ToArray().Any(o =>
+                o.Kind == WorkKind.Production && o.Status == WorkStatus.Complete), Is.True);
+            w.Place(w.Units[4], generator.x, generator.y);
+            for (int i = 0; i < 400 && w.Economy[0].MassGeneration < 8; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(8));
+        }
+
+        [TestCase(true), TestCase(false)]
+        public void OnlyOneEngineerTravelsToRebuildAndANewPlanSurvivesLossEnRoute(bool loseBuilder)
+        {
+            var lost = new int2(3, 9);
+            var alternate = new int2(9, 5);
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 106, 107, 109, 109, 109, 109, 109, 108);
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 14,
+                configure: def => { if (def.UnitId == 101) def.Combat.OpticalRange = 26; },
+                deposits: new[] { alternate, lost });
+            w.Place(w.Units[1], 10, 30);
+            w.Place(w.Units[2], 22, 26);
+            w.Place(w.Units[3], 14, 38);
+            w.EnableAi(42, 0);
+            w.StepFull(15);
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            Assert.That(OwnedExtractor(w, lost, 107), Is.EqualTo(w.Units[3]));
+            w.Kill(3);
+            w.StepFull(15);
+            Assert.That(w.Economy[0].MassGeneration, Is.Zero);
+            w.StepAiFull();
+            bool Approaching(int index) => w.Manager.GetComponentData<LandOrder>(w.Units[index]).HasDestination;
+            Assert.That(new[] { 1, 2 }.Count(Approaching), Is.EqualTo(1));
+            int first = Approaching(1) ? 1 : 2;
+            Assert.That(math.distance(w.Pose(first).Position, Center(lost)), Is.GreaterThan(8));
+            if (loseBuilder) w.Kill(first);
+            else w.Place(w.Units[4], 14, 38);
+            for (int i = 0; i < 450 && w.Economy[0].MassGeneration == 0; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
+            Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(order.Position, Is.EqualTo(Center(loseBuilder ? lost : alternate)));
+            OwnedExtractor(w, loseBuilder ? lost : alternate, 107);
+            if (loseBuilder) Assert.That(order.ProducerId, Is.Not.EqualTo(first + 1));
+            double before = w.Economy[0].TotalMassGenerated;
+            w.StepFull(30);
+            Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(4).Within(.001));
+        }
+
+        [Test]
+        public void AtlasExpandsOnReachableLandWhenTheNearerDepositIsAcrossWater()
+        {
+            var home = new int2(2, 5);
+            var island = new int2(7, 5);
+            var inland = new int2(2, 10);
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111);
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 14,
+                terrain: (x, y) => new MapCell(x >= 4 && x <= 6 ? ElevationTier.Seabed : ElevationTier.Plains),
+                configure: def => { if (def.UnitId == 101) def.Combat.OpticalRange = 25; },
+                deposits: new[] { home, island, inland });
+            w.Place(w.Units[1], 6, 26);
+            w.EnableAi(42, 0);
+            w.StepFull(15);
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            for (int i = 0; i < 450 && w.Economy[0].MassGeneration < 8; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(8));
+            var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
+            Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(order.Position, Is.EqualTo(Center(inland)));
+            Assert.That(order.ProducerId, Is.EqualTo(2));
+            OwnedExtractor(w, home, 107);
+            OwnedExtractor(w, inland, 107);
+            Assert.That(math.distance(w.Pose(1).Position, order.Position), Is.LessThanOrEqualTo(8));
+            double before = w.Economy[0].TotalMassGenerated;
+            w.StepFull(30);
+            Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(8).Within(.001));
+        }
+
+        [TestCase(true), TestCase(false)]
+        public void LatticeRebuildsInAConnectedAnchorAreaDespiteCloserIneligibleDeposits(bool shallows)
+        {
+            var mine = new int2(3, 7);
+            var nearer = shallows ? new int2(4, 3) : new int2(6, 4);
+            var seat = CombatTestWorld.Funded(0, 3, 3, 201, 206, 213, 207, 209);
+            seat.Faction = Faction.Lattice;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 12,
+                terrain: (x, y) => new MapCell(shallows && x == 4 && y == 3 ? ElevationTier.Shallows : ElevationTier.Plains),
+                configure: def => { if (def.UnitId == 201) def.Combat.OpticalRange = 20; },
+                deposits: new[] { nearer, mine });
+            w.Place(w.Units[1], 10, 18);
+            w.Place(w.Units[2], 14, 22);
+            w.Place(w.Units[3], 14, 30);
+            w.EnableAi(42, 0);
+            w.StepFull(15);
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            Assert.That(OwnedExtractor(w, mine, 207), Is.EqualTo(w.Units[3]));
+            w.Kill(3);
+            w.StepFull(15);
+            Assert.That(w.Economy[0].MassGeneration, Is.Zero);
+            double before = w.Economy[0].TotalMassGenerated;
+            for (int i = 0; i < 360 && w.Economy[0].MassGeneration == 0; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 207);
+            Assert.That(order.Position, Is.EqualTo(Center(mine)));
+            Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(order.ProducerId, Is.EqualTo(2));
+            var extractor = OwnedExtractor(w, mine, 207);
+            Assert.That(w.Manager.GetComponentData<LatticeConnection>(extractor).ParentId, Is.EqualTo(3));
+            w.StepFull(29);
+            Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(4).Within(.001));
+        }
+
+        [TestCase(IntelMask.Radar), TestCase((IntelMask)0)]
+        public void OnlyIdentifiedOccupationReleasesAConstructionCommitment(IntelMask unseen)
+        {
+            var near = new int2(1, 5);
+            var other = new int2(3, 7);
+            var seats = new[] { CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 108, 109, 109, 109),
+                CombatTestWorld.Funded(4, 28, 4, 101, 107) };
+            using var a = new CombatTestWorld(seats, 32, 12, deposits: new[] { near, other });
+            using var b = new CombatTestWorld(seats, 32, 12, deposits: new[] { near, other });
+            foreach (var w in new[] { a, b })
+            {
+                w.EnableAi(42, 0);
+                w.StepAiFull();
+                w.StepFull(14);
+                Assert.That(w.Orders[0].Position, Is.EqualTo(Center(near)));
+                Assert.That(w.Orders[0].InvestedMass, Is.Positive);
+                if (w == b) w.Place(w.Units.Last(), 6, 22);
+                w.Manager.SetComponentData(w.Units.Last(), new TeamIntel
+                    { Team0 = new IntelEcho { Mask = unseen, Position = Center(near) } });
+                w.Ai.Update();
+                Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
+            }
+            CollectionAssert.AreEqual(a.Events, b.Events);
+            b.Manager.SetComponentData(b.Units.Last(), new TeamIntel
+                { Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = Center(near) } });
+            b.Ai.Update();
+            Assert.That(b.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
+            b.StepFull(120);
+            var completed = b.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107 && o.Status == WorkStatus.Complete);
+            Assert.That(completed.Position, Is.EqualTo(Center(other)));
+            Assert.That(b.Economy[0].MassGeneration, Is.EqualTo(4));
+            Assert.That(b.Economy[0].TotalMassGenerated, Is.Positive);
+        }
+    }
+}

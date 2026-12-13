@@ -87,9 +87,11 @@ namespace RtsDemo.AI
             }
             else
             {
-                bool collect = p.Deposit.HasValue && Anchored(c,c.Center(goal)) &&
-                    (engineer || math.distance(c.Center(goal),u.Pose.Position)<=u.Definition.Economy.WorkRange);
-                id = p.NextBuild(false, collect, collect) switch
+                bool collect = DepositPlanning.Select(c, u, 207, engineer, out var target, out var approach, Anchored);
+                var need = p.NextBuild(false, collect, collect);
+                if (DepositPlanning.Travel(c, u, 207, target, need == BuildNeed.Income ? approach : null)) return true;
+                if (need == BuildNeed.Income) goal = target;
+                id = need switch
                 {
                     BuildNeed.Power => 209, BuildNeed.Production => 208,
                     BuildNeed.Income => 207, BuildNeed.Shield => 210, _ => (ushort)0
