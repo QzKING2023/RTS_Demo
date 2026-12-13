@@ -30,8 +30,8 @@ namespace RtsDemo.Tests.PlayMode
             {
                 void Open()
                 {
-                    duel.LaunchRoute(id, new int2(11, 25), new int2(17, 25), 0,
-                        114, new int2(15, 25), new int2(15, 25), allied: true);
+                    duel.LaunchRoute((id, new int2(11, 25), new int2(17, 25)), 0,
+                        (114, new int2(15, 25), new int2(15, 25)), allied: true);
                     using var query = duel.Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam));
                     using var units = query.ToEntityArray(Allocator.Temp);
                     var vehicle = units.Where(u => duel.Manager.GetComponentData<UnitSeatTeam>(u).SeatIndex == 0
@@ -98,7 +98,7 @@ namespace RtsDemo.Tests.PlayMode
         {
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
-            duel.LaunchRoute(121, new int2(34, 12), new int2(37, 12));
+            duel.LaunchRoute((121, new int2(34, 12), new int2(37, 12)));
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             var observer = duel.Spectator.PlaybackState;
             var manager = duel.Manager;
@@ -144,7 +144,7 @@ namespace RtsDemo.Tests.PlayMode
             using var input = new SpectatorInput();
             var map = MatchLaunchConfig.CreateDefault().BuildMap();
             int row = Enumerable.Range(0, map.Size.y).First(y => map[new int2(3, y)].Ramp == RampDirection.NegativeX);
-            duel.LaunchRoute(105, new int2(1, row), new int2(5, row));
+            duel.LaunchRoute((105, new int2(1, row), new int2(5, row)));
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             var playback = duel.Spectator.PlaybackState;
             yield return null;
@@ -176,7 +176,7 @@ namespace RtsDemo.Tests.PlayMode
         {
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
-            duel.LaunchRoute(105, new int2(34, 12), new int2(37, 12));
+            duel.LaunchRoute((105, new int2(34, 12), new int2(37, 12)));
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             yield return null;
             Vector2 point = duel.View.WorldToScreenPoint(duel.Manager.GetComponentData<UnitPose>(duel.Left).Center);
@@ -194,15 +194,7 @@ namespace RtsDemo.Tests.PlayMode
             }
             yield return new WaitForSecondsRealtime(1);
             Assert.That(camera.forward.x, Is.GreaterThan(.9f));
-            for (int i = 0; i < 24; ++i)
-            {
-                var wheel = Vector2.up * (i < 12 ? -3 : 3);
-                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point, scroll = wheel });
-                yield return null;
-                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
-                if (i == 11) Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
-            }
-            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            yield return input.WheelRoundTrip(point, zoom, duel.Left);
             // Crossing due south while partway back to north-up must not flip the view.
             zoom.SetZoom(.38f);
             duel.Order(duel.Left, new int2(34, 8));
@@ -225,7 +217,7 @@ namespace RtsDemo.Tests.PlayMode
         {
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
-            duel.LaunchRoute(121, new int2(34, 12), new int2(37, 12));
+            duel.LaunchRoute((121, new int2(34, 12), new int2(37, 12)));
             var zoom = duel.View.GetComponent<StrategicZoomController>();
             var camera = duel.View.transform;
             yield return null;

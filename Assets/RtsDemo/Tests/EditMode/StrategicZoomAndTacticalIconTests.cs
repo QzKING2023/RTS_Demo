@@ -66,6 +66,11 @@ namespace RtsDemo.Tests
                 zoom.ConfigureBounds(288, 208, 10, world);
                 zoom.SetView(SpectatorView.Near, new Vector2(2, 2));
                 var start = camera.worldToCameraMatrix;
+                for (int i = 0; i < 34; ++i) zoom.ZoomBy(-.025f);
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+                for (int i = 0; i < 34; ++i) zoom.ZoomBy(.025f);
+                Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+                Assert.That(camera.worldToCameraMatrix, Is.EqualTo(start));
                 var anchor = zoom.FocusPoint;
                 Vector2 screen = camera.WorldToViewportPoint(anchor);
                 float width = Span();
@@ -140,6 +145,10 @@ namespace RtsDemo.Tests
                         float pixelHeight = camera.WorldToScreenPoint(focus + camera.transform.up * worldHeight).y -
                             camera.WorldToScreenPoint(focus).y;
                         Assert.That(pixelHeight, Is.EqualTo(28f).Within(.001f));
+                        // A dormant orthographic setting must not determine perspective measurements.
+                        if (!camera.orthographic) camera.orthographicSize = 100;
+                        var audit = BenchmarkLayoutAudit.Framing(camera, published, bounds, camera.orthographic);
+                        Assert.That(audit.IconHeightPixels, Is.EqualTo(pixelHeight).Within(.01f));
                     }
 
                     controller.Pan(new Vector2(1000f, -1000f));

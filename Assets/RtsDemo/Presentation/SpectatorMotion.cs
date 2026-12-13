@@ -26,6 +26,21 @@ namespace RtsDemo.Presentation
         }
     }
 
+    // Each bit identifies a team that could see this sample. Intersect over a
+    // history before carrying it to a different observer, even on a paused tick.
+    internal static class Observation
+    {
+        public static int Teams(int owner, TeamIntel intel) => (1 << owner) |
+            ((intel.Team0.Mask & IntelMask.Optical) != 0 ? 1 : 0) |
+            ((intel.Team1.Mask & IntelMask.Optical) != 0 ? 2 : 0);
+
+        public static int Teams(EntityManager manager, Entity unit) =>
+            Teams(manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex,
+                manager.HasComponent<TeamIntel>(unit) ? manager.GetComponentData<TeamIntel>(unit) : default);
+
+        public static bool Allows(int teams, int observer) => observer < 0 || (teams & (1 << observer)) != 0;
+    }
+
     // Attached only by the spectator. A fixed step can run several times before
     // presentation, so sample at commit and use the ECS clock's scaled remainder.
     internal struct UnitPoseSamples : IComponentData
@@ -35,19 +50,24 @@ namespace RtsDemo.Presentation
         private double committedAt;
         private uint tick;
         private bool known;
-        private int observer;
+        private int previousTeams, currentTeams;
         public uint Continuity;
 
-        public void Observe(uint now, double time, int team, bool identified, UnitPose pose, UnitTurretYaw yaw)
+        public void Observe(uint now, double time, int team, int teams, UnitPose pose, UnitTurretYaw yaw)
         {
-            if (!identified)
+            if (!Observation.Allows(teams, team))
             {
                 if (known) this = new UnitPoseSamples { Continuity = Continuity + 1 };
                 return;
             }
-            if (known && observer == team && tick == now) return;
-            bool adjacent = known && observer == team && tick + 1 == now;
-            observer = team;
+            if (known && tick == now)
+            {
+                currentTeams &= teams;
+                if (Observation.Allows(previousTeams & currentTeams, team)) return;
+            }
+            bool adjacent = known && tick + 1 == now && Observation.Allows(currentTeams, team);
+            previousTeams = adjacent ? currentTeams : teams;
+            currentTeams = teams;
             previous = adjacent ? current : pose;
             previousYaw = adjacent ? currentYaw : yaw;
             current = pose;

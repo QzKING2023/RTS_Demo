@@ -86,9 +86,10 @@ namespace RtsDemo.Tests.PlayMode
 
         // Let MatchSpawner create every component from the real catalog. The extra loadout
         // entries precede the static reserves in SimId order, even for duplicate unit types.
-        public void LaunchRoute(ushort unitId, int2 start, int2 goal, int observer = -1,
-            ushort? otherId = null, int2 otherStart = default, int2 otherGoal = default, bool allied = false)
+        public void LaunchRoute((ushort Id, int2 Start, int2 Goal) route, int observer = -1,
+            (ushort Id, int2 Start, int2 Goal)? other = null, bool allied = false)
         {
+            var (unitId, start, goal) = route;
             var config = MatchLaunchConfig.CreateDefault(4);
             config.Scenario = new ScenarioDeployment(ScenarioKind.Static, 16, new[] { 1, 0, 0, 0 });
             byte second = allied ? (byte)3 : (byte)4;
@@ -102,7 +103,7 @@ namespace RtsDemo.Tests.PlayMode
                     return definition.Identity.Faction;
                 }
                 config.SetSeatFaction(0, FactionFor(unitId));
-                if (otherId.HasValue) config.SetSeatFaction(second, FactionFor(otherId.Value));
+                if (other.HasValue) config.SetSeatFaction(second, FactionFor(other.Value.Id));
                 setup = config.BuildMatchSetup(config.BuildMap(), catalog);
             }
             void Add(byte seat, ushort id)
@@ -111,11 +112,11 @@ namespace RtsDemo.Tests.PlayMode
                 setup.Seats[seat].Loadout = new[] { setup.Seats[seat].Loadout[0], reserve };
             }
             Add(0, unitId);
-            if (otherId.HasValue) Add(second, otherId.Value);
+            if (other.HasValue) Add(second, other.Value.Id);
             Spectator.PlaybackState.ObserverTeamIndex = observer;
             Spectator.LaunchMatch(config, null, setup);
             Left = Deploy(unitId, 0, start, goal);
-            Right = otherId.HasValue ? Deploy(otherId.Value, second, otherStart, otherGoal) : Entity.Null;
+            Right = other.HasValue ? Deploy(other.Value.Id, second, other.Value.Start, other.Value.Goal) : Entity.Null;
             CheckStart(Left);
             if (Right != Entity.Null) CheckStart(Right);
             var zoom = View.GetComponent<StrategicZoomController>();
@@ -176,7 +177,8 @@ namespace RtsDemo.Tests.PlayMode
 
         public UnitAppearance Model(Entity unit)
         {
-            Vector3 center = Manager.GetComponentData<UnitPose>(unit).Center;
+            if (!SpectatorMotion.TryGetPose(Manager, unit, out var pose, out _)) return null;
+            Vector3 center = pose.Center;
             return Object.FindObjectsByType<UnitAppearance>().SingleOrDefault(m => m.transform.position == center);
         }
 

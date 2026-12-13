@@ -16,6 +16,8 @@ using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEditor;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 #endif
 
 namespace RtsDemo.Tests.PlayMode
@@ -29,7 +31,7 @@ namespace RtsDemo.Tests.PlayMode
         private GameObject hudGo;
         private GameObject camGo;
         private PanelSettings clonedSettings;
-        private RenderTexture targetTexture;
+        private RenderTexture targetTexture, frame;
 
         [TearDown]
         public void TearDown()
@@ -55,17 +57,28 @@ namespace RtsDemo.Tests.PlayMode
                 Object.DestroyImmediate(targetTexture);
                 targetTexture = null;
             }
+            if (frame != null) Object.DestroyImmediate(frame);
             Time.timeScale = 1f;
         }
 
 #if UNITY_EDITOR
         [UnityTest]
-        public IEnumerator OnlyAnAuthorizedEventCanTakeOverBuildingFollow()
+        public IEnumerator AuthorizedEventTakesOverBuildingFollowAt16By9() => CheckEventTakeover(900);
+
+        [UnityTest]
+        public IEnumerator AuthorizedEventTakesOverBuildingFollowAt16By10() => CheckEventTakeover(1000);
+
+        private IEnumerator CheckEventTakeover(int height)
         {
             using var duel = new FixedEngagement();
             using var input = new SpectatorInput();
             duel.Launch(111, 111);
-            var hud = CreateHudAtResolution(Screen.width, Screen.height);
+            const int width = 1600;
+            var hud = CreateHudAtResolution(width, height);
+            var view = duel.View;
+            frame = new RenderTexture(width, height, 24);
+            view.targetTexture = frame;
+            view.aspect = width / (float)height;
             hud.SetBootstrap(duel.Spectator);
             hud.SetObserverTeam(0);
             var zoom = duel.View.GetComponent<StrategicZoomController>();
@@ -79,11 +92,36 @@ namespace RtsDemo.Tests.PlayMode
             zoom.SetView(SpectatorView.Tactical, pose.Position);
             yield return null;
             yield return null;
+            Assert.That((view.pixelWidth, view.pixelHeight), Is.EqualTo((width, height)));
+            Assert.That(hud.Root.worldBound.width / hud.Root.worldBound.height, Is.EqualTo(view.aspect).Within(.005f));
+            Debug.Log($"Building follow {view.pixelWidth}x{view.pixelHeight} HUD {hud.Root.worldBound.size}");
             Vector2 point = duel.View.WorldToScreenPoint(pose.Center);
             yield return input.Click(point);
             yield return input.Click(point);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
             Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
+            yield return null;
+            var marker = hud.Root.Q("selection-brackets");
+            Assert.That(Vector2.Distance(marker.worldBound.center, hud.Root.worldBound.center), Is.LessThan(2));
+            var button = hud.Root.Q<Button>("view-map-btn");
+            var buttonPoint = button.worldBound.center * (width / hud.Root.worldBound.width);
+            buttonPoint.y = height - buttonPoint.y;
+            Assert.That(zoom.OnBattlefield(buttonPoint), Is.False, "HUD button must intercept input");
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = buttonPoint, scroll = Vector2.down });
+            yield return null;
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Near));
+            yield return input.WheelRoundTrip(point, zoom, building);
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.Digit2));
+            yield return null;
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.Tactical));
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState());
+            yield return null;
+            using (var submit = NavigationSubmitEvent.GetPooled())
+            {
+                submit.target = button;
+                button.SendEvent(submit);
+            }
+            Assert.That(zoom.CurrentView, Is.EqualTo(SpectatorView.FullMap));
             var before = duel.View.worldToCameraMatrix;
             foreach (int hiddenCell in new[] { 4, 48 })
             {
@@ -94,11 +132,27 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
                 Assert.That(zoom.SelectedUnit, Is.EqualTo(building));
             }
-            Assert.That(hud.TryFocusDoctrineEvent(2), Is.True);
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+            var row = hud.Root.Q("doctrine-event-row-2");
+            Assert.That(row, Is.Not.Null);
+            using (var click = ClickEvent.GetPooled())
+            {
+                click.target = row;
+                row.SendEvent(click);
+            }
+            Assert.That(hud.HighlightedDoctrineEventSequence, Is.EqualTo(2));
+            hud.SetAnalyticsDrawerOpen(false);
             Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             duel.Step();
             yield return null;
             Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(52, 36)));
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + Vector2.right * 40 });
+            yield return null;
+            Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(52, 36)));
+            view.targetTexture = null;
         }
 #endif
 

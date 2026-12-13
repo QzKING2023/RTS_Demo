@@ -90,7 +90,9 @@ namespace RtsDemo.Presentation
 
         public static FramingAuditResult Framing(Camera camera, StrategicZoomSingleton zoom, Bounds bounds, bool full)
         {
-            float scale = camera.pixelHeight / (2 * camera.orthographicSize);
+            Vector3 focus = zoom.CameraFocus;
+            Vector3 up = camera.transform.up;
+            float scale = (camera.WorldToScreenPoint(focus + up).y - camera.WorldToScreenPoint(focus - up).y) * .5f;
             var r = new FramingAuditResult { PixelsPerWorldUnit = scale, MinimumViewportMargin = 1,
                 IconHeightPixels = zoom.IconWorldScale * TacticalIconMeshLibrary.NominalHeight * scale };
             bool depth = true;

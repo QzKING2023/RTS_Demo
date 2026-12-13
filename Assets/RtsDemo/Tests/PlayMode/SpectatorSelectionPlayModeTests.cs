@@ -87,6 +87,25 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(Vector3.Distance(duel.View.transform.position, camera), Is.GreaterThan(1.3f));
             Capture(duel, "orbit-identified");
+            // Put the building on the final, blended line of sight as models fade out.
+            observer.ObserverTeamIndex = 0;
+            observer.ApplyObserverIntel(manager);
+            zoom.SetZoom(.46f);
+            var obstruction = zoom.FocusPoint - duel.View.transform.forward * 10;
+            manager.SetComponentData(building, new UnitPose
+                { Position = new Unity.Mathematics.float2(obstruction.x, obstruction.z), Elevation = obstruction.y });
+            observer.ObserverTeamIndex = -1;
+            observer.ApplyObserverIntel(manager);
+            zoom.SetZoom(.4601f);
+            var raised = duel.View.transform.rotation;
+            foreach (float level in new[] { .46f, .4599f, .4601f })
+            {
+                zoom.SetZoom(level);
+                var ray = new Ray(zoom.FocusPoint, -duel.View.transform.forward);
+                Assert.That(Vector3.Cross(ray.direction, obstruction - ray.origin).magnitude, Is.GreaterThan(1f));
+                Assert.That(Quaternion.Angle(raised, duel.View.transform.rotation), Is.LessThan(.25f));
+            }
+            zoom.SetView(SpectatorView.Near);
             foreach (var button in new[] { MouseButton.Right, MouseButton.Middle })
             {
                 var location = zoom.FocusLocation;
@@ -112,17 +131,15 @@ namespace RtsDemo.Tests.PlayMode
             var manager = duel.Manager;
             var observer = duel.Spectator.PlaybackState;
             var links = manager.GetComponentData<UnitLayerLinks>(duel.Right);
-            Entity requested = Entity.Null;
-            zoom.DoubleClicked += unit => requested = unit;
             Vector2 Pixel(Entity layer) =>
                 duel.View.WorldToScreenPoint(manager.GetComponentData<LocalToWorld>(layer).Position);
             yield return null;
             yield return input.Click(Pixel(manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity));
             yield return input.Click(Pixel(links.IconEntity));
             Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
-            Assert.That(requested, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             yield return input.Click(Pixel(links.IconEntity));
-            Assert.That(requested, Is.EqualTo(duel.Right));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Right));
             zoom.SetView(SpectatorView.FullMap);
             // One paused observer change can invalidate the selection before the next draw.
             observer.ObserverTeamIndex = 0;
@@ -146,8 +163,16 @@ namespace RtsDemo.Tests.PlayMode
             observer.ApplyObserverIntel(manager);
             zoom.SetView(SpectatorView.FullMap);
             yield return null;
+            var friendly = manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity;
+            yield return input.Click(Pixel(friendly));
+            yield return input.Click(Pixel(friendly));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
             yield return input.Click(Pixel(links.IconEntity));
-            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+            yield return null;
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right), "Selection retains the new target's continuity");
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             duel.Launch(111, 111);
             Assert.That(zoom.SelectedUnit, Is.EqualTo(Entity.Null));
         }
