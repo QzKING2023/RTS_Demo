@@ -18,3 +18,5 @@
 ## 验证
 
 复验 XML 在 Logs/B3/runs/e089be1。PlayMode 7 项覆盖 DepthBands、AirBands、WaterFollowPlayModeTests。EditMode 36 项覆盖 StrategicZoomAndTacticalIconTests、UnitCatalogAndVisualTests、IntelPresentationTests，包括三阵营 × 七种外形 × 四个阶梯的槽位、色板和科技标记。受控观察未做真人辨识。
+
+#69 自 9c72c8c 起的复查在首次采样前把 103 移到 111 的姿态，以便追加同点错开与轮廓点击验证。重跑上述用例时 Mono 中 103 也会随之移动。原始图保留在 63，集成图见 69/controlled。
