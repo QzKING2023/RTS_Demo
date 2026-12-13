@@ -197,14 +197,15 @@ namespace RtsDemo.Presentation
             var heading = quaternion.RotateY(pose.HeadingRadians);
             bool submerged = domain == CombatDomain.Submerged;
             float3 chassis = pose.Center + new float3(0, ChassisLift, 0);
-            float bodyAlpha = zoom.World25DAlpha * (submerged ? .58f : 1f);
+            float bodyAlpha = zoom.World25DAlpha * (submerged ? math.lerp(.58f, 1f, zoom.WaterImmersion) : 1f);
 
             switch (kind)
             {
                 case UnitLayerKind.Shadow:
                     var slope = quaternion.LookRotationSafe(math.cross(math.right(), shadowNormal), shadowNormal);
+                    float shadow = domain == CombatDomain.SeaSurface ? 1 - zoom.WaterImmersion : 1;
                     return (LocalTransform.FromPositionRotationScale(shadowPosition, math.mul(slope, heading), scale),
-                        submerged ? 0f : zoom.World25DAlpha);
+                        submerged ? 0f : shadow * zoom.World25DAlpha);
                 case UnitLayerKind.Chassis:
                     return (LocalTransform.FromPositionRotationScale(prefabBody ? pose.Center : chassis, heading, scale), bodyAlpha);
                 case UnitLayerKind.Turret:

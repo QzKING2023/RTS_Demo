@@ -41,6 +41,7 @@ namespace RtsDemo.Presentation
         private readonly System.Collections.Generic.Dictionary<Entity, float> structures = new();
         private BlobAssetReference<MapBlueprintBlob> terrainBlob;
         private Vector3? orbitCenter;
+        private bool canOrbitBelow;
         private float orbitRadius;
 
         internal void RegisterStructure(Entity unit, float radius) => structures[unit] = radius;
@@ -171,7 +172,7 @@ namespace RtsDemo.Presentation
 
             const float fieldOfView = 40;
             float distance = size / Mathf.Tan(fieldOfView * .5f * Mathf.Deg2Rad);
-            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, 5f, 85f);
+            float pitch = Mathf.Clamp(Mathf.Lerp(46f, 17f, detail) + pitchOffset, orbitCenter.HasValue && canOrbitBelow ? Mathf.Lerp(5f, -40f, detail) : 5f, 85f);
             if (zoomPercent > StrategicZoomMath.BlendEndZoom) pitch = ClearOrbit(pitch, distance);
             transform.rotation = Quaternion.Slerp(Quaternion.Euler(pitch, yaw - 8, 0), overviewRotation, blend);
             Vector3 forward = transform.forward;
@@ -217,6 +218,7 @@ namespace RtsDemo.Presentation
             {
                 ZoomPercent = zoomPercent,
                 World25DAlpha = weights.World25DAlpha,
+                WaterImmersion = map == null ? 0 : Mathf.SmoothStep(0, 1, .5f + 2 * (map.WaterY - transform.position.y)),
                 TacticalIconAlpha = weights.TacticalIconAlpha,
                 DiegeticBadgesVisible = weights.DiegeticBadgesVisible ? (byte)1 : (byte)0,
                 IconWorldScale = StrategicZoomMath.ComputeIconWorldScale(size, spectatorCamera.pixelHeight,
@@ -365,6 +367,7 @@ namespace RtsDemo.Presentation
         {
             location = pose.Position;
             orbitCenter = pose.Center;
+            canOrbitBelow = publishedWorld.EntityManager.GetComponentData<UnitIdentity>(SelectedUnit).Domain != Core.CombatDomain.Land;
             orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
                 publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
         }
@@ -384,6 +387,10 @@ namespace RtsDemo.Presentation
             // Raise the eye until the entire sight line clears the stepped surface.
             // The water plane is deliberately absent from this terrain query.
             float margin = spectatorCamera.nearClipPlane + .12f;
+            // Solve the flat basin limit continuously before checking local slopes
+            // and obstacles. Repeatedly stepping the pitch here makes a low orbit bob.
+            float rise = terrainBlob.Value.Elevations.SeabedY + margin - focus.y;
+            pitch = Mathf.Max(pitch, Mathf.Asin(Mathf.Clamp(rise / distance, -1, 1)) * Mathf.Rad2Deg);
             while (pitch < 89)
             {
                 var offset = Quaternion.Euler(pitch, yaw - 8, 0) * Vector3.back * distance;
