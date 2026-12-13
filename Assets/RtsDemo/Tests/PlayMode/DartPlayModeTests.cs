@@ -18,7 +18,12 @@ namespace RtsDemo.Tests.PlayMode
         public IEnumerator Engagement() => FixedEngagement.Check(214);
 
         [UnityTest]
-        public IEnumerator TheBeamSpansItsTargetImmediatelyAndKeepsItsWidthAcrossViews()
+        public IEnumerator TheBeamSpansItsTargetImmediatelyAndKeepsItsWidthAcrossViews() => CheckBeam(false);
+
+        [UnityTest]
+        public IEnumerator NewlyIdentifiedDartCannotRevealAnEarlierBeam() => CheckBeam(true);
+
+        private static IEnumerator CheckBeam(bool gap)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Assert.Ignore("Camera readback requires a graphics device.");
@@ -34,6 +39,16 @@ namespace RtsDemo.Tests.PlayMode
             var shots = duel.Manager.GetBuffer<LaserLance>(duel.Match);
             Assert.That(shots.Length, Is.EqualTo(1));
             var shot = shots[0];
+            Assert.That(shot.Tick, Is.EqualTo(duel.Tick));
+            Assert.That(shot.SourceId, Is.EqualTo(duel.Manager.GetComponentData<SimId>(duel.Left).Value));
+            Assert.That(shot.HitId, Is.EqualTo(duel.Manager.GetComponentData<SimId>(duel.Right).Value));
+            void CheckBravoSight()
+            {
+                Assert.That(duel.Manager.GetComponentData<UnitSeatTeam>(duel.Right).TeamIndex, Is.EqualTo(1));
+                Assert.That(duel.Manager.GetComponentData<TeamIntel>(duel.Left).Team1.Mask & IntelMask.Optical,
+                    Is.EqualTo(IntelMask.Optical));
+            }
+            CheckBravoSight();
             Assert.That(dart.Motion.ShotTick, Is.EqualTo(shot.Tick));
             Assert.That(dart.Motion.ShotNumber, Is.EqualTo(1));
             var tip = dart.EffectOrigin.position;
@@ -47,7 +62,7 @@ namespace RtsDemo.Tests.PlayMode
             {
                 view.targetTexture = target;
                 var folder = Environment.GetEnvironmentVariable("B1_CAPTURE_DIR");
-                if (!string.IsNullOrEmpty(folder))
+                if (!gap && !string.IsNullOrEmpty(folder))
                 {
                     Directory.CreateDirectory(folder);
                     view.orthographic = true;
@@ -77,22 +92,37 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 Assert.That(dart.EffectOrigin.position, Is.EqualTo(tip));
                 Assert.That(BeamWidth(), Is.InRange(2, 4));
+                if (gap)
+                {
+                    // Omit one endpoint from Bravo's optical picture during launch.
+                    // The current omniscient observer can still see the beam.
+                    duel.Manager.SetComponentData(duel.Left, default(TeamIntel));
+                    playback.ApplyObserverIntel(duel.Manager);
+                    Assert.That(playback.ObserverTeamIndex, Is.EqualTo(-1));
+                }
                 playback.IsPaused = false;
                 playback.ApplyTimeScale();
                 duel.Step();
                 yield return null;
-                Assert.That(BeamWidth(), Is.InRange(2, 4));
+                int width = BeamWidth();
+                Assert.That(width, Is.InRange(2, 4));
                 Assert.That(dart.Motion.ShotNumber, Is.EqualTo(1));
-
-                // Switch viewers with the previous beam still active. The new
-                // observer can see the Dart, but cannot replay the earlier shot.
+                Assert.That(duel.Tick, Is.EqualTo(shot.Tick + 1));
+                CheckBravoSight();
+                var fire = dart.Motion.Fire;
+                Assert.That(fire, Is.GreaterThan(0).And.LessThan(1));
                 playback.IsPaused = true;
                 playback.ApplyTimeScale();
                 playback.ObserverTeamIndex = 1;
                 playback.ApplyObserverIntel(duel.Manager);
                 yield return null;
-                Assert.That(duel.Model(duel.Left), Is.Not.Null);
-                Assert.That(BeamWidth(), Is.Zero);
+                CheckBravoSight();
+                Assert.That(duel.Manager.GetBuffer<LaserLance>(duel.Match)[0].ShotId, Is.EqualTo(shot.ShotId));
+                var observed = duel.Model(duel.Left);
+                Assert.That(observed, Is.Not.Null);
+                Assert.That(observed.Motion.Fire, Is.LessThanOrEqualTo(gap ? 0 : fire), "No new firing impulse");
+                Assert.That(observed.Motion.ShotNumber, Is.LessThanOrEqualTo(gap ? 0 : 1));
+                Assert.That(BeamWidth(), Is.EqualTo(gap ? 0 : width));
                 var identified = duel.Manager.GetComponentData<TeamIntel>(duel.Left);
                 duel.Manager.SetComponentData(duel.Left, default(TeamIntel));
                 yield return null;
