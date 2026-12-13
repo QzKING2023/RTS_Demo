@@ -317,14 +317,15 @@ namespace RtsDemo.Presentation
             writer.Apply(layers.GantryNaval, berth, module == FactoryModuleKind.Naval ? worldAlpha : 0f);
 
             float progress = math.saturate(factory.RetoolProgress);
-            bool showRing = !cleanView && module != FactoryModuleKind.None &&
+            bool showProgress = module != FactoryModuleKind.None || factory.ActiveOrderId != 0;
+            bool showRing = !cleanView && showProgress &&
                 (factory.RetoolFlashTicks > 0 || (factory.ActiveOrderId != 0 && progress > 0f));
             var ring = berth;
             ring.Position.y += .015f;
             float ringStrength = factory.RetoolFlashTicks > 0 ? 1f : math.lerp(.35f, 1f, progress);
             writer.Apply(layers.ProgressRing, ring, showRing ? worldAlpha * ringStrength : 0f);
 
-            float badgeAlpha = badges && module != FactoryModuleKind.None ? 1f : 0f;
+            float badgeAlpha = badges && showProgress ? 1f : 0f;
             var badge = position + new float3(0, .045f, -2.43f);
             writer.Apply(layers.BadgeBg, LocalTransform.FromPosition(badge), badgeAlpha);
             var label = LocalTransform.FromPosition(badge + new float3(-1.07f, .025f, -.043f));

@@ -178,10 +178,11 @@ namespace RtsDemo.Tests
             retools.Add(new FactoryRetoolCommand
             {
                 FactorySimId = landFactoryId,
-                UpgradeBaseTier = TechTier.T2,
                 TargetModule = FactoryModuleKind.Land
             });
-            f.StepEconomy();
+            retools.Add(new FactoryRetoolCommand
+                { FactorySimId = landFactoryId, UpgradeBaseTier = TechTier.T2, NewOrderId = 2 });
+            f.StepEconomy(180);
             var state = f.Manager.GetComponentData<UniversalFactoryState>(landFactory);
             Assert.That(state.BaseTier, Is.EqualTo(TechTier.T2));
             Assert.That(state.ActiveModule, Is.EqualTo(FactoryModuleKind.Land));
@@ -507,6 +508,20 @@ namespace RtsDemo.Tests
                 // Set close-up zoom (> 42% => DiegeticBadgesVisible == 1, World25DAlpha == 1).
                 var zoomEntity = manager.CreateEntity(typeof(StrategicZoomSingleton));
                 SetZoom(.80f);
+
+                // The first upgrade has no gantry yet. The same ring and digits still show paid work.
+                manager.GetBuffer<FactoryRetoolCommand>(f.Match).Add(new FactoryRetoolCommand
+                    { FactorySimId = factoryId, NewOrderId = 2, UpgradeBaseTier = TechTier.T2 });
+                f.StepEconomy(90);
+                f.UpdateVisuals();
+                Assert.That(Opacity(links.ProgressRing), Is.Positive);
+                Assert.That(Opacity(links.ProgressFill), Is.EqualTo(1f));
+                Assert.That(Opacity(links.LabelAir), Is.Zero);
+                Assert.That(manager.GetComponentData<MaterialMeshInfo>(links.DigitTens),
+                    Is.EqualTo(MaterialMeshInfo.FromRenderMeshArrayIndices(0, EconomyVisualMeshLibrary.DigitStartIndex + 5)));
+                f.StepEconomy(90);
+                f.UpdateVisuals();
+                Assert.That(Opacity(links.ProgressRing), Is.Zero);
 
                 // Retool to Air module with 42% progress directly visible on state & badge.
                 manager.GetBuffer<FactoryRetoolCommand>(f.Match).Add(new FactoryRetoolCommand

@@ -78,10 +78,11 @@ namespace RtsDemo.Tests
                 unit.Combat.MassCost = unit.Combat.EnergyCost = 1;
             });
             var exit = new float2(12.1f, 6);
+            world.Manager.SetComponentData(world.Units[1], new UniversalFactoryState { BaseTier = TechTier.T3 });
             world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 2, NewOrderId = 1, ExitPosition = exit,
-                UpgradeBaseTier = TechTier.T3, TargetUnitId = 120
+                TargetUnitId = 120
             });
             world.StepEconomy(15); // First Atlas decision after production.
             var actor = world.Find(4);
