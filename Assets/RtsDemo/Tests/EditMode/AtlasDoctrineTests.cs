@@ -240,6 +240,8 @@ namespace RtsDemo.Tests
         public void ChangedCatalogAndThreatsDriveLandAirAndNavalRetools()
         {
             var seats=new[]{CombatTestWorld.Funded(0,5,4,101,108,109),CombatTestWorld.Funded(4,26,4)};
+            seats[0].StartingMass=seats[0].MassStorageCap=280;
+            seats[0].StartingEnergy=seats[0].EnergyStorageCap=960;
             using var w=new CombatTestWorld(seats,32,10,terrain:(x,y)=>new MapCell(y>=5?ElevationTier.Shallows:ElevationTier.Plains),
                 configure:def=>{
                     if(def.UnitId==113) def.UnitId=900;
@@ -259,13 +261,21 @@ namespace RtsDemo.Tests
             w.StepEconomy(15);
             var investment=w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==initial.NewOrderId);
             Assert.That(investment.InvestedMass,Is.Positive);
-            w.Manager.SetComponentData(enemy,new TeamIntel {Team0=new IntelEcho {Mask=IntelMask.Optical,Position=new float2(90,18)}});
+            var sighting=new TeamIntel {Team0=new IntelEcho {Mask=IntelMask.Optical,Position=new float2(90,18)}};
+            w.Manager.SetComponentData(enemy,sighting);
+            w.Ai.Update();
+            Assert.That(w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match).Length,Is.Zero);
+            w.StepEconomy(15);
+            w.Manager.SetComponentData(enemy,sighting);
             w.Ai.Update();
             var air=w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match)[0];
             Assert.That(air.TargetModule,Is.EqualTo(FactoryModuleKind.Air));
             w.StepEconomy(15);
             var replacement=w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==air.NewOrderId);
             Assert.That(replacement.InvestedMass,Is.GreaterThanOrEqualTo(investment.InvestedMass));
+            // The paid interceptor finishes before the next module change.
+            w.StepEconomy(45);
+            Assert.That(w.Orders.AsNativeArray().ToArray().Single(o=>o.Id==air.NewOrderId).Status,Is.EqualTo(WorkStatus.Complete));
             w.Manager.SetComponentData(enemy,new TeamIntel {Team0=new IntelEcho {Mask=IntelMask.Sonar,Position=new float2(90,22)}});
             w.Ai.Update();
             Assert.That(w.Manager.GetBuffer<FactoryRetoolCommand>(w.Match)[0].TargetModule,Is.EqualTo(FactoryModuleKind.Naval));

@@ -657,6 +657,16 @@ namespace RtsDemo.AI
 
         internal static bool Pending(DoctrineContext c,ushort id) => c.Pending(id);
 
+        internal static bool AlternateExit(DoctrineContext c, FriendlyUnit actor, WorkOrder order,
+            UnitDefinitionBlob product, out float2 position)
+        {
+            // Site excludes this order's reservation. The settlement result covers
+            // obstacles the seat cannot identify without revealing the occupant.
+            position = default;
+            return (!c.Large && order.ExitBlocked || !c.Free(product, order.Position, order.Id)) &&
+                Site(c, actor, product, out position);
+        }
+
         internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,bool preferShallows=false)
         {
             position=default;
@@ -680,9 +690,14 @@ namespace RtsDemo.AI
             return best<float.MaxValue;
         }
 
-        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def) =>
-            8*(p.RoleWeights[(int)def.Identity.Role]-2*(p.Budget?.PendingRoles[(int)def.Identity.Role] ?? 0))+(int)def.Identity.Tier+
-            ((((int)p.Domains & (1<<(int)def.Identity.Domain))!=0)?4:0);
+        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def)
+        {
+            var id = def.Identity;
+            int weight = p.RoleWeights[(int)id.Role];
+            int priority = p.Needs?.Priority(id.Role, weight) ?? weight;
+            if (p.Needs != null && priority == 0) return int.MinValue;
+            return 8 * priority + (int)id.Tier + ((((int)p.Domains & (1 << (int)id.Domain)) != 0) ? 4 : 0);
+        }
 
     }
 }
