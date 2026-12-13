@@ -252,7 +252,10 @@ namespace RtsDemo.Presentation
             foreach (var unit in units)
             {
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                UnitPresentationSpawner.Attach(manager, unit, catalogBlob.Value.GetByIndex(identity.CatalogIndex), meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
+                var definition = catalogBlob.Value.GetByIndex(identity.CatalogIndex);
+                UnitPresentationSpawner.Attach(manager, unit, definition, meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
+                if (identity.IsStructure && zoomController != null)
+                    zoomController.RegisterStructure(unit, definition.ChassisRadius);
                 economyMeshes.Attach(manager, unit, identity);
             }
         }

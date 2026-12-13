@@ -190,6 +190,9 @@ namespace RtsDemo.Presentation
 
         internal UnitAppearance Find(ushort id) => definitions.GetValueOrDefault(id);
 
+        internal UnitAppearance VisibleModel(uint source) =>
+            emitters.TryGetValue(source, out var binding) ? binding.Instance : null;
+
         internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, float moveSpeed)
         {
             var binding = new Binding { Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = moveSpeed };
