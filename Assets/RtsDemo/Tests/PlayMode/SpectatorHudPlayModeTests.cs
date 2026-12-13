@@ -101,7 +101,16 @@ namespace RtsDemo.Tests.PlayMode
             var marker = hud.Root.Q("selection-brackets");
             Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
             Assert.That(marker.ClassListContains("following"), Is.True);
+            var mode = marker.Q<Label>("follow-mode");
+            Assert.That(mode, Is.Not.Null);
+            Assert.That(mode.text, Does.Contain("FREE"));
             CaptureMarker("RTS_FOLLOW_CAPTURE", "follow-brackets.png");
+            InputSystem.QueueStateEvent(input.Keyboard, new KeyboardState(Key.F));
+            yield return null;
+            yield return null;
+            Assert.That(mode.text, Does.Contain("CHASE"));
+            CaptureMarker("RTS_FLIGHT_CAPTURE", "chase-hud.png");
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
             void Submit(string name)
             {
                 var button = hud.Root.Q<Button>(name);

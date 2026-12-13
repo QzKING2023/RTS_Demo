@@ -10,6 +10,18 @@
     font-size: 12px;
 }
 
+#follow-mode {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    translate: -50% 3px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    -unity-font-style: bold;
+    color: var(--palette-energy-accent);
+    background-color: var(--palette-ui-surface-primary);
+}
+
 .tabular-num {
     white-space: nowrap;
     -unity-text-align: middle-right;
