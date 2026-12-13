@@ -1,4 +1,5 @@
 using RtsDemo.Map;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -401,8 +402,16 @@ namespace RtsDemo.Presentation
             location = pose.Position;
             orbitCenter = pose.Center;
             canOrbitBelow = publishedWorld.EntityManager.GetComponentData<UnitIdentity>(SelectedUnit).Domain != Core.CombatDomain.Land;
-            orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
-                publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
+            orbitRadius = SelectionRadius();
+        }
+
+        private float SelectionRadius()
+        {
+            var manager = publishedWorld.EntityManager;
+            if (manager.HasComponent<MotherMassState>(SelectedUnit))
+                return MotherMassRules.Radius(manager.GetComponentData<MotherMassState>(SelectedUnit).CurrentMass);
+            var chassis = manager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity;
+            return manager.GetComponentData<Unity.Transforms.LocalTransform>(chassis).Scale;
         }
 
         private void Orbit(Vector2 delta)
@@ -519,9 +528,7 @@ namespace RtsDemo.Presentation
             var center = spectatorCamera.WorldToScreenPoint(pose.Center);
             if (center.z <= spectatorCamera.nearClipPlane || !spectatorCamera.pixelRect.Contains(center)) return false;
             point = new Vector2(center.x, Screen.height - center.y);
-            var manager = publishedWorld.EntityManager;
-            var chassis = manager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity;
-            var scale = manager.GetComponentData<Unity.Transforms.LocalTransform>(chassis).Scale;
+            float scale = SelectionRadius();
             var edge = spectatorCamera.WorldToScreenPoint((Vector3)pose.Center + transform.right * scale);
             radius = Mathf.Max(iconHeightPixels * .65f, (edge.x - center.x) * 1.35f + 3);
             return true;

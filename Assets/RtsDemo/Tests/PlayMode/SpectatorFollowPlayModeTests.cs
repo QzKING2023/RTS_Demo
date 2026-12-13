@@ -64,6 +64,43 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator MotherMassBreathingDoesNotMoveTheCamera()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            var start = new int2(34, 12);
+            duel.LaunchRoute(301, start, start);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            yield return null;
+            var center = duel.Manager.GetComponentData<UnitPose>(duel.Left).Center;
+            Vector2 point = duel.View.WorldToScreenPoint(center);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+            float Distance() => Vector3.Distance(zoom.FocusPoint, duel.View.transform.position);
+            float distance = Distance();
+            var world = duel.Spectator.ActiveWorld;
+            var time = world.Time;
+            var chassis = duel.Manager.GetComponentData<UnitLayerLinks>(duel.Left).ChassisEntity;
+            float Scale() => duel.Manager.GetComponentData<LocalTransform>(chassis).Scale;
+            float scale = Scale();
+            try
+            {
+                bool breathed = false;
+                for (int i = 1; i <= 8; ++i)
+                {
+                    world.SetTime(new Unity.Core.TimeData(time.ElapsedTime + i / 30d, 0));
+                    world.GetExistingSystem<UnitVisualSystem>().Update(world.Unmanaged);
+                    zoom.ApplyAndSync();
+                    breathed |= Mathf.Abs(Scale() - scale) > .001f;
+                    Assert.That(Distance(), Is.EqualTo(distance).Within(.0001f));
+                }
+                Assert.That(breathed, Is.True);
+            }
+            finally { world.SetTime(time); }
+        }
+
+        [UnityTest]
         public IEnumerator ManualTakeoverFromFullMapDropsTheReturnPoint()
         {
             using var duel = new FixedEngagement();
