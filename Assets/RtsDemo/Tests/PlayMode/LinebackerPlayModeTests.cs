@@ -14,6 +14,181 @@ namespace RtsDemo.Tests.PlayMode
     public class LinebackerPlayModeTests
     {
         [UnityTest]
+        public IEnumerator RecoilUsesOneRepresentationAtEachDistance()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            yield return null;
+            while (duel.Tick < 15) duel.Step();
+            yield return null;
+            var tip = duel.Model(duel.Right).EffectOrigin.position;
+            foreach (float value in new[] { .58f, .53f, .5f, .46f, .15f, 1f })
+            {
+                zoom.SetZoom(value);
+                yield return null;
+                var item = zoom.Projections[duel.Right];
+                var model = duel.Model(duel.Right);
+                Assert.That(item.SymbolBounds.width > 0, Is.EqualTo(model == null), $"zoom {value} px {item.ModelPixels}");
+                if (model == null) continue;
+                Assert.That(model.Motion.Fire, Is.EqualTo(1));
+                Assert.That(model.EffectOrigin.position, Is.EqualTo(tip));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LowAngleAndReversalsKeepIndependentDetail()
+        {
+            using var duel = new FixedEngagement();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var camera = duel.View;
+            var target = RenderTexture.GetTemporary(1280, 720, 24);
+            var folder = Environment.GetEnvironmentVariable("B3_LOD_DIR");
+            var pixels = string.IsNullOrEmpty(folder) ? null : new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            int frame = 0;
+            void Save(string view)
+            {
+                if (pixels == null) return;
+                Directory.CreateDirectory(folder);
+                var label = $"{frame++:D3}-{view}";
+                duel.CaptureFrame(target, pixels);
+                File.WriteAllBytes(Path.Combine(folder, label + ".png"), pixels.EncodeToPNG());
+                foreach (var unit in new[] { duel.Left, duel.Right })
+                {
+                    if (!zoom.Projections.TryGetValue(unit, out var item)) continue;
+                    File.AppendAllText(Path.Combine(folder, "frames.csv"), FormattableString.Invariant(
+                        $"{label},{duel.Tick},{zoom.ZoomPercent:F3},{item.SimId},{item.ModelPixels:F2},{item.Detail},{item.Anchor.x:F1},{item.Anchor.y:F1}\n"));
+                }
+            }
+
+            try
+            {
+                camera.targetTexture = target;
+                zoom.SetView(SpectatorView.Near);
+                yield return null;
+                var left = duel.Model(duel.Left);
+                var right = duel.Model(duel.Right);
+                var midpoint = (left.transform.position + right.transform.position) / 2;
+                camera.transform.rotation = Quaternion.Euler(8, 72, 0);
+                camera.transform.position = midpoint - camera.transform.forward * 19;
+                yield return null;
+                Save("pair");
+                Assert.That(left.Detail, Is.EqualTo(UnitDetail.Lod0));
+                Assert.That(right.Detail, Is.EqualTo(UnitDetail.Lod1));
+                Assert.That(camera.pixelRect.Contains(zoom.Projections[duel.Left].Anchor), Is.True);
+                Assert.That(camera.pixelRect.Contains(zoom.Projections[duel.Right].Anchor), Is.True);
+
+                var trace = new System.Collections.Generic.List<TickDigest>();
+                void Advance()
+                {
+                    duel.Step();
+                    trace.Add(TickDigest.Capture(duel.Manager, duel.Match));
+                }
+                zoom.SetView(SpectatorView.Near);
+                while (duel.Tick < 15)
+                {
+                    Advance();
+                    yield return null;
+                    if (duel.Tick > 3) continue;
+                    var turn = right.Motion;
+                    Save("turn");
+                    zoom.SetZoom(.54f);
+                    yield return null;
+                    Assert.That(right.Motion, Is.EqualTo(turn));
+                    Save("turn");
+                    zoom.SetView(SpectatorView.Near);
+                }
+                var motion = right.Motion;
+                foreach (float pitch in new[] { 16f, 84f })
+                {
+                    camera.transform.rotation = Quaternion.Euler(pitch, 0, 0);
+                    foreach (float distance in new[] { 10f, 24f, 49f })
+                    {
+                        camera.transform.position = right.transform.position - camera.transform.forward * distance;
+                        yield return null;
+                        Save(pitch == 16 ? "side" : "plan");
+                        Assert.That(right.Motion, Is.EqualTo(motion));
+                    }
+                }
+                var overlap = new System.Collections.Generic.List<UnitDetail>();
+                var levels = new System.Collections.Generic.HashSet<UnitDetail>();
+                foreach (float value in new[] { 1f, .87f, .78f, .72f, .66f, .62f, .59f, .56f, .53f, .50f,
+                    .47f, .44f, .41f, .38f, .35f, .32f, .15f, .43f, .50f, .51f, .50f, .50f, .58f, .65f, 1f })
+                {
+                    zoom.SetZoom(value);
+                    yield return null;
+                    Save("zoom");
+                    var item = zoom.Projections[duel.Right];
+                    levels.Add(item.Detail);
+                    if (value == .50f) overlap.Add(item.Detail);
+                    var current = duel.Model(duel.Right);
+                    if (item.Detail == UnitDetail.Symbol) Assert.That(current, Is.Null);
+                    else
+                    {
+                        Assert.That(current.Detail, Is.EqualTo(item.Detail));
+                        Assert.That(current.Motion, Is.EqualTo(motion));
+                    }
+                }
+                Assert.That(levels.Count, Is.EqualTo(4));
+                Assert.That(overlap, Is.EqualTo(new[]
+                    { UnitDetail.Lod1, UnitDetail.Lod2, UnitDetail.Lod1, UnitDetail.Lod1 }));
+                right = duel.Model(duel.Right);
+                bool hit = false, death = false;
+                while (duel.Tick < 80 && right != null)
+                {
+                    Advance();
+                    yield return null;
+                    if (right == null) break;
+                    var action = right.Motion;
+                    if (action.Hit > 0 && !hit || action.Death > 0 && !death)
+                    {
+                        hit |= action.Hit > 0;
+                        death |= action.Death > 0;
+                        foreach (float value in new[] { 1f, .62f, .54f, 1f })
+                        {
+                            zoom.SetZoom(value);
+                            yield return null;
+                            Save(action.Death > 0 ? "death" : "hit");
+                            Assert.That(right.Motion, Is.EqualTo(action));
+                        }
+                    }
+                }
+                Assert.That(hit && death, Is.True);
+                duel.Launch(111, 111, Array.Empty<UnitAppearance>());
+                var control = new System.Collections.Generic.List<TickDigest>();
+                foreach (var _ in trace)
+                {
+                    duel.Step();
+                    control.Add(TickDigest.Capture(duel.Manager, duel.Match));
+                }
+                Assert.That(TickDigest.FirstDifference(trace, control), Is.Null);
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                if (pixels != null) Object.DestroyImmediate(pixels);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WheelRoundTripKeepsTheFollowedLinebacker()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            zoom.InputBlocked = false;
+            zoom.SetView(SpectatorView.FullMap);
+            yield return null;
+            yield return input.Click(zoom.Projections[duel.Right].DisplayCenter);
+            yield return input.Click(zoom.Projections[duel.Right].DisplayCenter);
+            yield return input.WheelRoundTrip(duel.View.pixelRect.center, zoom, duel.Right);
+            Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
+        }
+
+        [UnityTest]
         public IEnumerator Engagement() => FixedEngagement.Check(111);
 
         [UnityTest]
