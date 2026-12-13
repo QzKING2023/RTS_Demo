@@ -101,7 +101,7 @@ namespace RtsDemo.Presentation
                 r.MinimumViewportMargin = Mathf.Min(r.MinimumViewportMargin, Mathf.Min(p.x, 1-p.x), Mathf.Min(p.y, 1-p.y));
                 depth &= p.z >= camera.nearClipPlane && p.z <= camera.farClipPlane;
             }
-            r.Passed = camera.orthographic && (full
+            r.Passed = camera.orthographic == full && (full
                 ? zoom.ZoomPercent == StrategicZoomMath.MinZoom && zoom.TacticalIconAlpha == 1 && zoom.World25DAlpha == 0 &&
                     depth && r.MinimumViewportMargin > 0 && Mathf.Abs(r.IconHeightPixels - 28) < .5f
                 : zoom.ZoomPercent == StrategicZoomMath.MaxZoom && zoom.World25DAlpha == 1 && zoom.TacticalIconAlpha == 0 &&

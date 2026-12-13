@@ -78,6 +78,30 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(zoom.FocusPoint.x, Is.EqualTo(water.x).Within(.02f));
                 Assert.That(zoom.FocusPoint.y, Is.InRange(3f, 4f), "Aim at the water surface");
                 var tactical = view.worldToCameraMatrix;
+                var wheel = new MouseState { position = click.position,
+                    scroll = Vector2.down };
+                InputSystem.QueueStateEvent(mouse, wheel);
+                yield return null;
+                float between = zoom.ZoomPercent;
+                Assert.That(between, Is.GreaterThan(.15f).And.LessThan(.62f));
+                Assert.That(zoom.CurrentView, Is.Null);
+                var held = view.projectionMatrix;
+                yield return null;
+                Assert.That(view.projectionMatrix, Is.EqualTo(held));
+                wheel.scroll = Vector2.up;
+                InputSystem.QueueStateEvent(mouse, wheel);
+                yield return null;
+                Assert.That(zoom.ZoomPercent, Is.EqualTo(.62f).Within(.0001f));
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
+
+                var button = hud.Root.Q<Button>("view-map-btn");
+                var panel = hud.Root.worldBound;
+                var pixel = button.worldBound.center;
+                wheel.position = new Vector2(pixel.x / panel.width * Screen.width,
+                    (1 - pixel.y / panel.height) * Screen.height);
+                InputSystem.QueueStateEvent(mouse, wheel);
+                yield return null;
+                Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical), "HUD consumes scroll");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit1));
                 yield return null;
                 Assert.That(view.transform.eulerAngles.x, Is.LessThan(30));
@@ -95,14 +119,26 @@ namespace RtsDemo.Tests.PlayMode
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Digit2));
                 yield return null;
                 Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
-                var mapButton = hud.Root.Q<Button>("view-map-btn");
-                Assert.That(mapButton, Is.Not.Null);
-                using (var submit = NavigationSubmitEvent.GetPooled())
+                foreach (var key in new[] { Key.E, Key.Minus, Key.Equals, Key.Q })
                 {
-                    submit.target = mapButton;
-                    mapButton.SendEvent(submit);
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+                    yield return null;
+                    Assert.That(zoom.CurrentView, Is.EqualTo(key is Key.E or Key.Equals
+                        ? SpectatorView.Near : SpectatorView.Tactical));
                 }
-                yield return null;
+                foreach (var (control, expected) in new[] { ("view-near-btn", SpectatorView.Near),
+                    ("view-tactical-btn", SpectatorView.Tactical), ("view-map-btn", SpectatorView.FullMap) })
+                {
+                    using (var submit = NavigationSubmitEvent.GetPooled())
+                    {
+                        var controlButton = hud.Root.Q<Button>(control);
+                        submit.target = controlButton;
+                        controlButton.SendEvent(submit);
+                    }
+                    yield return null;
+                    Assert.That(zoom.CurrentView, Is.EqualTo(expected));
+                    if (expected == SpectatorView.Tactical) Assert.That(view.worldToCameraMatrix, Is.EqualTo(tactical));
+                }
                 Assert.That(view.orthographic, Is.True);
                 Assert.That(spectator.PlaybackState.ObserverTeamIndex, Is.Zero);
                 Assert.That(spectator.PlaybackState.Speed, Is.EqualTo(2));
@@ -114,6 +150,48 @@ namespace RtsDemo.Tests.PlayMode
                 InputSystem.RemoveDevice(keyboard);
                 settings.editorInputBehaviorInPlayMode = initial;
                 settings.backgroundBehavior = previous;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PausedZoomKeepsShoreRampAndMapEdgeInViewBothWays()
+        {
+            string folder = System.Environment.GetEnvironmentVariable("RTS_COAST_CAPTURE");
+            foreach (var (width, height) in new[] { (1600, 900), (1280, 800) })
+            {
+                Object.Destroy(target);
+                Object.Destroy(frame);
+                target = new RenderTexture(width, height, 24);
+                frame = new Texture2D(width, height, TextureFormat.RGB24, false);
+                view.targetTexture = target;
+                view.aspect = (float)width / height;
+                foreach (var (name, point) in new[]
+                {
+                    ("shore", new Vector3(29, 3, 46)),
+                    ("ramp", new Vector3(14, 5, 62)),
+                    ("edge", new Vector3(2, 3, 2))
+                })
+                {
+                    zoom.SetView(SpectatorView.Near, new Vector2(point.x, point.z));
+                    var start = view.worldToCameraMatrix;
+                    var trace = new System.Text.StringBuilder("frame,zoom,x,y,oneWorldUnitPixels\n");
+                    for (int i = 0; i <= 68; i++)
+                    {
+                        zoom.SetZoom(Mathf.Lerp(1, .15f, (34 - Mathf.Abs(i - 34)) / 34f));
+                        yield return null;
+                        Vector3 p = view.WorldToScreenPoint(point);
+                        float span = view.WorldToScreenPoint(point + Vector3.right).x - p.x;
+                        Assert.That(p.x, Is.InRange(0f, (float)width), $"{name} {i}");
+                        Assert.That(p.y, Is.InRange(0f, (float)height), $"{name} {i}");
+                        Assert.That(span, Is.Positive);
+                        if (string.IsNullOrEmpty(folder)) continue;
+                        trace.AppendLine(System.FormattableString.Invariant($"{i},{zoom.ZoomPercent},{p.x},{p.y},{span}"));
+                        Capture($"path-{width}-{name}-{i:D2}", true);
+                    }
+                    Assert.That(view.worldToCameraMatrix, Is.EqualTo(start));
+                    if (!string.IsNullOrEmpty(folder))
+                        File.WriteAllText(Path.Combine(folder, $"path-{width}-{name}.csv"), trace.ToString());
+                }
             }
         }
 
@@ -304,18 +382,19 @@ namespace RtsDemo.Tests.PlayMode
             return sum / samples.Length;
         }
 
-        private void Capture(string name)
+        private void Capture(string name, bool sequence = false)
         {
             var previous = RenderTexture.active;
             try
             {
                 RenderPipeline.SubmitRenderRequest(view, new RenderPipeline.StandardRequest { destination = target });
                 RenderTexture.active = target;
-                frame.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+                frame.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
                 string folder = System.Environment.GetEnvironmentVariable("RTS_COAST_CAPTURE");
                 if (string.IsNullOrEmpty(folder)) return;
                 Directory.CreateDirectory(folder);
-                File.WriteAllBytes(Path.Combine(folder, name + ".png"), frame.EncodeToPNG());
+                if (sequence) File.WriteAllBytes(Path.Combine(folder, name + ".jpg"), frame.EncodeToJPG(88));
+                else File.WriteAllBytes(Path.Combine(folder, name + ".png"), frame.EncodeToPNG());
             }
             finally { RenderTexture.active = previous; }
         }

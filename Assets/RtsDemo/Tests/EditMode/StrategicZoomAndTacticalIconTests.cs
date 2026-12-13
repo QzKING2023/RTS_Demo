@@ -53,6 +53,44 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ReversingZoomAtTheMapEdgePreservesLocationAndProjectionContinuity()
+        {
+            using var world = new World("Zoom path");
+            var rig = new GameObject("Camera", typeof(Camera), typeof(StrategicZoomController));
+            try
+            {
+                var camera = rig.GetComponent<Camera>();
+                camera.aspect = 1.6f;
+                rig.transform.rotation = Quaternion.Euler(74, 0, 0);
+                var zoom = rig.GetComponent<StrategicZoomController>();
+                zoom.ConfigureBounds(288, 208, 10, world);
+                zoom.SetView(SpectatorView.Near, new Vector2(2, 2));
+                var start = camera.worldToCameraMatrix;
+                var anchor = zoom.FocusPoint;
+                Vector2 screen = camera.WorldToViewportPoint(anchor);
+                float width = Span();
+                for (int i = 1; i <= 1700; i++)
+                {
+                    zoom.SetZoom(Mathf.Lerp(1, .15f, (850 - Mathf.Abs(850 - i)) / 850f));
+                    Vector2 next = camera.WorldToViewportPoint(anchor);
+                    Assert.That(Vector2.Distance(next, screen), Is.LessThan(.01f), $"step {i}");
+                    Assert.That(Span() / width, Is.InRange(.98f, 1.02f), $"step {i}");
+                    Assert.That(camera.orthographic, Is.EqualTo(i == 850), $"step {i}");
+                    var ray = zoom.ScreenPointToRay(camera.ViewportToScreenPoint(next));
+                    Assert.That(Vector3.Cross(anchor - ray.origin, ray.direction).magnitude,
+                        Is.LessThan(.02f), $"pick at {i}");
+                    screen = next;
+                    width = Span();
+                }
+                Assert.That(camera.worldToCameraMatrix, Is.EqualTo(start));
+
+                float Span() => camera.WorldToViewportPoint(anchor + Vector3.right).x -
+                                camera.WorldToViewportPoint(anchor).x;
+            }
+            finally { Object.DestroyImmediate(rig); }
+        }
+
+        [Test]
         public void ControllerFramesBothViewportsAndPublishesConstantPixelScale()
         {
             using var world = new World("Strategic zoom EditMode");

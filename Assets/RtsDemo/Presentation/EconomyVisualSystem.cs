@@ -116,12 +116,9 @@ namespace RtsDemo.Presentation
         // perspective, measure the three-pixel strip at the visible beam's midpoint.
         private static float LanceWidth(Camera camera, Vector3 start, Vector3 end)
         {
-            float halfHeight = camera.orthographicSize;
-            if (!camera.orthographic)
-            {
-                float depth = camera.WorldToViewportPoint((start + end) * .5f).z;
-                halfHeight = Mathf.Max(camera.nearClipPlane, depth) * Mathf.Tan(.5f * Mathf.Deg2Rad * camera.fieldOfView);
-            }
+            var projection = camera.projectionMatrix;
+            float depth = Mathf.Max(camera.nearClipPlane, camera.WorldToViewportPoint((start + end) * .5f).z);
+            float halfHeight = (projection.m33 - projection.m32 * depth) / projection.m11;
             return 3 * 2 * halfHeight / Mathf.Max(1, camera.pixelHeight);
         }
     }
