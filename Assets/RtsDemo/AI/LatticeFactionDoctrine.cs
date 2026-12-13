@@ -241,7 +241,7 @@ namespace RtsDemo.AI
             {
                 if(active.Kind==WorkKind.Production && active.Progress>=1 && !(c.Endgame && active.UnitId==205) &&
                     c.Catalog.Value.TryGetById(active.UnitId,out var blocked) &&
-                    !c.Free(blocked,active.Position,active.Id) && DoctrinePlanning.Site(c,u,blocked,out var alternate))
+                    DoctrinePlanning.AlternateExit(c,u,active,blocked,out var alternate))
                 {
                     var orders=c.Manager.GetBuffer<WorkOrder>(c.Match);
                     for(int i=0;i<orders.Length;i++)
@@ -249,6 +249,7 @@ namespace RtsDemo.AI
                         if(orders[i].Id!=active.Id) continue;
                         active.Position=alternate;
                         orders[i]=active;
+                        if (!c.Large) c.ReserveSite(blocked, alternate, active.Id);
                         c.Commands.Emit(AiEventKind.ExitRelocated,u.Id,active.Id,blocked,alternate);
                         break;
                     }
@@ -285,7 +286,8 @@ namespace RtsDemo.AI
                 var def=c.Catalog.Value.GetByIndex(i);
                 var id=def.Identity;
                 if(id.Faction!=Faction.Lattice || id.IsStructure || id.Tier>gate.Tier ||
-                    (required!=0?id.UnitId!=required:def.Weapon.Mode==WeaponMode.None)) continue;
+                    (required != 0 ? id.UnitId != required :
+                        c.Large ? def.Weapon.Mode == WeaponMode.None : !SeatBudget.IsCombat(def))) continue;
                 if (!c.Large && !c.Budget.CanFund(u, def)) continue;
                 int score=DoctrinePlanning.Utility(p,def);
                 if(score<best || score==best && id.UnitId>=product.Identity.UnitId || !DoctrinePlanning.Site(c,u,def,out var site)) continue;

@@ -166,7 +166,7 @@ namespace RtsDemo.AI
             if(active && order.Kind==WorkKind.FactoryUpgrade) return;
             if(active && order.Progress>=1 && c.Catalog.Value.TryGetById(order.UnitId,out var blocked))
             {
-                if(!c.Free(blocked,order.Position,order.Id) && Site(c,u,blocked,out var alternate))
+                if (order.Kind == WorkKind.Production && AlternateExit(c,u,order,blocked,out var alternate))
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
@@ -177,6 +177,9 @@ namespace RtsDemo.AI
                 return;
             }
             bool macroSwap=c.Large && active;
+            if (!c.Large && active && (order.Kind != WorkKind.Production || order.Status != WorkStatus.Active ||
+                order.Progress >= .5f || !p.HasUrgentNeed ||
+                state.LastHotSwapTick != 0 && c.Tick - state.LastHotSwapTick < 3 * MatchState.TickRate)) return;
             int minimumUtility=int.MinValue;
             if(macroSwap)
             {
@@ -193,9 +196,11 @@ namespace RtsDemo.AI
             {
                 var def=c.Catalog.Value.GetByIndex(i);
                 var id=def.Identity;
-                if(id.Faction!=Faction.Atlas || id.IsCommandCore || id.IsStructure || def.Weapon.Mode==WeaponMode.None ||
+                if(id.Faction!=Faction.Atlas || id.IsCommandCore || id.IsStructure ||
+                    (c.Large ? def.Weapon.Mode == WeaponMode.None : !SeatBudget.IsCombat(def)) ||
                     id.Tier>state.BaseTier) continue;
                 if(c.Endgame && id.UnitId!=122) continue;
+                if (!c.Large && active && !p.Needs.Confirmed(id.Role)) continue;
                 var e=c.Observation.Economy;
                 if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
