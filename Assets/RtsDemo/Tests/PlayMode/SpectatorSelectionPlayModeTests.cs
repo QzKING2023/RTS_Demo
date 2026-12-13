@@ -112,17 +112,15 @@ namespace RtsDemo.Tests.PlayMode
             var manager = duel.Manager;
             var observer = duel.Spectator.PlaybackState;
             var links = manager.GetComponentData<UnitLayerLinks>(duel.Right);
-            Entity requested = Entity.Null;
-            zoom.DoubleClicked += unit => requested = unit;
             Vector2 Pixel(Entity layer) =>
                 duel.View.WorldToScreenPoint(manager.GetComponentData<LocalToWorld>(layer).Position);
             yield return null;
             yield return input.Click(Pixel(manager.GetComponentData<UnitLayerLinks>(duel.Left).IconEntity));
             yield return input.Click(Pixel(links.IconEntity));
             Assert.That(zoom.SelectedUnit, Is.EqualTo(duel.Right));
-            Assert.That(requested, Is.EqualTo(Entity.Null));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
             yield return input.Click(Pixel(links.IconEntity));
-            Assert.That(requested, Is.EqualTo(duel.Right));
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Right));
             zoom.SetView(SpectatorView.FullMap);
             // One paused observer change can invalidate the selection before the next draw.
             observer.ObserverTeamIndex = 0;

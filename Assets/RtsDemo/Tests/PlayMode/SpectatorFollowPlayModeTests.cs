@@ -82,6 +82,9 @@ namespace RtsDemo.Tests.PlayMode
                 yield return input.Click(point);
                 yield return input.Click(point);
                 Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left));
+                var corner = new Vector2(32, 32);
+                yield return input.Click(corner);
+                Assert.That(zoom.FollowedUnit, Is.EqualTo(duel.Left), "Empty near click");
                 zoom.SetView(SpectatorView.FullMap);
                 yield return null;
                 if (key != Key.None)
@@ -101,6 +104,11 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That(zoom.FocusPoint, Is.EqualTo(center));
                 zoom.SetView(SpectatorView.Near);
                 Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(center.x, center.z)));
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(input.Mouse, new MouseState { position = point + Vector2.right * 40 });
+                yield return null;
+                Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(center.x, center.z)), "Orbit after release");
                 zoom.SetView(SpectatorView.FullMap);
                 yield return null;
             }

@@ -50,7 +50,6 @@ namespace RtsDemo.Presentation
         public Entity SelectedUnit { get; private set; }
         public Entity FollowedUnit { get; private set; }
         public bool IsChasing { get; private set; }
-        public event System.Action<Entity> DoubleClicked;
         public SpectatorView? CurrentView => zoomPercent switch
         {
             StrategicZoomMath.MaxZoom => SpectatorView.Near,
@@ -319,10 +318,12 @@ namespace RtsDemo.Presentation
                     if (leftHeld && !OnBattlefield(pointer)) leftHeld = false;
                     if (leftHeld)
                     {
-                        dragging |= (pointer - down).sqrMagnitude >= 25;
-                        if (dragging)
+                        if (dragging || (pointer - down).sqrMagnitude >= 25)
                         {
                             clickDeadline = 0;
+                            if (!dragging && CurrentView != SpectatorView.FullMap && FollowedUnit == Entity.Null && TryGetSelection(out var pose))
+                                CenterOnSelection(pose);
+                            dragging = true;
                             Orbit(pointer - previous);
                         }
                         if (mouse.leftButton.wasReleasedThisFrame)
@@ -407,8 +408,6 @@ namespace RtsDemo.Presentation
         private void Orbit(Vector2 delta)
         {
             if (CurrentView == SpectatorView.FullMap) return;
-            // Free orbit remembers a point in space. Only follow should move it on later ticks.
-            if (TryGetSelection(out var pose)) CenterOnSelection(pose);
             yaw += delta.x * .3f;
             pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -57f, 68f);
         }
@@ -458,7 +457,7 @@ namespace RtsDemo.Presentation
                     return;
                 }
             }
-            ClearSelection();
+            clickDeadline = 0;
             if (CurrentView == SpectatorView.FullMap) FocusMapPoint(pointer);
         }
 
@@ -476,7 +475,6 @@ namespace RtsDemo.Presentation
             FollowedUnit = unit;
             IsChasing = publishedWorld.EntityManager.GetComponentData<UnitIdentity>(unit).Domain == Core.CombatDomain.Air;
             SetView(SpectatorView.Near);
-            DoubleClicked?.Invoke(unit);
         }
 
         internal void RevalidateSelection() => TryGetSelection(out _);
@@ -497,7 +495,8 @@ namespace RtsDemo.Presentation
         {
             clickDeadline = 0;
             if (FollowedUnit == Entity.Null) return;
-            FollowedUnit = Entity.Null;
+            SelectedUnit = FollowedUnit = Entity.Null;
+            selectionContinuity = 0;
             IsChasing = false;
             // A map-wide view has no local focus to preserve on release.
             if (CurrentView != SpectatorView.FullMap) return;
