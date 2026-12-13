@@ -300,9 +300,11 @@ namespace RtsDemo.Presentation.UI
                 !cameraControl.TryGetMarker(out var pixel, out float radius))
             {
                 selection.style.display = DisplayStyle.None;
+                details.style.display = DisplayStyle.None;
                 details.text = string.Empty;
                 return;
             }
+            details.style.display = DisplayStyle.Flex;
             details.text = cameraControl.SelectionDetails;
             bool following = cameraControl.FollowedUnit != Entity.Null;
             followMode.style.display = following ? DisplayStyle.Flex : DisplayStyle.None;
@@ -402,7 +404,7 @@ namespace RtsDemo.Presentation.UI
             followMode = new Label { name = "follow-mode", pickingMode = PickingMode.Ignore };
             selection.Add(followMode);
             details = new Label { name = "selection-details", pickingMode = PickingMode.Ignore };
-            selection.Add(details);
+            Root.Insert(0, details);
             Root.Insert(0, selection);
             heightLayer = new VisualElement { name = "height-guides", pickingMode = PickingMode.Ignore };
             heightLayer.StretchToParentSize();
