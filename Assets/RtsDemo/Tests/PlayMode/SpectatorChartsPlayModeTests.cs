@@ -11,6 +11,10 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 #if UNITY_EDITOR
+using System.Linq;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Entities;
 using UnityEditor;
 #endif
 
@@ -53,6 +57,43 @@ namespace RtsDemo.Tests.PlayMode
             }
             Time.timeScale = 1f;
         }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator OnlyAnAuthorizedEventCanTakeOverBuildingFollow()
+        {
+            using var duel = new FixedEngagement();
+            using var input = new SpectatorInput();
+            duel.Launch(111, 111);
+            var hud = CreateHudAtResolution(Screen.width, Screen.height);
+            hud.SetBootstrap(duel.Spectator);
+            hud.SetObserverTeam(0);
+            var zoom = duel.View.GetComponent<StrategicZoomController>();
+            var manager = duel.Manager;
+            Entity building;
+            using (var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam)))
+            using (var units = query.ToEntityArray(Allocator.Temp))
+                building = units.First(u => manager.GetComponentData<UnitIdentity>(u).IsStructure &&
+                    manager.GetComponentData<UnitSeatTeam>(u).TeamIndex == 0);
+            var pose = manager.GetComponentData<UnitPose>(building);
+            zoom.SetView(SpectatorView.Tactical, pose.Position);
+            yield return null;
+            yield return null;
+            Vector2 point = duel.View.WorldToScreenPoint(pose.Center);
+            yield return input.Click(point);
+            yield return input.Click(point);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
+            Assert.That(zoom.FocusPoint, Is.EqualTo((Vector3)pose.Center));
+            hud.ApplySnapshot(BuildRichTimeSeriesSnapshot());
+            Assert.That(hud.TryFocusDoctrineEvent(3), Is.False);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(building));
+            Assert.That(hud.TryFocusDoctrineEvent(2), Is.True);
+            Assert.That(zoom.FollowedUnit, Is.EqualTo(Entity.Null));
+            duel.Step();
+            yield return null;
+            Assert.That(zoom.FocusLocation, Is.EqualTo(new Vector2(52, 36)));
+        }
+#endif
 
         [UnityTest]
         public IEnumerator TeamSwitchRevokesEventSelectionAndLocationEvenWhilePaused()

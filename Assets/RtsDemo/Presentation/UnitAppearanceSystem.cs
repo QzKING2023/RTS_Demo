@@ -27,6 +27,8 @@ namespace RtsDemo.Presentation
                  (EntityManager.GetComponentData<TeamIntel>(unit).ForTeam(team).Mask & IntelMask.Optical) != 0);
         }
 
+        internal event Action Observed;
+
         protected override void OnUpdate() => Observe();
 
         internal void Observe()
@@ -44,6 +46,7 @@ namespace RtsDemo.Presentation
                 samples.ValueRW.Observe(state.Tick, time, team, identified, pose.ValueRO, yaw.ValueRO);
             }
             World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(match, team);
+            Observed?.Invoke();
         }
     }
 

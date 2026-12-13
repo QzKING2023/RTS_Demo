@@ -295,6 +295,12 @@ namespace RtsDemo.Presentation.UI
                 selection.style.display = DisplayStyle.None;
                 return;
             }
+            bool following = cameraControl.FollowedUnit != Entity.Null;
+            if (selection.ClassListContains("following") != following)
+            {
+                selection.EnableInClassList("following", following);
+                selection.MarkDirtyRepaint();
+            }
             float scale = Root.contentRect.width / Screen.width;
             selection.style.left = (pixel.x - radius) * scale;
             selection.style.top = (pixel.y - radius) * scale;
@@ -307,6 +313,7 @@ namespace RtsDemo.Presentation.UI
             var painter = context.painter2D;
             float size = context.visualElement.contentRect.width;
             float line = Mathf.Clamp(size * .04f, 2, 5);
+            bool following = context.visualElement.ClassListContains("following");
             painter.BeginPath();
             for (int i = 0; i < 4; i++)
             {
@@ -315,12 +322,20 @@ namespace RtsDemo.Presentation.UI
                 painter.MoveTo(corner + Vector2.right * (x * size * .2f));
                 painter.LineTo(corner);
                 painter.LineTo(corner + Vector2.up * (y * size * .2f));
+                if (!following) continue;
+                // Four inward chevrons remain distinct from plain corners in common-color mode.
+                var axis = i < 2 ? Vector2.right * x : Vector2.up * x;
+                var edge = Vector2.one * (size * .5f) + axis * (size * .5f - line);
+                var tangent = Vector2.Perpendicular(axis) * (line * 2);
+                painter.MoveTo(edge - tangent);
+                painter.LineTo(edge - axis * (line * 2));
+                painter.LineTo(edge + tangent);
             }
             painter.lineWidth = 2 * line;
             painter.strokeColor = Palette.GetColor(PaletteToken.UnitInkOutline);
             painter.Stroke();
             painter.lineWidth = line;
-            painter.strokeColor = Palette.GetColor(PaletteToken.UiTextPrimary);
+            painter.strokeColor = Palette.GetColor(following ? PaletteToken.EnergyAccent : PaletteToken.UiTextPrimary);
             painter.Stroke();
         }
 

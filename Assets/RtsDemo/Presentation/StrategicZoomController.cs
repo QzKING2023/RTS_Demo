@@ -11,6 +11,7 @@ namespace RtsDemo.Presentation
     public enum SpectatorView { Near, Tactical, FullMap }
 
     [ExecuteAlways]
+    [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(Camera))]
     public sealed class StrategicZoomController : MonoBehaviour
     {
@@ -46,6 +47,7 @@ namespace RtsDemo.Presentation
 
         public float ZoomPercent => zoomPercent;
         public Entity SelectedUnit { get; private set; }
+        public Entity FollowedUnit { get; private set; }
         public event System.Action<Entity> DoubleClicked;
         public SpectatorView? CurrentView => zoomPercent switch
         {
@@ -60,6 +62,7 @@ namespace RtsDemo.Presentation
         {
             if (!configured) return;
             orbitCenter = null;
+            StopFollowing();
             focus = battlefield.center;
             location = new Vector2(focus.x, focus.z);
             ApplyAndSync();
@@ -103,6 +106,7 @@ namespace RtsDemo.Presentation
             if (worldXZ.HasValue)
             {
                 orbitCenter = null;
+                StopFollowing();
                 location = worldXZ.Value;
             }
             zoomPercent = view switch
@@ -127,6 +131,7 @@ namespace RtsDemo.Presentation
         {
             if (!configured) return;
             orbitCenter = null;
+            StopFollowing();
             location = worldXZ;
             if (minZoom > zoomPercent) SetZoom(minZoom.Value);
             else ApplyAndSync();
@@ -198,6 +203,7 @@ namespace RtsDemo.Presentation
         public void ApplyAndSync()
         {
             if (!configured) return;
+            if (FollowedUnit != Entity.Null && TryGetSelection(out var pose)) CenterOnSelection(pose);
             float size = Frame(out var billboardDepth, out var projectionSlope);
 
             if (!isActiveAndEnabled)
@@ -226,6 +232,13 @@ namespace RtsDemo.Presentation
         }
 
         private void OnEnable() => ApplyAndSync();
+
+        // ECS simulation runs after MonoBehaviour.Update. Publish the final camera before
+        // HUD LateUpdate and the ECS presentation group draw this same interpolated pose.
+        private void LateUpdate()
+        {
+            if (FollowedUnit != Entity.Null) ApplyAndSync();
+        }
 
         private void Update()
         {
@@ -295,6 +308,7 @@ namespace RtsDemo.Presentation
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
+                if (keyboard.escapeKey.wasPressedThisFrame) StopFollowing();
                 bool left = keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed;
                 bool right = keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed;
                 bool down = keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed;
@@ -319,7 +333,7 @@ namespace RtsDemo.Presentation
             MoveFocus(pan);
             if (requested.HasValue) SetView(requested.Value);
             else if (wheel != 0) ZoomBy(wheel);
-            else ApplyAndSync();
+            else if (FollowedUnit == Entity.Null) ApplyAndSync();
         }
 
         public bool OnBattlefield(Vector2 pointer)
@@ -347,17 +361,19 @@ namespace RtsDemo.Presentation
                 direction);
         }
 
+        private void CenterOnSelection(UnitPose pose)
+        {
+            location = pose.Position;
+            orbitCenter = pose.Center;
+            orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
+                publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
+        }
+
         private void Orbit(Vector2 delta)
         {
             if (CurrentView == SpectatorView.FullMap) return;
             // Free orbit remembers a point in space. Only follow should move it on later ticks.
-            if (TryGetSelection(out var pose))
-            {
-                location = pose.Position;
-                orbitCenter = pose.Center;
-                orbitRadius = publishedWorld.EntityManager.GetComponentData<Unity.Transforms.LocalTransform>(
-                    publishedWorld.EntityManager.GetComponentData<UnitLayerLinks>(SelectedUnit).ChassisEntity).Scale;
-            }
+            if (TryGetSelection(out var pose)) CenterOnSelection(pose);
             yaw += delta.x * .3f;
             pitchOffset = Mathf.Clamp(pitchOffset - delta.y * .25f, -41f, 68f);
         }
@@ -414,10 +430,16 @@ namespace RtsDemo.Presentation
                 ClearSelection();
                 return;
             }
+            if (SelectedUnit != unit) StopFollowing();
             SelectedUnit = unit;
             clickDeadline = doubleClick ? 0 : Time.unscaledTimeAsDouble + .4;
-            if (doubleClick) DoubleClicked?.Invoke(unit);
+            if (!doubleClick) return;
+            FollowedUnit = unit;
+            SetView(SpectatorView.Near);
+            DoubleClicked?.Invoke(unit);
         }
+
+        internal void RevalidateSelection() => TryGetSelection(out _);
 
         private bool TryGetSelection(out UnitPose pose)
         {
@@ -426,14 +448,27 @@ namespace RtsDemo.Presentation
             if (publishedWorld != null && publishedWorld.IsCreated &&
                 SpectatorMotion.TryGetPose(publishedWorld.EntityManager, SelectedUnit, out pose, out uint current) &&
                 current == selectionContinuity) return true;
+            // Freeze the last legal framing as a point in space. No further target samples.
             ClearSelection();
             return false;
         }
 
+        private void StopFollowing()
+        {
+            clickDeadline = 0;
+            if (FollowedUnit == Entity.Null) return;
+            FollowedUnit = Entity.Null;
+            // A map-wide view has no local focus to preserve on release.
+            if (CurrentView != SpectatorView.FullMap) return;
+            orbitCenter = null;
+            location = new Vector2(battlefield.center.x, battlefield.center.z);
+        }
+
         private void ClearSelection()
         {
+            StopFollowing();
             SelectedUnit = Entity.Null;
-            clickDeadline = 0;
+            selectionContinuity = 0;
         }
 
         internal bool TryGetMarker(out Vector2 point, out float radius)
@@ -476,7 +511,7 @@ namespace RtsDemo.Presentation
         private void MoveFocus(Vector2 delta)
         {
             if (delta == Vector2.zero) return;
-            clickDeadline = 0;
+            StopFollowing();
             if (CurrentView == SpectatorView.FullMap) return;
             orbitCenter = null;
             // Move on the map plane. Sampling terrain again keeps the target grounded on ramps.
