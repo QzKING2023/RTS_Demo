@@ -17,7 +17,7 @@ namespace RtsDemo.AI
         {
             DoctrinePlanning.ManagePower(plan,c,209);
             int gateSlot=0;
-            foreach(var u in c.Allies)
+            foreach(var u in c.Budget?.ExecutionOrder(plan) ?? c.Allies)
             {
                 if(u.Seat!=c.Seat.SeatIndex) continue;
                 var id=u.Definition.Identity;
@@ -84,7 +84,7 @@ namespace RtsDemo.AI
                 if (!p.Recovery && c.Budget.DisconnectedGates > 0 && !c.Budget.RelayPending &&
                     !(p.EstablishIncome && collect) && TryReconnect(c, u, out var relaySite))
                     bridge = relaySite;
-                var need = bridge.HasValue ? BuildNeed.None : p.NextBuild(false, collect, collect);
+                var need = bridge.HasValue ? BuildNeed.None : p.NextBuild(u, false, collect, collect);
                 if (DepositPlanning.Travel(c, u, 207, target, need == BuildNeed.Income ? approach : null)) return true;
                 if (need == BuildNeed.Income) goal = target;
                 id = need switch
@@ -106,9 +106,10 @@ namespace RtsDemo.AI
                     if(ally.Health<ally.Definition.Combat.MaxHealth && math.distance(ally.Pose.Position,u.Pose.Position)<=u.Definition.Economy.WorkRange)
                     { c.Commands.Work(u,WorkKind.Repair,ally.Definition,ally.Pose.Position,ally.Id); return true; }
                 }
-                if((!engineer && !reconnect) || DoctrinePlanning.Pending(c,213)) return false;
+                if((!engineer && !reconnect) || !c.Large && !reconnect && !p.Deposit.HasValue ||
+                    DoctrinePlanning.Pending(c,213)) return false;
                 if(!Anchored(c,c.Center(goal))) id=213;
-                else if(engineer && !p.Deposit.HasValue && !DoctrinePlanning.Pending(c,208) &&
+                else if(c.Large && engineer && !p.Deposit.HasValue && !DoctrinePlanning.Pending(c,208) &&
                     !c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.UnitId==208 &&
                         math.distance(a.Pose.Position,c.Center(goal))<=LatticeNetwork.LinkRange)) id=208;
                 else return false;
@@ -123,7 +124,7 @@ namespace RtsDemo.AI
             }
             else
             {
-                var origin=!c.Large && engineer && id==208 && DoctrinePlanning.Has(c,208)?goal:c.Cell(u.Pose.Position);
+                var origin=c.Cell(u.Pose.Position);
                 float best=float.MaxValue;
                 position=default;
                 int radius=c.Large && engineer?LargeMatchSettings.ConstructionSearchRadius:2;
@@ -292,13 +293,14 @@ namespace RtsDemo.AI
             if(c.Large) tier=forward || gateSlot==4?TechTier.T2:gateSlot==7?TechTier.T3:TechTier.T1;
             int strikeProduct=gateSlot%4==1?205:217;
             if(c.Endgame) tier=strikeProduct==217?TechTier.Experimental:TechTier.T2;
-            if(gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2) &&
-                (c.Large || c.Budget.CanFund(u, u.Definition, WorkKind.GateUpgrade, upgrade: gate.Tier + 1)))
+            if(c.Large ? gate.Tier<tier && (c.Endgame || forward || c.Observation.CombatCount>=2) :
+                c.Budget.ShouldUpgrade(p, u, gate.Tier, WorkKind.GateUpgrade))
             {
                 c.Commands.Work(u,WorkKind.GateUpgrade,u.Definition,u.Pose.Position,upgrade:(TechTier)((int)gate.Tier+1));
                 return;
             }
             ushort required=!DoctrinePlanning.Has(c,206)?(ushort)206:forward && gate.Tier>=TechTier.T2?(ushort)212:(ushort)0;
+            if (!c.Large && p.HasUrgentNeed && !p.EstablishIncome) required=0;
             if(c.Large && c.Planned(206)<6 && (!forward || c.Planned(206)==0)) required=206;
             if(c.Endgame)
             {

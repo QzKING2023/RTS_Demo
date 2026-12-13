@@ -37,21 +37,21 @@ namespace RtsDemo.AI
         {
             float spare=c.Large ? state.CurrentMass-MotherMassRules.Floor(state.CurrentTier) : c.Budget.SpareMass(u.Id);
             if(!c.Catalog.Value.TryGetById(307,out var cyst)) return;
-            bool hasIncome=c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.IsSiphonCyst &&
-                c.Manager.GetComponentData<SiphonCystState>(a.Entity).ParentMotherId==u.Id);
+            float income = c.Large ? 0 : c.Budget.MotherIncome(u.Id);
+            bool hasIncome=c.Large ? c.Allies.Exists(a=>a.Seat==u.Seat && a.Definition.Identity.IsSiphonCyst &&
+                c.Manager.GetComponentData<SiphonCystState>(a.Entity).ParentMotherId==u.Id) : income > 0;
             int cysts=0;
-            float splitMass=MotherMassRules.T2Mass;
+            // A child needs its own cyst reserve above the new tier floor.
+            float splitMass=MotherMassRules.T2Mass+cyst.Combat.MassCost;
             if(c.Large)
             {
                 foreach(var ally in c.Allies)
                     if(ally.Seat==u.Seat && ally.Definition.Identity.IsSiphonCyst &&
                         c.Manager.GetComponentData<SiphonCystState>(ally.Entity).ParentMotherId==u.Id) cysts++;
-                // A new mother needs enough mass above its protected floor to plant its own cyst.
-                splitMass+=cyst.Combat.MassCost;
             }
             foreach(var deposit in c.Observation.Deposits)
             {
-                if (!c.Large && hasIncome && !plan.Expand) break;
+                if (!c.Large && hasIncome && (!plan.Expand || plan.HasUrgentNeed)) break;
                 if(c.Large && (cysts>=(u.Id==c.HomeCoreId || mothers>=c.Macro.MothersPerSeat?2:1) || !c.InExpansionArea(deposit))) continue;
                 if(spare<cyst.Combat.MassCost || claimed.Contains(deposit) || !c.Free(cyst,c.Center(deposit))) continue;
                 Queue(c,u,cyst,deposit);
@@ -59,9 +59,8 @@ namespace RtsDemo.AI
                 return;
             }
             if(state.IsDegenerated) return;
-            bool expand=c.Large ? !c.Endgame && mothers<c.Macro.MothersPerSeat : mothers==1;
-            float splitBudget=c.Large?splitMass:MotherMassRules.T2Mass+cyst.Combat.MassCost;
-            if(expand && spare>=splitBudget &&
+            bool expand=c.Large ? !c.Endgame && mothers<c.Macro.MothersPerSeat : !plan.HasUrgentNeed;
+            if(expand && spare>=splitMass &&
                 c.Catalog.Value.TryGetById(301,out var child))
             {
                 child.ChassisRadius=MotherMassRules.Radius(splitMass);
@@ -73,7 +72,7 @@ namespace RtsDemo.AI
                     return;
                 }
             }
-            if(expand && (c.Large ? mothers<2 : c.Observation.CombatCount>=4) && hasIncome && spare<splitBudget) return;
+            if(c.Large && expand && mothers<2 && hasIncome && spare<splitMass) return;
             if(c.Large && c.MobileCount>=c.ProductionLimit) return;
             float budget=hasIncome?spare:spare-cyst.Combat.MassCost;
             // The founding mother keeps splitting while fielding inexpensive troops.
@@ -83,6 +82,7 @@ namespace RtsDemo.AI
             if(breeder) budget=math.min(budget,35f);
             for(int n=0;n<batch;n++)
             {
+                bool save = false;
                 int best=int.MinValue;
                 UnitDefinitionBlob product=default;
                 int2 exit=default;
@@ -90,17 +90,39 @@ namespace RtsDemo.AI
                 {
                     var def=c.Catalog.Value.GetByIndex(i);
                     var id=def.Identity;
-                    if(id.Faction!=Faction || id.IsCommandCore || id.IsStructure || id.Tier>state.CurrentTier || def.Combat.MassCost>budget) continue;
+                    if(id.Faction!=Faction || id.IsCommandCore || id.IsStructure) continue;
                     if (!c.Large && !SeatBudget.IsCombat(def)) continue;
+                    if (id.Tier > state.CurrentTier || def.Combat.MassCost > budget)
+                    {
+                        if (income > 0 && plan.UrgentNeed(id.Role) > 0 &&
+                            CanGrow(state.CurrentTier, spare, income, def) && Site(c, u, def, out _)) save = true;
+                        continue;
+                    }
                     if(c.Endgame && id.UnitId!=(u.Id==c.HomeCoreId?312:305)) continue;
                     int score=DoctrinePlanning.Utility(plan,def);
                     if(score<best || score==best && id.UnitId>=product.Identity.UnitId || !Site(c,u,def,out var cell,c.Large?claimed:null)) continue;
                     best=score; product=def; exit=cell;
                 }
-                if(best==int.MinValue) break;
+                if(best==int.MinValue || save && plan.UrgentNeed(product.Identity.Role) == 0) break;
                 Queue(c,u,product,exit,ordinal:(uint)n);
                 if(c.Large) claimed.Add(exit);
                 budget-=product.Combat.MassCost;
+            }
+        }
+
+        static bool CanGrow(TechTier current, float spare, float income, UnitDefinitionBlob product)
+        {
+            // Look ahead one product's nominal work interval. Growing through a
+            // threshold also raises the amount that must remain after fission.
+            var tier = current > product.Identity.Tier ? current : product.Identity.Tier;
+            float available = MotherMassRules.Floor(current) + spare + income * product.Combat.BuildTime;
+            while (true)
+            {
+                float target = MotherMassRules.Floor(tier) + product.Combat.MassCost;
+                if (available < target) return false;
+                var next = MotherMassRules.TierFor(target);
+                if (next == tier) return true;
+                tier = next;
             }
         }
 

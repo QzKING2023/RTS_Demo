@@ -18,7 +18,7 @@ namespace RtsDemo.AI
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
                 c.Manager.GetComponentData<EnergyConsumer>(u.Entity).Paused);
             int factorySlot=0;
-            foreach (var unit in c.Allies)
+            foreach (var unit in c.Budget?.ExecutionOrder(plan) ?? c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex) continue;
                 var id = unit.Definition.Identity;
@@ -62,7 +62,7 @@ namespace RtsDemo.AI
             {
                 bool core = u.Definition.Identity.IsCommandCore;
                 bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach);
-                var need = p.NextBuild(core, collect, collect && !core);
+                var need = p.NextBuild(u, core, collect, collect && !core);
                 if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
                 deposit = target;
                 id = need switch
@@ -178,8 +178,8 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if(targetTier>state.BaseTier && (c.Large ||
-                c.Budget.CanFund(u, u.Definition, WorkKind.FactoryUpgrade, upgrade: state.BaseTier + 1)))
+            if(c.Large ? targetTier > state.BaseTier :
+                !active && c.Budget.ShouldUpgrade(p, u, state.BaseTier, WorkKind.FactoryUpgrade))
             {
                 if(!active) c.Commands.Retool(u,default,u.Pose.Position,state.BaseTier+1);
                 return;
