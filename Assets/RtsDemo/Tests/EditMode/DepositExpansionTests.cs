@@ -128,6 +128,34 @@ namespace RtsDemo.Tests
         }
 
         [TestCase(false), TestCase(true)]
+        public void LosingAnAnchorDuringConstructionReconnectsOrFundsAnAlternateMine(bool canFundRelay)
+        {
+            var remote = new int2(7, 5);
+            var other = new int2(3, 7);
+            var seat = CombatTestWorld.Funded(0, 3, 5, 201, 206, 213, 209);
+            seat.Faction = Faction.Lattice;
+            seat.StartingMass = canFundRelay ? 70 : 42;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) },
+                32, 12, deposits: new[] { remote, other });
+            w.Place(w.Units[1], 26, 18);
+            w.Place(w.Units[2], 22, 22);
+            StreamingEconomyTests.AddOrder(w, 1, WorkKind.Construction, 207, Center(remote));
+            StreamingEconomyTests.Assign(w, 1, 1);
+            w.StepFull(30);
+            float paid = w.Orders[0].InvestedMass;
+            Assert.That(paid, Is.Positive);
+            w.Kill(2);
+            w.EnableAi(42, 0);
+            for (int tick = 0; tick < 320 && w.Economy[0].MassGeneration == 0; tick++) w.StepAiFull();
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
+            Assert.That(w.Orders[0].Status, Is.EqualTo(canFundRelay ? WorkStatus.Complete : WorkStatus.Canceled));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(canFundRelay ? 35 : paid).Within(.001));
+            var mine = OwnedExtractor(w, canFundRelay ? remote : other, 207);
+            Assert.That(w.Manager.GetComponentData<LatticeConnection>(mine).Disconnected, Is.False);
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);
+        }
+
+        [TestCase(false), TestCase(true)]
         public void LatticeAddsARelayOnlyWhenItsSecondMineNeedsOne(bool outsideAnchor)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 201);
@@ -187,14 +215,19 @@ namespace RtsDemo.Tests
         }
 
         [TestCase(IntelMask.Radar), TestCase((IntelMask)0)]
-        public void OnlyIdentifiedOccupationReleasesAConstructionCommitment(IntelMask unseen)
+        [TestCase(IntelMask.Radar, true)]
+        [TestCase((IntelMask)0, true)]
+        public void OnlyIdentifiedOccupationReleasesAConstructionCommitment(IntelMask unseen, bool adjacent = false)
         {
             var near = new int2(1, 5);
             var other = new int2(3, 7);
             var seats = new[] { CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 108, 109, 109, 109),
                 CombatTestWorld.Funded(4, 28, 4, 101, 107) };
-            using var a = new CombatTestWorld(seats, 32, 12, deposits: new[] { near, other });
-            using var b = new CombatTestWorld(seats, 32, 12, deposits: new[] { near, other });
+            CombatTestWorld Scenario() => new(seats, 32, 12, deposits: new[] { near, other },
+                configure: def => { if (def.UnitId == 107) def.Chassis.ChassisRadius = 1.2f; });
+            using var a = Scenario();
+            using var b = Scenario();
+            var position = adjacent ? new float2(3.9f, 22) : Center(near);
             foreach (var w in new[] { a, b })
             {
                 w.EnableAi(42, 0);
@@ -202,15 +235,15 @@ namespace RtsDemo.Tests
                 w.StepFull(14);
                 Assert.That(w.Orders[0].Position, Is.EqualTo(Center(near)));
                 Assert.That(w.Orders[0].InvestedMass, Is.Positive);
-                if (w == b) w.Place(w.Units.Last(), 6, 22);
+                if (w == b) w.Place(w.Units.Last(), position.x, position.y);
                 w.Manager.SetComponentData(w.Units.Last(), new TeamIntel
-                    { Team0 = new IntelEcho { Mask = unseen, Position = Center(near) } });
+                    { Team0 = new IntelEcho { Mask = unseen, Position = position } });
                 w.Ai.Update();
                 Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
             }
             CollectionAssert.AreEqual(a.Events, b.Events);
             b.Manager.SetComponentData(b.Units.Last(), new TeamIntel
-                { Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = Center(near) } });
+                { Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = position } });
             b.Ai.Update();
             Assert.That(b.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
             b.StepFull(120);

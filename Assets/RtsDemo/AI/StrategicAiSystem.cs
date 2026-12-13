@@ -126,6 +126,7 @@ namespace RtsDemo.AI
                 {
                     DepositPlanning.ReleaseOccupied(c);
                     observation.Budget = new SeatBudget(c);
+                    if (seat.Faction == Faction.Lattice) LatticeFactionDoctrine.RestoreAnchors(c);
                 }
                 var plan=StrategicCommander.Evaluate(observation);
                 if (!large) plan.Needs.Observe(c.Tick, ref previousNeeds[seat.SeatIndex]);

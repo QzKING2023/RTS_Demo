@@ -144,6 +144,22 @@ namespace RtsDemo.AI
                         ReserveFission(queued.MotherSimId, product, queued.SpawnCell, queued.SplitMass);
         }
 
+        internal void ReleaseMine(WorkOrder order, UnitDefinitionBlob product)
+        {
+            var remaining = Remaining(order, product);
+            Committed -= remaining;
+            if (order.Status == WorkStatus.Paused) Paused -= remaining;
+            IncomePending = false;
+            foreach (var unit in c.Allies)
+                if (work.TryGetValue(unit.Id, out var job))
+                {
+                    if (job.Id == order.Id) work.Remove(unit.Id);
+                    else if (job.Kind == WorkKind.Construction &&
+                        c.Catalog.Value.TryGetById(job.UnitId, out var other) && other.Economy.ExtractionRate > 0)
+                        IncomePending = true;
+                }
+        }
+
         float Extraction(FriendlyUnit unit)
         {
             float rate = unit.Definition.Economy.ExtractionRate;

@@ -220,13 +220,14 @@ namespace RtsDemo.AI
         {
             public UnitOccupancy Body;
             public uint Actor, Order;
+            public bool Structure;
         }
 
-        void IndexFootprint(UnitOccupancy body,uint actor=0,uint order=0)
+        void IndexFootprint(UnitOccupancy body,uint actor=0,uint order=0,bool structure=false)
         {
             var cell=Cell(body.Pose.Position);
             if(!footprints.TryGetValue(cell,out var bucket)) footprints.Add(cell,bucket=new());
-            bucket.Add(new Footprint {Body=body, Actor=actor, Order=order});
+            bucket.Add(new Footprint {Body=body, Actor=actor, Order=order, Structure=structure});
             maxRadius=math.max(maxRadius,body.Radius);
         }
 
@@ -260,13 +261,13 @@ namespace RtsDemo.AI
                     if (!identity.IsStructure) MobileCount++;
                 }
                 if(identity.IsStructure) Structures.Add(Cell(u.Pose.Position));
-                IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id);
+                IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id, structure:identity.IsStructure);
             }
             foreach(var contact in Observation.Contacts)
             {
                 if((contact.Echo.Mask & IntelMask.Optical)==0) continue;
                 if(contact.Structure) Structures.Add(Cell(contact.Echo.Position));
-                IndexFootprint(contact.Occupancy);
+                IndexFootprint(contact.Occupancy, structure:contact.Structure);
             }
         }
 
@@ -311,12 +312,12 @@ namespace RtsDemo.AI
             return false;
         }
 
-        internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0)
+        internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0,bool structuresOnly=false)
         {
             var site = UnitPlacement.At(ref Map.Value, def, pos);
             if (!site.Allowed) return false;
             var candidate = new UnitOccupancy(def, site);
-            IndexOrders();
+            if (!structuresOnly) IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
             var min=Cell(pos-reach);
             var max=Cell(pos+reach);
@@ -326,6 +327,7 @@ namespace RtsDemo.AI
                 if(!footprints.TryGetValue(new int2(x,y),out var bucket)) continue;
                 foreach(var item in bucket)
                 {
+                    if (structuresOnly && !item.Structure) continue;
                     if(ignoreActor!=0 && item.Actor==ignoreActor || ignoreOrder!=0 && item.Order==ignoreOrder) continue;
                     if (candidate.Conflicts(item.Body)) return false;
                 }

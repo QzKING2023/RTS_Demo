@@ -44,6 +44,47 @@ namespace RtsDemo.AI
             return false;
         }
 
+        internal static void RestoreAnchors(DoctrineContext c)
+        {
+            if (!c.Budget.IncomePending) return;
+            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+            for (int i = 0; i < c.Orders.Active.Count; i++)
+            {
+                int index = c.Orders.Active[i];
+                var order = orders[index];
+                if (order.SeatIndex != c.Seat.SeatIndex || order.Kind != WorkKind.Construction ||
+                    order.Status > WorkStatus.Paused || !c.Assigned.Contains((order.SeatIndex, order.Id)) ||
+                    !c.Catalog.Value.TryGetById(order.UnitId, out var product) || product.Economy.ExtractionRate <= 0 ||
+                    Anchored(c, order.Position) || BridgeMine(c, order.Position)) continue;
+                c.Budget.ReleaseMine(order, product);
+                orders.ElementAt(index).Status = WorkStatus.Canceled;
+            }
+        }
+
+        static bool BridgeMine(DoctrineContext c, float2 mine)
+        {
+            if (!c.Catalog.Value.TryGetById(213, out var relay)) return false;
+            foreach (var builder in c.Allies)
+            {
+                var id = builder.Definition.Identity;
+                if (builder.Seat != c.Seat.SeatIndex || id.UnitId != 206 &&
+                    (id.NodeKind is not (LatticeNodeKind.Prime or LatticeNodeKind.SubCore) ||
+                     Connection(c, builder).Disconnected)) continue;
+                if (DoctrinePlanning.Active(c, builder, out var job))
+                {
+                    if (job.UnitId == 213 && Anchored(c, job.Position) &&
+                        LatticeNetwork.CanLink(ref c.Map.Value, job.Position, mine)) return true;
+                    continue;
+                }
+                if (c.Budget.RelayPending || !c.Budget.CanFund(builder, relay, WorkKind.Construction) ||
+                    !FirstRelay(c, relay, c.Cell(mine), out var site, builder, true)) continue;
+                c.Commands.Move(builder, c.Cell(builder.Pose.Position), AiObjectiveKind.Defend);
+                c.Commands.Work(builder, WorkKind.Construction, relay, site);
+                return true;
+            }
+            return false;
+        }
+
         static bool Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
         {
             if(DoctrinePlanning.Active(c,u,out _)) return true;
@@ -188,7 +229,7 @@ namespace RtsDemo.AI
         }
 
         static bool FirstRelay(DoctrineContext c,UnitDefinitionBlob relay,int2 target,out float2 position,
-            FriendlyUnit builder = default)
+            FriendlyUnit builder = default, bool direct = false)
         {
             var queue=new Queue<(float2 pos,int2 first,bool root)>();
             var seen=new HashSet<int2>();
@@ -196,7 +237,7 @@ namespace RtsDemo.AI
                 if(u.Seat==c.Seat.SeatIndex && LatticeNetwork.Backbone(u.Definition.Identity.NodeKind) && !Connection(c,u).Disconnected)
                     queue.Enqueue((u.Pose.Position,default,true));
             int radius=(int)math.ceil(LatticeNetwork.LinkRange/c.Map.Value.CellSize);
-            bool fixedBuilder = builder.Id != 0 && builder.Definition.Identity.IsStructure;
+            bool fixedBuilder = direct || builder.Id != 0 && builder.Definition.Identity.IsStructure;
             while(queue.Count>0)
             {
                 var node=queue.Dequeue();

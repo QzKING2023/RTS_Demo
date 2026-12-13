@@ -16,8 +16,9 @@ namespace RtsDemo.AI
             {
                 var order = orders[index];
                 if (order.SeatIndex != c.Seat.SeatIndex || order.Kind != WorkKind.Construction ||
-                    order.Status > WorkStatus.Paused || !c.Structures.Contains(c.Cell(order.Position)) ||
-                    !c.Catalog.Value.TryGetById(order.UnitId, out var product) || product.Economy.ExtractionRate <= 0) continue;
+                    order.Status > WorkStatus.Paused || !c.Catalog.Value.TryGetById(order.UnitId, out var product) ||
+                    product.Economy.ExtractionRate <= 0 || !c.Structures.Contains(c.Cell(order.Position)) &&
+                    c.Free(product, order.Position, structuresOnly:true)) continue;
                 order.Status = WorkStatus.Canceled;
                 orders[index] = order;
             }
