@@ -114,6 +114,7 @@ namespace RtsDemo.AI
         internal DynamicBuffer<TraversalProfile> Profiles;
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
+        internal AtlasFirstOrders FirstOrders;
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;

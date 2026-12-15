@@ -29,6 +29,7 @@ namespace RtsDemo.AI
     public partial class StrategicAiSystem : SystemBase
     {
         public FactionDoctrineRegistry Registry { get; } = new();
+        internal AtlasFirstOrders FirstOrders { get; set; }
         readonly Dictionary<byte,StrategicInfluenceMap> maps=new();
         readonly (uint tick, int roles)[] previousNeeds = new (uint, int)[8];
         readonly Dictionary<uint,MoveProgress> movement=new();
@@ -61,6 +62,7 @@ namespace RtsDemo.AI
             if(state.Finished) return;
             if(match!=lastMatch)
             {
+                if (FirstOrders?.Match != match) FirstOrders = null;
                 routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
                 Array.Clear(previousNeeds, 0, previousNeeds.Length);
             }
@@ -107,6 +109,7 @@ namespace RtsDemo.AI
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
+                c.FirstOrders = FirstOrders;
                 if (!captured)
                 {
                     decisionOrders.Reset();

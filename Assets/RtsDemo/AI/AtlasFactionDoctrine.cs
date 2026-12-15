@@ -65,7 +65,13 @@ namespace RtsDemo.AI
             {
                 if (unit.Seat != c.Seat.SeatIndex) continue;
                 var id = unit.Definition.Identity;
-                if (id.IsUniversalFactory) { if(!restoringPower) Produce(plan,c,unit,factorySlot); factorySlot++; }
+                if (id.IsUniversalFactory)
+                {
+                    if (c.FirstOrders != null)
+                        FirstOrder(plan, c, unit, factorySlot, restoringPower);
+                    else if (!restoringPower) Produce(plan, c, unit, factorySlot);
+                    factorySlot++;
+                }
                 else if (c.Endgame && !id.IsStructure) c.Maneuver(unit,plan);
                 else if (id.IsCommandCore || id.UnitId == 106) { if(c.Large || !restoringPower) Build(plan,c,unit); }
                 else if (!id.IsStructure)
@@ -205,6 +211,38 @@ namespace RtsDemo.AI
                     return;
                 }
             }
+        }
+
+        static void FirstOrder(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor, int slot, bool restoringPower)
+        {
+            var input = AtlasFirstOrderOptions.Observe(plan, c, actor, restoringPower);
+            var decision = c.FirstOrders.Begin(c, actor, input);
+            var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
+            int index = commands.Length;
+            decision.Actual = decision.Intended;
+            if (decision.Intended == FirstOrderPolicy.C0)
+            {
+                if (!restoringPower) Produce(plan, c, actor, slot);
+            }
+            else
+            {
+                var choice = decision.Intended == FirstOrderPolicy.UpgradeT2
+                    ? FirstOrderChoice.UpgradeT2 : FirstOrderChoice.Produce111;
+                var candidate = input.Candidates.Find(option => option.Choice == choice);
+                if (candidate.Choice == FirstOrderChoice.None)
+                {
+                    decision.Actual = FirstOrderPolicy.None;
+                    decision.NoCommandReason = FirstOrderNoCommand.CandidateUnavailable;
+                    return;
+                }
+                decision.Choice = candidate.Choice;
+                if (choice == FirstOrderChoice.UpgradeT2)
+                    c.Commands.FirstOrder(actor, default, candidate.Position, TechTier.T2);
+                else if (c.Catalog.Value.TryGetById(111, out var product))
+                    c.Commands.FirstOrder(actor, product, candidate.Position, 0);
+            }
+            if (commands.Length > index) c.FirstOrders.Submitted(decision, index, commands[index]);
+            else decision.NoCommandReason = FirstOrderNoCommand.C0DidNotIssue;
         }
 
         static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u,int factorySlot)

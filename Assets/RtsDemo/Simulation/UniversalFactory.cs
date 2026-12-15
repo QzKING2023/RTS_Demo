@@ -23,6 +23,7 @@ namespace RtsDemo.Simulation
         public Entity DigitHundreds, DigitTens, DigitOnes, PercentGlyph;
     }
 
+    [System.Serializable]
     public struct FactoryRetoolCommand : IBufferElementData
     {
         public uint FactorySimId;
@@ -32,6 +33,23 @@ namespace RtsDemo.Simulation
         public float2 ExitPosition;
         // A tier request is a separate order. Leave both target fields empty and supply a fresh NewOrderId.
         public TechTier UpgradeBaseTier;
+    }
+
+    public enum FactoryRetoolRejection : byte
+    {
+        None, FactoryUnavailable, InvalidRequest, SeatUnavailable, LineOccupied,
+        InvalidUpgrade, DuplicateOrder, InvalidProduct, InvalidPlacement, ModuleMismatch
+    }
+
+    // Optional, per settlement. Preserve command order and the exact newly created
+    // order before payment, delivery or destruction can change its state.
+    [InternalBufferCapacity(0)]
+    public struct FactoryRetoolReceipt : IBufferElementData
+    {
+        public uint Tick;
+        public FactoryRetoolCommand Command;
+        public FactoryRetoolRejection Rejection;
+        public WorkOrder Order;
     }
 
     public struct RetoolResult

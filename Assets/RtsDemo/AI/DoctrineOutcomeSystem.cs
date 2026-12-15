@@ -9,6 +9,7 @@ namespace RtsDemo.AI
     public partial class DoctrineOutcomeSystem : SystemBase
     {
         Entity lastMatch;
+        internal AtlasFirstOrders FirstOrders { get; set; }
         uint lastTick;
         protected override void OnCreate() => RequireForUpdate<DoctrineOutcome>();
         protected override void OnUpdate()
@@ -19,6 +20,8 @@ namespace RtsDemo.AI
             if(lastMatch==match && lastTick==tick) return;
             lastMatch=match;
             lastTick=tick;
+            if (FirstOrders?.Match != match) FirstOrders = null;
+            FirstOrders?.Settle(EntityManager, tick);
             var outcomes=EntityManager.GetBuffer<DoctrineOutcome>(match);
             var seats=EntityManager.GetBuffer<SeatState>(match);
             foreach(var seat in seats)

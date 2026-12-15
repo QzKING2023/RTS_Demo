@@ -10,6 +10,7 @@ namespace RtsDemo.AI
         RecoveryEntered, RecoveryExited, SubCoreDeployed, LatticeDisconnected, MotherMassFission,
         MotherMassDegeneration, SeatEliminated, ReclaimSpike, ExperimentalCompleted }
     [System.Flags] public enum AiEventFields : byte { Actor=1, Product=2, Location=4, Order=8, Module=16, Tier=32, Objective=64 }
+    [System.Serializable]
     public struct AiDoctrineEvent : IBufferElementData
     {
         public uint Sequence, Tick, ActorSimId, OrderId;
