@@ -36,6 +36,15 @@ namespace RtsDemo.Simulation
     public struct SimId : IComponentData { public uint Value; }
     public struct Health : IComponentData { public float Current; }
     public struct Wreckage : IComponentData { public float MassValue; }
+    // Opt-in, one tick of regional loss evidence. The authoritative SeatLedger
+    // still counts the entire defeated army when a seat is eliminated.
+    [InternalBufferCapacity(0)]
+    public struct BattlefieldLoss : IBufferElementData
+    {
+        public byte Seat;
+        public float2 Position;
+        public float Mass;
+    }
     public struct LandOrder : IComponentData { public bool HasGoal; public int2 GoalCell; public bool HasDestination; public float2 Destination; }
     public struct WeaponState : IComponentData { public uint TargetId, NextFireTick; }
     public struct Projectile : IBufferElementData

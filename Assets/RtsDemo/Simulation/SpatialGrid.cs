@@ -20,6 +20,7 @@ namespace RtsDemo.Simulation
         public float2 StartPosition;
         public bool SensorsOffline;
         public bool Detonated;
+        public bool ClearedByElimination;
         public MotherMassState Mother;
         public SiphonCystState Cyst;
         public uint InitialDegenerations;

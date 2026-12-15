@@ -152,6 +152,7 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[i];
                 if (b.Owner.SeatIndex != owner.SeatIndex) continue;
+                if (b.Hp > 0) b.ClearedByElimination = true;
                 b.Hp = 0;
                 bodies[i] = b;
             }

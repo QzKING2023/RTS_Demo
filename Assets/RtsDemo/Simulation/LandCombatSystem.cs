@@ -457,12 +457,18 @@ namespace RtsDemo.Simulation
                 }
             }
             SystemAPI.SetSingleton(match);
+            if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();
             for (int i = 0; i < existingBodyCount; i++)
             {
                 var b = bodies[i];
                 poses[b.Entity] = b.Pose;
                 if (b.Hp <= 0)
                 {
+                    if (losses.IsCreated && !b.ClearedByElimination)
+                        losses.Add(new BattlefieldLoss
+                        {
+                            Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
+                        });
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
