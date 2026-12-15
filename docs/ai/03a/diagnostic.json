@@ -1,0 +1,9 @@
+{
+    "Map": "TwinStraits",
+    "Purpose": "DiagnosticOnly",
+    "Target": "FirstPair",
+    "Seed": 42,
+    "Tick": 0,
+    "Seat": 0,
+    "FactoryId": 0
+}

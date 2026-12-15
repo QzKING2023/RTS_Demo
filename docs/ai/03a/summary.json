@@ -1,0 +1,730 @@
+{
+    "UnityVersion": "6000.7.0f1",
+    "Rules": "C0-93ffd10",
+    "Strategy": "Atlas-C0-03A-v1",
+    "Input": "FirstOrderInput-v1",
+    "Evaluation": "AI-02.1-1800ticks-35mass-v1",
+    "Scenario": "Ordinary",
+    "Opponent": "Atlas C0",
+    "OriginalOpening": "Ordinary/TwinStraits/42/Atlas-vs-Atlas",
+    "ExcludedFrom": [
+        "Training",
+        "Validation",
+        "IndependentTest"
+    ],
+    "TickRate": 30,
+    "TickLimit": 36000,
+    "Catalog": "Assets/RtsDemo/Units/DefaultUnitCatalog.asset",
+    "CatalogSha256": "f71c634df8e5d0031832e5e037e91cda245b623b3d5ceb17569a105a8d775de4",
+    "Configuration": {
+        "Map": "TwinStraits",
+        "Purpose": "DiagnosticOnly",
+        "Target": "FirstPair",
+        "Seed": 42,
+        "Tick": 0,
+        "Seat": 0,
+        "FactoryId": 0
+    },
+    "Resolved": {
+        "Map": "TwinStraits",
+        "Purpose": "DiagnosticOnly",
+        "Target": "Exact",
+        "Seed": 42,
+        "Tick": 451,
+        "Seat": 0,
+        "FactoryId": 9
+    },
+    "Seats": [
+        {
+            "SeatIndex": 0,
+            "TeamIndex": 0,
+            "OverrideTeam": true,
+            "Faction": 0,
+            "Anchor": {
+                "x": 3,
+                "y": 12
+            },
+            "MassStorageCap": 210.0,
+            "EnergyStorageCap": 720.0,
+            "StartingMass": 210.0,
+            "StartingEnergy": 720.0,
+            "Loadout": [
+                {
+                    "UnitId": 101,
+                    "Count": 1
+                }
+            ]
+        },
+        {
+            "SeatIndex": 4,
+            "TeamIndex": 1,
+            "OverrideTeam": true,
+            "Faction": 0,
+            "Anchor": {
+                "x": 30,
+                "y": 13
+            },
+            "MassStorageCap": 210.0,
+            "EnergyStorageCap": 720.0,
+            "StartingMass": 210.0,
+            "StartingEnergy": 720.0,
+            "Loadout": [
+                {
+                    "UnitId": 101,
+                    "Count": 1
+                }
+            ]
+        }
+    ],
+    "CommandsBefore": 16,
+    "Line": {
+        "FactoryOrderId": 0,
+        "AssignmentId": 11,
+        "OccupyingOrderId": 0,
+        "QueuedOrderId": 0,
+        "CompletedAssignment": true,
+        "Queued": false,
+        "ExitBlocked": false,
+        "Kind": 0,
+        "Status": 0,
+        "Progress": 0.0
+    },
+    "Observation": {
+        "Stock": {
+            "x": 50.91693115234375,
+            "y": 118.00098419189453
+        },
+        "Generation": {
+            "x": 4.0,
+            "y": 12.0
+        },
+        "Committed": {
+            "x": 2.9166054725646973,
+            "y": 9.99979019165039
+        },
+        "Paused": {
+            "x": 0.0,
+            "y": 0.0
+        },
+        "Available": {
+            "x": 60.00032424926758,
+            "y": 144.00119018554688
+        },
+        "Recovery": {
+            "Reasons": 0,
+            "HadIncome": true,
+            "IncomePending": false,
+            "EnergyStalled": false,
+            "WaitingForPower": false,
+            "Generation": {
+                "x": 4.0,
+                "y": 12.0
+            },
+            "EnergyStored": 118.00098419189453,
+            "ActiveDemand": 20.0,
+            "RecoveryDemand": 20.0
+        },
+        "Upkeep": 0.0,
+        "PausedUpkeep": 0.0,
+        "Home": {
+            "x": 3,
+            "y": 12
+        },
+        "CorePositions": [
+            {
+                "x": 14.0,
+                "y": 50.0
+            }
+        ],
+        "CellSize": 4.0,
+        "Tier": 1,
+        "Module": 1,
+        "Position": {
+            "x": 18.0,
+            "y": 50.0
+        },
+        "Health": 140.0,
+        "Factories": 1,
+        "Fielded": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+        ],
+        "Pending": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ],
+        "Missing": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ],
+        "RoleWeights": [
+            4,
+            2,
+            1,
+            1,
+            0,
+            0,
+            6
+        ],
+        "Contacts": [],
+        "Candidates": [
+            {
+                "Choice": 1,
+                "Cost": {
+                    "x": 35.0,
+                    "y": 120.0
+                },
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Funded": true,
+                "Exclusion": 0
+            },
+            {
+                "Choice": 2,
+                "Cost": {
+                    "x": 140.0,
+                    "y": 480.0
+                },
+                "Position": {
+                    "x": 18.0,
+                    "y": 50.0
+                },
+                "Funded": false,
+                "Exclusion": 0
+            }
+        ],
+        "Excluded": []
+    },
+    "Branches": [
+        {
+            "Policy": "C0",
+            "SpectatorSha256": "826f6af694e6e61c7bfddf649b518d759f6e28f53a63f709e53c827f669362d5",
+            "BatchSha256": "826f6af694e6e61c7bfddf649b518d759f6e28f53a63f709e53c827f669362d5",
+            "Snapshots": 17587,
+            "TargetIndex": 12,
+            "CommandIndex": 16,
+            "Intended": "C0",
+            "Actual": "C0",
+            "Choice": "Produce111",
+            "EqualAuthorityChoice": "Produce111",
+            "Status": "Accepted",
+            "NoCommandReason": "None",
+            "Rejection": "None",
+            "Command": {
+                "FactorySimId": 9,
+                "TargetModule": 1,
+                "TargetUnitId": 111,
+                "NewOrderId": 13,
+                "ExitPosition": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "UpgradeBaseTier": 0
+            },
+            "AcceptedOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 0,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 0.0,
+                "InvestedMass": 0.0,
+                "InvestedEnergy": 0.0
+            },
+            "FinalOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 3,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 1.0,
+                "InvestedMass": 34.99998092651367,
+                "InvestedEnergy": 119.99992370605469
+            },
+            "Events": [
+                {
+                    "Tick": 451,
+                    "Kind": 0
+                },
+                {
+                    "Tick": 540,
+                    "Kind": 6
+                }
+            ],
+            "OrderId": 13,
+            "PaidTick": 540,
+            "DeliveryTick": 540,
+            "UpgradeTick": 0,
+            "UnitSimId": 15,
+            "ArrivalTick": 2234,
+            "FirstArrivalOrderId": 28,
+            "FirstArrivalTick": 2196,
+            "FirstT2DeliveryTick": 0,
+            "FactoryLostTick": 3558,
+            "LastEvent": "Delivered",
+            "Result60": "Fighting",
+            "End": "Official",
+            "Net60": -35.0,
+            "At30": {
+                "Tick": 1350,
+                "ElapsedTicks": 900,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 1,
+                "Result": 1,
+                "FriendlyLoss": 0.0,
+                "EnemyLoss": 0.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At60": {
+                "Tick": 2250,
+                "ElapsedTicks": 1800,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 8,
+                "Result": 1,
+                "FriendlyLoss": 70.0,
+                "EnemyLoss": 35.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At120": {
+                "Tick": 4050,
+                "ElapsedTicks": 3600,
+                "MassStallTicks": 155,
+                "EnergyStallTicks": 0,
+                "Deliveries": 14,
+                "Result": 1,
+                "FriendlyLoss": 630.0,
+                "EnemyLoss": 735.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "WinningTeam": 1,
+            "LastTick": 17586
+        },
+        {
+            "Policy": "EqualAuthority",
+            "SpectatorSha256": "470be63bf72e2ed81454a72c9b33aea7f95068604a98387f8dd58b461f31856f",
+            "BatchSha256": "470be63bf72e2ed81454a72c9b33aea7f95068604a98387f8dd58b461f31856f",
+            "Snapshots": 17587,
+            "TargetIndex": 12,
+            "CommandIndex": 16,
+            "Intended": "EqualAuthority",
+            "Actual": "EqualAuthority",
+            "Choice": "Produce111",
+            "EqualAuthorityChoice": "Produce111",
+            "Status": "Accepted",
+            "NoCommandReason": "None",
+            "Rejection": "None",
+            "Command": {
+                "FactorySimId": 9,
+                "TargetModule": 1,
+                "TargetUnitId": 111,
+                "NewOrderId": 13,
+                "ExitPosition": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "UpgradeBaseTier": 0
+            },
+            "AcceptedOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 0,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 0.0,
+                "InvestedMass": 0.0,
+                "InvestedEnergy": 0.0
+            },
+            "FinalOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 3,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 1.0,
+                "InvestedMass": 34.99998092651367,
+                "InvestedEnergy": 119.99992370605469
+            },
+            "Events": [
+                {
+                    "Tick": 451,
+                    "Kind": 0
+                },
+                {
+                    "Tick": 540,
+                    "Kind": 6
+                }
+            ],
+            "OrderId": 13,
+            "PaidTick": 540,
+            "DeliveryTick": 540,
+            "UpgradeTick": 0,
+            "UnitSimId": 15,
+            "ArrivalTick": 2234,
+            "FirstArrivalOrderId": 28,
+            "FirstArrivalTick": 2196,
+            "FirstT2DeliveryTick": 0,
+            "FactoryLostTick": 3558,
+            "LastEvent": "Delivered",
+            "Result60": "Fighting",
+            "End": "Official",
+            "Net60": -35.0,
+            "At30": {
+                "Tick": 1350,
+                "ElapsedTicks": 900,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 1,
+                "Result": 1,
+                "FriendlyLoss": 0.0,
+                "EnemyLoss": 0.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At60": {
+                "Tick": 2250,
+                "ElapsedTicks": 1800,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 8,
+                "Result": 1,
+                "FriendlyLoss": 70.0,
+                "EnemyLoss": 35.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At120": {
+                "Tick": 4050,
+                "ElapsedTicks": 3600,
+                "MassStallTicks": 155,
+                "EnergyStallTicks": 0,
+                "Deliveries": 14,
+                "Result": 1,
+                "FriendlyLoss": 630.0,
+                "EnemyLoss": 735.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "WinningTeam": 1,
+            "LastTick": 17586
+        },
+        {
+            "Policy": "Produce111",
+            "SpectatorSha256": "63257b6300d7eb5269ed3610fc2fbba848653c18870be1ac30e8994fba628a15",
+            "BatchSha256": "63257b6300d7eb5269ed3610fc2fbba848653c18870be1ac30e8994fba628a15",
+            "Snapshots": 17587,
+            "TargetIndex": 12,
+            "CommandIndex": 16,
+            "Intended": "Produce111",
+            "Actual": "Produce111",
+            "Choice": "Produce111",
+            "EqualAuthorityChoice": "Produce111",
+            "Status": "Accepted",
+            "NoCommandReason": "None",
+            "Rejection": "None",
+            "Command": {
+                "FactorySimId": 9,
+                "TargetModule": 1,
+                "TargetUnitId": 111,
+                "NewOrderId": 13,
+                "ExitPosition": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "UpgradeBaseTier": 0
+            },
+            "AcceptedOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 0,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 0.0,
+                "InvestedMass": 0.0,
+                "InvestedEnergy": 0.0
+            },
+            "FinalOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 0,
+                "SeatIndex": 0,
+                "Kind": 1,
+                "Status": 3,
+                "UnitId": 111,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 54.0
+                },
+                "Progress": 1.0,
+                "InvestedMass": 34.99998092651367,
+                "InvestedEnergy": 119.99992370605469
+            },
+            "Events": [
+                {
+                    "Tick": 451,
+                    "Kind": 0
+                },
+                {
+                    "Tick": 540,
+                    "Kind": 6
+                }
+            ],
+            "OrderId": 13,
+            "PaidTick": 540,
+            "DeliveryTick": 540,
+            "UpgradeTick": 0,
+            "UnitSimId": 15,
+            "ArrivalTick": 2234,
+            "FirstArrivalOrderId": 28,
+            "FirstArrivalTick": 2196,
+            "FirstT2DeliveryTick": 0,
+            "FactoryLostTick": 3558,
+            "LastEvent": "Delivered",
+            "Result60": "Fighting",
+            "End": "Official",
+            "Net60": -35.0,
+            "At30": {
+                "Tick": 1350,
+                "ElapsedTicks": 900,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 1,
+                "Result": 1,
+                "FriendlyLoss": 0.0,
+                "EnemyLoss": 0.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At60": {
+                "Tick": 2250,
+                "ElapsedTicks": 1800,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 0,
+                "Deliveries": 8,
+                "Result": 1,
+                "FriendlyLoss": 70.0,
+                "EnemyLoss": 35.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At120": {
+                "Tick": 4050,
+                "ElapsedTicks": 3600,
+                "MassStallTicks": 155,
+                "EnergyStallTicks": 0,
+                "Deliveries": 14,
+                "Result": 1,
+                "FriendlyLoss": 630.0,
+                "EnemyLoss": 735.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "WinningTeam": 1,
+            "LastTick": 17586
+        },
+        {
+            "Policy": "UpgradeT2",
+            "SpectatorSha256": "8b5e49d2936c33da0f88d7fd3b1dd3c2038a3ebdb6623907f8ca0c9da19e3181",
+            "BatchSha256": "8b5e49d2936c33da0f88d7fd3b1dd3c2038a3ebdb6623907f8ca0c9da19e3181",
+            "Snapshots": 4725,
+            "TargetIndex": 12,
+            "CommandIndex": 16,
+            "Intended": "UpgradeT2",
+            "Actual": "UpgradeT2",
+            "Choice": "UpgradeT2",
+            "EqualAuthorityChoice": "Produce111",
+            "Status": "Accepted",
+            "NoCommandReason": "None",
+            "Rejection": "None",
+            "Command": {
+                "FactorySimId": 9,
+                "TargetModule": 0,
+                "TargetUnitId": 0,
+                "NewOrderId": 13,
+                "ExitPosition": {
+                    "x": 18.0,
+                    "y": 50.0
+                },
+                "UpgradeBaseTier": 2
+            },
+            "AcceptedOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 2,
+                "SeatIndex": 0,
+                "Kind": 4,
+                "Status": 0,
+                "UnitId": 108,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 50.0
+                },
+                "Progress": 0.0,
+                "InvestedMass": 0.0,
+                "InvestedEnergy": 0.0
+            },
+            "FinalOrder": {
+                "Id": 13,
+                "TargetId": 0,
+                "ProducerId": 9,
+                "UpgradeTier": 2,
+                "SeatIndex": 0,
+                "Kind": 4,
+                "Status": 2,
+                "UnitId": 108,
+                "ExitBlocked": false,
+                "Position": {
+                    "x": 18.0,
+                    "y": 50.0
+                },
+                "Progress": 0.3035751283168793,
+                "InvestedMass": 42.500526428222656,
+                "InvestedEnergy": 145.71597290039063
+            },
+            "Events": [
+                {
+                    "Tick": 451,
+                    "Kind": 0
+                },
+                {
+                    "Tick": 506,
+                    "Kind": 2
+                },
+                {
+                    "Tick": 1316,
+                    "Kind": 1
+                },
+                {
+                    "Tick": 2616,
+                    "Kind": 7
+                }
+            ],
+            "OrderId": 13,
+            "PaidTick": 0,
+            "DeliveryTick": 0,
+            "UpgradeTick": 0,
+            "UnitSimId": 0,
+            "ArrivalTick": 0,
+            "FirstArrivalOrderId": 0,
+            "FirstArrivalTick": 0,
+            "FirstT2DeliveryTick": 0,
+            "FactoryLostTick": 2616,
+            "LastEvent": "Canceled",
+            "Result60": "Fighting",
+            "End": "Official",
+            "Net60": -35.0,
+            "At30": {
+                "Tick": 1350,
+                "ElapsedTicks": 900,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 811,
+                "Deliveries": 0,
+                "Result": 1,
+                "FriendlyLoss": 0.0,
+                "EnemyLoss": 0.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At60": {
+                "Tick": 2250,
+                "ElapsedTicks": 1800,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 811,
+                "Deliveries": 0,
+                "Result": 1,
+                "FriendlyLoss": 70.0,
+                "EnemyLoss": 35.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "At120": {
+                "Tick": 4050,
+                "ElapsedTicks": 3600,
+                "MassStallTicks": 0,
+                "EnergyStallTicks": 811,
+                "Deliveries": 0,
+                "Result": 1,
+                "FriendlyLoss": 420.0,
+                "EnemyLoss": 595.0,
+                "FriendlyFrontLoss": 0.0,
+                "EnemyFrontLoss": 0.0
+            },
+            "WinningTeam": 1,
+            "LastTick": 4724
+        }
+    ],
+    "Errors": [],
+    "NegativeControl": {
+        "Tick": 451,
+        "Item": "Simulation.Economy",
+        "Left": "526003CEB172F459",
+        "Right": "2E1DE7A9D5EA7BC1"
+    },
+    "Preference": "None",
+    "Issue": "None"
+}
