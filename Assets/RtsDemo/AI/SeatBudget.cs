@@ -201,10 +201,12 @@ namespace RtsDemo.AI
             float2 required = Committed + Remaining(order, quote.Product);
             if (work.TryGetValue(order.ProducerId, out var prior) &&
                 c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) required -= Remaining(prior, previous);
-            // The independently accumulated stock and progress can differ by a few
-            // millionths. Stay within settlement's 1e-6 completion threshold.
-            return math.all(required <= FundingLimit + .00003f) || CanRestoreIncome(order.Kind, quote.Product);
+            return Covers(required) || CanRestoreIncome(order.Kind, quote.Product);
         }
+
+        // The independently accumulated stock and progress can differ by a few
+        // millionths. Stay within settlement's 1e-6 completion threshold.
+        internal bool Covers(float2 required) => math.all(required <= FundingLimit + .00003f);
 
         internal void Reserve(in WorkQuote quote)
         {

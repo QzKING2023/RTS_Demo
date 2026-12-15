@@ -15,7 +15,7 @@ namespace RtsDemo.AI
         Accepted, Paused, Stalled, Resumed, AwaitingDelivery, Upgraded, Delivered, Canceled, Orphaned, Unfinished
     }
 
-    public enum FirstOrderIssue : byte { None, MissingFactory, MissingTick, MissingOrder, MissingDelivery, Exception }
+    public enum FirstOrderIssue : byte { None, MissingFactory, MissingTick, MissingOrder, MissingDelivery, Exception, MissingLedger }
 
     [Serializable]
     public struct FirstOrderDefenseArea
@@ -141,6 +141,10 @@ namespace RtsDemo.AI
         public FirstOrderResult Result;
         public double FriendlyLoss, EnemyLoss, FriendlyFrontLoss, EnemyFrontLoss;
         public readonly double NetLossAdvantage => EnemyLoss - FriendlyLoss;
+        public readonly bool HasValidLosses => Valid(FriendlyLoss) && Valid(EnemyLoss) &&
+            Valid(FriendlyFrontLoss) && Valid(EnemyFrontLoss);
+
+        static bool Valid(double loss) => double.IsFinite(loss) && loss >= 0;
     }
 
     [Serializable]
@@ -165,7 +169,7 @@ namespace RtsDemo.AI
         public string Error;
         Entity factory;
         uint beforeMassStall, beforeEnergyStall;
-        double beforeFriendlyLoss, beforeEnemyLoss;
+        double2 beforeLoss;
 
         public void MarkException(uint tick, string reason)
         {
@@ -183,11 +187,22 @@ namespace RtsDemo.AI
             var economy = context.Observation.Economy;
             beforeMassStall = economy.MassStallTicks;
             beforeEnergyStall = economy.EnergyStallTicks;
-            foreach (var ledger in context.Manager.GetBuffer<SeatLedger>(context.Match, true))
+            beforeLoss = Losses(context.Manager, context.Match, context.Tick);
+        }
+
+        double2 Losses(EntityManager manager, Entity match, uint tick)
+        {
+            var ledger = manager.HasBuffer<SeatLedger>(match) ? manager.GetBuffer<SeatLedger>(match, true) : default;
+            var seats = manager.GetBuffer<SeatState>(match, true);
+            if (ledger.IsCreated && ledger.Length == 2 && ledger[0].SeatIndex == seats[0].SeatIndex &&
+                ledger[1].SeatIndex == seats[1].SeatIndex)
             {
-                if (ledger.SeatIndex == economy.SeatIndex) beforeFriendlyLoss = ledger.MassLost;
-                else beforeEnemyLoss = ledger.MassLost;
+                int own = ledger[0].SeatIndex == Seat ? 0 : 1;
+                return new double2(ledger[own].MassLost, ledger[1 - own].MassLost);
             }
+            Issue = FirstOrderIssue.MissingLedger;
+            IssueTick = tick;
+            return default;
         }
 
         internal void Record(EntityManager manager, Entity match, FirstOrderDecision target, uint tick)
@@ -217,7 +232,7 @@ namespace RtsDemo.AI
             if (Issue != FirstOrderIssue.None) return;
             ObserveOrders(manager, match, economy);
             if (Issue != FirstOrderIssue.None) return;
-            ObserveArrivals(manager);
+            ObserveArrivals(manager, manager.GetBuffer<BattlefieldLoss>(match, true));
             Capture(ref At30, 30);
             Capture(ref At60, 60);
             Capture(ref At120, 120);
@@ -231,11 +246,10 @@ namespace RtsDemo.AI
 
         SeatEconomy ObserveBattle(EntityManager manager, Entity match)
         {
-            foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
-            {
-                if (ledger.SeatIndex == Seat) Latest.FriendlyLoss = ledger.MassLost - beforeFriendlyLoss;
-                else Latest.EnemyLoss = ledger.MassLost - beforeEnemyLoss;
-            }
+            var delta = Losses(manager, match, Latest.Tick) - beforeLoss;
+            if (Issue != FirstOrderIssue.None) return default;
+            Latest.FriendlyLoss = delta.x;
+            Latest.EnemyLoss = delta.y;
             foreach (var loss in manager.GetBuffer<BattlefieldLoss>(match, true))
             {
                 if (!Area.Contains(loss.Position)) continue;
@@ -316,19 +330,27 @@ namespace RtsDemo.AI
             }
         }
 
-        void ObserveArrivals(EntityManager manager)
+        void ObserveArrivals(EntityManager manager, DynamicBuffer<BattlefieldLoss> losses)
         {
             foreach (var outcome in Orders)
             {
-                if (outcome.DeliveryTick == 0 || outcome.ArrivalTick != 0 ||
-                    !manager.HasComponent<Health>(outcome.Unit)) continue;
-                var position = manager.GetComponentData<UnitPose>(outcome.Unit).Position;
-                if (!Area.Arrived(position)) continue;
+                if (outcome.DeliveryTick == 0 || outcome.ArrivalTick != 0 || !Arrived(outcome)) continue;
                 outcome.ArrivalTick = Latest.Tick;
                 if (outcome.Order.Id == FirstOrderId) FirstOrderArrivalTick = Latest.Tick;
                 if (FirstArrivalTick != 0) continue;
                 FirstArrivalTick = Latest.Tick;
                 FirstArrivalOrderId = outcome.Order.Id;
+            }
+
+            bool Arrived(FactoryOrderOutcome row)
+            {
+                if (manager.HasComponent<Health>(row.Unit))
+                    return Area.Arrived(manager.GetComponentData<UnitPose>(row.Unit).Position);
+                // Combat resolves after movement. Only this tick's actual casualties
+                // retain a final position here, excluding elimination cleanup.
+                foreach (var loss in losses)
+                    if (loss.SimId == row.UnitSimId) return Area.Arrived(loss.Position);
+                return false;
             }
         }
 

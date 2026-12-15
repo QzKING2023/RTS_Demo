@@ -369,7 +369,11 @@ namespace RtsDemo.Tests
         [TestCase(104, 336, FirstOrderChoice.UpgradeT2)]
         [TestCase(103, 336, FirstOrderChoice.Produce111)]
         [TestCase(104, 335, FirstOrderChoice.Produce111)]
-        public void EqualAuthorityUsesBothResourcesAtThreeSeconds(int mass, int energy, FirstOrderChoice expected)
+        [TestCase(103.999985f, 336, FirstOrderChoice.UpgradeT2)]
+        [TestCase(103.99995f, 336, FirstOrderChoice.Produce111)]
+        [TestCase(104, 335.99997f, FirstOrderChoice.UpgradeT2)]
+        [TestCase(104, 335.99994f, FirstOrderChoice.Produce111)]
+        public void EqualAuthorityUsesBothResourcesAtThreeSeconds(float mass, float energy, FirstOrderChoice expected)
         {
             using var world = AtlasFirstOrderScenario.Create(mass, energy);
             var run = Observe(world);
@@ -378,6 +382,7 @@ namespace RtsDemo.Tests
             Assert.That(turn.Input.Candidates.Select(o => o.Choice),
                 Is.EqualTo(new[] { FirstOrderChoice.Produce111, FirstOrderChoice.UpgradeT2 }));
             Assert.That(turn.Input.Available, Is.EqualTo(new float2(mass + 36, energy + 144)));
+            Assert.That(turn.Input.Candidates[1].Funded, Is.EqualTo(expected == FirstOrderChoice.UpgradeT2));
             Assert.That(turn.Actual, Is.EqualTo(FirstOrderPolicy.EqualAuthority));
             Assert.That(turn.Choice, Is.EqualTo(expected));
             Assert.That(turn.Status, Is.EqualTo(FirstOrderStatus.Accepted));
