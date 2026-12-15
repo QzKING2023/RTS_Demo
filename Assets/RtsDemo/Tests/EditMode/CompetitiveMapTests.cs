@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Core;
 using RtsDemo.Map;
+using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
@@ -18,6 +19,43 @@ namespace RtsDemo.Tests
             var asset = UnitRosterFactory.CreateDefaultCatalog();
             try { return UnitCatalogBlob.Create(asset, Allocator.Persistent); }
             finally { UnitVisualTestWorld.DestroyCatalog(asset); }
+        }
+
+        [Test]
+        public void MatchLaunchConfigSupportsAllCompetitivePresetsAcrossAllTeamScales()
+        {
+            using var catalog = DefaultCatalog();
+            var presets = new[]
+            {
+                MapPreset.CanisFjord, MapPreset.IsisCaldera, MapPreset.CrossfireCanal, MapPreset.SetonsIsthmus
+            };
+            foreach (var preset in presets)
+            {
+                Assert.That(MapPresetSpec.TryGetCompetitiveDefinition(preset, out var definition), Is.True);
+                for (int seatsPerTeam = 1; seatsPerTeam <= 4; seatsPerTeam++)
+                {
+                    string match = $"{seatsPerTeam}v{seatsPerTeam} on {preset}";
+                    var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, preset, 42);
+                    Assert.That(config.Validate(out _), Is.True, match);
+                    var map = config.BuildMap();
+                    var setup = config.BuildMatchSetup(map, catalog);
+                    Assert.That(setup.Seats.Length, Is.EqualTo(seatsPerTeam * 2), match);
+
+                    var anchors = setup.Seats.Select(seat => seat.Anchor).ToArray();
+                    Assert.That(anchors, Is.Unique, match);
+                    var deposits = new HashSet<int2>(map.MassDeposits.ToArray());
+                    foreach (var anchor in anchors)
+                    {
+                        Assert.That(map[anchor].Tier, Is.EqualTo(ElevationTier.Plains), $"{match} at {anchor}");
+                        Assert.That(map[anchor].Ramp, Is.EqualTo(RampDirection.None), $"{match} at {anchor}");
+                        Assert.That(deposits.Contains(anchor), Is.False, $"{match} at {anchor}");
+                    }
+
+                    if (seatsPerTeam == definition.SeatsPerTeam)
+                        Assert.That(setup.Seats.Where(seat => seat.TeamIndex == 0).Select(seat => seat.Anchor),
+                            Is.EqualTo(definition.SeatAnchors.Select(anchor => anchor.AlphaCell)), match);
+                }
+            }
         }
 
         [TestCase(CompetitiveMapId.CanisFjord1v1, 1, 16)]

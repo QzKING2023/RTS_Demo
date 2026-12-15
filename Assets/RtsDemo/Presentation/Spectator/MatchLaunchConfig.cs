@@ -9,7 +9,10 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Presentation
 {
-    public enum MapPreset { TwinStraits, SplitBasin, HighCliffs }
+    public enum MapPreset
+    {
+        TwinStraits, SplitBasin, HighCliffs, CanisFjord, IsisCaldera, CrossfireCanal, SetonsIsthmus
+    }
 
     public readonly struct MapPresetSpec
     {
@@ -31,8 +34,32 @@ namespace RtsDemo.Presentation
             MapPreset.TwinStraits => new(new int2(34, 26), MapSymmetry.Rotational180, 0, "Twin Straits"),
             MapPreset.SplitBasin => new(new int2(40, 30), MapSymmetry.MirrorX, 0x9E3779B9u, "Split Basin"),
             MapPreset.HighCliffs => new(new int2(46, 34), MapSymmetry.MirrorZ, 0x85EBCA6Bu, "High Cliffs"),
-            _ => throw new ArgumentOutOfRangeException(nameof(preset))
+            _ => TryGetCompetitiveDefinition(preset, out var definition)
+                ? new MapPresetSpec(definition.Size, definition.Symmetry, 0, definition.DisplayName)
+                : throw new ArgumentOutOfRangeException(nameof(preset))
         };
+
+        public static MapPreset RecommendedCompetitiveForSeats(int seatsPerTeam) => seatsPerTeam switch
+        {
+            1 => MapPreset.CanisFjord,
+            2 => MapPreset.IsisCaldera,
+            3 => MapPreset.CrossfireCanal,
+            4 => MapPreset.SetonsIsthmus,
+            _ => throw new ArgumentOutOfRangeException(nameof(seatsPerTeam))
+        };
+
+        public static bool TryGetCompetitiveDefinition(MapPreset preset, out CompetitiveMapDefinition definition)
+        {
+            definition = preset switch
+            {
+                MapPreset.CanisFjord => CompetitiveMaps.Get(CompetitiveMapId.CanisFjord1v1),
+                MapPreset.IsisCaldera => CompetitiveMaps.Get(CompetitiveMapId.IsisCaldera2v2),
+                MapPreset.CrossfireCanal => CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3),
+                MapPreset.SetonsIsthmus => CompetitiveMaps.Get(CompetitiveMapId.SetonsIsthmus4v4),
+                _ => null
+            };
+            return definition != null;
+        }
     }
 
     [Serializable]
@@ -175,6 +202,9 @@ namespace RtsDemo.Presentation
 
         public MapBlueprint BuildMap()
         {
+            if (MapPresetSpec.TryGetCompetitiveDefinition(MapPreset, out var competitive))
+                return competitive.BuildBlueprint(Elevations);
+
             var preset = MapPresetSpec.For(MapPreset);
             if (SeatsPerTeam == 4)
                 return SymmetricMapGenerator.Generate(LargeMatchSettings.MapSize, Seed ^ preset.SeedSalt,
@@ -229,6 +259,20 @@ namespace RtsDemo.Presentation
         {
             var anchors = new int2[SeatsPerTeam];
             var occupied = new HashSet<int2>();
+            int authored = 0;
+            if (MapPresetSpec.TryGetCompetitiveDefinition(MapPreset, out var competitive))
+            {
+                authored = math.min(SeatsPerTeam, competitive.SeatAnchors.Count);
+                for (int i = 0; i < authored; i++)
+                {
+                    anchors[i] = competitive.SeatAnchors[i].AlphaCell;
+                    occupied.Add(anchors[i]);
+                    occupied.Add(MapSymmetryTransform.Apply(map.Symmetry, map.Size, anchors[i]));
+                }
+                if (authored == SeatsPerTeam)
+                    return anchors;
+            }
+
             var deposits = new HashSet<int2>();
             var sideDeposits = new List<int2>();
             bool acrossX = map.Symmetry != MapSymmetry.MirrorZ;
@@ -251,7 +295,7 @@ namespace RtsDemo.Presentation
                           (acrossX ? sideDeposits[^1].y : sideDeposits[^1].x))
                 : 0f;
 
-            for (int i = 0; i < anchors.Length; i++)
+            for (int i = authored; i < anchors.Length; i++)
             {
                 int2 target;
                 if (sideDeposits.Count > 0)

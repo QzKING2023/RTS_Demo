@@ -544,7 +544,11 @@ namespace RtsDemo.Presentation.UI
             {
                 root.Q<Button>("map-twinstraits-btn"),
                 root.Q<Button>("map-splitbasin-btn"),
-                root.Q<Button>("map-highcliffs-btn")
+                root.Q<Button>("map-highcliffs-btn"),
+                root.Q<Button>("map-canisfjord-btn"),
+                root.Q<Button>("map-isiscaldera-btn"),
+                root.Q<Button>("map-crossfirecanal-btn"),
+                root.Q<Button>("map-setonsisthmus-btn")
             };
             seedField = root.Q<TextField>("seed-field");
             seedRandomBtn = root.Q<Button>("seed-random-btn");
@@ -1513,6 +1517,7 @@ namespace RtsDemo.Presentation.UI
             draftConfig.SetSeatsPerTeam(seatsPerTeam);
             // Picking a team size starts an ordinary draft. Rematch keeps the full launch config.
             draftConfig.Scenario = null;
+            draftConfig.MapPreset = MapPresetSpec.RecommendedCompetitiveForSeats(seatsPerTeam);
             RefreshModalFromDraft();
         }
 

@@ -259,15 +259,21 @@
                                 <ui:Button name="scale-4v4-btn" text="4v4" class="hud-btn hud-btn--active" />
                             </ui:VisualElement>
                             <ui:VisualElement class="modal-group">
+                                <ui:Label text="SEED" class="modal-label" />
+                                <ui:TextField name="seed-field" value="42" class="seed-input tabular-num" />
+                                <ui:Button name="seed-random-btn" text="RND" class="hud-btn" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement class="modal-section modal-section--maps">
+                            <ui:VisualElement class="modal-group modal-group--wrap">
                                 <ui:Label text="MAP" class="modal-label" />
                                 <ui:Button name="map-twinstraits-btn" text="Twin Straits" class="hud-btn hud-btn--active" />
                                 <ui:Button name="map-splitbasin-btn" text="Split Basin" class="hud-btn" />
                                 <ui:Button name="map-highcliffs-btn" text="High Cliffs" class="hud-btn" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="modal-group">
-                                <ui:Label text="SEED" class="modal-label" />
-                                <ui:TextField name="seed-field" value="42" class="seed-input tabular-num" />
-                                <ui:Button name="seed-random-btn" text="RND" class="hud-btn" />
+                                <ui:Button name="map-canisfjord-btn" text="1v1 · Canis Fjord" class="hud-btn" />
+                                <ui:Button name="map-isiscaldera-btn" text="2v2 · Isis Caldera" class="hud-btn" />
+                                <ui:Button name="map-crossfirecanal-btn" text="3v3 · Crossfire Canal" class="hud-btn" />
+                                <ui:Button name="map-setonsisthmus-btn" text="4v4 · Seton&apos;s Isthmus" class="hud-btn" />
                             </ui:VisualElement>
                         </ui:VisualElement>
 
