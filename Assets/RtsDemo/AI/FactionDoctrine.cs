@@ -707,7 +707,8 @@ namespace RtsDemo.AI
                 Site(c, actor, product, out position);
         }
 
-        internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,bool preferShallows=false)
+        internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,
+            bool preferShallows=false, bool terrainOnly=false)
         {
             position=default;
             float best=float.MaxValue;
@@ -721,7 +722,8 @@ namespace RtsDemo.AI
                     c.Observation.Deposits.Contains(cell)) continue;
                 var pos=c.Center(cell);
                 float d=math.distance(pos,actor.Pose.Position);
-                if(d>range || !c.Free(product,pos)) continue;
+                if(d>range) continue;
+                if(terrainOnly ? !UnitPlacement.At(ref c.Map.Value,product,pos).Allowed : !c.Free(product,pos)) continue;
                 if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;
                 if(d>=best) continue;

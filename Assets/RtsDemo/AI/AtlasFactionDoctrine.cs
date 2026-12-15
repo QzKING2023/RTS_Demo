@@ -56,6 +56,7 @@ namespace RtsDemo.AI
 
         public void Apply(in StrategicPlan plan, DoctrineContext c)
         {
+            var recovery = c.FirstOrders == null ? default : AtlasFirstOrderOptions.Recovery(plan, c);
             ManagePower(plan,c,109);
             bool restoringPower=Pending(c,109) && c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex &&
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
@@ -68,7 +69,8 @@ namespace RtsDemo.AI
                 if (id.IsUniversalFactory)
                 {
                     if (c.FirstOrders != null)
-                        FirstOrder(plan, c, unit, factorySlot, restoringPower);
+                        FirstOrder(plan, c, unit, factorySlot, restoringPower,
+                            c.FirstOrders.TrackRecovery(c, recovery, restoringPower));
                     else if (!restoringPower) Produce(plan, c, unit, factorySlot);
                     factorySlot++;
                 }
@@ -80,6 +82,8 @@ namespace RtsDemo.AI
                     Dispatch(plan, c, unit);
                 }
             }
+            // Track the seat even if it has no live factories or a later builder took the task.
+            c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
 
         static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
@@ -213,10 +217,13 @@ namespace RtsDemo.AI
             }
         }
 
-        static void FirstOrder(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor, int slot, bool restoringPower)
+        static void FirstOrder(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor, int slot, bool restoringPower,
+            FirstOrderRecovery recovery)
         {
-            var input = AtlasFirstOrderOptions.Observe(plan, c, actor, restoringPower);
+            var input = AtlasFirstOrderOptions.Observe(plan, c, actor, recovery, out var line);
             var decision = c.FirstOrders.Begin(c, actor, input);
+            decision.Line = line;
+            decision.EqualAuthorityChoice = AtlasFirstOrderOptions.EqualAuthority(input);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             int index = commands.Length;
             decision.Actual = decision.Intended;
@@ -226,8 +233,12 @@ namespace RtsDemo.AI
             }
             else
             {
-                var choice = decision.Intended == FirstOrderPolicy.UpgradeT2
-                    ? FirstOrderChoice.UpgradeT2 : FirstOrderChoice.Produce111;
+                var choice = decision.Intended switch
+                {
+                    FirstOrderPolicy.UpgradeT2 => FirstOrderChoice.UpgradeT2,
+                    FirstOrderPolicy.Produce111 => FirstOrderChoice.Produce111,
+                    _ => decision.EqualAuthorityChoice
+                };
                 var candidate = input.Candidates.Find(option => option.Choice == choice);
                 if (candidate.Choice == FirstOrderChoice.None)
                 {
