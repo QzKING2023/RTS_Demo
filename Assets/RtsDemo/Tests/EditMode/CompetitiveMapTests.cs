@@ -51,6 +51,19 @@ namespace RtsDemo.Tests
             Assert.That(spec.Deposits.Count(d => d.Zone == MassZoneKind.Spawn), Is.EqualTo(3 * totalSeats));
             Assert.That(spec.Deposits.Count(d => d.Zone == MassZoneKind.Expansion), Is.EqualTo(3 * totalSeats));
             Assert.That(spec.Deposits.Count(d => d.Zone == MassZoneKind.Contested), Is.EqualTo(2 * totalSeats));
+
+            // 02B Weapon-Range Scale Guardrails:
+            // Every opposing spawn pair must exceed T3 Long-Range Stationary Artillery (176m) by a safe margin (>= 200m),
+            // preventing home-base artillery from sniping enemy bases without advancing onto contested mid-map ground.
+            const float t3LongRangeArtillerySafeMin = 200f;
+            foreach (var alpha in spec.SeatAnchors)
+            foreach (var bravo in spec.SeatAnchors)
+            {
+                float worldMeters = math.distance((float2)alpha.AlphaCell * map.CellSize,
+                    (float2)bravo.BravoCell * map.CellSize);
+                Assert.That(worldMeters, Is.GreaterThanOrEqualTo(t3LongRangeArtillerySafeMin),
+                    $"{spec.DisplayName} seats A{alpha.SlotIndex + 1} and B{bravo.SlotIndex + 1} are too close ({worldMeters:F1}m < {t3LongRangeArtillerySafeMin}m).");
+            }
         }
 
         [TestCase(CompetitiveMapId.CanisFjord1v1)]
