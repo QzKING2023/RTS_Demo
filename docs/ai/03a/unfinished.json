@@ -1,0 +1,9 @@
+{
+    "Map": "TwinStraits",
+    "Purpose": "DiagnosticOnly",
+    "Target": "Exact",
+    "Seed": 42,
+    "Tick": 17581,
+    "Seat": 4,
+    "FactoryId": 10
+}

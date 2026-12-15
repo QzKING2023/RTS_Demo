@@ -60,7 +60,10 @@ namespace RtsDemo.Presentation
         private DoctrineOutcomeSystem outcomes;
         private BatchMatchRecord pending;
         private BatchResources resources;
+        private FirstOrderExperiment experiment;
+        private FirstOrderPolicy branch;
 
+        public AtlasFirstOrders FirstOrders { get; private set; }
         public string JsonPath { get; }
         public BatchMatchLedger Ledger { get; } = new();
         public int Completed => Ledger.Records.Count;
@@ -81,6 +84,15 @@ namespace RtsDemo.Presentation
 
         public static BatchMatchRunner Start(BatchMatchRequest request, string jsonPath, UnitCatalogAsset catalog = null) =>
             new(request, jsonPath, catalog);
+
+        public static BatchMatchRunner Start(FirstOrderExperiment experiment, FirstOrderPolicy policy,
+            string jsonPath, UnitCatalogAsset catalog)
+        {
+            if (experiment == null) throw new ArgumentNullException(nameof(experiment));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            var request = new BatchMatchRequest(experiment.CreateLaunch(policy), 1);
+            return new BatchMatchRunner(request, jsonPath, catalog) { experiment = experiment, branch = policy };
+        }
 
 #if UNITY_EDITOR
         // Read-only verification hooks. Observe Tick 0 and the last tick before world disposal.
@@ -168,6 +180,7 @@ namespace RtsDemo.Presentation
             SpectatorMatchRuntime.InstallCatalog(manager, catalog, ref catalogBlob, ref catalogEntity);
             setup = config.BuildMatchSetup(map, catalogBlob);
             SpectatorMatchRuntime.Start(manager, setup, config, ref match);
+            FirstOrders = experiment?.Attach(manager, match, branch);
             topology = world.CreateSystem(typeof(LatticeTopologySystem));
             ai = world.GetOrCreateSystemManaged<StrategicAiSystem>();
             economy = world.CreateSystem(typeof(EconomySystem));

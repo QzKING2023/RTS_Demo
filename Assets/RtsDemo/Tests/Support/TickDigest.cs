@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text;
 using RtsDemo.AI;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -34,11 +35,32 @@ namespace RtsDemo.Tests
                 var b = actual[i];
                 if (a.tick < b.tick) return $"Tick {a.tick} missing, got {b.tick}";
                 if (a.tick > b.tick) return $"Tick {b.tick} unexpected, expected {a.tick}";
-                for (int j = 0; j < a.hashes.Length; j++)
-                    if (a.hashes[j] != b.hashes[j])
-                        return $"Tick {a.tick} {(Category)j}: {a.hashes[j]:X16} != {b.hashes[j]:X16}";
+                if (a.FirstCategoryDifference(b) is { } diff)
+                    return $"Tick {a.tick} {diff.Item}: {diff.Left} != {diff.Right}";
             }
             return null;
+        }
+
+        internal (string Item, string Left, string Right)? FirstCategoryDifference(TickDigest other)
+        {
+            for (int i = 0; i < hashes.Length; i++)
+                if (hashes[i] != other.hashes[i])
+                    return (((Category)i).ToString(), hashes[i].ToString("X16"), other.hashes[i].ToString("X16"));
+            return null;
+        }
+
+        internal static string Csv(IEnumerable<TickDigest> ticks)
+        {
+            var text = new StringBuilder("Tick");
+            for (int i = 0; i < (int)Category.Count; i++) text.Append(',').Append((Category)i);
+            text.Append('\n');
+            foreach (var row in ticks)
+            {
+                text.Append(row.tick);
+                foreach (ulong value in row.hashes) text.Append(',').Append(value.ToString("X16"));
+                text.Append('\n');
+            }
+            return text.ToString();
         }
 
         public static TickDigest Capture(EntityManager manager, Entity match)
