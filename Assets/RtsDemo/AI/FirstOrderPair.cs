@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using UnityEngine;
@@ -49,11 +51,16 @@ namespace RtsDemo.AI
             if (first.Input?.Candidates?.Count != 2 ||
                 first.Input.Candidates[0].Choice != FirstOrderChoice.Produce111 ||
                 first.Input.Candidates[1].Choice != FirstOrderChoice.UpgradeT2 ||
+                first.Line.Occupied || !first.Line.Equals(second.Line) ||
+                first.EqualAuthorityChoice != second.EqualAuthorityChoice ||
                 JsonUtility.ToJson(first.Input) != JsonUtility.ToJson(second.Input))
                 return FirstOrderPairIssue.Inputs;
             int prefix = first.CommandCountBefore;
             if (prefix < 0 || prefix != second.CommandCountBefore || a.TargetIndex != b.TargetIndex ||
-                a.Commands == null || b.Commands == null || a.Commands.Count < prefix || b.Commands.Count < prefix)
+                a.Commands == null || b.Commands == null || a.Commands.Count < prefix || b.Commands.Count < prefix ||
+                a.RecoveryChanges == null || b.RecoveryChanges == null ||
+                !PriorRecovery(a, prefix).SequenceEqual(PriorRecovery(b, prefix)) ||
+                !SingleIntervention(a) || !SingleIntervention(b))
                 return FirstOrderPairIssue.History;
             for (int i = 0; i < prefix; i++)
                 if (!a.Commands[i].Equals(b.Commands[i])) return FirstOrderPairIssue.History;
@@ -66,6 +73,22 @@ namespace RtsDemo.AI
             if (issue != FirstOrderPairIssue.None) return issue;
             return left.Team != right.Team || !left.Area.Equals(right.Area)
                 ? FirstOrderPairIssue.Source : FirstOrderPairIssue.None;
+        }
+
+        static IEnumerable<FirstOrderRecoveryChange> PriorRecovery(FirstOrderTrace trace, int commands) =>
+            trace.RecoveryChanges.Where(change => change.Tick < trace.TargetTick ||
+                change.Tick == trace.TargetTick && change.CommandCountBefore <= commands);
+
+        static bool SingleIntervention(FirstOrderTrace trace)
+        {
+            for (int i = 0; i < trace.Decisions.Count; i++)
+            {
+                if (i == trace.TargetIndex) continue;
+                var turn = trace.Decisions[i];
+                if (turn == null || turn.Intended != FirstOrderPolicy.C0 || turn.Actual != FirstOrderPolicy.C0 ||
+                    turn.Status == FirstOrderStatus.MissingReceipt) return false;
+            }
+            return true;
         }
 
         static FirstOrderDecision Target(FirstOrderTrace trace)
@@ -90,11 +113,14 @@ namespace RtsDemo.AI
             if (turn.Choice != candidate.Choice || turn.CommandIndex != turn.CommandCountBefore ||
                 turn.CommandIndex >= trace.Commands.Count || command.FactorySimId != turn.FactoryId ||
                 command.NewOrderId == 0 || !command.ExitPosition.Equals(candidate.Position) ||
+                command.TargetModule != (build ? FactoryModuleKind.Land : FactoryModuleKind.None) ||
                 command.TargetUnitId != (build ? 111 : 0) || command.UpgradeBaseTier != (build ? 0 : TechTier.T2))
                 return FirstOrderPairIssue.Command;
             var issued = trace.Commands[turn.CommandIndex].Event;
             if (issued.OrderId != command.NewOrderId || issued.ActorSimId != turn.FactoryId ||
                 issued.Tick != turn.Tick || issued.SeatIndex != turn.Seat || issued.UnitId != command.TargetUnitId ||
+                issued.FactoryModule != command.TargetModule || !issued.Position.Equals(command.ExitPosition) ||
+                issued.TechTier != (build ? TechTier.T1 : TechTier.T2) ||
                 issued.EventKind != (build ? AiEventKind.ProductionOrdered : AiEventKind.TierRequested))
                 return FirstOrderPairIssue.Command;
             var created = turn.Order;
@@ -103,6 +129,9 @@ namespace RtsDemo.AI
                 created.UnitId != (build ? 111 : 108) || created.UpgradeTier != command.UpgradeBaseTier ||
                 !created.Position.Equals(command.ExitPosition)) return FirstOrderPairIssue.Order;
             if (report == null || report.Issue != FirstOrderIssue.None) return FirstOrderPairIssue.ObserverError;
+            if (report.Opening != trace.Opening || report.Seed != trace.Seed || report.Team != issued.TeamIndex ||
+                report.Branch != turn.Intended || report.Seat != turn.Seat || report.FactoryId != turn.FactoryId ||
+                report.DecisionTick != turn.Tick || report.FirstOrderId != created.Id) return FirstOrderPairIssue.Source;
             var first = report.Orders?.Find(record => record != null && record.Order.Id == created.Id);
             if (first == null || first.AcceptedTick != turn.Tick || first.Order.Kind != created.Kind ||
                 first.Order.ProducerId != created.ProducerId || first.Order.SeatIndex != created.SeatIndex ||
@@ -110,14 +139,23 @@ namespace RtsDemo.AI
                 first.Events == null || first.Events.Count == 0 || first.Events[0].Kind != OrderEventKind.Accepted ||
                 first.Events[^1].Kind != first.LastEvent || !Reconciles(first, created, report.Latest.Tick))
                 return FirstOrderPairIssue.MissingOutcome;
+            return ValidWindow(report) ? FirstOrderPairIssue.None : FirstOrderPairIssue.MissingWindow;
+        }
+
+        static bool ValidWindow(FirstOrderReport report)
+        {
+            const int steps = 60 * MatchState.TickRate;
             var window = report.At60;
-            if (Rank(window.Result) < 0 || window.Tick < turn.Tick || window.ElapsedTicks != window.Tick - turn.Tick + 1 ||
-                window.ElapsedTicks > 1800 || report.Latest.Tick < window.Tick ||
-                (window.Result == FirstOrderResult.Fighting ? window.ElapsedTicks != 1800 :
-                    report.End != FirstOrderEnd.Official || window.Tick != report.Latest.Tick ||
-                    window.Result != report.Latest.Result))
-                return FirstOrderPairIssue.MissingWindow;
-            return FirstOrderPairIssue.None;
+            if (Rank(window.Result) < 0 || window.Tick < report.DecisionTick || window.Tick > report.Latest.Tick ||
+                window.ElapsedTicks != window.Tick - report.DecisionTick + 1 || window.ElapsedTicks > steps)
+                return false;
+            if (report.End == FirstOrderEnd.Official)
+            {
+                var result = report.WinningTeam == report.Team ? FirstOrderResult.Victory : FirstOrderResult.Defeat;
+                if (report.WinningTeam is < 0 or > 1 || report.Latest.Result != result) return false;
+                if (window.Tick == report.Latest.Tick) return window.Result == result;
+            }
+            return window.Result == FirstOrderResult.Fighting && window.ElapsedTicks == steps;
         }
 
         static bool Reconciles(FactoryOrderOutcome outcome, WorkOrder created, uint through)

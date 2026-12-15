@@ -15,7 +15,7 @@ namespace RtsDemo.AI
         Accepted, Paused, Stalled, Resumed, AwaitingDelivery, Upgraded, Delivered, Canceled, Orphaned, Unfinished
     }
 
-    public enum FirstOrderIssue : byte { None, MissingFactory, MissingTick, MissingOrder, MissingDelivery }
+    public enum FirstOrderIssue : byte { None, MissingFactory, MissingTick, MissingOrder, MissingDelivery, Exception }
 
     [Serializable]
     public struct FirstOrderDefenseArea
@@ -81,6 +81,7 @@ namespace RtsDemo.AI
         public OrderEventKind LastEvent;
         public List<OrderEvent> Events = new();
         public List<OrderPayment> Payments = new();
+        public float TransferredMass, TransferredEnergy;
         public uint AcceptedTick, PaidTick, UpgradeTick, DeliveryTick, UnitSimId, ArrivalTick;
         public TechTier ProductTier;
         internal Entity Unit;
@@ -130,12 +131,13 @@ namespace RtsDemo.AI
     }
 
     public enum FirstOrderResult : byte { Unobserved, Fighting, Victory, Defeat, Unresolved }
-    public enum FirstOrderEnd : byte { Running, Official, TickLimit }
+    public enum FirstOrderEnd : byte { Running, Official, TickLimit, Exception }
 
     [Serializable]
     public struct FirstOrderWindow
     {
         public uint Tick, ElapsedTicks, MassStallTicks, EnergyStallTicks;
+        public int Deliveries;
         public FirstOrderResult Result;
         public double FriendlyLoss, EnemyLoss, FriendlyFrontLoss, EnemyFrontLoss;
         public readonly double NetLossAdvantage => EnemyLoss - FriendlyLoss;
@@ -149,16 +151,30 @@ namespace RtsDemo.AI
         public FirstOrderWindow Latest, At30, At60, At120;
         public FirstOrderEnd End;
         public int WinningTeam = -1;
-        public byte Team;
+        public string Opening;
+        public uint Seed;
+        public byte Team, Seat;
+        public uint DecisionTick, FactoryId, FirstOrderId;
+        public FirstOrderPolicy Branch;
         public uint FirstT2DeliveryTick;
         public FirstOrderDefenseArea Area;
         public uint FirstArrivalTick, FirstArrivalOrderId, FirstOrderArrivalTick;
         public uint FactoryLostTick, SeatEliminatedTick;
         public FirstOrderIssue Issue;
         public uint IssueTick, IssueOrderId;
+        public string Error;
         Entity factory;
         uint beforeMassStall, beforeEnergyStall;
         double beforeFriendlyLoss, beforeEnemyLoss;
+
+        public void MarkException(uint tick, string reason)
+        {
+            if (Issue != FirstOrderIssue.None) return;
+            End = FirstOrderEnd.Exception;
+            Issue = FirstOrderIssue.Exception;
+            IssueTick = tick;
+            Error = reason;
+        }
 
         internal void Begin(DoctrineContext context, Entity producer)
         {
@@ -185,49 +201,82 @@ namespace RtsDemo.AI
                 return;
             }
             Latest.Tick = tick;
+            if (tick == target.Tick)
+            {
+                DecisionTick = tick;
+                FirstOrderId = target.Order.Id;
+            }
             Latest.ElapsedTicks = tick - target.Tick + 1;
             var state = manager.GetComponentData<MatchState>(match);
             WinningTeam = state.WinningTeam;
             Latest.Result = !state.Finished ? FirstOrderResult.Fighting :
                 WinningTeam == Team ? FirstOrderResult.Victory : FirstOrderResult.Defeat;
             if (state.Finished) End = FirstOrderEnd.Official;
+
+            var economy = ObserveBattle(manager, match);
+            if (Issue != FirstOrderIssue.None) return;
+            ObserveOrders(manager, match, economy);
+            if (Issue != FirstOrderIssue.None) return;
+            ObserveArrivals(manager);
+            Capture(ref At30, 30);
+            Capture(ref At60, 60);
+            Capture(ref At120, 120);
+            // An exact final observation may still cover a full window.
+            if (!state.Finished && tick == TickLimit)
+            {
+                End = FirstOrderEnd.TickLimit;
+                Latest.Result = FirstOrderResult.Unresolved;
+            }
+        }
+
+        SeatEconomy ObserveBattle(EntityManager manager, Entity match)
+        {
             foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
             {
-                if (ledger.SeatIndex == target.Seat) Latest.FriendlyLoss = ledger.MassLost - beforeFriendlyLoss;
+                if (ledger.SeatIndex == Seat) Latest.FriendlyLoss = ledger.MassLost - beforeFriendlyLoss;
                 else Latest.EnemyLoss = ledger.MassLost - beforeEnemyLoss;
             }
             foreach (var loss in manager.GetBuffer<BattlefieldLoss>(match, true))
             {
                 if (!Area.Contains(loss.Position)) continue;
-                if (loss.Seat == target.Seat) Latest.FriendlyFrontLoss += loss.Mass;
+                if (loss.Seat == Seat) Latest.FriendlyFrontLoss += loss.Mass;
                 else Latest.EnemyFrontLoss += loss.Mass;
             }
             if (FactoryLostTick == 0 && !manager.HasComponent<UniversalFactoryState>(factory))
             {
-                if (manager.HasComponent<Wreckage>(factory)) FactoryLostTick = tick;
+                if (manager.HasComponent<Wreckage>(factory)) FactoryLostTick = Latest.Tick;
                 else
                 {
                     Issue = FirstOrderIssue.MissingFactory;
-                    IssueTick = tick;
-                    return;
+                    IssueTick = Latest.Tick;
+                    return default;
                 }
             }
             foreach (var row in manager.GetBuffer<SeatState>(match, true))
-                if (row.SeatIndex == target.Seat) SeatEliminatedTick = row.EliminationTick;
-            SeatEconomy seat = default;
+                if (row.SeatIndex == Seat) SeatEliminatedTick = row.EliminationTick;
             foreach (var economy in manager.GetBuffer<SeatEconomy>(match, true))
             {
-                if (economy.SeatIndex != target.Seat) continue;
-                seat = economy;
+                if (economy.SeatIndex != Seat) continue;
                 Latest.MassStallTicks = economy.MassStallTicks - beforeMassStall;
                 Latest.EnergyStallTicks = economy.EnergyStallTicks - beforeEnergyStall;
+                return economy;
             }
+            return default;
+        }
+
+        void ObserveOrders(EntityManager manager, Entity match, in SeatEconomy seat)
+        {
+            uint tick = Latest.Tick;
             foreach (var receipt in manager.GetBuffer<FactoryRetoolReceipt>(match, true))
             {
                 var created = receipt.Order;
-                if (receipt.Tick != tick || created.Id == 0 || created.SeatIndex != target.Seat ||
-                    created.ProducerId != target.FactoryId) continue;
-                var accepted = new FactoryOrderOutcome { AcceptedTick = tick, Order = created };
+                if (receipt.Tick != tick || created.Id == 0 || created.SeatIndex != Seat ||
+                    created.ProducerId != FactoryId) continue;
+                var accepted = new FactoryOrderOutcome
+                {
+                    AcceptedTick = tick, Order = created,
+                    TransferredMass = created.InvestedMass, TransferredEnergy = created.InvestedEnergy
+                };
                 accepted.Note(tick, OrderEventKind.Accepted);
                 Orders.Add(accepted);
             }
@@ -240,16 +289,17 @@ namespace RtsDemo.AI
                 bool found = false;
                 foreach (var order in orders)
                 {
-                    if (order.Id != outcome.Order.Id || order.ProducerId != target.FactoryId ||
-                        order.SeatIndex != target.Seat || order.Kind != outcome.Order.Kind ||
+                    if (order.Id != outcome.Order.Id || order.ProducerId != FactoryId ||
+                        order.SeatIndex != Seat || order.Kind != outcome.Order.Kind ||
                         order.UnitId != outcome.Order.UnitId) continue;
                     found = true;
                     outcome.Settle(order, tick, deliveries, seat);
+                    if (outcome.DeliveryTick == tick) Latest.Deliveries++;
                     // C0 cancels a lost factory's upgrade but may retain an
                     // active or paused production row, including after defeat.
                     if (FactoryLostTick != 0 && order.Status <= WorkStatus.Paused)
                         outcome.Note(tick, OrderEventKind.Orphaned);
-                    else if ((state.Finished || tick == TickLimit) && order.Status <= WorkStatus.Paused)
+                    else if ((End == FirstOrderEnd.Official || tick == TickLimit) && order.Status <= WorkStatus.Paused)
                         outcome.Note(tick, OrderEventKind.Unfinished);
                     if (FirstT2DeliveryTick == 0 && outcome.ProductTier == TechTier.T2)
                         FirstT2DeliveryTick = outcome.DeliveryTick;
@@ -264,25 +314,21 @@ namespace RtsDemo.AI
                     return;
                 }
             }
+        }
+
+        void ObserveArrivals(EntityManager manager)
+        {
             foreach (var outcome in Orders)
             {
                 if (outcome.DeliveryTick == 0 || outcome.ArrivalTick != 0 ||
                     !manager.HasComponent<Health>(outcome.Unit)) continue;
                 var position = manager.GetComponentData<UnitPose>(outcome.Unit).Position;
                 if (!Area.Arrived(position)) continue;
-                outcome.ArrivalTick = tick;
-                if (outcome.Order.Id == target.Order.Id) FirstOrderArrivalTick = tick;
+                outcome.ArrivalTick = Latest.Tick;
+                if (outcome.Order.Id == FirstOrderId) FirstOrderArrivalTick = Latest.Tick;
                 if (FirstArrivalTick != 0) continue;
-                FirstArrivalTick = tick;
+                FirstArrivalTick = Latest.Tick;
                 FirstArrivalOrderId = outcome.Order.Id;
-            }
-            Capture(ref At30, 30);
-            Capture(ref At60, 60);
-            Capture(ref At120, 120);
-            if (!state.Finished && tick == TickLimit)
-            {
-                End = FirstOrderEnd.TickLimit;
-                Latest.Result = FirstOrderResult.Unresolved;
             }
         }
 

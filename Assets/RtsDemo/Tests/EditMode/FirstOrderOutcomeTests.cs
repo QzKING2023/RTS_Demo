@@ -368,8 +368,17 @@ namespace RtsDemo.Tests
         }
 
         [TestCase("Source")]
+        [TestCase("foreign report", "Source")]
+        [TestCase("impossible winner", "MissingWindow")]
+        [TestCase("wrong module", "Command")]
+        [TestCase("wrong event position", "Command")]
+        [TestCase("wrong factory", "MissingOutcome")]
         [TestCase("MissingTarget")]
         [TestCase("Inputs")]
+        [TestCase("line", "Inputs")]
+        [TestCase("equal authority", "Inputs")]
+        [TestCase("recovery", "History")]
+        [TestCase("extra intervention", "History")]
         [TestCase("History")]
         [TestCase("RuleFallback")]
         [TestCase("Unaccepted")]
@@ -378,7 +387,7 @@ namespace RtsDemo.Tests
         [TestCase("MissingOutcome")]
         [TestCase("MissingWindow")]
         [TestCase("ObserverError")]
-        public void InvalidExportsKeepTheReasonAndReceiveNoPreferenceLabel(string changed)
+        public void InvalidExportsKeepTheReasonAndReceiveNoPreferenceLabel(string changed, string expected = null)
         {
             var left = Branch(FirstOrderPolicy.Produce111, 0, 0, 17);
             var right = Branch(FirstOrderPolicy.UpgradeT2, 0, 0, -17);
@@ -388,8 +397,34 @@ namespace RtsDemo.Tests
             switch (changed)
             {
                 case "Source": trace.Seed++; break;
+                case "foreign report":
+                    using (var world = AtlasFirstOrderScenario.Create())
+                    {
+                        var foreign = AtlasFirstOrders.Attach(world.Manager, world.Match, "another opening",
+                            FirstOrderPolicy.UpgradeT2, 1, 0, 2);
+                        world.StepAiFull();
+                        world.Kill(0);
+                        Continue(world, 1);
+                        report = foreign.Report;
+                    }
+                    break;
+                case "impossible winner": report.WinningTeam = 0; break;
+                case "wrong module": target.Command.TargetModule = FactoryModuleKind.Naval; break;
+                case "wrong event position":
+                    var command = trace.Commands[target.CommandIndex];
+                    command.Event.Position.x++;
+                    trace.Commands[target.CommandIndex] = command;
+                    break;
+                case "wrong factory": report.Orders[0].Order.ProducerId++; break;
                 case "MissingTarget": trace.TargetIndex = -1; break;
                 case "Inputs": target.Input.Committed.x++; break;
+                case "line": target.Line.AssignmentId++; break;
+                case "equal authority": target.EqualAuthorityChoice = FirstOrderChoice.None; break;
+                case "recovery":
+                    trace.RecoveryChanges.Add(new FirstOrderRecoveryChange
+                        { Tick = 1, Seat = 0, Previous = FirstOrderRecoveryReason.PowerDeficit });
+                    break;
+                case "extra intervention": trace.Decisions.Add(target); break;
                 case "History": target.CommandCountBefore++; break;
                 case "RuleFallback": target.Actual = FirstOrderPolicy.C0; break;
                 case "Unaccepted": target.Status = FirstOrderStatus.Rejected; break;
@@ -401,7 +436,7 @@ namespace RtsDemo.Tests
             }
             var pair = FirstOrderPair.Compare(left.Trace, left.Report, trace, report);
             Assert.That(pair.Preference, Is.EqualTo(FirstOrderPreference.Invalid));
-            Assert.That(pair.Issue.ToString(), Is.EqualTo(changed));
+            Assert.That(pair.Issue.ToString(), Is.EqualTo(expected ?? changed));
         }
 
         [TestCase(false)]
@@ -446,6 +481,68 @@ namespace RtsDemo.Tests
             }
             var pair = FirstOrderPair.Compare(produce.Trace, report, upgrade.Trace, upgrade.Report);
             Assert.That(pair.Issue, Is.EqualTo(FirstOrderPairIssue.MissingOutcome));
+        }
+
+        [TestCase(FirstOrderPolicy.C0, FirstOrderStatus.NoCommand, 0)]
+        [TestCase(FirstOrderPolicy.EqualAuthority, FirstOrderStatus.Accepted, 1)]
+        public void TargetedBaselinesStillReportBattleResultsWithOrWithoutAnOrder(
+            FirstOrderPolicy policy, FirstOrderStatus status, int units)
+        {
+            bool c0 = policy == FirstOrderPolicy.C0;
+            using var world = c0 ? AtlasFirstOrderScenario.Create(0, 0) : AtlasFirstOrderScenario.Create(90, 360);
+            if (c0) world.Kill(4);
+            var run = Start(world, policy);
+            HoldAtHome(world);
+            Continue(world, 1799);
+            var report = run.Report;
+            Assert.That(run.Target.Status, Is.EqualTo(status));
+            Assert.That(report.At60.Result, Is.EqualTo(FirstOrderResult.Fighting));
+            Assert.That(report.At60.Deliveries, Is.EqualTo(units));
+            Assert.That(report.Orders.Count, Is.EqualTo(units));
+            Assert.That(report.DecisionTick, Is.EqualTo(1));
+            Assert.That(report.FirstOrderId, Is.EqualTo(run.Target.Order.Id));
+            Assert.That(report.FactoryId, Is.EqualTo(2));
+            Assert.That(report.Branch, Is.EqualTo(policy));
+            Assert.That(report.Issue, Is.EqualTo(FirstOrderIssue.None));
+        }
+
+        [Test]
+        public void AnExceptionAfterTheWindowPreservesItsCauseAndPreventsPairing()
+        {
+            var produce = Branch(FirstOrderPolicy.Produce111, 0, 35);
+            var upgrade = Branch(FirstOrderPolicy.UpgradeT2, 0, 0);
+            upgrade.Report.MarkException(1801, "observer failed to capture the tick");
+            var saved = JsonUtility.FromJson<FirstOrderReport>(JsonUtility.ToJson(upgrade.Report));
+            Assert.That(saved.At60.Result, Is.EqualTo(FirstOrderResult.Fighting));
+            Assert.That(saved.End, Is.EqualTo(FirstOrderEnd.Exception));
+            Assert.That(saved.IssueTick, Is.EqualTo(1801));
+            Assert.That(saved.Error, Is.EqualTo("observer failed to capture the tick"));
+            var pair = FirstOrderPair.Compare(produce.Trace, produce.Report, upgrade.Trace, saved);
+            Assert.That(pair.Preference, Is.EqualTo(FirstOrderPreference.Invalid));
+            Assert.That(pair.Issue, Is.EqualTo(FirstOrderPairIssue.ObserverError));
+        }
+
+        [Test]
+        public void AReplacementKeepsTheCanceledOrderAndSeparatesTransferredInvestmentFromPayments()
+        {
+            using var world = AtlasFirstOrderScenario.Create();
+            var run = Start(world, FirstOrderPolicy.Produce111);
+            Continue(world, 44);
+            FollowUp(world, 112);
+            Continue(world, 45);
+
+            var canceled = run.Report.Orders.First();
+            var next = run.Report.Orders.Last();
+            Assert.That(canceled.LastEvent, Is.EqualTo(OrderEventKind.Canceled));
+            Assert.That(canceled.Events.Last().Tick, Is.EqualTo(46));
+            Assert.That(canceled.UnitSimId, Is.Zero);
+            Assert.That(canceled.Order.InvestedMass, Is.EqualTo(17.5).Within(.01));
+            Assert.That(run.Report.FactoryLostTick, Is.Zero);
+            Assert.That(next.Order.UnitId, Is.EqualTo(112));
+            Assert.That(next.TransferredMass, Is.EqualTo(17.5).Within(.01));
+            Assert.That(next.TransferredEnergy, Is.EqualTo(60).Within(.01));
+            Assert.That(next.Payments.Sum(p => p.Mass), Is.EqualTo(17.5).Within(.01));
+            Assert.That(next.DeliveryTick, Is.EqualTo(90));
         }
 
         [Test]

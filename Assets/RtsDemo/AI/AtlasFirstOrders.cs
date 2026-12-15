@@ -8,7 +8,7 @@ namespace RtsDemo.AI
     public sealed class AtlasFirstOrders
     {
         public FirstOrderTrace Trace { get; }
-        public FirstOrderReport Report { get; } = new();
+        public FirstOrderReport Report { get; }
         public FirstOrderDecision Target { get; private set; }
         internal Entity Match { get; }
         readonly FirstOrderPolicy policy;
@@ -28,6 +28,10 @@ namespace RtsDemo.AI
             {
                 Opening = opening, Seed = seed, Branch = policy,
                 TargetTick = tick, TargetSeat = seat, TargetFactoryId = factoryId
+            };
+            Report = new FirstOrderReport
+            {
+                Opening = opening, Seed = seed, Branch = policy, Seat = seat, FactoryId = factoryId
             };
         }
 
@@ -132,7 +136,7 @@ namespace RtsDemo.AI
                     decision.Rejection != FactoryRetoolRejection.None ? FirstOrderStatus.Rejected : FirstOrderStatus.MissingReceipt;
                 if (accepted) decision.Order = order;
             }
-            if (Target?.Status == FirstOrderStatus.Accepted)
+            if (Target != null)
                 Report.Record(manager, Match, Target, completedTick);
         }
     }
