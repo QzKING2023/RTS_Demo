@@ -212,6 +212,12 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < reclaimedBySeat.Length; i++) reclaimedBySeat[i] = 0;
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
+            Entity deliveryLog = Entity.Null;
+            if (SystemAPI.TryGetSingletonBuffer<ProductionDelivery>(out var deliveries))
+            {
+                deliveries.Clear();
+                deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
+            }
             Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated);
             for (int i = 0; i < economy.Length; i++)
             {
@@ -248,7 +254,7 @@ namespace RtsDemo.Simulation
                 PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map, buildPower);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes);
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes, deliveryLog);
                 economy[i] = seat;
             }
 
@@ -868,7 +874,8 @@ namespace RtsDemo.Simulation
 
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
             EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
-            ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes)
+            ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes,
+            Entity deliveryLog)
         {
             for (int i = 0; i < requests.Length; i++)
             {
@@ -913,8 +920,13 @@ namespace RtsDemo.Simulation
                     depositClaims[cell] = participants.Length;
                 }
                 var owner = seats[seatSlot];
-                SimulationUnitFactory.Create(commands, request.Definition, pose,
+                var spawned = SimulationUnitFactory.Create(commands, request.Definition, pose,
                     new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId, cyst: cyst);
+                if (deliveryLog != Entity.Null && order.Kind == WorkKind.Production)
+                    commands.AppendToBuffer(deliveryLog, new ProductionDelivery
+                    {
+                        OrderId = order.Id, SimId = match.NextSimId, Unit = spawned, Tier = request.Definition.Identity.Tier
+                    });
                 SeatLedger.RecordBuilt(ledger, seat, request.Definition.Identity);
                 if (outcomes.IsCreated && order.Kind == WorkKind.Production && SeatLedger.IsExperimental(request.Definition.Identity))
                     outcomes.Add(new DoctrineOutcome { Kind = DoctrineOutcomeKind.ExperimentalCompleted, Seat = seat,

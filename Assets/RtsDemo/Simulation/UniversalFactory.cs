@@ -52,6 +52,16 @@ namespace RtsDemo.Simulation
         public WorkOrder Order;
     }
 
+    // Optional settlement evidence. The command buffer resolves Unit to the
+    // created entity at playback, even for identical products in the same tick.
+    [InternalBufferCapacity(0)]
+    public struct ProductionDelivery : IBufferElementData
+    {
+        public uint OrderId, SimId;
+        public Entity Unit;
+        public TechTier Tier;
+    }
+
     public struct RetoolResult
     {
         public float Progress, RetainedMass, RetainedEnergy, LostMass, LostEnergy;

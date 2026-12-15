@@ -8,6 +8,7 @@ namespace RtsDemo.AI
     public sealed class AtlasFirstOrders
     {
         public FirstOrderTrace Trace { get; }
+        public FirstOrderReport Report { get; }
         public FirstOrderDecision Target { get; private set; }
         internal Entity Match { get; }
         readonly FirstOrderPolicy policy;
@@ -28,10 +29,15 @@ namespace RtsDemo.AI
                 Opening = opening, Seed = seed, Branch = policy,
                 TargetTick = tick, TargetSeat = seat, TargetFactoryId = factoryId
             };
+            Report = new FirstOrderReport
+            {
+                Opening = opening, Seed = seed, Branch = policy, Seat = seat, FactoryId = factoryId
+            };
         }
 
         public static AtlasFirstOrders Attach(EntityManager manager, Entity match, string opening,
-            FirstOrderPolicy policy = FirstOrderPolicy.C0, uint tick = 0, byte seat = 0, uint factoryId = 0)
+            FirstOrderPolicy policy = FirstOrderPolicy.C0, uint tick = 0, byte seat = 0, uint factoryId = 0,
+            FirstOrderDefenseArea? defense = null)
         {
             if (string.IsNullOrWhiteSpace(opening)) throw new ArgumentException(nameof(opening));
             if (!Enum.IsDefined(typeof(FirstOrderPolicy), policy) || policy == FirstOrderPolicy.None ||
@@ -41,10 +47,17 @@ namespace RtsDemo.AI
             if (!manager.HasComponent<StrategicAiSeed>(match) || manager.HasComponent<LargeMatchMacroConfig>(match) ||
                 manager.GetComponentData<MatchState>(match).Tick != 0 || ai.FirstOrders?.Match == match)
                 throw new InvalidOperationException("Attach once at the start of an ordinary AI match.");
-            manager.AddBuffer<FactoryRetoolReceipt>(match);
             var outcomes = manager.World.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
-            return ai.FirstOrders = outcomes.FirstOrders = new AtlasFirstOrders(match, opening,
+            var run = new AtlasFirstOrders(match, opening,
                 manager.GetComponentData<StrategicAiSeed>(match).Value, policy, tick, seat, factoryId);
+            if (tick != 0)
+            {
+                run.Report.Area = defense ?? FirstOrderDefenseArea.Midfield(manager, seat);
+                manager.AddBuffer<ProductionDelivery>(match);
+                manager.AddBuffer<BattlefieldLoss>(match);
+            }
+            manager.AddBuffer<FactoryRetoolReceipt>(match);
+            return ai.FirstOrders = outcomes.FirstOrders = run;
         }
 
         internal FirstOrderRecovery TrackRecovery(DoctrineContext c, FirstOrderRecovery facts, bool restoringPower)
@@ -79,6 +92,7 @@ namespace RtsDemo.AI
             {
                 Trace.TargetIndex = Trace.Decisions.Count;
                 Target = decision;
+                Report.Begin(c, actor.Entity);
             }
             Trace.Decisions.Add(decision);
             return decision;
@@ -97,7 +111,7 @@ namespace RtsDemo.AI
 
         internal void Settle(EntityManager manager, uint completedTick)
         {
-            if (settled == Trace.Decisions.Count) return;
+            if (settled == Trace.Decisions.Count && Target == null) return;
             var receipts = manager.GetBuffer<FactoryRetoolReceipt>(Match, true);
             while (settled < Trace.Decisions.Count)
             {
@@ -122,6 +136,8 @@ namespace RtsDemo.AI
                     decision.Rejection != FactoryRetoolRejection.None ? FirstOrderStatus.Rejected : FirstOrderStatus.MissingReceipt;
                 if (accepted) decision.Order = order;
             }
+            if (Target != null)
+                Report.Record(manager, Match, Target, completedTick);
         }
     }
 }
