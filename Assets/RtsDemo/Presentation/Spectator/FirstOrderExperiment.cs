@@ -16,6 +16,7 @@ namespace RtsDemo.Presentation
         FirstOrderExperiment() { }
 
         public bool NeedsTarget => Target == "FirstPair";
+        FirstOrderTarget Location => new((uint)Tick, (byte)Seat, (uint)FactoryId);
         string Opening => $"Ordinary/{Map}/{Seed}/Atlas-vs-Atlas";
 
         public static FirstOrderExperiment FromJson(string json)
@@ -25,10 +26,9 @@ namespace RtsDemo.Presentation
             if (experiment.Map != nameof(MapPreset.TwinStraits) || experiment.Seed != 42 ||
                 experiment.Purpose != "DiagnosticOnly")
                 throw new ArgumentException("03A uses only TwinStraits seed 42 for diagnostics.");
-            if (experiment.NeedsTarget && experiment.Tick == 0 && experiment.Seat == 0 && experiment.FactoryId == 0)
-                return experiment;
-            if (experiment.Target != "Exact" || experiment.Tick < 1 || experiment.Tick > FirstOrderReport.TickLimit ||
-                experiment.Seat is not (0 or 4) || experiment.FactoryId < 1)
+            if (experiment.Tick < 0 || experiment.Tick > FirstOrderReport.TickLimit ||
+                experiment.Seat is not (0 or 4) || experiment.FactoryId < 0 ||
+                (experiment.Location.Specified ? experiment.Target != "Exact" : !experiment.NeedsTarget))
                 throw new ArgumentException("Use FirstPair with zero coordinates or Exact with Tick, Seat (0 or 4) and FactoryId.");
             return experiment;
         }
@@ -58,7 +58,7 @@ namespace RtsDemo.Presentation
         }
 
         internal AtlasFirstOrders Attach(EntityManager manager, Entity match, FirstOrderPolicy policy) =>
-            AtlasFirstOrders.Attach(manager, match, Opening, policy, (uint)Tick, (byte)Seat, (uint)FactoryId);
+            AtlasFirstOrders.Attach(manager, match, Opening, policy, Location);
 
         public AtlasFirstOrders Launch(SpectatorBootstrap spectator, FirstOrderPolicy policy)
         {

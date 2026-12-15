@@ -13,7 +13,7 @@ namespace RtsDemo.Tests
     // so the same fixture can continue with either C0 or a fixed follow-up order.
     internal static class AtlasFirstOrderScenario
     {
-        internal static CombatTestWorld Create(int mass = 210, int energy = 720)
+        internal static CombatTestWorld Create(float mass = 210, float energy = 720)
         {
             var seat = CombatTestWorld.Funded(0, 4, 4, 101, 108, 106, 107, 109, 111, 113);
             seat.StartingMass = mass;
@@ -69,6 +69,18 @@ namespace RtsDemo.Tests
             Assert.That(trace.Commands[0].Destination, Is.EqualTo(movement.Destination));
             world.StepFull();
             Assert.That(world.Orders.Length, Is.EqualTo(issued ? 1 : 0));
+        }
+
+        [TestCase(1u, 0u), TestCase(0u, 2u)]
+        public void AnIncompleteTargetCannotSilentlyBecomeUntargetedObservation(uint tick, uint factory)
+        {
+            using var world = AtlasFirstOrderScenario.Create();
+            Assert.Throws<System.ArgumentException>(() => AtlasFirstOrders.Attach(
+                world.Manager, world.Match, "partial", FirstOrderPolicy.C0, tick, 0, factory));
+            var observation = AtlasFirstOrders.Attach(world.Manager, world.Match, "untargeted");
+            world.StepAiFull();
+            Assert.That(observation.Trace.Decisions, Is.Not.Empty);
+            Assert.That(observation.Target, Is.Null);
         }
 
         [TestCase(1, 0, 2, true), TestCase(2, 0, 2, false)]

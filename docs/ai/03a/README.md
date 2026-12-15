@@ -27,7 +27,7 @@ $s | Select-Object Preference, Issue, Errors, NegativeControl
 
 `FirstPair` 先用原规则从 Tick 0 观察到第一个同时可列两项的母厂轮次，按教条实际遍历顺序取第一处。程序写出 `resolved.json`，再从 Tick 0 分别启动四条分支。每条分支在真实 [SpectatorBootstrap](../../../Assets/RtsDemo/Presentation/SpectatorBootstrap.cs) 和独立 [BatchMatchRunner](../../../Assets/RtsDemo/Presentation/Spectator/BatchMatchRunner.cs) 中各跑一场。两端各自计算决策和结算，使用同一 [默认目录](../../../Assets/RtsDemo/Units/DefaultUnitCatalog.asset)。观战端在 PlayMode 暂停自动播放，推进真实固定步系统组，核对仿真与策略，不评估画质或帧率。无需改源码、临时回调、历史回放、已构建的程序或训练权重。
 
-[实验入口](../../../Assets/RtsDemo/Presentation/Spectator/FirstOrderExperiment.cs)只绑定本场。常规启动和用原配置重开都保留原规则。默认测试若未指定两个参数会跳过这项长复跑。指定输出目录须为空，以免将两次结果混在一起。
+[实验入口](../../../Assets/RtsDemo/Presentation/Spectator/FirstOrderExperiment.cs)只绑定本场。实验要求普通 1v1，双方各一席。直接调用 `AtlasFirstOrders.Attach` 也会在接入前检查席位。常规启动和用原配置重开都保留原规则。默认测试若未指定两个参数会跳过这项长复跑。指定输出目录须为空，以免将两次结果混在一起。
 
 ## 逐项核对
 
@@ -35,6 +35,12 @@ $s | Select-Object Preference, Issue, Errors, NegativeControl
 2. `spectator/<策略>.json` 与 `batch/<策略>.json` 保存两端独立记录。`Trace.Decisions[Trace.TargetIndex]` 对应首单。`CommandCountBefore` 给出此前已发命令数，`CommandIndex` 指向 `Trace.Commands` 中的有序命令。两项索引从 0 起，−1 表示无对应记录。按 `Event.Tick` 可查看同轮其他命令。`Input.Excluded`、`Line`、`RecoveryChanges` 和 `Opportunities` 分别记录排除理由、占线、抢救变化与机会统计。枚举表见 [FirstOrderTrace](../../../Assets/RtsDemo/AI/FirstOrderTrace.cs)。
 3. `Status` 区分未发令、提交、受理、拒绝和回执缺失。仅 `Accepted` 建单。用席位、母厂和 `Order.Id` 关联 `Report.Orders`，逐项复核 `Payments`、`Events`、实际生成的 `UnitSimId` 和到达时刻。`PaidTick`、`DeliveryTick`、`UpgradeTick` 等为 0 表示未观察到该事件。先查 [Report](../../../Assets/RtsDemo/AI/FirstOrderReport.cs) 的 `Issue`、`IssueTick` 和 `IssueOrderId`，区分未发生与记录缺失。`ledger/<策略>.json` 是批跑正式终局账本，资源统计含本机运行信息，不参与逐 Tick 对照。
 4. 同名 CSV 是逐 Tick 的 [#79 分类摘要](../../../Assets/RtsDemo/Tests/Support/TickDigest.cs)，包括 Tick 0 和终局。另核对每次观察、承诺、候选、命令、抢救变化、受理与结果。同分支要求全程相同。跨分支只要求决策前的历史、同轮先行动作和本厂选择前的信息一致。`Errors` 会指出首个分歧的 Tick、项目和两端值。`NegativeControl` 故意把两张不同首单的仿真对照多查一步，示范预期首差。
+
+**预算与候选。** `Funded` 与同权限规则沿用 [C0 的三秒预算](../../../Assets/RtsDemo/AI/SeatBudget.cs)。按物质、能量分别比较已承诺余额加本单成本与库存加三秒净收入，保留 C0 的 `0.00003f` 浮点舍入容差。能量足够时，物质可用 139.999985 且无其他承诺可覆盖升级，差 1 物质则不足。预算不足仍保留合法候选，指定升级仍可提交。
+
+**时刻与证据。** 守备区在 Tick 0 确定，换单折算的 `TransferredMass`、`TransferredEnergy` 在受理时确定。首差按各自时刻报告。抵达用单位实际位置，越线当步阵亡时按该步战损里的单位编号和最终位置核对。旧残骸和出局清场不算新增抵达。
+
+配对时核对目标母厂从指定轮次起的每一张受理单，包括后续撤销的订单。订单事件按发生顺序落在受理至最后观察的范围内，首单和首批增援的到达时刻须能关联到实际交付。账本缺行记 `MissingLedger`，一分钟战损增量为负或非有限数记 `MissingWindow`，缺失订单或必要结局记 `MissingOutcome`。这些情况都不能生成偏好标签。
 
 复核归档时按原始字节检查 SHA-256。Unity 重新读取 `MatchTimeSeconds` 后再序列化，可能在第 271 Tick 将末位从 333 变为 331。以整数 Tick 和顺序号定位，不用重新序列化后的字符串来判定两次运行是否相同。
 
@@ -69,6 +75,7 @@ $record.Report.Orders | Where-Object { $_.Order.Id -eq $record.Report.FirstOrder
 四条分支每端共 57,486 个时刻，同分支两端的 JSON 与 CSV 逐份一致。两张指定首单到 Tick 450 为止摘要一致。跨过选择后的首个差异为 Tick 451 的 `Simulation.Economy`，生产为 `526003CEB172F459`，升阶为 `2E1DE7A9D5EA7BC1`。
 
 - **生产。** 13 号单在 Tick 540 付清并交付，实际生成 15 号单位，Tick 2234 到达中线前两格。后续 28 号单在 Tick 2196 更早到达。母厂在 3558 损毁。
+- **后续换单。** 48 号单在 Tick 2625 付清后等待交付，2626 取消。同一步受理的 50 号单折算了 35 物质和 120 能量，无需再支付便交付。两张订单都保留在生产分支的 `Report.Orders` 中。
 - **升阶。** 13 号单于 Tick 451 受理，506 停摆，1316 暂停，2616 失厂取消，已付约 42.50 / 145.72。811 Tick 是席位缺能时长。两路均未交付 T2 产品。
 - **判定。** 从决策当步到 Tick 2250 共 1,800 步。两路都在交战，敌方损失 35、本方损失 70，中线两侧各两格内的战损均为 0。绝对净值差低于 35，`Preference=None`。30 秒、120 秒和整局另列，不能用更早交付或更长存活改判。运行到 36,000 Tick 仍无正式胜负时记 `TickLimit`，异常另记。缺完整窗口且没有提前终局时不得评分。
 - **与 AI-02 的差异。** [父规格记录的诊断局](https://github.com/QzKING2023/RTS_Demo/issues/87)已复现。首次目标、交付、两路失厂和终局时刻均与原验证一致。现在由仿真回执直接关联新单位，补齐全图战损、停摆和暂停时刻。C0 共 2,128 次轮到母厂，1,563 次空闲，其中 109 次无挂件，6 次抢救分流。其余 1,448 次双候选来自 112 段空闲期，原升级预算通过 0 次。这些观察共享同一开局。

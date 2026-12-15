@@ -41,6 +41,7 @@ namespace RtsDemo.Simulation
     [InternalBufferCapacity(0)]
     public struct BattlefieldLoss : IBufferElementData
     {
+        public uint SimId;
         public byte Seat;
         public float2 Position;
         public float Mass;

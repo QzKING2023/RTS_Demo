@@ -467,7 +467,7 @@ namespace RtsDemo.Simulation
                     if (losses.IsCreated && !b.ClearedByElimination)
                         losses.Add(new BattlefieldLoss
                         {
-                            Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
+                            SimId = b.Id, Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
                         });
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);

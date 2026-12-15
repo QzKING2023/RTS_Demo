@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -143,5 +144,9 @@ namespace RtsDemo.AI
         public List<FirstOrderDecision> Decisions = new();
         public List<FirstOrderCommand> Commands = new();
         public List<FirstOrderRecoveryChange> RecoveryChanges = new();
+
+        public FirstOrderRecoveryChange[] PriorRecovery(int commandCount) =>
+            RecoveryChanges.Where(change => change.Tick < TargetTick ||
+                change.Tick == TargetTick && change.CommandCountBefore <= commandCount).ToArray();
     }
 }

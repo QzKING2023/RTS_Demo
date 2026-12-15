@@ -5,6 +5,23 @@ using Unity.Entities;
 
 namespace RtsDemo.AI
 {
+    // Association only. The all-zero value means observe C0 without targeting a turn.
+    public readonly struct FirstOrderTarget
+    {
+        public readonly uint Tick, FactoryId;
+        public readonly byte Seat;
+        public bool Specified => Tick != 0;
+
+        public FirstOrderTarget(uint tick, byte seat, uint factoryId)
+        {
+            if (tick == 0 ? seat != 0 || factoryId != 0 : factoryId == 0)
+                throw new ArgumentException("Specify both a decision tick and a factory, or leave the target empty.");
+            Tick = tick;
+            Seat = seat;
+            FactoryId = factoryId;
+        }
+    }
+
     public sealed class AtlasFirstOrders
     {
         public FirstOrderTrace Trace { get; }
@@ -12,47 +29,51 @@ namespace RtsDemo.AI
         public FirstOrderDecision Target { get; private set; }
         internal Entity Match { get; }
         readonly FirstOrderPolicy policy;
-        readonly uint tick, factoryId;
-        readonly byte seat;
+        readonly FirstOrderTarget target;
         readonly FirstOrderRecoveryReason[] recovery = new FirstOrderRecoveryReason[8];
         int settled;
 
-        AtlasFirstOrders(Entity match, string opening, uint seed, FirstOrderPolicy policy, uint tick, byte seat, uint factoryId)
+        AtlasFirstOrders(Entity match, string opening, uint seed, FirstOrderPolicy policy, FirstOrderTarget target)
         {
             Match = match;
             this.policy = policy;
-            this.tick = tick;
-            this.seat = seat;
-            this.factoryId = factoryId;
+            this.target = target;
             Trace = new FirstOrderTrace
             {
                 Opening = opening, Seed = seed, Branch = policy,
-                TargetTick = tick, TargetSeat = seat, TargetFactoryId = factoryId
+                TargetTick = target.Tick, TargetSeat = target.Seat, TargetFactoryId = target.FactoryId
             };
             Report = new FirstOrderReport
             {
-                Opening = opening, Seed = seed, Branch = policy, Seat = seat, FactoryId = factoryId
+                Opening = opening, Seed = seed, Branch = policy, Seat = target.Seat, FactoryId = target.FactoryId
             };
         }
 
         public static AtlasFirstOrders Attach(EntityManager manager, Entity match, string opening,
             FirstOrderPolicy policy = FirstOrderPolicy.C0, uint tick = 0, byte seat = 0, uint factoryId = 0,
-            FirstOrderDefenseArea? defense = null)
+            FirstOrderDefenseArea? defense = null) =>
+            Attach(manager, match, opening, policy, new FirstOrderTarget(tick, seat, factoryId), defense);
+
+        public static AtlasFirstOrders Attach(EntityManager manager, Entity match, string opening,
+            FirstOrderPolicy policy, FirstOrderTarget target, FirstOrderDefenseArea? defense = null)
         {
             if (string.IsNullOrWhiteSpace(opening)) throw new ArgumentException(nameof(opening));
             if (!Enum.IsDefined(typeof(FirstOrderPolicy), policy) || policy == FirstOrderPolicy.None ||
-                policy != FirstOrderPolicy.C0 && (tick == 0 || factoryId == 0))
+                policy != FirstOrderPolicy.C0 && !target.Specified)
                 throw new ArgumentException("Specify a first order, decision tick and factory.");
             var ai = manager.World.GetOrCreateSystemManaged<StrategicAiSystem>();
             if (!manager.HasComponent<StrategicAiSeed>(match) || manager.HasComponent<LargeMatchMacroConfig>(match) ||
                 manager.GetComponentData<MatchState>(match).Tick != 0 || ai.FirstOrders?.Match == match)
                 throw new InvalidOperationException("Attach once at the start of an ordinary AI match.");
+            var seats = manager.GetBuffer<SeatState>(match, true);
+            if (seats.Length != 2 || seats[0].TeamIndex == seats[1].TeamIndex)
+                throw new InvalidOperationException("A first-order experiment requires one seat on each team.");
             var outcomes = manager.World.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
             var run = new AtlasFirstOrders(match, opening,
-                manager.GetComponentData<StrategicAiSeed>(match).Value, policy, tick, seat, factoryId);
-            if (tick != 0)
+                manager.GetComponentData<StrategicAiSeed>(match).Value, policy, target);
+            if (target.Specified)
             {
-                run.Report.Area = defense ?? FirstOrderDefenseArea.Midfield(manager, seat);
+                run.Report.Area = defense ?? FirstOrderDefenseArea.Midfield(manager, target.Seat);
                 manager.AddBuffer<ProductionDelivery>(match);
                 manager.AddBuffer<BattlefieldLoss>(match);
             }
@@ -82,7 +103,8 @@ namespace RtsDemo.AI
 
         internal FirstOrderDecision Begin(DoctrineContext c, FriendlyUnit actor, FirstOrderInput input)
         {
-            bool targeted = Target == null && tick == c.Tick && seat == actor.Seat && factoryId == actor.Id;
+            bool targeted = Target == null && target.Tick == c.Tick && target.Seat == actor.Seat &&
+                target.FactoryId == actor.Id;
             var decision = new FirstOrderDecision
             {
                 Tick = c.Tick, Seat = actor.Seat, FactoryId = actor.Id, Input = input,

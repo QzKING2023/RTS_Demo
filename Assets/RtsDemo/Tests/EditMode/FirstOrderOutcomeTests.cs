@@ -155,6 +155,7 @@ namespace RtsDemo.Tests
         [TestCase("MissingFactory")]
         [TestCase("MissingDelivery")]
         [TestCase("MissingTick")]
+        [TestCase("MissingLedger")]
         public void LostEvidenceIsDistinguishedFromARealFailure(string problem)
         {
             using var world = AtlasFirstOrderScenario.Create();
@@ -165,6 +166,7 @@ namespace RtsDemo.Tests
             if (problem == "MissingDelivery") Continue(world, 88);
             world.StepFull();
             if (problem == "MissingDelivery") world.Manager.GetBuffer<ProductionDelivery>(world.Match).Clear();
+            if (problem == "MissingLedger") world.Manager.GetBuffer<SeatLedger>(world.Match).RemoveAt(1);
             world.Manager.World.GetOrCreateSystemManaged<DoctrineOutcomeSystem>().Update();
             Assert.That(run.Report.Issue.ToString(), Is.EqualTo(problem));
             Assert.That(run.Report.FactoryLostTick, Is.Zero);
@@ -214,6 +216,43 @@ namespace RtsDemo.Tests
             Assert.That(first.ArrivalTick, Is.EqualTo(182));
             Assert.That(later.ArrivalTick, Is.EqualTo(181));
             Assert.That(report.FactoryLostTick, Is.EqualTo(181));
+        }
+
+        [TestCase(55.99f, false, 91u)]
+        [TestCase(50f, false, 0u)]
+        [TestCase(56f, true, 0u)]
+        public void ArrivalUsesTheFinalPositionOfThisTicksCasualtyOnly(float start, bool cleanup, uint arrival)
+        {
+            using var world = AtlasFirstOrderScenario.Create();
+            var run = Start(world, FirstOrderPolicy.Produce111);
+            HoldAtHome(world);
+            Continue(world, 89);
+            var order = run.Report.Orders.Single();
+            var unit = world.Find(order.UnitSimId);
+            var manager = world.Manager;
+            world.Place(unit, start, 18);
+            if (cleanup) world.Kill(0);
+            else
+            {
+                manager.SetComponentData(unit, new LandOrder { HasGoal = true, GoalCell = new int2(16, 4) });
+                manager.GetBuffer<Projectile>(world.Match).Add(new Projectile
+                {
+                    ShotId = 1, Team = 1, LaunchTick = 91, Lifetime = 1, Damage = 9999,
+                    Origin = manager.GetComponentData<UnitPose>(unit).Center
+                });
+            }
+            Continue(world, 1);
+            Assert.That(manager.HasComponent<Wreckage>(unit), Is.True);
+            if (arrival != 0) Assert.That(manager.GetComponentData<UnitPose>(unit).Position.x, Is.GreaterThanOrEqualTo(56));
+            if (!cleanup && arrival == 0)
+            {
+                world.Place(unit, 56, 18); // Moving old wreckage cannot create a new arrival.
+                Continue(world, 1);
+            }
+            Assert.That(order.ArrivalTick, Is.EqualTo(arrival));
+            Assert.That(run.Report.FirstOrderArrivalTick, Is.EqualTo(arrival));
+            Assert.That(run.Report.FirstArrivalTick, Is.EqualTo(arrival));
+            Assert.That(run.Report.FirstArrivalOrderId, Is.EqualTo(arrival == 0 ? 0 : order.Order.Id));
         }
 
         [TestCase(false)]
@@ -344,6 +383,23 @@ namespace RtsDemo.Tests
             Assert.That(pair.Issue, Is.EqualTo(FirstOrderPairIssue.None));
         }
 
+        [TestCase(-1, 0)]
+        [TestCase(0, -1)]
+        [TestCase(double.PositiveInfinity, 0)]
+        [TestCase(0, double.PositiveInfinity)]
+        [TestCase(double.NaN, 0)]
+        [TestCase(0, double.NaN)]
+        public void InvalidLossDeltasCannotTurnAnIndifferentPairIntoALabel(double friendly, double enemy)
+        {
+            var produce = Branch(FirstOrderPolicy.Produce111, 34, 0);
+            var upgrade = Branch(FirstOrderPolicy.UpgradeT2, 0, 0);
+            upgrade.Report.At60.FriendlyLoss = friendly;
+            upgrade.Report.At60.EnemyLoss = enemy;
+            var pair = FirstOrderPair.Compare(produce.Trace, produce.Report, upgrade.Trace, upgrade.Report);
+            Assert.That(pair.Preference, Is.EqualTo(FirstOrderPreference.Invalid));
+            Assert.That(pair.Issue, Is.EqualTo(FirstOrderPairIssue.MissingWindow));
+        }
+
         [TestCase(17, 0, FirstOrderPreference.Produce111)]
         [TestCase(0, 1800, FirstOrderPreference.UpgradeT2)]
         [TestCase(0, -17, FirstOrderPreference.Produce111)]
@@ -462,6 +518,28 @@ namespace RtsDemo.Tests
             Assert.That(Evaluate().Issue, Is.EqualTo(FirstOrderPairIssue.MissingOutcome));
         }
 
+        [TestCase(FirstOrderPolicy.UpgradeT2, -17, OrderEventKind.Canceled)]
+        [TestCase(FirstOrderPolicy.Produce111, -17, OrderEventKind.Orphaned)]
+        [TestCase(FirstOrderPolicy.Produce111, 17, OrderEventKind.Unfinished)]
+        public void TheTerminalEventMustBeRecordedWithinTheObservedMatch(
+            FirstOrderPolicy policy, int end, OrderEventKind terminal)
+        {
+            var produce = Branch(FirstOrderPolicy.Produce111, 0, 0, end);
+            var upgrade = Branch(FirstOrderPolicy.UpgradeT2, 0, 0, end);
+            var report = policy == FirstOrderPolicy.Produce111 ? produce.Report : upgrade.Report;
+            var outcome = report.Orders.Single();
+            Assert.That(outcome.LastEvent, Is.EqualTo(terminal));
+            FirstOrderPair Evaluate() => FirstOrderPair.Compare(produce.Trace, produce.Report, upgrade.Trace, upgrade.Report);
+            Assert.That(Evaluate().Preference, Is.EqualTo(FirstOrderPreference.None));
+
+            outcome.Events[^1] = new OrderEvent { Tick = report.Latest.Tick + 1, Kind = terminal };
+            var late = Evaluate();
+            outcome.Events.RemoveAt(outcome.Events.Count - 1);
+            outcome.LastEvent = outcome.Events.Last().Kind;
+            var missing = Evaluate();
+            Assert.That(new[] { late.Issue, missing.Issue }, Is.All.EqualTo(FirstOrderPairIssue.MissingOutcome));
+        }
+
         [TestCase("lost payment")]
         [TestCase("reordered payments")]
         [TestCase("missing unit")]
@@ -543,6 +621,37 @@ namespace RtsDemo.Tests
             Assert.That(next.TransferredEnergy, Is.EqualTo(60).Within(.01));
             Assert.That(next.Payments.Sum(p => p.Mass), Is.EqualTo(17.5).Within(.01));
             Assert.That(next.DeliveryTick, Is.EqualTo(90));
+        }
+
+        [Test]
+        public void ArrivalClaimsMustLinkToTheDeliveredUnitEvenOnADirectFollowUp()
+        {
+            using var world = AtlasFirstOrderScenario.Create();
+            var produce = Start(world, FirstOrderPolicy.Produce111);
+            HoldAtHome(world);
+            Continue(world, 44);
+            FollowUp(world, 112);
+            Continue(world, 45);
+            var report = produce.Report;
+            var next = report.Orders.Last();
+            world.Place(world.Find(next.UnitSimId), 56, 18);
+            Continue(world, 1710);
+            Assert.That((report.FirstArrivalTick, report.FirstArrivalOrderId), Is.EqualTo((91u, next.Order.Id)));
+            Assert.That(report.FirstOrderArrivalTick, Is.Zero);
+
+            var upgrade = Branch(FirstOrderPolicy.UpgradeT2, 0, 0);
+            FirstOrderPair Evaluate() => FirstOrderPair.Compare(produce.Trace, report, upgrade.Trace, upgrade.Report);
+            Assert.That(Evaluate().Issue, Is.EqualTo(FirstOrderPairIssue.None));
+            report.FirstArrivalOrderId = report.FirstOrderId;
+            var canceled = Evaluate();
+            report.FirstArrivalOrderId = next.Order.Id;
+            report.FirstOrderArrivalTick = next.ArrivalTick;
+            var first = Evaluate();
+            report.FirstOrderArrivalTick = 0;
+            next.ArrivalTick = 0;
+            var missing = Evaluate();
+            Assert.That(new[] { canceled.Issue, first.Issue, missing.Issue },
+                Is.All.EqualTo(FirstOrderPairIssue.MissingOutcome));
         }
 
         [Test]

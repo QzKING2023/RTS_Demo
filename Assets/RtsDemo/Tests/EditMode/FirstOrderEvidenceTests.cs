@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Presentation;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
 using UnityEditor;
 
@@ -11,6 +12,20 @@ namespace RtsDemo.Tests
 {
     public class FirstOrderEvidenceTests
     {
+        [TestCase(false), TestCase(true)]
+        public void ExperimentRejectsTeamMatchesBeforeInstallingEvidenceBuffers(bool scale)
+        {
+            var config = scale ? MatchLaunchConfig.CreateScale4v4() : MatchLaunchConfig.CreateDefault(2);
+            using var game = new SpectatorEntryFixture(config);
+            Assert.Throws<InvalidOperationException>(() => AtlasFirstOrders.Attach(
+                game.Manager, game.Match, "unsupported", FirstOrderPolicy.UpgradeT2, 451, 0, 9));
+            Assert.That(game.Manager.HasBuffer<FactoryRetoolReceipt>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<ProductionDelivery>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<BattlefieldLoss>(game.Match), Is.False);
+            game.Step();
+            Assert.That(game.State.Tick, Is.EqualTo(1));
+        }
+
         static FirstOrderEvidence Capture(FirstOrderPolicy policy, uint tick = 451, uint through = 481)
         {
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
@@ -24,6 +39,65 @@ namespace RtsDemo.Tests
                 evidence.Observe(game.Manager, game.Match);
             }
             return evidence;
+        }
+
+        [Test]
+        public void EveryAcceptedOrderAtTheTargetFactorySurvivesThePaidRebooking()
+        {
+            var produce = Capture(FirstOrderPolicy.Produce111, through: 2626);
+            var upgrade = Capture(FirstOrderPolicy.UpgradeT2, through: 2626);
+            FirstOrderPair Evaluate() => FirstOrderPair.Compare(
+                produce.Trace, produce.Report, upgrade.Trace, upgrade.Report);
+
+            var orders = produce.Report.Orders;
+            var paid = orders.Single(o => o.Order.Id == 48);
+            var replacement = orders.Single(o => o.Order.Id == 50);
+            Assert.That((paid.PaidTick, paid.LastEvent), Is.EqualTo((2625u, OrderEventKind.Canceled)));
+            Assert.That((replacement.AcceptedTick, replacement.DeliveryTick), Is.EqualTo((2626u, 2626u)));
+            Assert.That((replacement.TransferredMass, replacement.TransferredEnergy), Is.EqualTo((35f, 120f)));
+            Assert.That(replacement.Payments, Is.Empty);
+            Assert.That(produce.Report.FirstArrivalOrderId, Is.EqualTo(28));
+            Assert.That(Evaluate().Preference, Is.EqualTo(FirstOrderPreference.None));
+
+            foreach (uint id in new uint[] { 48, 28, 50 })
+            {
+                int index = orders.FindIndex(o => o.Order.Id == id);
+                var missing = orders[index];
+                orders.RemoveAt(index);
+                Assert.That(Evaluate().Issue, Is.EqualTo(FirstOrderPairIssue.MissingOutcome), $"Lost order {id}");
+                orders.Insert(index, missing);
+            }
+            replacement.TransferredMass--;
+            Assert.That(Evaluate().Issue, Is.EqualTo(FirstOrderPairIssue.MissingOutcome));
+        }
+
+        [Test]
+        public void DefenseAreaAndTransferCreditsAreDatedBeforeLaterDeliveryDifferences()
+        {
+            var left = Capture(FirstOrderPolicy.Produce111, through: 541);
+            var right = Capture(FirstOrderPolicy.Produce111, through: 541);
+            var order = right.Report.Orders.Single();
+            order.UnitSimId = 999;
+
+            (uint, string, string, string) Difference()
+            {
+                var diff = left.FirstDifference(right);
+                return (diff.Tick, diff.Item, diff.Left, diff.Right);
+            }
+
+            order.TransferredEnergy = 120;
+            var energy = Difference();
+            order.TransferredEnergy = 0;
+            order.TransferredMass = 35;
+            var mass = Difference();
+            right.Report.Area.Min.x--;
+            Assert.That(new[] { energy, mass, Difference() }, Is.EqualTo(new[]
+            {
+                (451u, "Report.Orders[0].TransferredEnergy", "0", "120"),
+                (451u, "Report.Orders[0].TransferredMass", "0", "35"),
+                (0u, "Report.Area.Min.x", "60", "59")
+            }));
+            Assert.That(left.BeforeChoice(right)?.Item, Is.EqualTo("Report.Area.Min.x"));
         }
 
         [Test]

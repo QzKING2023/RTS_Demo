@@ -100,9 +100,7 @@ namespace RtsDemo.Tests
                 return FirstOrderPairIssue.Unaccepted;
             if (expected == FirstOrderPolicy.EqualAuthority && turn.Choice != turn.EqualAuthorityChoice)
                 return FirstOrderPairIssue.Command;
-            if (turn.Status == FirstOrderStatus.Accepted &&
-                (turn.Order.Id == 0 || Report.FirstOrderId != turn.Order.Id ||
-                 !Report.Orders.Any(o => o.Order.Id == turn.Order.Id && o.AcceptedTick == turn.Tick)))
+            if (Report.FirstOrderId != turn.Order.Id || !FirstOrderPair.HasOrderEvidence(Trace, Report))
                 return FirstOrderPairIssue.MissingOutcome;
             if (Last.Tick + 1 != Snapshots || Last.Tick > FirstOrderReport.TickLimit ||
                 Report.Latest.Tick != Last.Tick || Report.WinningTeam != Last.WinningTeam ||
@@ -111,7 +109,7 @@ namespace RtsDemo.Tests
                     : Last.Tick != FirstOrderReport.TickLimit || Report.End != FirstOrderEnd.TickLimit ||
                       Last.WinningTeam != -1 || Report.Latest.Result != FirstOrderResult.Unresolved))
                 return FirstOrderPairIssue.MissingOutcome;
-            return Report.At60.Result == FirstOrderResult.Unobserved
+            return Report.At60.Result == FirstOrderResult.Unobserved || !Report.At60.HasValidLosses
                 ? FirstOrderPairIssue.MissingWindow : FirstOrderPairIssue.None;
         }
 
@@ -144,21 +142,18 @@ namespace RtsDemo.Tests
             return null;
         }
 
-        static FirstOrderRecoveryChange[] PriorRecovery(FirstOrderTrace trace, int commandCount) =>
-            trace.RecoveryChanges.Where(c => c.Tick < trace.TargetTick ||
-                c.Tick == trace.TargetTick && c.CommandCountBefore <= commandCount).ToArray();
-
-        FirstOrderDifference Source(FirstOrderTrace other) =>
-            FirstOrderDifference.Field(0, "Trace.Version", Trace.Version, other.Version) ??
-            FirstOrderDifference.Field(0, "Trace.Rules", Trace.Rules, other.Rules) ??
-            FirstOrderDifference.Field(0, "Trace.Seed", Trace.Seed, other.Seed) ??
-            FirstOrderDifference.Field(0, "Trace.Opening", Trace.Opening, other.Opening) ??
-            FirstOrderDifference.Field(0, "Trace.TargetTick", Trace.TargetTick, other.TargetTick) ??
-            FirstOrderDifference.Field(0, "Trace.TargetSeat", Trace.TargetSeat, other.TargetSeat) ??
-            FirstOrderDifference.Field(0, "Trace.TargetFactoryId", Trace.TargetFactoryId, other.TargetFactoryId);
+        FirstOrderDifference Source(FirstOrderEvidence other) =>
+            FirstOrderDifference.Field(0, "Trace.Version", Trace.Version, other.Trace.Version) ??
+            FirstOrderDifference.Field(0, "Trace.Rules", Trace.Rules, other.Trace.Rules) ??
+            FirstOrderDifference.Field(0, "Trace.Seed", Trace.Seed, other.Trace.Seed) ??
+            FirstOrderDifference.Field(0, "Trace.Opening", Trace.Opening, other.Trace.Opening) ??
+            FirstOrderDifference.Field(0, "Trace.TargetTick", Trace.TargetTick, other.Trace.TargetTick) ??
+            FirstOrderDifference.Field(0, "Trace.TargetSeat", Trace.TargetSeat, other.Trace.TargetSeat) ??
+            FirstOrderDifference.Field(0, "Trace.TargetFactoryId", Trace.TargetFactoryId, other.Trace.TargetFactoryId) ??
+            FirstOrderDifference.Field(0, "Report.Area", Report.Area, other.Report.Area);
 
         public FirstOrderDifference FirstDifference(FirstOrderEvidence other) => Earliest(
-            Source(other.Trace),
+            Source(other),
             FirstOrderDifference.Field(0, "Trace.Branch", Trace.Branch, other.Trace.Branch),
             FirstOrderDifference.Field(Trace.TargetTick, "Trace.TargetIndex", Trace.TargetIndex, other.Trace.TargetIndex),
             SimulationDifference(other),
@@ -209,6 +204,8 @@ namespace RtsDemo.Tests
                     return Earliest(result, new FirstOrderDifference(accepted, path + ".Order.Id", left?.Order.Id, right?.Order.Id));
                 uint birth = At(left.DeliveryTick, right.DeliveryTick);
                 result = Earliest(result,
+                    FirstOrderDifference.Field(accepted, path + ".TransferredMass", left.TransferredMass, right.TransferredMass),
+                    FirstOrderDifference.Field(accepted, path + ".TransferredEnergy", left.TransferredEnergy, right.TransferredEnergy),
                     Rows(path + ".Events", left.Events, right.Events, e => e.Tick),
                     Rows(path + ".Payments", left.Payments, right.Payments, p => p.Tick),
                     Stamp(path + ".AcceptedTick", left.AcceptedTick, right.AcceptedTick),
@@ -230,14 +227,14 @@ namespace RtsDemo.Tests
                 return new FirstOrderDifference(Trace.TargetTick, "Target", a?.Tick, b?.Tick);
             uint tick = Math.Min(a.Tick, b.Tick);
             return Earliest(
-                Source(other.Trace),
+                Source(other),
                 SimulationDifference(other, tick),
                 Rows("Decisions", Trace.Decisions.Take(Trace.TargetIndex).ToArray(),
                     other.Trace.Decisions.Take(other.Trace.TargetIndex).ToArray(), d => d.Tick),
                 Rows("Commands", Trace.Commands.Take(a.CommandCountBefore).ToArray(),
                     other.Trace.Commands.Take(b.CommandCountBefore).ToArray(), c => c.Event.Tick),
-                Rows("RecoveryChanges", PriorRecovery(Trace, a.CommandCountBefore),
-                    PriorRecovery(other.Trace, b.CommandCountBefore), c => c.Tick),
+                Rows("RecoveryChanges", Trace.PriorRecovery(a.CommandCountBefore),
+                    other.Trace.PriorRecovery(b.CommandCountBefore), c => c.Tick),
                 FirstOrderDifference.Field(tick, "Target.Tick", a.Tick, b.Tick),
                 FirstOrderDifference.Field(tick, "Target.Seat", a.Seat, b.Seat),
                 FirstOrderDifference.Field(tick, "Target.FactoryId", a.FactoryId, b.FactoryId),

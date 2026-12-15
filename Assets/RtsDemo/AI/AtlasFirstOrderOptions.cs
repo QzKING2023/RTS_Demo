@@ -91,14 +91,21 @@ namespace RtsDemo.AI
                     line.Exclusion = DoctrinePlanning.Site(c, actor, product, out _, terrainOnly: true)
                         ? FirstOrderExclusion.TemporarilyBlocked : FirstOrderExclusion.Terrain;
             }
-            Add(input, line);
+            Add(line);
             WorkCosts.ForUpgrade(WorkKind.FactoryUpgrade, TechTier.T2, out float mass, out float energy, out _);
-            Add(input, new FirstOrderCandidate
+            Add(new FirstOrderCandidate
             {
                 Choice = FirstOrderChoice.UpgradeT2, Exclusion = restriction, Cost = new float2(mass, energy),
                 Position = actor.Pose.Position
             });
             return input;
+
+            void Add(FirstOrderCandidate option)
+            {
+                option.Funded = budget.Covers(input.Committed + option.Cost);
+                if (option.Exclusion == FirstOrderExclusion.None) input.Candidates.Add(option);
+                else input.Excluded.Add(option);
+            }
         }
 
         static FirstOrderLine InspectLine(DoctrineContext c, FriendlyUnit actor, UniversalFactoryState factory)
@@ -138,13 +145,6 @@ namespace RtsDemo.AI
             if (factory.ActiveModule == FactoryModuleKind.None) return FirstOrderExclusion.NoModule;
             if (factory.ActiveModule != FactoryModuleKind.Land) return FirstOrderExclusion.OtherModule;
             return recovery ? FirstOrderExclusion.Recovery : FirstOrderExclusion.None;
-        }
-
-        static void Add(FirstOrderInput input, FirstOrderCandidate option)
-        {
-            option.Funded = math.all(input.Available >= option.Cost);
-            if (option.Exclusion == FirstOrderExclusion.None) input.Candidates.Add(option);
-            else input.Excluded.Add(option);
         }
     }
 }

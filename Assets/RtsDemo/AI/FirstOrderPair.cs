@@ -59,7 +59,7 @@ namespace RtsDemo.AI
             if (prefix < 0 || prefix != second.CommandCountBefore || a.TargetIndex != b.TargetIndex ||
                 a.Commands == null || b.Commands == null || a.Commands.Count < prefix || b.Commands.Count < prefix ||
                 a.RecoveryChanges == null || b.RecoveryChanges == null ||
-                !PriorRecovery(a, prefix).SequenceEqual(PriorRecovery(b, prefix)) ||
+                !a.PriorRecovery(prefix).SequenceEqual(b.PriorRecovery(prefix)) ||
                 !SingleIntervention(a) || !SingleIntervention(b))
                 return FirstOrderPairIssue.History;
             for (int i = 0; i < prefix; i++)
@@ -75,10 +75,6 @@ namespace RtsDemo.AI
                 ? FirstOrderPairIssue.Source : FirstOrderPairIssue.None;
         }
 
-        static IEnumerable<FirstOrderRecoveryChange> PriorRecovery(FirstOrderTrace trace, int commands) =>
-            trace.RecoveryChanges.Where(change => change.Tick < trace.TargetTick ||
-                change.Tick == trace.TargetTick && change.CommandCountBefore <= commands);
-
         static bool SingleIntervention(FirstOrderTrace trace)
         {
             for (int i = 0; i < trace.Decisions.Count; i++)
@@ -86,7 +82,7 @@ namespace RtsDemo.AI
                 if (i == trace.TargetIndex) continue;
                 var turn = trace.Decisions[i];
                 if (turn == null || turn.Intended != FirstOrderPolicy.C0 || turn.Actual != FirstOrderPolicy.C0 ||
-                    turn.Status == FirstOrderStatus.MissingReceipt) return false;
+                    turn.Status is FirstOrderStatus.MissingReceipt or FirstOrderStatus.Submitted) return false;
             }
             return true;
         }
@@ -132,21 +128,52 @@ namespace RtsDemo.AI
             if (report.Opening != trace.Opening || report.Seed != trace.Seed || report.Team != issued.TeamIndex ||
                 report.Branch != turn.Intended || report.Seat != turn.Seat || report.FactoryId != turn.FactoryId ||
                 report.DecisionTick != turn.Tick || report.FirstOrderId != created.Id) return FirstOrderPairIssue.Source;
-            var first = report.Orders?.Find(record => record != null && record.Order.Id == created.Id);
-            if (first == null || first.AcceptedTick != turn.Tick || first.Order.Kind != created.Kind ||
-                first.Order.ProducerId != created.ProducerId || first.Order.SeatIndex != created.SeatIndex ||
-                first.Order.UnitId != created.UnitId || first.Order.UpgradeTier != created.UpgradeTier ||
-                first.Events == null || first.Events.Count == 0 || first.Events[0].Kind != OrderEventKind.Accepted ||
-                first.Events[^1].Kind != first.LastEvent || !Reconciles(first, created, report.Latest.Tick))
-                return FirstOrderPairIssue.MissingOutcome;
+            if (!HasOrderEvidence(trace, report)) return FirstOrderPairIssue.MissingOutcome;
             return ValidWindow(report) ? FirstOrderPairIssue.None : FirstOrderPairIssue.MissingWindow;
+        }
+
+        // Controlled follow-ups can go directly to the simulation. Every AI receipt
+        // must have an outcome, but the observer may also have seen other orders.
+        public static bool HasOrderEvidence(FirstOrderTrace trace, FirstOrderReport report)
+        {
+            if (report.Orders == null || trace.TargetIndex < 0 || trace.TargetIndex >= trace.Decisions.Count)
+                return false;
+            var orders = new Dictionary<uint, FactoryOrderOutcome>();
+            FactoryOrderOutcome earliest = null;
+            foreach (var row in report.Orders)
+            {
+                if (row == null || row.Order.Id == 0 || !orders.TryAdd(row.Order.Id, row) ||
+                    row.Order.ProducerId != report.FactoryId || row.Order.SeatIndex != report.Seat ||
+                    row.AcceptedTick < report.DecisionTick || !Reconciles(row, report)) return false;
+                if (row.ArrivalTick == 0) continue;
+                if (row.UnitSimId == 0 || row.ArrivalTick < row.DeliveryTick ||
+                    row.ArrivalTick > report.Latest.Tick) return false;
+                if (earliest == null || row.ArrivalTick < earliest.ArrivalTick) earliest = row;
+            }
+            for (int i = trace.TargetIndex; i < trace.Decisions.Count; i++)
+            {
+                var turn = trace.Decisions[i];
+                if (turn.Seat != report.Seat || turn.FactoryId != report.FactoryId ||
+                    turn.Status != FirstOrderStatus.Accepted) continue;
+                var created = turn.Order;
+                if (!orders.TryGetValue(created.Id, out var row) || row.AcceptedTick != turn.Tick ||
+                    row.Order.Kind != created.Kind || row.Order.ProducerId != created.ProducerId ||
+                    row.Order.SeatIndex != created.SeatIndex || row.Order.UnitId != created.UnitId ||
+                    row.Order.UpgradeTier != created.UpgradeTier || row.TransferredMass != created.InvestedMass ||
+                    row.TransferredEnergy != created.InvestedEnergy) return false;
+            }
+            orders.TryGetValue(report.FirstOrderId, out var first);
+            return report.FirstOrderArrivalTick == (first?.ArrivalTick ?? 0) &&
+                report.FirstArrivalTick == (earliest?.ArrivalTick ?? 0) &&
+                report.FirstArrivalOrderId == (earliest?.Order.Id ?? 0);
         }
 
         static bool ValidWindow(FirstOrderReport report)
         {
             const int steps = 60 * MatchState.TickRate;
             var window = report.At60;
-            if (Rank(window.Result) < 0 || window.Tick < report.DecisionTick || window.Tick > report.Latest.Tick ||
+            if (!window.HasValidLosses || Rank(window.Result) < 0 ||
+                window.Tick < report.DecisionTick || window.Tick > report.Latest.Tick ||
                 window.ElapsedTicks != window.Tick - report.DecisionTick + 1 || window.ElapsedTicks > steps)
                 return false;
             if (report.End == FirstOrderEnd.Official)
@@ -158,10 +185,19 @@ namespace RtsDemo.AI
             return window.Result == FirstOrderResult.Fighting && window.ElapsedTicks == steps;
         }
 
-        static bool Reconciles(FactoryOrderOutcome outcome, WorkOrder created, uint through)
+        static bool Reconciles(FactoryOrderOutcome outcome, FirstOrderReport report)
         {
-            if (outcome.Payments == null || outcome.Events[0].Tick != outcome.AcceptedTick) return false;
-            float mass = created.InvestedMass, energy = created.InvestedEnergy;
+            if (outcome.Payments == null || outcome.Events == null || outcome.Events.Count == 0 ||
+                outcome.Events[0].Kind != OrderEventKind.Accepted || outcome.Events[0].Tick != outcome.AcceptedTick ||
+                outcome.Events[^1].Kind != outcome.LastEvent) return false;
+            uint through = report.Latest.Tick;
+            uint priorEvent = outcome.AcceptedTick;
+            foreach (var item in outcome.Events)
+            {
+                if (item.Tick < priorEvent || item.Tick > through) return false;
+                priorEvent = item.Tick;
+            }
+            float mass = outcome.TransferredMass, energy = outcome.TransferredEnergy;
             uint previous = outcome.AcceptedTick - 1;
             foreach (var payment in outcome.Payments)
             {
@@ -172,14 +208,32 @@ namespace RtsDemo.AI
                 energy += payment.Energy;
             }
             if (mass != outcome.Order.InvestedMass || energy != outcome.Order.InvestedEnergy) return false;
-            if (outcome.Order.Status != WorkStatus.Complete)
-                return outcome.DeliveryTick == 0 && outcome.UpgradeTick == 0 && outcome.UnitSimId == 0;
-            if (outcome.PaidTick != previous || outcome.Events[^1].Tick > through) return false;
-            return created.Kind == WorkKind.FactoryUpgrade
+            // An exit rebooking can carry full payment into acceptance with no new debit.
+            uint paid = outcome.Payments.Count == 0 ? outcome.AcceptedTick : previous;
+            if (outcome.PaidTick != (outcome.Order.Progress >= 1 ? paid : 0)) return false;
+            if (outcome.Order.Status != WorkStatus.Complete) return ValidPendingOrCanceled(outcome, report);
+            if (outcome.PaidTick == 0) return false;
+            return outcome.Order.Kind == WorkKind.FactoryUpgrade
                 ? outcome.LastEvent == OrderEventKind.Upgraded && outcome.UpgradeTick == outcome.PaidTick &&
+                    outcome.UpgradeTick == outcome.Events[^1].Tick &&
                     outcome.DeliveryTick == 0 && outcome.UnitSimId == 0
                 : outcome.LastEvent == OrderEventKind.Delivered && outcome.DeliveryTick == outcome.Events[^1].Tick &&
                     outcome.DeliveryTick >= outcome.PaidTick && outcome.UnitSimId != 0;
+        }
+
+        static bool ValidPendingOrCanceled(FactoryOrderOutcome outcome, FirstOrderReport report)
+        {
+            if (outcome.DeliveryTick != 0 || outcome.UpgradeTick != 0 || outcome.UnitSimId != 0) return false;
+            var last = outcome.Events[^1];
+            if (outcome.Order.Status == WorkStatus.Canceled) return last.Kind == OrderEventKind.Canceled;
+            if (outcome.Order.Status is not (WorkStatus.Active or WorkStatus.Paused)) return false;
+            if (report.FactoryLostTick != 0)
+                return last.Kind == OrderEventKind.Orphaned && last.Tick == report.FactoryLostTick;
+            if (report.End is FirstOrderEnd.Official or FirstOrderEnd.TickLimit)
+                return last.Kind == OrderEventKind.Unfinished && last.Tick == report.Latest.Tick;
+            if (outcome.Order.Status == WorkStatus.Paused) return last.Kind == OrderEventKind.Paused;
+            return last.Kind is OrderEventKind.Accepted or OrderEventKind.Stalled or
+                OrderEventKind.Resumed or OrderEventKind.AwaitingDelivery;
         }
 
         static int Rank(FirstOrderResult result) => result switch
