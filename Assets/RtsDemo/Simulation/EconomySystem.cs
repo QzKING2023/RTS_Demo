@@ -199,7 +199,11 @@ namespace RtsDemo.Simulation
             }
 
             if (SystemAPI.TryGetSingletonBuffer<FactoryRetoolCommand>(out var retools))
-                ProcessRetools(match.Tick + 1, retools, seats, economy, orders, ref catalog.Value, ref map, assignments, factories);
+            {
+                SystemAPI.TryGetSingletonBuffer<FactoryRetoolReceipt>(out var receipts);
+                ProcessRetools(match.Tick + 1, retools, seats, economy, orders, ref catalog.Value, ref map,
+                    assignments, factories, receipts);
+            }
             IndexSeatOrders(orders);
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
@@ -258,41 +262,52 @@ namespace RtsDemo.Simulation
         private void ProcessRetools(uint tick, DynamicBuffer<FactoryRetoolCommand> retools, DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatEconomy> economy, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
             ref MapBlueprintBlob map, ComponentLookup<WorkAssignment> assignments,
-            ComponentLookup<UniversalFactoryState> factories)
+            ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<FactoryRetoolReceipt> receipts)
         {
+            if (receipts.IsCreated) receipts.Clear();
             foreach (var command in retools)
             {
-                if (!byId.TryGetValue(command.FactorySimId, out int index)) continue;
+                if (receipts.IsCreated) receipts.Add(new FactoryRetoolReceipt { Tick = tick, Command = command });
+                if (!byId.TryGetValue(command.FactorySimId, out int index))
+                { Reject(receipts, FactoryRetoolRejection.FactoryUnavailable); continue; }
                 var unit = participants[index];
                 if (!unit.Alive || !unit.Definition.Identity.IsUniversalFactory ||
-                    !factories.TryGetComponent(unit.Entity, out var factory) ||
-                    command.UpgradeBaseTier > TechTier.Experimental || command.TargetModule > FactoryModuleKind.Naval)
-                    continue;
+                    !factories.TryGetComponent(unit.Entity, out var factory))
+                { Reject(receipts, FactoryRetoolRejection.FactoryUnavailable); continue; }
+                if (command.UpgradeBaseTier > TechTier.Experimental || command.TargetModule > FactoryModuleKind.Naval)
+                { Reject(receipts, FactoryRetoolRejection.InvalidRequest); continue; }
                 int seatSlot = 0;
                 while (seatSlot < seats.Length && seats[seatSlot].SeatIndex != unit.Owner.SeatIndex) seatSlot++;
-                if (seatSlot == seats.Length || seatSlot >= economy.Length || seats[seatSlot].LiveCores == 0) continue;
+                if (seatSlot == seats.Length || seatSlot >= economy.Length || seats[seatSlot].LiveCores == 0)
+                { Reject(receipts, FactoryRetoolRejection.SeatUnavailable); continue; }
                 var seat = economy[seatSlot];
                 int oldIndex = FindPendingOrder(orders, factory.ActiveOrderId, seat.SeatIndex);
                 if (oldIndex < 0 && unit.Assignment.OrderId != factory.ActiveOrderId)
                     oldIndex = FindPendingOrder(orders, unit.Assignment.OrderId, seat.SeatIndex);
                 if (command.UpgradeBaseTier != 0)
                 {
-                    if (oldIndex >= 0 || command.TargetUnitId != 0 || command.TargetModule != FactoryModuleKind.None ||
-                        command.UpgradeBaseTier != factory.BaseTier + 1 || command.NewOrderId == 0 ||
-                        FindUnsortedOrder(orders, command.NewOrderId) >= 0) continue;
+                    if (oldIndex >= 0)
+                    { Reject(receipts, FactoryRetoolRejection.LineOccupied); continue; }
+                    if (command.TargetUnitId != 0 || command.TargetModule != FactoryModuleKind.None ||
+                        command.UpgradeBaseTier != factory.BaseTier + 1 || command.NewOrderId == 0)
+                    { Reject(receipts, FactoryRetoolRejection.InvalidUpgrade); continue; }
+                    if (FindUnsortedOrder(orders, command.NewOrderId) >= 0)
+                    { Reject(receipts, FactoryRetoolRejection.DuplicateOrder); continue; }
                     orders.Add(new WorkOrder
                     {
                         Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.FactoryUpgrade,
                         ProducerId = unit.Id, UnitId = unit.Definition.Identity.UnitId, Position = unit.Pose.Position,
                         UpgradeTier = command.UpgradeBaseTier
                     });
+                    if (receipts.IsCreated) receipts.ElementAt(receipts.Length - 1).Order = orders[orders.Length - 1];
                     factory.ActiveOrderId = unit.Assignment.OrderId = command.NewOrderId;
                     factories[unit.Entity] = factory;
                     assignments[unit.Entity] = unit.Assignment;
                     participants[index] = unit;
                     continue;
                 }
-                if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production) continue;
+                if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production)
+                { Reject(receipts, FactoryRetoolRejection.LineOccupied); continue; }
                 // A paused order occupies the line for upgrades, but only active
                 // production is canceled and exchanged for retool credit.
                 if (oldIndex >= 0 && orders[oldIndex].Status != WorkStatus.Active) oldIndex = -1;
@@ -305,16 +320,20 @@ namespace RtsDemo.Simulation
                 {
                     if (!catalog.TryGetById(command.TargetUnitId, out target) ||
                         target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
-                        target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier ||
-                        command.NewOrderId == 0 || FindUnsortedOrder(orders, command.NewOrderId) >= 0 ||
-                        math.distancesq(unit.Pose.Position, exit) > unit.Definition.Economy.WorkRange * unit.Definition.Economy.WorkRange ||
+                        target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier || command.NewOrderId == 0)
+                    { Reject(receipts, FactoryRetoolRejection.InvalidProduct); continue; }
+                    if (FindUnsortedOrder(orders, command.NewOrderId) >= 0)
+                    { Reject(receipts, FactoryRetoolRejection.DuplicateOrder); continue; }
+                    if (math.distancesq(unit.Pose.Position, exit) > unit.Definition.Economy.WorkRange * unit.Definition.Economy.WorkRange ||
                         !UnitPlacement.TryPlace(ref map, target, exit, out _))
-                        continue;
+                    { Reject(receipts, FactoryRetoolRejection.InvalidPlacement); continue; }
                     if (module == FactoryModuleKind.None)
                         module = UniversalFactoryMath.ModuleForDomain(target.Identity.Domain);
-                    if (!UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain)) continue;
+                    if (!UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain))
+                    { Reject(receipts, FactoryRetoolRejection.ModuleMismatch); continue; }
                 }
-                else if (module == FactoryModuleKind.None) continue;
+                else if (module == FactoryModuleKind.None)
+                { Reject(receipts, FactoryRetoolRejection.InvalidRequest); continue; }
 
                 WorkOrder exchanged = default;
                 UnitDefinitionBlob oldDefinition = default;
@@ -346,6 +365,7 @@ namespace RtsDemo.Simulation
                         ProducerId = unit.Id, Status = WorkStatus.Active, UnitId = command.TargetUnitId, Position = exit,
                         Progress = result.Progress, InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
                     });
+                    if (receipts.IsCreated) receipts.ElementAt(receipts.Length - 1).Order = orders[orders.Length - 1];
                     unit.Assignment.OrderId = command.NewOrderId;
                     factory.ActiveOrderId = command.NewOrderId;
                     factory.RetoolProgress = result.Progress;
@@ -359,6 +379,11 @@ namespace RtsDemo.Simulation
                 economy[seatSlot] = seat;
             }
             retools.Clear();
+        }
+
+        private static void Reject(DynamicBuffer<FactoryRetoolReceipt> receipts, FactoryRetoolRejection reason)
+        {
+            if (receipts.IsCreated) receipts.ElementAt(receipts.Length - 1).Rejection = reason;
         }
 
         private static int FindUnsortedOrder(DynamicBuffer<WorkOrder> orders, uint id)

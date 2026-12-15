@@ -11,7 +11,8 @@ namespace RtsDemo.AI
         internal DoctrineCommands(DoctrineContext context) { c=context; }
         uint NextId() => c.Orders.NextId(c);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
-            float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null)
+            float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null,
+            float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active)
         {
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
@@ -24,6 +25,12 @@ namespace RtsDemo.AI
                 (pos.HasValue?AiEventFields.Location:0)|(module==0?0:AiEventFields.Module)|
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|
                 (objective.HasValue?AiEventFields.Objective:0) });
+            c.FirstOrders?.Trace.Commands.Add(new FirstOrderCommand
+            {
+                Event = events[events.Length - 1], TargetId = target,
+                HasDestination = destination.HasValue, Destination = destination.GetValueOrDefault(),
+                Status = kind == AiEventKind.DemandPaused ? WorkStatus.Paused : status
+            });
         }
         public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective,float2? destination=null)
         {
@@ -61,7 +68,7 @@ namespace RtsDemo.AI
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value));
             if (unchanged && !reassigned) return;
             if (!unchanged) c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
-            Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective);
+            Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective,destination:destination);
         }
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0)
@@ -79,17 +86,24 @@ namespace RtsDemo.AI
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
             if (!c.Large) c.Assigned.Add((actor.Seat, id));
             Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
-                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
+                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade,target:target,status:status);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
+            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: true);
+
+        internal void FirstOrder(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier)
+            => SubmitRetool(actor, def, pos, tier, relocated: false, requireFunding: false);
+
+        void SubmitRetool(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier,
+            bool relocated, bool requireFunding)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module=def.Identity.UnitId==0?FactoryModuleKind.None:UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
             if (!c.Large && tier != 0)
             {
                 var quote = c.Budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier);
-                if (!c.Budget.CanFund(quote)) return;
+                if (requireFunding && !c.Budget.CanFund(quote)) return;
                 c.Budget.Reserve(quote);
             }
             uint id=def.Identity.UnitId==0 && tier==0?0:NextId();
@@ -109,7 +123,7 @@ namespace RtsDemo.AI
         {
             if(actor.Seat!=c.Seat.SeatIndex || c.Assignment(actor).WreckId==wreck) return;
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {WreckId=wreck});
-            Emit(AiEventKind.ReclaimAssigned,actor.Id,pos:c.Center(cell));
+            Emit(AiEventKind.ReclaimAssigned,actor.Id,pos:c.Center(cell),target:wreck);
         }
     }
 }

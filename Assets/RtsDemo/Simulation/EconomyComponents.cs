@@ -92,6 +92,7 @@ namespace RtsDemo.Simulation
     }
 
     // Order IDs are assigned by the command producer and must be unique within the match.
+    [Serializable]
     public struct WorkOrder : IBufferElementData, IComparable<WorkOrder>
     {
         public uint Id, TargetId, ProducerId;

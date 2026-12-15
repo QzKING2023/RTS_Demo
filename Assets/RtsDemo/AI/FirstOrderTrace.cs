@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    public enum FirstOrderPolicy : byte { C0, Produce111, UpgradeT2, None }
+    public enum FirstOrderChoice : byte { None, Produce111, UpgradeT2, Other }
+    public enum FirstOrderStatus : byte { NoCommand, Submitted, Accepted, Rejected, MissingReceipt }
+    public enum FirstOrderNoCommand : byte { None, C0DidNotIssue, CandidateUnavailable }
+    public enum FirstOrderExclusion : byte { None, Tier, NoModule, OtherModule, Busy, Queued, Recovery, NoExit, MissingProduct }
+
+    [Serializable]
+    public struct FirstOrderCandidate
+    {
+        public FirstOrderChoice Choice;
+        public float2 Cost, Position;
+        public bool Funded;
+        public FirstOrderExclusion Exclusion;
+    }
+
+    [Serializable]
+    public struct FirstOrderContact
+    {
+        public IntelMask Mask;
+        public float2 Position, Velocity;
+        public bool Combat, Structure, Core, Shield;
+        public TacticalRole Role;
+        public CombatDomain Domain;
+        public TechTier Tier;
+        public float Health;
+    }
+
+    // The only data supplied to a first-order policy. No seed, entity handles,
+    // simulation IDs, command history from other teams or settlement data.
+    [Serializable]
+    public sealed class FirstOrderInput
+    {
+        public float2 Stock, Generation, Committed, Paused, Available;
+        public float Upkeep, PausedUpkeep;
+        public int2 Home;
+        public float CellSize;
+        public TechTier Tier;
+        public FactoryModuleKind Module;
+        public float2 Position;
+        public float Health;
+        public int Factories;
+        public int[] Fielded, Pending, Missing, RoleWeights;
+        public FirstOrderContact[] Contacts;
+        public List<FirstOrderCandidate> Candidates = new(2);
+        public List<FirstOrderCandidate> Excluded = new(2);
+    }
+
+    [Serializable]
+    public sealed class FirstOrderDecision
+    {
+        public uint Tick, FactoryId;
+        public byte Seat;
+        public FirstOrderInput Input;
+        public FirstOrderPolicy Intended, Actual;
+        public FirstOrderChoice Choice;
+        public int CommandCountBefore;
+        public int CommandIndex = -1;
+        public int FactoryCommandIndex = -1;
+        public FactoryRetoolCommand Command;
+        public FirstOrderStatus Status;
+        public FirstOrderNoCommand NoCommandReason;
+        public FactoryRetoolRejection Rejection;
+        public WorkOrder Order;
+    }
+
+    // The event carries ordering, actor, product, goal, site and action. Keep the
+    // exact instruction arguments the spectator-friendly event leaves out too.
+    [Serializable]
+    public struct FirstOrderCommand
+    {
+        public AiDoctrineEvent Event;
+        public bool HasDestination;
+        public float2 Destination;
+        public uint TargetId;
+        public WorkStatus Status;
+    }
+
+    [Serializable]
+    public sealed class FirstOrderTrace
+    {
+        public int Version = 1;
+        public string Rules = "C0-93ffd10";
+        public string Opening;
+        public uint Seed;
+        public FirstOrderPolicy Branch;
+        public uint TargetTick, TargetFactoryId;
+        public byte TargetSeat;
+        public int TargetIndex = -1;
+        public List<FirstOrderDecision> Decisions = new();
+        public List<FirstOrderCommand> Commands = new();
+    }
+}
