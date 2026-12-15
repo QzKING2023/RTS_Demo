@@ -14,6 +14,7 @@ namespace RtsDemo.AI
         readonly FirstOrderPolicy policy;
         readonly uint tick, factoryId;
         readonly byte seat;
+        readonly FirstOrderRecoveryReason[] recovery = new FirstOrderRecoveryReason[8];
         int settled;
 
         AtlasFirstOrders(Entity match, string opening, uint seed, FirstOrderPolicy policy, uint tick, byte seat, uint factoryId)
@@ -53,6 +54,26 @@ namespace RtsDemo.AI
             }
             manager.AddBuffer<FactoryRetoolReceipt>(match);
             return ai.FirstOrders = outcomes.FirstOrders = run;
+        }
+
+        internal FirstOrderRecovery TrackRecovery(DoctrineContext c, FirstOrderRecovery facts, bool restoringPower)
+        {
+            if (restoringPower) facts.Reasons |= FirstOrderRecoveryReason.GeneratorWithPausedConsumer;
+            // A builder earlier in this very turn can commit to the replacement extractor.
+            facts.IncomePending = c.Budget.IncomePending;
+            if (facts.HadIncome && facts.Generation.x == 0 && facts.IncomePending)
+                facts.Reasons |= FirstOrderRecoveryReason.RebuildingIncome;
+            byte index = c.Seat.SeatIndex;
+            if (recovery[index] != facts.Reasons)
+            {
+                Trace.RecoveryChanges.Add(new FirstOrderRecoveryChange
+                {
+                    Tick = c.Tick, Seat = index, CommandCountBefore = Trace.Commands.Count,
+                    Previous = recovery[index], Current = facts
+                });
+                recovery[index] = facts.Reasons;
+            }
+            return facts;
         }
 
         internal FirstOrderDecision Begin(DoctrineContext c, FriendlyUnit actor, FirstOrderInput input)
