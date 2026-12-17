@@ -101,8 +101,8 @@ Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续�
 | --- | --- | --- |
 | **02A　全局玩法框架** | [八个主题设计已确认](docs/gameplay/framework.md)，机制待验证 | 从战争节奏推导经济、生产与科技的取舍，明确战术生态位、战斗、四作战域、情报与终局规则。 |
 | **02B　Atlas · 阿特拉斯重工** | [Q435 设计整体验收通过](docs/gameplay/atlas/handoff.md) | [12 个专题](docs/gameplay/atlas/README.md)已完成设计。保留受控场景、跨阵营对照与平衡验证。 |
-| **02C　Lattice · 晶格网络** | [Q466～Q467 总纲已成型](docs/gameplay/lattice.md)，正复核与深化视觉/细则 | 已核对[共通规则](docs/gameplay/framework.md)和[机体储能](docs/adr/0021-lattice-onboard-energy.md)。锁定多母核阶梯投送、免损首跳、算力调配、海陆双向通用与 4 席耗能隐身的首轮算例。 |
-| **02D　Amalgam · 融聚母群** | [Q468～Q470 总纲已成型](docs/gameplay/amalgam.md)，正复核与深化视觉/细则 | 锁定无上限母体自主升阶/退化、有线营养囊球破交、全员折扣吞噬原位进化、三栖近战猎杀者与活体隐身伏击塔参数，完成两轮水域、S1～S7 与 E1～E6 三方横向复核。 |
+| **02C　Lattice · 晶格网络** | [Q471～Q472 二轮校准完成](docs/gameplay/lattice.md)，视觉圣经已对齐，待拆细则与逐系造型册 | 已核对[共通规则](docs/gameplay/framework.md)、[全连通建筑余电覆盖](docs/adr/0021-lattice-onboard-energy.md)与[核心架构 ADR-0025](docs/adr/0025-lattice-multi-core-topology-and-optical-cloak.md)。锁定多母核阶梯投送、免损首跳、陆/水坞口各有侧重分工、海陆双向通用与 4 席耗能隐身。 |
+| **02D　Amalgam · 融聚母群** | [Q473～Q474 二轮校准完成](docs/gameplay/amalgam.md)，视觉圣经已对齐，待拆细则与逐系造型册 | 已核对[核心架构 ADR-0026](docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)。锁定无上限母体与有线吸管同源蓄流主动升阶、实体营养囊球物流、全员折扣吞噬进化、三栖近战先显形猎杀者与全系可拔根主动升级活体器官（`334～351`）。 |
 
 每个阵营按[设计阶段分会话](docs/gameplay/README.md#阵营内的会话拆分)。Atlas 的[专题顺序](docs/gameplay/atlas/README.md#建议顺序)保留作参考。每定下一个阵营，都用同一组战场问题复核 02A，向 03C 交接可观察的选择与反例。08 再结合多地图、多种子的对局调整数值。
 
@@ -130,6 +130,8 @@ Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续�
 - **发布**　沿用[同版本验证](docs/determinism.md)、[Windows 普通局验收条件](docs/benchmark.md#boundaries-and-units)与[观战视角目标](docs/art-bible.md#46-spec-b-frame-time-targets)，分列普通局、规模验证和合成负载的证据。C0 本轮只完成了功能与一致性验证。规划、启动或续跑性能测试前先做[预算检查](docs/benchmark.md#benchmark-budget-check)。
 
 ## 历次设计与验证记录
+
+**2026-12-17 · [02C / 02D 二轮核心机制校准（Q471～Q474）与全局视觉圣经/情报边界同步](docs/art-bible.md)。** 在 `.worktrees/faction-design` 确认并落实四项关键调整：放宽 Lattice 部队接网余电至任一已建成连通建筑（[ADR-0021](docs/adr/0021-lattice-onboard-energy.md)）、将陆地与水面 `208 War-Gate` 改为陆空门/海空门各有侧重分工（[ADR-0025](docs/adr/0025-lattice-multi-core-topology-and-optical-cloak.md)）、将 `307 Siphon Cyst` 升级统一为与母体同源的蓄流主动升级、将全部战术与高阶战略活体器官扩展为 `334～351` 可主动升级且保留拔根蠕动机动体系（[ADR-0026](docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)）。同步升级 [美术圣经](docs/art-bible.md) 与 [队伍视角情报边界 ADR-0011](docs/adr/0011-team-view-information-boundary.md)，清理旧 `Sub-Core` 残留并补齐双阵营视觉状态、`LOD3` 战略符号及零泄密剔除规则。
 
 **2026-12-17 · [M3 · Atlas 第 2 批空军建模验收通过](docs/replays/atlas/batch2/README.md)。** 105、121、128～141 共 16 款。[鱼雷机](docs/replays/atlas/batch2/compare-maritime.jpg)改为半埋挂架和内置重雷舱，[炮艇](docs/replays/atlas/batch2/compare-gunships.jpg)与运输机改用封闭式矢量喷气发动机。两轮[编队净空](docs/replays/atlas/batch2/groups.txt)共查 18,396 个模型实例。[98 份定稿摘要](docs/replays/atlas/batch2/approved.sha256)与[第二轮送审清单](docs/replays/atlas/batch2/review.sha256)一致。另有[三档 FBX 和动作检查](docs/replays/atlas/batch2/clearance.txt)及 [64 张 Windows URP 独立取景](docs/replays/atlas/batch2/native.txt)。[专项 EditMode](docs/replays/atlas/batch2/editmode.txt)通过 43 项，延长 141 离舱行程后复测 38 项均通过。[三个定稿包](docs/replays/atlas/batch2/README.md#定稿交付)已解压复核。玩法接入和实战表现另行验证。
 
