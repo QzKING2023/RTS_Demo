@@ -5,4 +5,5 @@ In a 2.5D top-down viewport with `Strategic Zoom` and true 3D ballistic trajecto
 ## Consequences
 
 - Map authoring and procedural generation emit grid blueprint data (`Elevation Tier`, ramp orientation, water plane, and `Mass Deposit` coordinates) rather than sculpted `UnityEngine.Terrain` assets, using connected coastal/inland-sea layouts that avoid pure-island transport-ferry deadlocks.
+- [Q321–Q322](../gameplay/economy.md#出生区与外围矿点) place natural deposits on buildable land only, including coastal and island sites. Keep the same per-seat reference counts on naval maps. Allocate expansion and contested sites to suitable land, preserving symmetry, access and space for the intended facilities. Water crossings remain relevant to [expansion and reinforcement](../gameplay/domains-intel.md#对照局面).
 - Cliff traversal blocking and low-angle projectile occlusion resolve deterministically against grid `Elevation Tier` edges rather than mesh raycasts.

@@ -105,7 +105,7 @@ In a local engagement, viewers should be able to identify both factions and desc
 
 | Faction | Monochrome Silhouette Rule | Signature Structures & Mechanics Visuals | Weapon & Projectile Signature |
 | --- | --- | --- | --- |
-| **Atlas**（阿特拉斯重工） | **Chamfered rectangular / boxy industrial armor** (`90°` & `45°` bevel corners, dual shoulder stripes in seat color over `#232C36` gunmetal base). | **`Universal Factory`**: Square industrial berth with a visibly distinct snap-on side gantry module (`LAND` track bay / `AIR` flight deck / `NAVAL` slipway) and conversion progress ring when hot-swapping orders. | Bright `#FDE047` kinetic ballistic tracer slugs with short muzzle flash & ballistic arc occlusion against cliffs. |
+| **Atlas**（阿特拉斯重工） | **Chamfered rectangular / boxy industrial armor** (`90°` & `45°` bevel corners, dual shoulder stripes in seat color over `#232C36` gunmetal base). | **`Universal Factory`**: Square industrial berth with a visibly distinct snap-on side gantry module (`LAND` track bay / `AIR` flight deck / `NAVAL` slipway) and a conversion progress ring for authorized observers. | Bright `#FDE047` kinetic ballistic tracer slugs with short muzzle flash & ballistic arc occlusion against cliffs. |
 | **Lattice**（晶格网络） | **Acute forward-swept fractal chevrons, darts, and 4-point star polyhedra** (sharp acute angles, `#162330` dark crystalline core with glowing seat-color facets). | **`Prime Core` / `Sub-Core` / `Lattice Relay` / `War-Gate`**: Connected by straight energy beams whose **stroke width and alpha encode hop attenuation** (`1-Hop` = `3.2 px` @ `88%` alpha; `3-Hop` = `1.6 px` @ `48%` alpha). **`Disconnected`** nodes extinguish inner core glow and turn `#475569`. | Instant-hit coherent laser lances in seat color; hexagonal/circular `#00E5FF` `Energy Shield` domes (shatter into `#FFC400` dashed arcs on `Energy Stall`). |
 | **Amalgam**（融聚母群） | **Curved multi-lobed organic metaball / teardrop contours** (zero straight edges or right angles; soft pulsing inner `#FFFFFF` nucleus). | **`Mother-Mass`**: Radius scales continuously with `sqrt(CurrentMass)` + gentle `2.4 Hz` lobe breathing. **`Degeneration`** triggers physical shrinkage + `#FF2A55` warning rim. **`Siphon Cyst`**: Pulsing lobe on `Mass Deposit` linked to its parent `Mother-Mass` by an animated dashed bio-vein curve (vanishes immediately if parent dies). | Curved bio-plasma spore globs arcing over terrain; active `Wreckage` feeding particles on contact. |
 
@@ -125,6 +125,14 @@ In a local engagement, viewers should be able to identify both factions and desc
 ---
 
 ### 3.2 Terrain and scenery
+
+**Deposits and industry.** Show [natural deposits](gameplay/economy.md#出生区与外围矿点) only on buildable land, including coasts and islands. Keep the mine center and four adjacent storage positions legible. For [Atlas](gameplay/atlas.md#经济设施与矿区扩张), keep the silhouettes of generators, storage facilities and mass fabricators recognizable on floating foundations. Waterborne industry must remain visually distinct from a mineral deposit.
+
+The [approved M1b models](replays/atlas/m1b/README.md) show the [three generator silhouettes](replays/atlas/m1b/power.jpg), [storage tiers](replays/atlas/m1b/storage.jpg) and [shoreline arrangement](replays/atlas/m1b/coast.jpg). The mass stores stack drawers while energy stores add cylinders. The three generator types have separate footprints. The [native waterline view](replays/atlas/m1b/urp-float.jpg) shows how the floating deck meets the water. The designer approved the M1b models on 2026-12-16.
+
+The [approved M1c set](replays/atlas/m1c/README.md) compares five families at a [common scale](replays/atlas/m1c/site.jpg). Low shoulders, high forks, twin floats, elevated panels and low round domes distinguish the families. [Two station states](replays/atlas/m1c/power.jpg) retain the same seat stripes while the lights and moving parts change. The [coastal study](replays/atlas/m1c/coast.jpg) includes both integral floats and the M1b pontoon. The designer approved all 15 models and their relative scale on 2026-12-16.
+
+The designer approved the [M1d models](replays/atlas/m1d/README.md) and their relative scale on 2026-12-16, completing model approval for all 32 Atlas buildings. The [eight buildings](replays/atlas/m1d/site.jpg) use sloping shoulders, low split lids, vertical fins and open rings to distinguish four families. Check the tilted shield ring against the [radar and power plant](replays/atlas/m1d/power.jpg), and compare the two shoulder heights with [the M1c ground tower](replays/atlas/m1d/scale.jpg). All eight are land studies. Seat stripes stay visible when the lights go out.
 
 **Land and horizon.** Break up the grid with stratified cliff faces, irregular shore edges, bands of rock, sand, grass and minerals, and clusters of trees, shrubs and loose stones. Extend the horizon beyond the playable area with distant mountains, ocean and sky. Keep ramp directions, traversable ground, deposits and the waterline readable. Fade small foliage and surface detail with distance. Decorative rocks and trees cannot change traversal or imply a blocked route.
 
@@ -167,17 +175,21 @@ After the [three prototypes](#43-visual-prototype-checks) pass review, extend fu
 
 | Grade | Coverage | Standard |
 | --- | --- | --- |
-| S | Commander, Prime Core, Mother-Mass, Experimental units and signature structures | Bespoke shape, motion and close-up detail |
+| S | Atlas Core Base, Planetary Fortress and Core Radar Facility, Prime Core, Mother-Mass, Experimental units and signature structures | Bespoke shape, motion and close-up detail |
 | A | Main combat units and faction specialists | Distinct silhouettes and complete actions, with shared faction parts where appropriate |
 | B | Support units and ordinary economic structures | Modular construction, clear function and essential motion |
 
-At army scale, the longer-term goal is to recognize Atlas by industrial production and a steady advance in formation, Lattice by geometric network expansion and coordinated hovering units, and Amalgam by flowing groups that divide, spread and converge. These are goals for future AI, movement and faction design. Spec B shows what the current simulation does.
+At army scale, the longer-term goal is to recognize Atlas by flexible production, redeployment of its industrial buildings and control of key resource areas, Lattice by geometric network expansion and coordinated hovering units, and Amalgam by flowing groups that divide, spread and converge. These are goals for future AI, movement and faction design. Spec B shows what the current simulation does.
+
+[Atlas core structures and factories](gameplay/atlas.md#建筑转移) need distinct working, takeoff, flight and landing states. Preserve visible battle damage and the chosen specialization throughout relocation. Show production, defensive fire and radar shutting down at the start of takeoff preparation. They stay inactive until deployment finishes. Keep basic optical vision available throughout upgrades and relocation. Show the base and working parts folding into a distinct low-flight silhouette. Airborne structures should remain visibly larger than conventional aircraft. Show the old site clearing at liftoff and the new site becoming occupied as landing begins. A 3×3 Universal Factory can straddle the shore. Each core occupies a 5×5 footprint entirely on land or entirely on water. Show how its floating structure supports the same silhouette on water. All three [Atlas engineer tiers](gameplay/atlas.md#两栖工程兵) need readable land travel, shore transitions, surface travel and construction in both environments. Preserve the visible proportion of battle damage across tier upgrades and specialization. Destruction of an Atlas core has no damaging secondary explosion.
 
 ### 3.6 Model production, motion and shading
 
-Use the [Atlas industrial study](../prototype/strategic-zoom/art-study/README.md#daylight) as the first Unity art reference. Make the broad chamfered volumes, offset plate joints, recessed mechanical spaces and twin seat stripes legible at tactical distance. Keep the large value breaks through detail transitions. Use surface markings for fine vents and numbers. Spend geometry on tread links, hubs and hatches only where their silhouette or visible movement justifies the cost. Preserve the finish quality of Lattice as a reference. Defer further cosmetic refinement until the full spectator experience is playable. The [three-unit checks](#43-visual-prototype-checks) still apply in Unity.
+Use [Plan B for early model review](agents/blender.md#快速送审) across all factions and production grades. Share a usable preview as soon as the designer can judge shape and scale. Keep the same asset quality standards and follow up with the native Windows views. Run match checks when the model enters live play or a change affects existing match visuals.
 
-Generate the [three representative units](#43-visual-prototype-checks) with Unity editor code and save reusable parts through the [visual definitions](adr/0013-unit-presentation-assets.md). Keep generation in Unity as the default when expanding the roster. External tools such as Blender are optional for later refinements where they materially improve quality or reduce effort. The designer can judge a result and request changes from the preview alone.
+Use the [Atlas industrial study](../prototype/strategic-zoom/art-study/README.md#daylight) as the first Unity art reference. The [Linebacker model](replays/atlas/111/README.md) approved on 2026-12-15 sets the quality benchmark for Atlas production. Compare new silhouettes at the same scale in the 55° and 65° Unity views. Make the broad chamfered volumes, offset plate joints, recessed mechanical spaces and twin seat stripes legible at tactical distance. Keep the large value breaks through detail transitions. Use surface markings for fine vents and numbers. Spend geometry on tread links, hubs and hatches only where their silhouette or visible movement justifies the cost. Preserve the finish quality of Lattice as a reference. Defer further cosmetic refinement until the full spectator experience is playable. The [three-unit checks](#43-visual-prototype-checks) still apply in Unity.
+
+The [three representative units](#43-visual-prototype-checks) began as Unity-generated prototypes. For the [Atlas T1 group](replays/atlas/batch0/README.md), keep the editable Blender scenes and [build scripts](../ArtSource/Atlas/T1/README.md) outside `Assets`. Import the three sets of rigid meshes and baked occlusion through the Unity editor generators. Keep the [visual definitions](adr/0013-unit-presentation-assets.md), Palette and pose drivers in Unity. Other factions can continue using the editor generators. The designer can judge a result and request changes from the preview alone.
 
 | Faction | Geometry and motion | Close-up material |
 | --- | --- | --- |
@@ -190,6 +202,8 @@ Use custom URP shaders driven by the shared Palette. Keep solid bodies opaque an
 ### 3.7 Unit art preview
 
 Provide a Unity editor preview scene independent of a running match. Use the spectator's visual definitions, shared Palette and motion states. Start with the three prototypes, then make every unit and structure available as its art is added. A public in-game gallery is a separate future option.
+
+For Atlas, select **RTS Demo / Unit Art / Preview → Atlas T1**. The five-up view places Surveyor, Lobber, Linebacker, Skipper and Engineer in that order. Surveyor and Engineer use the normal spectator bindings. Lobber and Skipper use a separate art collection and Linebacker's display scale until they have catalog entries. The current review covers three mesh levels and the strategic icon. The table below describes the longer-term preview targets.
 
 | Review task | Preview behavior |
 | --- | --- |
@@ -227,7 +241,7 @@ Choose mesh and effect detail per object using projected size. A nearby aircraft
 
 Blend transitions and use different entry and exit thresholds to prevent rapid toggling. Tune geometry budgets and projected-size thresholds with the three prototypes. Keep the same action and effect attachment through a transition.
 
-**B3 exception to the [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) crossfade.** [#66](https://github.com/QzKING2023/RTS_Demo/issues/66) requires a single visible target and pick identity throughout the transition. A displaced icon can sit several slots away from the model, so fading both together would show two targets. Linebacker, Dart and Lobe Guard switch exclusively to the symbol below 40 projected pixels and return to the silhouette at 48 pixels. Full map always uses symbols. Other units and buildings retain the existing crossfade. See the [calibration frames](replays/b3/linebacker.md).
+**B3 exception to the [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) crossfade.** [#66](https://github.com/QzKING2023/RTS_Demo/issues/66) requires a single visible target and pick identity throughout the transition. A displaced icon can sit several slots away from the model, so fading both together would show two targets. Models with registered detail sets, currently Linebacker, Surveyor, Engineer, Dart and Lobe Guard, switch exclusively to the symbol below 40 projected pixels and return to the silhouette at 48 pixels. Full map always uses symbols. Other units and buildings retain the existing crossfade. See the [calibration frames](replays/b3/linebacker.md).
 
 - **Strategic Theater View** — Tactical symbols encode the following attributes.
   1. **Outer Shape (`Combat Domain` / `Tactical Role`)**:
@@ -238,11 +252,13 @@ Blend transitions and use different entry and exit thresholds to prevent rapid t
        - Ranged Support: `45°` diamond (`◆`)
        - Recon Sensor: Circle (`●`)
        - AA Interceptor: Horizontal crossbar inside frame (`▬`)
-       - `Commander` / `Prime Core` / `Mother-Mass`: Crowned star / double-ring emblem (`★`)
+       - `Core Base` / `Planetary Fortress` / `Core Radar Facility` / `Prime Core` / `Mother-Mass`: Crowned star / double-ring emblem (`★`)
   2. **Fill & Outline**: Seat color fill + `1.6 px` `#090D14` border.
   3. **Bottom `Tech Tier` Marks**: `1`, `2`, or `3` crisp `#FFFFFF` pips for `T1`, `T2`, `T3`; full-width `#FFFFFF` bottom bar + inner core ring for `Experimental`.
   4. **Height Band** for identified Air and Submerged units. Distinguish low from high flight and shallow from deep submergence without reusing seat color, changing the domain silhouette or obscuring the tier marks.
   5. **Faction** through the edge treatment of each identified symbol. Preserve the shared base shape and use squared chamfers for Atlas, acute facets for Lattice and rounded lobes for Amalgam. Check all three in monochrome at actual display size.
+
+When a visually identified Atlas core is airborne, keep its core identity legible alongside its air domain and height band. An unidentified contact must not disclose core status. Enemy observers receive no last-core marker or hidden core totals. See [ADR-0011](adr/0011-team-view-information-boundary.md).
 
 Up close, show height through placement, parallax and shadows on the receiving surface. At tactical distance use lightweight side marks and vertical guides. Retain the side mark at full map. Keep vertically aligned symbols separately readable without moving the underlying units. Unit details report Combat Domain, the assigned band where applicable and current Simulation Height. A bank, bob or camera movement cannot change the readout. Allow height aids to be hidden and suppress them in clean view. Unidentified contacts reveal neither band nor height, including through guide length or placement.
 
@@ -250,11 +266,15 @@ Up close, show height through placement, parallax and shadows on the receiving s
 
 Start in omniscient view. During a live match, a team view exposes only that team's information. Apply the same permissions to world rendering, camera behavior, HUD, charts, ledger, AI events and location links. Hide enemy production, economy and decision details, including totals that reveal them indirectly. Restore the full record for post-match analysis.
 
+Under [Atlas Q308](gameplay/atlas.md#挂件与敌方情报), an optically identified enemy Universal Factory shows its installed gantry and visible retooling motion. During retooling, keep the old gantry readable and use a neutral motion that conceals the next type. Only reveal the new gantry once installed and under optical observation. Keep the product, queue, progress ring, percentages and energy warnings private. A change of product on the same gantry must not trigger a visible gantry swap. Once optical contact ends, stop updating the gantry even if a radar or sonar track continues.
+
 - **`Optical Vision`** — Visible model or exact tactical role and tier symbol with seat identity.
-- **`Radar Contact`** (`Land` / `Sea Surface` / `Air` outside optical range): Hollow unidentified square blip + velocity heading vector line; hides concrete unit ID, faction, and tier.
+- **`Radar Contact`** (`Land` / `Sea Surface` / `Air` without optical identification) uses a hollow square and a horizontal velocity vector.
 - **`Sonar Contact`** (`Submerged` & `Sea Surface` via hydrophone): Expanding `#38BDF8` concentric acoustic pulse ring + small center diamond.
 
-With no contact, hide the target entirely. On any change of observer or identification, suppress unauthorized shadows, trails, wakes and persistent traces immediately. In a team view, diving towards a sonar contact must reveal neither a model nor its depth, even through camera movement. Switching from omniscient view must also clear unauthorized event focus and cached readouts.
+Under the [combat domain and intel rules](gameplay/domains-intel.md#发现与识别), both signals report combat domain, horizontal position and horizontal velocity. A surface target detected by both sensors counts once. Hide live unit identity, seat, faction, tier, health, height band and exact height until optical identification. Show any previous identification separately with its observation time.
+
+With no contact, hide the target entirely. A [historical observation](gameplay/domains-intel.md#接触变化) may focus the camera on its recorded position only. On any change of observer or identification, suppress unauthorized shadows, trails, wakes and persistent traces immediately. Diving towards a sonar contact must reveal neither a model nor its depth. Even friendly shot paths and effects must conceal hidden impact points and unobserved results under [ADR-0022](adr/0022-contact-targeting-and-hidden-height.md). Switching from omniscient view must also clear unauthorized event focus and cached readouts.
 
 ---
 
@@ -339,6 +359,7 @@ Keep the central battleground unobstructed at both `2560×1600` (`16:10`) and `2
 
 1. **Top-Center Tug-of-War Header (`min-width: 680 px`, `height: 53 px`)**:
    - Left/Right: Team Alpha vs Team Bravo surviving core count (`4/4`), active mobile unit count, and aggregate `Mass/s` income, underlined by a live two-color tug-of-war ratio bar (`#00E5FF` vs `#FF6D00`).
+   - Under [Q250](gameplay/atlas.md#核心建筑与席位存亡), a single Atlas seat may own several surviving cores. The example `4/4` sets no maximum. A core loss alone does not imply a seat elimination. Apply the same observer restrictions to any aggregate.
    - Center: Match clock (`MM:SS`), simulation speed controls (`0.5× / 1× / 2× / 4× / Pause`), `⚙ Matchmaker / Batch Runner` modal toggle, and `📊 Analytics (Tab)` drawer toggle.
 2. **Dual-Wing 8-Seat Stack (Left Wing = Team Alpha Seats 1–4; Right Wing = Team Bravo Seats 5–8; `width: 244 px`)**:
    - Each card carries a `4 px` left seat-color bar, monochrome-readable faction geometric badge, seat title, `T1..EXP` badge, `Mass` storage bar + `±M/s` net rate, `Energy` storage bar + `±E/s` net rate (`Amalgam` displays biomass pool instead of Energy), and a single-line faction status readout.

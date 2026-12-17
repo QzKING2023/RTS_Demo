@@ -8,3 +8,7 @@ Supporting 1v1 through 5v5 AI spectator battles across three structurally asymme
 
 - Every combat unit `ScriptableObject` across all factions must declare standardized `Tactical Role` and `Combat Domain` metadata so the upper Strategic Commander never branches on concrete unit IDs.
 - Faction-specific mechanics—`Atlas` `Universal Factory` add-on hot-swapping, `Lattice` `Lattice Relay` hop-attenuated expansion and per-`War-Gate` upgrades, and `Amalgam` `Energy`-less `Mother-Mass` fission, structural biomass floor reservation (preventing accidental `Degeneration`), and frontline `Wreckage` feeding—live exclusively in their respective `Faction Doctrine` plug-ins.
+
+## Policy authority
+
+[ADR-0024](0024-policy-authority-and-candidate-actions.md) keeps these two layers and assigns each authorized choice to a single policy. The doctrine presents faction-specific candidates and submits the chosen action. This allows a policy to accept a deliberate loss of tier when splitting a Mother-Mass, subject to survival and production rules. The [first release](../ai/01-decision-boundaries.md#两项交付) defines which choices use trained weights.
