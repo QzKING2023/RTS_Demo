@@ -6,7 +6,7 @@
 
 ## 从这里继续
 
-**2026-12-17 · 双阵营设计线（独立工作树 `.worktrees/faction-design` / `gemini/faction-design`）**：设计者已确认 `Q471～Q474` 二轮机制校准与[全局视觉圣经](docs/art-bible.md) / [情报边界 ADR-0011](docs/adr/0011-team-view-information-boundary.md) 同步无误。**下一新会话进入 Lattice 玩法分域细则 + `M5～M7` 逐系三阶剪影与防撞脸视觉设计册专场（从 `Q475` 起，不启动建模/编码）**，入口见[谱系总表交接框](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口)。
+**2026-12-17 · 双阵营设计线（独立工作树 `.worktrees/faction-design` / `gemini/faction-design`）**：设计者已确认 `Q475～Q478` **[02C-02 Lattice 地形离厂与对位细则](docs/gameplay/lattice/micro-physics.md)** 及 **[Lattice M5～M7 视觉造型规范](docs/lattice-visual-design.md)** 定稿。**下一新会话进入 Amalgam 玩法细则 + `M8～M10` 视觉造型与单色防撞脸设计专场（从 `Q479` 起，不启动建模/编码）**，入口见[谱系总表交接框](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口)。
 
 **2026-12-16 · 设计者确认后续所有阵营的建模与修订采用[方案 B 快速送审](docs/agents/blender.md#快速送审)。** 首件能看清轮廓和比例就发预览。设计者审阅期间继续本批专项检查，补齐同屏和 Windows 实机画面。定稿后再打完整评审包。资产质量和集成交付标准不变。
 
@@ -103,7 +103,7 @@ Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续�
 | --- | --- | --- |
 | **02A　全局玩法框架** | [八个主题设计已确认](docs/gameplay/framework.md)，机制待验证 | 从战争节奏推导经济、生产与科技的取舍，明确战术生态位、战斗、四作战域、情报与终局规则。 |
 | **02B　Atlas · 阿特拉斯重工** | [Q435 设计整体验收通过](docs/gameplay/atlas/handoff.md) | [12 个专题](docs/gameplay/atlas/README.md)已完成设计。保留受控场景、跨阵营对照与平衡验证。 |
-| **02C　Lattice · 晶格网络** | [Q471～Q472 二轮校准完成](docs/gameplay/lattice.md)，视觉圣经已对齐，待拆细则与逐系造型册 | 已核对[共通规则](docs/gameplay/framework.md)、[全连通建筑余电覆盖](docs/adr/0021-lattice-onboard-energy.md)与[核心架构 ADR-0025](docs/adr/0025-lattice-multi-core-topology-and-optical-cloak.md)。锁定多母核阶梯投送、免损首跳、陆/水坞口各有侧重分工、海陆双向通用与 4 席耗能隐身。 |
+| **02C　Lattice · 晶格网络** | [Q475～Q478 细则与视觉规范已确认定稿](docs/gameplay/lattice.md) | 已完成[核心专题](docs/gameplay/lattice.md)、[地形遮挡与离厂对位细则](docs/gameplay/lattice/micro-physics.md)及 [M5～M7 视觉造型规范](docs/lattice-visual-design.md)。锁定多母核阶梯投送、高台崖边遮挡几何、陆/水双坞分工与净空、4 席耗能隐身及 65 款资产单色防撞脸标准，待分批实装与建模。 |
 | **02D　Amalgam · 融聚母群** | [Q473～Q474 二轮校准完成](docs/gameplay/amalgam.md)，视觉圣经已对齐，待拆细则与逐系造型册 | 已核对[核心架构 ADR-0026](docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)。锁定无上限母体与有线吸管同源蓄流主动升阶、实体营养囊球物流、全员折扣吞噬进化、三栖近战先显形猎杀者与全系可拔根主动升级活体器官（`334～351`）。 |
 
 每个阵营按[设计阶段分会话](docs/gameplay/README.md#阵营内的会话拆分)。Atlas 的[专题顺序](docs/gameplay/atlas/README.md#建议顺序)保留作参考。每定下一个阵营，都用同一组战场问题复核 02A，向 03C 交接可观察的选择与反例。08 再结合多地图、多种子的对局调整数值。
@@ -118,7 +118,7 @@ Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续�
 | --- | --- | --- |
 | 样模复审 | **M0**　[Linebacker（111）建模已验收](docs/replays/atlas/111/README.md)，Dart（214）、Lobe Guard（311）沿用现有样模。统一尺寸参照、细节档位、枢轴和动作挂点的制作规范。 | 全量制作前，在近景与战术距离完成[六段真人盲评](docs/replays/comparison/README.md)，记录阵营判断和识别依据。 |
 | Atlas | **M1**　核心基地、行星要塞、核心雷达设施、通用母厂与其他建筑（[M1a 四款已验收](docs/replays/atlas/m1a/README.md)，[M1b 五款已验收](docs/replays/atlas/m1b/README.md)，[M1c 十五款已验收](docs/replays/atlas/m1c/README.md)，[M1d 八款已验收](docs/replays/atlas/m1d/README.md)）<br>**M2**　陆地单位（[第 0 批五款已验收](docs/replays/atlas/batch0/README.md)，[第 1 批九款已验收](docs/replays/atlas/batch1/README.md)）<br>**M3**　海面、水下与空中单位（[第 2 批空军 16 款已验收](docs/replays/atlas/batch2/README.md)）<br>**M4**　高阶特色单位与实验级巨兽 | **A1**　机械联动、建筑转移、工作状态与生产<br>**A2**　交战、受击、摧毁与残骸 |
-| Lattice | **M5**　三阶一体母核心（201）、母核晶舱（218/219）、中继桩（213）、折跃坞口（208）与其他建筑<br>**M6**　常规海陆双向作战与支援单位<br>**M7**　高阶特色单位与实验级巨兽（217 Tesseract） | **A3**　悬浮、晶环升阶、上岸折鳍锁鱼雷、跳线与断网状态<br>**A4**　交战、折射破隐、受击、摧毁与残骸 |
+| Lattice | **M5**　三阶一体母核心（201）、母核晶舱（218/219）、中继桩（213）、折跃坞口（208）与其他建筑<br>**M6**　常规海陆双向作战与支援单位<br>**M7**　高阶特色单位、战略巨构与实验级巨兽（217 Tesseract）<br>*（[M5～M7 视觉造型规范已确认定稿](docs/lattice-visual-design.md)）* | **A3**　悬浮、晶环升阶、上岸折鳍锁鱼雷、跳线与断网状态<br>**A4**　交战、折射破隐、受击、摧毁与残骸 |
 | Amalgam | **M8**　无上限母体核心（301）、有线汲取囊泡（307）与营养囊球（313），先验证缩放软封顶与分裂吐球<br>**M9**　九链常规双形态作战单位与活体器官<br>**M10**　高阶巅峰体与实验级巨兽（312 Bloom Titan） | **A5**　软体运动、跨水际 GPU 变形、吞噬进化与退化红缘<br>**A6**　`0.7s` 沸腾显形出刀、交战、受击、坍缩与残骸 |
 | 混编复查 | **V1**　对照清单检查三方同场的识别度、席位色、战略缩放和残骸。 | 切换观察方检查情报边界。纯外观变更前后以同配置、同种子核对模拟摘要。 |
 
@@ -132,6 +132,8 @@ Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续�
 - **发布**　沿用[同版本验证](docs/determinism.md)、[Windows 普通局验收条件](docs/benchmark.md#boundaries-and-units)与[观战视角目标](docs/art-bible.md#46-spec-b-frame-time-targets)，分列普通局、规模验证和合成负载的证据。C0 本轮只完成了功能与一致性验证。规划、启动或续跑性能测试前先做[预算检查](docs/benchmark.md#benchmark-budget-check)。
 
 ## 历次设计与验证记录
+
+**2026-12-17 · [02C-02 Lattice 地形离厂细则](docs/gameplay/lattice/micro-physics.md)与 [M5～M7 视觉造型规范](docs/lattice-visual-design.md)（Q475～Q478）确认定稿。** 在 `.worktrees/faction-design` 锁定高台悬崖遮挡条件（$d_{\text{high}} < d_{\text{low}}$）、平缓海岸陆水贴边相连、贴岸水坞海向 `+0.40` 挪位出 `246` 巨舰与深水 `≥ 10` 造潜艇、`216` 射界与停稳、隐身 `15%` 回充重隐、多武器优先扣费及晶舱扎根单向涨上限规则，核对四组跨阵营对位时间账；同时锁定全部 65 个现役 `Unit ID` 的 `65°` 单色防撞脸轮廓、三阶升级结构规矩、配色占比与 `M5a～M7` 六小批快速送审计划。未改动 Unity 代码或资产。
 
 **2026-12-17 · [02C / 02D 二轮核心机制校准（Q471～Q474）与全局视觉圣经/情报边界同步](docs/art-bible.md)。** 在 `.worktrees/faction-design` 确认并落实四项关键调整：放宽 Lattice 部队接网余电至任一已建成连通建筑（[ADR-0021](docs/adr/0021-lattice-onboard-energy.md)）、将陆地与水面 `208 War-Gate` 改为陆空门/海空门各有侧重分工（[ADR-0025](docs/adr/0025-lattice-multi-core-topology-and-optical-cloak.md)）、将 `307 Siphon Cyst` 升级统一为与母体同源的蓄流主动升级、将全部战术与高阶战略活体器官扩展为 `334～351` 可主动升级且保留拔根蠕动机动体系（[ADR-0026](docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)）。同步升级 [美术圣经](docs/art-bible.md) 与 [队伍视角情报边界 ADR-0011](docs/adr/0011-team-view-information-boundary.md)，清理旧 `Sub-Core` 残留并补齐双阵营视觉状态、`LOD3` 战略符号及零泄密剔除规则。
 
