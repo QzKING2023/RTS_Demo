@@ -6,6 +6,8 @@
 
 ## 从这里继续
 
+**2026-12-17 · 双阵营设计线（独立工作树 `.worktrees/faction-design` / `gemini/faction-design`）**：设计者已确认 `Q471～Q474` 二轮机制校准与[全局视觉圣经](docs/art-bible.md) / [情报边界 ADR-0011](docs/adr/0011-team-view-information-boundary.md) 同步无误。**下一新会话进入 Lattice 玩法分域细则 + `M5～M7` 逐系三阶剪影与防撞脸视觉设计册专场（从 `Q475` 起，不启动建模/编码）**，入口见[谱系总表交接框](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口)。
+
 **2026-12-16 · 设计者确认后续所有阵营的建模与修订采用[方案 B 快速送审](docs/agents/blender.md#快速送审)。** 首件能看清轮廓和比例就发预览。设计者审阅期间继续本批专项检查，补齐同屏和 Windows 实机画面。定稿后再打完整评审包。资产质量和集成交付标准不变。
 
 Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续。[本机已验证](docs/agents/blender.md#本机记录)后台建模、Cycles 渲染和 FBX/GLB 回读，新模型的 Unity 导入与绑定按批逐款检查。
