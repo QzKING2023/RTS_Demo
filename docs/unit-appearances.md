@@ -4,9 +4,51 @@
 
 - 从 Spectator 的可见模型、部件、姿态与实战效果核对运动和事件，逐 Tick 对照真实位置、转向、射击、掉血与残骸。资产轮廓、接地与动作风格还需查看画面。
 - 在效果仍存在时切换观察方和识别状态，检查画面上残留的身份线索及重新识别时的姿态。雷达、声呐用获准的信号位置核对，不能据此推断水下深度。
-- 同样开场分别启用与停用新外观，对照模拟摘要。此处只覆盖固定交战，整局观战与批跑另行验证。
+- 同样开场分别启用与停用新外观，对照模拟摘要。此处覆盖固定交战、受控双车路线与 Atlas 普通开局前 640 Tick，整局观战与批跑另行验证。
 
 ## 新增或替换一个兵种
+
+**Atlas 移动单位第 2 批空军，16 款建模已验收**　[验收记录](replays/atlas/batch2/README.md) · [定稿清单](replays/atlas/batch2/approved.sha256) · [交付包](replays/atlas/batch2/README.md#定稿交付) · [工作间](../ArtSource/Atlas/Batch2/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasAircraftGenerator.cs) · [专项测试](../Assets/RtsDemo/Tests/EditMode/AtlasAircraftArtTests.cs)。在 `RTS Demo/Unit Art/Preview` 选择 `Atlas 02` 的 Fighters、Bombers、Transports、Scouts、Gunships 或 Torpedo Bombers。用 `All` 或 `Both` 同尺度对照，选阶级看单体。默认统一机体中心高度，`Flight bands` 在平地上区分低空和高空。侦察机和运输机页的 `Power` 切换雷达与状态灯，光学头和喷口转向仍可演示。[离线三维页](../Builds/AtlasBatch2/Gallery/Atlas-Batch2-3D.html)支持按 V 切换首轮与定稿，128、132、138 保持首轮文件。
+
+- [UnitArtPreview.RenderAircraft](../Assets/RtsDemo/Editor/UnitArtPreview.cs) 通过 [AtlasAircraftStudyAppearance](../Assets/RtsDemo/Presentation/AtlasAircraftStudyAppearance.cs) 的 `Preview` 设置绝对姿态，再用 `Place` 按 `Center` 定高、按 `Keel` 落地。运输机 0% 为平飞，10.6% 喷口垂直向下，11% 开门到位，26.5% 吊钩到位，42.5% 收回，50% 落地。炮艇的封闭式发动机独立于下颌炮。140 的 `PodL`、`PodR` 各有六个 `Rocket` 挂点，预览下俯 18°，不计入两门炮的 `Muzzles`。136 的夹臂打开 51°，141 的双舱门打开 90° 后放雷。地面轮廓取中立姿态 LOD2，仅供预览。
+- `RTS Demo/Unit Art/Rebuild Atlas mobile batch 2 studies` 重建 16 份 `Resources/UnitArtStudies/{id}`。C0 的 105、121 保持原状。121 预览采用无武装侦察机方案，与当前 C0 有武器的定义分开。其余 14 款尚无 C0 定义。实战接入前需核对正式目录、飞行层、载员与卸载事件、武器射界、雷达、护盾、残骸、选取与观察权限。
+
+**Atlas 移动单位第 1 批九款建模已通过**　[验收记录](replays/atlas/batch1/README.md) · [工作间](../ArtSource/Atlas/Batch1/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasMobileGenerator.cs)。在 `RTS Demo/Unit Art/Preview` 选择五组 `Atlas 01` 之一。用 `Both` 同尺度对照，用 `Left` 或 `Right` 单独取景。可暂停、拖动姿态、切换席位与三档网格，`Engineers` 另有 `Ground` 和 `Water`。重建入口为 `RTS Demo/Unit Art/Rebuild Atlas mobile batch 1 studies`。
+
+[本批修订](replays/atlas/batch1/README.md#两款复审)中，115、126 的姿态进度 0%、13.5%、25%、44%、50% 对应行军、支架外伸、支脚落地、抬升和后坐。116 v4 两根 40 mm 炮管随同一炮架俯仰，在 25% 和 75% 交替后坐，127 有四个炮口与四个导弹舱口。118 v5 的长管单炮随右前臂运动，左手可独立转动。三维页可[按 V 切换 116 与 118 的上轮稿](../Builds/AtlasBatch1/Gallery/Atlas-Batch1-3D.html#changes)。Unity 预览仅载入定稿。最后一次修订用 `AtlasMobileGenerator.GeneratePair` 单独重建 116 和 118，[全批 57 份文件摘要](replays/atlas/batch1/approved.sha256)已封存。
+
+九款由 [AtlasMobileStudyAppearance](../Assets/RtsDemo/Presentation/AtlasMobileStudyAppearance.cs) 读取模型挂点和预览姿态，只保存在各自的 `Resources/UnitArtStudies`。102、115、116、118 与 C0 既有产品同号，保留原目录和默认绑定。125、126、127、168、169 暂无 C0 定义。预览半径与水线不参与模拟，正式接入时需按实际产品核对动作和拾取范围。
+
+**Atlas M1d 战略设施**　[建模验收记录](replays/atlas/m1d/README.md) · [定稿清单](replays/atlas/m1d/approved.sha256) · [工作间](../ArtSource/Atlas/M1d/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasStrategicGenerator.cs)。在 `RTS Demo/Unit Art/Preview` 的四组 `Atlas M1d` 中选择一系。`Both` 分栏取景，`T2`、`T3` 查看单体，`Power` 比较展示状态。比例看[四系总装](replays/atlas/m1d/site.jpg)和[基地同屏](replays/atlas/m1d/base.jpg)。`Rebuild Atlas strategic studies` 重建八份绑定。
+
+- 160～167 各用独立的 `Resources/UnitArtStudies/{id}`。偶数 T2、奇数 T3，仅接受陆地。C0 默认外观和模拟目录保持原样。
+- [AtlasStrategicAppearance](../Assets/RtsDemo/Presentation/AtlasStrategicAppearance.cs) 只驱动展示姿态。停机时收回活动件、隐藏独立灯件，保留席位色。[专项检查](../Assets/RtsDemo/Tests/EditMode/AtlasStrategicArtTests.cs)覆盖隔离、分件、三档、供电切换和编辑器预览。
+- 161 在 16∶9 的原生 55° 近景会裁切。复查时保留[原始宽屏](replays/atlas/m1d/urp-161-near-raw.jpg)，用 [4∶3](replays/atlas/m1d/urp-161-near-43.jpg) 或[同角度拉远](replays/atlas/m1d/urp-161-near-fit.jpg)看全貌。正式接入后再查实战状态、可见性、战略图标、选取与缩放。
+
+**Atlas M1c 防御与探测**　[建模验收记录](replays/atlas/m1c/README.md) · [定稿清单](replays/atlas/m1c/approved.sha256) · [工作间](../ArtSource/Atlas/M1c/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasDefenseGenerator.cs)。在 `RTS Demo/Unit Art/Preview` 的五组 `Atlas M1c` 中选择一系，`All` 并排显示三个独立预览，也可按 T1、T2、T3 逐款查看。每个预览单独取景，比较占地请看[同比例总装](replays/atlas/m1c/site.jpg)。`Rebuild Atlas defense studies` 重建 15 份独立绑定。
+
+- 145～159 各有一份 `Resources/UnitArtStudies/{id}`。不同等级采用独立 ID，不接受跨阶替换或飞行形态。C0 目录与默认外观保持原样。
+- [AtlasBuildingStudy](../Assets/RtsDemo/Presentation/AtlasBuildingStudy.cs) 对 151～153、157～159 使用模型自身的 `Waterline` 挂点，限定在水面。145～150、154～156 可放在地面，水上形态装配 M1b 的 `Float`。三档共享枢轴和安装位置。
+- [AtlasDefenseAppearance](../Assets/RtsDemo/Presentation/AtlasDefenseAppearance.cs) 仅由预览驱动。154～159 可用 `Power` 比较静止与运行，停机关闭灯件、保留席位条纹。三系塔没有供电开关。接入玩法前仍需核对正式目录、获准可见状态、拾取、战略图标与实际动作。
+
+**Atlas M1b 扩张与升级**　[评审记录](replays/atlas/m1b/README.md) · [工作间](../ArtSource/Atlas/M1b/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasExpansionGenerator.cs)。`RTS Demo/Unit Art/Preview` 的 `Atlas M1b` 分栏显示 170～174。选择单体可切换阶级、挂件、形态、地面或水面和三个细节档，107、108、109 需关闭 `Simulation fit` 查看设计装配。`Rebuild Atlas expansion` 依次重建分件库、108 和九套独立外观。
+
+- [AtlasBuildingStudy](../Assets/RtsDemo/Presentation/AtlasBuildingStudy.cs) 负责独立实例和显示高度。170～174 各注册一份 `Resources/UnitArtStudies`。同 ID 仓库的 T2、T3 按 `Resources/AtlasVariants/{id}-{tier}` 单独加载。175 仍无 C0 定义。三个电厂 ID 固定阶级，只有 108、175 有飞行预览，107 只落地。
+- [AtlasRefitLibrary](../Assets/RtsDemo/Presentation/AtlasRefit/AtlasRefitLibrary.cs) 从分件板绑定 17 个安装件。每件保留独立枢轴与三档网格，挂点从 Rig JSON 还原，随主体切色、换档。浮台跟随根节点，其他装到上体。飞行时只关闭基础的渲染器，避免连带停用其子节点。
+- [AtlasIndustryAppearance](../Assets/RtsDemo/Presentation/AtlasIndustryAppearance.cs) 驱动供电转子、仓库托盘和制造器夹模。升降、收纳及转移前后姿态仅用于造型检查。真实施工、订单同步和连续起降归 A1。
+
+**Atlas M1a 开局基地**　[评审记录](replays/atlas/m1a/README.md) · [工作间](../ArtSource/Atlas/M1a/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasStructureGenerator.cs)。`RTS Demo/Unit Art/Preview` 的 `M1a · Opening site` 按 02B 设计占地同屏展示四栋建筑与 106、111。`Atlas M1a` 可分栏比较四款。单体和分栏模式下，`Simulation fit` 让现役建筑按当前模拟尺寸预览。用 `RTS Demo/Unit Art/Rebuild Atlas opening structures` 重建这四份绑定。
+
+- 107、108、109 进入 `Resources/UnitAppearances`，保留 C0 目录半径和半高 0.6。175 单列 `Resources/UnitArtStudies`，不替换 101。转入正式目录前先核对 [Q435](gameplay/atlas/handoff.md#编号与价格复核)、设计占地、归一化、交付位置和移动通道。
+- [AtlasStructureAppearance](../Assets/RtsDemo/Presentation/AtlasStructureAppearance.cs) 将基础和上体分开。三档网格共用枢轴。107 压头与转环、109 风扇随表现时间循环，不读取产能或私有进度。175 双门、108 行车完整行程由 `PreviewCycle` 演示。实战建筑在完工后显示。
+- 108 的 M1b 绑定包含陆军滚轮、空军风扇、海军浮筒和两级增高件。有三维模型时，三张原挂件图层保留显示状态但不挂 `MaterialMeshInfo`。缺省外观仍走原图层。[EconomyVisualSystem](../Assets/RtsDemo/Presentation/EconomyVisualSystem.cs) 仅在允许查看生产信息时，将实际模块和阶级写入 `FactoryAppearanceState`，其他视角清空。[UnitAppearanceSystem](../Assets/RtsDemo/Presentation/UnitAppearanceSystem.cs) 随后按该状态切换模型上的互斥挂件和增高件。己方及全知可见，敌方即使光学识别到建筑，也看不到挂件或阶级。
+
+**Atlas 第 0 批**　[评审记录](replays/atlas/batch0/README.md) · [制作流程](../ArtSource/Atlas/T1/README.md) · [生成器](../Assets/RtsDemo/Editor/AtlasT1Generator.cs)。`RTS Demo/Unit Art/Preview` 的 `Atlas T1` 按 113、123、111、124、106 排列。`RTS Demo/Unit Art/Rebuild Atlas T1 vehicles` 只重建四款新车的 Unity 绑定，使用现有 111 的材质与色板，分别引用自己的 AO。FBX 的 UV0 供近景 AO 采样，UV1 保留表面材质索引。所有细节档均开启 Read/Write。
+
+- 113 和 106 走 `Resources/UnitAppearances` 默认目录。沿用 C0 目录尺寸、动作时间与观察资格。侦察车光学头缓慢扫视，工程兵的机械臂在实战中保持收拢，编辑器可以单独演示张合。
+- 123 和 124 走 `Resources/UnitArtStudies`。`UnitAppearance.LoadStudies()` 只供预览与取景脚本调用。当前 C0 无对应定义，展示时借用 111 的显示比例，编辑器里的 `Simulation fit` 对这两款不显示模拟数据。后续正式接入需同步更新生成器、目录测试与绑定，避免同一 ID 在两处重复注册。
+
+**外部精修示例**　[111 Linebacker](replays/atlas/111/README.md) 的正式网格来自 [Blender 源工程](../ArtSource/Atlas/Linebacker/README.md)。[LinebackerGenerator](../Assets/RtsDemo/Editor/LinebackerGenerator.cs) 用 FBX、AO 与 Palette 生成材质和默认 Prefab。菜单 Rebuild Atlas Linebacker 可重新绑定。FBX 开启 Read/Write，供 SpectatorPicking 在各档读取当前三角面。新版 111 只有一个中心动作挂点，历史双挂点样模的交替检查仅适用于双挂点产品。
 
 参照 [样模生成器](../Assets/RtsDemo/Editor/UnitAppearanceSample.cs)，在 Unity 编辑器中生成并保存网格、材质和 Prefab。每个兵种可独立使用自己的目录。例如，把 111 的 Prefab 保存到 `Assets/RtsDemo/Presentation/Linebacker/Resources/UnitAppearances/111.prefab`，214 和 311 在各自目录中使用相同的 `Resources/UnitAppearances` 相对路径和各自的文件名。网格与材质由 Prefab 引用，可置于 Resources 外。提交生成的资产与 `.meta`。
 
@@ -15,7 +57,7 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 | 约定 | 用法 |
 | --- | --- |
 | 坐标 | 根节点原点是已提交的模拟身体中心，+Z 为前，+Y 为上。根节点采用单位缩放，运行时统一乘以目录中的底盘半径和表现缩放。 |
-| 接地 | 地面单位的脚底局部 Y 为 `-Space.HalfHeight / ChassisRadius`，111、214、311 均为 −1。悬浮与形变放在子节点或着色器中。 |
+| 接地 | 地面单位的脚底局部 Y 为 `-Space.HalfHeight / ChassisRadius`，106、111、113、214、311 均为 −1。悬浮与形变放在子节点或着色器中。 |
 | 席位 | 在 `SeatRegions` 登记需要染色的 Renderer。使用材质属性块中的 `_SeatColor` 向量，约定与原有 `UnitSeatColor` 相同。样模使用 `UnitDotsUnlit`，UV0.x 从 0 到 1 表示席位色权重。`_VisualParams.x` 为图层不透明度。更新其他着色器参数时保留现有属性块。 |
 | 动作 | `MovingParts` 引用可动枢轴，`MotionAmplitude` 为表现参数。`EffectOrigin` 置于对应部件下，随父级变换。各兵种可在子类中增加类型明确的引用与参数。 |
 | 范围 | `VisualBounds` 使用根节点局部空间，覆盖动作范围。占位、体高、净空、命中和事件时间仍由模拟决定。 |
@@ -34,6 +76,7 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 | --- | --- |
 | `Tick`、`Time` | 30 Hz 的最新提交序号和插值后的表现秒数。暂停保持，变速随比赛推进。 |
 | `Speed`、`Turn` | 实际水平速度占目录速度的比例，范围 0 到 1。带符号的转向余量在 −1 到 1 之间，向右为正，每 Tick 衰减。 |
+| `Travel` | 连续获准的相邻样本间累计水平行程，单位为世界长度，随渲染相位插值。轮组按行程和显示半径取绝对转角，隐藏模型后保留连续观察历史。失去识别时与其余动作一起清空。 |
 | `AimDegrees`、`GroundNormal` | 相对主体的瞄准角（度）及局部地面法线。平地法线为 `Vector3.up`。 |
 | `ShotTick`、`HitTick` | 本次连续识别中最近一次真实发射及掉血的 Tick，0 表示尚未发生。用冷却推进判定发射，耗能失败不会触发。 |
 | `Fire`、`Hit` | 独立强度，从 1 分别用 5 和 6 个 Tick 衰减到 0，可与移动、转向及彼此重叠。 |
@@ -43,6 +86,10 @@ Prefab 根节点挂 [UnitAppearance](../Assets/RtsDemo/Presentation/UnitAppearan
 姿态生效后读取挂点世界位置。旧外观使用插值后的中心。模型的首个可见 Tick 内，闪光和弹体随当前挂点移动。之后闪光留在最后的发射位置，弹体沿既有模拟轨迹。短光束起点跟随挂点，终点仍为实际事件位置。全图隐藏模型期间，持续识别的单位仍保留动作与发射记录。观察方切换或来源失去识别都会取消旧效果。
 
 ## 固定交战与截图
+
+[AtlasStructureArtTests](../Assets/RtsDemo/Tests/EditMode/AtlasStructureArtTests.cs) 检查四款的注册、三档资源、接地、挂点与可重复姿态。设置 `ATLAS_M1A_CAPTURE` 为绝对路径可保存分栏与同屏预览。[AtlasStructurePlayModeTests](../Assets/RtsDemo/Tests/PlayMode/AtlasStructurePlayModeTests.cs) 检查三款现役建筑的选取、跟随、暂停、全图恢复和母厂模块的观察权限，在 1920 × 1080 目标上检查三档网格与图标互斥。普通 Twin Straits 1v1，双方 Atlas、种子 42，保留车辆等其他外观，单独开关三款建筑模型，逐步比对前 640 Tick 的 `TickDigest`。
+
+[AtlasVehicleArtTests](../Assets/RtsDemo/Tests/EditMode/AtlasVehicleArtTests.cs) 检查目录隔离、三档资源、接地、枢轴、席位色和可重复姿态。设置 `ATLAS_T1_CAPTURE` 为绝对目录可导出五车双排预览图 `editor.png`。[AtlasVehiclePlayModeTests](../Assets/RtsDemo/Tests/PlayMode/AtlasVehiclePlayModeTests.cs) 检查 113 与 106 在移动中的选取、跟随、停表、全图恢复，另以 1280 × 720 相机检查三档网格与图标互斥。双车路线保持相同配置，切换默认和空外观集合，在 48 个提交步逐一比对 `TickDigest`。
 
 每个代表单位只需在自己的 PlayMode 测试中写 `[UnityTest] public IEnumerator Engagement() => FixedEngagement.Check(111);`，将参数换成 214 或 311 即可。测试脚本使用 `RtsDemo.Tests.PlayMode` 命名空间和 `#if UNITY_EDITOR`。在启动 Unity 前把 `B1_CAPTURE_DIR` 设为绝对输出目录可保存实战 PNG，文件名包含 ID、动作和 Tick。
 
