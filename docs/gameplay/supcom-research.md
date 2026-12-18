@@ -83,7 +83,7 @@ P0 表示跨系统接入前应先解决的矛盾，P1 表示可能改变策略�
 | `gemini/competitive-maps` | `81eeb04` | 四张新竞技地图及其测试 |
 | `gemini/faction-design` | `9912689` | 已完成至 Q482 的 Lattice、Amalgam 设计 |
 
-提交号用于定位工作树基线。调研还读取了现场未提交的设计和美术文件，单独检出上述提交未必能还原全部证据。跨工作树链接指向本机 `.worktrees/competitive-maps` 与 `.worktrees/faction-design`，工作树移除后可按上表分支和链接中对应的仓库内路径查找。关键坐标另存于附录 A。
+本报告保留调研当天的取样历史。其后，地图、玩法分册和当时未提交的资料已汇入本地基线。正文链接已改为仓库内的对应文件，附录 B 保留原始工作树名称及文件摘要。当前文件可能经过中文整理，重算时请核对版本与附录 A 的坐标。
 
 | 本文称谓 | 证据边界 |
 | --- | --- |
@@ -297,7 +297,7 @@ UEF T1 陆厂建造预留面积为 64，寻路阻挡面积为 25，可见矩形�
 
 ## 5　四张竞技地图的独立复核
 
-[竞技地图定义](../../.worktrees/competitive-maps/Assets/RtsDemo/Map/CompetitiveMaps.cs#L168) · [地图设计报告](../../.worktrees/competitive-maps/docs/maps/competitive-map-pack.md) · [完整路径与候选坐标](#coordinates)
+[竞技地图定义](../../Assets/RtsDemo/Map/CompetitiveMaps.cs#L168) · [地图设计报告](../../docs/maps/competitive-map-pack.md) · [完整路径与候选坐标](#coordinates)
 
 ### 5.1　同一地图上的不同增援时间
 
@@ -369,9 +369,9 @@ UEF T1 陆厂建造预留面积为 64，寻路阻挡面积为 25，可见矩形�
 
 因此三矿都在光学圈内仍不足以从母核直接接网。另有 98/240 个紧贴矿机的正交仓位中心超出 24，四图分别为 0、28、34、36 个。这里仅计几何位置，尚未检验实际施工、遮挡和并行争用。
 
-- [Lattice 开局配置](../../.worktrees/faction-design/docs/gameplay/lattice.md#L37)
-- [Lattice 联网距离、建筑边缘及遮挡规则](../../.worktrees/faction-design/docs/gameplay/lattice/micro-physics.md#L16)
-- [联网施工距离](../../.worktrees/faction-design/docs/gameplay/construction.md#L108)
+- [Lattice 开局配置](../../docs/gameplay/lattice.md#L37)
+- [Lattice 联网距离、建筑边缘及遮挡规则](../../docs/gameplay/lattice/micro-physics.md#L16)
+- [联网施工距离](../../docs/gameplay/construction.md#L108)
 
 #### 方案 A　保留矿位，先用电厂或 213 中继
 
@@ -434,6 +434,8 @@ UEF T1 陆厂建造预留面积为 64，寻路阻挡面积为 25，可见矩形�
 | 1v1 | `(34,50)`、`(49,9)` | 34.9 / 34.8 秒 |
 | 4v4 | `(70,57)`、`(73,46)` | 23.0 / 23.1 秒 |
 
+<a id="coverage"></a>
+
 ### 5.4　战略武器应按能建到哪里、能航到哪里评估
 
 | 武器 | 最大射程 |
@@ -464,7 +466,7 @@ UEF T1 陆厂建造预留面积为 64，寻路阻挡面积为 25，可见矩形�
 | 3v3 | 1 / 9 |
 | 4v4 | 7 / 16 |
 
-另外，4v4 地图文档中有两处距离与当前代码坐标不一致。
+调研时的 4v4 地图说明有两处距离与代码坐标不一致。下面保留当时的对照，现行[地图说明](../maps/competitive-map-pack.md)已按右列修正。
 
 | 路线 | 文档 | 按代码重算 |
 |---|---:|---:|
@@ -1606,7 +1608,7 @@ C0 Atlas 指挥官雷达半径 26，02B T3 核心雷达 192。若某一步使用
 - [FirstOrderReport.cs:153](../../Assets/RtsDemo/AI/FirstOrderReport.cs#L153)
 - 部分批跑、普通 AI 和结果一致性测试。
 
-新竞技地图工作树中的 [CompetitiveMapSpectatorPlayModeTests.cs:76](../../.worktrees/competitive-maps/Assets/RtsDemo/Tests/PlayMode/CompetitiveMapSpectatorPlayModeTests.cs#L76) 目前使用 900 Tick，即 30 秒的时间窗口。
+[竞技地图运行模式测试](../../Assets/RtsDemo/Tests/PlayMode/CompetitiveMapSpectatorPlayModeTests.cs#L76)在编辑器里运行 900 Tick，覆盖开局 30 秒。
 
 因此应按目的解释已有检查。
 

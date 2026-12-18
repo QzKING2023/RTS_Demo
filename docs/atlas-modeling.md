@@ -1,18 +1,18 @@
 # Atlas 全兵种建模
 
-**2026-12-18 · Atlas 移动单位已制作 39 / 39，建模验收 38 / 39，122 待审。第 3 批八舰与同屏通过。建筑已验收 32 / 32。** [项目交接](../ROADMAP.md#从这里继续) · [美术规范](art-bible.md) · [外观接入](unit-appearances.md) · [Q435 编号与迁移](gameplay/atlas/handoff.md#编号与价格复核)
+**2026 年 12 月 18 日 · 建筑 32 款全部验收。机动单位 39 款全部制作，38 款验收。** 第 3 批八艘舰艇与同屏展示已通过，第 4 批巨像（122）待审。[项目交接](../ROADMAP.md#从这里继续) · [实战接入与水线验证](atlas-implementation-plan.md#foundation)
 
 ## 新会话入口
 
 [第 4 批巨像资料](gameplay/atlas/experimental.md) · [建模工作流](agents/atlas-blender.md) · [批次记录模板](agents/atlas-blender.md#批次记录模板) · [第 3 批交接](replays/atlas/batch3/README.md) · [试行结论](replays/atlas/batch3/README.md#试行结论)
 
-**第 4 批 122 巨像 v03-p02 已交付，待设计者验收。** [总览](../Builds/AtlasBatch4/Gallery/index.html) · [三维与同屏](../Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html) · [动作片](../Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4) · [实机原帧](../Builds/AtlasBatch4/Gallery/Atlas-URP.html) · [试制记录](replays/atlas/batch4/README.md) · [源件与复跑方法](../ArtSource/Atlas/Batch4/README.md)。v02 获得正面评价并收到比例及防空修订要求。v03 保持宽度，加长履带、降低厂房，124 式双联机炮位于两侧前后主炮之间。设计者明确允许潜水时完全没入。
+**第 4 批巨像（122） v03-p02 已交付，待设计者验收。** [总览](../Builds/AtlasBatch4/Gallery/index.html) · [三维与同屏](../Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html) · [动作片](../Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4) · [实机原帧](../Builds/AtlasBatch4/Gallery/Atlas-URP.html) · [试制记录](replays/atlas/batch4/README.md) · [源件与复跑方法](../ArtSource/Atlas/Batch4/README.md)。v02 获得正面评价并收到比例及防空修订要求。v03 保持宽度，加长履带、降低厂房，参照 T1 轻型防空车（124）的双联机炮位于两侧前后主炮之间。设计者明确允许潜水时完全没入。
 
-> 继续 RTS_Demo 的 Atlas 第 4 批 122 巨像。按 AGENTS.md、docs/atlas-modeling.md 和 docs/replays/atlas/batch4/README.md 核对 v03-p02 及最新意见。先看交付总览和可旋转三维页，按 V 对比 v02 和 v03，核对同屏、出舱和完全没入的封舱姿态。记录具体版本的造型、建模、动画和独立 URP 结论，确认定稿后封存评审材料。如有局部修改，保留已看过的快照与同机位对照，核验受影响的网格和动作。设计者把地图与单位的整体比例留给另一次讨论，保留 55° 和 65° 的原生取景。当前预览没有改动 C0 或接入实战。
+> 继续 RTS_Demo 的 Atlas 第 4 批巨像（122）。按 AGENTS.md、docs/atlas-modeling.md 和 docs/replays/atlas/batch4/README.md 核对 v03-p02 及最新意见。先看交付总览和可旋转三维页，按 V 对比 v02 和 v03，核对同屏、出舱和完全没入的封舱姿态。记录具体版本的造型、建模、动画和独立 URP 结论，确认定稿后封存评审材料。如有局部修改，保留已看过的快照与同机位对照，核验受影响的网格和动作。设计者把地图与单位的整体比例留给另一次讨论，保留 55° 和 65° 的原生取景。当前预览没有改动 C0 或接入实战。
 
-**当前进度**　[水面六舰](replays/atlas/batch3/Surface02/approval.json)与[两艇](replays/atlas/batch3/Submerged01/approval.json)的精修及同屏均已确认。114 v03-p02，117、142、104、120 v03-p01，143、144、119 v02-p01。143 搭 131、144 搭 138，飞机沿线显示 55%。两艇保留 4 / 6 管隐藏艏盖和紧凑单轴。104、120 的中心深度分别为 2.5 和 9。第 3 批按独立预览验收，保留现役绑定。
+**舰艇验收版本。** [水面六舰](replays/atlas/batch3/Surface02/approval.json)和[两艘潜艇](replays/atlas/batch3/Submerged01/approval.json)的精修及同屏已确认。T1 轻型驱逐舰（114）为 v03-p02。T2 驱逐舰（117）、T3 重型驱逐舰（142）、常规潜艇（104）和核潜艇（120）为 v03-p01。两艘航空母舰（143、144）和战列舰（119）为 v02-p01。两艘航母分别展示 T2 战斗机（131）和 T3 战略轰炸机（138），沿用 55% 显示比例。两艇保留四管和六管隐藏艏盖及紧凑单轴，中心深度分别为 2.5 和 9。独立预览不改变现役外观绑定。
 
-**第 4 批入口**　先读[路线图](../ROADMAP.md#从这里继续)、[Blender 送审与交付](agents/blender.md#快速送审)、[Atlas 流程](agents/atlas-blender.md)、[美术规范](art-bible.md)、[编号与迁移](gameplay/atlas/handoff.md#编号与价格复核)与[巨像](gameplay/atlas/experimental.md)。关注 Q431 移动产线、[Q434 跨海](gameplay/atlas/experimental.md#巨像跨海)与[水下通行](gameplay/atlas/submerged.md)，以已定稿陆军、建筑和舰艇作尺度参照。122 实验样稿不计为造型确认。第 4 批验收后再做第 5 批全军检阅。
+**第 4 批入口**　先读[路线图](../ROADMAP.md#从这里继续)、[Blender 送审与交付](agents/blender.md#快速送审)、[Atlas 流程](agents/atlas-blender.md)、[美术规范](art-bible.md)、[编号与迁移](gameplay/atlas/handoff.md#编号与价格复核)与[巨像](gameplay/atlas/experimental.md)。关注移动产线、[巨像跨海](gameplay/atlas/experimental.md#巨像跨海)与[水下通行](gameplay/atlas/submerged.md)，以已定稿陆军、建筑和舰艇作尺度参照。巨像实验样稿不计为造型确认。第 4 批验收后再做第 5 批全军检阅。
 
 [第 3 批定稿交付](replays/atlas/batch3/README.md#定稿交付) · [总览图](replays/atlas/batch3/naval-register.png) · [精修三维页](../Builds/AtlasBatch3/Gallery/Atlas-Fleet-3D.html) · [全部 Arachne 版本](../Builds/AtlasBatch3/Gallery/Atlas-Batch3-3D.html) · [Windows URP 画面](../Builds/AtlasBatch3/Gallery/Atlas-URP.html) · [总览工程](../ArtSource/Atlas/AtlasBatch3.blend) · [工作间](../ArtSource/Atlas/Batch3/README.md)
 

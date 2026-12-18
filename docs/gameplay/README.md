@@ -2,7 +2,9 @@
 
 [返回开发路线图](../../ROADMAP.md) · [首版 PRD](../prd/first-release-ai-spectator.md) · [领域术语表](../../GLOSSARY.md) · [玩法设计协作规范](../agents/gameplay-design.md) · [逐题讨论历史归档（默认免读）](../archive/gameplay-q-history.md)
 
-**当前状态（2026-12-17）**：**阶段 02（三阵营玩法定型）及双阵营视觉造型规范已全部确认封板。** [02A 全局玩法框架](framework.md)八大主题、[02B 阿特拉斯重工（Atlas）12 个专题](atlas/handoff.md)、[02C 晶格网络（Lattice）正式分册](lattice.md)（含[地形遮挡与离厂细则](lattice/micro-physics.md)及 [M5～M7 视觉造型规范](../lattice-visual-design.md)）以及 [02D 融聚母群（Amalgam）正式分册与三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）均已经设计者验收定稿。各项新增机制与首轮参考数值待按优先级拆票在 Unity 中实装并通过受控场景与实战对局验证；对战 AI 线的[第一笔生产订单配对实验方案](../ai/02-first-experiment.md)与 [C0 原型订单验证](../../prototype/ai-02/README.md)已独立跑通。
+**2026 年 12 月 18 日 · 阶段 02 的设计已确认，规则实装待审阅。** [Atlas 实现计划书](../atlas-implementation-plan.md)汇总现有基础、正式阵营与第一版完整对战 AI。请先看[开局对照](../archive/atlas-baseline-2026-12-18/README.md#experiment)，再按本页专题核对规则。未改变当前地图、生产价格或胜负条件。
+
+[02A 全局玩法框架](framework.md)八大主题、[02B 阿特拉斯重工（Atlas）12 个专题](atlas/handoff.md)、[02C 晶格网络（Lattice）正式分册](lattice.md)（含[地形遮挡与离厂细则](lattice/micro-physics.md)及 [M5～M7 视觉造型规范](../lattice-visual-design.md)）以及 [02D 融聚母群（Amalgam）正式分册与三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）均已经设计者验收定稿。各项新增机制与首轮参考数值待按优先级拆票在 Unity 中实装并通过受控场景与实战对局验证；对战 AI 线的[第一笔生产订单配对实验方案](../ai/02-first-experiment.md)与 [C0 原型订单验证](../../prototype/ai-02/README.md)已独立跑通。
 
 首版观战 Demo 的一切玩法规则均围绕“让观战者看懂战局”展开——观战者应当能从任意一场对局画面或战后复盘中清楚回答三个问题：**双方为什么要争夺这片区域？每个阵营怎样把资源转化为战力？哪一次关键决策或战损真正扭转了胜负？** 每一项核心机制都必须在战场画面或复盘统计中留下可观察、可归因的证据。
 
@@ -143,7 +145,7 @@
 ## 阶段交接
 
 - **02A 全局玩法框架已定稿**：[全局玩法框架汇总](framework.md)按八大主题锁定三阵营共同遵守的经济、网格、科技、职责、战斗、情报与斩首终局边界，供后续代码实装作为统一判准。
-- **02B 阿特拉斯重工设计已整体验收**：工程线优先实装并验证毕业设计实验所依赖的 Atlas 经济、通用母厂产线、升阶工时与离厂交付规则；C0 旧版规则与阶段 02 新版规则的实验样本及工时数据须[按仿真规则版本严格隔离记录](../ai/README.md#ai-02-首个实验与可行性设计)。
+- **阶段 02B 阿特拉斯重工。** [阵营交接表](atlas/handoff.md)是规则定稿入口。[实现顺序与验收](../atlas-implementation-plan.md#delivery)待审阅。原型对局、正式规则对局和[第一笔生产订单配对实验](../ai/README.md#ai-02-首个实验与可行性设计)分开记录。
 - **02C 晶格网络与 02D 融聚母群设计及视觉规范已整体验收**：[02C 晶格网络正式分册](lattice.md)（含[地形离厂细则](lattice/micro-physics.md)与 [M5～M7 视觉造型规范](../lattice-visual-design.md)）、[02D 融聚母群正式分册及三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)与 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）、[双阵营先导总案](lattice-amalgam-vision.md)与[双阵营完整谱系总表](lattice-amalgam-roster.md)均已封板，阶段 02 设计工作全面收官。
-- **转入工程实装与受控验证**：遵循 [AGENTS.md 工程流程](../../AGENTS.md)，从[双阵营设计收官分流入口](lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)及 Atlas 交接表将各模块整理为独立的 GitHub 规格与子票，利用首轮参考数值开展受控场景测试，严格区分静态设计预期与实机验证结论。
+- **进入实现。** Atlas 先从[基础调整](../atlas-implementation-plan.md#foundation)开始。晶格网络与融聚母群沿用[双阵营设计交接](lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。方案通过后按[项目流程](../../AGENTS.md)建立规格、依赖和验收任务。
 - **下游阶段衔接**：向[阶段 03A、03B、03C](../../ROADMAP.md#交付顺序) 分别移交共用候选动作契约、Atlas 生产升阶受控判例与三大阵营特色投资取舍局面；阶段 04 与阶段 05 按已锁定的稳定编号与视觉造型规范推进三维建模及动作表现；阶段 08 在多地图、多随机种子与互换出生位的批量对局测试中完成三阵营模型权重验证与数值平衡调优。
