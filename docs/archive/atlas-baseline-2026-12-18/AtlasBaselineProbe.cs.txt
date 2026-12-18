@@ -1,0 +1,347 @@
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System;
+using Unity.Collections;
+using Unity.Core;
+using Unity.Entities;
+using UnityEngine;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    internal sealed class AtlasLayoutFixture : IDisposable
+    {
+        delegate void InstallMap(EntityManager manager,MapBlueprint map,ref BlobAssetReference<MapBlueprintBlob> blob,ref Entity entity);
+        delegate void InstallCatalog(EntityManager manager,UnitCatalogAsset catalog,ref BlobAssetReference<UnitCatalogBlob> blob,ref Entity entity);
+        delegate void StartMatch(EntityManager manager,MatchSetup setup,MatchLaunchConfig config,ref Entity match);
+        static T Bind<T>(string method) where T:Delegate =>
+            (T)typeof(SpectatorBootstrap).Assembly.GetType("RtsDemo.Presentation.SpectatorMatchRuntime",true)
+                .GetMethod(method,BindingFlags.Static|BindingFlags.NonPublic).CreateDelegate(typeof(T));
+
+        readonly World world=new World("Spectator entry parity");
+        readonly FixedStepSimulationSystemGroup group;
+        BlobAssetReference<MapBlueprintBlob> mapBlob;
+        BlobAssetReference<UnitCatalogBlob> catalogBlob;
+        public Entity Match { get; }
+        public EntityManager Manager=>world.EntityManager;
+        public StrategicAiSystem StrategicAI => world.GetExistingSystemManaged<StrategicAiSystem>();
+        public MatchState State=>Manager.GetComponentData<MatchState>(Match);
+
+        public AtlasLayoutFixture(MatchLaunchConfig config, MapBlueprint map, UnitCatalogAsset catalog = null)
+        {
+            try
+            {
+                Entity mapEntity=default,catalogEntity=default,match=default;
+                Bind<InstallMap>("InstallMap")(Manager,map,ref mapBlob,ref mapEntity);
+                Bind<InstallCatalog>("InstallCatalog")(Manager,catalog,ref catalogBlob,ref catalogEntity);
+                Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map,catalogBlob),config,ref match);
+                Match=match;
+                group=world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();
+                group.RateManager=null;
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(LatticeTopologySystem)));
+                group.AddSystemToUpdateList(world.GetOrCreateSystemManaged<StrategicAiSystem>());
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(EconomySystem)));
+                group.AddSystemToUpdateList(world.CreateSystem(typeof(LandCombatSystem)));
+                group.AddSystemToUpdateList(world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>());
+                group.SortSystems();
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public void Step()
+        {
+            uint tick=State.Tick+1;
+            world.SetTime(new TimeData(tick/(double)MatchState.TickRate,1f/MatchState.TickRate));
+            group.Update();
+            Assert.That(State.Tick,Is.EqualTo(tick));
+        }
+
+        public void AssertAssassination()
+        {
+            var state=State;
+            Assert.That(state.Finished,Is.True,$"Match did not finish by tick {state.Tick}.");
+            Assert.That(state.WinningTeam,Is.InRange(0,1));
+            var seats=Manager.GetBuffer<SeatState>(Match).AsNativeArray().ToArray();
+            Assert.That(seats.Any(s=>s.TeamIndex==state.WinningTeam && s.LiveCores>0),Is.True);
+            Assert.That(seats.Where(s=>s.TeamIndex!=state.WinningTeam).All(s=>s.LiveCores==0 && s.EliminationTick>0),Is.True);
+        }
+
+        public void Dispose()
+        {
+            world.Dispose();
+            if(mapBlob.IsCreated) mapBlob.Dispose();
+            if(catalogBlob.IsCreated) catalogBlob.Dispose();
+        }
+    }
+
+    // Disposable EditMode probe. AtlasLayoutFixture mirrors the existing parity fixture.
+    // The observer records public results after each simulation step and never submits orders.
+    public class AtlasBaselineProbe
+    {
+        // Rows from supcom-research.md, Appendix A.1. Change deposits in memory only.
+        // Team size, home XZ, three existing XZ pairs, three candidate XZ pairs, inward X direction.
+        static readonly int[][] starts = new int[][]
+        {
+            new int[]{1, 13, 27, 11, 22, 11, 32, 18, 27, 11, 24, 11, 30, 16, 25, 1},
+            new int[]{1, 70, 32, 72, 37, 72, 27, 65, 32, 72, 35, 72, 29, 67, 34, -1},
+            new int[]{2, 14, 57, 11, 52, 11, 62, 20, 57, 12, 54, 12, 60, 17, 55, 1},
+            new int[]{2, 89, 57, 92, 52, 92, 62, 83, 57, 91, 54, 91, 60, 86, 55, -1},
+            new int[]{2, 14, 19, 11, 14, 11, 24, 20, 19, 12, 16, 12, 22, 17, 17, 1},
+            new int[]{2, 89, 19, 92, 14, 92, 24, 83, 19, 91, 16, 91, 22, 86, 17, -1},
+            new int[]{3, 15, 73, 12, 68, 12, 78, 21, 73, 13, 70, 13, 76, 18, 71, 1},
+            new int[]{3, 108, 16, 111, 21, 111, 11, 102, 16, 110, 19, 110, 13, 105, 18, -1},
+            new int[]{3, 28, 42, 24, 38, 24, 46, 34, 42, 25, 40, 25, 44, 31, 40, 1},
+            new int[]{3, 95, 47, 99, 51, 99, 43, 89, 47, 98, 49, 98, 45, 92, 49, -1},
+            new int[]{3, 15, 16, 12, 11, 12, 21, 21, 16, 13, 13, 13, 19, 18, 14, 1},
+            new int[]{3, 108, 73, 111, 78, 111, 68, 102, 73, 110, 76, 110, 70, 105, 75, -1},
+            new int[]{4, 29, 68, 25, 69, 29, 74, 35, 68, 26, 70, 31, 71, 32, 66, 1},
+            new int[]{4, 114, 35, 118, 34, 114, 29, 108, 35, 117, 33, 112, 32, 111, 37, -1},
+            new int[]{4, 45, 48, 41, 44, 41, 52, 51, 48, 42, 46, 42, 50, 48, 46, 1},
+            new int[]{4, 98, 55, 102, 59, 102, 51, 92, 55, 101, 57, 101, 53, 95, 57, -1},
+            new int[]{4, 21, 44, 19, 39, 19, 49, 27, 44, 19, 41, 19, 47, 24, 42, 1},
+            new int[]{4, 122, 59, 124, 64, 124, 54, 116, 59, 124, 62, 124, 56, 119, 61, -1},
+            new int[]{4, 27, 23, 22, 23, 27, 17, 33, 23, 24, 21, 29, 20, 30, 25, 1},
+            new int[]{4, 116, 80, 121, 80, 116, 86, 110, 80, 119, 82, 114, 83, 113, 78, -1}
+        };
+
+        static MapBlueprint Layout(MatchLaunchConfig cfg,string preset)
+        {
+            var map = cfg.BuildMap();
+            if (preset == "original") return map;
+            var cells=map.MassDeposits.ToArray();
+            foreach(var row in starts.Where(row=>row[0]==cfg.SeatsPerTeam))
+            {
+                for(int j=0;j<3;j++)
+                {
+                    if(preset=="near" && j!=2) continue;
+                    int idx=Array.IndexOf(cells,new int2(row[3+2*j],row[4+2*j]));
+                    Assert.That(idx,Is.GreaterThanOrEqualTo(0));
+                    cells[idx] = preset=="near" ? new int2(row[1]+2*row[15],row[2]) :
+                        new int2(row[9+2*j],row[10+2*j]);
+                }
+            }
+            var altered = new MapBlueprint(map.Size,map.CellSize,map.Elevations,map.Symmetry,map.Cells.ToArray(),cells);
+            Assert.That(MapValidator.Validate(altered), Is.Empty);
+            foreach(var cell in altered.MassDeposits) Assert.That((int)altered[cell].Tier, Is.GreaterThanOrEqualTo((int)ElevationTier.Plains));
+            return altered;
+        }
+
+        // Optional long runs use the same one-near-deposit control and its own file prefix.
+        [Timeout(3600000)]
+        [TestCase(1, 54000u)]
+        [TestCase(2, 63000u)]
+        [TestCase(3, 72000u)]
+        [TestCase(4, 81000u)]
+        public void Extended(int n, uint limit) => Observe(n, limit, "extended");
+
+        [TestCase(1, 54000u, "original")]
+        [TestCase(2, 63000u, "original")]
+        [TestCase(3, 72000u, "original")]
+        [TestCase(4, 81000u, "original")]
+        [TestCase(1, 5400u, "inward")]
+        [TestCase(2, 5400u, "inward")]
+        [TestCase(3, 5400u, "inward")]
+        [TestCase(4, 5400u, "inward")]
+        [TestCase(1, 5400u, "near")]
+        [TestCase(2, 5400u, "near")]
+        [TestCase(3, 5400u, "near")]
+        [TestCase(4, 5400u, "near")]
+        public void Observe(int n, uint limit, string preset)
+        {
+            uint seed = uint.Parse(Environment.GetEnvironmentVariable("RTS_PROBE_SEED") ?? "42");
+            var cfg = MatchLaunchConfig.CreateDefault(n, MapPresetSpec.RecommendedCompetitiveForSeats(n), seed);
+            for (int i = 0; i < MatchLaunchConfig.SeatCount; i++) cfg.SetSeatFaction(i, Faction.Atlas);
+            Assert.That(cfg.ScenarioName, Is.EqualTo("Ordinary"));
+            using var game = new AtlasLayoutFixture(cfg,Layout(cfg,preset=="extended"?"near":preset));
+            var em = game.Manager;
+            using var units = em.CreateEntityQuery(ComponentType.ReadOnly<UnitIdentity>(),
+                ComponentType.ReadOnly<UnitSeatTeam>(), ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<Health>());
+            string path = Path.Combine(Application.dataPath,"..",$"scan-{preset}-{seed}-{n}.csv");
+            using var log = new StreamWriter(path);
+            log.WriteLine("layout,map,seed,tick,finished,winner,seat,team,cores,eliminatedTick,first107,first108,first111,first113,firstDamage,peak107,peak108,maxFactoryTier,live107,live108,live109,liveNonEngineerMobiles,damage,killed,lost,distinctNonEngineerMobiles,productIds,productionOrders,stallTicks,first109,firstOtherMobile,firstUpgradedFactory,first106,massStored,energyStored,massGenerated,massReclaimed,mineOrders");
+            int[] minesPeak = new int[8], factoriesPeak = new int[8], tier = new int[8], orders = new int[8], mineOrders = new int[8];
+            uint[] hit = new uint[8], energy = new uint[8], other = new uint[8], upgrade = new uint[8];
+            uint[,] first = new uint[8, 123];
+            var products = Enumerable.Range(0, 8).Select(_ => new HashSet<uint>()).ToArray();
+            var kinds = Enumerable.Range(0, 8).Select(_ => new SortedSet<ushort>()).ToArray();
+            var seats = cfg.Seats.Where(s => s.Enabled).ToArray();
+            int read = 0;
+            while (!game.State.Finished && game.State.Tick < limit)
+            {
+                game.Step();
+                var state = game.State;
+                uint t = state.Tick;
+                var events = em.GetBuffer<AiDoctrineEvent>(game.Match, true);
+                while (read < events.Length)
+                {
+                    var e = events[read++];
+                    if (e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 107) ++mineOrders[e.SeatIndex];
+                    if (e.EventKind == AiEventKind.ProductionOrdered) ++orders[e.SeatIndex];
+                }
+                var stats = em.GetBuffer<SeatLedger>(game.Match, true);
+                foreach (var row in stats)
+                    if (row.TotalDamageDealt > 0 && hit[row.SeatIndex] == 0) hit[row.SeatIndex] = t;
+                using var entities = units.ToEntityArray(Allocator.Temp);
+                using var ids = units.ToComponentDataArray<UnitIdentity>(Allocator.Temp);
+                using var teams = units.ToComponentDataArray<UnitSeatTeam>(Allocator.Temp);
+                using var serials = units.ToComponentDataArray<SimId>(Allocator.Temp);
+                int[,] live = new int[8,4];
+                for(int i=0; i<ids.Length; i++)
+                {
+                    byte s=teams[i].SeatIndex;
+                    var id=ids[i];
+                    if (id.UnitId >= 101 && id.UnitId <= 122 && first[s,id.UnitId] == 0) first[s,id.UnitId]=t;
+                    if (id.UnitId==107) ++live[s,0];
+                    if (id.UnitId==108)
+                    {
+                        ++live[s,1];
+                        var f=em.GetComponentData<UniversalFactoryState>(entities[i]);
+                        tier[s]=Math.Max(tier[s],(int)f.BaseTier);
+                        if ((int)f.BaseTier > (int)TechTier.T1 && upgrade[s] == 0) upgrade[s]=t;
+                    }
+                    if (id.UnitId==109)
+                    {
+                        if (energy[s]==0) energy[s]=t;
+                        ++live[s,2];
+                    }
+                    if (id.IsStructure || id.IsCommandCore || id.UnitId==106) continue;
+                    ++live[s,3];
+                    products[s].Add(serials[i].Value);
+                    kinds[s].Add(id.UnitId);
+                    if (id.UnitId!=111 && id.UnitId!=113 && other[s]==0) other[s]=t;
+                }
+                foreach(var seat in seats)
+                {
+                    int s=seat.SeatIndex;
+                    minesPeak[s]=Math.Max(minesPeak[s],live[s,0]);
+                    factoriesPeak[s]=Math.Max(factoriesPeak[s],live[s,1]);
+                }
+                if (!state.Finished && t != limit && t%1800 != 0 && t!=900) continue;
+                var econ = em.GetBuffer<SeatEconomy>(game.Match,true).AsNativeArray().ToArray();
+                var cores = em.GetBuffer<SeatState>(game.Match,true).AsNativeArray().ToArray();
+                foreach(var entry in stats)
+                {
+                    int s=entry.SeatIndex;
+                    if (!cfg.Seats[s].Enabled) continue;
+                    var c=cores.Single(x=>x.SeatIndex==s);
+                    var e=econ.Single(x=>x.SeatIndex==s);
+                    log.WriteLine(FormattableString.Invariant(
+                        $"{preset},{cfg.MapPreset},{seed},{t},{state.Finished},{state.WinningTeam},{s},{c.TeamIndex},{c.LiveCores},{c.EliminationTick},{first[s,107]},{first[s,108]},{first[s,111]},{first[s,113]},{hit[s]},{minesPeak[s]},{factoriesPeak[s]},{tier[s]},{live[s,0]},{live[s,1]},{live[s,2]},{live[s,3]},{entry.TotalDamageDealt:F2},{entry.Killed},{entry.Lost},{products[s].Count},{string.Join("+",kinds[s])},{orders[s]},{e.AnyStallTicks},{energy[s]},{other[s]},{upgrade[s]},{first[s,106]},{e.MassStored:F2},{e.EnergyStored:F2},{e.TotalMassGenerated:F2},{e.TotalMassReclaimed:F2},{mineOrders[s]}"));
+                }
+                log.Flush();
+            }
+            if (game.State.Finished) game.AssertAssassination();
+        }
+
+        // Supplemental opening trace. Read existing team visibility after the AI update.
+        // The map and all deposit coordinates are used only by this passive observer.
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void Opening(int n)
+        {
+            static string ActiveOrders(WorkOrder[] jobs, byte seat) =>
+                string.Join("+", jobs.Where(j => j.SeatIndex == seat &&
+                    (j.Status == WorkStatus.Active || j.Status == WorkStatus.Paused))
+                    .OrderBy(j => j.UnitId)
+                    .Select(j => FormattableString.Invariant($"{j.UnitId}@{j.Progress:F4}/{j.Status}")));
+
+            uint seed = uint.Parse(Environment.GetEnvironmentVariable("RTS_PROBE_SEED") ?? "42");
+            foreach (string preset in new[] { "original", "inward", "near" })
+            {
+                var cfg = MatchLaunchConfig.CreateDefault(n, MapPresetSpec.RecommendedCompetitiveForSeats(n), seed);
+                for (int i = 0; i < MatchLaunchConfig.SeatCount; i++) cfg.SetSeatFaction(i, Faction.Atlas);
+                Assert.That(cfg.ScenarioName, Is.EqualTo("Ordinary"));
+                var layout = Layout(cfg, preset);
+                using var game = new AtlasLayoutFixture(cfg, layout);
+                var em = game.Manager;
+                var info = typeof(StrategicAiSystem).GetField("maps", BindingFlags.Instance | BindingFlags.NonPublic);
+                var vision = (Dictionary<byte, StrategicInfluenceMap>)info.GetValue(game.StrategicAI);
+                var sites = layout.MassDeposits.ToArray();
+                var seats = cfg.Seats.Where(s => s.Enabled).Select(s => s.SeatIndex).ToArray();
+                var local = new HashSet<int2>[8];
+                var anchors = starts.Where(row => row[0] == n).ToArray();
+                foreach (byte s in seats)
+                {
+                    var row = anchors[2 * (s % 4) + s / 4];
+                    local[s] = new HashSet<int2>();
+                    for (int j = 0; j < 3; j++)
+                    {
+                        int a = (preset == "inward" ? 9 : 3) + 2 * j;
+                        var cell = preset == "near" && j == 2
+                            ? new int2(row[1] + 2 * row[15], row[2])
+                            : new int2(row[a], row[a + 1]);
+                        Assert.That(sites.Contains(cell));
+                        local[s].Add(cell);
+                    }
+                }
+                var firstAny = new uint[8];
+                var firstLocal = new uint[8];
+                var firstEmpty = new uint[8];
+                var belowPrice = new uint[8];
+                var beforeAny = Enumerable.Repeat(-1f, 8).ToArray();
+                var beforeLocal = Enumerable.Repeat(-1f, 8).ToArray();
+                var thirty = new float[8];
+                var issued = new uint[8];
+                var before = new string[8];
+                var after = new string[8];
+                int read = 0;
+                while (game.State.Tick < 900 && !game.State.Finished)
+                {
+                    var previous = em.GetBuffer<SeatEconomy>(game.Match, true).AsNativeArray().ToArray();
+                    var jobs = em.GetBuffer<WorkOrder>(game.Match, true).AsNativeArray().ToArray();
+                    game.Step();
+                    uint tick = game.State.Tick;
+                    var balances = em.GetBuffer<SeatEconomy>(game.Match, true).AsNativeArray().ToArray();
+                    var events = em.GetBuffer<AiDoctrineEvent>(game.Match, true);
+                    while (read < events.Length)
+                    {
+                        var e = events[read++];
+                        if (e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 107 && issued[e.SeatIndex] == 0)
+                            issued[e.SeatIndex] = tick;
+                    }
+                    foreach (byte s in seats)
+                    {
+                        var amount = balances.Single(e => e.SeatIndex == s).MassStored;
+                        if (amount < 34.999f && belowPrice[s] == 0) belowPrice[s] = tick;
+                        if (amount < 0.001f && firstEmpty[s] == 0) firstEmpty[s] = tick;
+                        if (tick == 900) thirty[s] = amount;
+                        if (!vision.TryGetValue(s, out var known) || firstLocal[s] != 0) continue;
+                        foreach (var cell in sites)
+                        {
+                            if (!known.Visible(cell, tick)) continue;
+                            if (firstAny[s] == 0)
+                            {
+                                firstAny[s] = tick;
+                                beforeAny[s] = previous.Single(e => e.SeatIndex == s).MassStored;
+                            }
+                            if (!local[s].Contains(cell)) continue;
+                            firstLocal[s] = tick;
+                            before[s] = ActiveOrders(jobs, s);
+                            after[s] = ActiveOrders(em.GetBuffer<WorkOrder>(game.Match, true).AsNativeArray().ToArray(), s);
+                            beforeLocal[s] = previous.Single(e => e.SeatIndex == s).MassStored;
+                            break;
+                        }
+                    }
+                }
+                Assert.That(game.State.Tick, Is.EqualTo(900u));
+                string path = Path.Combine(Application.dataPath, "..", $"funding-{preset}-{seed}-{n}.csv");
+                using var log = new StreamWriter(path);
+                log.WriteLine("layout,map,seed,seat,firstVisibleAny,massBeforeAny,firstVisibleLocal,massBeforeLocal,firstBelowPrice,firstEmpty,firstMineOrder,massAt30,ordersBeforeLocal,ordersAfterLocal");
+                foreach (byte s in seats)
+                    log.WriteLine(FormattableString.Invariant(
+                        $"{preset},{cfg.MapPreset},{seed},{s},{firstAny[s]},{beforeAny[s]:F2},{firstLocal[s]},{beforeLocal[s]:F2},{belowPrice[s]},{firstEmpty[s]},{issued[s]},{thirty[s]:F2},{before[s]},{after[s]}"));
+            }
+        }
+    }
+}

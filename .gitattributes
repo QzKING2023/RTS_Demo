@@ -24,6 +24,8 @@ Assets/RtsDemo/Presentation/Palette.uss text eol=lf
 # The approved.sha256 manifests cover mixed line endings, including scripts.
 ArtSource/Atlas/** -text
 docs/replays/atlas/** -text
+docs/archive/atlas-baseline-2026-12-18/AtlasBaselineProbe.cs.txt text eol=lf
+docs/archive/atlas-baseline-2026-12-18/*.csv text eol=lf
 Assets/RtsDemo/Presentation/**/*Rig.json text eol=crlf
 *.blend binary
 *.fbx binary
