@@ -1,197 +1,122 @@
 # RTS_Demo · 毕业设计与求职 Demo 开发路线图
 
-**毕业设计交付版（G3）** 用 Atlas 证明训练所得的轻量级 Transformer 能在 Unity 对局中作出可检验的决策。[暂拟题名](docs/capstone.md)为《基于轻量级 Transformer 的即时战略游戏生产决策系统设计与实现》。正式题名和校方时间表待定。
+**毕业设计交付版（G3）** 以阿特拉斯重工（Atlas）为实验对象，证明训练所得的轻量级 Transformer 模型能够在 Unity 实时对局中作出可检验的生产与升阶决策。[暂拟论文题名](docs/capstone.md)为《基于轻量级 Transformer 的即时战略游戏生产决策系统设计与实现》，正式题名与校方时间节点待定。
 
-**作品集展示版（G4）** 交付可独立运行的 Windows AI 观战 Demo。评审者能安排 1v1 至 4v4 对局，看出三个阵营如何扩张、把资源转化为战力，并在战后指出哪次决策或损失改变了胜负。设计者能批量重跑对阵，区分阵营与出生位的影响。范围见[首版 PRD](docs/prd/first-release-ai-spectator.md)。
+**作品集展示版（G4）** 交付可独立运行的 Windows AI 观战 Demo。评审者可以自由配置 1v1 至 4v4 对局，直观看出三大非对称阵营如何扩张领土、将资源转化为立体战力，并在战后复盘中定位哪次关键决策或战损扭转了胜负；游戏设计者也可以运行批量对局测试，区分阵营机制差异与地图出生位置的影响。完整产品范围见[首版产品需求文档（PRD）](docs/prd/first-release-ai-spectator.md)。
 
 ## 从这里继续
 
-**2026-12-17 · 双阵营设计线（独立工作树 `.worktrees/faction-design` / `gemini/faction-design`）已全部定稿收官**：设计者已确认 `Q479～Q482` **[02D-02 Amalgam 生兵与抢残骸细则](docs/gameplay/amalgam/micro-physics.md)** 及 **[Amalgam M8～M10 视觉造型规范](docs/amalgam-visual-design.md)**，连同此前已确认的 Lattice **[02C-02 地形离厂细则](docs/gameplay/lattice/micro-physics.md)** 与 **[Lattice M5～M7 视觉造型规范](docs/lattice-visual-design.md)**（`Q475～Q478`），**`02C / 02D` 玩法分域细则与 `M5～M10` 视觉造型设计双线全部完成（至 `Q482`，未改 Unity 代码或资产）**。后续实装拆票或分批建模入口见[谱系总表交接入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
+截至 **2026-12-17**，项目三条主线的当前基线与下一步接续入口如下（历次逐日验收详情已迁入[路线图历史归档](docs/archive/roadmap-history.md)，常规新会话无需加载）：
 
-**2026-12-16 · 设计者确认后续所有阵营的建模与修订采用[方案 B 快速送审](docs/agents/blender.md#快速送审)。** 首件能看清轮廓和比例就发预览。设计者审阅期间继续本批专项检查，补齐同屏和 Windows 实机画面。定稿后再打完整评审包。资产质量和集成交付标准不变。
-
-Atlas 从[建模启动提示词](docs/atlas-modeling.md#新会话入口)继续。[本机已验证](docs/agents/blender.md#本机记录)后台建模、Cycles 渲染和 FBX/GLB 回读，新模型的 Unity 导入与绑定按批逐款检查。
-
-**2026-12-17 · [Atlas 移动单位第 2 批](docs/replays/atlas/batch2/README.md)16 款空军建模验收通过。第二轮重构 13 款，保留 128、132、138。移动单位累计制作并验收 30 / 39。** [定稿交付包](docs/replays/atlas/batch2/README.md#定稿交付) · [定稿清单](docs/replays/atlas/batch2/approved.sha256) · [三维评审，按 V 切换](Builds/AtlasBatch2/Gallery/Atlas-Batch2-3D.html) · [五系前后对照](Builds/AtlasBatch2/Gallery/index.html#changes) · [编队总装](docs/replays/atlas/batch2/site.jpg) · [机坪对照](docs/replays/atlas/batch2/apron.jpg) · [Windows 与动作图集](Builds/AtlasBatch2/Gallery/index.html#motion) · [动作短片](Builds/AtlasBatch2/Gallery/Atlas-02-motion.mp4) · [工作间](ArtSource/Atlas/Batch2/README.md)。本批仅作独立预览，C0、实战绑定和 AI 保持原状。
-
-**2026-12-16 · [Atlas 移动单位第 1 批](docs/replays/atlas/batch1/README.md)九款建模验收通过。116 v4 和 118 v5 按本轮送审版定稿。当时移动单位已制作并验收 14 / 39。** [定稿交付包](docs/replays/atlas/batch1/README.md#定稿交付) · [两款三维对照，按 V 切换](Builds/AtlasBatch1/Gallery/Atlas-Batch1-3D.html#changes) · [部署演示](Builds/AtlasBatch1/Gallery/deployment.mp4) · [本机评审图集](Builds/AtlasBatch1/Gallery/index.html) · [九款总装](docs/replays/atlas/batch1/site.jpg) · [十四款对照](docs/replays/atlas/batch1/parade.jpg) · [基地同屏](docs/replays/atlas/batch1/base.jpg) · [定稿清单](docs/replays/atlas/batch1/approved.sha256)。七款陆军和两款工程兵只进入独立预览，C0 目录、实战绑定和 AI 保持原状。168、169 的展示半径暂用 0.78、0.96。
-
-**2026-12-16 · [M1d 战略设施](docs/replays/atlas/m1d/README.md)八款及同屏比例已通过设计者建模验收，按送审版本定稿。Atlas 建筑建模已验收 32 / 32。** [四系总装](docs/replays/atlas/m1d/site.jpg) · [基地同屏](docs/replays/atlas/m1d/base.jpg) · [三维页](Builds/AtlasM1d/Gallery/Atlas-M1d-3D.html) · [Windows 图集](Builds/AtlasM1d/Gallery/index.html) · [评审包](Builds/AtlasM1d/Atlas-M1d-Review.zip) · [定稿清单](docs/replays/atlas/m1d/approved.sha256)。160～167 仅供陆地美术预览。161 保留 16∶9 的[近景裁切记录](docs/replays/atlas/m1d/urp-161-near-raw.jpg)和 [4∶3 完整对照](docs/replays/atlas/m1d/urp-arc-profile-43.jpg)。
-
-**2026-12-16 · [M1c 防御与探测](docs/replays/atlas/m1c/README.md)的 15 款建筑及同屏比例已通过设计者建模验收，按送审版本定稿。** 当时建筑累计制作并验收 **24 / 32**。先对照[五系总装](docs/replays/atlas/m1c/site.jpg)与[沿岸同屏](docs/replays/atlas/m1c/coast.jpg)，再看[三维页](Builds/AtlasM1c/Gallery/Atlas-M1c-3D.html)、[Windows 图集](Builds/AtlasM1c/Gallery/index.html)和[同步环绕](Builds/AtlasM1c/Gallery/fifteen.mp4)。145～159 各自保留独立 ID，现阶段只供美术预览。C0、101 开局身份和 AI 均未改。[定稿清单](docs/replays/atlas/m1c/approved.sha256)记录 62 份源文件与导出。
-
-**2026-12-16 · [M1b 扩张与升级](docs/replays/atlas/m1b/README.md)已通过设计者建模验收，按送审版本定稿。** 当时累计制作并验收 **9 / 32**。[定稿清单](docs/replays/atlas/m1b/approved.sha256)记录 42 份源文件与导出。新增 170～174 五个 ID、九套外观和 17 个升级与部署分件。先看[扩张总装](docs/replays/atlas/m1b/site.jpg)与[升阶总装](docs/replays/atlas/m1b/district.jpg)，再用[三维页](Builds/AtlasM1b/Gallery/Atlas-M1b-3D.html)点选单体、切换三矿布局、阶级、挂件和部署。另有[原生图集](Builds/AtlasM1b/Gallery/index.html)、[72 秒转台](Builds/AtlasM1b/Atlas-M1b.mp4)和[工作间](ArtSource/Atlas/M1b/README.md)。C0 仍由 101 开局，170～175 只独立预览。普通局实际观察到 108 从空槽切换至陆军挂件。
-
-**2026-12-15 · [M1a 开局基地四款及六件同屏](docs/replays/atlas/m1a/README.md)已通过设计者验收，按本轮版本定稿。** [三维预览](Builds/AtlasM1a/Gallery/Atlas-M1a-3D.html)可旋转模型、切换配色和检查出口。[本机评审页](Builds/AtlasM1a/Gallery/index.html)可看[六件总装](docs/replays/atlas/m1a/site.jpg)、[四款同步环绕](Builds/AtlasM1a/Gallery/four.mp4)、三档网格、八席配色与普通对局。108 通用母厂、107 矿机、109 电厂已接入默认外观。目标仍为 12 月 27 日交付[首个可视观战版](#首个可视观战版)。
-
-**2026-12-15 · [Atlas 第 0 批](docs/atlas-modeling.md)五款建模及五车同屏已通过设计者验收。** 以 [111 Linebacker](docs/replays/atlas/111/README.md) 为比例参照，123 和 124 采用修订版。[本机图鉴](Builds/AtlasT1/Gallery/index.html)可看同尺度[新旧对照](docs/replays/atlas/batch0/plates-proportions.jpg)、[同步环绕](Builds/AtlasT1/Gallery/proportions.mp4)、五车编队与真实对局。[图文记录](docs/replays/atlas/batch0/README.md)保留缩略图和验证范围。113 Surveyor、106 Engineer 已进入普通对局，123 Lobber、124 Skipper 先独立预览。移动单位已制作并验收 5 / 39。
-
-**下一步**　从[第 3 批水面单位](docs/gameplay/atlas/surface.md)的 **114 T1 轻型驱逐舰** 开始，先核对水线、吃水和同屏尺度，见[建模交接](docs/atlas-modeling.md#新会话入口)。第 2 批 140 的双火箭巢造型已定稿，武器规则另议。第 1 批[部署和防空分工提案](docs/gameplay/atlas/land.md#第-1-批五款造型与玩法提案)仍待玩法审阅。M1～M3 玩法、实战外观和 AI 接入按实际进度另记。M0 六段真人盲评独立记录。
-
-**建模范围**　Codex 按 [Q435 目录](docs/gameplay/atlas/handoff.md#编号与价格复核)制作 35 款常规军团、3 阶工程兵和 122 巨像，共 39 款移动单位。另列 [M1 建筑阶段计划](docs/atlas-modeling.md#建筑阶段计划)（32 个建筑 ID 均已通过建模验收）。Gemini 并行制作四图。移动单位余下 8 款舰艇和 122 巨像待制作，后续排期需分别估算建模和玩法接入工作量。先联调 1v1 自战与 Windows 观战，再逐图验证 2v2 至 4v4。
+- **玩法与视觉规范线（阶段 02 已全部定稿收官）**：全局玩法框架（阶段 02A）以及阿特拉斯重工（阶段 02B）、晶格网络（阶段 02C）、融聚母群（阶段 02D）三大阵营的兵种机制、[晶格网络地形离厂细则](docs/gameplay/lattice/micro-physics.md)、[融聚母群母体生兵与抢残骸细则](docs/gameplay/amalgam/micro-physics.md)、[晶格网络 M5～M7 视觉造型规范](docs/lattice-visual-design.md)与[融聚母群 M8～M10 视觉造型规范](docs/amalgam-visual-design.md)均已经设计者确认封板（尚未改动现行 Unity 对局代码）。后续拆票实装或启动双阵营建模，请从[双阵营谱系总表交接入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)分流切入。
+- **三维建模与观战地图线（阶段 04 / 阶段 07 推进中）**：全阵营三维建模统一采用[方案 B 快速送审流程](docs/agents/blender.md#快速送审)——首件模型只要能看清大轮廓与比例即发出预览，设计者审阅期间并行推进专项检查、同屏总装与 Windows 实机取景，整批定稿后再打包完整评审材料。目前阿特拉斯重工全部 **32 / 32 款建筑模型**（[M1a 开局基地](docs/replays/atlas/m1a/README.md)至 [M1d 战略设施](docs/replays/atlas/m1d/README.md)）与 **30 / 39 款机动单位模型**（[第 0 批基础地面车辆 5 款](docs/replays/atlas/batch0/README.md)、[第 1 批中高阶陆军与工程兵 9 款](docs/replays/atlas/batch1/README.md)、[第 2 批空军 16 款](docs/replays/atlas/batch2/README.md)）已通过设计者建模验收；四张分人数对战地图（1v1 至 4v4）正并行制作，目标于 12 月 27 日交付[首个可视观战版](#首个可视观战版)。
+- **Atlas 建模下一步入口**：从[第 3 批水面与水下舰艇](docs/gameplay/atlas/surface.md)的首款单位 **T1 轻型驱逐舰（114）** 起步，试行 `Arachne CLI → bpy → Unity URP` 建模管线，先核对船体水线、吃水深度与同屏比例尺，启动说明见[Atlas 建模新会话入口](docs/atlas-modeling.md#新会话入口)。机动单位余下 8 款海军舰艇与 **实验级巨兽“巨像”（122）** 待制作；第 1 批陆军的[火炮部署与防空分工提案](docs/gameplay/atlas/land.md#第-1-批五款造型与玩法提案)及第 2 批 **T3 重型对地攻击炮艇（140）** 双火箭巢的武器射击规则待玩法审阅，样模阶段的[六段真人盲评](docs/replays/comparison/README.md)单独跟进记录。后续排期需分别估算三维建模与玩法规则接入工作量：先联调 1v1 同阵营镜像对局与 Windows 独立包观战，再逐张地图验证 2v2 至 4v4 完整对局。
 
 ### 首个可视观战版
 
-目标是让观众看懂 Atlas 双方如何发展、交战并决出胜负。Gemini 正在制作四张地图，1v1、2v2、3v3、4v4 各一张。四图均列入本周期开局与完赛验收目标。
+本版本的阶段目标是让观战者在无需人工干预的情况下，清楚看懂阿特拉斯重工双方如何采集扩张、出兵交战并最终决出胜负。当前正在并行制作四张对战地图（1v1、2v2、3v3、4v4 各一张），全部列入本周期的开局与自然完赛验收范围。
 
-| 检查项 | 通过条件 |
+| 检查维度 | 验收通过条件 |
 | --- | --- |
-| 地图与画面 | 各图按对应人数完成[出生、生产出口与通行检查](docs/map-reachability.md)。全图能辨认双方基地、资源区和争夺路线，拉近后能分清敌我、出兵和交火。检查实战中有无地形穿插、遮挡或部队长期堵塞。 |
-| 规则 AI | 复用 C0，允许硬编码，无需训练或搜索。各席按本队已知信息发展经济、持续生产、侦察和进攻。遇袭能回防或换取对方目标，受阻或损失后能重新组织，有优势时能推进到敌方核心。逐席排查长期空转、反复折返和无效送兵。 |
-| 独立完赛 | Windows 包能启动四种对局，全程无需人工下令，按正常胜负规则结算并可重开。每图保留一场完整记录，换种子或互换出生位复查。记录版本、配置、终局、关键攻守片段和已知问题。超时、强制判胜或脚本指定赢家均不算通过。 |
+| 地图与战场画面 | 每张对战地图按对应席位人数完成[出生点、生产出口与通行可达性检查](docs/map-reachability.md)。全图俯瞰能一眼辨认双方基地、资源矿区与主争夺路线，拉近镜头后能看清敌我归属、出兵集结与交火态势，排查实战中是否存在穿模、视野异常遮挡或部队长期拥堵。 |
+| 规则基准 AI | 复用现行 C0 规则 AI（允许手工编写逻辑，不依赖神经网络训练或在线搜索）。各席位仅依据本队已知情报发展经济、持续造兵、外派侦察与组织进攻：遇袭能回防或换取敌方目标，受挫后能重整产线，取得优势后能推进摧毁敌方指挥核心，逐席排查长期产线空转、反复折返与无意义送兵。 |
+| 独立运行完赛 | Windows 独立构建包能够直接启动 1v1 至 4v4 四种规模对局，全程无需人工下令，按正常斩首胜负规则自然结算并支持重开。每张地图留存一场完整对局记录，更换随机种子或互换出生位置交叉复查，如实记录构建版本、配置、终局统计、关键攻防片段与已知问题（靠超时截断、强制判胜或脚本指定赢家均不计通过）。 |
 
-已有 [C0 四场记录](docs/c0/79.md)仅覆盖 Twin Straits 和种子 42。新图与同阵营自战需另验。优先保证实战可读性和自然完赛，暂不以完整 02B、全量建模、正式菜单或 G1 为前置条件。此版单独验收，保留 G1～G4 原标准。
+既有 [C0 四场基准记录](docs/c0/79.md)仅覆盖 Twin Straits 单张地图与固定随机种子 `42`，新地图与同阵营镜像对局均须重新独立验证。本版本优先保障战场画面可读性与自然完赛体验，暂不以阶段 02B 全量新机制实装、全兵种模型替换、正式主菜单或原型可行性节点（G1）作为前置条件；本版单独验收，不降低 G1～G4 各里程碑的既有验收标准。
 
 ### 研究与玩法线交接
 
-**2026-12-15 · [03A 首批 #87](https://github.com/QzKING2023/RTS_Demo/issues/87) 已在本地 `codex/87-integration` 完成实现与工程复验，待设计者审阅。** 见[复现步骤](docs/ai/03a/README.md)、[配对摘要](docs/ai/03a/summary.json)与[集成审查](docs/ai/03a/review.md)。复验所用代码为 `04a06ae`。
+**阶段 03A 首批基础设施（[规格 #87](https://github.com/QzKING2023/RTS_Demo/issues/87)）已在本地分支 `codex/87-integration`（提交 `04a06ae`）完成实现与工程复验，待设计者审阅**（详见[复现步骤](docs/ai/03a/README.md)、[配对结果摘要](docs/ai/03a/summary.json)与[集成审查报告](docs/ai/03a/review.md)）。在普通 1v1 对局中，原版观察记录、同权限规则 AI 以及两项指定的第一笔生产订单（生产 **T1 轻型坦克（111）** 或将 **通用母厂（108）** 升至 T2）均已支持在观战模式与批量对局测试中独立运行并逐刻对齐：首个双候选决策点出现在第 451 Tick，后续 60 秒净战损两路分支均为 `-35`（判为无明显偏好）。固定种子 `42` 仅供机制诊断；跨局面采样、模型训练与 Unity 本地权重推理将另立规格推进，原型可行性节点（G1）尚未通过。
 
-普通 1v1 中，原版观察、同权限规则和两张指定首单均由观战与批跑独立运行。首个双候选在第 451 Tick，60 秒净战损两路均为 −35，判为无偏好。种子 42 仅供诊断。采样、训练和 Unity 本地推理另立规格，G1 尚未通过。
+此前[阶段 AI-02 第一笔生产订单配对实验方案](docs/ai/02-first-experiment.md)已整体验收，[C0 最小原型](prototype/ai-02/README.md)已先行验证同一座空闲通用母厂能够分别受理“生产 T1 轻型坦克（111）”与“原地升级至 T2”两类指令。日常对局目前仍由规则 AI 驱动，选题与研究范围节点（G0）的技术边界已锁定，后续按三步推进：
 
-[AI-02·1 首单配对实验](docs/ai/02-first-experiment.md)于 2026-12-14 整体验收。[C0 原型](prototype/ai-02/README.md)先验证同一座母厂能分别受理生产 111 和升 T2。日常对局仍用规则 AI，尚未训练权重。G0 的技术范围已确认。
+1. **审阅阶段 03A 首批实战证据**：对照[阶段 03A 四张子票记录](docs/ai/README.md#03a-首批工程交接)，核查本队情报输入、订单实际受理、单位交付与工厂被毁中断等记录是否完整准确（例如同一开局在第 541 Tick 时，原版规则未下达新订单，改用两项指定的第一笔生产订单分支对照后，该时刻先生产 T1 轻型坦克的一侧表现更优）。
+2. **另立批量采样与模型训练规格**：按照[样本数据划分与停止条件](docs/ai/02-first-experiment.md#样本从哪里来)采集“继续出兵”与“停产升级工厂”各自占优的对局局面（排除诊断专用的种子 `42`）。通过原型可行性节点（G1）仍需补齐数据训练、Unity 本地加载权重推理以及模型改变实际受理订单的对照证据。
+3. **分批实装阶段 02 已定稿的三阵营玩法规则**：阶段 02（[全局框架](docs/gameplay/framework.md)、[阿特拉斯重工](docs/gameplay/atlas/handoff.md)、[晶格网络](docs/gameplay/lattice.md)与[融聚母群](docs/gameplay/amalgam.md)）已全部完成静态设计与视觉规范封板，无需等待原型可行性节点（G1）即可按优先级拆票实装并开展受控场景测试。对战 AI 研究专题采用独立编号，不混用玩法设计历史题号。
 
-1. **审阅首批实战证据。** 对照[四张子票](docs/ai/README.md#03a-首批工程交接)检查本队观察、实际受理、交付与失厂。同一开局第 541 Tick，原版没有发令，换成两张指定首单后偏好先产 111。
-2. **后续采样与训练另立规格。** 按[分组与停止条件](docs/ai/02-first-experiment.md#样本从哪里来)寻找两种选择各自有利的局面。种子 42 只用于诊断。G1 仍需训练、Unity 本地推理和模型改变实际订单的证据。
-3. **玩法线已在 `.worktrees/faction-design` 完成阶段 `02` 三阵营玩法定型及双阵营视觉造型规范全部定稿（`02A～02D` 至 `Q482`，含 [02C Lattice 分册](docs/gameplay/lattice.md) + [细则](docs/gameplay/lattice/micro-physics.md) + [M5～M7 造型册](docs/lattice-visual-design.md)、[02D Amalgam 分册](docs/gameplay/amalgam.md) + [细则](docs/gameplay/amalgam/micro-physics.md) + [M8～M10 造型册](docs/amalgam-visual-design.md) 与 `02A / GLOSSARY` 同步修订）。** 无需等待 G1 通过，后续按优先级分批实装并做受控/对局验证。AI 专题单独记录，不占用玩法题号。
-
-**已有依据**　[C0 功能与一致性](docs/c0/README.md)、[01 战略缩放与 Windows 开发验证版](docs/zoom-acceptance.md)已验收。[02A 八个主题](docs/gameplay/framework.md)与 [02B Atlas 至 Q435](docs/gameplay/atlas/handoff.md)设计已确认。新规则与模型决策仍待实装和对局验证，详见[历次设计与验证记录](#历次设计与验证记录)。
+**既有已验收基线**：[C0 核心仿真与确定性一致性](docs/c0/README.md)、[阶段 01 战略缩放与 Windows 开发验证版](docs/zoom-acceptance.md)均已通过验收；新玩法规则实装与神经网络模型决策仍待工程落地与对局检验。
 
 ## 交付里程碑
 
-毕设与作品集共用仿真、训练工具与观战记录。**G3 可在 03B 验收并备齐实验材料后独立交付**，对手可以使用规则策略。其余阵营、全量美术、扩展地图与完整菜单都不阻塞毕设。G4 仍须通过阶段 10 的全部验收。
+毕业设计与求职作品集共用底层确定性仿真、训练管线与观战复盘记录。**毕业设计交付版（G3）可在阶段 03B（Atlas 训练与实战验证）通过验收并备齐实验材料后独立交付**，测试对手可使用规则 AI，其余两个阵营、全量三维资产、扩展地图与完整主菜单均不阻塞毕业设计答辩；**作品集展示版（G4）** 则须通过阶段 10（交付验收）的全部考核项。
 
-| 节点 | 当前状态 | 验收时要拿出的证据 |
+| 里程碑节点 | 当前状态 | 验收时须交付的核心证据 |
 | --- | --- | --- |
-| G0　选题与研究范围 | [技术范围已确认](docs/ai/02-first-experiment.md)，[正式题名与校方时间待定](docs/capstone.md) | 记录拟题与正式题名的状态、模型权限、实验问题、规则版本和对照方法。校方要求另记，技术原型可先行。 |
-| 首个可视观战版 | [12 月 27 日目标](#首个可视观战版)，四图制作中 | 单阵营规则 AI 在四张对应人数的地图上自主完赛，保留 Windows 包、逐图记录与关键画面。 |
-| G1　原型可行性 | [首单配对可复现](docs/ai/03a/README.md)，尚未训练和接入权重 | 用 C0 采集数据、训练轻量级 Transformer。在 Unity 加载权重，同一局面下对照模型与规则策略，核对不同的实际受理订单和后果。 |
-| G2　中期检查版 | 待开始 | 演示一场可复现的 Atlas 1v1，展示与规则策略的对照、初步训练结果及一次决策的后果。 |
-| G3　毕业设计交付版 | 待开始 | 03B 通过。保存可运行版本、训练程序、Atlas 权重、选品与升阶判例、独立测试、复现步骤、实验分析和[论文材料](docs/capstone.md#实验与交付材料)。 |
-| G4　作品集展示版 | 待开始 | 10 通过。Windows 包逐阵营展示训练权重改变实际命令，复核[三组投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)，完成观战、批跑与复盘。 |
+| **G0　选题与研究范围** | [技术范围已确认](docs/ai/02-first-experiment.md)，[正式题名与校方日程待定](docs/capstone.md) | 明确暂拟与正式论文题名状态、模型决策权限边界、核心实验问题、仿真规则版本与基线对照方法（校方流程单独记录，技术原型先行）。 |
+| **首个可视观战版** | [目标 12 月 27 日交付](#首个可视观战版)，四张对战地图制作中 | 单阵营规则 AI 在 1v1 至 4v4 四张对应规模地图上自主完赛，留存 Windows 独立构建包、逐图完赛记录与关键交战画面。 |
+| **G1　原型可行性** | [第一笔订单配对可复现](docs/ai/03a/README.md)，尚未训练和接入权重 | 利用 C0 仿真采集样本并训练轻量级 Transformer；在 Unity 内加载模型权重，在同一局面下与同权限规则策略对照，核实模型改变了实际受理订单及其后续战果。 |
+| **G2　中期检查版** | 待开始 | 演示一场可完整复现的 Atlas 1v1 对局，展示模型策略与规则策略的行为对照、初步训练指标以及一次关键生产或升阶决策的实战后果。 |
+| **G3　毕业设计交付版** | 待开始 | 阶段 03B（Atlas 训练与实战验证）验收通过。归档可运行构建包、训练源码、Atlas 模型权重、选择生产兵种与升级工厂的典型判例、独立测试集结果、完整复现步骤、实验分析及[毕业论文支撑材料](docs/capstone.md#实验与交付材料)。 |
+| **G4　作品集展示版** | 待开始 | 阶段 10（交付验收）全部通过。Windows 独立构建包逐阵营展示训练权重改变实际生产指令，验证[三大阵营的核心投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)，完整跑通实时观战、批量对局测试与战后复盘。 |
 
 ## 交付顺序
 
-**2026-12-15 调整**　提前开展 07 的四图制作与接入，配合规则 AI 和必要的战场表现完成首个可视观战版。03A 首批审阅可并行，后续训练和 02C、02D 不阻塞本次交付。03 仍分为共用能力、Atlas 毕设验证和三阵营适配，分别验收。04 与 05 继续按[美术会话表](#美术会话表)交错制作。
+**排期说明**：当前优先推进阶段 07（扩展地图）的四张对战地图制作与接入，配合现行规则 AI 与已验收基础外观完成[首个可视观战版](#首个可视观战版)。阶段 03A 首批基础设施审阅并行开展；后续模型训练以及晶格网络（阶段 02C）、融聚母群（阶段 02D）的新机制实装均不阻塞首个可视观战版交付。阶段 03（对战 AI）按“共用基础设施 → Atlas 毕设实验验证 → 三阵营完整规则适配”三步独立验收；阶段 04（三维建模）与阶段 05（动画与战场表现）继续按[美术会话表](#美术会话表)分批交错推进。
 
-| 阶段 | 状态与记录 | 完成时应能看到什么 |
+| 阶段编号与名称 | 当前状态与记录 | 阶段完成时的可验证成果 |
 | --- | --- | --- |
-| 01　基础画质、战略缩放与构建 | [规格 #80](https://github.com/QzKING2023/RTS_Demo/issues/80) [已验收](docs/zoom-acceptance.md) | **开发验证版**能独立开局。滚轮可从全图直接拉近到指针所指的战场，普通近景仍能看清队形。留存同一路径调整前后的连续画面，检查落点、俯角、平滑度、清晰度和闪烁，记录美术评审条件与剩余问题。 |
-| 02　三阵营玩法定型 | [02A～02D 全部设计及细则已验收定稿（至 Q482）](#02-的四步安排)，新机制与首轮参考值待实装与对局验证 | 逐阵营定下经济、科技、兵种、建筑和影响造型与动作的规则。对关键取舍列出可知情报、可选动作和结果。优先实装 Atlas 实验依赖的规则并用受控局面验证。 |
-| AI-01　设计目标与决策边界 | [AI-01·7 整体验收通过](docs/ai/01-decision-boundaries.md) | 已区分 G3 和 G4 权限、共用信息与阵营动作，留下可比局面、反例及待实测问题。 |
-| AI-02　首个实验与可行性设计 | [AI-02·1 整体验收通过](docs/ai/02-first-experiment.md) | 已确认首单配对、对照、数据来源和成败判据。[C0 订单验证](prototype/ai-02/README.md)已交给 03A。 |
-| 03A　规则基线与训练环境 | [首批 #87 工程复验完成，待审阅](docs/ai/03a/review.md) | 已在观战与批跑复现同一首单配对。后续实现批量采样、训练和策略切换，复用指令校验和结算，追溯输入、候选、选择、实际命令和结果。 |
-| 03B　Atlas 训练与实战验证 | 待 03A 和所选版本的 Atlas 规则验证通过 | 固定实验版本，训练 Atlas 权重并在 Unity 本地推理。用受控对照和普通 1v1 解释真实决策、失败案例及开销，完成 G2 至 G3 所需验证。 |
-| 03C　三阵营玩法适配 | 待各阵营机制可用后分批验证 | 用普通对局核查规则负责的 Atlas 核心专精、建筑转移和工程兵补充。为 08 验证三方的候选与执行，包括母厂转产升阶、网络扩张与断网恢复、母体分裂与保阶。 |
-| 04　全单位与建筑建模 | [Atlas 移动单位已制作并验收 30 / 39](docs/atlas-modeling.md)，[Atlas 建筑 32 / 32 已验收，M1a～M1d 定稿](docs/replays/atlas/m1d/README.md) | 按 02 确认的清单逐项核对稳定 Unit ID、三维外观、剪影、尺寸、可动部件和细节切换。每项都能在预览与实战中查看。 |
-| 05　动画与战场表现 | 待开始 | 三方的移动、生产、交战、受击、摧毁与残骸表现符合各自的阵营特征，动画和特效与真实事件一致。完成混编复查，产出**内容整合版**，验证独立包能加载全部资产并完成对局。 |
-| 06　整体视觉打磨 | 待开始 | 在完整阵容下统一地形、材质、光照、接触阴影、水面与水下氛围。近景、战术距离和全图都能分清通路、归属及事件。复查开启本地推理时的独立包观战体验。 |
-| 07　扩展地图 | [四图制作中，待接入与验证](#首个可视观战版) | 每张新地图都能说明它如何改变扩张路线、资源争夺或部队构成，并有[出生、生产出口与通行验证](docs/map-reachability.md)和自然对局记录。沿用首次训练前划分的训练、验证与独立测试用途。 |
-| 08　三阵营权重与平衡 | 待开始 | 完整规则下复测 Atlas 权重，按需重训。训练并验证 Lattice 和 Amalgam 权重。逐阵营核对[生产、科技与投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)。跨地图、种子、对手与互换出生位检查泛化、侦察、应变、团队协同、僵局和胜负。固定规则比较策略，固定策略版本比较平衡调整。 |
-| 09　菜单与战后复盘 | 待开始 | 从主菜单快速观战、自定义对局、进入批量分析、调整设置或退出。能预览地图、配置席位与种子。复盘时结合策略来源、关键命令、曲线和战损解释转折，再战或返回主菜单。 |
-| 10　交付验收 | 待开始 | 完成集成审查、修复与回归。在 2560×1600 和 2560×1440 下通过完整流程、视觉和性能验收。逐阵营核对[权重、实际决策与复现证据](#对战-ai-的交付范围)。保存**作品集展示版**、对应提交、运行说明、验收记录和已知限制。 |
+| **01　基础画质、战略缩放与构建** | [规格 #80](https://github.com/QzKING2023/RTS_Demo/issues/80) [已验收通过](docs/zoom-acceptance.md) | **开发验证版**可独立启动开局；滚轮可从全图俯瞰平滑拉近至鼠标指向的局部战场，近景清晰呈现编队队形。留存调整前后同路径连续画面，核验落点稳定性、俯角过渡、清晰度与抗闪烁表现。 |
+| **02　三阵营玩法定型** | [阶段 02A～02D 设计与视觉规范全部定稿](#阶段-02三阵营玩法定型的四步安排)，待分批实装与对局验证 | 逐阵营锁定经济循环、科技升阶、兵种职责、建筑体系及影响三维造型与动作的关键规则；明确代表性决策局面的已知情报、可选动作与可观察后果，优先实装 Atlas 实验依赖的核心规则并用受控场景验证。 |
+| **AI-01　设计目标与决策边界** | [设计者已整体确认通过](docs/ai/01-decision-boundaries.md) | 划清毕业设计（G3）与完整作品集（G4）的模型决策权限、队伍共享情报输入与阵营候选动作边界，留存可比局面、反例与待实测问题。 |
+| **AI-02　首个实验与可行性设计** | [实验方案已整体验收通过](docs/ai/02-first-experiment.md) | 明确第一笔生产订单配对方案、对比基线、样本来源与成败判据；[C0 原型订单受理验证](prototype/ai-02/README.md)已移交阶段 03A。 |
+| **03A　规则基线与训练环境** | [首批规格 #87 工程复验完成，待审阅](docs/ai/03a/review.md) | 已在观战模式与批量对局测试两端复现同一第一笔生产订单配对实验；后续补齐批量采样、离线训练与在线策略切换管线，复用统一指令校验与结算逻辑，完整追溯特征输入、候选列表、拍板动作、实际下达指令与执行结果。 |
+| **03B　Atlas 训练与实战验证** | 待阶段 03A 与目标版本 Atlas 规则验证通过后启动 | 锁定实验规则版本，训练 Atlas 专用权重并在 Unity 内本地推理；结合受控对照场景与普通 1v1 对局解释模型真实决策、典型失误案例与运行时开销，完成中期检查版（G2）至毕业设计交付版（G3）所需全部实验验证。 |
+| **03C　三阵营玩法适配** | 待各阵营新机制实装后分批验证 | 在普通对局中核查由规则 AI 负责的 Atlas 核心专精、建筑起飞转移与工程兵补充逻辑；为阶段 08 提前验证三大阵营的候选动作生成与指令执行（含通用母厂中途转产与升阶、晶格网络延伸与断网恢复、融聚母群母体分裂与保阶取舍）。 |
+| **04　全单位与建筑建模** | [Atlas 机动单位已验收 30 / 39](docs/atlas-modeling.md)，[Atlas 建筑已验收 32 / 32](docs/replays/atlas/m1d/README.md) | 对照阶段 02 确认的完整兵种与建筑目录，逐款核对稳定编号（`Unit ID`）、三维造型、战术俯角剪影、物理尺寸、可动分件枢轴与三档细节网格（LOD），确保每款资产均可在独立预览与实战场景中正常查看。 |
+| **05　动画与战场表现** | 待开始 | 三大阵营的移动、生产交付、开火交战、受击反馈、摧毁表现与战场残骸均契合各自阵营气质，动画及特效与底层模拟事件严格同步。完成三阵营混编同场复查并产出**内容整合版**，验证 Windows 独立包可加载全量资产顺畅完赛。 |
+| **06　整体视觉打磨** | 待开始 | 在完整兵种阵容下统一地形材质、主光照、接触阴影、海面反射与水下深度氛围，确保近景、战术俯角与全图战略符号三层距离均能清晰辨认通行道路、席位归属与关键交战事件，并复查开启本地模型推理时的观战流畅度。 |
+| **07　扩展地图** | [四张分人数对战地图制作中，待接入验证](#首个可视观战版) | 每张新增地图均具备鲜明的扩张路线、矿区分布或海陆通道特征，完成[出生点、生产出口与通行可达性验证](docs/map-reachability.md)并留存自然完赛记录；严格沿用首次训练前划分的训练图、验证图与独立测试图用途。 |
+| **08　三阵营权重与平衡** | 待开始 | 在完整规则下复测并按需重训 Atlas 权重，完成晶格网络（Lattice）与融聚母群（Amalgam）模型权重训练与实装验证；逐阵营核对[生产、科技与专属投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)。跨地图、随机种子、对手策略与互换出生位全面检验泛化能力、侦察应变、团队协同、僵局率与胜率分布（固定规则对比策略优劣，固定策略版本评估平衡调整）。 |
+| **09　菜单与战后复盘** | 待开始 | 提供完整主菜单流程：支持快速观战、自定义地图与席位种子配置、进入批量对局分析、调整画面设置与正常退出；战后复盘界面结合策略来源、关键生产与战术指令、经济战力曲线及战损明细解释胜负转折，并支持原配置再战或返回主菜单。 |
+| **10　交付验收** | 待开始 | 完成全系统集成代码审查、问题修复与回归测试；在 `2560 × 1600` 与 `2560 × 1440` 分辨率下通过完整功能流程、视觉辨识度与帧率性能验收，逐阵营核对[训练权重、实际决策记录与复现证据](#对战-ai-的交付范围)，封存**作品集展示版（G4）** 构建包、对应代码提交、运行指南与已知限制说明。 |
 
 ## 对战 AI 的交付范围
 
-- **共用边界**　按 [ADR-0024](docs/adr/0024-policy-authority-and-candidate-actions.md)，战略 AI 负责侦察、攻守、调派与协作，阵营教条按本队可知信息列候选，模型在授权内拍板，仿真校验与结算。预算预测只提示风险，经济抢救预先交给规则。保留规则 AI 供训练、对照、调试和担任对手。
-- **毕设**　只要求 Atlas 特化的轻量级 Transformer 与训练所得权重。逐座空闲母厂选择当前挂件下的具体常规军团产品、升一阶或主动等一轮。工程兵补充、改装、在制换单与跨厂调度归规则。详见[交付边界](docs/ai/01-decision-boundaries.md#两项交付)。
-- **完整 Demo**　Atlas、Lattice、Amalgam 各自需要可用权重和实际命令证据。除生产与科技外，[三组取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)分别为保留原单或转产、优先投资中继或坞口、立即分裂或积蓄保阶。核心专精和建筑转移归规则。参数共享和文件组织后定。
-- **版本与证据**　C0 原型和正式实验分别记录规则、数据、权重及推理配置。规则变化后复测受影响的选择，再决定是否重训。分别验证[同版本](docs/determinism.md)观战与批跑独立推理时的逐 Tick 一致性，以及按已记录指令重跑的结果。详见[实验记录要求](docs/ai/README.md#实验记录与复现)。
+- **双层架构与共用权限边界**：依据 [ADR-0024（策略权限与候选动作契约）](docs/adr/0024-policy-authority-and-candidate-actions.md)，上层战略 AI 统筹侦察派遣、攻防方向与战线兵力需求；下层阵营 AI 策略层（`FactionDoctrine`）仅凭本队共享情报生成当前合法的候选动作列表，交由获授权的决策模型拍板，最终由确定性仿真校验并结算。预算收支预测仅作为风险提示特征输入模型，断电抢修等紧急经济自救任务在进入模型选择前预先划归规则处理。全程保留手工编写的规则 AI，用于采集训练样本、提供同权限基线对照、辅助排查问题及担任测试对手。
+- **毕业设计交付版（G3）范围**：仅要求阿特拉斯重工（Atlas）专用的轻量级 Transformer 模型与训练权重。每当单座通用母厂（108）处于空闲状态时，模型在当前已装挂件解锁的常规军团兵种中选择具体生产单位、将母厂原地升一阶，或主动等待至下一决策时刻再评估；工程兵补充、更换生产挂件、生产中转产以及多座母厂之间的跨厂排产协调均由规则 AI 负责（详见[两项交付的决策边界](docs/ai/01-decision-boundaries.md#两项交付)）。
+- **作品集展示版（G4）范围**：阿特拉斯重工（Atlas）、晶格网络（Lattice）、融聚母群（Amalgam）三大阵营均须配备可用训练权重并留存模型改变实际下达指令的实战证据。除常规造兵与升阶决策外，模型还须分别覆盖[三组阵营特色投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)——Atlas 通用母厂保留当前在制订单或中途转产、Lattice 优先铺设晶格中继桩延伸子网或投资折跃坞口扩充产线、Amalgam 母体核心立即割肉分裂暴兵或积蓄物质保住高阶形态（Atlas 核心基地永久专精改造与建筑起飞转移仍归规则 AI 负责；跨阵营网络参数共享方式与权重文件组织在训练阶段敲定）。
+- **版本隔离与确定性复现证据**：C0 原型实验与正式玩法版本实验须各自独立记录仿真规则版本、训练数据集、权重文件哈希及推理参数配置；玩法数值或机制变更后须先复测受影响的决策判例，再决定是否重新采样训练。验收时须分别验证[同版本确定性条件下](docs/determinism.md)观战模式与批量对局测试各自独立运行模型推理时的逐 Tick 状态一致性，以及按已保存指令序列重放对局的一致性（详见[实验记录与复现规范](docs/ai/README.md#实验记录与复现)）。
 
-## 02 的四步安排
+## 阶段 02（三阵营玩法定型）的四步安排
 
-| 步骤 | 状态 | 设计重点 |
+| 子阶段 | 当前状态 | 核心设计成果与后续验证重点 |
 | --- | --- | --- |
-| **02A　全局玩法框架** | [八个主题设计已确认](docs/gameplay/framework.md)，机制待验证 | 从战争节奏推导经济、生产与科技的取舍，明确战术生态位、战斗、四作战域、情报与终局规则。 |
-| **02B　Atlas · 阿特拉斯重工** | [Q435 设计整体验收通过](docs/gameplay/atlas/handoff.md) | [12 个专题](docs/gameplay/atlas/README.md)已完成设计。保留受控场景、跨阵营对照与平衡验证。 |
-| **02C　Lattice · 晶格网络** | [Q475～Q478 细则与视觉规范已确认定稿](docs/gameplay/lattice.md) | 已完成[核心专题](docs/gameplay/lattice.md)、[地形遮挡与离厂对位细则](docs/gameplay/lattice/micro-physics.md)及 [M5～M7 视觉造型规范](docs/lattice-visual-design.md)。锁定多母核阶梯投送、高台崖边遮挡几何、陆/水双坞分工与净空、4 席耗能隐身及 65 款资产单色防撞脸标准，待分批实装与建模。 |
-| **02D　Amalgam · 融聚母群** | [Q479～Q482 细则与视觉规范已确认定稿](docs/gameplay/amalgam.md) | 已完成[核心专题](docs/gameplay/amalgam.md)、[生兵矿球与抢残骸近战细则](docs/gameplay/amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](docs/amalgam-visual-design.md)。锁定母体 `3.20` 软封顶与 12 方向吐兵、4 母围喂泰坦大茧、`313` 矿球绕坡道穿友军、抢残骸两轮平分、喂器官搬家保进度、`0.70s` 现身前摇与后退打空规则及 49 款资产单色防撞脸标准，待分批实装与建模。 |
+| **02A　全局玩法框架** | [八大主题全部确认定稿](docs/gameplay/framework.md)，待实装验证 | 从宏观战争节奏推导出流式经济、生产队列与三阶科技的投资取舍，确立七类通用战场职责（兵种定位）、三类攻击物理结算、海陆空潜四层作战域、队伍共享情报视野与斩首终局规则。 |
+| **02B　Atlas · 阿特拉斯重工** | [12 个专题整体验收通过](docs/gameplay/atlas/handoff.md)，待实装验证 | 完成[全部 12 个分域专题](docs/gameplay/atlas/README.md)设计定稿，锁定多座核心基地（175）与不可逆专精、核心与通用母厂（108）起飞转移、三类生产挂件与中途转产、39 款机动单位与 32 款建筑参数基线，留待受控场景与跨阵营对局验证。 |
+| **02C　Lattice · 晶格网络** | [专题分册、细则与视觉规范全部定稿](docs/gameplay/lattice.md)，待分批实装与建模 | 完成[阵营专题分册](docs/gameplay/lattice.md)、[地形遮挡与离厂对位细则](docs/gameplay/lattice/micro-physics.md)及 [M5～M7 视觉造型规范](docs/lattice-visual-design.md)。锁定三阶一体母核心（201）孕育晶舱阶梯投送、高台悬崖隔空连线遮挡几何、陆地与水面折跃坞口（208）产线侧重分工与大体型舰艇离厂净空、4 款消耗机体储能维持光学隐身单位的回充重隐规则，以及全部 65 款现役资产在 `65°` 战术俯角下的单色剪影辨识标准。 |
+| **02D　Amalgam · 融聚母群** | [专题分册、细则与视觉规范全部定稿](docs/gameplay/amalgam.md)，待分批实装与建模 | 完成[阵营专题分册](docs/gameplay/amalgam.md)、[母体生兵、营养囊球与近战细则](docs/gameplay/amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](docs/amalgam-visual-design.md)。锁定母体核心（301）半径 `3.20` 物理体积软封顶与外圈 12 方向分裂出兵、最多 4 座母体核心围拢供养实验级巨兽“绽放泰坦”（312）大茧、营养囊球（313）沿坡道绕行并穿过友军的寻路规则、多单位争夺残骸两轮平分、活体器官升级途中拔根挪位保留进度、近战隐身单位 `0.70 秒` 显形前摇与目标后退落空判定，以及全部 49 款现役资产在 `65°` 战术俯角下的单色剪影辨识标准。 |
 
-每个阵营按[设计阶段分会话](docs/gameplay/README.md#阵营内的会话拆分)。Atlas 的[专题顺序](docs/gameplay/atlas/README.md#建议顺序)保留作参考。每定下一个阵营，都用同一组战场问题复核 02A，向 03C 交接可观察的选择与反例。08 再结合多地图、多种子的对局调整数值。
+各阵营在设计阶段按[阵营内部会话拆分约定](docs/gameplay/README.md#阵营内的会话拆分)推进（可参考 [Atlas 分专题目录](docs/gameplay/atlas/README.md#建议顺序)），每完成一个阵营均回查阶段 02A 共通规则并向阶段 03C 移交可观察的投资取舍与反例局面；最终多地图、多随机种子下的跨阵营数值平衡将在阶段 08 集中调优。
 
 ## 美术会话表
 
-按[快速送审流程](docs/agents/blender.md#快速送审)先看造型和比例。实机表现以 Windows 独立包原生画面为基准，普通近景与战术俯角分别为 55° 和 65°。此前用户只在 Unity Game 视图（Free Aspect，Scale 1.5×）观察到明显模糊和锯齿。截图机位与时刻不同，预览问题成因未定，暂缓调整 URP。
+三维资产制作全程按[方案 B 快速送审流程](docs/agents/blender.md#快速送审)优先确认大轮廓与同屏比例。实机画质与辨识度统一以 Windows 独立构建包原生画面为准，常规近景观察俯角为 `55°`，战术距离俯角为 `65°`（此前仅在 Unity Editor Game 视图 `Free Aspect, Scale 1.5×` 下观察到边缘锯齿与模糊，因取景机位与采样倍率不同，成因待查，暂不盲目改动 URP 管线配置）。
 
-本轮按 [Atlas 第 0～5 批](docs/atlas-modeling.md)推进，沿用 M0 样模复审，提前做 M2～M4 和工程兵。[M1 建筑](docs/atlas-modeling.md#建筑阶段计划)独立跟踪，与移动单位同屏验收。下表保留全项目编号，其余工作按行推进，逐阵营验收。完成一项时在编号旁链接对应记录。
+当前优先按 [Atlas 第 0～5 批机动单位计划](docs/atlas-modeling.md)推进，其中 [M1 建筑四小批](docs/atlas-modeling.md#建筑阶段计划)独立跟踪并与机动单位同屏核对比例。下表汇总全项目 `M0～M10` 建模编号与 `A1～A6` 动画表现编号，每完成一批即在对应条目旁补齐验收档案链接。
 
-| 顺序 | 建模或准备 | 动画或验收 |
+| 阵营与环节 | 三维建模与资产准备（阶段 04） | 动画、特效与混编验收（阶段 05） |
 | --- | --- | --- |
-| 样模复审 | **M0**　[Linebacker（111）建模已验收](docs/replays/atlas/111/README.md)，Dart（214）、Lobe Guard（311）沿用现有样模。统一尺寸参照、细节档位、枢轴和动作挂点的制作规范。 | 全量制作前，在近景与战术距离完成[六段真人盲评](docs/replays/comparison/README.md)，记录阵营判断和识别依据。 |
-| Atlas | **M1**　核心基地、行星要塞、核心雷达设施、通用母厂与其他建筑（[M1a 四款已验收](docs/replays/atlas/m1a/README.md)，[M1b 五款已验收](docs/replays/atlas/m1b/README.md)，[M1c 十五款已验收](docs/replays/atlas/m1c/README.md)，[M1d 八款已验收](docs/replays/atlas/m1d/README.md)）<br>**M2**　陆地单位（[第 0 批五款已验收](docs/replays/atlas/batch0/README.md)，[第 1 批九款已验收](docs/replays/atlas/batch1/README.md)）<br>**M3**　海面、水下与空中单位（[第 2 批空军 16 款已验收](docs/replays/atlas/batch2/README.md)）<br>**M4**　高阶特色单位与实验级巨兽 | **A1**　机械联动、建筑转移、工作状态与生产<br>**A2**　交战、受击、摧毁与残骸 |
-| Lattice | **M5**　三阶一体母核心（201）、母核晶舱（218/219）、中继桩（213）、折跃坞口（208）与其他建筑<br>**M6**　常规海陆双向作战与支援单位<br>**M7**　高阶特色单位、战略巨构与实验级巨兽（217 Tesseract）<br>*（[M5～M7 视觉造型规范已确认定稿](docs/lattice-visual-design.md)）* | **A3**　悬浮、晶环升阶、上岸折鳍锁鱼雷、跳线与断网状态<br>**A4**　交战、折射破隐、受击、摧毁与残骸 |
-| Amalgam | **M8**　无上限母体核心（301）、有线汲取囊泡（307）与营养囊球（313），先验证缩放软封顶与分裂吐球<br>**M9**　九链常规双形态作战单位与活体器官<br>**M10**　高阶巅峰体与实验级巨兽（312 Bloom Titan）<br>*（[M8～M10 视觉造型规范已确认定稿](docs/amalgam-visual-design.md)）* | **A5**　软体运动、跨水际 GPU 变形、吞噬进化与退化红缘<br>**A6**　`0.7s` 沸腾显形出刀、交战、受击、坍缩与残骸 |
-| 混编复查 | **V1**　对照清单检查三方同场的识别度、席位色、战略缩放和残骸。 | 切换观察方检查情报边界。纯外观变更前后以同配置、同种子核对模拟摘要。 |
+| **样模基准复审** | **M0**　[T1 轻型坦克（Linebacker，111）建模已验收](docs/replays/atlas/111/README.md)；晶格网络 T1 悬浮突击艇（Dart，214）与融聚母群 T1 叶瓣卫士（Lobe Guard，311）暂沿用既有样模。统一全项目比例尺参照、三档细节网格（LOD）、旋转枢轴与动作挂点规范。 | 全量铺开建模前，在近景与战术距离完成[六段交战画面真人盲评](docs/replays/comparison/README.md)，记录观察者对阵营归属与兵种职能的识别依据。 |
+| **Atlas · 阿特拉斯重工** | **M1**　核心基地、行星要塞、核心雷达设施、通用母厂及全系经济/防御/战略建筑（32 款已全部验收：[M1a 开局基地 4 款](docs/replays/atlas/m1a/README.md)、[M1b 扩张与升级 5 款](docs/replays/atlas/m1b/README.md)、[M1c 防御与探测 15 款](docs/replays/atlas/m1c/README.md)、[M1d 战略设施 8 款](docs/replays/atlas/m1d/README.md)）<br>**M2**　陆地车辆、机甲与两栖工程兵（[第 0 批基础地面车辆 5 款已验收](docs/replays/atlas/batch0/README.md)，[第 1 批中高阶陆军与工程兵 9 款已验收](docs/replays/atlas/batch1/README.md)）<br>**M3**　海面舰艇、水下潜艇与空中机群（[第 2 批空军 16 款已验收](docs/replays/atlas/batch2/README.md)，第 3 批海军 8 款待制作）<br>**M4**　实验级巨兽“巨像”（122，第 4 批待制作） | **A1**　工业机械联动、核心与母厂起飞转移、生产挂件切换及施工状态表现<br>**A2**　武器开火、部署支腿、受击反馈、爆炸解体与金属残骸 |
+| **Lattice · 晶格网络** | **M5**　三阶一体母核心（201）、两栖母核晶舱（218 / 219）、晶格中继桩（213）、陆地与水面折跃坞口（208）及全系联网建筑<br>**M6**　常规水陆双向悬浮军团、两栖晶格舰与勤务支援单位<br>**M7**　高阶专精单位、战略巨构与实验级巨兽“超立方体”（Tesseract，217）<br>*（[M5～M7 视觉造型规范已确认定稿](docs/lattice-visual-design.md)）* | **A3**　离地悬浮呼吸、母核晶环升阶、两栖舰上岸收鳍闭锁鱼雷、隔空光束连线与断网休眠降暗表现<br>**A4**　光束与弹体交火、光学隐身破隐显形折射、受击反馈与几何晶块残骸 |
+| **Amalgam · 融聚母群** | **M8**　无硬上限母体核心（301）、汲取囊泡（307）与营养囊球（313），先行验证母体半径软封顶缩放与分裂吐球表现<br>**M9**　9 条一对一作战进化链常规双形态机动单位与活体战术器官<br>**M10**　高阶战略巨囊与实验级巨兽“绽放泰坦”（Bloom Titan，312）<br>*（[M8～M10 视觉造型规范已确认定稿](docs/amalgam-visual-design.md)）* | **A5**　流银有机体蠕动、跨越水陆边界双形态平滑变形、吞噬结茧原位进化与母体退化降阶红缘警示<br>**A6**　近战隐身单位 `0.70 秒` 沸腾显形前摇与挥击、孢体交战、受击坍缩与有机残骸 |
+| **三阵营混编复查** | **V1**　对照全兵种目录核查三阵营同场混战时的轮廓辨识度、队伍席位色可读性、战略缩放符号切换与残骸区分度。 | 切换观战队伍视角严查迷雾情报零泄密边界；纯外观资产替换前后，以相同对局配置与随机种子核对确定性模拟摘要零漂移。 |
 
-制作投入沿用[美术规范的 S、A、B 分级](docs/art-bible.md#35-roster-coverage-and-longer-term-direction)。指挥核心、实验级巨兽与标志性建筑优先做专属造型和动作。按[外观资产决策](docs/adr/0013-unit-presentation-assets.md)与[接入说明](docs/unit-appearances.md)共用预览和实战资产，保持模拟尺寸独立。
+单款资产制作精细度严格遵循[美术圣经的 S / A / B 三级投入标准](docs/art-bible.md#35-roster-coverage-and-longer-term-direction)，优先保障指挥核心、实验级巨兽与标志性生产/战略建筑的专属结构造型与可动细节。所有模型均按 [ADR-0013（单位外观资产分离架构）](docs/adr/0013-unit-presentation-assets.md)与[单位外观接入指南](docs/unit-appearances.md)共用独立预览与实战资源，确保视觉网格迭代绝不篡改底层确定性模拟尺寸。
 
 ## 起点与验收依据
 
-- **对局与 AI**　[C0 验收](docs/c0/README.md)（[规格 #70](https://github.com/QzKING2023/RTS_Demo/issues/70)，复验提交 `830196f`）记录了 1v1 至 4v4 四场普通对局从开局到终局的逐 Tick 一致性。[逐席记录](docs/c0/79.md#逐席记录)中，四场的 Atlas 母厂均停在 T1，4v4 的 6 号 Amalgam 席位终局有 252 个母体。四场都使用 Twin Straits 和种子 42。这些现象留给 02、03 和 08 调查，尚不足以判定平衡性。
-- **美术**　C0 时[默认目录](Assets/RtsDemo/Units/DefaultUnitCatalog.asset)有 49 项，Atlas 22、Lattice 17、Amalgam 10。三方各有一个独立三维样模，其余 46 项待扩展。已有六段交战片段，真人盲评结果待记录。实际制作范围随 02 更新。
-- **地图与界面**　已有 Twin Straits、Split Basin、High Cliffs 三个预设，以及对局配置、统计抽屉、终局重开和批跑入口。可从开阔平原、峡谷、内海、集中与分散矿点等方案中选取有明显差异的布局。首版合计 5～7 张是建议，数量按实际评审调整。
-- **发布**　沿用[同版本验证](docs/determinism.md)、[Windows 普通局验收条件](docs/benchmark.md#boundaries-and-units)与[观战视角目标](docs/art-bible.md#46-spec-b-frame-time-targets)，分列普通局、规模验证和合成负载的证据。C0 本轮只完成了功能与一致性验证。规划、启动或续跑性能测试前先做[预算检查](docs/benchmark.md#benchmark-budget-check)。
+- **对局仿真与基准 AI**：[C0 基线验收报告](docs/c0/README.md)（对应 [规格 #70](https://github.com/QzKING2023/RTS_Demo/issues/70)，复验提交 `830196f`）已验证 1v1 至 4v4 四场普通对局从开局到终局的跨运行逐 Tick 确定性一致。在 [C0 逐席复盘记录](docs/c0/79.md#逐席记录)（Twin Straits 地图，固定种子 `42`）中曾观察到四场对局的 Atlas 通用母厂全程停留在 T1、4v4 对局的 6 号 Amalgam 席位在终局繁殖出 252 个母体等早期现象——这些问题留待阶段 02 新规则实装、阶段 03 AI 升级与阶段 08 平衡测试系统性解决，不直接作为正式平衡结论。
+- **既有美术资产底数**：C0 基线时期[默认单位目录](Assets/RtsDemo/Units/DefaultUnitCatalog.asset)共收录 49 项定义（Atlas 22 项、Lattice 17 项、Amalgam 10 项），当时三大阵营仅各有一款独立三维样模，其余均为占位几何体；现已按阶段 02 定稿目录全面扩充并在 `ArtSource/` 与 `UnitArtStudies/` 分批推进正式建模。
+- **地图与观战界面底数**：工程内已有 Twin Straits、Split Basin、High Cliffs 三张地形预设，并已具备对局参数配置、实时统计抽屉、终局重开与批量对局测试入口。扩展地图将围绕开阔平原、高台峡谷、内海岛链以及集中或分散矿区等显著改变战术走向的布局展开（首版合计建议 5～7 张地图，按实际观战评审效果动态微调）。
+- **发布性能与确定性红线**：全程沿用[同版本确定性验证规范](docs/determinism.md)、[Windows 普通对局性能验收口径](docs/benchmark.md#boundaries-and-units)与[观战视角帧耗时目标](docs/art-bible.md#46-spec-b-frame-time-targets)，分开建立普通实战对局、大规模同屏验证与合成极限压力测试三类证据；规划、启动或续跑任何性能基准测试前，必须先执行[性能测试预算检查](docs/benchmark.md#benchmark-budget-check)。
 
 ## 历次设计与验证记录
 
-**2026-12-17 · [02D-02 Amalgam 生兵与抢残骸细则](docs/gameplay/amalgam/micro-physics.md)与 [M8～M10 视觉造型规范](docs/amalgam-visual-design.md)（Q479～Q482）确认定稿，02C/02D 玩法与视觉设计双线收官。** 在 `.worktrees/faction-design` 锁定母体 `5,166` 矿半径 `3.20` 软封顶、外圈 12 方向吐兵与 4 母围喂 `312` 泰坦大茧，`313` 矿球绕坡道穿友军与母体死后残骸结算，多单位抢残骸两轮平分、结茧匀速涨血、喂器官升级中途搬家保进度，以及 `4.5` 贴脸圈同步起算 `0.70s` 现身前摇与后退打空规则，核对四组跨阵营对打时间账；同时锁定全部 49 个现役 `Unit ID` 的 `65°` 单色防撞脸轮廓、水陆/搬家双形态、三阶升级长相规矩、配色比例与 `M8～M10b` 六小批快速送审计划。未改动 Unity 代码或资产。
-
-**2026-12-17 · [02C-02 Lattice 地形离厂细则](docs/gameplay/lattice/micro-physics.md)与 [M5～M7 视觉造型规范](docs/lattice-visual-design.md)（Q475～Q478）确认定稿。** 在 `.worktrees/faction-design` 锁定高台悬崖遮挡条件（$d_{\text{high}} < d_{\text{low}}$）、平缓海岸陆水贴边相连、贴岸水坞海向 `+0.40` 挪位出 `246` 巨舰与深水 `≥ 10` 造潜艇、`216` 射界与停稳、隐身 `15%` 回充重隐、多武器优先扣费及晶舱扎根单向涨上限规则，核对四组跨阵营对位时间账；同时锁定全部 65 个现役 `Unit ID` 的 `65°` 单色防撞脸轮廓、三阶升级结构规矩、配色占比与 `M5a～M7` 六小批快速送审计划。未改动 Unity 代码或资产。
-
-**2026-12-17 · [02C / 02D 二轮核心机制校准（Q471～Q474）与全局视觉圣经/情报边界同步](docs/art-bible.md)。** 在 `.worktrees/faction-design` 确认并落实四项关键调整：放宽 Lattice 部队接网余电至任一已建成连通建筑（[ADR-0021](docs/adr/0021-lattice-onboard-energy.md)）、将陆地与水面 `208 War-Gate` 改为陆空门/海空门各有侧重分工（[ADR-0025](docs/adr/0025-lattice-multi-core-topology-and-optical-cloak.md)）、将 `307 Siphon Cyst` 升级统一为与母体同源的蓄流主动升级、将全部战术与高阶战略活体器官扩展为 `334～351` 可主动升级且保留拔根蠕动机动体系（[ADR-0026](docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)）。同步升级 [美术圣经](docs/art-bible.md) 与 [队伍视角情报边界 ADR-0011](docs/adr/0011-team-view-information-boundary.md)，清理旧 `Sub-Core` 残留并补齐双阵营视觉状态、`LOD3` 战略符号及零泄密剔除规则。
-
-**2026-12-17 · [M3 · Atlas 第 2 批空军建模验收通过](docs/replays/atlas/batch2/README.md)。** 105、121、128～141 共 16 款。[鱼雷机](docs/replays/atlas/batch2/compare-maritime.jpg)改为半埋挂架和内置重雷舱，[炮艇](docs/replays/atlas/batch2/compare-gunships.jpg)与运输机改用封闭式矢量喷气发动机。两轮[编队净空](docs/replays/atlas/batch2/groups.txt)共查 18,396 个模型实例。[98 份定稿摘要](docs/replays/atlas/batch2/approved.sha256)与[第二轮送审清单](docs/replays/atlas/batch2/review.sha256)一致。另有[三档 FBX 和动作检查](docs/replays/atlas/batch2/clearance.txt)及 [64 张 Windows URP 独立取景](docs/replays/atlas/batch2/native.txt)。[专项 EditMode](docs/replays/atlas/batch2/editmode.txt)通过 43 项，延长 141 离舱行程后复测 38 项均通过。[三个定稿包](docs/replays/atlas/batch2/README.md#定稿交付)已解压复核。玩法接入和实战表现另行验证。
-
-**2026-12-16 · [M2 · Atlas 第 1 批建模验收通过](docs/replays/atlas/batch1/README.md#定稿交付)。** 设计者确认 116 v4 与 118 v5 通过，连同此前七款共九款定稿。三份总装和九款单体的 [57 份文件摘要](docs/replays/atlas/batch1/approved.sha256)与送审稿一致。[离线评审包](Builds/AtlasBatch1/Atlas-Batch1-Review.zip)、[Blender 源包](Builds/AtlasBatch1/Atlas-Batch1-Blender.zip)、[Unity 预览增量](Builds/AtlasBatch1/Atlas-Batch1-Unity.zip)均已解压核对，[校验文件](Builds/AtlasBatch1/review.sha256)覆盖三包和两个入口。独立预览未改变游戏规则或默认外观。
-
-**2026-12-16 · [M2 · 七款通过，两款复审](docs/replays/atlas/batch1/README.md#两款复审)。** 设计者通过 102、115、125、126、127、168、169 的建模，[42 份文件](docs/replays/atlas/batch1/approved-seven.sha256)已核对。[116 v4](docs/replays/atlas/batch1/flak-update.jpg)为双联装 40 mm 机炮。[118 v5](docs/replays/atlas/batch1/mech-update.jpg)改为宽肩、低位驾驶舱和分趾屈膝底盘，保留右臂长管单炮。仅重建两款预览 Prefab，[21 项相关 EditMode](Builds/AtlasBatch1/Checks/second.xml)通过。Windows URP [15 张新取景](docs/replays/atlas/batch1/native.txt)覆盖两款及对应系列。游戏参数和默认绑定未变。
-
-**2026-12-16 · [M2 · 五款按反馈修订](docs/replays/atlas/batch1/revisions.jpg)。** 115、126 降低炮架并加装可部署支腿，116、127 分别采用大口径单管和弹炮组合，四车更新至 v3。118 v4 改为中央驾驶舱和右前臂单门长炮。另四款保留原稿。Windows URP 独立预览复拍 [37 张](docs/replays/atlas/batch1/native-first.txt)，补支腿动作，复测 [20 项 EditMode](Builds/AtlasBatch1/Checks/revision-support.xml) 全过。三维页支持同机位对照，已查当轮同屏动作净空。
-
-**2026-12-16 · [M2 · Atlas 第 1 批初稿送审](docs/replays/atlas/batch1/README.md)。** 102、115、116、118、125～127、168、169 共九款。[九款总装](ArtSource/Atlas/AtlasBatch1.blend)和[含 T1 的十四款总装](ArtSource/Atlas/AtlasBatch1Parade.blend)使用相对引用。三档回读与姿态检查通过。Windows URP 在 Tick 0 独立取景，保留五组 55°、65° 原图与水面、姿态和配色对照。相关美术 EditMode 68 项通过，118、168、169 远景修订后复测本批 12 项通过。定稿、实战接入及 AI 使用待后续确认。
-
-**2026-12-16 · [M1d · 战略设施建模验收通过](docs/replays/atlas/m1d/README.md)。** 设计者确认 160～167 八款及同屏比例，M1 建筑建模验收 32 / 32。[定稿清单](docs/replays/atlas/m1d/approved.sha256)与原送审清单一致。[四系总装](ArtSource/Atlas/AtlasM1d.blend)、[基地总装](ArtSource/Atlas/AtlasM1dBase.blend)、三档导出及独立预览就绪。专项美术 EditMode 53 项通过。Windows URP 抽查 55°、65°、运行与停机，保留 16∶9 和 4∶3 取景对照。M1a～M1c 原清单 123 份均吻合。本批没有接入正式玩法、实战外观或 AI。
-
-**2026-12-16 · [M1c · 防御与探测建模验收通过](docs/replays/atlas/m1c/README.md)。** 设计者确认 145～159 五系三阶共 15 款及同屏比例按本轮送审版本定稿，建筑建模累计验收 24 / 32。保留[五系总装](ArtSource/Atlas/AtlasM1c.blend)、[沿岸总装](ArtSource/Atlas/AtlasM1cCoast.blend)、九色、三档、24 种陆水形态和状态对照。Windows 按 55°、65° 两种预设逐排取景。普通 Twin Straits 种子 42 镜像 1v1 于 Tick 17,586 完赛，抽查未混入预览模型。EditMode 1,009 通过，PlayMode 115 通过、5 项按配置跳过，零失败。M1a、M1b 两批定稿清单未变。M1c 正式玩法、实战外观与 AI 使用仍待实装。
-
-**2026-12-16 · [02C Lattice](docs/gameplay/lattice.md) 与 [02D Amalgam](docs/gameplay/amalgam.md) 玩法设计总纲（Q436～Q470）。** 在独立工作树 `.worktrees/faction-design` 完成双阵营八项交付分册、首轮数值算例（算力 `100/300/1000 BP`、机载储能与四席隐身沙漏、母体门槛/保底 `600→1400/800→4800/2640`、`5s` 营养囊球 `20/65/180`、全员吞噬 $\eta=0.75$ 与九链 $\Delta C$ 守恒表）、两轮水域与 `S1～S7`、`E1～E6` 三阵营横向总复核，并同步修订 `02A` 与 `GLOSSARY.md` 受影响条目。仅静态推演，尚未修改 Unity 资产或运行实测。
-
-**2026-12-16 · [M1b · 扩张与升级建模验收通过](docs/replays/atlas/m1b/README.md)。** 设计者确认 170～174 九套外观及 17 个升级与部署分件按本轮版本定稿，建筑建模累计验收 9 / 32。 [扩张区](ArtSource/Atlas/AtlasM1b.blend)和[升阶区](ArtSource/Atlas/AtlasM1bUpgrades.blend)按 02B 比例链接。已检查四仓围矿、三种矿区摆放、浮式基础、转移前后形态、三档网格和九色。108 仅按可见的生产状态显示三种挂件和阶级。Windows Twin Straits 种子 42 普通 1v1 在 Tick 17,586 完赛，观测到 T1 陆军模块与 111 交付，其他挂件及高阶只在受控检查中验证。EditMode 992 通过，PlayMode 115 通过、5 项按配置跳过，均零失败。新建筑正式玩法、A1 连续动作及真人辨识仍待跟进。
-
-**2026-12-15 · [M1a · Atlas 开局基地建模验收通过](docs/replays/atlas/m1a/README.md)。** 设计者确认 175、108、107、109 四款及与 106、111 的同屏比例，按首次送审版本定稿。建筑建模验收累计 4 / 32。[六件总装](ArtSource/Atlas/AtlasM1a.blend)以 106、111 为比例参照。三档导出已复测门洞和吊具净空。Windows Twin Straits 1v1 种子 42 记录至 Tick 1560，确认两侧 AI 建成 107、109、108 并交付 111。现行目录缺少 175，核心门与母厂行车动作只在预览里演示。切换三款建筑外观后前 640 Tick 摘要一致，相关 EditMode 131 / 131、PlayMode 51 / 51 通过。[复现步骤](ArtSource/Atlas/M1a/README.md)区分取景包和正常 Windows 构建。
-
-**2026-12-15 · [M2 · Atlas 第 0 批建模验收通过](docs/replays/atlas/batch0/README.md)。** 设计者确认 111、113、123、124、106 的建模与[五车同屏](docs/replays/atlas/batch0/plates-squad.jpg)通过。123、124 以[对照图](docs/replays/atlas/batch0/plates-proportions.jpg)右列为准。保留本批作为后续 Atlas 造型和比例参照。移动单位建模验收累计 5 / 39。
-
-**2026-12-15 · [M2 · 第 0 批比例修订](docs/replays/atlas/batch0/README.md#比例修订)。** 根据设计者反馈，123 改为较长的单线斜向轮廓，124 收细并延长双管。保留 111、113、106 的原模型。两款均已更新 Blender 源工程、三档 FBX、AO、URP 预览和五车总装图。相关 EditMode 86 项、PlayMode 45 项通过。Windows 取景包和普通包均构建成功，普通包启动及正常关闭通过。123、124 的玩法和 AI 接入另列。
-
-**2026-12-15 · [M2 · Atlas 第 0 批五车对照初版](docs/replays/atlas/batch0/README.md)。** 在 `14d765b` 与现有 111 工作区基础上新增 113、123、124、106。[五车总装](ArtSource/Atlas/AtlasT1.blend)引用原始可编辑工程。[Windows 四车环绕](Builds/AtlasT1/Gallery/four.mp4)和 55°、65° 画面均已检查。Twin Straits 种子 42 的普通 1v1 在 Tick 276 观察到 106，在 Tick 452 观察到 113。123、124 缺少当前玩法定义，只进入美术预览。相关 EditMode 84 项、PlayMode 45 项通过，113 与 106 的双车路线启停新外观后连续 48 步摘要一致。普通 Windows 包已验证启动、正常退出。此轮验收只覆盖建模与相应外观接入。
-
-**2026-12-15 · [M0 / M2 · 111 Linebacker](docs/replays/atlas/111/README.md)。** 基线 `14d765b` 加工作区改动。三档 5,760 / 1,632 / 304 三角面，相关 EditMode 78 项、PlayMode 41 项通过，固定交战摘要一致。Windows 正常包已构建并检查启动。受控编队和普通开局分别取证。设计者已通过 111 单款建模验收。真人盲评、性能与四图完赛另验。
-
-**2026-12-15 · [03A 首批工程复验](docs/ai/03a/review.md)。** 以 `93ffd10` 为 C0 对照，在 `04a06ae` 核对普通观战和批跑。首个配对中，生产 111 在第 540 Tick 交付，升级单因失厂于第 2,616 Tick 取消。两路整局均为 Bravo 胜。未验证升级对胜率的影响，正式 Atlas 40 秒升阶另验。
-
-**2026-12-14 · [AI-02 首单验证](prototype/ai-02/README.md)。** 在 `93ffd10` 的独立导出中，[6 项 EditMode 测试](prototype/ai-02/results.txt)通过。Twin Straits、种子 42 的普通 1v1 有 1,448 次双候选，分布在 112 段空闲期，原升级预算均未通过。0 号席 Tick 451 只改一单，111 在 Tick 540 交付，另一分支升阶获受理后于 Tick 2616 失厂取消，两路均由 Bravo 获胜。充足供给的受控续单中，先升厂让 115 早 3 秒交付。尚无模型或泛化证据。
-
-**2026-12-14 · [AI-01·1～7](docs/ai/01-decision-boundaries.md#设计者确认) 已确认。** [C0 静态核查](docs/ai/01-decision-boundaries.md#c0-核查与-ai-02-交接)发现，当前规则先决定是否升级，提交时还会复查预算。既有普通局记录不能说明两项同时可选的次数。AI-02 须分开记录原定规则、真实选择、主动等待、规则接管、未发令、拒绝和执行后果。C0 升 T2 基础 6 秒，02A 首轮设计 40 秒，实验按版本分开。
-
-<details>
-<summary>展开 02A、02B 的判例、静态推演和待实装项</summary>
-
-**02A 全局玩法框架已确认 8 / 8 个主题，讨论至 Q245。** [八主题汇总](docs/gameplay/framework.md)列出共通规则、跨主题判例、首轮参考值和三方各自需要回答的问题。[战略博弈与终局 Q214～Q245](docs/gameplay/strategy-endgame.md)确认公开出局席位、队伍、时间与状态，隐藏核心位置仍受情报限制。席位淘汰后若比赛继续，独立生效的在途攻击仍可命中。[正式终局](docs/adr/0005-simulation-determinism-and-rule-equivalence.md#02a-斩首与终局殉爆)截断后续战斗伤害。[批跑未决](docs/adr/0014-match-duration-and-assassination.md)分为持续僵局与时长上限两类。
-
-**验证进展。** 科技算例与[战斗目录算例](docs/gameplay/combat-damage.md#c0-现行参照)已复核，[九种离厂布局](docs/gameplay/factory-exit.md#二维推演)已完成独立二维推演。[C0 目录与代码核对](docs/gameplay/unit-roles.md#c0-现行参照)发现三方均缺少直接对空的 T3 常规兵种，留给 02B～02D。C0 光束可以越过普通敌方前排，Lattice 机动单位的光束直接扣席位能量。新规则、[两轮守矿](docs/gameplay/unit-roles.md#外围矿点防空对照)、[三组地形](docs/gameplay/combat-damage.md#对照局面)与[供能对照](docs/gameplay/combat-damage.md#供能算例)尚待 Unity 实现与验证。
-
-**2026-12-14 · [Q321～Q322 全局修订](docs/gameplay/economy.md#出生区与外围矿点)。** 天然矿点只在可建陆地生成，包括沿岸和岛屿。保留每席 6～9 处、出生区 3 处的参考量及现场发现规则。海图按同一总量将矿点移到陆地。[C0 地图](docs/gameplay/economy.md#现有地图与产线能否匹配)仍含海底矿点，普通 AI 会跳过。[两轮水域对照](docs/gameplay/domains-intel.md#对照局面)先在固定水域查探测与交战，再比较保护水上扩张、运输和增援路线的能力。C0 的 5 个反潜定义均自带声呐。跨水面近距识别暂取观察者光学范围的一半。
-
-**2026-12-14 · [02B-03 Atlas 陆军](docs/gameplay/atlas/land.md)风格方案通过，已交接至 Q413。** [机甲直射](docs/gameplay/atlas/land.md#攻城机甲与地面点防御)超出自身光学，射程压过低阶地面点防御，可与 T3 正面对抗。11 款规格与数值待实装验证，02B-08 联查点防御。[02B-04 空军](docs/gameplay/atlas/air.md)16 款设计风格通过至 Q416。 [02B-05 运输与投送](docs/gameplay/atlas/transport.md)整体通过至 Q421。Q417、Q420 替换 Q416，总运载量 4 / 12 / 32，按乘员阶梯占 1 / 2 / 4，可跨阶混装。悬停分批交接，坠机时舱内全损。仅静态推演，待实装验证。[02B-06 水面舰艇](docs/gameplay/atlas/surface.md)六款设计已验收至 Q425。航母容量 8 / 24，逐机全速独立付费维修，沉舰时停靠机全损。运输机仅可落地由本席工程兵维修。仅静态推演，待实装验证。[02B-07 水下单位](docs/gameplay/atlas/submerged.md)整体设计已验收至 Q427。机甲整机潜入，可独立沿深水海床穿海，登陆突袭岸防或斩首。水深 6 / 14 为首轮参考，待实装验证。[02B-08 防御与探测设施](docs/gameplay/atlas/defense.md)整体设计已验收至 Q428。常规塔断供后仍可凭有效接触交战，主动探测与专精职能依赖供能。仅静态推演，待实装验证。[02B-09 战略设施](docs/gameplay/atlas/strategic.md)八座设施与核潜艇战略任务已整体验收至 Q429。仅静态推演，待实装验证。[02B-10 实验级巨兽](docs/gameplay/atlas/experimental.md)已于 Q432 整体验收，Q434 跨海修订已通过。巨像主炮不收费，按 T3 速率只造七款 T1/T2 陆军战斗单位。[02B-11 联合行动与终局](docs/gameplay/atlas/joint.md)已纳入隔海决战，巨像涉水停火停产，登陆恢复。Q433 整案已通过。[02B-12 阵营复核与交接](docs/gameplay/atlas/handoff.md)已于 Q435 整体验收。仅静态推演，待实装验证。
-
-**02B-02 设计已验收。** [清单与职责静态核对](docs/gameplay/atlas/roster.md#各阶职责覆盖表)共 15 个系列、35 款产品。计入兼任后 T1 覆盖六项，T2、T3 各七项。T2 的重型攻坚只覆盖承压。T3 在产品清单上已为七项职责各提供主责单位。[Q354 修订 Q185](docs/gameplay/domains-intel.md#四域协同)，攻城机甲水下仅供通行。Q366 撤下陆军移动雷达，保留 T1 地面侦察。[Q383～Q384 修订 Q252](docs/gameplay/construction.md#维修)，航母可专修本席飞机。[八类局面、两矿对照与换代](docs/gameplay/atlas/roster.md#证据与交接)仍待实现和对局验证。
-
-[阵营基础](docs/gameplay/atlas.md)已确定多核心、永久专精、转移、通用母厂与两栖工程、经济扩张和[生命上限首轮参考](docs/gameplay/atlas.md#生命上限首轮参考)。[Q329](docs/gameplay/construction.md#正方形建筑网格)全局补充矿心专供采集设施，Q330 允许 Atlas 工程兵隔岸开矿。[三种矿区布局](docs/gameplay/atlas.md#矿区对照)按实际建筑和部队的作用比较。已核对 C0 目录并复算经济和耐久，转移、军团换代与新布局尚待实现及验证。
-
-</details>
+为保持路线图主视图清爽易读，项目自 2026-12-13 以来的逐日三维建模批次验收、阶段 03A / AI-02 原型实验摘要以及阶段 02A～02D 玩法与视觉规范定稿流水账，已完整迁移至 **[开发路线图历史设计与验收归档](docs/archive/roadmap-history.md)**（该归档仅供核查历史哈希清单与早期实验快照，新会话默认无需阅读）。
 
 ## 跨会话维护
 
-1. 先读「从这里继续」，按主题进入 [AI 专题](docs/ai/README.md)、[毕设材料](docs/capstone.md)、[玩法交接](docs/gameplay/README.md#阶段交接)或[美术会话表](#美术会话表)。接手工程时再查关联规格、子票和阻塞项。
-2. 设计按[协作约定](docs/agents/gameplay-design.md)使用 `/grill-with-docs`。能独立验收的工程范围明确后，按 [AGENTS.md](AGENTS.md) 走 `/to-spec` → `/to-tickets` → `/implement-spec`，在 [GitHub Issues](https://github.com/QzKING2023/RTS_Demo/issues) 记录规格、任务和实际依赖，回链到对应阶段。
-3. 进度变化时分别更新顶部交接、阶段和受影响的 G 节点，附日期、版本、结果、未决项和下一步。设计确认、原型跑通、正式验收分开记录。调整范围或顺序时说明原因，04、05 按美术编号分别验收。
+1. **按需精准切入**：新会话启动时先读本页「[从这里继续](#从这里继续)」，再按任务类型进入 [对战 AI 专题交接](docs/ai/README.md)、[毕业设计选题材料](docs/capstone.md)、[玩法设计阶段交接](docs/gameplay/README.md#阶段交接)或[Atlas 建模新会话入口](docs/atlas-modeling.md#新会话入口)；接手工程实现时同步查阅关联的 GitHub 规格、子票与前置阻塞项。
+2. **严守设计与工程流程**：玩法设计讨论遵循[玩法设计协作规范](docs/agents/gameplay-design.md)并使用 `/grill-with-docs`；当独立可验收的工程边界明确后，按 [AGENTS.md](AGENTS.md) 执行 `/to-spec` → `/to-tickets` → `/implement-spec`，在 [GitHub Issues](https://github.com/QzKING2023/RTS_Demo/issues) 登记规格与依赖关系并回链到对应开发阶段。
+3. **用自然中文同步进度**：每当阶段状态或交接入口发生变化时，遵循[自然中文表达与文档写作规范](docs/agents/communication-style.md)更新本页顶部交接区、受影响的阶段行与里程碑节点（写明日期、代码或资产版本、核心结论、遗留问题与下一步动作；逐日细节追加至[历史验收归档](docs/archive/roadmap-history.md)），严格区分“设计方案确认”“最小原型跑通”与“正式实机验收”三种状态。
