@@ -1,10 +1,10 @@
-# Render a stylized 3D battlefield over 2.5D terrain
+# 在 2.5D 阶梯地形上渲染风格化三维战场与连续战略缩放
 
-Close observation and aircraft follow expose the flat sides of layered sprites. We keep deterministic horizontal navigation over stepped terrain and use stylized 3D models, world-space height and continuous Strategic Zoom from unit detail to the whole map. This replaces the close-view quad requirement in [ADR-0001](0001-hybrid-ecs-simulation-without-rigidbody-physics.md) and [ADR-0004](0004-uitoolkit-spectator-hud-and-silhouette-faction-identity.md) while preserving the monochrome silhouette, palette, tactical symbols and HUD.
+近景环绕观察与飞行器追踪视角会直接暴露早期 2.5D 分层扁平图元的侧面厚度缺陷。因此，我们在保留阶梯网格地形上的确定性水平寻路的同时，全面改用风格化三维单位与建筑模型、真实世界空间高度以及从单兵特写直达全图俯瞰的连续战略缩放（`Strategic Zoom`）。本决策正式取代 [ADR-0001](0001-hybrid-ecs-simulation-without-rigidbody-physics.md) 与 [ADR-0004](0004-uitoolkit-spectator-hud-and-silhouette-faction-identity.md) 中关于近景使用 2.5D 分层图元的旧要求，同时完整保留单色几何剪影识别、单一真源色板、全图战术符号与 UI Toolkit 观战界面。
 
-## Consequences
+## 影响与约束
 
-- Combat Domain determines rules. Simulation Height locates each object vertically. Land follows terrain and ramps, Sea Surface follows water, Submerged lies below water, and Air has its own flight height. [ADR-0012](0012-simulation-height-and-horizontal-range.md) defines height bands and independent terrain elevations while preserving horizontal navigation.
-- The camera, models and effects share one world reference. Preserve the existing three-dimensional paths of arcing projectiles. Interpolate visible poses between committed ticks as in [ADR-0007](0007-spectator-interpolation-over-fixed-simulation-ticks.md). Banking, bobbing and camera smoothing affect presentation only. Neither rendering nor camera input can alter match state or be required by batch runs.
-- A low camera can see a nearby aircraft and a distant army together. Choose model detail per visible object by projected size. Strategic Zoom controls information density and the transition to symbols. Respect observer intel throughout, including shadows, trails and tracking.
-- Keep [ADR-0002](0002-stepped-elevation-grid-maps.md) authoritative for terrain. Decorative geometry must preserve readable traversal boundaries. Validate visual quality and cost with the [art direction checks](../art-bible.md#43-visual-prototype-checks) before fixing budgets.
+- 作战域（`Combat Domain`）决定交战与通行规则，模拟高度（`Simulation Height`）决定实体的真实垂直坐标：陆地单位贴合地形与坡道起伏，海面单位位于水平面，水下单位处于水面以下，空中单位拥有独立飞行高度。[ADR-0012](0012-simulation-height-and-horizontal-range.md) 在保持水平网格寻路不变的前提下定义了高度层与独立地形落差。
+- 观战相机、三维模型与战场特效共用同一套世界空间坐标系，保留抛物线弹体的真实三维弹道轨迹，并按 [ADR-0007](0007-spectator-interpolation-over-fixed-simulation-ticks.md) 在已提交的模拟 Tick 之间插值可见姿态。机身侧倾、悬停起伏与相机阻尼平滑仅作用于表现层；任何画面渲染或镜头输入都绝不能改变对局模拟状态，批量对局测试也不依赖任何渲染组件。
+- 低俯角近景镜头可能同时拍到近处的战机与远处的地面大军，表现层须按每个可见物体在屏幕上的投影尺寸独立选择模型细节层级（LOD），由战略缩放统一控制信息密度与战术符号切换，并在阴影、尾迹与镜头跟随全程严格遵守观战队伍的情报边界。
+- 地形规则仍以 [ADR-0002](0002-stepped-elevation-grid-maps.md) 的离散海拔阶梯网格为准，悬崖与岸线装饰几何体不得遮蔽可通行边界；锁定最终面数与渲染预算前，先通过[美术圣经的代表单位视觉原型核查](../art-bible.md#43-visual-prototype-checks)检验画质与帧耗时开销。

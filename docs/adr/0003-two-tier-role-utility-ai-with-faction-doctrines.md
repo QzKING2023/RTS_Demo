@@ -1,14 +1,14 @@
-# Two-tier role-tagged utility AI decoupled from per-faction economy doctrines
+# 职责标签驱动的战略 AI 与阵营专属策略层解耦架构
 
-Supporting 1v1 through 5v5 AI spectator battles across three structurally asymmetric factions (`Atlas`, `Lattice`, and `Amalgam`) would triple AI maintenance if each faction used a standalone state machine. We separate skirmish AI into a faction-agnostic upper Strategic Commander—which evaluates influence maps, resource flux health, and the seven shared combat `Tactical Role` tags across `Tech Tier` stages (`T1`, `T2`, `T3`, and `Experimental`)—and lightweight per-faction `Faction Doctrine` modules that translate macro requests into each faction's bespoke production, tech-up, and expansion mechanics.
+项目需要在阿特拉斯重工（`Atlas`）、晶格网络（`Lattice`）与融聚母群（`Amalgam`）三大结构高度非对称的阵营之间支持 1v1 至 4v4（及扩展 5v5）AI 观战会战；如果为每个阵营单独编写一套全状态机，维护成本将成倍膨胀。因此，我们将对战 AI 拆分为上下两层：上层是跨阵营通用的**战略 AI（`Strategic Commander`）**，负责评估态势影响图、资源收支健康度，并在各科技阶梯（`T1`、`T2`、`T3` 与 `Experimental`）上按七类通用战场职责（`Tactical Role`）提出兵力需求；下层是轻量级的**阵营 AI 策略层（`FactionDoctrine`）**，负责将上层的宏观职责需求转化为各阵营特有的生产、升阶与扩张行动。
 
-## Consequences
+## 影响与约束
 
-[ADR-0009](0009-tactical-roles-and-attack-forms.md) clarifies how the seven roles apply to asymmetric rosters and units with multiple attack forms.
+[ADR-0009](0009-tactical-roles-and-attack-forms.md) 进一步明确了七类战场职责如何适配非对称兵种阵容与多攻击形式单位。
 
-- Every combat unit `ScriptableObject` across all factions must declare standardized `Tactical Role` and `Combat Domain` metadata so the upper Strategic Commander never branches on concrete unit IDs.
-- Faction-specific mechanics—`Atlas` `Universal Factory` add-on hot-swapping, `Lattice` `Lattice Relay` hop-attenuated expansion and per-`War-Gate` upgrades, and `Amalgam` `Energy`-less `Mother-Mass` fission, structural biomass floor reservation (preventing accidental `Degeneration`), and frontline `Wreckage` feeding—live exclusively in their respective `Faction Doctrine` plug-ins.
+- 所有阵营的作战单位 `ScriptableObject` 定义都必须声明标准化的战场职责（`Tactical Role`）与作战域（`Combat Domain`）元数据，确保上层战略 AI 绝不针对具体单位编号（`Unit ID`）编写分支逻辑。
+- 各阵营的独有经济与生产机制——包括阿特拉斯重工通用母厂（108）的生产挂件切换与中途转产、晶格网络依托母核心（201）与晶格中继桩（213）延伸子网及各折跃坞口（208）独立升阶、融聚母群无能量体系下的母体核心（301）割肉分裂、保底物质储量预留（防止意外退化降阶）及前线吞噬残骸进化——全部封装在各自的阵营 AI 策略模块内部。
 
-## Policy authority
+## 决策权限分工
 
-[ADR-0024](0024-policy-authority-and-candidate-actions.md) keeps these two layers and assigns each authorized choice to a single policy. The doctrine presents faction-specific candidates and submits the chosen action. This allows a policy to accept a deliberate loss of tier when splitting a Mother-Mass, subject to survival and production rules. The [first release](../ai/01-decision-boundaries.md#两项交付) defines which choices use trained weights.
+[ADR-0024](0024-policy-authority-and-candidate-actions.md) 沿用这一双层架构，并将每次获授权的决策明确交给单一策略拍板：阵营 AI 策略层负责按本阵营规则列出合法候选动作并提交最终选中的指令（包括在满足母体存活与产兵条件时，允许策略主动承担退化降阶风险下令分裂）。[首版两项交付的决策边界](../ai/01-decision-boundaries.md#两项交付)界定了哪些决策点接入训练所得的神经网络权重。

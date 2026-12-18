@@ -1,385 +1,374 @@
-# RTS_Demo Art Bible & Spectator UI Specification
+# RTS_Demo 美术圣经与观战界面视觉规范
 
-> [ADR-0008](adr/0008-stylized-3d-battlefield-and-strategic-zoom.md) defines the target direction. The [Strategic Zoom prototype](../prototype/strategic-zoom/README.md) sets the visual quality bar for Unity, including each faction's materials and motion. Variant M (`prototype/visual-direction`, `4669234`) established the overhead composition, silhouette language and HUD.
+> [ADR-0008](adr/0008-stylized-3d-battlefield-and-strategic-zoom.md) 确立了在 2.5D 阶梯地形上呈现风格化三维战场与无极战略缩放的总体方向。[浏览器战略缩放视觉原型](../prototype/strategic-zoom/README.md)树立了 Unity 实机画质以及三大阵营材质与动作的品质标尺；早期视觉方案 M（分支 `prototype/visual-direction`，提交 `4669234`）奠定了高空俯视构图、单色几何剪影识别语法与双翼观战 HUD 布局。
 
-**Spec B scope.** Judge the 3D presentation and its performance together in a live Unity 4v4 AI match. Spectators can orbit, follow aircraft and pull back to the whole map. Choose detail per object by projected size, preserving close-up motion, tactical silhouettes and full-map intel. Keep unit control with the AI and preserve the existing economy, combat, victory rules and AI decisions. Evaluate changes to movement and routing separately.
+- **三维战场表现范围（Spec B）**：在真实的 Unity `4v4` AI 实时会战中联合考核风格化三维画面品质与运行时性能。观战者可贴地环绕、追踪高速战机或一键拉远纵览全图；系统按每个物体在屏幕上的投影尺寸动态切换细节层级（LOD），兼顾近景机械/有机动作细节、战术距离高对比剪影与全图战略情报可读性。所有部队全程由 AI 自主指挥，不改变既有经济、战斗、斩首胜负与 AI 决策逻辑；寻路与拥堵避让改动单独评估。
+- **垂直空间几何基准（Spec B0）**：前置空间验证阶段通过[受控规则验证场景](height-and-range.md#规则验证场景)敲定了[模拟高度与高度层划分](adr/0012-simulation-height-and-horizontal-range.md)，本规范直接建立在该几何基线之上。核查相机投影或渲染材质改动时，必须锁定相同的地图与规则配置，避免将水深或飞行高度的模拟数值变动误判为渲染效果差异。
 
-**Height reference.** Spec B0 establishes the [simulation geometry and height bands](adr/0012-simulation-height-and-horizontal-range.md) with [controlled rule checks](height-and-range.md#规则验证场景). Spec B uses that baseline. Compare camera and presentation changes on the same map and rule configuration so that a change in water depth or flight height cannot be mistaken for a rendering effect.
+## 1. 核心视觉方向（三条总纲）
 
-## 1. Visual Direction (Three-Line Bible)
-
-1. **Style Statement** — Show sculpted, stylized 3D units up close, bold ink silhouettes at tactical distance and clear symbols across the whole map. Frame a bright, sunlit battlefield with the dark slate spectator HUD. Use cool stone and blue water to separate elevations and shorelines from vivid grassland.
-2. **Lighting & Mood** — Use a directional key light, matte terrain and restrained emissive accents. Contact shadows anchor units. Keep seat markings legible in shade and preserve alert contrast through particles and bloom.
-3. **Single-Source Rule**: Author one central `Palette` source in C# alongside matching USS root custom properties (`--palette-*`). `Default-Material`, template skyboxes, and hardcoded `Color.*` constants outside `Palette` are forbidden.
+1. **视觉风格宣言**：近景特写呈现体积扎实、分件清晰的风格化三维模型，战术俯视距离强化深墨描边的高辨识度阵营剪影，全图俯瞰切换为清爽易读的战略战术符号。以深石板灰色的双翼观战 HUD 框住明亮通透的日光战场，利用冷调岩石与蔚蓝海水将高低台海拔阶梯、海岸线同鲜活的草地平原清晰区隔开来。
+2. **光照与战场氛围**：采用温暖明确的主方向光、哑光地表材质与克制的自发光点缀，配合接触阴影（Contact Shadow）将地面与悬浮单位稳稳锚定在地形上；确保背阴面依然能清晰分辨席位归属色，并在密集粒子与泛光（Bloom）叠加时守住异常告警的高对比度。
+3. **单一真源色板铁律**：在 C# 代码中维护唯一集中的 `Palette` 色板定义，并与 UI Toolkit 的根级 USS 自定义属性（`--palette-*`）严格同步。全工程严禁使用 Unity 默认材质（`Default-Material`）、模板默认天空盒，严禁在 `Palette` 之外硬编码零散的 `Color.*` 字面量。
 
 ---
 
-## 2. Single-Source Palette Tokens
+## 2. 单一真源色板令牌（Palette Tokens）
 
-### 2.1 Battlefield & Stepped Terrain (`Elevation Tier`)
+### 2.1 战场基底与离散海拔阶梯（`Elevation Tier`）
 
-**Selected daylight reference.** Use [the daylight study](../prototype/strategic-zoom/art-study/README.md#daylight) with A's sunlight, sky, fog and vegetation. Set environment brightness to 100 and chroma to 110. Blend rock 50% and seawater 100% toward their cool variants. Enable the experimental Atlas and Amalgam finishes and retain the existing Lattice finish. These values describe the browser reference. The table below records the current Unity palette. Match the rendered scene when translating the reference into Unity's central palette and materials.
+**选定日光战场参照**：以[浏览器日光美术预研](../prototype/strategic-zoom/art-study/README.md#daylight)中的方案 A 主阳光、天空、远景雾与植被为基准（环境明度设为 `100`、色度设为 `110`，岩石向冷调变体混合 `50%`，海水向冷调变体混合 `100%`；启用阿特拉斯重工与融聚母群的新版质感涂装，保留晶格网络的既有切面质感）。上述参数对应浏览器参照原型；下表记录当前 Unity 工程的集中色板令牌，移植材质时须以实机渲染画面对齐视觉观感。
 
-| Token | Hex | Role |
+| 色板令牌 | 十六进制色值 | 视觉职责与海拔对应关系 |
 | --- | --- | --- |
-| `TerrainSeabed` | `#12293D` | `Elevation Tier 0` — Deep seabed (`Submerged` & deep naval channel) |
-| `TerrainShallows` | `#1D415E` | `Elevation Tier 1` — Coastal shallows & amphibious crossings |
-| `TerrainPlains` | `#2F363D` | `Elevation Tier 2` — Standard land battleground |
-| `TerrainPlateau` | `#434C55` | `Elevation Tier 3` — High cliff plateau (blocks low-angle fire & land pathing) |
-| `TerrainCliffRim` | `#7C8B99` | Hard 3 px bevel highlight along impassable cliff edges |
-| `TerrainCliffShadow` | `#12161A` | Cast drop-shadow under cliff ledges & units |
-| `TerrainRamp` | `#55606B` | Explicit passable ramp cell fill (overlaid with directional chevron stripes `rgba(255,255,255,0.28)`) |
-| `TerrainGridLine` | `#FFFFFF0D` | Subtle cell grid overlay (`5%` alpha white) |
+| `TerrainSeabed` | `#12293D` | `Elevation Tier 0` —— 深海海床（深潜潜艇与重型海面舰艇主航道） |
+| `TerrainShallows` | `#1D415E` | `Elevation Tier 1` —— 近岸浅滩与水陆两栖渡口 |
+| `TerrainPlains` | `#2F363D` | `Elevation Tier 2` —— 标准陆地主交战平原 |
+| `TerrainPlateau` | `#434C55` | `Elevation Tier 3` —— 高台悬崖台地（阻断陆地通行、低仰角直射弹道与低空隔空连线） |
+| `TerrainCliffRim` | `#7C8B99` | 不可通行悬崖棱线外侧 `3 px` 硬倒角高光 |
+| `TerrainCliffShadow` | `#12161A` | 悬崖壁下方与单位底部的投射接触暗影 |
+| `TerrainRamp` | `#55606B` | 显式可通行坡道底色（表面叠加 `rgba(255,255,255,0.28)` 方向导引折线纹） |
+| `TerrainGridLine` | `#FFFFFF0D` | 极柔和的地形网格辅助细线（`5%` 不透明度纯白） |
 
-### 2.1.1 Daylight materials in Spectator
+<a id="211-daylight-materials-in-spectator"></a>
+### 2.1.1 观战模式日光海岸场景材质令牌
 
-The [Twin Straits daylight captures](replays/daylight/README.md) use the following additional Palette swatches. The original terrain tokens remain available to Space Lab, the map frame and legacy units. The coast materials use a warm directional key, cloud shade, low-contrast strata and a transparent water skin at the blueprint water level. Keep these lighting adjustments local to scenery.
+[Twin Straits 日光实机取景记录](replays/daylight/README.md)在中央色板中扩展了以下自然海岸景观色值（上节原始深色阶梯地形令牌继续保留，供独立调试预览空间 `Space Lab`、地图外框与早期兼容组件读取）。海岸场景采用暖色主方向光、云影层次、低对比岩层肌理以及对齐地图蓝图水位的半透明水体表皮；此类环境光影调节严格限定在地形景物层，不得干扰席位归属色与告警色。
 
-| Token | Hex | Role |
+| 色板令牌 | 十六进制色值 | 场景材质用途 |
 | --- | --- | --- |
-| `CoastGrass` | `#749F61` | Plains |
-| `CoastField` | `#B9BF83` | Pale meadow patches |
-| `CoastHighland` | `#88B588` | Plateau |
-| `CoastShelf` | `#5BACCE` | Shallow bed |
-| `CoastChannel` | `#2E6EB2` | Deep bed |
-| `CoastWater` | `#397DC1AE` | Deep surface |
-| `CoastLagoon` | `#68C2DEAE` | Shallow surface |
-| `CoastFoam` | `#DBF5E4DC` | Narrow band at the shoreline |
-| `CoastSky` | `#69ADD9` | Sky |
-| `CoastHaze` | `#C4E2EE` | Horizon and distance fog |
-| `CoastPeak` | `#729AAD` | Distant peaks |
-| `CoastSun` | `#FFF0D2` | Sunlight |
-| `CoastStone` | `#7B899A` | Cool rock faces |
-| `CoastRim` | `#ACBBC4` | Ledge trim and pale rock |
-| `CoastRamp` | `#988E7B` | Passable ramp |
-| `CoastShade` | `#283D5559` | Ledge and pine shade |
-| `CoastPine` | `#6B9652` | Yellow-green foliage |
-| `CoastFir` | `#30705C` | Blue-green foliage |
+| `CoastGrass` | `#749F61` | 陆地主平原草地 |
+| `CoastField` | `#B9BF83` | 浅色草甸斑块 |
+| `CoastHighland` | `#88B588` | 高台台地植被面 |
+| `CoastShelf` | `#5BACCE` | 近岸浅滩水底 |
+| `CoastChannel` | `#2E6EB2` | 深海航道海床 |
+| `CoastWater` | `#397DC1AE` | 深水区半透明水面 |
+| `CoastLagoon` | `#68C2DEAE` | 浅水区半透明水面 |
+| `CoastFoam` | `#DBF5E4DC` | 海岸线拍岸窄浪花带 |
+| `CoastSky` | `#69ADD9` | 晴空背景天幕 |
+| `CoastHaze` | `#C4E2EE` | 远景天际线与距离大气雾 |
+| `CoastPeak` | `#729AAD` | 棋盘外远山剪影 |
+| `CoastSun` | `#FFF0D2` | 暖调主方向阳光 |
+| `CoastStone` | `#7B899A` | 冷调悬崖岩壁立面 |
+| `CoastRim` | `#ACBBC4` | 崖顶浅色岩缘勾边 |
+| `CoastRamp` | `#988E7B` | 可通行砂石坡道面 |
+| `CoastShade` | `#283D5559` | 崖壁与针叶林投射冷阴影 |
+| `CoastPine` | `#6B9652` | 黄绿调松树冠丛 |
+| `CoastFir` | `#30705C` | 蓝绿调冷杉冠丛 |
 
-### 2.2 Economy, Combat & Semantic Signals
+### 2.2 经济、战斗与状态告警语义色
 
-| Token | Hex | Role |
+| 色板令牌 | 十六进制色值 | 战场与 HUD 语义职责 |
 | --- | --- | --- |
-| `MassDeposit` | `#00E676` | `Mass Deposit` ring & positive `Mass` net flux readout |
-| `EnergyAccent` | `#FFC400` | `Energy` storage bar, positive `Energy` readout & `Mass Stall` slowdown alert |
-| `EnergyShield` | `#00E5FF` | Active `Energy Shield` dome rim (`68%` alpha) & fill (`11%` alpha) |
-| `WreckageNeutral` | `#636E78` | Destroyed unit/structure `Wreckage` & `Assassination`-eliminated seat remnants |
-| `AlertDanger` | `#FF2A55` | `Energy Stall` full-seat blackout, `Degeneration` rim & negative energy deficit |
-| `DormantGrey` | `#475569` | `Lattice` `Disconnected` structures & disabled UI text |
-| `UnitInkOutline` | `#0B0E12` | Mandatory outer silhouette ink stroke (`2.4 px` screen-equivalent) & UI panel border |
-| `TurretHighlight` | `#F1F5F9` | Independent 360° turret cap highlight for instant aim-direction readability |
+| `MassDeposit` | `#00E676` | 物质矿点标识环、物质净流入正值读数 |
+| `EnergyAccent` | `#FFC400` | 能量储量条、能量净收入正值读数及物质短缺降速/停滞（`Mass Stall`）边框警示 |
+| `EnergyShield` | `#00E5FF` | 激活态能量护盾穹顶亮边（`68%` 不透明度）与球面填充（`11%` 不透明度） |
+| `WreckageNeutral` | `#636E78` | 被摧毁单位/建筑的中立残骸，以及席位被斩首出局后遗留的残骸灰调 |
+| `AlertDanger` | `#FF2A55` | 全席能量停滞断电（`Energy Stall`）、融聚母群母体退化降阶（`Degeneration`）警示红缘及能量赤字读数 |
+| `DormantGrey` | `#475569` | 晶格网络断网休眠（`Disconnected`）建筑暗灰态及 UI 禁用态文字 |
+| `UnitInkOutline` | `#0B0E12` | 全单位强制外轮廓深墨描边（等效屏幕 `2.4 px`）与 UI 面板硬边框 |
+| `TurretHighlight` | `#F1F5F9` | 360° 独立旋转炮塔顶盖高光，确保战术俯视下一眼看清炮口瞄准朝向 |
 
-### 2.3 Team & 8-Seat Ownership Colors (Decoupled from Faction)
+### 2.3 双队与 8 席归属色（与阵营身份严格解耦）
 
-Team Alpha uses cool cyan/emerald/cobalt hues; Team Bravo uses warm orange/crimson/gold/rose hues. Any faction may use any seat color.
+Alpha 队固定采用青、翠绿、钴蓝、水绿冷色系；Bravo 队固定采用橙、绯红、琥珀金、玫红暖色系。三大阵营中的任一阵营均可使用 8 种席位色中的任意一种。
 
-| Team Alpha (Seats 1–4) | Hex | Team Bravo (Seats 5–8) | Hex |
+| Alpha 队（1～4 号席位） | 十六进制色值 | Bravo 队（5～8 号席位） | 十六进制色值 |
 | --- | --- | --- | --- |
-| `SeatA1` (Sky Cyan) | `#00E5FF` | `SeatB1` (Signal Orange) | `#FF6D00` |
-| `SeatA2` (Emerald) | `#00E676` | `SeatB2` (Crimson) | `#FF2A55` |
-| `SeatA3` (Cobalt Blue) | `#448AFF` | `SeatB3` (Tactical Amber) | `#FFC400` |
-| `SeatA4` (Aqua Teal) | `#1DE9B6` | `SeatB4` (Magenta Rose) | `#FF4081` |
+| `SeatA1`（天青 Sky Cyan） | `#00E5FF` | `SeatB1`（信号橙 Signal Orange） | `#FF6D00` |
+| `SeatA2`（翠绿 Emerald） | `#00E676` | `SeatB2`（绯红 Crimson） | `#FF2A55` |
+| `SeatA3`（钴蓝 Cobalt Blue） | `#448AFF` | `SeatB3`（战术琥珀 Tactical Amber） | `#FFC400` |
+| `SeatA4`（水绿 Aqua Teal） | `#1DE9B6` | `SeatB4`（洋红玫 Magenta Rose） | `#FF4081` |
 
-### 2.4 Spectator HUD Surfaces & Typography
+### 2.4 观战 HUD 面板层级与字体排版规范
 
-| Token | Hex | Role |
+| 色板令牌 | 十六进制色值 | 界面层级用途 |
 | --- | --- | --- |
-| `UiSurfacePrimary` | `#131920ED` | Seat cards, top tug-of-war bar & analytics drawer (`93%–96%` opacity) |
-| `UiSurfaceInset` | `#0F141A` | Progress bar tracks, clock pill & table cell wells |
-| `UiSurfaceHeader` | `#141B24` | Analytics drawer toolbar & modal headers |
-| `UiBorderHard` | `#0B0E12` | Outer `2 px` crisp geometric panel border + `0 4px 0 rgba(0,0,0,0.42)` hard shadow |
-| `UiBorderSubtle` | `#263240` | Inner table dividers & inactive pill borders |
-| `UiTextPrimary` | `#F8FAFC` | Primary labels & large tabular numbers (contrast > 12:1) |
-| `UiTextSecondary` | `#CBD5E1` | Secondary table values & log lines (contrast > 8:1) |
-| `UiTextMuted` | `#94A3B8` | Captions & axis ticks (never below `11 px` at 1080p / `14 px` at 1440p) |
+| `UiSurfacePrimary` | `#131920ED` | 双翼席位状态卡、顶栏拉锯摘要与底部统计抽屉主底板（`93%～96%` 不透明度） |
+| `UiSurfaceInset` | `#0F141A` | 进度条底槽、比赛时钟胶囊与数据表内嵌深色槽 |
+| `UiSurfaceHeader` | `#141B24` | 统计抽屉顶部工具栏与弹窗标题栏 |
+| `UiBorderHard` | `#0B0E12` | 面板外圈 `2 px` 锐利几何硬边框（配合 `0 4px 0 rgba(0,0,0,0.42)` 硬投影） |
+| `UiBorderSubtle` | `#263240` | 数据表内部细分隔线与未激活标签胶囊描边 |
+| `UiTextPrimary` | `#F8FAFC` | 主标题与大号表格数字（对比度 `> 12:1`） |
+| `UiTextSecondary` | `#CBD5E1` | 次级表格数值与决策事件日志正文（对比度 `> 8:1`） |
+| `UiTextMuted` | `#94A3B8` | 图例说明与坐标轴刻度（1080p 下字号不低于 `11 px`，1440p 下不低于 `14 px`） |
 
-- **Typography**: Clean geometric sans-serif for labels/Chinese copy; **tabular monospace** (`font-variant-numeric: tabular-nums` / monospaced digits) for all resource rates, timers, unit counts, and performance ms readouts so columns never jitter during 1 Hz / 60 Hz updates.
+- **字体排版准则**：中英文标签与说明文案采用干净利落的几何无衬线字体；所有资源收支速率、比赛倒计时、存活兵力计数与帧耗时毫秒读数**强制启用等宽表格数字**（`font-variant-numeric: tabular-nums` 或等宽数字字体），确保 `1 Hz` 至 `60 Hz` 高频刷新时数字列绝不左右抖动。
 
 ---
 
-## 3. Three-Faction Silhouettes, Materials and Motion
+<a id="3-three-faction-silhouettes-materials-and-motion"></a>
+## 3. 三大阵营的剪影、材质与动作语言
 
-Give near models readable sides, undersides and volume. Atlas uses bevelled plates and articulated industrial parts. Lattice suspends faceted pieces around a pulsing core. Amalgam flows as a continuous mass with a spreading contact edge. Test each in monochrome from above and at a low angle. Preserve the `#0B0E12` tactical outline and seat colors across detail changes.
+近景三维模型必须具备清晰的侧面厚度、底面结构与立体体量感：阿特拉斯重工（`Atlas`）采用硬朗倒角装甲板与铰接联动机械件；晶格网络（`Lattice`）让锐利多面体晶块围绕脉动晶核悬浮运转；融聚母群（`Amalgam`）则呈现为前缘舒展吸附、整体如水银般流动的连续有机体。每一款模型都必须在俯视与低俯角单色模式下完成剪影校验，并在多级细节（LOD）切换全程保持 `#0B0E12` 深墨外描边与席位归属色清晰可读。
 
-In a local engagement, viewers should be able to identify both factions and describe how each fights with names, UI and seat colors hidden. Look for the weight and inertia of linked mechanical parts on Atlas units, precise crystal alignment and pulses of light on Lattice units, and tissue stretching, contracting and separating on Amalgam units. The examples below describe the current roster.
+在隐藏单位名称、关闭 HUD 并统一替换为单色涂装的局部交火画面中，观察者应当仅凭造型轮廓与运动质感就能分清交战双方的阵营归属并描述各自的作战特征：阿特拉斯重工体现为重型机械分件的沉稳惯性与后坐复位，晶格网络体现为悬浮晶面的精准几何对齐与光束汇聚脉冲，融聚母群体现为生物纳米组织的拉伸、收缩与分裂抽丝。下表汇总三大阵营现役阵容的视觉识别基准：
 
-| Faction | Monochrome Silhouette Rule | Signature Structures & Mechanics Visuals | Weapon & Projectile Signature |
+| 阵营 | 单色几何剪影铁律 | 标志性建筑与核心机制视觉传达 | 武器开火、护盾与专属特效母题 |
 | --- | --- | --- | --- |
-| **Atlas**（阿特拉斯重工） | **Chamfered rectangular / boxy industrial armor** (`90°` & `45°` bevel corners, dual shoulder stripes in seat color over `#232C36` gunmetal base). | **`Universal Factory`**: Square industrial berth with a visibly distinct snap-on side gantry module (`LAND` track bay / `AIR` flight deck / `NAVAL` slipway) and a conversion progress ring for authorized observers. | Bright `#FDE047` kinetic ballistic tracer slugs with short muzzle flash & ballistic arc occlusion against cliffs. |
-| **Lattice**（晶格网络） | **Acute forward-swept fractal chevrons, darts, and 4-point star polyhedra** (sharp acute angles, `#162330` dark crystalline core with glowing seat-color facets). | **`Prime Core` (`T1–T3`) / `Lattice Relay` / Land & Water `War-Gate`**: Shared edges interlock with glowing crystal latches (`s=0`); airborne hops (`≤8` building cells) render straight energy beams encoding **lossless primary hop vs multi-hop attenuation** (`s=1` = `3.2 px` @ `88%` alpha; `s=2` = `2.2 px` @ `68%`; `s≥3` = `1.6 px` @ `48%`). **`Disconnected`** nodes drop suspended petals, extinguish inner glow and turn `#475569`. **Land `War-Gate`** (ground-spiked star frame) and **Water `War-Gate`** (octagonal hydro-float ring) have distinct silhouettes; **4-seat `Optical Cloak`** renders obsidian refractive glass to authorized observers. | Instant-hit coherent laser lances & arcing plasma orbs in seat color; hexagonal `#00E5FF` `Energy Shield` domes (shatter into `#FFC400` dashed arcs on `Energy Stall` or `Disconnected`); fine resonance filaments linking `On-Grid` buildings/`Tesseract` to active mobile units. |
-| **Amalgam**（融聚母群） | **Curved multi-lobed organic metaball / teardrop contours** (zero straight edges or right angles; graphite skin, rolling liquid-silver highlights & pulsing inner `#FFFFFF` nucleus). | **`Mother-Mass`**: Radius scales continuously with `sqrt(CurrentMass)` up to the `3.2` passability soft cap (excess reserve raises core incandescence & ripple frequency), adding `T2/T3` dorsal ridges/crowns on voluntary tier-up; **`Degeneration`** collapses crowns with a `#FF2A55` warning rim. **`Siphon Cyst` & `Nutrient Vesicle`**: Pulses amphibious silver `313` vesicles every `5.0 s` along a dashed bio-vein thread, or swells visibly during voluntary retention upgrade. **Living Organs (`334–351`)**: Uproot into sluggish crawling sacs and re-root into active blossoms/maws/domes. | Curved bio-plasma spore globs, pseudopod `Wreckage` feeding threads, `1.8 s / 15 s` pulsing silver evolution cocoons, `0.6 s` GPU shoreline dual-form morphs, and a mandatory **`0.7 s` boiling silver uncloak wind-up** before predator or ambush-pod strikes. |
+| **Atlas**（阿特拉斯重工） | **倒角矩形与方正重工业装甲**（`90°` 与 `45°` 硬朗斜切倒角，在 `#232C36` 枪铁灰底甲上涂装双肩席位色宽条纹）。 | **通用母厂（`Universal Factory`，108）**：方正重工船坞基座配外露可拆卸侧翼龙门挂件（陆军履带工位 / 空军飞行甲板 / 海军下水滑道），对拥有目视权限的本队观察者显示改装进度环；核心基地与母厂可收拢结构低空起飞转移。 | 高亮 `#FDE047` 动能曳光弹丸配短促枪口焰，低仰角抛物线弹道可直观看出被高台悬崖棱线挡下。 |
+| **Lattice**（晶格网络） | **锐角前掠分形折翼、飞镖与四芒星多面体**（尖锐前掠角，`#162330` 深暗晶核外悬浮点亮席位色的切面翼瓣）。 | **母核心（`Prime Core`，201） / 晶格中继桩（213） / 陆地与水面折跃坞口（`War-Gate`，208）**：正交共边紧贴处以发光晶扣咬合（`0` 跳）；隔空连线（`≤ 8` 建筑格）拉设笔直能量光束，直观编码**首跳免损与多跳衰减**（首跳 `1` 跳线宽 `3.2 px`、不透明度 `88%`；`2` 跳线宽 `2.2 px`、不透明度 `68%`；`3` 跳及以上线宽 `1.6 px`、不透明度 `48%`）。**断网休眠（`Disconnected`）** 节点下垂悬浮晶瓣、熄灭内发光并转为暗灰 `#475569`。**陆地折跃坞口**（四角刺地星框）与**水面折跃坞口**（八角浮力稳流环）在单色俯视下轮廓泾渭分明；**4 款光学隐身单位**对己方视角呈现黑曜石半透明折射玻璃质感。 | 席位色瞬发相干激光束与高抛电浆晶球；正六边形蜂窝纹 `#00E5FF` 能量护盾穹顶（遭遇能量停滞或断网休眠时碎裂为 `#FFC400` 虚线残弧）；所有连通母核心的建筑与实验级巨兽“超立方体”（217）向周边交火或回充中的机动部队投射纤细余电共鸣光丝。 |
+| **Amalgam**（融聚母群） | **圆润多叶有机融球与水滴轮廓**（全阵营零直线、零直角；石墨暗灰外膜上流动液态水银高光，核心嵌脉动 `#FFFFFF` 白炽核）。 | **母体核心（`Mother-Mass`，301）**：体型随物质储量平方根平滑放大直至半径 `3.2` 世界单位通行软封顶（超出软封顶的富余储量通过白炽核亮度与波纹频率传达），主动升入 `T2 / T3` 时长出多瓣背脊与皇冠，发生**退化降阶（`Degeneration`）**时冠冕坍缩并亮起 `#FF2A55` 警示红缘。**汲取囊泡（307）与营养囊球（313）**：常规状态下每 `5.0 秒` 沿虚线生物引导脉线挤出一颗两栖流银营养囊球，主动蓄流升级期间则停止吐球、囊体明显鼓胀发亮。**18 款活体战术与战略器官（`334～351`）**：支持拔根收拢为慢速蠕动肉囊，抵达新址重新扎根绽放为捕食花萼、棘囊或有机护盾穹膜。 | 弧线飞行的生物电浆孢子团、吞噬战场残骸的流银伪足拉丝、`1.8 秒`（“绽放泰坦”为 `15 秒`）搏动流银进化巨茧、跨越海岸线 `0.6 秒` GPU 双形态平滑变形，以及近战猎杀者与扎根伏击器官出手前强制执行的 **`0.7 秒` 银白沸腾显形攻击前摇**。 |
 
-**Amalgam motion study.** The leading edge spreads and takes hold before the bulk flows forward. The back settles last. Let small ripples travel at different phases over the surface. Reserve the 2.4 Hz pulse for local details. Scaling an entire cluster of rigid lobes in unison loses this effect. During division, draw material from the main body into a bud through a thinning neck. Check that the gap opens in silhouette. For the [current visual study](../prototype/strategic-zoom/README.md), use a graphite skin with rolling silver highlights, seat-coloured currents and a diffuse internal light. Judge the motion in monochrome before tuning the accents.
+- **融聚母群运动质感细则**：行进时前缘厚叶先向前铺开抓地，主体流体随后涌入，尾缘最后收拢平复；表皮微澜以不同相位错落游走，将 `2.4 Hz` 的节律搏动留给局部核心与器官细节（切忌将整团刚性球块同步等比缩放）。母体割肉分裂产兵时，物质从母体主体经由逐渐拉细的液态颈部抽入新生芽体，确保俯视剪影中能清晰看到颈部拉断分离的缺口。参照[战略缩放视觉预研](../prototype/strategic-zoom/README.md)，以石墨暗肤配流动银白高光、席位色内部脉流与柔和内透白光，先在纯单色模式下调顺流体动态，再微调席位色点缀。
+- **武器特效发射挂点规范**：表现层在完成相邻 Tick 姿态插值后，实时采样当前可见模型的特效发射挂点（`EffectOrigin`）。以阿特拉斯双管火炮为例，炮口焰、弹体首帧可见起点与曳光尾迹起点必须在当前开火炮管的尖端严丝合缝重合，并随射击序号在左右炮管挂点间交替切换；已离膛飞行的弹体特效在单位转向时保持自身世界空间轨迹，而持续照射光束则实时跟随移动中的发射口。底层确定性模拟的弹道路径与命中结算完全独立于表现层模型骨骼变换，且每一道光束、尾迹与水花都必须接受当前观战队伍的情报可见性裁剪。
 
-**Effect origins.** In the presentation layer, sample the active model's emission marker after interpolating its pose. For Atlas, the flash, first visible projectile position and start of the trail coincide at the active barrel tip. Alternate the two markers on the twin model. A travelling effect keeps its world-space history when the unit turns. A sustained beam follows the moving emitter. Keep authoritative simulation paths and hit results independent of cosmetic transforms. Apply observer visibility to every effect.
+### 3.1 四层作战域视觉提示与贴地状态微标签
 
-### 3.1 Combat Domain & Diegetic Micro-Badges
-
-- **Four `Combat Domain` Visual Cues**:
-  - `Submerged` — Place the model below water. Use a water tint and ripple only where observer intel permits.
-  - `Sea Surface`: Full opacity + stern wake chevron on water cells.
-  - `Land` — Keep contact with slopes and terraces. Ground shadows follow the receiving surface.
-  - `Air` — Show clearance through parallax and a separated surface shadow. Keep the aircraft above terrain throughout flight.
-- **Diegetic World-Space Micro-Badges**: Rendered directly below key structures/cores (`UF:AIR 42%`, `WG:LAND · 1.5× BP`, `s=1 · 100%`, `✕ DISCONNECTED`, `CYST:RETAIN 75%`, `↓ DEGENERATED T1`, `⚡ STALL`) when camera zoom > `42%` and authorized by [observer intel](#42-three-intel-states); automatically hidden below `42%` zoom so full-map tactical symbols stay uncluttered.
+- **四层作战域（`Combat Domain`）空间辨识线索**：
+  - **水下（`Submerged`）**：模型实际置于水平面以下，仅在当前观战视角拥有合法探测或目视权限时叠加深水蓝青滤色与水下扰动波纹。
+  - **海面（`Sea Surface`）**：船体或悬浮底盘保持完整不透明度贴合水面，航行时在船尾拉出折线尾波。
+  - **陆地（`Land`）**：底盘贴合阶梯平台与坡道倾角，接触阴影紧贴受光地表起伏。
+  - **空中（`Air`）**：通过高低视差与明显分离的地表投射影子传达飞行高度，战机在翻越悬崖高台全程保持在地形上方安全高度飞行。
+- **场景内贴地状态微标签（Diegetic Micro-Badges）**：当战略缩放比例大于 `42%` 且符合当前[观战队伍情报权限](#42-三态情报与迷雾剔除边界)时，在核心建筑与关键产线正下方直接渲染紧凑世界空间状态签（例如 `UF:AIR 42%`、`WG:LAND · 1.5×`、`1-HOP · 100%`、`✕ DISCONNECTED`、`CYST:RETAIN 75%`、`↓ DEGENERATED T1`、`⚡ STALL`）；镜头拉远至 `42%` 缩放阈值以下时自动收起隐藏，确保全图战术符号视图干净不杂乱。
 
 ---
 
-### 3.2 Terrain and scenery
+### 3.2 地形、海岸、水下与环境细节
 
-**Deposits and industry.** Show [natural deposits](gameplay/economy.md#出生区与外围矿点) only on buildable land, including coasts and islands. Keep the mine center and four adjacent storage positions legible. For [Atlas](gameplay/atlas.md#经济设施与矿区扩张) and [Lattice](gameplay/lattice.md#41-建造条件空间关系工作状态与摧毁后果), keep the silhouettes of waterborne structures recognizable on floating foundations—rectangular industrial pontoons for Atlas versus acute octagonal hydro-stabilizer rings for Lattice (especially distinguishing a water-anchored `War-Gate` from a land-anchored `War-Gate`). For [Amalgam](gameplay/amalgam.md#22-有线汲取囊泡307蓄流主动升阶与实体营养囊球313物流算例q454-a--q473), keep the deposit-wrapping `Siphon Cyst` readable across its `5.0 s` vesicle-pulsing state and its swollen silver retention state. Waterborne industry and rooted aquatic organs must remain visually distinct from a mineral deposit.
+- **陆地矿点与水上工业建筑区分**：[天然物质矿点](gameplay/economy.md#出生区与外围矿点)仅出现在可建造陆地上（含海岸与海岛），地表纹理须清晰标出正中 `1 × 1` 采矿中心格与上下左右四个紧邻储仓位。对于可建在水面的[阿特拉斯经济与母厂设施](gameplay/atlas.md#经济设施与矿区扩张)及[晶格网络水面建筑](gameplay/lattice.md#41-建造条件空间关系工作状态与摧毁后果)，必须依靠专属浮体基座保持单色剪影可读——阿特拉斯采用方形重工浮箱平台，晶格网络采用锐角八边形水力稳流浮环（尤其要让水面折跃坞口与四角刺地的陆地折跃坞口一眼可辨）；对于[融聚母群的矿点采集与物流](gameplay/amalgam.md#22-有线汲取囊泡307蓄流主动升阶与实体营养囊球313物流算例q454-a--q473)，包裹矿心的汲取囊泡（307）须清晰区分常规 `5.0 秒` 脉动吐球态与主动蓄流升级时的银白鼓胀态。所有水面工业建筑与海域扎根活体器官在造型上都绝不能与陆地天然矿点混淆。
+- **已验收阿特拉斯建筑批次比例基准**：
+  - **M1b 扩张与升级建筑（2026-12-16 验收通过）**：[M1b 验收档案](replays/atlas/m1b/README.md)锁定了[三阶发电厂递进轮廓](replays/atlas/m1b/power.jpg)、[物质与能量储仓升阶造型](replays/atlas/m1b/storage.jpg)及[海岸线水陆排布效果](replays/atlas/m1b/coast.jpg)（物质储仓采用抽屉式层叠箱体，能量储仓采用圆柱电容阵列，三阶发电厂占地逐级扩大，[原生水线实机图](replays/atlas/m1b/urp-float.jpg)确立了浮箱甲板吃水线深度）。
+  - **M1c 防御与探测设施 15 款（2026-12-16 验收通过）**：[M1c 验收档案](replays/atlas/m1c/README.md)在[统一比例尺同屏总装](replays/atlas/m1c/site.jpg)下确立了低矮宽肩炮塔、高耸分叉防空架、双浮筒海防台、抬升雷达阵面与低矮圆顶五大家族轮廓；[通电运转与断电停用双态对照](replays/atlas/m1c/power.jpg)保持席位色条纹恒定可读，仅切换指示灯与旋转分件；[近岸部署对照](replays/atlas/m1c/coast.jpg)统一了一体式浮筒与 M1b 通用浮箱的衔接标准。
+  - **M1d 战略设施 8 款（2026-12-16 验收通过，至此阿特拉斯全部 32 款建筑建模收官）**：[M1d 验收档案](replays/atlas/m1d/README.md)通过斜肩基座、低矮对开发射井盖、垂直散热翼片与开放倾斜护盾环区分四大高阶战略设施家族（详见[八款同屏总装](replays/atlas/m1d/site.jpg)、[护盾环与雷达电厂状态对照](replays/atlas/m1d/power.jpg)及[与 M1c 防御塔的肩高比例核查](replays/atlas/m1d/scale.jpg)），断电熄灯时席位色涂装依然清晰可辨。
+- **陆地岩层与棋盘外天际线**：利用分层岩壁、自然曲折岸线、岩石/沙砾/草甸/矿脉地表过渡带以及成簇松林与碎石打破呆板的方格感；在可玩边界外延展远山、外海与天幕以消除地图悬空割裂感。所有坡道朝向、可通行路面、矿点网格与水位线必须保持边界分明，细小植被随镜头拉远平滑淡出，纯装饰性的礁石与树木绝不能改变实际通行阻挡或误导观战者以为道路不通。
+- **水面与跨水线过渡**：以平滑色阶区分近岸浅滩与深海航道，克制叠加低幅波浪、拍岸浪花、涟漪、船尾航迹与柔和天空反射，并在远景自动简化水面着色。波浪起伏纯属视觉表现；当自由相机穿入或穿出水面时，折射、光照衰减与水雾须连续平滑过渡，无画面跳闪。
+- **深海海床表现**：采用随深度递减的幽蓝透射光、水面投下的丁达尔光束、悬浮微粒与零星气泡营造水下空间感；海床点缀岩脊、矿脉裂隙、沉积沙层与稀疏水草。从水下仰视时完整渲染海面舰船底部船壳，对已获目视识别的水下潜艇与拟态猎杀单位渲染完整三维模型、划水扰动与阵营特征微光；沉入海底的中立残骸贴合海床落定，同时保持原有可辨识轮廓、水平面模拟坐标及既有残骸回收规则不变。
+- **短暂战场痕迹**：为阿特拉斯车辆保留短时履带车辙，为晶格悬浮单位保留贴地微尘或掠水波纹，为融聚母群单位保留渐隐流银黏液拖痕；局部激战可留下短时焦痕与硝烟。严格限制此类瞬态痕迹的最大数量、存活秒数与绘制距离，在视觉上与可回收的实体中立残骸（`Wreckage`）明确区分，并同样遵守[观战队伍情报裁剪边界](#42-三态情报与迷雾剔除边界)。
+- **天光预设**：当前版本（Spec B）提供风格化天空、云层、主阳光与环境光的固定预设（黎明、正午、黄昏三档）；连续昼夜循环与动态天气留作远期扩展，任何可能影响视野或移速的天气玩法都必须另立设计评估。
 
-The [approved M1b models](replays/atlas/m1b/README.md) show the [three generator silhouettes](replays/atlas/m1b/power.jpg), [storage tiers](replays/atlas/m1b/storage.jpg) and [shoreline arrangement](replays/atlas/m1b/coast.jpg). The mass stores stack drawers while energy stores add cylinders. The three generator types have separate footprints. The [native waterline view](replays/atlas/m1b/urp-float.jpg) shows how the floating deck meets the water. The designer approved the M1b models on 2026-12-16.
+### 3.3 进阶多武器并发与阵营动作词汇表
 
-The [approved M1c set](replays/atlas/m1c/README.md) compares five families at a [common scale](replays/atlas/m1c/site.jpg). Low shoulders, high forks, twin floats, elevated panels and low round domes distinguish the families. [Two station states](replays/atlas/m1c/power.jpg) retain the same seat stripes while the lights and moving parts change. The [coastal study](replays/atlas/m1c/coast.jpg) includes both integral floats and the M1b pontoon. The designer approved all 15 models and their relative scale on 2026-12-16.
+设计高阶单位与多武器并发动作时严格遵循 [ADR-0009](adr/0009-tactical-roles-and-attack-forms.md)：同一台高阶主力或实验级巨兽可同时驱动多门主副武器指向不同目标，即使弹道与光束特效在空中交错，每个武器挂点的蓄力与发射动作也必须各自清晰可读（下表指导三维模型分件与动作设计，不向当前基础验证版本额外塞入未实装的新战斗规则）：
 
-The designer approved the [M1d models](replays/atlas/m1d/README.md) and their relative scale on 2026-12-16, completing model approval for all 32 Atlas buildings. The [eight buildings](replays/atlas/m1d/site.jpg) use sloping shoulders, low split lids, vertical fins and open rings to distinguish four families. Check the tilted shield ring against the [radar and power plant](replays/atlas/m1d/power.jpg), and compare the two shoulder heights with [the M1c ground tower](replays/atlas/m1d/scale.jpg). All eight are land studies. Seat stripes stay visible when the lights go out.
-
-**Land and horizon.** Break up the grid with stratified cliff faces, irregular shore edges, bands of rock, sand, grass and minerals, and clusters of trees, shrubs and loose stones. Extend the horizon beyond the playable area with distant mountains, ocean and sky. Keep ramp directions, traversable ground, deposits and the waterline readable. Fade small foliage and surface detail with distance. Decorative rocks and trees cannot change traversal or imply a blocked route.
-
-**Water.** Distinguish shallow and deep water with a gradual color change. Combine low waves, shore foam, ripples, wakes, restrained sky reflections and highlights. Simplify distant water. Waves affect appearance only. Blend refraction, light and fog continuously as the camera crosses the surface.
-
-**Seabed.** Use deep blue water, light that attenuates with depth, shafts from the surface, suspended particles and occasional bubbles. Break up the floor with rock, mineral seams, sediment and sparse aquatic plants. Show ship undersides from below and give identified submerged units full models, movement disturbances and faction-specific light cues. Settle underwater wreckage on the seabed while preserving its readable shape, horizontal location and existing Reclaim rules.
-
-**Temporary traces.** Give Atlas short-lived tracks, Lattice hover dust or ripples, and Amalgam fading organic traces. Local combat can leave scorch marks, smoke and disturbed ground. Bound the count, lifetime and drawing distance of these effects. Keep them separate from recoverable Wreckage and subject to [observer permissions](#42-three-intel-states).
-
-**Lighting.** Spec B includes a stylized sky, clouds, sunlight and ambient light with fixed dawn, noon and dusk presets. Continuous time of day and dynamic weather are later work. Any gameplay effect of weather needs separate evaluation.
-
-### 3.3 Future attack forms
-
-Follow [ADR-0009](adr/0009-tactical-roles-and-attack-forms.md) when designing new actions. An advanced unit may perform several actions at once. Keep the movement of each source readable even when the effects overlap. These directions guide model design. They do not add new actions to Spec B matches.
-
-| Faction | Visual vocabulary |
+| 阵营 | 核心动作与特效视觉词汇 |
 | --- | --- |
-| Lattice | Crystals align and concentrate light. A brief geometric line reads as an instant beam. Flowing light and resonating facets convey a sustained beam. Plasma has a bright core, a translucent envelope and a streaming tail. A crystal pulse expands in rings and leaves a short afterglow. Amphibious warships (`244 Skiff`, `203 Tangent`) fold their lower hydro-fins upward and extinguish their bow torpedo crystal ports upon sliding onto land. Optical-cloak units (`202`, `227`, `241`, `233`) shift into dark refractive glass with subtle Fresnel edges for authorized observers, flaring back to solid seat-lit facets for `2.0 s` when firing or working. |
-| Amalgam | The body itself moves. A limb stretches and recoils. A spore bulges out and separates. Fluid draws into threads during universal `Wreckage` or ally devouring, wrapping the host in a `1.8 s` (`15 s` for `Bloom Titan`) pulsing liquid-silver cocoon during in-place evolution. Non-flying units morph continuously over `0.6 s` across shorelines—spreading skirt-fins for `Sea Surface` lineages or submerging into elongated cavity tentacles for `Submerged` lineages (`302–324`, `325–326`). Stealth melee predators and rooted ambush pods (`334–336`) execute a mandatory `0.7 s` boiling silver uncloak wind-up—flashing their white-hot core and extending curved blades—before their first strike lands. |
+| **Lattice**（晶格网络） | 悬浮晶块旋转对齐并向焦点聚光：瞬发光束表现为短促锐利的几何亮线；持续照射光束表现为流动光芯与高频共鸣切面；电浆球具备高亮内核、半透明外包络与流光拖尾；晶格脉冲呈同心折角环向外扩散并留下短暂余晖。两栖晶格战舰——**T1“掠海梭”（Skiff，244）** 与 **T2“切线”（Tangent，203）**——滑上海岸进入陆地时，自动向上收折下部水翼并熄灭舰首水下鱼雷发射晶口。4 款光学隐身单位——**T1“棱镜”侦察勤务机（202）**、**T2“幻影梭”隐身突袭艇（227）**、**T3“蚀影”高空隐身打击机（241）** 与 **T3“帷幕棱镜”群体隐身支援艇（233）**——在获权观察者视角下化为带微弱菲涅尔亮边的深色折射玻璃态，一旦开火或执行维修回收作业即骤亮恢复实体席位色晶面持续 `2.0 秒`。 |
+| **Amalgam**（融聚母群） | 依靠躯体自身形变发力：触肢猛然前伸劈刺后弹性回缩，曲射孢子从背囊鼓起分离射出。全员吞噬中立残骸或受命吞噬友军时，底盘伸出多根流银伪足拉丝裹入体内；触发原位进化时宿主裹入搏动流银巨茧（常规单位 `1.8 秒`，实验级巨兽“绽放泰坦” `15 秒`）。全体非飞行单位跨越水陆边界时在 `0.6 秒` 内连续变形——海面双形态支系舒展侧叶化为波浪游弋裙鳍，水下双形态支系（陆潜近战猎杀者进化链 `302 / 310 / 324` 与陆潜生物感知侦察进化链 `325 / 304 / 326`）直接没入水下并拉长感官触须。所有近战拟态猎杀者与处于扎根态的 **活体隐身伏击塔三阶链（`334～336`）** 在每次首次挥击或齐射命中前，都必须完整播放 **`0.7 秒` 银白沸腾显形前摇**（内核骤然白炽并翻出弯刃或巨口）。 |
 
-### 3.4 Movement, destruction and wreckage
+### 3.4 行军姿态、受击反馈、摧毁解体与残骸
 
-Watch a column cross open ground without combat. The motion alone should give away the faction. Keep weight shifts, deformation and settling on the presentation side of [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md). They cannot delay a move, alter a footprint or change the outcome of a hit.
+哪怕观察一队未交火的纵队横穿开阔平原，单看行军动态也应一眼认出所属阵营。所有重心起伏、网格形变与停车晃动均严格留在 [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) 的表现插值层，绝不能拖慢真实模拟移速、改变碰撞占地半径或影响弹道命中结果。
 
-| Moment | Atlas | Lattice | Amalgam |
+| 状态节点 | Atlas（阿特拉斯重工） | Lattice（晶格网络） | Amalgam（融聚母群） |
 | --- | --- | --- | --- |
-| Idle | A slight mechanical vibration | Facets slowly orbit a hovering core | Breathing and local ripples |
-| Starting | Linked parts engage and weight shifts | A smooth glide begins | The leading edge extends and draws the body forward |
-| Turning | The body and articulated parts turn with distinct inertia | The body rotates as facets realign | The outline twists and volume flows into the turn |
-| Stopping | The chassis rocks once and settles | The glide eases to a stop and facets return to formation | The trailing edge draws in and the mass settles |
-| Hit reaction | A metallic jolt and a few sparks | A brief flicker and displacement of crystal faces | A local dent sends a ripple through the surface |
-| Destruction | Mechanical sections separate as dust clears | The light goes out and suspended pieces fall | The body loses tension and collapses |
-| Wreckage | Twisted metal and separated parts | Broken, dark crystals | Inert organic matter |
+| 原地待机 | 引擎带动车体微幅机械震颤 | 切面晶瓣围绕悬浮晶核缓慢公转呼吸 | 有机躯体舒缓呼吸，表皮微澜游走 |
+| 起步加速 | 传动部件啮合，车体重心后仰发力 | 零顿挫平滑悬浮滑出 | 前缘伪足先行探出吸附，牵引主体流向目标 |
+| 转向机动 | 底盘与铰接炮塔展现清晰的质量惯性差 | 核心旋转的同时外围晶面重新几何对齐 | 外轮廓柔顺扭转，液态体量顺势涌入弯道 |
+| 制动停稳 | 沉重底盘向前微倾点刹一次后稳住 | 滑行阻尼柔顺归零，外围晶瓣回归标准编队 | 尾缘流体收束回拢，整体液团平复落定 |
+| 受击反馈 | 金属装甲刚性震动并溅出少量电火花 | 晶面短暂闪烁偏位并爆出折射碎光 | 受击点局部凹陷，向全身表面扩散一圈流银涟漪 |
+| 摧毁解体 | 机械舱段崩裂散落，扬起短促烟尘 | 内发光骤然熄灭，失去力场的悬浮晶块坠落散开 | 躯体失去表面张力，向内坍缩摊落 |
+| 战场残骸 | 扭曲暗沉的金属装甲板与散落机械件 | 黯淡无光的碎裂几何多面体晶块 | 失去活性与光泽的凝固灰暗有机团块 |
 
-Use the shared `WreckageNeutral` token for recoverable remains. Let the shape suggest the former faction. Preserve the existing Mass and Reclaim rules.
+所有可回收残骸统一读取 `WreckageNeutral`（`#636E78`）中立灰调，仅通过几何残片形状暗示其生前所属阵营，并严格保持既有的物质含量与回收规则。
 
-### 3.5 Roster coverage and longer-term direction
+<a id="35-roster-coverage-and-longer-term-direction"></a>
+### 3.5 全阵容精细度分级与长远表现方向
 
-After the [three prototypes](#43-visual-prototype-checks) pass review, extend full 3D close views to every unit and structure in the catalog. The following grades describe production effort, independent of Tech Tier and runtime detail selection.
+在[三款代表单位视觉原型](#43-代表单位视觉原型核查)通过评审后，按以下 S / A / B 三级美术制作投入标准将三维近景模型铺开至完整兵种与建筑目录（该分级描述单款资产的建模与动作精细度投入，与游戏内科技阶梯及运行时 LOD 选择相互独立）：
 
-| Grade | Coverage | Standard |
+| 制作等级 | 覆盖资产范围 | 建模与动作交付标准 |
 | --- | --- | --- |
-| S | Atlas Core Base, Planetary Fortress and Core Radar Facility, Prime Core, Mother-Mass, Experimental units and signature structures | Bespoke shape, motion and close-up detail |
-| A | Main combat units and faction specialists | Distinct silhouettes and complete actions, with shared faction parts where appropriate |
-| B | Support units and ordinary economic structures | Modular construction, clear function and essential motion |
+| **S 级** | 阿特拉斯三形态核心建筑（普通核心基地、行星要塞、核心雷达设施）、晶格网络三阶一体母核心（201）、融聚母群母体核心（301）、三大阵营实验级巨兽及标志性战略设施 | 独一无二的专属结构造型、丰富的机械联动或流体变形动作及经得起极近距特写的精细结构 |
+| **A 级** | 各阶主力作战兵种、通用母厂与折跃坞口、阵营特色专精单位与核心战术防御器官 | 战术俯角下极具辨识度的独立剪影与完整开火/变形动作，允许合理复用同阵营家族化机械或晶格组件 |
+| **B 级** | 勤务支援单位与常规基础经济建筑（采集、发电、储仓、中继桩、营养囊球） | 模块化高效拼装、功能指向一眼可辨，配备精炼克制的工作状态核心动画 |
 
-At army scale, the longer-term goal is to recognize Atlas by flexible production, redeployment of its industrial buildings and control of key resource areas, Lattice by geometric network expansion and coordinated hovering units, and Amalgam by flowing groups that divide, spread and converge. These are goals for future AI, movement and faction design. Spec B shows what the current simulation does.
+在军团宏观尺度上，长远视觉目标是让观战者一眼看出三大阵营截然不同的战争画卷：阿特拉斯重工依靠模块化挂件转产、整座工业基地拔地起飞转移与重兵筑城控制关键矿区；晶格网络依靠严整的星图光束子网延伸与水陆无阻的协同悬浮军团推进；融聚母群依靠不断分裂涌动、多路漫延又在残骸上吞噬聚合结茧的流银浪潮。以下汇总三大阵营在阶段 02 定稿后的核心建筑与专属机制表现要求：
 
-[Atlas core structures and factories](gameplay/atlas.md#建筑转移) need distinct working, takeoff, flight and landing states. Preserve visible battle damage and the chosen specialization throughout relocation. Show production, defensive fire and radar shutting down at the start of takeoff preparation. They stay inactive until deployment finishes. Keep basic optical vision available throughout upgrades and relocation. Show the base and working parts folding into a distinct low-flight silhouette. Airborne structures should remain visibly larger than conventional aircraft. Show the old site clearing at liftoff and the new site becoming occupied as landing begins. A 3×3 Universal Factory can straddle the shore. Each core occupies a 5×5 footprint entirely on land or entirely on water. Show how its floating structure supports the same silhouette on water. All three [Atlas engineer tiers](gameplay/atlas.md#两栖工程兵) need readable land travel, shore transitions, surface travel and construction in both environments. Preserve the visible proportion of battle damage across tier upgrades and specialization. Destruction of an Atlas core has no damaging secondary explosion.
+- **阿特拉斯重工核心建筑、母厂转移与两栖工程兵**：[核心建筑与通用母厂](gameplay/atlas.md#建筑转移)必须具备清晰可辨的地面运转、起飞收拢、低空巡航与降落展开四种状态，并在转移全程保留可见战损痕迹与既有专精构型。从起飞准备第一帧起即直观表现产线停转、要塞炮口归位锁死与核心雷达停转收拢，直至新址降落展开完毕才重新点亮运转（升阶与转移全程保留基础光学视野；飞行中的建筑体积须明显大于常规作战飞机；离地瞬间清空原址底座，开始降落时在目标地块投下占地导引框；`3 × 3` 通用母厂支持跨岸落位，`5 × 5` 核心建筑整座落于陆地或浮箱托举的整块水面；核心被毁无二次爆炸特效）。[T1 至 T3 三阶两栖工程兵](gameplay/atlas.md#两栖工程兵)均须完整表现陆地行驶、出入水岸过渡、水面浮渡航行以及在陆海双环境下的施工光束动作，并在原位升阶与专精切换后保留对应的战损视觉比例。
+- **晶格网络多母核星图、晶舱投送与陆/水折跃坞口**：[多母核网络与折跃坞口](gameplay/lattice.md)通过刚性几何星图建筑与灵动水陆悬浮军团形成鲜明对比。每座固定扎根于 `5 × 5` 陆地的 **母核心（201）** 通过一环、双环或三环正交公转晶冠直观展示已完成科技阶梯；**T1 母核晶舱（`Prime Seed`，218）** 与 **T2 重母核晶舱（`Prime Conduit`，219）** 以折叠菱形晶种姿态跨海陆滑行，抵达目标陆地后四瓣外甲向外劈开刺入地表，升起全新的 T1 或 T2 母核心。必须在 `55°` 与 `65°` 单色俯视下清晰区分**陆地折跃坞口（208）**（四角刺地棱柱围合水平折跃星门，主产漂浮陆军与对地空军）与**水面折跃坞口（208）**（八角水力浮环围合水下声学折跃深井，主产两栖战舰、潜艇与反潜机）。所有连通母核心的建筑（`On-Grid`）向周边开火或回充的同席机动部队投射纤细余电共鸣光丝；一旦分支陷入 **断网休眠（`Disconnected`）**，立即切断连接光束、下沉悬浮晶瓣并转为暗灰 `#475569`，同时完整保留既有升阶晶冠与战损外观。
+- **融聚母群母体缩放、囊球物流与全系可拔根活体器官**：[母体核心、营养囊球与活体器官](gameplay/amalgam.md)展现全阵营零混凝土基座的自适应流银纳米生态。**母体核心（301）** 的物理网格随物质储量平滑放大至半径 `3.2` 世界单位通行软封顶，超出软封顶的高额储量改由内部 `#FFFFFF` 白炽核亮度升级与更快的多相位银波传达；以 `T1` 灵动水滴态、`T2` 三瓣背脊与 `T3` 多层皇冠区分阶梯，触发 **退化降阶（`Degeneration`）** 时皇冠向内坍缩并亮起 `#FF2A55` 警示红缘。矿点上的 **汲取囊泡（307）** 须清晰区分两种工作态：常规采矿时每 `5.0 秒` 沿贴地生物引导脉线挤出一颗水陆两栖的流银 **营养囊球（313）**，主动蓄流升级时则暂停吐球、囊腔充满高亮银液显著鼓胀。全部 **18 款活体战术与战略器官（`334～351`）** 均须制作两套泾渭分明的姿态：**拔根蠕动囊态**（完全显形，武器、感知触须、护盾膜与战略育孢裂瓣全部紧闭停用）与**扎根展开态**（放射状根须抓地或锚水，展开孢子喷口、拦截花萼或半透明生物细胞膜护盾穹顶——与晶格网络正六边形 `#00E5FF` 折面护盾形成一目了然的几何反差）。
 
-[Lattice multi-core networks and War-Gates](gameplay/lattice.md) contrast rigid crystal architecture with fluid amphibious hovercraft. Every `201 Prime Core` (`5×5` land-only, immobile once rooted) displays its completed tier through one, two, or three orthogonal orbiting crystal crowns; `218 Prime Seed` and `219 Prime Conduit` glide across land and sea as folded diamond pods before splitting four outer petals into the ground to raise a new `T1` or `T2` `Prime Core`. Distinguish a **land-anchored `208 War-Gate`** (four ground-piercing corner pylons framing a horizontal warp star for hover-land and ground-strike air units) from a **water-anchored `208 War-Gate`** (an octagonal hydro-stabilizer float ring framing a submerged acoustic warp well for naval, amphibious and anti-sub units) at `55°` and `65°` in monochrome. Connected buildings (`On-Grid`) project subtle local power resonance filaments to nearby firing or recharging mobile units (`Q471`); `Disconnected` branches immediately drop their link beams, settle orbiting facets downward and turn `#475569` while retaining intact tier crowns and battle damage.
+### 3.6 三维建模管线、动作驱动与着色器规范
 
-[Amalgam Mother-Masses, vesicle logistics and living organs](gameplay/amalgam.md) express an adaptive liquid-silver nanite swarm with zero rigid concrete installations. Scale `301 Mother-Mass` smoothly up to its `3.2` radius soft cap, then convey higher reserves through inner `#FFFFFF` core incandescence and faster multi-phase silver ripples; differentiate `T1` agile drops, `T2` three-lobed dorsal ridges and `T3` multi-tiered crowns, collapsing the crown with a `#FF2A55` rim on `Degeneration`. Show `307 Siphon Cyst` either squeezing out amphibious `313 Nutrient Vesicle` beads every `5.0 s` along a terrain-hugging bio-vein or visibly swelling with bright silver fluid during voluntary retention upgrades (`Q473`). Every tactical and strategic living organ (`334–351`, `Q474`) needs two distinct states: an **uprooted crawling sac** (fully visible, weapons/sensors/shields/incubation folded and inactive) and a **rooted deployed organism** (radiating anchor tendrils, active spore vents, interception bowls or translucent organic cell-membrane domes distinct from Lattice's hexagonal `#00E5FF` shields).
+全阵营各等级资产统一执行[方案 B 快速送审流程](agents/blender.md#快速送审)：首件模型只要能看清大轮廓与同屏比例即第一时间发出预览，设计者审阅期间并行推进专项检查与 Windows 独立包实机取景；当模型正式接入实战对局或改动牵动既有战场画面时，同步补跑对局一致性检查。
 
-### 3.6 Model production, motion and shading
+阿特拉斯重工以[浏览器日光重工预研](../prototype/strategic-zoom/art-study/README.md#daylight)与 2026-12-15 验收定稿的 **[T1 轻型坦克（Linebacker，111）](replays/atlas/111/README.md)** 为全系量产质量标杆：在 Unity `55°` 近景与 `65°` 战术俯角下按统一比例尺横向比对新模型剪影，确保宽大倒角体块、错层装甲接缝、内凹机械暗腔与双肩席位色条纹在战术距离依然层次分明，并在切换低细节层级（LOD）时守住大明暗块面关系；细微散热格栅与编号优先用表面标识表达，仅在对轮廓剪影或可见运动有实质贡献的履带节、轮毂与舱盖上投入真实多边形；晶格网络保持既有高精度切面折射质感作为参照，锦上添花的纯装饰细化留待完整可玩观战链路跑通后再迭代。[三款代表单位核查标准](#43-代表单位视觉原型核查)在 Unity 实机中全程有效。
 
-Use [Plan B for early model review](agents/blender.md#快速送审) across all factions and production grades. Share a usable preview as soon as the designer can judge shape and scale. Keep the same asset quality standards and follow up with the native Windows views. Run match checks when the model enters live play or a change affects existing match visuals.
+[三款代表单位](#43-代表单位视觉原型核查)最初均由 Unity 编辑器程序化生成起步；自[阿特拉斯第 0 批基础地面车辆](replays/atlas/batch0/README.md)起，所有可编辑 Blender 源文件与[构建脚本](../ArtSource/Atlas/T1/README.md)统一存放在 Unity `Assets/` 目录之外，通过编辑器导入器读取三档刚体细节网格与烘焙环境光遮蔽（AO），而[运行时视觉表现定义](adr/0013-unit-presentation-assets.md)、集中色板与姿态驱动逻辑全部保留在 Unity 工程内部（确保构建与批量模拟零 Blender 依赖，且设计者单凭预览图即可审阅定夺）。
 
-Use the [Atlas industrial study](../prototype/strategic-zoom/art-study/README.md#daylight) as the first Unity art reference. The [Linebacker model](replays/atlas/111/README.md) approved on 2026-12-15 sets the quality benchmark for Atlas production. Compare new silhouettes at the same scale in the 55° and 65° Unity views. Make the broad chamfered volumes, offset plate joints, recessed mechanical spaces and twin seat stripes legible at tactical distance. Keep the large value breaks through detail transitions. Use surface markings for fine vents and numbers. Spend geometry on tread links, hubs and hatches only where their silhouette or visible movement justifies the cost. Preserve the finish quality of Lattice as a reference. Defer further cosmetic refinement until the full spectator experience is playable. The [three-unit checks](#43-visual-prototype-checks) still apply in Unity.
-
-The [three representative units](#43-visual-prototype-checks) began as Unity-generated prototypes. For the [Atlas T1 group](replays/atlas/batch0/README.md), keep the editable Blender scenes and [build scripts](../ArtSource/Atlas/T1/README.md) outside `Assets`. Import the three sets of rigid meshes and baked occlusion through the Unity editor generators. Keep the [visual definitions](adr/0013-unit-presentation-assets.md), Palette and pose drivers in Unity. Other factions can continue using the editor generators. The designer can judge a result and request changes from the preview alone.
-
-| Faction | Geometry and motion | Close-up material |
+| 阵营 | 几何结构与动作驱动方式 | 近景着色材质特征 |
 | --- | --- | --- |
-| Atlas | Assemble rigid mechanical modules. Give articulated parts separate pivots and coordinated motion. | Matte armor, edge highlights and restrained local wear |
-| Lattice | Generate faceted parts, animate their transforms and orbits, and synchronize the material pulse with their alignment. | Facet shading and internal light with localized transparency and refraction |
-| Amalgam | Start with an organic mesh and deform it on the GPU. Reserve local surface reconstruction for close shots that need a changing outline or separation. | Moving silver reflections, soft inner light and a subtle surface pulse |
+| **Atlas**（阿特拉斯重工） | 刚体机械模块拼装，为炮塔、炮管、起落架与挂件配置独立旋转枢轴与联动时序 | 哑光厚重装甲、硬朗棱边高光与克制的局部磨损痕迹 |
+| **Lattice**（晶格网络） | 多面体切面分件，通过变换矩阵驱动轨道公转与聚光对齐，并与材质发光脉冲严格同步 | 锐利切面明暗过渡、晶核内透光及局部半透明色散折射 |
+| **Amalgam**（融聚母群） | 基于有机流线基础网格，在 GPU 顶点/着色器层执行多相位流体形变与跨岸双形态平滑插值（仅特写分裂拉丝按需叠加局部网格重构） | 游走的液态水银高光反射、柔和白炽内透核与细腻表皮脉动 |
 
-Use custom URP shaders driven by the shared Palette. Keep solid bodies opaque and limit transparent materials to details that need them. Give terrain layered tones and rock texture. Use directional lighting and contact shadows up close, then strengthen the silhouette as details recede. Structures can unfold modules and animate parts independently. Experimental units may combine the techniques above.
+全场景采用由共享 `Palette` 驱动的定制 URP 着色器：实体主躯干保持不透明渲染，严格将半透明材质限制在水体、护盾膜、光学隐身折射及能量尾迹等确需透明的局部细节上；近景依靠主方向光与接触阴影塑造体积，随镜头拉远逐步强化外轮廓深墨描边。建筑模块展开与实验级巨兽可组合运用上述多种动画技术。
 
-### 3.7 Unit art preview
+<a id="37-unit-art-preview"></a>
+### 3.7 编辑器单位美术预览
 
-Provide a Unity editor preview scene independent of a running match. Use the spectator's visual definitions, shared Palette and motion states. Start with the three prototypes, then make every unit and structure available as its art is added. A public in-game gallery is a separate future option.
+在 Unity 编辑器内提供独立于实时对局之外的专用单位美术预览场景，直接读取与实时观战完全一致的视觉表现定义、集中色板与动作状态机：从三款代表样模起步，每新增一款单位或建筑美术资产即同步接入预览（面向玩家的局内公开兵种图鉴留作远期可选扩展）。
 
-For Atlas, select **RTS Demo / Unit Art / Preview → Atlas T1**. The five-up view places Surveyor, Lobber, Linebacker, Skipper and Engineer in that order. Surveyor and Engineer use the normal spectator bindings. Lobber and Skipper use a separate art collection and Linebacker's display scale until they have catalog entries. The current review covers three mesh levels and the strategic icon. The table below describes the longer-term preview targets.
+以阿特拉斯重工第 0 批为例，在编辑器菜单选择 **`RTS Demo / Unit Art / Preview → Atlas T1`** 即可打开五款基础地面车辆同屏校验视图，从左至右依次排列 **T1 地面侦察车（Surveyor，113）**、**T1 轻型机动火炮（Lobber，123）**、**T1 轻型坦克（Linebacker，111）**、**T1 轻型防空车（Skipper，124）** 与 **T1 工程兵（Engineer，106）**（其中地面侦察车、轻型坦克与工程兵直接读取观战目录绑定；轻型机动火炮与轻型防空车在正式合入玩法运行目录前暂通过独立美术集合加载并参照轻型坦克基准比例显示），一次性覆盖 `LOD0～LOD2` 三档三维网格与 `LOD3` 全图战略符号。下表列出预览场景的标准核查功能：
 
-| Review task | Preview behavior |
+| 审阅任务 | 预览场景交互行为 |
 | --- | --- |
-| Inspect a model | Select a catalog entry, orbit and zoom, then change the lighting between dawn, noon and dusk. |
-| Check fit | Overlay the [simulation footprint, body height and clearance](height-and-range.md#模拟尺寸与通行) for the selected unit. Show its reference height and applicable band. Keep these values read-only when editing the model. |
-| Check motion | Play applicable idle, movement, turning, hit reaction and destruction actions. Keep future action studies distinct from current match behavior. |
-| Judge recognition | Switch seat colors and monochrome. Compare two factions or two revisions side by side with matching camera, lighting and action timing. |
-| Inspect detail | Force LOD0 through LOD3, then return to automatic selection. Show triangle counts and available rendering costs for the displayed assets. Identify missing measurements explicitly. Preview costs cannot establish 4v4 performance. |
-| Iterate | Adjust a visual parameter, regenerate the preview and compare against the previous appearance. Check the side profile, silhouette and motion at the affected detail levels. |
-
-Extract controls from the first three models after reviewing them. For example, Atlas reviewers may need chassis proportions, panel thickness and angle, part proportions, mechanical detail density, seat marking coverage or motion amplitude and speed. Offer only the controls that matter for the selected model. Cosmetic changes must leave Unit ID, gameplay dimensions, height band, clearance, movement speed and action timing unchanged.
-
-## 4. `Strategic Zoom` & Intel Visual Language
-
-### 4.1 Continuous observation
-
-| Scale | What the observer should see |
-| --- | --- |
-| Unit detail | A perspective view near the ground, in flight or underwater, with readable side profiles and motion |
-| Local engagement | Aircraft above land and water, visible arcs through depth, wakes and short-lived effects |
-| Tactical | Formation, faction silhouette, seat ownership and terrain access take priority over ornament |
-| Regional | Simplified silhouettes fade into symbols as vegetation and local effects recede |
-| Full map | An orthographic overhead view of the entire playable area, strategic terrain, resources and legible tactical symbols |
-
-Follow the interpolated 3D center of a visible unit. Smooth camera motion independently of cosmetic roll and vibration. Avoid clipping through terrain and buildings. Pull back continuously to frame the map, reducing the influence of target altitude. Release tracking smoothly on destruction or loss of authorized visibility. Never follow a hidden unit through a contact marker.
-
-Choose mesh and effect detail per object using projected size. A nearby aircraft and distant ground units can use different levels in one frame. Skip fully hidden layers and refresh on reveal. Keep the current 62%–46% icon blend as a baseline for comparison. [ADR-0010](adr/0010-continuous-spectator-projection.md) fixes the projection endpoints. Tune the curve, blend thresholds and detail budgets in Unity.
-
-| Level | Readable content |
-| --- | --- |
-| LOD0 | Close-up geometry, articulated parts, detailed materials and fine motion |
-| LOD1 | Simplified 3D model, primary actions and local effects |
-| LOD2 | Three-dimensional tactical silhouette with essential faction cues |
-| LOD3 | Strategic symbol and permitted intel |
-
-Blend transitions and use different entry and exit thresholds to prevent rapid toggling. Tune geometry budgets and projected-size thresholds with the three prototypes. Keep the same action and effect attachment through a transition.
-
-**B3 exception to the [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) crossfade.** [#66](https://github.com/QzKING2023/RTS_Demo/issues/66) requires a single visible target and pick identity throughout the transition. A displaced icon can sit several slots away from the model, so fading both together would show two targets. Models with registered detail sets, currently Linebacker, Surveyor, Engineer, Dart and Lobe Guard, switch exclusively to the symbol below 40 projected pixels and return to the silhouette at 48 pixels. Full map always uses symbols. Other units and buildings retain the existing crossfade. See the [calibration frames](replays/b3/linebacker.md).
-
-- **Strategic Theater View** — Tactical symbols encode the following attributes.
-  1. **Outer Shape (`Combat Domain` / `Tactical Role`)**:
-     - `Air`: Swept delta chevron (`▲`)
-     - `Submerged`: Inverted keel triangle below waterline bar (`▼`)
-     - `Land` / `Sea Surface`:
-       - Frontline Combat / Mobile Raid / Heavy Breacher / Anti-Sub: Crisp square/hex hull (`■`)
-       - Ranged Support: `45°` diamond (`◆`)
-       - Recon Sensor: Circle (`●`)
-       - AA Interceptor: Horizontal crossbar inside frame (`▬`)
-       - `Core Base` / `Planetary Fortress` / `Core Radar Facility` / `Prime Core` / `Mother-Mass`: Crowned star / double-ring emblem (`★`)
-       - `Prime Seed` / `Prime Conduit` (`218 / 219` unrooted core delivery pods): Faceted seed-diamond enclosing an unlit core ring (`◈`), upgrading to `★` only when rooting completes
-       - Uprooted crawling Amalgam organs (`334–351`): Retain their organ role frame with a forward locomotion chevron tick while crawling, locking back to a static installation frame once rooted
-       - `Nutrient Vesicle` (`313` non-controllable logistics glob): Compact `50%`-scale resource bead dot (`•`) along active logistics corridors, excluded from combat army badges so theater formations stay uncluttered
-  2. **Fill & Outline**: Seat color fill + `1.6 px` `#090D14` border.
-  3. **Bottom `Tech Tier` Marks**: `1`, `2`, or `3` crisp `#FFFFFF` pips for `T1`, `T2`, `T3`; full-width `#FFFFFF` bottom bar + inner core ring for `Experimental`.
-  4. **Height Band** for identified Air and Submerged units. Distinguish low from high flight and shallow from deep submergence without reusing seat color, changing the domain silhouette or obscuring the tier marks.
-  5. **Faction** through the edge treatment of each identified symbol. Preserve the shared base shape and use squared chamfers for Atlas, acute facets for Lattice and rounded lobes for Amalgam. Check all three in monochrome at actual display size.
-
-When a visually identified Atlas core is airborne, keep its core identity legible alongside its air domain and height band. An unidentified contact must not disclose core status. Enemy observers receive no last-core marker or hidden core totals across Atlas, Lattice or Amalgam. See [ADR-0011](adr/0011-team-view-information-boundary.md), [ADR-0025](adr/0025-lattice-multi-core-topology-and-optical-cloak.md) and [ADR-0026](adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md).
-
-Up close, show height through placement, parallax and shadows on the receiving surface. At tactical distance use lightweight side marks and vertical guides. Retain the side mark at full map. Keep vertically aligned symbols separately readable without moving the underlying units. Unit details report Combat Domain, the assigned band where applicable and current Simulation Height. A bank, bob or camera movement cannot change the readout. Allow height aids to be hidden and suppress them in clean view. Unidentified contacts reveal neither band nor height, including through guide length or placement.
-
-### 4.2 Three Intel States
-
-Start in omniscient view. During a live match, a team view exposes only that team's information. Apply the same permissions to world rendering, camera behavior, HUD, charts, ledger, AI events and location links. Hide enemy production, economy and decision details, including totals that reveal them indirectly. Restore the full record for post-match analysis.
-
-Under [Atlas Q308](gameplay/atlas.md#挂件与敌方情报), an optically identified enemy Universal Factory shows its installed gantry and visible retooling motion. During retooling, keep the old gantry readable and use a neutral motion that conceals the next type. Only reveal the new gantry once installed and under optical observation. Keep the product, queue, progress ring, percentages and energy warnings private. A change of product on the same gantry must not trigger a visible gantry swap. Once optical contact ends, stop updating the gantry even if a radar or sonar track continues.
-
-Under [ADR-0011](adr/0011-team-view-information-boundary.md), apply matching optical boundaries to Lattice and Amalgam: an optically identified enemy `208 War-Gate` reveals its Land versus Water structural variant, completed tier rings and `Disconnected` dark-grey state while hiding its interior warp-wireframe product, queue and `BP` multiplier; Lattice `Optical Cloak` / `233 Veil` shrouded units and Amalgam stealth predators / rooted `334–336` ambush pods completely cull all meshes, shadows, wakes, ripples and veil rings for enemy observers outside `≤4.5` proximity (showing only standard anonymous radar or sonar contacts when tracked) until weapon fire/work (`2.0 s` reveal) or frame 1 of Amalgam's `0.7 s` boiling uncloak wind-up; Amalgam bio-vein guide threads clip cleanly at the enemy optical vision boundary so they never point through fog toward an unobserved `Mother-Mass`.
-
-- **`Optical Vision`** — Visible model or exact tactical role and tier symbol with seat identity.
-- **`Radar Contact`** (`Land` / `Sea Surface` / `Air` without optical identification) uses a hollow square and a horizontal velocity vector.
-- **`Sonar Contact`** (`Submerged` & `Sea Surface` via hydrophone): Expanding `#38BDF8` concentric acoustic pulse ring + small center diamond.
-
-Under the [combat domain and intel rules](gameplay/domains-intel.md#发现与识别), both signals report combat domain, horizontal position and horizontal velocity. A surface target detected by both sensors counts once. Hide live unit identity, seat, faction, tier, health, height band and exact height until optical identification. Show any previous identification separately with its observation time.
-
-With no contact, hide the target entirely. A [historical observation](gameplay/domains-intel.md#接触变化) may focus the camera on its recorded position only. On any change of observer or identification, suppress unauthorized shadows, trails, wakes and persistent traces immediately. Diving towards a sonar contact must reveal neither a model nor its depth. Even friendly shot paths and effects must conceal hidden impact points and unobserved results under [ADR-0022](adr/0022-contact-targeting-and-hidden-height.md). Switching from omniscient view must also clear unauthorized event focus and cached readouts.
+| 三维环绕检视 | 选定任意目录条目自由环绕旋转、无极缩放，并在黎明、正午、黄昏三档光照预设间一键切换。 |
+| 模拟尺寸套合校验 | 叠加显示该单位只读的[模拟水平占地圆、模拟体高与上下垂直净空框](height-and-range.md#模拟尺寸与通行)，标明基准模拟高度与所属高度层，确保修改外观网格绝不越界或篡改模拟碰撞数据。 |
+| 全动作状态回放 | 逐项播放待机、起步、巡航、转向、开火、受击反馈与摧毁解体动作（预研中的未来动作与现行实机战斗动作明确分开标注）。 |
+| 单色与多席位辨识 | 在 8 种席位归属色与纯单色剪影模式间即时切换；支持将两个不同阵营或同一单位的新旧两个版本并排同机位、同光照、同动作帧同步对比。 |
+| 多级细节与面数统计 | 支持强制锁定 `LOD0` 至 `LOD3` 逐档检视或切回按屏幕投影尺寸自动切换，实时显示当前资产的三角面数与可用渲染开销指标（缺失项显式标明；单模预览开销不替代 `4v4` 实机性能测试）。 |
+| 参数微调快速重绘 | 调整暴露的外观比例或动作幅度参数后即时重绘对比（仅暴露确有美术决策价值的参数；任何外观微调均不得改动稳定 `Unit ID`、模拟尺寸、高度层、垂直净空、真实移速与攻击结算时序）。 |
 
 ---
 
-### 4.3 Visual prototype checks
+## 4. 战略缩放（`Strategic Zoom`）与三态情报视觉语言
 
-Before producing the full roster, build these three T1 land units in Unity. Each fills the Frontline Combat role, so differences in tier and role cannot give away faction identity.
+### 4.1 五层连续观察尺度与多级细节（LOD）切换
 
-| Faction | Unit and catalog ID | What to look for |
-| --- | --- | --- |
-| Atlas | Linebacker (111) | A heavy chassis settles after a turn while articulated parts move independently. |
-| Lattice | Dart (214) | A hovering body glides as facets align and light gathers for a brief beam. |
-| Amalgam | Lobe Guard (311) | The leading edge spreads before the body follows. Watch the outline change as a spore separates. |
-
-For each unit, show movement, turning, attacking, reacting to a hit and destruction. Watch the same action up close and while zooming through the detail transitions. Use the [blind review](#44-clean-view-and-faction-recognition) to check recognition in motion.
-
-Keep live matches faithful to current combat rules. Use separate animation studies for future mechanics. In particular, demonstrate an Amalgam limb extending, striking and retracting in the study. Melee will require proximity in a later combat specification. The study must never suggest a melee hit during a live ranged attack.
-
-Use the [interactive study](../prototype/strategic-zoom/index.html) for visual reference. Press **5** to watch the Amalgam outline stretch, separate and flow together, then **G** for monochrome. The repeating merge is an animation study only. Press **1** and check consecutive Atlas emissions from the side and above. Freeze each first frame to check the active tip, flash and trail after a change in orientation or model scale. Repeat these checks in Unity with interpolated poses and during LOD changes.
-
-Use one representative unit per faction, a structure, a ramp, a wooded cliff and a shoreline. Record the same sequence from ground level, aircraft follow and full map.
-
-1. Pass an aircraft above a land unit and then a ship. Check vertical separation, surface shadows and continuous arc visibility from the side. Orbit and zoom out without a focus jump or duplicate symbols.
-2. Check silhouettes in monochrome, then restore seat colors. Verify that vegetation leaves the ramp readable and contact-only targets reveal no model, shadow or trail.
-   Check vertically aligned units at tactical distance and on the full map. Confirm that both bands are distinguishable, that tier marks stay readable and that losing identification removes every height cue.
-3. Compare fixed views and continuous zoom against matched [performance samples](performance-evidence.md). Include dense Lattice, low-angle long views and the 3,600 / 6,000 / 10,000 stress tiers. Record frame P95/P99, presentation CPU time and GPU time where available. Report unavailable counters explicitly. Check identical match state across camera paths within the same build.
-
-The existing overhead measurements establish a baseline. They do not establish performance for the new views.
-
-### 4.4 Clean view and faction recognition
-
-The [comparison guide](replays/comparison/README.md) covers the editor preview, Spectator keys, capture commands and blind scoring. Both controls work separately or together and preserve camera controls, pause, speed changes and the selected observer's intel limits.
-
-- **H** hides the HUD and all auxiliary overlays, including names, badges, tactical symbols and faction identifiers.
-- **G** replaces seat colors with one common identification color across units and effects. Desaturating different colors alone would leave brightness clues.
-
-For the blind review, introduce the three factions briefly. Show six clips with **H** and **G** active, one close and one tactical view for each pairing (Atlas–Lattice, Atlas–Amalgam, Lattice–Amalgam). Each clip should show a local engagement where units are still visible. Ask the viewer to identify both sides and explain what movement or action gave each away.
-
-Record correct identifications and the viewer's explanations separately. The initial target is both sides correct in at least five of six clips, with recognizable cues the viewer can describe. Review the target after the first session. A prepared set of clips alone does not establish a pass.
-
-### 4.5 Camera controls and following
-
-Start in Free Orbit. Orbit any battlefield point or identifiable object. Free Flight allows independent translation, ascent, descent and first-person viewing within the map. In either mode, respect the terrain, buildings, map bounds and observer intel. Scale the closest distance to the subject so an ordinary unit can fill most of the view without the camera entering its model. Allow low angles that show aircraft undersides, ship profiles, cliff faces and the scale of an Experimental unit.
-
-| Input | Spectator action |
+| 观察尺度 | 观战者画面核心呈现内容 |
 | --- | --- |
-| Click | Select an identifiable unit or structure for observation |
-| Double-click | Focus and follow the selected object in any combat domain |
-| Left drag | Orbit the focus, including during follow |
-| Right or middle drag | Pan and release follow |
-| Wheel | Zoom continuously between detail and the full map |
-| WASD | Pan or move in Free Flight |
-| Esc | Release follow |
-| Space | Pause or resume the match |
+| 单兵特写（Unit Detail） | 贴近地表、空中或水下的透视机位，清晰展现侧面装甲/有机轮廓、炮塔或晶瓣分件运动 |
+| 局部交战（Local Engagement） | 同屏看清低空掠过的战机、跨越地形落差的立体抛物线弹道、水面航迹与短促受击特效 |
+| 战术俯视（Tactical） | 编队阵型、三大阵营深墨描边剪影、8 席归属色与坡道悬崖通行关系优先于细碎表面装饰 |
+| 战区纵览（Regional） | 简化三维剪影随植被和细小粒子淡出而平滑交接为战术符号 |
+| 全图俯瞰（Full Map） | 正交俯视完整框住整张对战地图，一眼纵览战略地形格局、矿区分布与高对比度全图战术符号 |
 
-Free Follow tracks position while the viewer chooses the angle and distance. Chase Follow eases behind and above the direction of travel, filtering out roll and vibration. Aircraft default to Chase Follow and other objects to Free Follow. Allow switching and manual orbit in either mode.
+镜头跟随时锚定可见单位经帧间插值后的三维中心，独立平滑相机轨迹以滤除表现层的机身侧倾与引擎震颤，严防镜头穿入地形岩壁或建筑内部；向全图拉远时逐步削弱目标自身飞行高度对构图的牵引，并在目标被摧毁或失去本队合法目视权限时平滑释放跟随（严禁借匿名雷达或声呐信号标继续暗中锁定跟随隐藏单位）。
 
-When zooming out, gradually reduce the target's influence on framing. Reversing before the full map is displayed returns to the target if it remains identifiable. Once the full map is displayed, scrolling in over terrain or water releases follow and zooms toward the pointer. Scrolling over the HUD or map margins leaves follow intact. Panning, choosing another object, destruction or losing identification cancels the previous follow, even at full map. Release camera motion smoothly without sampling any newly hidden position. Radar and sonar contacts alone never authorize a follow.
+系统按每个可见物体的屏幕投影像素尺寸逐物体独立判定网格与特效 LOD（同一帧画面中，贴近镜头的战机可渲染 `LOD0`，而远方地面集群同时渲染 `LOD2` 或 `LOD3`；完全隐藏的迷雾层跳过更新并在暴露当帧即时刷新）。保留早期 `62%～46%` 缩放区间的图标混合曲线作为调优参照，投影两端严格遵循 [ADR-0010](adr/0010-continuous-spectator-projection.md)。
 
-**Underwater observation.** Allow a continuous passage through the water surface to explore the seabed or follow an identified submerged unit. Use light attenuation, underwater fog and suspended particles to convey depth. Keep the waterline and seabed readable from both sides. Entering the water grants no additional vision.
+| 细节层级 | 核心可读内容 |
+| --- | --- |
+| `LOD0` | 近景完整几何体块、独立活动分件、精细材质高光与微妙机械/有机次级动作 |
+| `LOD1` | 简化三维主体结构、主武器开火/转向核心动作与主要局部特效 |
+| `LOD2` | 保留阵营标志性几何特征的三维高对比战术剪影 |
+| `LOD3` | 全图平面战略战术符号（严格受当前观战视角情报权限过滤） |
 
-**Later work.** Director Mode will select viewpoints around match events and yield to manual input. Spec B provides the camera controls it will use. Automatic event selection and editing belong to a separate specification.
+相邻层级切换采用带迟滞区间（进入阈值与退出阈值错开）的过渡策略，杜绝临界距离高频闪烁跳变，并在切换全程保持动作状态与持续特效挂点不断裂。
 
-### 4.6 Spec B frame-time targets
+- **针对 [ADR-0007](adr/0007-spectator-interpolation-over-fixed-simulation-ticks.md) 交叉淡入淡出的 B3 实机防重影例外（[#66](https://github.com/QzKING2023/RTS_Demo/issues/66)）**：当全图战术符号为防堆叠而发生空位偏移时，若将三维模型与偏移后的战术符号同时半透明叠加淡入淡出，会导致同一单位在屏幕上短暂分身成两个目标并干扰鼠标点选。因此，凡已注册多级细节网格的单位（首批包含阿特拉斯轻型坦克 `111`、地面侦察车 `113`、工程兵 `106`，晶格网络“晶镖”悬浮战梭 `214` 以及融聚母群多叶卫体 `311`），统一在屏幕投影尺寸低于 `40 px` 时**独占切换**为战术符号，放大回到 `48 px` 时切回三维战术剪影，全图最远端一律显示战术符号（其余尚未注册多级网格的单位与建筑暂保留原有过渡，标定截图见 [B3 轻型坦克标定帧](replays/b3/linebacker.md)）。
 
-Use frame P95 on the reference machine. Report views and workloads separately. Apply the [benchmark budget check](benchmark.md#benchmark-budget-check) before planning or running measurements.
+- **全图战略战术符号编码矩阵（Strategic Theater Symbols）**：
+  1. **外框基础几何形状（编码作战域与战场职责）**：
+     - **空中单位（`Air`）**：前掠三角箭头（`▲`）
+     - **水下单位（`Submerged`）**：水线横杠下方的倒置龙骨三角（`▼`）
+     - **陆地与海面单位（`Land` / `Sea Surface`）**：
+       - 前线作战 / 机动突袭 / 重型攻坚 / 反潜打击：利落方形或六角底盘框（`■`）
+       - 远程支援：`45°` 旋转菱形（`◆`）
+       - 侦察探测：正圆（`●`）
+       - 截击防空：外框内嵌水平防空横杠（`▬`）
+       - **已建成指挥核心**（阿特拉斯普通核心基地 / 行星要塞 / 核心雷达设施、晶格网络母核心 `201`、融聚母群母体核心 `301`）：带冠星徽 / 双环核心徽章（`★`）
+       - **未扎根母核投送晶舱**（晶格网络 T1 母核晶舱 `218` / T2 重母核晶舱 `219`）：内嵌未点亮核环的切面晶种菱形（`◈`），仅在抵达陆地完成扎根读条后升级为正式指挥核心星徽（`★`）
+       - **拔根蠕动挪位中的融聚母群活体器官（`334～351`）**：在保留原器官职能外框的同时附加前进方向小箭头刻度，重新扎根部署后锁回静态设施外框
+       - **营养囊球（`313` 不可手动操控实体物流球）**：沿活跃补给走廊移动的 `50%` 缩微紧凑资源圆点（`•`），不混入常规作战部队编队徽章，防止全图兵团态势被物流矿球淹没
+  2. **填充与描边**：席位归属色实心填充，外加 `1.6 px` 宽的 `#090D14` 深色硬边。
+  3. **底部科技阶梯刻度**：`T1`、`T2`、`T3` 分别在符号底部绘制 `1`、`2`、`3` 颗锐利的 `#FFFFFF` 纯白星点；**实验级巨兽（`Experimental`）** 绘制等宽 `#FFFFFF` 纯白底托横条并内嵌核心内环。
+  4. **高度层区分（已目视识别的空中与水下单位）**：在不占用席位归属色、不破坏作战域基础外框且不遮挡底部科技阶梯白点的前提下，通过轻量级侧边翼标区分低空/高空、浅潜/深潜。
+  5. **阵营微边缘特征（已目视识别符号）**：在共用上述通用职责底形的基础上，通过符号边角处理传达阵营身份——阿特拉斯采用硬朗方正倒角，晶格网络采用锐角内切折面，融聚母群采用圆润有机弧角（须在实际屏幕显示尺寸的纯单色模式下通过辨识核验）。
 
-| View or workload | Frame P95 | Interpretation |
+当已获光学目视识别的阿特拉斯核心建筑处于低空飞行转移状态时，战术符号须同时清晰保留其“指挥核心星徽身份”与“当前空中低空层状态”；而未获目视识别的纯雷达回波绝不能泄露该目标是核心建筑。三大阵营的存活指挥核心均严禁向敌方观察者显示任何“最后一座核心”特殊标记或隐藏核心总数（遵循 [ADR-0011](adr/0011-team-view-information-boundary.md)、[ADR-0025](adr/0025-lattice-multi-core-topology-and-optical-cloak.md) 与 [ADR-0026](adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md)）。
+
+高度辅助读数规范：近景依靠空间透视视差与受光面投射阴影直观呈现高度；战术俯视距离启用轻量级垂直引线与侧边高度刻度，全图视图仅保留侧边刻度并确保同一水平坐标上下重叠的不同高度层符号分开可读（不移动底层真实模拟位置）。选中单位详情面板精确显示其所属作战域、高度层与当前确定性模拟高度（`Simulation Height`），表现层的侧倾、起伏或镜头旋转绝不改变该数值；高度辅助引线支持手动开关并在纯净视图下自动隐藏；未获目视识别的匿名回波信号严禁通过引线长短或图标偏移泄露高度层与真实深度。
+
+<a id="42-three-intel-states"></a>
+### 4.2 三态情报与迷雾剔除边界
+
+对局默认以全知视角启动；在实时对局途中切换至任一队伍观战视角时，三维世界渲染、自由相机碰撞与跟随、双翼 HUD、时间折线图、8 席汇总账本、AI 决策事件流及点击跳转坐标，必须**同步严格执行该队伍的实时情报权限**，彻底隐藏敌方在制兵种、私有经济库存、未暴露产线与暗中决策（包括任何能通过总和反推敌方家底的汇总数字），待比赛正式结束进入赛后复盘时再恢复完整全局记录。
+
+- **阿特拉斯重工敌方母厂目视边界**：依据[通用母厂外露挂件情报规则](gameplay/atlas.md#挂件与敌方情报)，处于己方实时光学目视下的敌方通用母厂（108）如实展示当前已安装的陆军、空军或海军外露龙门挂件以及正在改装的机械动作（`3 秒` 改装期间保持原挂件可见并播放不暴露下一方向的通用改装动画，仅在改装完成且仍处光学目视下才切换显示新挂件）；厂内具体在制兵种、待产队列、贴地进度环、百分比与能量停滞警告一律严格隐藏，同挂件内中途转产也不得触发可见的挂件抽换特效；一旦失去光学目视，即使雷达回波持续追踪也立即停止更新挂件状态。
+- **晶格网络与融聚母群敌方目视及隐身剔除铁律**：依据 [ADR-0011](adr/0011-team-view-information-boundary.md)，处于实时光学目视下的敌方晶格 **折跃坞口（208）** 公开其陆地或水面锚定构型、已完成升阶晶冠与断网休眠暗灰态，但严格隐藏井内待产单位扫描线框、队列进度与子网建造算力超频倍率；晶格网络的 **4 款相位折射光学隐身单位**（含 **T3“帷幕棱镜” 233** 覆盖范围内未破隐的友军）以及融聚母群的 **近战拟态猎杀者与扎根态活体隐身伏击塔（`334～336`）**，在距敌方观察者超过 `4.5` 世界单位且未处于破隐窗口时，必须在敌方队伍视角下**完全剔除三维网格、阴影、水面尾波、涟漪与帷幕边界环**（被敌方雷达或声呐捕获时仅绘制标准匿名探测信号标），直至晶格单位开火/作业触发 `2.0 秒` 强制显形，或融聚母群猎杀/伏击单位进入 `0.7 秒` 银白沸腾显形前摇的第 `1` 帧；此外，融聚母群暴露在局部视野内的生物引导脉线**必须在敌方光学视野边缘处干净裁切消隐**，严禁透过迷雾指向远端未暴露的母体核心（301）。
+
+**三种实时探测状态的视觉符号定义**：
+- **光学视野（`Optical Vision`）**：完整渲染带席位归属色的三维模型，或在全图尺度下显示精确标明兵种职责、科技阶梯、阵营边角与高度层的战术符号。
+- **雷达信号（`Radar Contact`）**（针对陆地、海面、空中未获光学目视的目标）：显示匿名空心方框配实时水平速度矢量线。
+- **声呐信号（`Sonar Contact`）**（针对水下潜航与海面未获光学目视的目标）：显示向外扩散的 `#38BDF8` 同心声学脉冲环配中心小菱形标。
+
+按照[作战域与探测识别规则](gameplay/domains-intel.md#发现与识别)，雷达与声呐回波仅汇报目标所在的作战域、实时水平位置与水平移动速度（同时被雷达与声呐捕捉的海面目标自动去重计为一个信号），在取得光学目视前一律隐藏具体兵种、所属席位、阵营、科技阶梯、当前生命值、高度层与精确高度；若该目标此前曾被目视识破过，带时间戳的[历史最后观测记录](gameplay/domains-intel.md#接触变化)须与当前实时匿名回波分开标注。
+
+完全无信号的敌方目标在队伍视角下彻底剔除不渲染；点击历史观测记录仅允许将相机定位至当时记录的静态旧坐标。每当切换观战队伍或目标失去识别状态时，必须当帧立即清除未授权的残余阴影、尾迹、水波与贴地微标签；自由相机潜入水下靠近纯声呐信号时绝不能刷出潜艇模型或泄露下潜深度；遵循 [ADR-0022](adr/0022-contact-targeting-and-hidden-height.md)，即便是本队单位向迷雾回波开火的弹道与命中特效，也不得泄露未观测到的真实受击高度与战果；从全知视角切入队伍视角时同步清空未获授权的事件焦点与缓存统计读数。
+
+---
+
+<a id="43-visual-prototype-checks"></a>
+### 4.3 代表单位视觉原型核查
+
+在铺开全阵容三维建模前，先在 Unity 工程内用同一前线作战职责（`Frontline Combat`）下的三款 `T1` 陆战代表样模打通完整渲染与动作验收，排除科技阶梯与职责差异对阵营辨识度的干扰：
+
+| 阵营 | 代表单位与目录编号 | 核心动态与轮廓检查重点 |
+| --- | --- | --- |
+| **Atlas**（阿特拉斯重工） | **T1 轻型坦克（Linebacker，111）** | 转向制动后厚重底盘点刹回稳，独立旋转炮塔与双管交替后坐机械感分明 |
+| **Lattice**（晶格网络） | **T1“晶镖”悬浮战梭（Dart，214）** | 锐角悬浮机身顺滑掠行，两侧前掠刀翼在开火前向中轴聚拢对齐并射出瞬发光束 |
+| **Amalgam**（融聚母群） | **T1 多叶卫体（Lobe Guard，311）** | 行进时前缘厚叶先行铺展牵引主体跟进，开火瞬间前叶张开分离射出流银电浆团 |
+
+每款代表单位均须完整展示巡航移动、转向、开火攻击、受击反馈与摧毁解体五类状态，在贴地特写与连续拉远跨越各档 LOD 过渡时反复核查，并配合下节[纯净视图真人盲评](#44-纯净视图与阵营盲评识别)检验运动辨识度。
+
+实机对局表现必须忠实于当前代码已实装的战斗结算规则；尚未实装的新战斗机制（如需要贴身边缘接触判定的近战劈刺）统一放在独立动画预研场景中验证，严禁在现行远程开火对局中播放容易令人误判为近战命中的虚假动作。参照[浏览器交互原型](../prototype/strategic-zoom/index.html)核查细节：按 **`5`** 键观察融聚母群轮廓拉伸、分离与汇合，再按 **`G`** 键切为单色模式检视剪影；按 **`1`** 键从侧面与俯视两个角度逐帧冻结检查阿特拉斯双管火炮在不同朝向与缩放比例下的炮口焰、弹体首帧起点与尾迹对齐精度，并在 Unity 帧间插值与 LOD 切换过程中复现同等严丝合缝的表现。
+
+**标准多机位与性能联动核查流程**（在同一测试场景内布置三大阵营代表单位、建筑、坡道、覆林高台悬崖与海岸线，依次从贴地平视、战机追踪跟随与全图正交俯瞰三条机位录制同一交战片段）：
+1. 让一架战机依次掠过陆地单位与海面舰船正上方，从侧面机位检查垂直高度分层、地表投射阴影以及高抛弹道弧线的连续可见性；环绕旋转并拉远至全图，确认全程无焦点跳帧、无双图标重影。
+2. 切换纯单色模式核验三阵营剪影区分度后再恢复席位归属色；确认崖顶与坡道旁的装饰植被不遮挡坡道通行导向纹，确认仅有雷达或声呐回波的目标零模型、零阴影、零尾迹外泄；在战术俯视与全图视图下检查同一水平坐标上下交叠的单位，确认高低两档高度层清晰可辨、底部科技阶梯白点不被遮挡，且一旦失去光学目视立即清除一切高度引线提示。
+3. 将固定机位与连续战略缩放路径同既有[性能取证基线](performance-evidence.md)横向对照（覆盖高密度晶格光束子网、低俯角远眺长视距，以及 `3,600 / 6,000 / 10,000` 三档合成压力测试），完整记录帧耗时 `P95 / P99`、表现层 CPU 耗时与 GPU 耗时（硬件不可采样的计数器须显式注明），并验证同一构建包在不同镜头运动路径下的底层对局模拟摘要完全一致（早期纯正交俯视测得的性能数据仅作历史基线，不能直接替代新透视近景与战机追踪机位的实测证据）。
+
+<a id="44-clean-view-and-faction-recognition"></a>
+### 4.4 纯净视图与阵营盲评识别
+
+[六段交战画面盲评操作指南](replays/comparison/README.md)详细规定了编辑器预览、观战模式快捷键、录屏命令与盲评计分表。以下两项纯净视图开关支持单独或组合启用，开启期间完整保留自由镜头控制、暂停、倍速调节以及当前所选观战队伍的情报迷雾边界：
+
+- **`H` 键（隐藏界面叠加层）**：一键隐藏全部观战 HUD 及场景辅助叠加信息（包括单位名称、贴地状态微标签、全图战术符号与阵营徽章）。
+- **`G` 键（统一单色模式）**：将场上所有单位、建筑与武器特效的席位归属色统一替换为同一种中性识别色（若仅对原本不同的席位色做简单去饱和度处理，仍会残留明度深浅差异泄露阵营或队伍线索，故必须统一色值）。
+
+开展真人盲评时，先向受试观察者简要介绍三大阵营的外观与动作设定，随后在同时开启 **`H`** 与 **`G`** 的状态下播放 `6` 段局部交战短片——覆盖“阿特拉斯对晶格”“阿特拉斯对融聚母群”“晶格对融聚母群”三组对阵，每组各含一段近景特写与一段战术俯视画面。请受试者分别指出画面中交战双方的阵营名称，并口述自己是根据哪项轮廓或动作细节认出双方的。
+
+测试记录须将“阵营指认准确率”与“受试者口述识别依据”分开归档：首轮达标线为 **`6` 段短片中至少 `5` 段双边阵营全部指认正确，且受试者能说出具体可辨的造型或动作特征**（单靠提前剪辑好视频素材本身不视为验收通过，须以真实盲评记录为准）。
+
+### 4.5 观战相机操控与目标跟随
+
+对局启动默认进入**自由环绕（`Free Orbit`）**模式，支持围绕战场上任意地面/水面坐标或已获目视识别的单位建筑旋转俯仰；切换至**自由飞行（`Free Flight`）**模式后，允许镜头在地图边界内自由平移、升降并以第一人称低视角漫游。两种模式下相机均须遵守地形与建筑防穿模约束、地图外框限制及当前观战队伍的情报可见性边界：最近贴近距离按目标体积自适应缩放，使常规单位既能占满大半画幅又不会让近裁剪面切入模型内部；低俯角机位须支持仰视战机机腹、平视战舰吃水线侧影、仰望悬崖绝壁并直观衬托实验级巨兽的庞大体量。
+
+| 键鼠输入 | 观战相机响应动作 |
+| --- | --- |
+| 鼠标左键单击 | 选中一个已获目视识别的单位或建筑进行观察 |
+| 鼠标左键双击 | 将镜头焦点锁定至所选目标，并在任意作战域内启动平滑跟随 |
+| 按住左键拖拽 | 围绕当前焦点旋转俯仰观察（在目标跟随期间同样可用） |
+| 按住右键或中键拖拽 | 平移战场焦点，若处于跟随状态则立即解除跟随 |
+| 鼠标滚轮 | 在单兵近景特写与全图正交俯瞰之间连续无极缩放 |
+| `W / A / S / D` | 平移地面焦点，或在自由飞行模式下驱动镜头空间漫游 |
+| `Esc` | 主动解除当前目标跟随 |
+| `Space`（空格键） | 暂停或继续推进对局 |
+
+- **自由跟随（`Free Follow`）与追踪跟随（`Chase Follow`）**：自由跟随仅同步目标的三维平移位置，观察视角与远近完全由观战者自控；追踪跟随则自动平滑收拢至目标前进方向的后上方，并滤除机身翻滚与高频抖动。空中飞行器默认启用追踪跟随，地面、海面与水下目标默认启用自由跟随，观战者可在两种跟随模式间随时切换或手动拖拽环绕。
+- **缩放与失联释放规则**：在跟随状态下向外滚轮拉远时，逐步减弱被跟随目标高度与偏移对全图取景框的牵引；若在抵达全图最远端之前反向滚轮拉近，只要目标仍保持可见识别状态即平滑退回该目标身边；一旦拉到最远端全图视图后将鼠标移至地形或水面上方向内滚轮放大，则自动解除旧跟随并朝鼠标指向的战场坐标精准拉近（若鼠标停在 HUD 面板或棋盘外边框上滚动则保留原跟随目标）。手动平移视角、改选其他目标、被跟随目标阵亡或驶入迷雾失去光学识别时，均立即取消跟随，并让相机基于最后一帧合法可见速度平滑减速停稳，**绝不采样迷雾中隐藏的新坐标，纯雷达或声呐匿名信号标也绝不允许触发双击跟随**。
+- **水下穿行观察**：允许自由相机连续穿过水面潜入海底观察海床地貌或跟随已获目视识别的潜艇，依靠随深度递增的光照衰减、水下体积雾与悬浮微粒传达深海氛围，确保从水上俯视与从水下仰视均能清晰辨认水平面与海床边界；**相机机身潜入水下纯属切换观察机位，绝不赋予当前观战队伍任何额外的水下视野**。
+- **远期扩展（导演模式 `Director Mode`）**：后续版本将围绕大规模交火、分基地扩张与指挥核心斩首危机自动调度导播机位，并在检测到观战者手动键鼠输入时即时让出控制权；本阶段（Spec B）先行交付导演模式所需的全部底层相机运动与跟随能力，自动事件导播逻辑另立独立规格设计。
+
+<a id="46-spec-b-frame-time-targets"></a>
+### 4.6 观战视角帧耗时目标（Spec B）
+
+统一在基准参考机型上以帧耗时第 95 百分位数（`Frame P95`）考核，按不同观察机位与负载场景分列报告。规划、启动或续跑任何性能测量前，必须先执行[性能测试预算检查](benchmark.md#benchmark-budget-check)。
+
+| 观察机位或测试负载场景 | 帧耗时 `P95` 目标 | 考核定位说明 |
 | --- | ---: | --- |
-| Normal 4v4 with at least 3,000 mobile units | ≤16.67 ms | Spec B delivery requirement |
-| Near-ground close-up and aircraft follow | ≤16.67 ms each | Spec B delivery requirement |
-| Full-map view | ≤8.33 ms | High-performance goal |
-| Standard synthetic 3,600 at 1× | ≤8.33 ms | Existing stress target |
-| Synthetic 6,000 at 1× | ≤16.67 ms | Existing stress target |
-| Synthetic 10,000 at 1× | ≤33.33 ms | Challenge target |
+| 普通 `4v4` 实战会战（全场至少 `3,000` 个活跃机动单位） | `≤ 16.67 ms` | Spec B 正式交付硬性要求（60 FPS 级流畅度） |
+| 贴地近景特写机位与空中战机追踪跟随机位 | 各 `≤ 16.67 ms` | Spec B 正式交付硬性要求 |
+| 全图战略正交俯瞰机位 | `≤ 8.33 ms` | 高性能流畅目标（120 FPS 级余量） |
+| 标准合成压力测试（`3,600` 单位，`1×` 倍速） | `≤ 8.33 ms` | 既有基准压力测试回归目标 |
+| 大规模合成压力测试（`6,000` 单位，`1×` 倍速） | `≤ 16.67 ms` | 既有高负载压力测试回归目标 |
+| 极限合成挑战测试（`10,000` 单位，`1×` 倍速） | `≤ 33.33 ms` | 架构极限挑战目标（30 FPS 级不崩盘） |
 
-Keep existing benchmark verdicts, P99 checks, speed checks and legacy release thresholds intact. Report the new Spec B requirements alongside them. Overhead results alone cannot establish close-up or aircraft-follow performance.
+测量时完整保留既有的性能基准判定流程、`P99` 尖峰核查、模拟倍速推进校验及首版基础发布底线（`P95 <= 33.3 ms`），将上表 Spec B 分机位高帧率目标与既有指标并列汇报；单凭高空俯视机位测得的达标结果，不能替代贴地近景特写与战机追踪跟随机位的专项实测。
+
 ---
 
-## 5. Spectator HUD & Collapsible Analytics Layout (`16:10` & `16:9`)
+## 5. 双翼观战 HUD 与可折叠统计复盘面板布局（适配 `16:10` 与 `16:9`）
 
-Keep the central battleground unobstructed at both `2560×1600` (`16:10`) and `2560×1440` (`16:9`). The full data descriptions below apply to omniscient viewing and post-match review. In live team views, [observer permissions](#42-three-intel-states) also govern the UI.
+在 `2560 × 1600`（`16:10`）与 `2560 × 1440`（`16:9`）两种目标分辨率下，界面布局均须让出开阔无遮挡的中央主战场视口。下文描述的完整数据字段适用于默认全知视角与赛后复盘；在实时队伍观战视角下，所有面板读数与事件条目同样严格受[队伍情报可见性权限](#42-三态情报与迷雾剔除边界)过滤。
 
-1. **Top-Center Tug-of-War Header (`min-width: 680 px`, `height: 53 px`)**:
-   - Left/Right: Team Alpha vs Team Bravo surviving core count (`4/4`), active mobile unit count, and aggregate `Mass/s` income, underlined by a live two-color tug-of-war ratio bar (`#00E5FF` vs `#FF6D00`).
-   - Under [Q250](gameplay/atlas.md#核心建筑与席位存亡), [Q444](gameplay/lattice.md) and [Q453](gameplay/amalgam.md), a single seat of any faction may own several surviving cores (`Core Structures`, `Prime Cores`, or `Mother-Masses`). The example `4/4` reports surviving seats per team and sets no maximum on per-seat core count. A single core loss alone does not imply a seat elimination. Apply the same observer restrictions to any aggregate.
-   - Center: Match clock (`MM:SS`), simulation speed controls (`0.5× / 1× / 2× / 4× / Pause`), `⚙ Matchmaker / Batch Runner` modal toggle, and `📊 Analytics (Tab)` drawer toggle.
-2. **Dual-Wing 8-Seat Stack (Left Wing = Team Alpha Seats 1–4; Right Wing = Team Bravo Seats 5–8; `width: 244 px`)**:
-   - Each card carries a `4 px` left seat-color bar, monochrome-readable faction geometric badge, seat title, `T1..EXP` badge, `Mass` storage bar + `±M/s` net rate, `Energy` storage bar + `±E/s` net rate (`Amalgam` displays aggregate `Mother-Mass` biomass reserve + in-transit/retained flux instead of Energy), and a single-line faction status readout (e.g. Lattice active `BP` supply/load, Amalgam surviving `Mother-Mass` count).
-   - **Anomaly States**: `Stall` highlights card border `#FFC400` with `0.9 Hz` pulsing alert text; `Disconnected` / `Degeneration` surface compact faction badges; `Assassination` dims card to `40%` alpha grayscale while surviving teammates remain active.
-3. **Top-Right Performance Telemetry Pill (PRD #22)**:
-   - Always-accessible compact monospace readout: `Frame ms` (with `P95 <= 33.3 ms` indicator), `Sim ECS ms`, `Active Mobile Units`, and `Peak In-Flight Projectiles`.
-4. **Collapsible Bottom Analytics & Post-Match Drawer (`Tab` shortcut, `height: 248 px`, nestled between wings at `left/right: 268 px`)**:
-   - Collapsed state: Compact bottom-center pill showing the latest `Faction Doctrine` event (`▲ 📊 Analytics (Tab)`).
-   - Expanded state (togglable anytime during live observation and **automatically opened upon team victory/defeat**):
-     - **Time-Series Line Charts (`Painter2D`)**: Supports toggling between **Team Aggregate** (shaded area + `2.4 px` stroke) and **All 8 Seats** (`1.7 px` per-seat strokes), timeline event pins (major `Reclaim` / devour spikes, new `Prime Core` rooted, `Disconnected` cuts, `Mother-Mass` `Degeneration`, `Experimental` / `Bloom Titan` completions, `Assassination` eliminations), and mouse hover time-scrubbing crosshair.
-     - **8-Seat Comparative Ledger Table**: Tabular side-by-side numeric comparison across all 8 seats.
-     - **AI Faction Doctrine Stream**: Timestamped feed translating upper Strategic AI role requests into per-faction doctrine actions ([ADR-0003](adr/0003-two-tier-role-utility-ai-with-faction-doctrines.md)).
-5. **Matchmaker & Batch Balance Modal (`⚙`)**:
-   - Unified dark-slate modal configuring `1v1 / 2v2 / 3v3 / 4v4` seats, factions, teams, map seed, and multi-match batch run count, outputting per-match records and aggregate win-rate breakdowns separated by faction vs. spawn side.
+1. **顶部中央双队拉锯摘要栏（`min-width: 680 px`，`height: 53 px`）**：
+   - **左右对称态势区**：并排对比 Alpha 队与 Bravo 队的**当前存活席位数**（如 `4/4`）、场上活跃机动单位总数与全队每秒物质总收入，底部衬以实时动态消长的双色拉锯比例条（`#00E5FF` 对 `#FF6D00`）。
+   - **多核心计数说明**：依据阶段 02B 至 02D 定稿的多核心存亡制度，三大阵营的单个席位均可同时拥有多座存活指挥核心（阿特拉斯核心建筑、晶格母核心或融聚母群母体核心），不设每席核心数量上限，失去单座核心并不代表该席位被淘汰；顶栏 `4/4` 明确统计每支队伍尚未出局的存活席位数量，且在实时队伍视角下任何汇总指标均不得反向泄露迷雾中敌方的隐藏产能或未暴露核心数。
+   - **正中控制区**：显示比赛时钟（`MM:SS`）、模拟倍速切换组（`0.5× / 1× / 2× / 4× / Pause`）、对局配置与批量测试弹窗按钮（`⚙ Matchmaker / Batch Runner`）以及底部统计抽屉开关按钮（`📊 Analytics (Tab)`）。
+2. **左右双翼 8 席实时状态卡栈（左翼排列 Alpha 队 1～4 号席位，右翼排列 Bravo 队 5～8 号席位；单侧宽 `width: 244 px`）**：
+   - 每张席位卡左侧嵌 `4 px` 宽的席位归属色竖条，依次排布单色可辨的阵营几何徽标、席位名称、最高科技阶梯徽章（`T1..EXP`）、物质储量条与每秒净收支率（`±M/s`）、能量储量条与每秒净收支率（`±E/s`；无能量系统的融聚母群在此位置改为展示全席母体核心总物质储量及在途囊球/囊泡蓄留流量），以及一行阵营专属核心状态读数（例如晶格网络当前活跃建造算力供给与负载、融聚母群当前存活母体核心数量）。
+   - **异常与淘汰状态视觉反馈**：发生资源停滞（`Stall`）时卡片外框高亮为 `#FFC400` 并以 `0.9 Hz` 频率脉动闪烁告警文字；发生分支断网休眠（`Disconnected`）或母体退化降阶（`Degeneration`）时亮出紧凑阵营状态徽标；当该席位失去最后一座指挥核心被斩首淘汰（`Assassination`）而同队仍有盟友存活时，卡片整体降为 `40%` 不透明度的去色灰阶状态。
+3. **右上角常驻性能遥测胶囊**：
+   - 全程常驻紧凑等宽数字读数：实时帧耗时毫秒数（`Frame ms`，附 `P95 <= 33.3 ms` 达标指示灯）、ECS 模拟步耗时（`Sim ECS ms`）、场上活跃机动单位总数（`Active Mobile Units`）以及当前窗口同时在途飞行弹体峰值（`Peak In-Flight Projectiles`）。
+4. **底部可折叠战局统计与赛后复盘抽屉（快捷键 `Tab`，展开高度 `height: 248 px`，嵌于左右双翼之间 `left/right: 268 px`）**：
+   - **折叠态**：收束为屏幕底部正中的紧凑单行胶囊，滚动显示最新一条阵营 AI 关键决策记录（`▲ 📊 Analytics (Tab)`）。
+   - **展开态**（观战途中可随时开关，**正式决出队伍胜负时自动展开进入赛后复盘**）：
+     - **多序列时间折线图（`Painter2D` 矢量绘制）**：支持在**双队汇总模式**（半透明面积填充配 `2.4 px` 主折线）与 **8 席独立分线模式**（`1.7 px` 八色分席折线）之间一键切换；时间轴上方挂载关键战局事件锚点（大规模残骸回收或吞噬峰值、晶格新母核心扎根建成、分支断网休眠、融聚母群母体退化降阶、实验级巨兽建成破茧、席位斩首淘汰），并支持鼠标悬停十字准星逐秒回查历史读数。
+     - **8 席并排分类汇总账本**：横向对齐展示全部 8 个席位的客观物理真值收支、建造、战损与伤害对比表。
+     - **阵营 AI 决策事件流**：带时间戳滚动展示下层阵营 AI 策略层（`FactionDoctrine`）如何将上层战略 AI 的战场职责请求落实为具体的造兵、升阶、转产、子网延伸或母体分裂行动（遵循 [ADR-0003](adr/0003-two-tier-role-utility-ai-with-faction-doctrines.md) 与 [ADR-0024](adr/0024-policy-authority-and-candidate-actions.md)）。
+5. **对局配置与批量平衡测试弹窗（`⚙`）**：
+   - 采用统一的深石板灰模态面板配置 `1v1 / 2v2 / 3v3 / 4v4` 席位规模、各席阵营、队伍归属、地图与随机种子以及连续批量运行场数；运行结束后直接输出逐局完赛/未决明细以及按“阵营对阵”与“地图出生位置”分别拆解的汇总胜率表。

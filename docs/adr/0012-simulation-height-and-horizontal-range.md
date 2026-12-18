@@ -1,14 +1,14 @@
-# Separate simulation height, horizontal range and height eligibility
+# 分离模拟高度、水平射程与高度层交战资格
 
-Enlarging the underwater space only in the spectator view would give the camera and the simulation different terrain. Change the actual geometry while retaining the [stepped map](0002-stepped-elevation-grid-maps.md) and horizontal navigation. Keep the map footprint of a given range predictable by evaluating horizontal distance separately from combat domain and height eligibility.
+若仅在观战渲染层拉大水下视觉空间，会导致自由相机看到的地形与底层模拟判定的地形脱节。因此，我们在保留[离散海拔阶梯网格](0002-stepped-elevation-grid-maps.md)与水平面网格寻路的前提下直接调整真实世界几何落差，并将“战场水平面距离”与“作战域及高度层交战资格”分开判定，使给定射程在地图平面上的覆盖半径始终直观可预期。
 
-## Consequences
+## 影响与约束
 
-- Use one world reference. Allow deep-water depth, shallow-water depth, plain-to-plateau rise and flight height to vary independently. Ramps connect the actual elevations of adjacent tiers. The values in the [geometry comparison](../height-and-range.md) are examples.
-- Unit definitions own the horizontal footprint, simulation body height, required clearance above and below, and applicable height band. [Visual bounds](0013-unit-presentation-assets.md) can change independently. Validate the space with simple shapes before producing models.
-- Assign one of two bands within Air (low or high) or Submerged (shallow or deep). Low flight follows terrain smoothly. High flight maintains a comparatively stable world altitude. Shallow divers can enter coastal shallows where the whole footprint, body and clearances fit. Deep divers have stricter depth requirements. Check passage along ramps and connectivity from spawn and production exits for each applicable movement profile. Autonomous band changes and full 3D pathfinding remain outside this decision.
-- Keep [horizontal movement and separation](0006-shared-traversal-data-and-local-routing.md) within each band. Different bands can share a horizontal position when their vertical extents clear one another. Check the same rule at spawn, at production exits and during movement, including over ramps. Land and Sea Surface retain their shared occupancy rules.
-- Horizontal range uses inclusive center-to-center distance in the map plane. Domain and height eligibility can exclude an otherwise in-range pair. Keep spatial interactions in 3D. This decision leaves existing area effects and intel rules unchanged.
-  - [ADR-0020](0020-attack-paths-and-interception.md) retains that range for ranged attacks and their predicted aim points. Melee reach is a separate contact test between the edges of the participants’ simulation footprints.
-- Use committed simulation height for rules. Interpolation, waves, banking and camera motion affect presentation only. Preserve [observer permissions](0011-team-view-information-boundary.md) across height changes.
-- Spec B0 uses [controlled scenarios](../height-and-range.md#规则验证场景) and an independent debugging scene to select the first values for heights, dimensions, bands and eligibility. Preserve the previous version as a [historical baseline](../height-and-range.md#旧版对照基线) without maintaining a second ruleset. Spec B builds on the validated configuration.
+- 全系统共用单一世界空间垂直基准，允许深海深度、浅滩水深、平原至高台落差以及空中飞行高度各自独立标定，坡道连接相邻海拔阶梯的真实高度（[空间几何对照文档](../height-and-range.md)中的数值为验证示例）。
+- 单位数据定义独立持有水平模拟占地半径、模拟体高、上下所需垂直净空（`Vertical Clearance`）及所属高度层（`Height Band`），与[纯视觉包围盒](0013-unit-presentation-assets.md)彻底解耦；在批量制作正式三维模型前，先使用基础几何体校验通行与遮挡空间。
+- 在空中（`Air`）与水下（`Submerged`）作战域内部各划分两档高度层——空中分为**低空**与**高空**（低空随地形平滑起伏，高空保持相对稳定的世界海拔），水下分为**浅潜**与**深潜**（浅潜单位在水平占地、体高与上下净空均能容纳时可驶入近岸浅滩，深潜单位则受更严格的深水净空限制）。每种移动类型均须在出生点、生产出口及坡道沿线校验通行连通性；单位自主切换高度层与全三维自由寻路不在本决策范围内。
+- 同一高度层内部继续沿用[水平移动与碰撞分离规则](0006-shared-traversal-data-and-local-routing.md)；处于不同高度层的单位只要彼此垂直体高与净空互不重叠，即可共享同一水平面坐标（在开局生成、工厂交付出口、常规行军及跨越坡道时执行同一套净空检查；陆地与海面单位保留既有平面占位互斥规则）。
+- 远程武器的水平射程统一按地图水平面上的中心点包含距离（`<= Range`）判定，再结合目标作战域与高度层交战资格过滤（即使水平距离在射程内，高度层不匹配或被悬崖遮挡的目标仍会被排除），三维空间弹道遮挡、范围爆炸与情报规则保持不变。
+  - [ADR-0020](0020-attack-paths-and-interception.md) 将这一水平中心距射程延续至远程武器及其提前量预判瞄准点；近战攻击则单独采用双方模拟占地边缘之间的接触距离与高度可达性判定。
+- 所有规则结算严格读取已提交的确定性模拟高度；帧间插值、海浪起伏、机身侧倾与镜头运动仅影响视觉表现，并在高度变化全程遵守[队伍视角情报边界](0011-team-view-information-boundary.md)。
+- 高度空间前置验证阶段（Spec B0）通过[受控规则验证场景](../height-and-range.md#规则验证场景)与独立调试场景敲定首版高度落差、模拟尺寸、高度层与交战资格参数，将旧版扁平高度参数封存为[历史对照基线](../height-and-range.md#旧版对照基线)而不再维护双套并行规则集；后续三维战场视觉表现（Spec B）直接建立在该验证配置之上。
