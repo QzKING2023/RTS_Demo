@@ -76,9 +76,11 @@ namespace RtsDemo.Tests.PlayMode
                     float free = 0, constrained = 0, motion = 0;
                     var end = direction < 0 ? SpectatorView.FullMap : SpectatorView.Near;
                     Vector2 pixel = view.WorldToScreenPoint(point);
-                    for (int i = 0; i < 100 && zoom.CurrentView != end; ++i)
+                    const int wheelSteps = 34;
+                    double deadline = double.PositiveInfinity;
+                    for (int i = 0; zoom.CurrentView != end && Time.unscaledTimeAsDouble < deadline; ++i)
                     {
-                        if (i < 34)
+                        if (i < wheelSteps)
                         {
                             pixel = view.WorldToScreenPoint(point);
                             Assert.That(zoom.OnBattlefield(pixel), Is.True, $"{point} {pixel}");
@@ -88,6 +90,9 @@ namespace RtsDemo.Tests.PlayMode
                         Vector2 last = view.WorldToScreenPoint(point);
                         var previous = zoom.ZoomPercent;
                         yield return null;
+                        // The wheel eases for 120 ms after the last input, even in a paused match.
+                        // Count unscaled time so fast renderers cannot exhaust a frame budget early.
+                        if (i == wheelSteps - 1) deadline = Time.unscaledTimeAsDouble + .21;
                         Assert.That((zoom.ZoomPercent - previous) * direction, Is.Positive);
                         Assert.That(view.transform.position.y, Is.GreaterThan(6 + view.nearClipPlane));
                         Vector2 current = view.WorldToScreenPoint(point);
