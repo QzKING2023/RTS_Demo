@@ -43,11 +43,11 @@
 
 ## 从开局到破局
 
-- **出生区基础自给。** 开发[出生区的 3 个矿点](economy.md#出生区与外围矿点)并配齐供电后，可维持一条基础速率的 T1 产线。优先扩张、先出兵、投资科技和先防守都应有成立的条件。外围矿点能更快扩大工业规模，升矿和后期物质制造让受围一方保留长期发展的机会。
+- **出生区基础自给。** 开发[出生区的 3 处矿点](economy.md#出生区与外围矿点)并配齐供电后，可维持一条基础速率的 T1 产线。优先扩张、先出兵压制、投资科技与先行设防都应有成立的条件。外围矿点能更快扩大工业规模，升级采集设施与后期建造物质制造器则让受围困的一方保留长期发展的机会。
 - **会战转移主动权。** 主力覆灭的一方可能丢掉领土、收入或发展机会。若其后方经济与生产体系仍在，应有重组部队的机会。胜方能否利用这段时间巩固优势，以及哪方控制残骸，都会影响下一轮交战。
 - **高阶产量。** T3 与实验级巨兽均无专属数量上限，同一席位可生产多台同型巨兽。资源、产能、科技、生产周期、战损和阵营专属代价共同限制数量。全局人口或总单位上限留待独立讨论。
 - **三种破局途径。** 三方均须具备正面突破、战略级破局和斩首的能力。正面突破依靠军团和巨兽取得局部优势。战略级破局通过长期投入迫使对方改变固守策略。斩首保留了绕过经济差距直接淘汰席位的可能。高阶远程火炮、核弹等仅是候选例子，具体单位、建筑与阵营归属留待分阵营设计。
-- **超长局与僵局。** 只要仍有实质性战略变化，超过一小时也允许继续。双方长期重复交战却没有进展时，批量分析可以另记僵局或未决，保留诊断依据。按[ADR-0014](../adr/0014-match-duration-and-assassination.md)区分批跑诊断与正式胜负。首版不引入定时缩圈、强制资源枯竭或到时按经济判胜。
+- **超长局与僵局。** 只要仍有实质性战略变化，超过一小时也允许继续。双方长期重复交战却没有实质进展时，批量对局分析可以另记为僵局或未决对局，并保留诊断依据。按 [ADR-0014](../adr/0014-match-duration-and-assassination.md) 严格区分批量对局测试诊断与正式胜负结算。首版不引入定时缩圈、强制资源枯竭或到时按经济判胜。
 
 ## 待验证的局面
 
@@ -70,11 +70,11 @@
 | 3v3 | 24 秒 | 3 分 00 秒 |
 | 4v4 | 45 秒 | 10 分 15 秒 |
 
-这些样本无法单独说明席位数对时长的影响。四场 Atlas 母厂均停在 T1。Amalgam 的首个母体在开局时已达 Experimental，4v4 的 6 号席位终局存活 252 个母体。[C0 产能统计](../../Assets/RtsDemo/Tests/PlayMode/OrdinarySpectatorPlayModeTests.cs#L239)取生产者达到过的最高阶。[实验级巨兽统计](../../Assets/RtsDemo/Simulation/SeatLedger.cs#L23)排除指挥核心。
+这些样本无法单独说明席位数对时长的影响。四场对局中阿特拉斯重工的通用母厂（108）均停留在 T1；融聚母群的首只母体核心（301）在 C0 旧参数下开局即达到实验级体量门槛，4v4 对局的 6 号席位终局存活了 252 只母体核心。[C0 产能统计](../../Assets/RtsDemo/Tests/PlayMode/OrdinarySpectatorPlayModeTests.cs#L239)取生产者达到过的最高阶梯，[实验级巨兽统计](../../Assets/RtsDemo/Simulation/SeatLedger.cs#L23)则排除指挥核心。
 
 ## 长局设计与现行实现的差距
 
-- **02 与 03 · 高阶部队何时真正成军。** [现有阵容](../../Assets/RtsDemo/Units/UnitRosterFactory.cs#L28)中 Atlas 和 Lattice 的 T3 与实验级均有重型攻坚单位。[普通局 AI 的升阶判断](../../Assets/RtsDemo/AI/SeatDevelopment.cs#L107)主要比较已有和待解锁职能的优先级，已有职能的强化版本很难单独促成升阶。Amalgam 的[母体体量](../../Assets/RtsDemo/Simulation/AmalgamMechanics.cs#L45)开局即达到实验级门槛，但[分裂](../../Assets/RtsDemo/Simulation/AmalgamMechanics.cs#L206)仍须由单个母体支付成本。后续分别记录解锁、可支付、实际成兵和同时在场数量。
+- **阶段 02（玩法定型）与阶段 03（对战 AI）· 高阶部队何时真正成军。** [现有阵容](../../Assets/RtsDemo/Units/UnitRosterFactory.cs#L28)中阿特拉斯重工和晶格网络的 T3 与实验级均有重型攻坚单位。[普通对局 AI 的升阶判断](../../Assets/RtsDemo/AI/SeatDevelopment.cs#L107)主要比较已有和待解锁战场职责的优先级，已有职责的强化版本很难单独促成升阶。融聚母群的[母体核心体量](../../Assets/RtsDemo/Simulation/AmalgamMechanics.cs#L45)在现行代码中开局即达到实验级门槛，但[分裂出兵](../../Assets/RtsDemo/Simulation/AmalgamMechanics.cs#L206)仍须由单只母体核心独立支付成本。后续验证需分别记录解锁资格、可支付时刻、实际成军与同时在场数量。
 - **整局验证 · 时长覆盖。** [C0 整局测试](../../Assets/RtsDemo/Tests/PlayMode/OrdinarySpectatorPlayModeTests.cs#L115)的 36,000 Tick 只覆盖 20 分钟模拟时间，45 分钟需要 81,000 Tick。后续验证要区分测试超时和实际终局。
-- **09 · 长局复盘。** [观战曲线](../../Assets/RtsDemo/Presentation/Spectator/SpectatorTimeSeries.cs#L129)默认容量为 3,600 个采样点。每秒采样一次时，约一小时后会[覆盖最早的数据](../../Assets/RtsDemo/Presentation/Spectator/SpectatorTimeSeries.cs#L246)。超长局需核对战后能否追溯开局决策。
-- **批跑 · 未决记录。** [C0 批跑](../../Assets/RtsDemo/Presentation/Spectator/BatchMatchRunner.cs#L91)在实际终局后写入带胜方的比赛结果。[Q235～Q239、Q241～Q243](strategy-endgame.md#长局与僵局)确认僵局诊断和批跑单列两类未决记录，待实现与验证。
+- **阶段 09（观战与复盘）· 长局复盘数据留存。** [观战曲线](../../Assets/RtsDemo/Presentation/Spectator/SpectatorTimeSeries.cs#L129)默认容量为 3,600 个采样点。每秒采样一次时，约一小时后会[覆盖最早的数据](../../Assets/RtsDemo/Presentation/Spectator/SpectatorTimeSeries.cs#L246)。超长局需核对战后能否完整追溯开局阶段的决策。
+- **批量对局测试 · 未决记录。** [C0 批量对局运行器](../../Assets/RtsDemo/Presentation/Spectator/BatchMatchRunner.cs#L91)目前仅在实际终局后写入带胜方的比赛结果。[战略博弈与终局分册](strategy-endgame.md#长局与僵局)已明确五维度僵局诊断规则，并在批量对局统计中单列“持续僵局”与“达到时长上限”两类未决记录，待代码实装与验证。
