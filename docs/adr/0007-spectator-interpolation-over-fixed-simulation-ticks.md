@@ -1,8 +1,8 @@
-# Interpolate spectator movement between fixed simulation ticks
+# 在固定模拟 Tick 之间对观战画面进行运动插值
 
-The simulation advances at 30 ticks per second of match time while the spectator view renders at an independent frame rate. The view interpolates unit motion between consecutive simulation snapshots, accepting up to one tick of visual latency for smoother movement. The simulation and batch runner depend only on committed tick state, so display refresh rate and Strategic Zoom cannot affect the match.
+底层确定性战斗模拟以每秒 30 Tick 的固定比赛时间步长推进，而观战视角则按独立帧率渲染画面。表现层在相邻两个已提交的模拟快照之间对单位位置与朝向进行平滑插值（接受最多 1 Tick 的纯视觉显示延迟以换取流畅运动）；底层模拟与批量对局测试仅依赖已提交的整数 Tick 状态，因此显示器刷新率高低与战略缩放操作绝不会影响任何比赛结算结果。
 
-## Consequences
+## 影响与约束
 
-- Interpolated poses stay in the presentation layer. Visibility follows the selected observer's permitted intel, including during view transitions.
-- Fully hidden layers can skip repeated updates. Refresh them when they become visible and preserve the Strategic Zoom crossfade.
+- 插值计算所得的过渡姿态严格留在表现层；模型与特效的可见性在镜头切换与插值全程均须遵守当前观战视角获准掌握的情报边界。
+- 完全处于视野外的隐藏渲染层可跳过重复姿态更新，待进入可见范围时再即时刷新，并保持战略缩放切换期间的平滑过渡表现。

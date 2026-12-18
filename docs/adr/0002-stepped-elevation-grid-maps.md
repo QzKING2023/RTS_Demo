@@ -1,9 +1,9 @@
-# Discrete stepped elevation grid maps instead of continuous Terrain meshes
+# 采用离散海拔阶梯网格地图取代连续 Terrain 地形网格
 
-In a 2.5D top-down viewport with `Strategic Zoom` and true 3D ballistic trajectories across four `Combat Domain` spaces (`Land`, `Sea Surface`, `Submerged`, and `Air`), continuous `UnityEngine.Terrain` slopes make cliff line-of-fire occlusion ambiguous to read and costly to query at multi-thousand-unit scale. We represent maps as a discrete 2D grid of `Elevation Tier` levels (deep seabed, coastal shallows, plains, and cliff plateaus) connected by explicit passable ramps and generated with mirror or rotational symmetry around `Mass Deposit` clusters. This gives Burst flow-field pathfinding and analytical ballistic occlusion `O(1)` cell lookups while keeping elevation advantages visually unmistakable in 2.5D.
+在兼具战略缩放（`Strategic Zoom`）与跨陆地、海面、水下、空中四层作战域（`Combat Domain`）真实三维弹道的战场上，若采用连续起伏的 `UnityEngine.Terrain` 斜坡，不仅会让悬崖射界遮挡难以肉眼判读，也会在数千单位同屏时带来高昂的射线查询开销。因此，我们将地图表示为由离散海拔阶梯（`Elevation Tier`：深海海床、近岸浅滩、陆地平原与高台悬崖）构成的二维网格，相邻高度层通过显式可通行坡道连通，并围绕物质矿点（`Mass Deposit`）群采用镜像或旋转对称布局。这样既能让 Burst 流场寻路与解析式弹道遮挡保持 `O(1)` 网格查表效率，也能让高低台地形优势在俯视战场上清晰易读。
 
-## Consequences
+## 影响与约束
 
-- Map authoring and procedural generation emit grid blueprint data (`Elevation Tier`, ramp orientation, water plane, and `Mass Deposit` coordinates) rather than sculpted `UnityEngine.Terrain` assets, using connected coastal/inland-sea layouts that avoid pure-island transport-ferry deadlocks.
-- [Q321–Q322](../gameplay/economy.md#出生区与外围矿点) place natural deposits on buildable land only, including coastal and island sites. Keep the same per-seat reference counts on naval maps. Allocate expansion and contested sites to suitable land, preserving symmetry, access and space for the intended facilities. Water crossings remain relevant to [expansion and reinforcement](../gameplay/domains-intel.md#对照局面).
-- Cliff traversal blocking and low-angle projectile occlusion resolve deterministically against grid `Elevation Tier` edges rather than mesh raycasts.
+- 地图制作与程序化生成统一输出网格蓝图数据（海拔阶梯、坡道朝向、水平面高度与物质矿点坐标），不使用雕刻式 `UnityEngine.Terrain` 资产；海陆混合地图须保持连通的沿海或内海通道，避免纯孤岛布局导致早期运输死锁。
+- 按照[天然矿点分布规则](../gameplay/economy.md#出生区与外围矿点)，所有天然物质矿点仅生成在可建造陆地上（含海岸与岛屿），海战地图同样沿用每席基准矿点数量并合理分配至对称可建陆地，预留采集与储仓空间；跨水路线继续在[水上扩张与兵力增援](../gameplay/domains-intel.md#对照局面)中发挥战术价值。
+- 悬崖通行阻断与低仰角直射弹道遮挡直接依据网格海拔阶梯棱线做确定性几何结算，不调用三维网格射线检测。

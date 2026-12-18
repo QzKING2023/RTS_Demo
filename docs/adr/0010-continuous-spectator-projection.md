@@ -1,9 +1,9 @@
-# Transition from perspective close-ups to an orthographic full map
+# 从近景透视投影连续过渡至全图正交俯视投影
 
-The [browser study](../../prototype/strategic-zoom/README.md) uses perspective throughout, while the original Unity spectator and its framing checks assume an orthographic camera throughout. Perspective gives close views depth and parallax, and orthographic framing keeps the full map at a uniform scale. Keep one continuous [Strategic Zoom](0008-stylized-3d-battlefield-and-strategic-zoom.md) across the waterline, ground and air, gradually reducing perspective until the camera reaches an orthographic overhead view.
+早期的[浏览器战略缩放视觉原型](../../prototype/strategic-zoom/README.md)全程采用透视相机，而 Unity 工程最初的观战视角与构图校验则全程假定采用正交相机。透视投影能赋予近景特写良好的立体纵深与高低视差，正交俯视则能让全图战略视图在各个角落保持一致的比例尺。因此，我们在跨越水下、地面与空中的同一套连续[战略缩放（`Strategic Zoom`）](0008-stylized-3d-battlefield-and-strategic-zoom.md)过程中平滑收敛透视视场角，使相机从近景透视自然过渡到最远端的正交全图俯瞰。
 
-## Consequences
+## 影响与约束
 
-- Preserve the apparent size and screen position of the focal area through the projection transition. At full map, fit the battlefield inside the available viewport. A followed unit can stay selected without shifting the map.
-- Derive projected size and check framing using the active view. The original orthographic scale calculation applies only at the orthographic endpoint. Test intermediate views for jumps and duplicate symbols in both zoom directions.
-- Keep camera movement independent of simulation and observer permissions. Crossing the waterline changes the view, while the same terrain, entity positions and intel rules continue to apply.
+- 在透视向正交连续过渡的全程保持焦点区域的屏幕位置与视觉表观尺度稳定；拉到全图最远端时将整张可玩战场完整收入可用视口，且处于跟随状态的选中单位保持高亮而不导致全图画面偏移。
+- 依据当前相机实时投影矩阵计算物体屏幕投影尺寸与取景范围（原有的纯正交比例尺公式仅在最远端正交终点生效），并在拉近与拉远双向缩放中逐段排查镜头跳变与战术符号重影。
+- 相机运动与投影变换严格独立于底层模拟及观战队伍权限：镜头穿入水下仅切换视觉观察机位，原有的地形网格、实体模拟坐标与队伍迷雾情报边界继续严格生效。

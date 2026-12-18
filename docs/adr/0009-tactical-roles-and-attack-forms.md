@@ -1,10 +1,10 @@
-# Separate tactical roles from attack forms
+# 将战场职责与具体武器攻击形式解耦
 
-The [strategic AI](0003-two-tier-role-utility-ai-with-faction-doctrines.md) needs a shared vocabulary for what a force contributes. The first roster already has a Lattice support unit, Secant, that uses an instant beam, and future Amalgam frontline units may fight in melee. Keep seven roles and describe how each unit acts separately, so changing an attack form leaves its role and strategic symbol intact.
+[上层战略 AI](0003-two-tier-role-utility-ai-with-faction-doctrines.md) 需要一套跨阵营通用的标准词汇来描述各战线缺少哪类作战力量。然而在首版兵种目录中，晶格网络的远程支援单位 **T2“割线”折射曲射炮（Secant，215）** 早期曾探索光束或电浆形态，而融聚母群的前线或猎杀单位又包含贴身近战攻击。因此，我们将“兵种承担哪七类战场职责（`Tactical Role`）”与“武器采用哪种物理攻击形式（`Attack Form`：近战、瞬发光束、飞行弹体）”彻底分开描述，确保调整某款兵种的开火方式时，不会破坏其战场职责标签与全图战略缩放符号。
 
-## Consequences
+## 影响与约束
 
-- Frontline Combat (前线作战) replaces Direct Frontline (直射前排). Ranged Support (远程支援) replaces Indirect Artillery (曲射火炮). The initial release and existing assets retain their original identifiers. These terminology changes leave current match behavior unchanged.
-- Each faction must be able to meet the strategic needs across its roster. Faction doctrines can meet them with different unit counts, combinations of duties and progression paths. Individual tiers can have different coverage.
-- A unit can have multiple attack forms. Independent actions can overlap, especially on advanced and Experimental units. A presentation that infers a single action from faction, role or chassis would lose those distinctions.
-- Spec B validates the [three representative units](../art-bible.md#43-visual-prototype-checks) against current match events. New gameplay, including concurrent attacks and proximity-dependent melee, belongs to a later combat specification. Animation studies can explore it separately.
+- 中文职责命名中，以**前线作战（`Frontline Combat`）**取代早期带有武器形态暗示的“直射前排（`Direct Frontline`）”，以**远程支援（`Ranged Support`）**取代“曲射火炮（`Indirect Artillery`）”；既有代码与资产内部保留原枚举标识符以兼容存档与测试，纯术语更名不改变现行对局模拟行为。
+- 三大阵营各自必须能够依靠本阵营完整兵种谱系独立回应全部七类战场职责需求，允许各阵营 AI 策略层通过不同的兵种数量配比、主副职责组合与科技攀升路线达成目标，不要求单一科技阶梯机械对齐。
+- 单个单位（尤其是高阶精锐与实验级巨兽）可同时配备多种独立运作的攻击形式；表现层必须按具体武器挂点与实际攻击事件驱动动画特效，不得仅凭所属阵营、主职责或底盘类别硬猜单一开火动作。
+- 视觉升级阶段（Spec B）先用[三款代表性 T1 前线单位](../art-bible.md#43-visual-prototype-checks)对照现行模拟交战事件完成动作与特效验证；多武器并发开火与基于边缘接触判定的近战规则归入后续战斗规格实现，独立动作预研不提前混入现行实机规则。

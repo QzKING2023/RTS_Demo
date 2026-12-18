@@ -1,11 +1,11 @@
-# Keep unit presentation assets separate from match definitions
+# 将单位外观表现资产与对局模拟定义彻底分离
 
-The same catalog drives both the spectator and simulation-only batch matches. A visual definition keyed by stable Unit ID lets a designer replace an editor-generated mesh with an externally refined one without changing a unit's rules or pulling art into the batch runner. Default to automated generation in the Unity editor so a designer can review and revise the roster without hand modeling.
+实时观战模式与无渲染批量对局测试共用同一份单位目录。通过以稳定单位编号（`Unit ID`）为键将视觉表现定义独立拆分出来，设计者可以随时将编辑器程序化生成的原型网格替换为外部精修的正式三维模型，既不会触动任何单位的战斗与通行规则，也不会把美术网格与材质拉进纯模拟批量对局测试。早期默认提供 Unity 编辑器内自动生成管线，方便设计者在无需手工建模的阶段快速审阅与迭代阵容轮廓。
 
-## Consequences
+## 影响与约束
 
-- The presentation definition owns mesh variants, materials, seat masks, moving parts, motion parameters, effect markers, visual bounds and wreckage. The simulation owns movement, clearance, height and match outcomes. Changing visual bounds cannot change occupancy.
-- Generate Linebacker (111), Dart (214) and Lobe Guard (311) in Unity without Blender. Use external refinement later only when it improves an asset or saves production work. Store the resulting Unity-ready assets so importing the project, building, playing and batch simulation never require Blender.
-- Use a separate [editor preview](../art-bible.md#37-unit-art-preview) that reads the same visual definitions as the spectator. Build the first three models before generalizing their controls. Only expose parameters that support a demonstrated art decision.
-- Use shared action states and faction-specific visual implementations. Follow [ADR-0009](0009-tactical-roles-and-attack-forms.md) when representing simultaneous actions and [ADR-0011](0011-team-view-information-boundary.md) when choosing what to display.
-- Validate the [three representative units](../art-bible.md#43-visual-prototype-checks) before expanding to the roster. Changing a model should leave the same-seed simulation digest unchanged.
+- 单位外观表现定义独立持有三档细节网格（LOD）、材质、席位色遮罩、可动分件枢轴、动作驱动参数、特效发射挂点、视觉包围盒与残骸外观；底层模拟定义则独占移动速度、垂直净空、模拟高度、水平占地半径与胜负结算，修改视觉模型尺寸绝不会改变任何模拟占位或命中判定。
+- 首期三阵营代表样模——阿特拉斯重工 **T1 轻型坦克（Linebacker，111）**、晶格网络 **T1“晶镖”悬浮战梭（Dart，214）** 与融聚母群 **T1 多叶卫体（Lobe Guard，311）**——支持直接在 Unity 内无 Blender 依赖生成；后续分批建模使用外部 DCC 工具（如 Blender / Arachne）精修后，统一将导出的 Unity 可用网格与烘焙资产入库，确保拉取工程、打包构建、运行对局与执行批量模拟测试全程无需本机安装 Blender。
+- 提供独立于实时对局的[编辑器单位美术预览场景](../art-bible.md#37-unit-art-preview)，与观战模式读取同一套视觉定义；先做通三款代表样模再提炼通用调节控件，仅暴露支撑明确美术决策的参数。
+- 采用跨阵营统一的动作状态枚举驱动各阵营专属的视觉表现实现：表现多武器并发动作时遵循 [ADR-0009](0009-tactical-roles-and-attack-forms.md)，过滤迷雾可见性与特效残留时严格遵循 [ADR-0011](0011-team-view-information-boundary.md)。
+- 在铺开全兵种阵容建模前先通过[三款代表单位视觉原型核查](../art-bible.md#43-visual-prototype-checks)；单纯替换或升级三维外观资产后，相同配置与相同随机种子的对局确定性模拟摘要（`TickDigest`）必须保持零漂移。

@@ -1,9 +1,9 @@
-# Share terrain traversal data and resolve congestion locally
+# 共享静态地形通行数据并在局部动态化解拥堵
 
-At match initialization, derive read-only traversal data from the generated map blueprint for each movement profile, including passable edges, connected regions and clearance. Strategic AI and movement share these data so that both respect the same Elevation Tier, ramp and Combat Domain rules. Keep four layers separate so that a moving unit can affect its neighbors without invalidating the terrain graph.
+在对局初始化阶段，直接从生成的地图网格蓝图中为每类移动底盘派生只读地形通行数据（包括可通行边、连通区域与净空约束）。上层战略 AI 与底层单位移动系统共享同一份通行数据，确保双方严格遵循一致的海拔阶梯（`Elevation Tier`）、坡道与作战域（`Combat Domain`）规则；同时将四层作战域的动态占位相互隔离，使单个移动单位在推挤或影响邻近单位时绝不会令底层静态地形图失效。
 
-## Consequences
+## 影响与约束
 
-- Static terrain data live for the match. Global planning reuses flow fields for compatible goals and movement profiles.
-- Local planning tracks building footprints as structures appear or disappear and can route around persistent congestion. Wreckage retains its existing traversal rules.
-- Movement checks actual unit footprints and resolves conflicts in a stable order on each movement plane. [ADR-0012](0012-simulation-height-and-horizontal-range.md) defines how air and submerged height bands share horizontal space and constrain passage.
+- 静态地形通行数据在整场对局期间常驻不变；全局路线规划针对相同目标区域与兼容移动类型复用多作战域流场。
+- 局部路径规划随建筑的新建或摧毁动态追踪建筑占地阻挡，并能绕开持续拥堵路段；战场残骸沿用不阻挡常规通行的既有规则。
+- 单位移动在各自的运动平面上检查真实模拟占地半径，并按确定性顺序消解碰撞冲突。[ADR-0012](0012-simulation-height-and-horizontal-range.md) 进一步定义了空中高低空与水下浅潜/深潜高度层如何共享水平坐标并约束垂直净空通行。
