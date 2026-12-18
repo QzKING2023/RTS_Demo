@@ -1,36 +1,35 @@
-# Domain Docs
+# 领域术语与架构决策文档使用规范
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+本文说明在阅读代码、撰写规格说明或讨论系统设计时，如何使用仓库根目录的 `GLOSSARY.md` 与 `docs/adr/` 下的架构决策记录（ADR），并同时遵守 [自然中文表达规范](communication-style.md)。
 
-## Before exploring, read these
+## 动手前先查阅的资料
 
-- **`GLOSSARY.md`** at the repo root, or
-- **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **仓库根目录的 `GLOSSARY.md`**：核对核心概念的定义以及中英文代码标识符的对应关系。
+- **`docs/adr/` 下与当前任务相关的 ADR**：了解既定的架构边界和规则取舍，避免重复推翻已确认的设计。
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+如果某份文档不存在，直接继续工作即可，无需专门提示缺失。在 `/domain-modeling`（或 `/grill-with-docs`）真正敲定新概念或重要架构取舍时，再按需补入对应条目。
 
-## File structure
+## 目录结构
 
-Single-context repo (most repos):
+本项目采用单一领域上下文布局：
 
-```
+```text
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
+│   ├── 0001-hybrid-ecs-simulation-without-rigidbody-physics.md
+│   └── ...
 └── Assets/
 ```
 
-## Use the glossary's vocabulary
+## 概念对齐与自然中文表达的平衡
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
+1. **核心机制不串味**：`GLOSSARY.md` 的作用是统一核心规则边界（例如区分“物质”与“能量”、区分“资源停滞”与“断网休眠”），并记录中文概念对应的英文代码名称。在规格书标题、测试命名与代码设计中，应保持概念边界一致，不要使用术语表中明确标注为“容易引发机制误解”的混淆词（例如不要把无能量设定的 Amalgam 写成“消耗法力”）。
+2. **说话写字要通顺**：`GLOSSARY.md` **不是**用来禁止日常自然汉语同义词的紧箍咒。面向用户沟通或撰写正文叙述时，应当按照 [自然中文表达规范](communication-style.md) 根据句子语境选用最通顺的说法（例如讨论 AI 代码模块时说“阵营 AI 策略 / 阵营决策层”，讨论打法时说“阵营作战思路”；讨论前线缺兵时说“缺少防空或前线职责的兵力”，讨论阵容表时说“兵种定位”），严禁机械套用直译词或生造缩略黑话。
+3. **保持术语表纯粹**：`GLOSSARY.md` 只放概念定义，不塞具体数值参数、公式推导、实现细节或 `Q` 题号修订流水账。
 
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
+## 显式指出与既有 ADR 的冲突
 
-## Flag ADR conflicts
+如果当前方案与某份既有 ADR 冲突，应直接说明冲突点与重开讨论的理由，而不是静默绕过：
 
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
-
-> _Contradicts ADR-0001 (...), but worth reopening because…_
+> _注意：此方案与 ADR-00XX（……）的既有约定不一致，建议调整的原因是……_
