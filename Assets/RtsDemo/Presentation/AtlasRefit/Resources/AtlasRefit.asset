@@ -1,0 +1,150 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 736399a28e892374ca0926bba2156bab, type: 3}
+  m_Name: AtlasRefit
+  m_EditorClassIdentifier: RtsDemo.Presentation::RtsDemo.Presentation.AtlasRefitLibrary
+  Finish: {fileID: 2100000, guid: 7e04b0d7ea6f42049980b196dfb7a9f1, type: 2}
+  Parts:
+  - Name: Float
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 7190559405476171523, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -8848281477235318570, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -4251097986635048519, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: Waterline
+      Offset: {x: 0, y: -0.913, z: 0}
+  - Name: MineLift
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: -5795915900815154773, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -3787013843763869667, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -8577865635391560271, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: RailStop
+      Offset: {x: -0.78, y: 0.53, z: 0}
+  - Name: MineCrown
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 8063239799800866400, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 5747199928086287185, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 3761975976436051308, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: BridgeTop
+      Offset: {x: 0, y: 0.601, z: 0.563}
+  - Name: AirDeck
+    Origin: {x: -0.7540002, y: -0.58666664, z: 0}
+    Near: {fileID: 6152200148258881681, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 4215008054763980870, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -592180464471084854, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: Deck
+      Offset: {x: -0.159667, y: 0.575, z: 0}
+  - Name: Slipway
+    Origin: {x: -0.7540002, y: -0.58666664, z: 0}
+    Near: {fileID: -462333531781784109, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 2008480144256289445, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 4169058945032019940, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: Slip
+      Offset: {x: -0.147333, y: -0.045, z: 0.468}
+  - Name: DockLift
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 403108394642604469, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -641139047047883992, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 2189263667646608722, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: DockSpine
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 4641244749617325235, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 3701914251389071505, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 3237668330394719027, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: DockHull
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: -8902199503442144742, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -2349886367661639096, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -1329254554262820653, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: FrontL
+      Offset: {x: 0.680667, y: -0.996333, z: 0.637667}
+    - Name: FrontR
+      Offset: {x: -0.680667, y: -0.996333, z: 0.637667}
+    - Name: RearL
+      Offset: {x: 0.680667, y: -0.996333, z: -0.637667}
+    - Name: RearR
+      Offset: {x: -0.680667, y: -0.996333, z: -0.637667}
+  - Name: BridgeWings
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 5996063571650904313, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -5789903616127856960, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -5789282285295715630, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: BridgeFins
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 2072689077869974983, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 2978388854188254257, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 5433590376741453278, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: SealedBay
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: -2161321001854543397, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -1677553754043902111, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -8871991530985960616, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: Bastion
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: 4523157027365349744, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -801822651498960163, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 6078226233131472930, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: Keep
+    Origin: {x: 0, y: 0.12580001, z: 0.006000042}
+    Near: {fileID: -4826550773347726214, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -6645123644935870801, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -8031937471015457931, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: Crest
+      Offset: {x: 0, y: 0.1066, z: 0.4414}
+  - Name: Aerial
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: -4262467034183159281, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: 1138698442338137693, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: 60932388295308095, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets: []
+  - Name: Scanner
+    Origin: {x: 0, y: 0.22000003, z: 0}
+    Near: {fileID: -7120393805649810074, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -4000483859261758382, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -6719369128961043022, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: Focus
+      Offset: {x: 0, y: 0.552154, z: 0.182253}
+  - Name: Parked
+    Origin: {x: 0, y: 0.22000003, z: 0}
+    Near: {fileID: -5162887348522448871, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -1092163587152390142, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -8988416050125267725, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: FoldedFocus
+      Offset: {x: 0, y: 0.241, z: 0}
+  - Name: CoreHull
+    Origin: {x: 0, y: 0, z: 0}
+    Near: {fileID: -4654825139516910089, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Middle: {fileID: -2839209966654734273, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Far: {fileID: -4402590488244696373, guid: b6a45e24ff962d248944814dc66bb3c6, type: 3}
+    Sockets:
+    - Name: AftL
+      Offset: {x: 0.696, y: -0.9976, z: -0.704}
+    - Name: AftR
+      Offset: {x: -0.696, y: -0.9976, z: -0.704}
+    - Name: ForeL
+      Offset: {x: 0.696, y: -0.9976, z: 0.704}
+    - Name: ForeR
+      Offset: {x: -0.696, y: -0.9976, z: 0.704}

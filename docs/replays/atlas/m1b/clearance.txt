@@ -1,0 +1,134 @@
+PASS cluster 3 land mines + 12 stores + 1 core, water stores 0
+PASS spread 3 land mines + 12 stores + 1 core, water stores 0
+PASS coast 3 land mines + 12 stores + 1 core, water stores 3
+PASS AtlasM1b.blend relative libraries 11 non-overlapping grid sites 12
+PASS AtlasM1bUpgrades.blend relative libraries 4 non-overlapping grid sites 15
+PASS GeneratorT2 editable groups 5 sockets 4
+PASS GeneratorT3 editable groups 8 sockets 7
+PASS MassStorage editable groups 3 sockets 2
+PASS EnergyStorage editable groups 3 sockets 2
+PASS MassFabricator editable groups 6 sockets 5
+PASS MassStorageT2 editable groups 3 sockets 2
+PASS MassStorageT3 editable groups 3 sockets 2
+PASS EnergyStorageT2 editable groups 3 sockets 2
+PASS EnergyStorageT3 editable groups 3 sockets 2
+PASS AtlasRefit editable groups 17 sockets 16
+VEHICLE 106 half-width, height (0.8720999360084534, 1.5857999324798584)
+VEHICLE 111 half-width, height (0.9927000403404236, 1.4957998991012573)
+LANE 175 LOD 0 106 open side 0.2066 roof 0.1355 world units
+LANE 175 LOD 0 106 closed (negative control) side -0.5777 roof -1.0572 world units
+LANE 175 LOD 1 106 open side 0.2469 roof 0.1705 world units
+LANE 175 LOD 1 106 closed (negative control) side -0.5777 roof -1.0572 world units
+LANE 175 LOD 2 106 open side 0.2596 roof 0.1651 world units
+LANE 175 LOD 2 106 closed (negative control) side -0.5704 roof -1.0572 world units
+LANE 108 LOD 0 106 rest side 0.2219 roof 0.1981 world units
+LANE 108 LOD 0 106 lowered side 0.2219 roof 0.0521 world units
+LANE 108 LOD 0 111 rest side 0.1415 roof 0.2581 world units
+LANE 108 LOD 0 111 lowered side 0.1415 roof 0.1121 world units
+LANE 108 LOD 1 106 rest side 0.2366 roof 0.1981 world units
+LANE 108 LOD 1 106 lowered side 0.2366 roof 0.0521 world units
+LANE 108 LOD 1 111 rest side 0.1562 roof 0.2581 world units
+LANE 108 LOD 1 111 lowered side 0.1562 roof 0.1121 world units
+LANE 108 LOD 2 106 rest side 0.2416 roof 0.2208 world units
+LANE 108 LOD 2 106 lowered side 0.2416 roof 0.0748 world units
+LANE 108 LOD 2 111 rest side 0.1612 roof 0.2808 world units
+LANE 108 LOD 2 111 lowered side 0.1612 roof 0.1348 world units
+PASS FBX 175 [12042, 4446, 823]
+PASS FBX 108 [7237, 1921, 298]
+PASS FBX 107 [4794, 1598, 300]
+PASS FBX 109 [4863, 1851, 339]
+PASS FBX 170 [8747, 2332, 479]
+PASS FBX 171 [13503, 4346, 991]
+PASS FBX 172 [1750, 820, 212]
+PASS FBX 173 [2774, 1038, 390]
+PASS FBX 174 [6295, 2623, 360]
+PASS FBX 172-2 [1958, 928, 236]
+PASS FBX 172-3 [2194, 1064, 260]
+PASS FBX 173-2 [4044, 1676, 524]
+PASS FBX 173-3 [5546, 2618, 754]
+PASS FBX 0 [17713, 7687, 1364]
+LANE 175 LOD 0 106 T3 open side 0.2066 roof 0.1355 world units
+LANE 175 LOD 0 106 T3 closed control side -0.5777 roof -1.0572 world units
+LANE 108 LOD 0 106 T3 Gantry 0 side 0.2219 roof 0.1981 world units
+LANE 108 LOD 0 106 T3 Gantry 0.5 side 0.2219 roof 0.1251 world units
+LANE 108 LOD 0 106 T3 Gantry 1 side 0.2219 roof 0.0521 world units
+LANE 108 LOD 0 111 T3 Gantry 0 side 0.1415 roof 0.2581 world units
+LANE 108 LOD 0 111 T3 Gantry 0.5 side 0.1415 roof 0.1851 world units
+LANE 108 LOD 0 111 T3 Gantry 1 side 0.1415 roof 0.1121 world units
+LANE 108 LOD 0 106 T3 AirDeck 0 side 0.2219 roof 0.1981 world units
+LANE 108 LOD 0 106 T3 AirDeck 0.5 side 0.2219 roof 0.1251 world units
+LANE 108 LOD 0 106 T3 AirDeck 1 side 0.2219 roof 0.0521 world units
+LANE 108 LOD 0 111 T3 AirDeck 0 side 0.1415 roof 0.2581 world units
+LANE 108 LOD 0 111 T3 AirDeck 0.5 side 0.1415 roof 0.1851 world units
+LANE 108 LOD 0 111 T3 AirDeck 1 side 0.1415 roof 0.1121 world units
+LANE 108 LOD 0 106 T3 Slipway 0 side 0.2219 roof 0.1981 world units
+LANE 108 LOD 0 106 T3 Slipway 0.5 side 0.2219 roof 0.1251 world units
+LANE 108 LOD 0 106 T3 Slipway 1 side 0.2219 roof 0.0521 world units
+LANE 108 LOD 0 111 T3 Slipway 0 side 0.1415 roof 0.2581 world units
+LANE 108 LOD 0 111 T3 Slipway 0.5 side 0.1415 roof 0.1851 world units
+LANE 108 LOD 0 111 T3 Slipway 1 side 0.1415 roof 0.1121 world units
+PASS LOD 0 mine site gap 0.029096 billet gap 0.008333
+PASS stroke 0 Ram 21 steps
+PASS stroke 0 Rail 21 steps
+PASS stroke 0 Trolley 21 steps
+PASS stroke 0 Hoist 21 steps
+SPIN 0 Inductor 0 of 72 intersections []
+SPIN 0 Keep 0 of 72 intersections []
+SPIN 0 Scanner 0 of 72 intersections []
+LANE 175 LOD 1 106 T3 open side 0.2469 roof 0.1705 world units
+LANE 175 LOD 1 106 T3 closed control side -0.5777 roof -1.0572 world units
+LANE 108 LOD 1 106 T3 Gantry 0 side 0.2366 roof 0.1981 world units
+LANE 108 LOD 1 106 T3 Gantry 0.5 side 0.2366 roof 0.1251 world units
+LANE 108 LOD 1 106 T3 Gantry 1 side 0.2366 roof 0.0521 world units
+LANE 108 LOD 1 111 T3 Gantry 0 side 0.1562 roof 0.2581 world units
+LANE 108 LOD 1 111 T3 Gantry 0.5 side 0.1562 roof 0.1851 world units
+LANE 108 LOD 1 111 T3 Gantry 1 side 0.1562 roof 0.1121 world units
+LANE 108 LOD 1 106 T3 AirDeck 0 side 0.2366 roof 0.1981 world units
+LANE 108 LOD 1 106 T3 AirDeck 0.5 side 0.2366 roof 0.1251 world units
+LANE 108 LOD 1 106 T3 AirDeck 1 side 0.2366 roof 0.0521 world units
+LANE 108 LOD 1 111 T3 AirDeck 0 side 0.1562 roof 0.2581 world units
+LANE 108 LOD 1 111 T3 AirDeck 0.5 side 0.1562 roof 0.1851 world units
+LANE 108 LOD 1 111 T3 AirDeck 1 side 0.1562 roof 0.1121 world units
+LANE 108 LOD 1 106 T3 Slipway 0 side 0.2366 roof 0.1981 world units
+LANE 108 LOD 1 106 T3 Slipway 0.5 side 0.2366 roof 0.1251 world units
+LANE 108 LOD 1 106 T3 Slipway 1 side 0.2366 roof 0.0521 world units
+LANE 108 LOD 1 111 T3 Slipway 0 side 0.1562 roof 0.2581 world units
+LANE 108 LOD 1 111 T3 Slipway 0.5 side 0.1562 roof 0.1851 world units
+LANE 108 LOD 1 111 T3 Slipway 1 side 0.1562 roof 0.1121 world units
+PASS LOD 1 mine site gap 0.034096 billet gap 0.008333
+PASS stroke 1 Ram 21 steps
+PASS stroke 1 Rail 21 steps
+PASS stroke 1 Trolley 21 steps
+PASS stroke 1 Hoist 21 steps
+SPIN 1 Inductor 0 of 72 intersections []
+SPIN 1 Keep 0 of 72 intersections []
+SPIN 1 Scanner 0 of 72 intersections []
+LANE 175 LOD 2 106 T3 open side 0.2596 roof 0.1651 world units
+LANE 175 LOD 2 106 T3 closed control side -0.5704 roof -1.0572 world units
+LANE 108 LOD 2 106 T3 Gantry 0 side 0.2416 roof 0.2208 world units
+LANE 108 LOD 2 106 T3 Gantry 0.5 side 0.2416 roof 0.1478 world units
+LANE 108 LOD 2 106 T3 Gantry 1 side 0.2416 roof 0.0748 world units
+LANE 108 LOD 2 111 T3 Gantry 0 side 0.1612 roof 0.2808 world units
+LANE 108 LOD 2 111 T3 Gantry 0.5 side 0.1612 roof 0.2078 world units
+LANE 108 LOD 2 111 T3 Gantry 1 side 0.1612 roof 0.1348 world units
+LANE 108 LOD 2 106 T3 AirDeck 0 side 0.2416 roof 0.2208 world units
+LANE 108 LOD 2 106 T3 AirDeck 0.5 side 0.2416 roof 0.1478 world units
+LANE 108 LOD 2 106 T3 AirDeck 1 side 0.2416 roof 0.0748 world units
+LANE 108 LOD 2 111 T3 AirDeck 0 side 0.1612 roof 0.2808 world units
+LANE 108 LOD 2 111 T3 AirDeck 0.5 side 0.1612 roof 0.2078 world units
+LANE 108 LOD 2 111 T3 AirDeck 1 side 0.1612 roof 0.1348 world units
+LANE 108 LOD 2 106 T3 Slipway 0 side 0.2416 roof 0.2208 world units
+LANE 108 LOD 2 106 T3 Slipway 0.5 side 0.2416 roof 0.1478 world units
+LANE 108 LOD 2 106 T3 Slipway 1 side 0.2416 roof 0.0748 world units
+LANE 108 LOD 2 111 T3 Slipway 0 side 0.1612 roof 0.2808 world units
+LANE 108 LOD 2 111 T3 Slipway 0.5 side 0.1612 roof 0.2078 world units
+LANE 108 LOD 2 111 T3 Slipway 1 side 0.1612 roof 0.1348 world units
+PASS LOD 2 mine site gap 0.061703 billet gap 0.010333
+PASS stroke 2 Ram 21 steps
+PASS stroke 2 Rail 21 steps
+PASS stroke 2 Trolley 21 steps
+PASS stroke 2 Hoist 21 steps
+SPIN 2 Inductor 0 of 72 intersections []
+SPIN 2 Keep 0 of 72 intersections []
+SPIN 2 Scanner 0 of 72 intersections []
+PASS FBX checks finished

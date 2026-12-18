@@ -1,0 +1,126 @@
+{
+  "id": 168,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.778,
+            -0.972,
+            -0.896
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.778,
+            -0.972,
+            -0.896
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            -0.636,
+            0.0
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lift",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Reach",
+      "parent": "Lift",
+      "sockets": []
+    },
+    {
+      "name": "Grab",
+      "parent": "Reach",
+      "sockets": [
+        {
+          "name": "Tool",
+          "point": [
+            0.0,
+            -0.481,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Left",
+      "parent": "Grab",
+      "sockets": []
+    },
+    {
+      "name": "Right",
+      "parent": "Grab",
+      "sockets": []
+    }
+  ],
+  "radius": 0.78,
+  "tier": 2,
+  "gestures": [
+    {
+      "part": "Lift",
+      "axis": "X",
+      "amount": 8,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Reach",
+      "axis": "X",
+      "amount": -33,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Grab",
+      "axis": "X",
+      "amount": 25,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Left",
+      "axis": "Y",
+      "amount": 23,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Right",
+      "axis": "Y",
+      "amount": -23,
+      "curve": "Stroke"
+    }
+  ]
+}

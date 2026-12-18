@@ -33,6 +33,7 @@ namespace RtsDemo.Tests.PlayMode
         public uint Tick => Manager.GetComponentData<MatchState>(Match).Tick;
         public Entity Left { get; private set; }
         public Entity Right { get; private set; }
+        internal UnitAppearance[] RouteAppearances { get; set; }
 
         public FixedEngagement()
         {
@@ -117,7 +118,7 @@ namespace RtsDemo.Tests.PlayMode
             if (other.HasValue) Add(second, other.Value.Id);
             foreach (var extra in companions) Add(extra.Seat, extra.Id);
             Spectator.PlaybackState.ObserverTeamIndex = observer;
-            Spectator.LaunchMatch(config, null, setup);
+            Spectator.LaunchMatch(config, RouteAppearances, setup);
             Left = Deploy(unitId, 0, start, goal);
             Right = other.HasValue ? Deploy(other.Value.Id, second, other.Value.Start, other.Value.Goal) : Entity.Null;
             foreach (var extra in companions) CheckStart(Deploy(extra.Id, extra.Seat, extra.Cell, extra.Cell));

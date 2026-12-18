@@ -1,0 +1,45 @@
+{
+  "application": "5.3.1",
+  "files": {
+    "import.blend": "e481af9e2fc2dbb938bf3c29cf68e0901710e61607d156c2931db4fb4b2aaf33",
+    "receiver.blend": "5a31226868c9bd5e5533f536df82716e6edd0a6f12d3fdf12b80dabbc297649c",
+    "handoff.json": "2075c0e5b5e5045617f01d74dd59beb8965fa00a22d447a973ce460cf0b92f5c"
+  },
+  "groups": 20,
+  "markers": 22,
+  "source": "b26842ba00643d3c8828253fbc95c11af23579bcbe2c029ce174ec84c197bc64",
+  "checks": [
+    {
+      "stage": "raw",
+      "frame": 0,
+      "meshes": 136,
+      "triangles": 13770,
+      "maxPositionError": 3.369308707590335e-07,
+      "maxUVError": 2.9802322387695312e-08
+    },
+    {
+      "stage": "parented",
+      "frame": 0,
+      "meshes": 136,
+      "triangles": 13770,
+      "maxPositionError": 3.369308707590335e-07,
+      "maxUVError": 2.9802322387695312e-08
+    },
+    {
+      "stage": "reopen",
+      "frame": 0,
+      "meshes": 136,
+      "triangles": 13770,
+      "maxPositionError": 3.369308707590335e-07,
+      "maxUVError": 2.9802322387695312e-08
+    },
+    {
+      "stage": "reopen",
+      "frame": 1,
+      "meshes": 136,
+      "triangles": 13770,
+      "maxPositionError": 3.787906841523636e-07,
+      "maxUVError": 2.9802322387695312e-08
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>122 巨像 · Atlas 实验级移动工厂</title>
+<style>
+:root{color-scheme:dark;/*PALETTE*/--bg:var(--UiSurfaceInset);--paper:var(--UiSurfaceHeader);--hair:var(--UiBorderSubtle);--muted:var(--UiTextMuted);--type:var(--UiTextPrimary);--secondary:var(--UiTextSecondary);--a:var(--SeatA1);--ink:var(--UnitInkOutline);--gold:var(--EnergyAccent)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--type);font:14px/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+button,select,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button,select{border:1px solid var(--hair);background:var(--paper);border-radius:5px;padding:8px 12px;white-space:nowrap;transition:border-color .15s,color .15s}
+button:hover,select:hover{border-color:var(--muted)}
+:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+button[aria-pressed=true],button.active{background:color-mix(in srgb,var(--a) 12%,var(--bg));border-color:color-mix(in srgb,var(--a) 35%,var(--paper));color:var(--a)}
+h1,h2,p{margin:0}
+b{font-weight:600}small,.digits,.eyebrow,.index,.badge{font:12px/1.5 Consolas,monospace;letter-spacing:.055em;font-variant-numeric:tabular-nums}
+header,.wordmark,.hgroup,.row,.headtxt,.stamp,.nav,.controls,.strip{display:flex;align-items:center}
+header{justify-content:space-between;background:var(--bg);border-bottom:1px solid var(--hair);height:67px;padding:0 25px}
+.wordmark{gap:10px;font-size:17px;letter-spacing:.2em;font-weight:680}
+.wordmark svg{width:43px;height:30px;color:var(--type)}
+.hgroup{gap:22px}
+.headtxt{gap:15px;border-left:1px solid var(--hair);padding-left:22px}
+h1{font-size:18px;font-weight:600;letter-spacing:.035em}
+.headtxt span,.eyebrow,.tip,.digits{color:var(--muted)}
+.stamp{gap:15px}.badge{border-left:2px solid var(--a);padding:1px 0 1px 11px;color:var(--secondary)}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(295px,22vw,348px);height:calc(100dvh - 67px);min-height:630px}
+.studio{display:grid;min-height:0;grid-template-rows:minmax(0,1fr) auto;min-width:0}
+#stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse 76% 87% at 50% 44%,var(--CoastStone),var(--CoastShade) 72%,var(--bg));isolation:isolate}
+#stage.sea{background:linear-gradient(180deg,var(--UiSurfaceInset),var(--TerrainSeabed))}
+#canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+#canvas:active{cursor:grabbing}
+#tags,.blurb,#gauge{position:absolute;inset:0;pointer-events:none;user-select:none}
+#tags button{pointer-events:auto;position:absolute;transform:translate(-50%,0);padding:4px 8px;background:color-mix(in srgb,var(--ink) 86%,transparent);font-size:12px}
+.blurb{bottom:auto;display:flex;justify-content:space-between;padding:20px 23px;gap:10px;align-items:flex-start}
+.blurb b{display:block;font-weight:600;letter-spacing:.07em;font-size:14px}
+.blurb small{color:var(--secondary);text-shadow:0 1px 4px var(--bg)}
+.chip{background:color-mix(in srgb,var(--ink) 70%,transparent);padding:8px 12px;border-radius:4px;line-height:1.6}
+.cam{position:absolute;display:flex;flex-wrap:wrap;bottom:18px;left:20px;gap:5px}
+.cam button,#zoom button{font-size:13px;border-color:color-mix(in srgb,var(--muted) 15%,transparent);background:color-mix(in srgb,var(--bg) 86%,transparent);padding:7px 11px}
+#zoom{position:absolute;right:20px;bottom:18px;display:flex;gap:5px}
+#zoom button{font-size:17px;font-family:Consolas,monospace;line-height:18px;width:35px;padding:7px 0}
+#zoom #reset{font-size:12px;width:auto;padding:7px 11px}
+#step {color:var(--a);font-size:11px;letter-spacing:.09em}
+#load{position:absolute;inset:0;background:var(--bg);display:grid;place-content:center;text-align:center;z-index:3;padding:30px;gap:12px}
+#load b{font-size:22px}#load small{color:var(--a)}.loadbar{height:2px;background:var(--hair);overflow:hidden}.loadbar i{display:block;width:240px;height:100%;background:var(--a);animation:sweep 1.25s ease-in-out infinite alternate}@keyframes sweep{from{transform:translateX(-85%)}to{transform:translateX(85%)}}
+[hidden]{display:none!important}
+.timeline{padding:14px 22px 16px;background:var(--bg);border-top:1px solid var(--hair)}
+.controls{gap:15px}
+#play{background:var(--a);font-weight:650;color:var(--bg);min-width:80px;padding:8px;letter-spacing:.03em}
+#play svg{width:13px;height:13px;vertical-align:-1px;margin-right:8px}
+#seek{min-width:50px;width:100%;height:23px;accent-color:var(--a)}
+#time{font:13px Consolas,monospace;color:var(--secondary);white-space:nowrap}
+select{padding:7px 10px;max-width:100%}
+#speed{font-size:13px}
+.tip{display:flex;justify-content:space-between;gap:12px;font-size:12px;margin-top:11px;line-height:1.6}
+aside{border-left:1px solid var(--hair);background:var(--paper);min-width:0;overflow:auto;display:flex;flex-direction:column;padding:22px}
+aside>section{margin-bottom:19px;padding-bottom:20px;border-bottom:1px solid var(--hair)}
+.row{justify-content:space-between;gap:12px}
+section h2,.caption{font-size:13px;color:var(--secondary);font-weight:500;letter-spacing:.05em}
+section h2{margin-bottom:11px}
+.strip{gap:5px;align-items:stretch}
+.strip>*{flex-grow:1;padding:8px 4px;font-size:13px}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.nav button{display:flex;gap:9px;align-items:center;justify-content:flex-start;padding:9px 12px;font-size:14px}
+.nav span{font:12px Consolas,monospace;color:var(--muted)}
+.nav [aria-pressed=true] span{color:inherit}
+#context{margin-top:12px;line-height:1.68;font-size:13px;color:var(--secondary);min-height:44px}
+.sub{display:flex;gap:5px;margin:11px 0 0}
+.sub button{flex:1;padding:6px}
+.sub select{width:100%}
+.strip button,.nav button,.sub button,.sub select{background:var(--bg)}
+#paint{display:flex;justify-content:space-between;align-items:center;gap:3px;margin:10px 0 2px}
+#paint button{padding:0;display:block;width:23px;height:23px;border-radius:50%;border:3px solid var(--paper);background:var(--swatch)}
+#paint [aria-pressed=true]{outline:1px solid var(--type)}#paint button:hover{transform:scale(1.12)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0 0}
+.stats div{border-left:1px solid var(--hair);padding-left:11px;display:flex;flex-direction:column}
+.stats div:first-child{padding-left:0;border:none}
+.stats strong{font:500 22px/1.3 Consolas,monospace}.stats label{color:var(--muted);font-size:12px}
+.end{font-size:12px;color:var(--muted);margin-top:auto;line-height:1.7}
+#readout{color:var(--a);letter-spacing:0}
+#gauge{font-size:12px}
+#gauge .mark{position:absolute;left:0;right:0;border-top:1px solid var(--CoastFoam)}
+#gauge .mark span{position:absolute;right:16px;bottom:5px;background:var(--TerrainSeabed);padding:3px 9px;border-radius:3px}
+#waterFill{position:absolute;left:0;right:0;opacity:.28;background:linear-gradient(var(--CoastLagoon),var(--TerrainSeabed));z-index:-1}
+@media(max-height:815px) and (min-width:901px){aside{padding:15px 18px}aside>section{margin-bottom:13px;padding-bottom:14px}.nav button{padding:7px 9px}#context{margin-top:9px;min-height:40px}.stats{margin-top:8px}.tip{margin-top:9px}}
+@media(max-width:1000px){.headtxt span,.badge,.tip span+span{display:none}.cam button{padding:6px 8px}#zoom #reset{display:none}}
+@media(max-width:900px){header{height:54px;padding:0 15px}.hgroup{gap:14px}.headtxt{padding-left:15px}.wordmark{font-size:14px}.wordmark svg{width:34px}h1{font-size:16px}.stamp{gap:5px}main{height:auto;min-height:0;display:block}#stage{height:clamp(370px,56dvh,680px)}.blurb{padding:12px}.chip{padding:6px 8px}.cam{bottom:9px;left:9px}.cam button{font-size:12px}#zoom{right:9px;bottom:9px}.timeline{padding:11px 14px}.tip{display:none}.controls{gap:10px}#play{min-width:68px}aside{overflow:visible;display:grid;grid-template-columns:1fr 1fr;border-left:0;border-top:1px solid var(--hair);gap:12px 24px;padding:18px}aside>section{padding-bottom:12px;margin:0}.motion{grid-column:1/-1;grid-row:1}.nav{grid-template-columns:repeat(6,1fr)}.nav button{justify-content:center;padding:8px 4px}.stats strong{font-size:19px}#context{min-height:0;margin:9px 0 0}.end{margin-top:0;grid-column:1/-1}section h2{margin-bottom:7px}}
+@media(max-width:570px){.stamp .digits,.nav span,#tags button span{display:none}#tags button{font-size:11px;padding:3px 5px}#time{font-size:11px}#speed{width:60px;padding:6px 4px}.controls{gap:7px}.headtxt{padding-left:10px}.wordmark{letter-spacing:.12em;gap:6px}.blurb b{font-size:12px}.blurb small{font-size:10px}.nav{grid-template-columns:repeat(3,1fr)}.nav button{font-size:13px}.cam{gap:3px}.cam button{padding:6px 6px}aside{padding:13px 15px;grid-template-columns:1fr}#paint{max-width:350px}#zoom button{width:28px;padding:6px 0}.end{padding-bottom:8px}.stats strong{font-size:22px}}
+</style></head>
+<body>
+<header><div class="hgroup">
+<div class="wordmark"><svg viewBox="0 0 54 33" aria-hidden="true"><path fill="currentColor" d="M1 30 18 2h10L11 30Zm15 0L33 2l18 28H40l-7-12-7 12Z"/><path fill="var(--a)" d="M0 30 3 25h10l-3 5Z"/></svg>ATLAS</div>
+<div class="headtxt"><h1>122 巨像</h1><span>实验级移动工厂</span></div></div>
+<div class="stamp"><span class="digits">COLOSSUS &nbsp; / &nbsp; 04</span><span class="badge" id="version">v03-p02</span></div></header>
+<main>
+<section class="studio">
+<div id="stage">
+<canvas id="canvas" aria-label="巨像三维模型，可拖动旋转，滚轮缩放，左、右键逐帧" tabindex="0"></canvas>
+<div id="gauge" hidden><div id="waterFill"></div><div id="water" class="mark"><span>水面</span></div><div id="floor" class="mark"><span>海床</span></div></div>
+<div class="blurb"><div class="chip"><small id="step">V03 / 01</small><b id="title">整车动作</b></div><div class="chip"><small id="readout">装入中</small></div></div>
+<div id="tags"></div>
+<div class="cam" id="views" aria-label="相机位置"><button data-key="front">前视</button><button data-key="side">侧视</button><button data-key="rear">后视</button><button data-key="top">俯视</button><button data-key="aa">机炮</button><button data-key="iso">斜视</button></div>
+<div id="zoom"><button id="out" title="缩小" aria-label="缩小">−</button><button id="in" title="放大" aria-label="放大">+</button><button id="reset" title="回到当前动作的推荐视角">复位</button></div>
+<div id="load"><small>ATLAS / 122</small><b>正在装入三维模型</b><div class="loadbar"><i></i></div><span id="error" hidden></span></div></div>
+<div class="timeline"><div class="controls">
+<button id="play" aria-label="播放或暂停">播放</button>
+<input type="range" id="seek" min="0" max="360" step="1" value="0" aria-label="动画帧">
+<span id="time">00.00 / 12s</span>
+<select id="speed" aria-label="回放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="2">2.0×</option></select>
+</div><div class="tip"><span>拖动旋转　右键平移　滚轮缩放　双击复位</span><span>空格 播放　← → 逐帧　V 版本对照</span></div></div>
+</section>
+<aside>
+<section class="rev"><div class="row" style="margin-bottom:10px"><span class="caption">同机位对照</span><small class="eyebrow">世界单位</small></div>
+<div class="strip" id="versions"><button data-key="v02">v02　原版</button><button data-key="v03">v03　修订版</button></div>
+<div class="stats"><div><label>长</label><strong id="length">14.12</strong></div><div><label>宽</label><strong id="width">8.57</strong></div><div><label>高</label><strong id="height">5.72</strong></div></div>
+</section>
+<section class="motion"><h2>动作与比例</h2><nav class="nav" id="modes" aria-label="动作与比例">
+<button data-key="operation"><span>01</span>整车</button><button data-key="drive"><span>02</span>行进</button>
+<button data-key="work"><span>03</span>装配</button><button data-key="exit"><span>04</span>出舱</button>
+<button data-key="dive"><span>05</span>潜水</button><button data-key="scale"><span>06</span>同屏</button></nav>
+<div class="sub" id="product" hidden><select id="vehicle" aria-label="出舱车辆"><option value="115" selected>115　T2 机动火炮</option><option value="102">102　T2 主战坦克</option><option value="116">116　T2 自行防空系统</option><option value="111">111　T1 轻型坦克</option><option value="113">113　T1 地面侦察车</option><option value="123">123　T1 轻型机动火炮</option><option value="124">124　T1 轻型防空车</option></select></div>
+<div class="sub" id="depth" hidden><button data-key="6">水深 6</button><button data-key="8">水深 8</button><button data-key="14">水深 14</button></div>
+<p id="context"></p></section>
+<section class="detail"><div class="row" style="margin-bottom:10px"><span class="caption">网格精度</span><small class="digits" id="tri"></small></div>
+<div class="strip" id="lod"><button data-key="0">近景</button><button data-key="1">中景</button><button data-key="2">战术</button></div></section>
+<section class="paint"><div class="row"><span class="caption">席位色</span><small class="eyebrow" id="seat">A1</small></div><div id="paint" aria-label="席位色"></div></section>
+<div class="end">基于 Unity 导入网格和动作采样。尺寸取静止姿态的世界单位。材质与战场效果以 Windows URP 原帧为准。</div>
+</aside></main>
+<script>/*ENGINE*/</script>
+<script>const ASSET=/*DATA*/;</script>
+<script>/*VIEWER*/</script></body></html>

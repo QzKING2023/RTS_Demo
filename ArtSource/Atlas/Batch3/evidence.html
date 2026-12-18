@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS 03 · 舰艇实机审阅</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a141d;color:#e7f2fb;font:15px/1.5 "Segoe UI","Microsoft Yahei",sans-serif;--hi:#62efee;--muted:#9bb0c1}main{width:min(100% - 48px,2030px);margin:auto}header,.bar,.tools,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{min-height:68px;border-bottom:1px solid #243543;margin-bottom:16px}b{font-weight:650}strong{color:var(--hi)}small,.micro,figcaption{font-size:13px;color:var(--muted)}header b{font-size:18px}header strong{letter-spacing:.18em}aside{margin-left:auto;display:flex;gap:14px;align-items:center}
+a{color:var(--hi);text-decoration:none}a:hover{text-decoration:underline}button{background:#152637;border:1px solid #2e4255;color:#d0e1f2;font:inherit;cursor:pointer;border-radius:6px;padding:6px 13px}button:hover,button:focus-visible{border-color:var(--hi)}button.on{border-color:#68cecc;background:#144148;color:var(--hi)}
+.bar{justify-content:space-between;padding:14px 0 9px}.bar b{font-size:18px}#versions{font:13px/1.6 Consolas,monospace;color:#b0c8d6}.tools{margin:4px 0 12px}.tools button{font-size:14px;padding:5px 11px}
+figure{margin:0;min-width:0}figure img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:7px;background:#102333;max-height:calc(100vh - 320px)}figcaption{display:flex;justify-content:space-between;gap:6px;margin:6px 0 14px;flex-wrap:wrap}#views{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}#views.duo{grid-template-columns:repeat(2,minmax(0,1fr))}footer{justify-content:space-between;border-top:1px solid #243543;padding:12px 0 18px}em{font-style:normal;color:#ffbf72}
+@media(min-width:1051px){#views.four img{max-height:max(224px,calc(50vh - 197px))}}
+@media(max-width:1050px){#views.duo{grid-template-columns:1fr}figure img{max-height:none}main{width:calc(100% - 24px)}aside{margin-left:0}.bar b{font-size:16px}header{padding:12px 0}button{font-size:13px;padding:5px 9px}}
+</style><main>
+<header><strong>ATLAS &nbsp; / &nbsp; 03</strong> <b>舰艇实机审阅</b><small>Windows　·　Unity URP　·　独立预览</small><aside><a href="Atlas-Batch3-3D.html#surface">旋转造型稿 ↗</a><a href="Atlas-Surface-Review.html">舰机试排 ↗</a></aside></header>
+<nav id="nav"></nav>
+<div class="bar"><b id="title"></b><span id="versions"></span></div><div class="tools" id="tools"></div><section id="views"></section>
+<footer><span id="note"></span><small>← → 切换编组　1 / 2 切换镜头　点图打开 2560 × 1440 原图</small></footer>
+</main>
+<script>
+const takes=/*TAKES*/, $=id=>document.getElementById(id);
+const sections={line:'水面六舰',escorts:'三阶驱逐舰',deck:'两舰带机',capital:'主力舰',subs:'两阶潜艇',114:'轻型驱逐舰',117:'驱逐舰',142:'重型驱逐舰',143:'航空母舰',144:'重型航空母舰',119:'战列舰',104:'常规潜艇',120:'核潜艇'};
+const modes={near:'55° 近景',tactical:'65° 战术',pair:'近景与战术对照',formation:'同屏俯视',detail:'A1 特写',seat:'B1 特写',paint:'席位对照',active:'B1 动作',mid:'公共色 · 中景',deck:'沿线停靠',service:'维修姿态','near-raw':'55° 原生全帧','near-fit':'55° 完整取景',depth:'潜深对照',stern:'艉部推进',launch:'全开 98°',closed:'闭合 0°',first:'初启 2.45°',swing:'半开 51°',bow:'艏盖四帧',hatch:'导弹舱盖'};
+const record=k=>takes.slice().reverse().find(t=>Object.keys(t.rows).some(key=>key.startsWith(k+'-')));
+const items=['line','escorts','deck','capital',114,117,142,143,144,119,'subs',104,120].map(String).filter(record);
+let subject,mode;
+function select(k,m){
+ subject=k;const data=record(k),rows=data.rows,has=m=>rows[k+'-'+m],normal=has('near')?'near':'near-fit';
+ const options=[normal,'tactical','pair','formation','detail','seat',has('seat')?'paint':'','active','mid','deck','service','near-raw','depth','stern',has('closed')?'bow':'','closed','first','swing','launch','hatch'].filter(s=>s==='pair'||s==='paint'||s==='bow'||has(s));
+ mode=options.includes(m)?m:(m==='near'||m==='near-fit'?normal:options.includes('formation')?'formation':'detail');
+ const selected=mode==='bow'?['closed','first','swing','launch']:mode==='pair'?[normal,'tactical']:mode==='paint'?['detail','seat']:[mode];
+ if(location.hash!=='#'+k+'/'+mode)history.replaceState(null,'','#'+k+'/'+mode);
+ const buttons=(keys,id,label,current,go)=>$(id).replaceChildren(...keys.map(s=>{const btn=document.createElement('button');btn.textContent=label(s);btn.className=s===current?'on':'';btn.onclick=()=>go(s);return btn}));
+ const label=s=>Number(s)?s+' '+sections[s]:sections[s];
+ buttons(items,'nav',label,k,s=>select(s,mode));buttons(options,'tools',s=>modes[s],mode,s=>select(k,s));
+ $('title').textContent=label(k)+'　/　'+modes[mode];
+ const ids=has(selected[0]).ids.split(',').filter(id=>data.ships[id]);
+ $('versions').textContent=ids.map(id=>id+' '+data.ships[id]).join('   ·   ');
+ const view=$('views');view.className=selected.length>1?(mode==='bow'?'duo four':'duo'):'';view.replaceChildren();
+ for(const shot of selected){
+  const r=has(shot),url='Windows/'+data.folder+'/'+k+'-'+shot+'.png';
+  const fig=document.createElement('figure'),a=document.createElement('a'),img=document.createElement('img'),cap=document.createElement('figcaption');
+  img.alt=label(k)+' '+modes[shot];img.src=url;a.href=url;a.target='_blank';a.append(img);
+  cap.innerHTML='<span>'+modes[shot]+'　·　'+Number(r.pitch)+'°　·　'+r.lod.toUpperCase()+'　·　'+({0:'A1',4:'B1',8:'公共色'}[r.seat])+'　·　'+(r.mode==='native'?'原生预设':r.mode==='parallel'?'正交同尺':r.mode==='detail'?'局部特写':'补充取景')+'</span><span>'+(shot==='near-raw'?'<em>原生距离，边缘可能不全</em>':'Tick 0　/　'+(Number(r.phase)===0?'基准':Number(r.phase)===1?'动作末帧':'中间姿态'))+'　<a href="'+url+'" target="_blank">查看原图 ↗</a></span>';
+  fig.append(a,cap);view.append(fig);
+ }
+ const sub=ids.some(id=>id==='104'||id==='120');
+ document.querySelector('aside a').href='Atlas-Batch3-3D.html#'+(sub?'subs':'surface');
+ $('note').textContent=mode==='bow'?'艏盖与艇首均由 Unity 渲染。四张原帧使用相同距离与机位。':sub?'水下剖视隐藏水面和地形。104 中心深度 2.5，120 深度 9。正交俯视可直接对比艇长。':ids.includes('143')||ids.includes('144')?'舰体 100%　·　带机画面按 55% 沿引导线停靠　·　143 搭 131，144 搭 138':'三档使用同一套挂点和枢轴。所有画面均为独立预览。';
+}
+function load(){let [k,m]=location.hash.slice(1).split('/');select(items.includes(k)?k:items[0],m||'pair')}
+addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;let i=items.indexOf(subject);
+if(e.key==='ArrowRight'||e.key==='ArrowLeft')select(items[(i+(e.key==='ArrowRight'?1:-1)+items.length)%items.length],mode);
+if(e.key==='1'||e.key==='2')select(subject,e.key==='1'?'near':'tactical')});
+addEventListener('hashchange',load);load();
+</script></html>

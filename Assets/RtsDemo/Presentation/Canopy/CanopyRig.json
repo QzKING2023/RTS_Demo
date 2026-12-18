@@ -1,0 +1,177 @@
+{
+  "id": 127,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.7305,
+            -0.972,
+            -0.882
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.7305,
+            -0.972,
+            -0.882
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PairL",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "PulseHigh",
+          "point": [
+            0.047,
+            0.491797,
+            1.222489
+          ]
+        },
+        {
+          "name": "PulseLow",
+          "point": [
+            -0.047,
+            0.365098,
+            1.266116
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PairR",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "PulseHigh",
+          "point": [
+            -0.047,
+            0.491797,
+            1.222489
+          ]
+        },
+        {
+          "name": "PulseLow",
+          "point": [
+            0.047,
+            0.365098,
+            1.266116
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PodL",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "RocketHigh",
+          "point": [
+            0.0,
+            0.188785,
+            0.464909
+          ]
+        },
+        {
+          "name": "RocketLow",
+          "point": [
+            0.0,
+            0.016631,
+            0.501501
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PodR",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "RocketHigh",
+          "point": [
+            0.0,
+            0.188785,
+            0.464909
+          ]
+        },
+        {
+          "name": "RocketLow",
+          "point": [
+            0.0,
+            0.016631,
+            0.501501
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 1.0,
+  "tier": 3,
+  "gestures": [
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 30,
+      "curve": "Swing"
+    },
+    {
+      "part": "PairL",
+      "axis": "X",
+      "amount": -26,
+      "curve": "Stroke"
+    },
+    {
+      "part": "PodL",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Stroke"
+    },
+    {
+      "part": "PairR",
+      "axis": "X",
+      "amount": -26,
+      "curve": "Stroke"
+    },
+    {
+      "part": "PodR",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Stroke"
+    }
+  ]
+}

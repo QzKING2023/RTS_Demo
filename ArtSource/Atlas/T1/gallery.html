@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ATLAS · T1 陆军图鉴</title>
+<style>
+:root{--bg:#0c1219;--text:#edf4fa;--muted:#a1b3c3;--line:#2c3c4b;--key:#85e8ef;--orange:#ffb35b;--panel:#151f2a;--mono:Consolas,"Courier New",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+button,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+button{background:transparent;border:1px solid transparent;padding:0}
+button:hover,a:hover{color:var(--key)}
+button:focus-visible,a:focus-visible,video:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+[hidden]{display:none!important}
+main,header{max-width:1920px;margin:0 auto;padding-inline:clamp(18px,3.3vw,72px)}
+header{display:flex;align-items:center;justify-content:space-between;height:80px;gap:20px}
+.brand{display:flex;align-items:center;gap:13px}
+.logo{width:41px;height:31px}
+h1{font:900 25px/1 "Segoe UI",sans-serif;letter-spacing:.14em;margin:0 7px 0 0}
+.brand small{padding-left:18px;border-left:1px solid #4d6070;font-size:14px;letter-spacing:.11em;font-weight:500;color:#c1d1de}
+nav{display:flex;height:100%;align-items:stretch;gap:clamp(18px,2.7vw,54px)}
+nav button{position:relative;font-weight:600;color:var(--muted);letter-spacing:.04em;display:flex;gap:10px;align-items:center}
+nav [aria-pressed=true]{color:var(--text)}
+nav [aria-pressed=true]:after{content:"";position:absolute;bottom:0;height:3px;background:var(--key);width:100%}
+nav span,.tiny,.counter,dt{font:600 12px/1.3 var(--mono);letter-spacing:.09em;color:var(--muted)}
+nav [aria-pressed=true] span,.tiny{color:var(--key)}
+.tag{display:flex;align-items:center;gap:9px;color:var(--key);font-size:13px;letter-spacing:.07em}
+.tag:before{content:"";width:7px;height:7px;background:currentColor;transform:rotate(45deg)}
+.rule{height:1px;background:var(--line)}
+main{padding-top:clamp(14px,2.4vh,32px)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(305px,23vw,385px);gap:clamp(20px,2.2vw,42px);align-items:start}
+.showcase{min-width:0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;margin-bottom:10px}
+.tools,.status{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.status{color:var(--muted);font-size:13px}
+.tools{font-size:13px;gap:16px}
+.tools button,.tools a{display:inline-flex;align-items:center;gap:6px}
+.tools svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.65}
+#size{font:12px/1.3 var(--mono)}
+.stage{display:grid;place-items:center;overflow:hidden;position:relative;background:#080e14;border:1px solid var(--line);border-radius:7px;height:min(max(430px,64vh),calc((100vw - 400px) * .65),1020px)}
+.stage img,.stage video{position:absolute;width:100%;height:100%;object-fit:contain;display:block}
+.stage img{cursor:zoom-in}
+.stage video{background:black}
+#notice{color:var(--muted)}
+.caption{display:flex;align-items:start;gap:15px;padding-top:20px}
+.caption h2{font-size:20px;line-height:1.42;margin:0 0 6px;font-weight:650;letter-spacing:.04em}
+.caption p,aside p{color:var(--muted);margin:0;line-height:1.75;font-size:14px}
+.caption .words{flex:1}
+.counter{margin-top:8px;color:var(--key);white-space:nowrap}
+.arrows{display:flex;gap:6px}
+.arrows button,.box{border:1px solid #394c5c;border-radius:5px;background:#16202a;font-size:20px;padding:2px 13px;min-height:39px}
+.arrows button:hover,.box:hover{border-color:var(--key)}
+aside{padding-top:6px}
+aside h2{font-size:clamp(24px,2.05vw,35px);line-height:1.15;margin:9px 0 10px;font-weight:650;letter-spacing:.025em}
+#kicker{display:flex;align-items:center;gap:10px}
+#kicker:before{content:"";width:21px;height:3px;background:var(--key)}
+.group{margin-top:21px;border-top:1px solid var(--line);padding-top:14px}
+h3{font-size:13px;color:var(--muted);letter-spacing:.08em;margin:0 0 10px;font-weight:500}
+.options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.options.two,.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.choice{padding:9px 4px;border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:14px;line-height:1.4;min-height:40px}
+.choice:hover{border-color:#557487}
+.choice[aria-pressed=true]{color:var(--key);border-color:#70c7d1;background:#19353e;font-weight:600}
+#subjects:empty{display:none}
+#subjects{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:19px}
+#subjects.events{grid-template-columns:1fr 1fr 1.15fr}
+#subjects img{display:block;width:100%;aspect-ratio:4/3;border-radius:3px;object-fit:cover}
+#subjects .vehicle{padding:3px 3px 4px;font:600 14px/1.2 var(--mono)}
+.vehicle img{margin-bottom:6px}
+.vehicle:not([aria-pressed=true]) img{opacity:.75}
+.info{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.info span{font-size:12px;letter-spacing:.04em;color:#c6d6e2;border-radius:3px;background:#21303e;padding:3px 8px}
+.info .limited{color:#ffd091;background:#372a1c}
+dl{margin:15px 0 0;display:flex;justify-content:space-between;gap:6px}
+dl div{flex:1}
+dt{font-size:11px}
+dd{margin:3px 0 0;font:600 17px/1.3 var(--mono)}
+.hint{font-size:12px;color:var(--muted)}
+footer{border-top:1px solid var(--line);margin-top:24px;padding:14px 0 20px;display:flex;align-items:center;gap:15px;justify-content:space-between;flex-wrap:wrap}
+footer b{font-weight:500;color:#d1dfea}
+dialog{padding:0;width:100%;height:100%;max-width:100%;max-height:100%;background:#06090d;color:inherit;border:none}
+dialog[open]{display:flex;flex-direction:column}
+dialog .bar{padding:10px 18px;margin:0;background:#101821;border-bottom:1px solid var(--line)}
+dialog .box{font-size:14px}
+#scroll{flex:1;overflow:auto;display:grid}
+#detail{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;cursor:zoom-in;position:absolute;inset:0}
+#scroll{position:relative}
+#detail.actual{position:static;width:auto;height:auto;cursor:zoom-out;max-width:none;margin:auto}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:1110px){.tag{display:none}.stage{height:clamp(370px,53vw,65vh)}.layout{grid-template-columns:minmax(0,1fr) 285px;gap:18px}.options{gap:5px}.choice{font-size:13px}.counter{display:none}.caption{gap:7px}aside p{font-size:13px}.tools{gap:9px}#size{display:none}.caption h2{font-size:18px}.group{margin-top:16px}}
+@media(max-width:850px){
+header{height:auto;flex-wrap:wrap;gap:10px;padding-top:18px}.tag{display:flex}nav{order:3;height:48px;flex-basis:100%;justify-content:space-between;gap:14px}
+.layout{display:block}aside{margin-top:20px;padding:18px 0 0;border-top:1px solid var(--line)}main{padding-top:7px}.stage{height:min(58vh,72vw)}.bar{margin-bottom:3px}
+.caption{padding-top:13px}.caption p,aside p{font-size:13px}.counter{display:none}#subjects{max-width:450px}aside h2{font-size:23px}.choice{padding:10px 4px}
+#subjects img{max-height:72px}.arrows button{min-width:38px;padding:1px 8px}.group{padding-top:11px;margin-top:15px}.hint .keys{display:none}}
+@media(max-width:520px){header,main{padding-inline:14px}.brand{gap:8px}.brand small{font-size:12px;padding-left:11px}h1{font-size:21px}.logo{width:33px}.tag{font-size:11px}nav button{font-size:14px;gap:5px}.status,.tools{font-size:12px}.tiny{font-size:11px;letter-spacing:.05em}.tools{gap:10px}.caption h2{font-size:17px}.bar{gap:4px}dialog .bar{padding:9px 12px}dialog .tools{flex-wrap:nowrap}dialog .box{white-space:nowrap}#detailTitle{font-size:13px}}
+#compare[aria-pressed=true]{color:var(--key)}
+#grid{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:var(--line)}
+#grid button{position:relative;background:#080e14;min-width:0;min-height:0;border:none}
+#grid button:hover{outline:2px solid var(--key);outline-offset:-2px}
+#grid img{inset:0;cursor:pointer}
+#grid span{position:absolute;top:9px;left:10px;z-index:1;display:block;pointer-events:none;color:var(--text);font:600 12px/1.3 var(--mono);letter-spacing:.05em;padding:4px 7px;background:#0c141cdb;border-radius:3px}
+@media(max-width:560px){#grid span{top:4px;left:4px;font-size:10px;padding:2px 4px}.tools{gap:8px}.tools svg{display:none}}
+#options{display:flex;flex-direction:column}
+.group.revision{order:-1}
+.revision h3{color:var(--key)}
+@media(max-height:850px) and (min-width:851px){.group{margin-top:13px;padding-top:10px}h3{margin-bottom:7px}.choice{min-height:36px;padding:7px 4px}}
+</style>
+<header>
+ <div class="brand">
+  <svg class="logo" viewBox="0 0 48 34" aria-hidden="true"><path fill="#ffae4b" d="M0 33 16 1h6L6 33Z"/><path fill="#eff7fc" d="M10 33 26 1h7L17 33Zm11 0 12-24 13 24Z"/></svg>
+  <h1>ATLAS</h1><small>T1 陆军</small>
+ </div>
+ <nav aria-label="评审分区"><button data-mode="group"><span>01</span>编队对照</button><button data-mode="unit"><span>02</span>单车细看</button><button data-mode="field"><span>03</span>对局现场</button></nav>
+ <div class="tag">第 0 批 · 建模已验收</div>
+</header>
+<div class="rule"></div>
+<main>
+ <div class="layout">
+  <section class="showcase" aria-label="原始影像">
+   <div class="bar">
+    <div class="status"><span id="source" class="tiny"></span><span id="size"></span></div>
+    <div class="tools">
+     <button id="compare" hidden aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2 2h16v16H2zM10 2v16M2 10h16"/></svg><span id="compareText">四车同看</span></button>
+     <button id="zoom"><svg viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5M8 17H3v-5"/></svg>放大</button>
+     <a id="original" target="_blank" rel="noopener"><svg viewBox="0 0 20 20"><path d="M10 3H3v14h14v-7M9 11l8-8m-5 0h5v5"/></svg>原文件</a>
+    </div>
+   </div>
+   <div class="stage"><span id="notice">正在加载原图…</span><img id="photo" alt=""><video id="movie" controls playsinline muted loop hidden></video><div id="grid" hidden></div></div>
+   <div class="caption" aria-live="polite">
+    <span class="counter" id="counter"></span>
+    <div class="words"><h2 id="shot"></h2><p id="description"></p></div>
+    <div class="arrows"><button id="prev" aria-label="上一张">←</button><button id="next" aria-label="下一张">→</button></div>
+   </div>
+  </section>
+  <aside>
+   <div id="subjects" aria-label="切换对象"></div>
+   <div id="kicker" class="tiny"></div><h2 id="headline"></h2><p id="intro"></p>
+   <div class="info" id="labels"></div>
+   <div id="options"></div><dl id="figures"></dl>
+  </aside>
+ </div>
+ <footer class="hint"><div><b>2026-12-15</b>　五款建模与编队同屏通过验收</div><div class="keys">← → 换图　↑ ↓ 换车或现场　F 放大　Esc 返回</div></footer>
+</main>
+<dialog aria-label="放大检查">
+ <div class="bar"><span id="detailTitle"></span><div class="tools"><button class="box" id="actual">原始尺寸</button><button class="box" id="close">关闭</button></div></div>
+ <div id="scroll"><img id="detail" alt=""></div>
+</dialog>
+<script>
+'use strict'
+const $=name=>document.getElementById(name)
+const text=(id,value)=>$(id).textContent=value
+const modes=['group','unit','field']
+const units=[
+ [113,'Surveyor','地面侦察车','四轮窄车体留出修长的中线。独立光学头高于车肩，转动时仍可看清车身朝向。',[5063,1449,296],6],
+ [123,'Lobber','轻型机动火炮','高支架与短履带保持原比例，前端改用一条细长的斜线。大块浅色收回车座，席位色只在前段留一条窄边。',[5803,1663,304],4],
+ [124,'Skipper','轻型防空车','六轮底盘与左右两侧的轮罩保持原样。双管的间距不变，收细并延长两条平行线，保留顶部的留白。',[5565,1772,398],8],
+ [106,'Engineer','一阶工程兵','方形驾驶舱与折叠机械臂并排。警示纹跟随机械臂转折，车肩留给席位色。环绕中的张合为展示姿态。',[5614,1574,366],7],
+ [111,'Linebacker','轻型坦克','已验收的比例与工艺参照。宽履带、压低的上装和纵向中线提供这一批的家族特征。',[5760,1632,304],4]
+]
+const order='由左到右为 113、123、111、124、106。'
+const groups=[
+ ['Blender · 同比例合照',[
+  ['合照','plates/squad','五车合照','前排从左到右为 113、111、106，后排为 123、124。五个原始工程按相同比例链接到同一场景。'],
+  ['斜视','plates/row','斜视排面',order+'对照车肩切角、色带位置与车身宽度。'],
+  ['俯视','plates/plan','俯视轮廓',order+'从正上方比较轮距、车顶开口和上装占地。'],
+  ['侧视','plates/profile','侧面高度',order+'五款共用地面与正交镜头，保留少量俯角。']
+ ]],
+ ['Unity URP · 独立包摆拍',[
+  ['同色编队','urp/squad','同一席位的五款外观','同一地图、同一席位色。五个预制体按相同比例摆放，其中 123 和 124 仅作美术展示。'],
+  ['横排','urp/line','横排对照',order+'此处使用同一显示比例与近景网格。'],
+  ['席位色','urp/seats','五种席位色','固定机位与队形，分别使用 A2、B1、A1、B3 和 A4。警示标记保留原色。'],
+  ['公共色','urp/neutral','公共配色','关闭彩色席位标记，比较冷灰装甲、深色机械区和白色识别带。'],
+  ['55° 近景','urp/near55','55° 近景观察','以游戏近景预设查看五车编队。这里的五辆车由取景脚本摆放，均使用近景网格。'],
+  ['65° 战术','urp/tactical65','65° 战术观察','同一队形，切换至战术预设。比较缩小后的高低轮廓、双条纹与车头方向。']
+ ]],
+ ['Unity 编辑器',[
+  ['预览对照','urp/editor','预览工具 · 两组姿态',order+'上排为起始姿态，下排切至另一席位与第 39 帧。']
+ ]]
+]
+// Append frames without changing the saved links for the first review.
+groups.push(['本次修订 · 123 和 124',[
+ ['调整前后','plates/proportions','侧面轮廓 · 同比例对照','左列为原版，右列为修订版。上排 123 Lobber，下排 124 Skipper。两列在同一个 Blender 场景中以相同尺度和角度拍摄。右列为验收版本。'],
+ ['新旧环绕','proportions.mp4','Unity 环绕 · 同步对照','上排 123，下排 124。左列为原版，右列为修订版。两版均由 Windows 独立包按相同的镜头轨迹拍摄。右列为验收版本。']
+]])
+function vehicle(id){
+ return [
+  ['Blender · 单体棚拍',[
+   ['主视图','plates/'+id+'-hero','前侧斜视','检查大块面、板件接缝、外露机械与前向标记。'],
+   ['正面','plates/'+id+'-front','正面','正交正视，比较外侧装甲宽度与上装重心。'],
+   ['侧面','plates/'+id+'-side','侧面','检查轮廓层次、离地间隙和各段比例。'],
+   ['俯视','plates/'+id+'-plan','俯视','正交俯视，检查车身朝向、条纹和顶部识别点。'],
+   ['后侧','plates/'+id+'-rear','后侧斜视','检查后缘收口、尾灯和结构背面。'],
+   ['换姿','plates/'+id+'-turn','另一席位与姿态','换用橙色席位，观察活动部件周围的空间。']
+  ]],
+  ['Unity URP · 独立包摆拍',[
+   ['LOD 0','urp/'+id+'-lod0','近景网格','原始游戏网格与烘焙遮蔽。三档采用同一机位，手动指定网格作细节检查。'],
+   ['LOD 1','urp/'+id+'-lod1','中景网格','为便于比较，在近景机位指定中景档。实际游戏依据投影尺寸切换。'],
+   ['LOD 2','urp/'+id+'-lod2','远景网格','在近景机位放大远景档，观察保留的整体形状与色带。'],
+   ['换姿','urp/'+id+'-turn','橙色席位','独立包中的姿态预览，不代表当前对局指令。'],
+   ['环绕 8s',id+'.mp4','360° 环绕','1920 × 1080，30 帧每秒。拖动进度条检查任意角度。']
+  ]]
+ ]
+}
+const fields=[
+ ['106','106 Engineer','工程兵在基地旁出场。镜头转至低地一侧，避免被高地边缘遮挡。',276],
+ ['113','113 Surveyor','侦察车离开生产区。以出场位置为中心，分别查看近景、战术距离与侧前方。',452],
+ ['受控编队','双排对照','开局额外部署两排单位，再将它们置于同一段平地。前排 A1、后排 B1，均为当前玩法目录中的实体。',0]
+]
+function field(index){
+ if(index===2) return [['当前目录 · 受控部署',[
+  ['双排近照','urp/route-close','两队六车','每排从左到右为 113、111、106。使用实际仿真尺寸、席位与外观绑定。'],
+  ['55° 近景','urp/route55','真实近景预设','两席位各三款车，比较 111 与两个新增默认外观的比例。'],
+  ['65° 战术','urp/route65','真实战术预设','同一批实体切换战术预设。当前分辨率下这六辆车仍显示近景档。'],
+  ['全图','urp/route-map','战略图标','切换到全图预设。六辆车由战术图标接管，地图其余位置为静态场景的初始单位。']
+ ]]]
+ const prefix='urp/ai-'+fields[index][0]+'-'
+ return [['普通 1v1 · S1 观察点',[
+  ['带 HUD',prefix+'hud','普通对局 · 55°','游戏镜头与界面取自同一暂停时刻。席位信息由 UI Toolkit 面板输出。'],
+  ['净画面',prefix+'near','近景 · 55°','保留游戏近景机位，关闭观战界面。'],
+  ['特写',prefix+'close','原地特写','仅调整相机，车辆位置和姿态沿用对局记录。'],
+  ['65° 战术',prefix+'tactical','战术 · 65°','保持同一模拟步，切换游戏战术视角。'],
+  ['全图','urp/ai-map','普通对局 · 全图','两款均出场后的全局画面，采集于第 452 个模拟步。']
+ ]]]
+}
+const state={mode:'group',unit:0,field:0,quad:false,indices:{group:0,unit:0,ai:0,route:0}}
+const images=$('photo'),clip=$('movie'),detail=$('detail'),dialog=document.querySelector('dialog')
+const key=()=>state.mode==='field'?state.field===2?'route':'ai':state.mode
+const unit=()=>units[state.unit]
+const sets=()=>state.mode==='group'?groups:state.mode==='unit'?vehicle(unit()[0]):field(state.field)
+const frames=()=>sets().flatMap(g=>g[1])
+const pad=n=>String(n).padStart(2,'0')
+function button(parent,label,active,run,extra=''){
+ const b=document.createElement('button')
+ b.className='choice '+extra
+ b.textContent=label
+ b.setAttribute('aria-pressed',active)
+ b.onclick=run
+ parent.append(b)
+ return b
+}
+function label(value,limited=false){
+ const tag=document.createElement('span')
+ tag.textContent=value
+ if(limited)tag.className='limited'
+ $('labels').append(tag)
+}
+function describe(){
+ const mode=state.mode
+ const quad=mode==='unit'&&state.quad
+ $('compare').hidden=mode!=='unit'
+ $('compare').setAttribute('aria-pressed',quad)
+ text('compareText',quad?'返回单车':'四车同看')
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+ const subjects=$('subjects')
+ subjects.replaceChildren()
+ subjects.className=mode==='field'?'events':''
+ $('labels').replaceChildren()
+ $('figures').replaceChildren()
+ if(mode==='group'){
+  text('kicker','ATLAS   /   T1')
+  text('headline','T1 陆军编队')
+  text('intro','以 111 为参照，检查四款新车在相同光照与尺度下的轮廓、比例和席位色。')
+  label('113 · 106 已接入对局')
+  label('123 · 124 美术预览',true)
+ }else if(mode==='unit'){
+  const [id,name,role,about,triangles,parts]=unit()
+  units.forEach(([number,title],i)=>{
+   const b=button(subjects,number,!quad&&i===state.unit,()=>subject(i),'vehicle')
+   const t=document.createElement('img')
+   t.alt=''
+   t.src='thumb/'+number+'.jpg'
+   b.prepend(t)
+   b.title=b.ariaLabel=number+' '+title
+  })
+  if(quad){
+   text('kicker','ATLAS   /   04')
+   text('headline','四款同步对照')
+   text('intro','左上 113、右上 123，左下 124、右下 106。各图保留单车构图，等比例比较请看编队对照。选择缩略图可回到单车。')
+   label('113 · 106 已接入对局')
+   label('123 · 124 美术预览',true)
+  }else{
+  text('kicker','ATLAS   /   '+id)
+  text('headline',name)
+  text('intro',about)
+  label(role)
+  const preview=id===123||id===124
+  label(id===111?'已验收参照':preview?'仅美术预览':'已接入对局',preview)
+  label(parts+' 个分件')
+  triangles.forEach((n,i)=>{
+   const d=document.createElement('div')
+   d.innerHTML='<dt>LOD '+i+' · TRI</dt><dd>'+n.toLocaleString('en-US')+'</dd>'
+   $('figures').append(d)
+  })
+  }
+ }else{
+  fields.forEach(([title],i)=>button(subjects,title,i===state.field,()=>subject(i)))
+  const [,name,about,tick]=fields[state.field]
+  text('kicker',tick?'ATLAS   /   1 V 1':'ATLAS   /   4 V 4')
+  text('headline',name)
+  text('intro',about)
+  label('Twin Straits')
+  label('种子 42')
+  label(tick?'观察于 Tick '+tick:'手动布阵',!tick)
+ }
+ let n=0
+ $('options').replaceChildren()
+ for(const [title,list] of sets()){
+  const div=document.createElement('div')
+  div.className=title.startsWith('本次修订')?'group revision':'group'
+  const heading=document.createElement('h3')
+  heading.textContent=title
+  const options=document.createElement('div')
+  options.className='options'+([2,4].includes(list.length)?' two':'')
+  for(const [name] of list){
+   const i=n++
+   button(options,name,i===state.indices[key()],()=>select(i))
+  }
+  div.append(heading,options)
+  $('options').append(div)
+ }
+ display()
+}
+function select(i){
+ const count=frames().length
+ state.indices[key()]=(i+count)%count
+ document.querySelectorAll('#options button').forEach((b,j)=>b.setAttribute('aria-pressed',j===state.indices[key()]))
+ display()
+}
+function display(){
+ const all=frames(),i=state.indices[key()]
+ const [,file,caption,desc]=all[i]
+ const video=file.endsWith('.mp4')
+ const quad=state.mode==='unit'&&state.quad
+ const path=video?(quad?'four.mp4':file):file+'.png'
+ const title=state.mode==='group'?caption:$('headline').textContent+' · '+caption
+ text('source',file.startsWith('plates/')?'BLENDER / CYCLES':file==='urp/editor'?'UNITY / EDITOR':'UNITY URP / WIN64')
+ text('size','')
+ text('counter',pad(i+1)+' / '+pad(all.length))
+ text('shot',title)
+ text('description',quad&&video?'四款同步环绕，上排为 113、123，下排为 124、106。四个窗口使用相同的相机运动。':desc)
+ $('zoom').hidden=video||quad
+ $('original').hidden=quad&&!video
+ $('grid').hidden=video||!quad
+ $('grid').replaceChildren()
+ $('original').href=path
+ $('notice').hidden=false
+ text('notice',video?'正在加载视频…':'正在加载原图…')
+ clip.pause()
+ if(quad&&!video){
+  images.hidden=clip.hidden=true
+  $('notice').hidden=true
+  for(let j=0;j<4;j++){
+   const [id,name]=units[j]
+   const shot=vehicle(id).flatMap(group=>group[1])[i]
+   const b=document.createElement('button')
+   b.ariaLabel='单独查看 '+id+' '+name
+   b.onclick=()=>subject(j)
+   const image=document.createElement('img')
+   image.src=shot[1]+'.png'
+   image.alt=id+' '+name+' · '+caption
+   const tag=document.createElement('span')
+   tag.textContent=id+' '+name
+   b.append(image,tag)
+   $('grid').append(b)
+  }
+ }else if(video){
+  images.hidden=true
+  clip.hidden=false
+  clip.src=path
+  clip.play().catch(()=>{})
+ }else{
+  clip.hidden=true
+  images.hidden=true
+  images.alt=title
+  images.src=path
+ }
+ if(dialog.open){
+  if(video)dialog.close()
+  else fullImage()
+ }
+ document.title=title+' · ATLAS'
+ const ident=quad?'four':state.mode==='unit'?unit()[0]:state.mode==='field'?state.field:0
+ const hash=state.mode+'/'+ident+'/'+i
+ if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash)
+}
+function failed(){
+ text('notice','找不到影像文件。请完整解压图鉴后打开 index.html。')
+ $('notice').hidden=false
+}
+images.onload=()=>{
+ if(!clip.hidden||!$('grid').hidden)return
+ images.hidden=false
+ $('notice').hidden=true
+ text('size',images.naturalWidth+' × '+images.naturalHeight)
+}
+clip.onloadedmetadata=()=>{
+ if(clip.hidden)return
+ $('notice').hidden=true
+ text('size',clip.videoWidth+' × '+clip.videoHeight+'  /  30 FPS')
+}
+images.onerror=clip.onerror=failed
+function fullImage(){
+ detail.src=images.src
+ detail.alt=images.alt
+ detail.className=''
+ text('detailTitle',images.alt)
+ text('actual','原始尺寸')
+ $('scroll').scrollTo(0,0)
+}
+function zoom(){
+ if(!clip.hidden){clip.requestFullscreen?.();return}
+ if(!$('grid').hidden)return
+ if(dialog.open){dialog.close();return}
+ fullImage()
+ dialog.showModal()
+}
+function toggleSize(e){
+ const frame=$('scroll')
+ const box=detail.getBoundingClientRect()
+ const ratio=Math.min(box.width/detail.naturalWidth,box.height/detail.naturalHeight)
+ const x=e?(e.clientX-box.left-box.width*.5)/ratio:0
+ const y=e?(e.clientY-box.top-box.height*.5)/ratio:0
+ const real=detail.classList.toggle('actual')
+ text('actual',real?'适合窗口':'原始尺寸')
+ if(real)frame.scrollTo(x+(detail.naturalWidth-frame.clientWidth)/2,y+(detail.naturalHeight-frame.clientHeight)/2)
+}
+function subject(i){
+ const mode=state.mode
+ if(mode==='group')return
+ const count=mode==='unit'?units.length:fields.length
+ if(mode==='unit')state.quad=false
+ state[mode]=(i+count)%count
+ const focused=document.activeElement.parentNode===$('subjects')
+ describe()
+ if(focused)$('subjects').children[state[mode]].focus({preventScroll:true})
+}
+function modeSet(mode){
+ state.mode=mode
+ describe()
+}
+$('compare').onclick=()=>{state.quad=!state.quad;describe()}
+$('prev').onclick=()=>select(state.indices[key()]-1)
+$('next').onclick=()=>select(state.indices[key()]+1)
+$('close').onclick=()=>dialog.close()
+$('zoom').onclick=images.onclick=zoom
+$('actual').onclick=()=>toggleSize()
+detail.onclick=toggleSize
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>modeSet(b.dataset.mode))
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target===clip)return
+ if(e.key==='f'||e.key==='F'){e.preventDefault();zoom();return}
+ if(dialog.open&&detail.classList.contains('actual'))return
+ switch(e.key){
+  case 'ArrowLeft':e.preventDefault();select(state.indices[key()]-1);break
+  case 'ArrowRight':e.preventDefault();select(state.indices[key()]+1);break
+  case 'ArrowUp':case 'ArrowDown':
+   if(state.mode==='group')return
+   e.preventDefault()
+   subject(state[state.mode]+(e.key==='ArrowUp'?-1:1));break
+ }
+})
+function fromHash(){
+ const [mode,id,n]=location.hash.slice(1).split('/')
+ if(modes.includes(mode)){
+  state.mode=mode
+  if(mode==='unit')state.quad=id==='four'
+  if(mode==='unit')state.unit=Math.max(0,units.findIndex(u=>u[0]===Number(id)))
+  if(mode==='field')state.field=fields[Number(id)]?Number(id):0
+  if(Number.isInteger(Number(n))&&frames()[Number(n)])state.indices[key()]=Number(n)
+ }
+ describe()
+}
+window.addEventListener('hashchange',fromHash)
+fromHash()
+</script>
+</html>

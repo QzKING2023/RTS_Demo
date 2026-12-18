@@ -1,0 +1,490 @@
+{
+  "id": 122,
+  "cells": 0,
+  "design": "v03",
+  "revision": "v03-p02",
+  "radius": 4,
+  "height": 5.72,
+  "simulationHeight": 8,
+  "straight": 4.08,
+  "rollerRadius": 0.575,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            -0.0,
+            -1.0,
+            -0.0
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            -0.0,
+            -0.3625,
+            -0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AAL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FlakL",
+      "parent": "AAL",
+      "sockets": []
+    },
+    {
+      "name": "AutoL1",
+      "parent": "FlakL",
+      "sockets": [
+        {
+          "name": "MuzzleAAL1",
+          "point": [
+            -0.0,
+            0.0,
+            0.3340957
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AutoL2",
+      "parent": "FlakL",
+      "sockets": [
+        {
+          "name": "MuzzleAAL2",
+          "point": [
+            -0.0,
+            0.0,
+            0.3340957
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AAR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FlakR",
+      "parent": "AAR",
+      "sockets": []
+    },
+    {
+      "name": "AutoR1",
+      "parent": "FlakR",
+      "sockets": [
+        {
+          "name": "MuzzleAAR1",
+          "point": [
+            -0.0,
+            0.0,
+            0.3340957
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AutoR2",
+      "parent": "FlakR",
+      "sockets": [
+        {
+          "name": "MuzzleAAR2",
+          "point": [
+            -0.0,
+            0.0,
+            0.3340957
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DriveFL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "TrailFL",
+          "point": [
+            -0.0,
+            -0.175,
+            -0.5225
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TreadFL",
+      "parent": "DriveFL",
+      "sockets": []
+    },
+    {
+      "name": "DriveFR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "TrailFR",
+          "point": [
+            -0.0,
+            -0.175,
+            -0.5225
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TreadFR",
+      "parent": "DriveFR",
+      "sockets": []
+    },
+    {
+      "name": "DriveRL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "TrailRL",
+          "point": [
+            -0.0,
+            -0.175,
+            -0.5225001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TreadRL",
+      "parent": "DriveRL",
+      "sockets": []
+    },
+    {
+      "name": "DriveRR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "TrailRR",
+          "point": [
+            -0.0,
+            -0.175,
+            -0.5225001
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TreadRR",
+      "parent": "DriveRR",
+      "sockets": []
+    },
+    {
+      "name": "Plant",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Assembly",
+          "point": [
+            -0.0,
+            0.19375,
+            -0.97
+          ]
+        },
+        {
+          "name": "BayOrigin",
+          "point": [
+            -0.0,
+            0.0,
+            -1.0417501
+          ]
+        },
+        {
+          "name": "Exit",
+          "point": [
+            -0.0,
+            0.0,
+            -1.6425
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crane",
+      "parent": "Plant",
+      "sockets": []
+    },
+    {
+      "name": "ToolL",
+      "parent": "Crane",
+      "sockets": []
+    },
+    {
+      "name": "WristL",
+      "parent": "ToolL",
+      "sockets": [
+        {
+          "name": "WelderL",
+          "point": [
+            -0.055,
+            -0.00475,
+            -0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ToolR",
+      "parent": "Crane",
+      "sockets": []
+    },
+    {
+      "name": "WristR",
+      "parent": "ToolR",
+      "sockets": [
+        {
+          "name": "WelderR",
+          "point": [
+            0.055,
+            -0.00475,
+            -0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hatch",
+      "parent": "Plant",
+      "sockets": []
+    },
+    {
+      "name": "LeafL",
+      "parent": "Plant",
+      "sockets": []
+    },
+    {
+      "name": "LeafR",
+      "parent": "Plant",
+      "sockets": []
+    },
+    {
+      "name": "Ramp",
+      "parent": "Plant",
+      "sockets": []
+    },
+    {
+      "name": "Spire",
+      "parent": "Plant",
+      "sockets": [
+        {
+          "name": "Crown",
+          "point": [
+            -0.0,
+            0.63,
+            -0.0165
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RingFL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PitchFL",
+      "parent": "RingFL",
+      "sockets": []
+    },
+    {
+      "name": "BoreFL",
+      "parent": "PitchFL",
+      "sockets": [
+        {
+          "name": "BreechFL",
+          "point": [
+            -0.0,
+            0.0,
+            0.2225
+          ]
+        },
+        {
+          "name": "MuzzleFL1",
+          "point": [
+            0.10475,
+            0.0,
+            0.5764999
+          ]
+        },
+        {
+          "name": "MuzzleFL2",
+          "point": [
+            -0.0,
+            0.0,
+            0.5764999
+          ]
+        },
+        {
+          "name": "MuzzleFL3",
+          "point": [
+            -0.10475,
+            0.0,
+            0.5764999
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RingFR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PitchFR",
+      "parent": "RingFR",
+      "sockets": []
+    },
+    {
+      "name": "BoreFR",
+      "parent": "PitchFR",
+      "sockets": [
+        {
+          "name": "BreechFR",
+          "point": [
+            -0.0,
+            0.0,
+            0.2225
+          ]
+        },
+        {
+          "name": "MuzzleFR1",
+          "point": [
+            0.10475,
+            0.0,
+            0.5764999
+          ]
+        },
+        {
+          "name": "MuzzleFR2",
+          "point": [
+            -0.0,
+            0.0,
+            0.5764999
+          ]
+        },
+        {
+          "name": "MuzzleFR3",
+          "point": [
+            -0.10475,
+            0.0,
+            0.5764999
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RingRL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PitchRL",
+      "parent": "RingRL",
+      "sockets": []
+    },
+    {
+      "name": "BoreRL",
+      "parent": "PitchRL",
+      "sockets": [
+        {
+          "name": "BreechRL",
+          "point": [
+            -0.0,
+            0.0,
+            0.2225
+          ]
+        },
+        {
+          "name": "MuzzleRL1",
+          "point": [
+            0.10475,
+            0.0,
+            0.5765
+          ]
+        },
+        {
+          "name": "MuzzleRL2",
+          "point": [
+            -0.0,
+            0.0,
+            0.5765
+          ]
+        },
+        {
+          "name": "MuzzleRL3",
+          "point": [
+            -0.10475,
+            0.0,
+            0.5765
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RingRR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PitchRR",
+      "parent": "RingRR",
+      "sockets": []
+    },
+    {
+      "name": "BoreRR",
+      "parent": "PitchRR",
+      "sockets": [
+        {
+          "name": "BreechRR",
+          "point": [
+            -0.0,
+            0.0,
+            0.2225
+          ]
+        },
+        {
+          "name": "MuzzleRR1",
+          "point": [
+            0.10475,
+            0.0,
+            0.5765
+          ]
+        },
+        {
+          "name": "MuzzleRR2",
+          "point": [
+            -0.0,
+            0.0,
+            0.5765
+          ]
+        },
+        {
+          "name": "MuzzleRR3",
+          "point": [
+            -0.10475,
+            0.0,
+            0.5765
+          ]
+        }
+      ]
+    }
+  ],
+  "shoes": 44,
+  "units": "one chassis radius",
+  "forward": "+Z",
+  "up": "+Y"
+}

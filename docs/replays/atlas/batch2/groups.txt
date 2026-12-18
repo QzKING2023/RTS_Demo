@@ -1,0 +1,33 @@
+PASS 29 offline layouts, 21 poses, 3 levels, 2 revisions, 18396 instances, no inter-model mesh intersections
+Phases: 0, 0.056, 0.0625, 0.106, 0.11, 0.125, 0.2, 0.215, 0.25, 0.265, 0.315, 0.375, 0.425, 0.465, 0.5, 0.585, 0.625, 0.735, 0.75, 0.8, 0.875
+site  105, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 121, 140, 141
+apron  108, 111, 106, 118, 129, 133, 139
+pair  111, 105
+bombers  128, 132, 138
+scouts  130, 134, 121
+lifters  129, 133, 139
+gunships  135, 140
+maritime  136, 141
+fighters  105, 131, 137
+pair/front  111, 105
+pair/side  111, 105
+bombers/front  128, 132, 138
+bombers/side  128, 132, 138
+scouts/front  130, 134, 121
+scouts/side  130, 134, 121
+lifters/front  129, 133, 139
+lifters/side  129, 133, 139
+gunships/front  135, 140
+gunships/side  135, 140
+maritime/front  136, 141
+maritime/side  136, 141
+fighters/front  105, 131, 137
+fighters/side  105, 131, 137
+apron/front  108, 111, 106, 118, 129, 133, 139
+apron/side  108, 111, 106, 118, 129, 133, 139
+apron/plan  108, 111, 106, 118, 129, 133, 139
+site/front  105, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 121, 140, 141
+site/side  105, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 121, 140, 141
+site/plan  105, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 121, 140, 141
+134bbf441dc0cf54f13bf656419fd53135cc59cc391316fe7a75bf9a2d98dd3c  models.json
+0e0bee6ec96ffbecacd22dc9b88c1c81326fe205fd0052ac4f68ead1970594c6  data.gz

@@ -1,0 +1,132 @@
+{
+  "id": 132,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "JetL",
+          "point": [
+            0.543,
+            -0.044,
+            -0.983
+          ]
+        },
+        {
+          "name": "JetR",
+          "point": [
+            -0.543,
+            -0.044,
+            -0.983
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.46,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.73,
+            -0.051,
+            -0.451
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.73,
+            -0.051,
+            -0.451
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.051,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BombL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ReleaseL",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BombR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ReleaseR",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FlapL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FlapR",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 1.0,
+  "tier": 2,
+  "band": "high",
+  "height": 1.0,
+  "revision": 1,
+  "family": "bombers",
+  "gestures": [
+    {
+      "part": "FlapL",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Open"
+    },
+    {
+      "part": "FlapR",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Open"
+    },
+    {
+      "part": "BombL",
+      "axis": "Down",
+      "amount": 0.377,
+      "curve": "Drop"
+    }
+  ]
+}

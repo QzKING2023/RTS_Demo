@@ -1,0 +1,216 @@
+{
+  "id": 118,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Seabed",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.254,
+            -0.024
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ThighL",
+      "parent": "Frame",
+      "sockets": []
+    },
+    {
+      "name": "ShinL",
+      "parent": "ThighL",
+      "sockets": []
+    },
+    {
+      "name": "BootL",
+      "parent": "ShinL",
+      "sockets": [
+        {
+          "name": "HeelL",
+          "point": [
+            0.0,
+            -0.215,
+            -0.33
+          ]
+        },
+        {
+          "name": "SoleL",
+          "point": [
+            0.0,
+            -0.215,
+            0.145
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ThighR",
+      "parent": "Frame",
+      "sockets": []
+    },
+    {
+      "name": "ShinR",
+      "parent": "ThighR",
+      "sockets": []
+    },
+    {
+      "name": "BootR",
+      "parent": "ShinR",
+      "sockets": [
+        {
+          "name": "HeelR",
+          "point": [
+            0.0,
+            -0.215,
+            -0.33
+          ]
+        },
+        {
+          "name": "SoleR",
+          "point": [
+            0.0,
+            -0.215,
+            0.145
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Body",
+      "parent": "Crown",
+      "sockets": []
+    },
+    {
+      "name": "BraceL",
+      "parent": "Body",
+      "sockets": []
+    },
+    {
+      "name": "BraceR",
+      "parent": "Body",
+      "sockets": []
+    },
+    {
+      "name": "ForeL",
+      "parent": "BraceL",
+      "sockets": []
+    },
+    {
+      "name": "ForeR",
+      "parent": "BraceR",
+      "sockets": []
+    },
+    {
+      "name": "Beam",
+      "parent": "ForeL",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.0,
+            2.334
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hand",
+      "parent": "ForeR",
+      "sockets": [
+        {
+          "name": "Wrist",
+          "point": [
+            0.0,
+            -0.032,
+            0.192
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 1.45,
+  "tier": 3,
+  "gestures": [
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": -25,
+      "curve": "Swing"
+    },
+    {
+      "part": "Body",
+      "axis": "X",
+      "amount": 7,
+      "curve": "Stroke"
+    },
+    {
+      "part": "BraceL",
+      "axis": "X",
+      "amount": -9,
+      "curve": "Stroke"
+    },
+    {
+      "part": "BraceR",
+      "axis": "X",
+      "amount": -8,
+      "curve": "Stroke"
+    },
+    {
+      "part": "ForeL",
+      "axis": "X",
+      "amount": -5,
+      "curve": "Stroke"
+    },
+    {
+      "part": "ForeR",
+      "axis": "X",
+      "amount": -13,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Hand",
+      "axis": "X",
+      "amount": 17,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Beam",
+      "axis": "Slide",
+      "amount": 0.096,
+      "curve": "Kick"
+    }
+  ]
+}

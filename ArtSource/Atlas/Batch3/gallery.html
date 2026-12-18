@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas 03 · 舰艇造型审阅</title>
+<style>
+:root{color-scheme:dark;--a:#68e1f7;--text:#e7f1f9;--muted:#9db1c3;--line:#314455;--back:#0d1823;--panel:#111f2b}
+*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--text);font:14px/1.48 "Segoe UI","Microsoft YaHei",sans-serif;display:flex;flex-direction:column;height:100dvh;min-height:520px}
+header,footer,nav,.panel,.tools,.row{display:flex;align-items:center}header,footer{justify-content:space-between;padding:0 25px;gap:20px}
+header{height:66px;border-bottom:1px solid var(--line);background:#101d29}h1,h2,p{margin:0}
+h1{font-size:18px;letter-spacing:1px}i{display:inline-block;width:13px;height:15px;transform:skew(-24deg);border-left:6px solid var(--a);border-right:4px solid var(--a);margin:0 14px 0 3px}
+small,.kicker,.num,.count{font:600 12px 'Consolas',monospace;letter-spacing:1.55px;color:var(--muted)}small{margin-left:15px}main{display:grid;grid-template-columns:248px 1fr;min-height:0;flex:1}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:22px 16px;overflow:auto;scrollbar-width:thin}
+.kicker{color:var(--a);margin:5px 0 12px}aside .kicker{margin-left:10px}nav{align-items:stretch;flex-direction:column;gap:5px}
+button,select{font:inherit;color:inherit;border:1px solid transparent;border-radius:5px;background:transparent;cursor:pointer;white-space:nowrap;padding:7px 12px;transition:background .12s}
+button:hover,select:hover{background:#284155}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+button[aria-pressed=true]{background:#1e4251;border-color:#397387;color:#99f0ff}
+nav button{text-align:left;padding:11px 10px;display:flex;align-items:baseline;gap:12px}
+nav button b{font:700 17px Consolas,monospace}nav button span:last-child{font:12px Consolas,monospace;margin-left:auto;color:var(--muted)}
+nav button.type{border-bottom:1px solid var(--line);margin-top:10px;border-radius:5px 5px 0 0}
+aside .note{font-size:13px;color:var(--muted);line-height:1.8;padding:18px 10px;margin-top:20px;border-top:1px solid var(--line)}
+#studio{min-width:0;display:flex;flex-direction:column;position:relative}#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 54% 40%,#345367 0%,#243c4d 41%,#152631 84%)}
+#stage:before{content:"";position:absolute;inset:0;background:linear-gradient(#a2d7ff08 1px,transparent 1px),linear-gradient(90deg,#a2d7ff08 1px,transparent 1px);background-size:54px 54px;pointer-events:none}
+#viewport{display:block;position:absolute;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}#viewport:active{cursor:grabbing}
+.tools{min-height:55px;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 20px;gap:16px;overflow:auto;background:#142331}
+.row{gap:5px}#head{position:absolute;top:24px;left:28px;pointer-events:none;text-shadow:0 1px 6px #102433}h2{font-size:24px;font-weight:650}
+#head p{margin-top:6px;color:#bbcddc;font-size:13px}#head .num{color:var(--a);margin-bottom:6px}
+#viewinfo,#hint{position:absolute;pointer-events:none;bottom:17px;color:#b2c9d9;font-size:12px}
+#viewinfo{left:28px;font-family:Consolas,monospace}#hint{right:28px}#labels button{position:absolute;transform:translate(-50%,-50%);font:700 13px Consolas,monospace;color:#cff7ff;background:#102231de;border:1px solid #5b8195;padding:3px 8px;border-radius:3px}
+#labels button:hover{background:#276579}
+.panel{background:#132230;border-top:1px solid var(--line);padding:15px 23px;gap:19px;flex-wrap:wrap;justify-content:space-between}
+.panel input{width:clamp(90px,17vw,300px);accent-color:var(--a);cursor:pointer}
+.panel button:not([aria-pressed=true]),select{border-color:#354b5d}select{background:#132230}#vals{display:flex;gap:26px;align-items:center;min-height:48px}
+#vals div{display:flex;flex-direction:column;gap:3px;color:var(--muted);font-size:12px}
+#vals strong{font:500 18px Consolas,monospace;color:var(--text)}
+#poseval{color:var(--a);font:14px Consolas,monospace;width:45px;text-align:center}
+footer{height:38px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
+footer .count{font-size:11px}.dot{border-radius:50%;height:9px;width:9px;display:inline-block;margin-right:7px}
+#error{padding:28px;position:absolute;top:40%;left:25%;max-width:55%;border:1px solid #4d758a;background:#142331}
+[hidden]{display:none!important}
+@media(max-width:1100px){main{grid-template-columns:212px 1fr}aside{padding:14px 10px}nav button{gap:8px;padding:10px 7px;font-size:13px}.tools{padding:7px 12px;gap:10px}button,select{padding:6px 9px}#vals{gap:14px}.panel{padding:11px 15px;gap:9px}#head{left:16px;top:17px}h2{font-size:21px}}
+@media(max-width:850px){main{display:flex;flex-direction:column}#studio{flex:1;min-height:0}aside{padding:6px 12px;overflow:auto;flex-shrink:0;border-bottom:1px solid var(--line)}aside .note,aside .kicker,small,footer .count,#hint,#head p{display:none}nav{flex-direction:row;gap:6px}nav button.type{margin:0}nav button{padding:6px 10px}nav button b{font-size:15px}header{height:48px;padding:0 13px}h1{font-size:15px}.tools{min-height:44px}#vals{min-height:30px;gap:16px}#vals div{font-size:11px}#vals strong{font-size:15px}.panel{gap:7px;padding:9px 12px}#head{top:9px}#head h2{font-size:18px}#head .num{font-size:10px;margin-bottom:3px}.panel input{width:21vw}footer{padding:0 14px;height:32px;font-size:11px}.count{font-size:10px}}
+</style></head>
+<body>
+<header><h1><i></i>ATLAS <small>03 &nbsp;/&nbsp; NAVAL</small>　舰艇造型审阅</h1><span class="count">ARACHNE &nbsp; / &nbsp; 0.3.2</span></header>
+<main><aside><div class="kicker">FLEET &nbsp; / &nbsp; 编队与单舰</div><nav id="units"></nav>
+<p class="note" id="note"></p></aside>
+<section id="studio">
+<div class="tools"><div class="row" id="angles"><button data-view="hero">斜视</button><button data-view="top">俯视</button><button data-view="side">舷侧</button><button data-view="aft">舰尾</button><button data-view="keel">船底</button><button data-view="bow">舰首</button></div>
+<div class="row"><select id="grade" hidden aria-label="交付模型细节"><option>LOD0 · 近景</option><option>LOD1 · 中景</option><option>LOD2 · 战术</option></select><button id="water">水线</button><button id="mono">剪影</button><button id="reset">复位</button></div></div>
+<div id="stage"><canvas id="viewport" aria-label="三维舰艇，拖动旋转，滚轮缩放" tabindex="0"></canvas>
+<div id="head"><div class="num" id="serial"></div><h2 id="title"></h2><p id="summary"></p></div><div id="labels"></div>
+<span id="viewinfo"></span><span id="hint">拖动旋转　·　滚轮缩放　·　Shift 拖动平移</span>
+<div id="error" role="status">正在读取原稿…</div></div>
+<div class="panel"><div id="vals"></div>
+<div class="row"><button id="rest">基准</button><input type="range" id="pose" aria-label="动作进度" min="0" max="100" value="0"><button id="active">关键姿态</button><span id="poseval">0%</span></div>
+<div class="row"><select id="traffic" aria-label="甲板飞机" hidden><option value="selected">已选配对 · 55%</option><option value="">空甲板</option><option value="131">131 · 沿灯带</option><option value="aft">138 · 居中停靠</option><option value="138">138 · 偏置通行</option></select><select id="revision" aria-label="造型版"></select><button id="team"><span class="dot" style="background:#00e5ff"></span>A1</button></div></div></section></main>
+<footer><span id="status">独立造型预览　·　水面与灯光只供比例判断</span><span class="count">1 / 2 / 3 &nbsp; 机位　 SPACE &nbsp; 姿态　 V &nbsp; 版本</span></footer>
+<script>/*THREE*/</script>
+<script>/*SHIPS*/
+const el=id=>document.getElementById(id),press=(b,on)=>b.setAttribute('aria-pressed',String(on));
+const tips={
+114:'短楔艏、单管主炮、低桅。拖到关键姿态可看主炮转向和后防空位抬升。',
+117:'前部双联装，后置阶梯舰桥。拖动动作进度可看横向雷达板旋转和桅下净空。',
+142:'前部两座主炮分高低布置。切到舰尾或俯视，查看中排舱盖开启和两侧防空位。',
+143:'偏置舰岛和单条引导线。留意舰尾进场方向、甲板宽度与防空位。',
+144:'宽甲板、双侧维修臂与尾舱。切换动作，查看臂架展开和尾舱开合。',
+119:'厚装甲带、首尾炮塔。切换动作查看侧向齐射和炮管后坐。',
+104:'v03 采用低围壳、四管隐藏艏盖和紧凑单轴推进。艇体中心位于水面下 2.5。',
+120:'v03 采用六管隐藏艏盖和两列导弹舱盖。艇体中心位于水面下 9。'
+};
+async function start(){
+ const data=await unpack(),canvas=el('viewport'),s=stage(canvas);
+ const finalPage=data.some(m=>m.delivery);
+ if(finalPage)await decodeDelivery();
+ let panX=0,panY=0;
+ const all=[...new Set(data.map(m=>m.spec.id))],classes=[
+  ['destroyers','驱逐舰',[114,117,142]],['carriers','航空母舰',[143,144]],['line','战列舰',[119]],['subs','潜艇',[104,120]]
+ ].map(([id,label,members])=>[id,label,members.filter(i=>all.includes(i))]).filter(c=>c[2].length);
+ const groups=Object.fromEntries([...classes,['surface','水面编队',all.filter(i=>i!==104&&i!==120)],['fleet','全批',all]].map(([k,v,a])=>[k,{label:v,ids:a}]));
+ const cache=new Map();
+ const get=m=>{if(!cache.has(m))cache.set(m,ship(m));return cache.get(m)};
+ const r=s.renderer;
+ r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;
+ const key=s.scene.children[1];key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.normalBias=.004;key.shadow.bias=-.00028;
+ key.position.multiplyScalar(3);Object.assign(key.shadow.camera,{left:-5,right:5,bottom:-5,top:5,near:.1,far:65});key.shadow.camera.updateProjectionMatrix();
+ const plane=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshLambertMaterial({color:0x2e6489,transparent:true,opacity:.81,side:T.DoubleSide}));
+ plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;s.scene.add(plane);
+ let picked='',yaw,elev,zoom=1,view='',progress=0,isB=false,mono=false,water=false,targets=[],ships=[],layout=[],multi=false,currentVersion='',drawQueued=false;
+ const groupKeys=['destroyers','carriers','line','subs'];
+ function btn(key,html,type=false){
+  const b=document.createElement('button');b.dataset.pick=key;b.innerHTML=html;
+  if(type)b.className='type';b.onclick=()=>select(key);el('units').append(b)
+ }
+ if(classes.length>1)btn('fleet','全批同比例<span>'+all.length+'</span>');
+ if(groups.surface.ids.length>3)btn('surface','水面舰艇<span>'+groups.surface.ids.length+'</span>');
+ for(const [k,label,ids] of classes){
+  if(ids.length>1)btn(k,label+'同屏<span>× '+ids.length+'</span>',true);
+  for(const i of ids){let m=data.find(v=>v.spec.id===i&&v.confirmed)||data.findLast(v=>v.spec.id===i);btn(String(i),'<b>'+i+'</b><span>'+m.name.replace(/^T\d /,'')+'</span><span>'+m.spec.version+(m.confirmed?' ✓':'')+'</span>')}
+ }
+ const angleMap={hero:[55,28],top:[90,89.999],side:[90,0],aft:[147,24],keel:[97,-43],bow:[0,2]};
+ function chooseView(kind){
+  panX=panY=0;
+  view=kind;let a=angleMap[view]||angleMap.hero;
+  if(multi&&kind==='hero')a=targets.length>=5?(finalPage?[186,66]:[72,60]):(finalPage?[196,54]:[62,45]);
+  if(multi&&kind==='top'&&finalPage)a=[180,89.999];
+  yaw=a[0]*Math.PI/180;elev=a[1]*Math.PI/180;zoom=1;
+  for(const b of el('angles').children)press(b,b.dataset.view===kind);
+  if(kind==='keel')water=false;
+  queue()
+ }
+ function select(what,revision='',preserve=false){
+  picked=String(what);const ids=groups[picked]?.ids||[+picked];
+  multi=ids.length>1;
+  const revisions=data.filter(m=>m.spec.id===ids[0]);
+  el('revision').innerHTML=revisions.map(m=>'<option value="'+m.spec.version+'">'+m.spec.version+(finalPage?(m.delivery?' · FBX':' · 造型'):'')+'</option>').join('');
+  el('revision').hidden=multi||revisions.length<=1;
+  targets=ids.map(id=>(!revision&&data.find(m=>m.spec.id===id&&m.confirmed))||data.findLast(m=>m.spec.id===id&&(!revision||m.spec.version===revision)));
+  currentVersion=targets[0].spec.version;el('revision').value=currentVersion;
+  el('grade').hidden=!targets[0].delivery;
+  const m=targets[0];let header=multi?groups[picked].label+' · 同尺度':m.name;
+  let label=multi&&finalPage&&targets.length>3?targets.length+' HULLS    /    '+(picked==='fleet'?'ATLAS 03':'SURFACE'):multi?targets.map(u=>u.spec.id+' '+u.spec.version).join('    /    '):m.spec.id+'    /    '+m.spec.version+'    ·    '+m.spec.name;
+  el('serial').textContent=label;el('title').textContent=header;
+  el('summary').textContent=multi?'点舰旁编号或列表查看单舰':'单位为世界单位，尺寸取自原稿外包范围';
+  el('note').textContent=multi?'所有舰艇沿用原稿尺寸。舷侧机位按行排列，各行以自己的基准面为准。拖动动作进度可同步检查可动件。':tips[+picked];
+  el('vals').innerHTML=(multi?targets.length<5?targets.map(o=>[o.spec.id+' 全长',o.size[2].toFixed(2)]):[['舰艇',targets.length],['比例','1 : 1']]:[['全长',m.size[2].toFixed(3)],['全宽',m.size[0].toFixed(3)],['全高',m.size[1].toFixed(2)],[m.spec.draft?'吃水':'潜深',(m.spec.draft||m.spec.depth||0).toFixed(2)]]).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('');
+  for(const b of el('units').children)press(b,b.dataset.pick===picked);
+  for(const o of ships)s.scene.remove(o);
+  el('labels').replaceChildren();
+  ships=targets.map(m=>{
+   const o=get(m);o.traverse(k=>{if(k.isMesh){k.castShadow=true;k.receiveShadow=true}});
+   s.scene.add(o);
+   if(multi){
+    const b=document.createElement('button');b.textContent=m.spec.id;b.onclick=()=>select(m.spec.id);el('labels').append(b)
+   }
+   return o
+  });
+  el('water').disabled=targets.some(m=>!m.spec.draft);
+  if(el('water').disabled)water=false;
+  if(!preserve)chooseView('hero');
+  history.replaceState(null,'','#'+picked+(multi?'':'/'+currentVersion));
+  loadPlanes();
+  update()
+ }
+ const flightCache=new Map();let visiting=[];
+ function loadPlanes(){
+  for(const o of visiting)if(o)o.removeFromParent();
+  const ok=(finalPage?targets.some(m=>m.spec.deckY):targets.every(m=>m.spec.deckY))&&window.aircraft['131'];
+  el('traffic').hidden=!ok;
+  const mode=ok?el('traffic').value:'';
+  visiting=ships.map((obj,i)=>{
+   if(!mode||!targets[i].spec.deckY)return null;
+   const m=targets[i],key=m.spec.id+'-'+m.spec.version+'-'+mode;
+   if(!flightCache.has(key))flightCache.set(key,embarked(m,mode));
+   const a=flightCache.get(key);obj.add(a);return a
+  });
+  el('summary').textContent=mode?({selected:'143 配 131，144 配 138　·　55% 沿线停靠','131':'131 原尺寸  ·  普通引导线','aft':'138 原尺寸  ·  后甲板居中，单独检查维修姿态','138':'138 原尺寸  ·  偏置通行，维修臂收拢'}[mode]):multi?'点舰旁编号或列表查看单舰':'单位为世界单位，尺寸取自原稿外包范围';
+  history.replaceState(null,'','#'+picked+(!multi||mode?'/'+currentVersion:'')+(mode?'/'+mode:''));
+ }
+ el('traffic').onchange=()=>{progress=0;loadPlanes();update()};
+ function update(){
+  press(el('mono'),mono);press(el('rest'),progress===0);press(el('active'),progress===1);
+  el('pose').value=Math.round(progress*100);el('poseval').textContent=el('pose').value+'%';
+  el('team').innerHTML='<span class="dot" style="background:'+(isB?'SEAT_B':'#00e5ff')+'"></span>'+(isB?'B1':'A1');
+  if(finalPage){
+   const idx=el('grade').selectedIndex;
+   for(const o of ships)o.userData.grade?.(idx);
+   const triangles=targets.reduce((n,m)=>n+(m.delivery?m.delivery.counts[idx]:m.meshes.reduce((total,p)=>total+p[3].length/3,0)),0);
+   const caption=targets[0].delivery?'交付 FBX　/　LOD'+idx:'Arachne 确认稿';
+   el('status').textContent=caption+'　·　舰艇 '+triangles.toLocaleString('en-US')+' 三角面　·　网页灯光仅供检查';
+   const entry=el('evidence');
+   const code=multi?({fleet:'line',surface:'line',carriers:'deck',destroyers:'escorts',subs:'subs'}[picked]||'line'):picked;
+   entry.href='Atlas-URP.html#'+code+'/pair'
+  }
+  for(const o of ships){o.userData.pose(progress,!el('traffic').hidden&&el('traffic').value==='138');o.userData.finish(isB?'SEAT_B':null,mono)}
+  for(const a of visiting)if(a)a.userData.finish(isB?'SEAT_B':null,mono);
+  queue()
+ }
+ function draw(){
+  drawQueued=false;
+  const w=canvas.clientWidth,h=canvas.clientHeight;if(!h||!w)return;
+  const dpi=Math.min(window.devicePixelRatio||1.1,2);
+  const dir=[Math.cos(elev)*Math.sin(yaw),Math.sin(elev),Math.cos(elev)*Math.cos(yaw)];
+  const right=V(dir[2],0,-dir[0]).normalize(),up=V(...dir).cross(right).normalize();
+  const side=multi&&Math.abs(Math.sin(elev))<.38;
+  const bounds=targets.map((m,i)=>extents(m,visiting[i]));
+  const delta=bounds.map(b=>side?(b[1][1]-b[1][0])*1.19:(b[0][1]-b[0][0])*1.26+(view==='top'?0:finalPage&&targets.length>3&&view==='hero'? .32 : (b[1][1]-b[1][0])*.62));
+  let start=-delta.reduce((x,y)=>x+y,0)/2;
+  let u1=Infinity,v1=Infinity,u2=-Infinity,v2=-Infinity;
+  const spots=[];
+  ships.forEach((o,i)=>{
+   const m=targets[i];const mid=start+delta[i]/2;start+=delta[i];
+   o.position.set(side?0:(finalPage?-mid:mid),side?-mid:0,0);
+   const b=bounds[i];
+   for(let x of b[0])for(let y of b[1])for(let z of b[2]){
+    const p=V(x,y,z).add(o.position),u=p.dot(right),t=p.dot(up);
+    u1=Math.min(u1,u);u2=Math.max(u2,u);v1=Math.min(v1,t);v2=Math.max(v2,t)
+   }
+   spots.push(o.position.clone().add(V(0,.03,b[2][1]+.14)))
+  });
+  const gap=Math.min(.32,Math.max(.13,(finalPage&&targets.length>3?119:84)/h)),bottom=Math.min(.115,36/h);
+  const span=Math.max((u2-u1)*(multi?1.2:1.115),(v2-v1)*w/h/(1-gap-bottom)*1.05)/zoom;
+  const center=right.clone().multiplyScalar((u2+u1)/2+(multi?-.012*span:0)).addScaledVector(up,(v2+v1)/2+(gap-bottom)*span*h/w/2);
+  center.addScaledVector(right,panX*span/w).addScaledVector(up,panY*span/w);
+  plane.visible=water&&!side&&elev>.012&&!mono;
+  press(el('water'),water);
+  el('viewinfo').textContent='ORTHO   /   '+(w/span).toFixed(0)+' px · 1 u    /    '+Math.round(elev*180/Math.PI)+'°';
+  r.shadowMap.enabled=!mono;el('stage').style.backgroundColor=mono?'#75869a':'';
+  s.draw(Math.round(w*dpi),Math.round(h*dpi),span,dir,center.toArray());
+  if(multi)spots.forEach((p,i)=>{
+    const b=el('labels').children[i];p.project(s.camera);
+    b.style.left=Math.max(30,Math.min(w-30,(1+p.x)*w/2-15))+'px';b.style.top=Math.max(20,Math.min(h-20,(1-p.y)*h/2-(finalPage&&!side?12:0)))+'px';
+    b.hidden=zoom>1.45||Math.abs(p.y)>.95
+  });
+  el('stage').querySelectorAll('.wl').forEach(n=>n.remove());
+  if(water&&!plane.visible&&!mono&&Math.abs(elev)<.012)for(const o of ships){
+   const p=o.position.clone().project(s.camera);const a=document.createElement('div');a.className='wl';
+   a.style.cssText='pointer-events:none;position:absolute;left:0;right:0;top:'+((1-p.y)*h/2)+'px;border-top:1px dashed #64dfff;bottom:'+(side?('calc('+(1+p.y)*50+'% - '+(h/targets.length*.24)+'px)'):'0')+';background:#1397e238';
+   el('stage').append(a)
+  }
+  window.reviewReady=true
+ }
+ function queue(){if(!drawQueued){drawQueued=true;requestAnimationFrame(draw)}}
+ for(const b of el('angles').children)b.onclick=()=>chooseView(b.dataset.view);
+ el('reset').onclick=()=>{water=mono=isB=false;progress=0;el('traffic').value='selected';loadPlanes();chooseView('hero');update()};
+ el('rest').onclick=()=>{progress=0;update()};el('active').onclick=()=>{progress=1;update()};
+ el('pose').oninput=e=>{progress=e.target.value/100;update()};
+ el('team').onclick=()=>{isB=!isB;update()};
+ el('mono').onclick=()=>{mono=!mono;update()};
+ el('water').onclick=()=>{water=!water;if(water){mono=false;if(elev<0)chooseView('side')}update()};
+ el('revision').onchange=e=>select(picked,e.target.value,true);
+ el('grade').onchange=update;
+ let drag=null;
+ canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,yaw,elev,panX,panY,e.shiftKey||e.button===2];canvas.setPointerCapture(e.pointerId)};
+ canvas.oncontextmenu=e=>e.preventDefault();
+ canvas.onpointermove=e=>{if(!drag)return;if(drag[6]){panX=drag[4]-(e.clientX-drag[0]);panY=drag[5]+e.clientY-drag[1];queue();return}view='free';yaw=drag[2]-(e.clientX-drag[0])*.009;elev=Math.max(-1.568,Math.min(1.568,drag[3]+(e.clientY-drag[1])*.008));for(const b of el('angles').children)press(b,false);queue()};
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null};
+ canvas.onwheel=e=>{e.preventDefault();const k=zoom;zoom=Math.min(14,Math.max(.62,zoom*Math.exp(-e.deltaY*.001)));
+  const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left-rect.width/2,y=rect.height/2-(e.clientY-rect.top);
+  panX=(panX+x)*zoom/k-x;panY=(panY+y)*zoom/k-y;queue()};
+ canvas.ondblclick=()=>chooseView('hero');
+ document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select')||e.altKey||e.ctrlKey)return;
+  const k=e.key.toLowerCase();
+  if(k===' '){e.preventDefault();progress=progress===0?1:0;update()}
+  if(k==='v'&&!el('revision').hidden){const q=el('revision');q.selectedIndex=(q.selectedIndex+1)%q.length;select(picked,q.value,true)}
+  if('123456'.includes(k)&&+k)chooseView(Object.keys(angleMap)[+k-1]);
+ });
+ new ResizeObserver(queue).observe(el('stage'));
+ const [id,version,mode]=location.hash.slice(1).split('/');
+ const init=groups[id]||all.includes(+id)?id:finalPage?'fleet':(all.includes(114)?'114':String(all[0]));
+ if(['131','138','aft','selected'].includes(mode))el('traffic').value=mode;
+ select(init,version&&data.some(m=>m.spec.id===+init&&m.spec.version===version)?version:'');
+ if(mode==='pose'||version==='pose'){progress=1;update()}
+ el('error').hidden=true
+}
+start().catch(e=>{console.error(e);el('error').textContent='三维预览未能载入。请用支持 WebGL 2 的 Chrome 或 Edge 打开。 '+e.message})
+</script></body></html>

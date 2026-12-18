@@ -1,0 +1,19 @@
+{
+  "id": 143,
+  "version": "v02-p01",
+  "name": "Mariner",
+  "receiver": "3b6541e406db476b65f51fb2d0afdef44a62bf2de3436cc37bd7f7fbbb598d90",
+  "source": "9ec0bb349610d76652b4598e04a0a7cfd0442d94b22be941f7f02ce3be8bfb2d",
+  "triangles": [
+    13712,
+    4282,
+    618
+  ],
+  "parts": 6,
+  "sockets": 16,
+  "files": {
+    "Mariner.fbx": "b75335c7851c0713d36022d191185d8cd362bdf6a9182f4cf95f9c6b36d40d47",
+    "MarinerAO.png": "db4dbf58f9bcd5dcdd2d8e0ac0811065340f3ed9ba838bf60d1b8fdd6967ae16",
+    "MarinerRig.json": "aa7778a3d22acdaa8ac215b0ab1d0059069aaf7cd1a29b226cbec2b420a20316"
+  }
+}

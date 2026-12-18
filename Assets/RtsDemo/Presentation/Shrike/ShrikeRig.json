@@ -1,0 +1,168 @@
+{
+  "id": 135,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "FootL",
+          "point": [
+            0.318,
+            -0.491,
+            -0.425
+          ]
+        },
+        {
+          "name": "FootR",
+          "point": [
+            -0.318,
+            -0.491,
+            -0.425
+          ]
+        },
+        {
+          "name": "Jet",
+          "point": [
+            0.0,
+            0.088,
+            -1.584
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.491,
+            0.794
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.076,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorL1",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustL1",
+          "point": [
+            0.0,
+            -0.256261,
+            -0.549554
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorR1",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustR1",
+          "point": [
+            0.0,
+            -0.256261,
+            -0.549554
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Yaw",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pitch",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Aim",
+          "point": [
+            0.0,
+            0.0,
+            0.167
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tube",
+      "parent": "Pitch",
+      "sockets": [
+        {
+          "name": "Muzzle",
+          "point": [
+            0.0,
+            0.0,
+            0.593
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 0.95,
+  "tier": 2,
+  "band": "low",
+  "height": 1.1,
+  "revision": 2,
+  "family": "gunships",
+  "gestures": [
+    {
+      "part": "VectorL1",
+      "axis": "X",
+      "amount": -61,
+      "curve": "Stroke"
+    },
+    {
+      "part": "VectorR1",
+      "axis": "X",
+      "amount": -61,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 67,
+      "curve": "Swing"
+    },
+    {
+      "part": "Pitch",
+      "axis": "X",
+      "amount": 33,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Tube",
+      "axis": "Slide",
+      "amount": 0.081,
+      "curve": "First"
+    }
+  ]
+}

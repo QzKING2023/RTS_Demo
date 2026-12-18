@@ -1,0 +1,22 @@
+{
+  "id": 142,
+  "version": "v02",
+  "project": "32f47b75-3eb5-4117-9394-b775648a1f9d",
+  "revision": 75,
+  "hashes": {
+    "../../Scripts/8dd823add616/Palette.cs": "8dd823add616d4f23eff42791c0a53589f10663458b4783821949221af54dca0",
+    "../../Scripts/a9b82c26391b/bulwark.py": "a9b82c26391b76952067dba5ca0b4808bff792a7caf278a379df24ab1c4bb8e8",
+    "../../Scripts/049ba442f227/cutter.py": "049ba442f227f49df33493f1e9bb365b1acf1437e51b461561588f0cfd4cfc8f",
+    "../../Scripts/bd1eefe6780a/depthguard.py": "bd1eefe6780a25c7cc950f4ac479025c781c543ed633383b83ffd6a17f2bd302",
+    "../../Scripts/43729bd84b65/open_deck.py": "43729bd84b65b6f76d426b9b1a9d2eb8c2b2a64361a85048018b0423b235d8ee",
+    "../../Scripts/17a8657cc8a9/review.py": "17a8657cc8a931bfe75d050277e5da5229d31fbcfeca2456cb8309c3cbd2e337",
+    "../../Scripts/5d18db7a010b/revision.py": "5d18db7a010b927f0dbddcd2a044332607d906c8f3052cd08875a7ac27cf54fd",
+    "../../Scripts/2b049e42e18f/shipfit.py": "2b049e42e18f7a66eee57641163fba2f8515fe3724e63d924e64bf0ddc81f56f",
+    "../../Scripts/507893ce948a/yard.py": "507893ce948a749bc19ea7859c0b85ab841d1d9b52e0e9dc3cef5782018c254e",
+    "142-v02.arcd": "0818df974183040c371927426f7a11b7ba30b1e800c7b2ef8a207823d403dfa9",
+    "source.json": "0262074b752c8a6b282b870d8939cbc2a3c05e6dbf16cee05fa9643798d453f9",
+    "rig.json": "55560fc5074b38d8420a1573902d5576014cdc35aa78b4126d3794761468a25b",
+    "diff.json": "dadabd1190c740154dfbf36ff86470c59e24c71aae59b549b809b9e42a368e24",
+    "../../../../../../docs/replays/atlas/batch3/142-v02-quick.png": "4edc8cf0e1be1ad8fce1de11b3471839a7ee5ae596fd6f3624aab432646d335f"
+  }
+}

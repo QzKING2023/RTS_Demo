@@ -1,0 +1,620 @@
+{
+  "spec": {
+    "id": 117,
+    "version": "v03",
+    "name": "Depthguard",
+    "radius": 1.2,
+    "height": 1.41,
+    "draft": 0.21,
+    "simulation": {
+      "radius": 1.2,
+      "height": 1.8,
+      "draft": 0.6
+    },
+    "propellerDiameter": 0.12558,
+    "propellerCenterDepth": 0.13587
+  },
+  "groups": {
+    "Hull": {
+      "parent": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "axis": null,
+      "range": null,
+      "pose": 0
+    },
+    "JetR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.217,
+        -0.13587,
+        -1.780465456
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": -145
+    },
+    "JetL": {
+      "parent": "Hull",
+      "pivot": [
+        0.217,
+        -0.13587,
+        -1.780465456
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 145
+    },
+    "Main": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.37511857000000004,
+        1.397
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": 46
+    },
+    "MainPitch": {
+      "parent": "Main",
+      "pivot": [
+        0.0,
+        0.4362089,
+        1.517912
+      ],
+      "axis": "X",
+      "range": [
+        -36,
+        0
+      ],
+      "pose": -14
+    },
+    "MainRecoil": {
+      "parent": "MainPitch",
+      "pivot": [
+        0.0,
+        0.4362089,
+        1.517912
+      ],
+      "axis": "linearZ",
+      "range": [
+        -0.074425,
+        0
+      ],
+      "pose": -0.035
+    },
+    "Radar": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        1.035,
+        -0.29200000000000004
+      ],
+      "axis": "Y",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 73
+    },
+    "AA": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.5036336,
+        -1.774
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": -52
+    },
+    "AAPitch": {
+      "parent": "AA",
+      "pivot": [
+        0.0,
+        0.5731604,
+        -1.80473464
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        70
+      ],
+      "pose": 42
+    }
+  },
+  "markers": {
+    "Waterline": {
+      "group": "Hull",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Wake.R": {
+      "group": "Hull",
+      "position": [
+        -0.217,
+        -0.13587,
+        -2.161056352
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Wake.L": {
+      "group": "Hull",
+      "position": [
+        0.217,
+        -0.13587,
+        -2.161056352
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "ASW.R": {
+      "group": "Hull",
+      "position": [
+        -0.652,
+        -0.026,
+        -1.471
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "ASW.L": {
+      "group": "Hull",
+      "position": [
+        0.652,
+        -0.026,
+        -1.471
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Main.Muzzle.1": {
+      "group": "MainRecoil",
+      "position": [
+        -0.046305517500000004,
+        0.4362089,
+        2.136798125
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Main.Muzzle.2": {
+      "group": "MainRecoil",
+      "position": [
+        0.046305517500000004,
+        0.4362089,
+        2.136798125
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "AA.R": {
+      "group": "AAPitch",
+      "position": [
+        -0.05956836,
+        0.5731604,
+        -2.08496224
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "AA.L": {
+      "group": "AAPitch",
+      "position": [
+        0.05956836,
+        0.5731604,
+        -2.08496224
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Tube.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.286623918,
+        0.416,
+        -1.49690799
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.33658876800000004,
+        0.416,
+        -1.42764048
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.R.3": {
+      "group": "Hull",
+      "position": [
+        -0.386553618,
+        0.416,
+        -1.35837297
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.1": {
+      "group": "Hull",
+      "position": [
+        0.286623918,
+        0.416,
+        -1.49690799
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.2": {
+      "group": "Hull",
+      "position": [
+        0.33658876800000004,
+        0.416,
+        -1.42764048
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.3": {
+      "group": "Hull",
+      "position": [
+        0.386553618,
+        0.416,
+        -1.35837297
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "BridgeEye": {
+      "group": "Hull",
+      "position": [
+        0,
+        0.72,
+        0.444
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.0": {
+      "group": "Hull",
+      "position": [
+        0.152,
+        0.326,
+        1.985
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.1": {
+      "group": "Hull",
+      "position": [
+        0.306,
+        0.326,
+        1.53
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.2": {
+      "group": "Hull",
+      "position": [
+        0.376,
+        0.326,
+        1.105
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.3": {
+      "group": "Hull",
+      "position": [
+        0.424,
+        0.326,
+        0.536
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.4": {
+      "group": "Hull",
+      "position": [
+        0.426,
+        0.326,
+        -1.31
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.5": {
+      "group": "Hull",
+      "position": [
+        0.345,
+        0.326,
+        -1.766
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.6": {
+      "group": "Hull",
+      "position": [
+        0.294,
+        0.326,
+        -2.032
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.0": {
+      "group": "Hull",
+      "position": [
+        -0.152,
+        0.326,
+        1.985
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.306,
+        0.326,
+        1.53
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.376,
+        0.326,
+        1.105
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.3": {
+      "group": "Hull",
+      "position": [
+        -0.424,
+        0.326,
+        0.536
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.4": {
+      "group": "Hull",
+      "position": [
+        -0.426,
+        0.326,
+        -1.31
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.5": {
+      "group": "Hull",
+      "position": [
+        -0.345,
+        0.326,
+        -1.766
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.6": {
+      "group": "Hull",
+      "position": [
+        -0.294,
+        0.326,
+        -2.032
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "materials": {
+    "Ink": [
+      0,
+      "#0B0E12",
+      0.23,
+      0.48
+    ],
+    "Gunmetal": [
+      1,
+      "#232C36",
+      0.38,
+      0.54
+    ],
+    "Mechanism": [
+      2,
+      "#414B55",
+      0.58,
+      0.4
+    ],
+    "Steel": [
+      3,
+      "#636E78",
+      0.44,
+      0.46
+    ],
+    "Armor": [
+      4,
+      "#ACBBC4",
+      0.19,
+      0.54
+    ],
+    "Ceramic": [
+      5,
+      "#D1DAE1",
+      0.14,
+      0.49
+    ],
+    "Stencil": [
+      6,
+      "#F1F5F9",
+      0.03,
+      0.55
+    ],
+    "Seat": [
+      7,
+      "#00E5FF",
+      0.16,
+      0.42
+    ],
+    "Warning": [
+      8,
+      "#FF9719",
+      0.18,
+      0.43
+    ],
+    "Lamp": [
+      9,
+      "#DBF5E4",
+      0.02,
+      0.18
+    ],
+    "SeatLight": [
+      10,
+      "#00E5FF",
+      0.04,
+      0.17
+    ],
+    "Beacon": [
+      11,
+      "#FF9719",
+      0.06,
+      0.25
+    ],
+    "Glass": [
+      12,
+      "#323C46",
+      0.57,
+      0.14
+    ],
+    "Alloy": [
+      13,
+      "#8F9CA6",
+      0.46,
+      0.42
+    ]
+  }
+}

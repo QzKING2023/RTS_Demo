@@ -1,0 +1,116 @@
+{
+  "id": 130,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Jet",
+          "point": [
+            0.0,
+            0.014,
+            -0.725
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.214,
+            1.032
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.457,
+            0.057,
+            -0.553
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.457,
+            0.057,
+            -0.553
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.027,
+            -0.033
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Optic",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Sight",
+          "point": [
+            0.0,
+            -0.028,
+            0.186
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TabL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "TabR",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 0.45,
+  "tier": 1,
+  "band": "low",
+  "height": 0.5,
+  "revision": 2,
+  "family": "scouts",
+  "gestures": [
+    {
+      "part": "Hull",
+      "axis": "Y",
+      "amount": 9,
+      "curve": "Swing"
+    },
+    {
+      "part": "Optic",
+      "axis": "Z",
+      "amount": 32,
+      "curve": "Swing"
+    },
+    {
+      "part": "TabL",
+      "axis": "X",
+      "amount": 14,
+      "curve": "Swing"
+    },
+    {
+      "part": "TabR",
+      "axis": "X",
+      "amount": -14,
+      "curve": "Swing"
+    }
+  ]
+}

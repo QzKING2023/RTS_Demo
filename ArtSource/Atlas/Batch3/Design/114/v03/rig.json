@@ -1,0 +1,567 @@
+{
+  "spec": {
+    "id": 114,
+    "version": "v03",
+    "name": "Cutter",
+    "radius": 0.9,
+    "height": 1.148,
+    "draft": 0.148,
+    "simulation": {
+      "radius": 0.9,
+      "height": 1.4,
+      "draft": 0.4
+    },
+    "propellerDiameter": 0.08850399999999999,
+    "propellerCenterDepth": 0.095756
+  },
+  "groups": {
+    "Hull": {
+      "parent": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "axis": null,
+      "range": null,
+      "pose": 0
+    },
+    "JetR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.152,
+        -0.095756,
+        -1.2528681
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": -160
+    },
+    "JetL": {
+      "parent": "Hull",
+      "pivot": [
+        0.152,
+        -0.095756,
+        -1.2528681
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 160
+    },
+    "Main": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.3157,
+        0.94
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": 56
+    },
+    "Slide": {
+      "parent": "Main",
+      "pivot": [
+        0.0,
+        0.37142800000000004,
+        0.997596
+      ],
+      "axis": "X",
+      "range": [
+        -22,
+        0
+      ],
+      "pose": -12
+    },
+    "Barrel": {
+      "parent": "Slide",
+      "pivot": [
+        0.0,
+        0.37142800000000004,
+        0.997596
+      ],
+      "axis": "linearZ",
+      "range": [
+        -0.055,
+        0
+      ],
+      "pose": -0.025
+    },
+    "AA": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.33616,
+        -1.217
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": -72
+    },
+    "AAElev": {
+      "parent": "AA",
+      "pivot": [
+        0.0,
+        0.400888,
+        -1.232036
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        72
+      ],
+      "pose": 36
+    }
+  },
+  "markers": {
+    "ASW.R": {
+      "group": "Hull",
+      "position": [
+        -0.446,
+        -0.026,
+        -1.074
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Wake.R": {
+      "group": "Hull",
+      "position": [
+        -0.152,
+        -0.095756,
+        -1.5206802
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "ASW.L": {
+      "group": "Hull",
+      "position": [
+        0.446,
+        -0.026,
+        -1.074
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Wake.L": {
+      "group": "Hull",
+      "position": [
+        0.152,
+        -0.095756,
+        -1.5206802
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Muzzle": {
+      "group": "Barrel",
+      "position": [
+        0.0,
+        0.37142800000000004,
+        1.4224599999999998
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "AA.R": {
+      "group": "AAElev",
+      "position": [
+        -0.047454,
+        0.400888,
+        -1.4611560000000001
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "AA.L": {
+      "group": "AAElev",
+      "position": [
+        0.047454,
+        0.400888,
+        -1.4611560000000001
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Waterline": {
+      "group": "Hull",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Tube.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.20461526100000002,
+        0.36000000000000004,
+        -1.0294182649999999
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.24176861100000002,
+        0.36000000000000004,
+        -0.9779116550000001
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.1": {
+      "group": "Hull",
+      "position": [
+        0.20461526100000002,
+        0.36000000000000004,
+        -1.0294182649999999
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.2": {
+      "group": "Hull",
+      "position": [
+        0.24176861100000002,
+        0.36000000000000004,
+        -0.9779116550000001
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "BridgeEye": {
+      "group": "Hull",
+      "position": [
+        0,
+        0.602,
+        0.322
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.0": {
+      "group": "Hull",
+      "position": [
+        0.135,
+        0.28,
+        1.42
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.1": {
+      "group": "Hull",
+      "position": [
+        0.23,
+        0.28,
+        1.154
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.2": {
+      "group": "Hull",
+      "position": [
+        0.265,
+        0.28,
+        0.928
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.3": {
+      "group": "Hull",
+      "position": [
+        0.283,
+        0.28,
+        0.58
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.4": {
+      "group": "Hull",
+      "position": [
+        0.285,
+        0.28,
+        -0.565
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.5": {
+      "group": "Hull",
+      "position": [
+        0.259,
+        0.28,
+        -1.27
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.6": {
+      "group": "Hull",
+      "position": [
+        0.207,
+        0.28,
+        -1.424
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.0": {
+      "group": "Hull",
+      "position": [
+        -0.135,
+        0.28,
+        1.42
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.23,
+        0.28,
+        1.154
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.265,
+        0.28,
+        0.928
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.3": {
+      "group": "Hull",
+      "position": [
+        -0.283,
+        0.28,
+        0.58
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.4": {
+      "group": "Hull",
+      "position": [
+        -0.285,
+        0.28,
+        -0.565
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.5": {
+      "group": "Hull",
+      "position": [
+        -0.259,
+        0.28,
+        -1.27
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.6": {
+      "group": "Hull",
+      "position": [
+        -0.207,
+        0.28,
+        -1.424
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "materials": {
+    "Ink": [
+      0,
+      "#0B0E12",
+      0.23,
+      0.48
+    ],
+    "Gunmetal": [
+      1,
+      "#232C36",
+      0.38,
+      0.54
+    ],
+    "Mechanism": [
+      2,
+      "#414B55",
+      0.58,
+      0.4
+    ],
+    "Steel": [
+      3,
+      "#636E78",
+      0.44,
+      0.46
+    ],
+    "Armor": [
+      4,
+      "#ACBBC4",
+      0.19,
+      0.54
+    ],
+    "Ceramic": [
+      5,
+      "#D1DAE1",
+      0.14,
+      0.49
+    ],
+    "Stencil": [
+      6,
+      "#F1F5F9",
+      0.03,
+      0.55
+    ],
+    "Seat": [
+      7,
+      "#00E5FF",
+      0.16,
+      0.42
+    ],
+    "Warning": [
+      8,
+      "#FF9719",
+      0.18,
+      0.43
+    ],
+    "Lamp": [
+      9,
+      "#DBF5E4",
+      0.02,
+      0.18
+    ],
+    "SeatLight": [
+      10,
+      "#00E5FF",
+      0.04,
+      0.17
+    ],
+    "Beacon": [
+      11,
+      "#FF9719",
+      0.06,
+      0.25
+    ],
+    "Glass": [
+      12,
+      "#323C46",
+      0.57,
+      0.14
+    ],
+    "Alloy": [
+      13,
+      "#8F9CA6",
+      0.46,
+      0.42
+    ]
+  }
+}

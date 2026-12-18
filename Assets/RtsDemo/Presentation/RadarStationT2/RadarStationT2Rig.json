@@ -1,0 +1,53 @@
+{
+  "id": 155,
+  "cells": 2,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": [
+        {
+          "name": "Deck",
+          "point": [
+            0.0,
+            -0.112,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Badge",
+          "point": [
+            0.0,
+            1.060592,
+            0.371941
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Beacon",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Glow",
+          "point": [
+            0.0,
+            0.294286,
+            0.376669
+          ]
+        }
+      ]
+    }
+  ]
+}

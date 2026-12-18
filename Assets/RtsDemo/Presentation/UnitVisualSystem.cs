@@ -71,7 +71,13 @@ namespace RtsDemo.Presentation
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
             var initial = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom, map);
-            CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, UnitMeshLibrary.GetShadowIndex(identity.Faction));
+            CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, prefab switch
+            {
+                LinebackerAppearance => UnitMeshLibrary.TreadShadow,
+                AtlasVehicleAppearance => UnitMeshLibrary.LightVehicleShadow,
+                AtlasStructureAppearance => UnitMeshLibrary.StructureShadow,
+                _ => UnitMeshLibrary.GetShadowIndex(identity.Faction)
+            });
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
                 UnitMeshLibrary.GetChassisIndex(identity));
             if (prefab != null)

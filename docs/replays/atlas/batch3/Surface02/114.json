@@ -1,0 +1,19 @@
+{
+  "id": 114,
+  "version": "v03-p02",
+  "name": "Cutter",
+  "receiver": "d9212cbfd87bebbf0848b9a3129f1c02e0eb26674ea890fb8ccca0230e32d0f1",
+  "source": "b8db9e15dace1b8617a9b2ca199ff09c9548cf17e337a7ad4833632ce9ff1b35",
+  "triangles": [
+    11914,
+    3818,
+    616
+  ],
+  "parts": 8,
+  "sockets": 32,
+  "files": {
+    "Cutter.fbx": "f47c46c2aff3b9a4dc6553b49138d81258bc5e944765440025b9d1f66e962b84",
+    "CutterAO.png": "5d0ef926fa1b7d5bf16b3dbacd46c2b64c6ed17035eba4a5d5a3093baffa57ae",
+    "CutterRig.json": "0d6f66260498e606ff5568d1564c16db685f85b4a62da428aa883c859ca44ea8"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "selected": {
+    "round": "surface-02",
+    "approved": [
+      "143-v02",
+      "144-v02",
+      "119-v02",
+      "114-v03",
+      "117-v03",
+      "142-v03"
+    ],
+    "ships": 1.0,
+    "deckAircraft": 0.55,
+    "position": "lane",
+    "aircraft": {
+      "143": 131,
+      "144": 138
+    },
+    "plate": "surface-55.png"
+  },
+  "sourceSHA256": "849ff2929b47ae492e97a7569deff35a9ec1d744f6897d226fe8c86ea9e048ad",
+  "checks": [
+    {
+      "id": 131,
+      "aircraftVersion": 3,
+      "radius": 0.75,
+      "size": [
+        1.42395,
+        0.38036515000000004,
+        1.22416195
+      ],
+      "stoppedOrigin": [
+        0.25,
+        0.5493795,
+        -1.722987
+      ],
+      "lowFootprintInsideAtStop": true,
+      "stopMargin": 1.147938,
+      "minSweptSeparation": 0.010284,
+      "nearest": "Hull.Launch.Stencil",
+      "islandClearance": 1.05495,
+      "overlap": {},
+      "portOverhang": 0.0,
+      "starboardOverhang": 0.0,
+      "approach": {
+        "gap": 0.04,
+        "minDistance": 0.028284,
+        "nearest": "Hull.Launch.Stencil",
+        "overlap": {}
+      },
+      "verticalSetdown": [],
+      "carrier": 143,
+      "version": "v02",
+      "t": 61,
+      "poseIntersections": {},
+      "spanFraction": 0.463827
+    },
+    {
+      "id": 138,
+      "aircraftVersion": 1,
+      "radius": 1.35,
+      "size": [
+        2.8252125,
+        0.5545958000000001,
+        1.7563210500000002
+      ],
+      "stoppedOrigin": [
+        0.19,
+        0.6286908,
+        -2.171925
+      ],
+      "lowFootprintInsideAtStop": true,
+      "stopMargin": 1.414802,
+      "minSweptSeparation": 0.0,
+      "nearest": "AftBayL.Warning",
+      "islandClearance": 0.596608,
+      "overlap": {
+        "AftBayL.Warning": 7.1e-06
+      },
+      "portOverhang": 0.0,
+      "starboardOverhang": 0.0,
+      "approach": {
+        "gap": 0.04,
+        "minDistance": 0.011785,
+        "nearest": "AftBayL.Warning",
+        "overlap": {}
+      },
+      "verticalSetdown": [],
+      "carrier": 144,
+      "version": "v02",
+      "t": 61,
+      "poseIntersections": {},
+      "spanFraction": 0.702265
+    }
+  ]
+}

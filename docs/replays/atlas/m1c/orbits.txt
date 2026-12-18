@@ -1,0 +1,19 @@
+pass=movie guid=bf37fc0732e441418ab1acd5ee1d1eff 1920x1080 Direct3D12 NVIDIA GeForce RTX 5070 Laptop GPU
+Stage (144.00, 4.00, 34.00) / sea (146.00, 3.00, 106.00)
+STUDIO: isolated linked models / 02B cell 1.333333 / ground (144.00, 4.00, 34.00)
+ORBIT 145 240 frames minimum margin=7.97%
+ORBIT 146 240 frames minimum margin=7.97%
+ORBIT 147 240 frames minimum margin=7.99%
+ORBIT 148 240 frames minimum margin=8.00%
+ORBIT 149 240 frames minimum margin=8.00%
+ORBIT 150 240 frames minimum margin=7.99%
+ORBIT 151 240 frames minimum margin=8.00%
+ORBIT 152 240 frames minimum margin=7.98%
+ORBIT 153 240 frames minimum margin=7.96%
+ORBIT 154 240 frames minimum margin=8.00%
+ORBIT 155 240 frames minimum margin=8.00%
+ORBIT 156 240 frames minimum margin=7.99%
+ORBIT 157 240 frames minimum margin=8.00%
+ORBIT 158 240 frames minimum margin=8.00%
+ORBIT 159 240 frames minimum margin=8.00%
+COMPLETE

@@ -23,18 +23,23 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _Markings:
-        m_Texture: {fileID: 2800000, guid: 165bb94a5f5359a4b9287f1aba02914c, type: 3}
+    - _Occlusion:
+        m_Texture: {fileID: 2800000, guid: 17980fae4add7da46850d505d2aa6d9b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Paints:
+        m_Texture: {fileID: 2800000, guid: b60b71b6b550c91448cbfd3828d6e358, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats: []
     m_Colors:
-    - _Amber: {r: 1, g: 0.3110014, b: 0.009513284, a: 1}
     - _CoastHaze: {r: 0.5520115, g: 0.76052463, b: 0.8549927, a: 1}
     - _CoastSun: {r: 1, g: 0.8713672, b: 0.64447975, a: 1}
     - _Edge: {r: 0.87962234, g: 0.9130987, b: 0.9473066, a: 1}
+    - _Ink: {r: 0.0033465356, g: 0.004391442, b: 0.0060488326, a: 1}
     - _SeatColor: {r: 1, g: 1, b: 1, a: 1}
     - _VisualParams: {r: 1, g: 0, b: 0, a: 0}
+    - _Wreck: {r: 0.12477184, g: 0.15592647, b: 0.18782076, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

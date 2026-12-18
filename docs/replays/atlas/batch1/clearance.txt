@@ -1,0 +1,12 @@
+PASS AtlasBatch1.blend relative libraries 9 groups 9 grounded and separate
+PASS AtlasBatch1Parade.blend relative libraries 14 groups 14 grounded and separate
+PASS AtlasBatch1Base.blend relative libraries 16 groups 16 grounded and separate
+PASS 102 Bastion triangles 6738 1959 376 parts 4 sockets 5 height 1.435 sweep height 1.16850 | sweep height 1.15150 | sweep height 1.14800
+PASS 115 Hammer triangles 8477 3023 502 parts 9 sockets 7 height 1.66049 2 feet stow .239 plant 0, sweep height 2.79029 | 2 feet stow .239 plant 0, sweep height 2.79029 | 2 feet stow .239 plant 0, sweep height 2.79610
+PASS 116 Flakguard triangles 7319 2741 520 parts 6 sockets 6 height 1.89115 two .069 slides, sweep height 2.42887 | two .069 slides, sweep height 2.42809 | two .069 slides, sweep height 2.42636
+PASS 118 Taskmaster triangles 14570 6817 1118 parts 16 sockets 9 height 2.819 feet 0, lean 7 deg, low arm 1.27480 | feet 0, lean 7 deg, low arm 1.27400 | feet 0, lean 7 deg, low arm 1.28200
+PASS 125 Vanguard triangles 7886 2593 460 parts 5 sockets 6 height 1.393 sweep height 1.14550 | sweep height 1.12850 | sweep height 1.12500
+PASS 126 Anvil triangles 10135 3867 628 parts 13 sockets 9 height 1.72604 4 feet stow .239 plant 0, sweep height 3.21036 | 4 feet stow .239 plant 0, sweep height 3.21036 | 4 feet stow .239 plant 0, sweep height 3.21200
+PASS 127 Canopy triangles 8047 2873 574 parts 7 sockets 12 height 1.72191 sweep height 2.19751 | sweep height 2.19530 | sweep height 2.19071
+PASS 168 EngineerT2 triangles 8508 2309 594 parts 7 sockets 6 height 1.955 lowest tool 0.82400, waterline .364 | lowest tool 0.82400, waterline .364 | lowest tool 0.85300, waterline .364
+PASS 169 EngineerT3 triangles 8841 2357 642 parts 12 sockets 7 height 1.955 lowest tool 0.82400, waterline .364 | lowest tool 0.82400, waterline .364 | lowest tool 0.85300, waterline .364

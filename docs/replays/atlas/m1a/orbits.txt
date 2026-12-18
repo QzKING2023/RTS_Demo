@@ -1,0 +1,7 @@
+pass=movie guid=23eee85521d1463184db58132ebd3a57 1920x1080 Direct3D12 NVIDIA GeForce RTX 5070 Laptop GPU
+STUDIO: isolated linked models / 02B cell 1.333333 / ground (144.00, 4.00, 34.00)
+ORBIT 175 240 frames minimum margin=7.96%
+ORBIT 108 240 frames minimum margin=7.93%
+ORBIT 107 240 frames minimum margin=7.56%
+ORBIT 109 240 frames minimum margin=8.19%
+COMPLETE

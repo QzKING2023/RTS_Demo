@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>Atlas / 原稿定尺图</title>
+<style>*{margin:0}canvas{display:block}</style><canvas id="page"></canvas>
+<script>/*THREE*/</script><script>/*SHIPS*/
+const paper=document.querySelector('canvas'),ctx=paper.getContext('2d'),screen=document.createElement('canvas'),s=stage(screen);
+const fg='#e5f0f7',sea='#6edbfa',sub='#9bb2c7';
+function text(t,x,y,size=20,c=fg,bold=500,right=false){
+ ctx.fillStyle=c;ctx.textAlign=right?'right':'left';ctx.font=bold+' '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';ctx.fillText(t,x,y)
+}
+function line(x,y,u,v,c='#324656',w=1,dash=[]){
+ ctx.strokeStyle=c;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();ctx.setLineDash([])
+}
+function fill(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+/*PROOF*/
+/*DECK*/
+/*ALIGNMENT*/
+function hydro(models){
+ const W=paper.width=2080,H=paper.height=1488;
+ fill(0,0,W,H,'#101c28');
+ text('ATLAS     /     03    +    SUBMERGED',46,48,21,sea,700);
+ text('艏盖、水平舵与推进器',44,105,37,fg,700);
+ text('同排基准与动作同机位    /    右栏从艇艉看    /    每艇独立定尺',W-43,101,22,sub,600,true);
+ for(const [j,m] of models.entries()){
+  const dy=135+642*j;
+  const o=ship(m);s.scene.add(o);
+  text(m.spec.id+'   ·   '+m.name+'     /     '+m.spec.version,44,dy+32,26,fg,600);
+  text('中心深度 '+m.spec.depth.toFixed(1)+'      全长 '+m.size[2].toFixed(3),W-45,dy+32,22,sea,600,true);
+  for(let c=0;c<3;c++){
+   const w=648,h=539,x=42+673*c,y=dy+55;
+   const active=c!==0,stern=c===2;
+   o.userData.pose(active?1:0);
+   fill(x,y,w,h,'#203342');
+   const z=stern?m.bounds[2][0]+m.size[2]*.108:m.bounds[2][1]-m.size[2]*.118;
+   const dir=stern?[.313,.232,-1]:[m.spec.id===104?.48:-.48,.299,1];
+   s.draw(w,h,m.size[0]*(stern?1.682:1.596),dir,[0,-.035,z]);
+   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(screen,x,y);ctx.restore();
+   fill(x,y,w,56,'#1a2c3b');
+   text(['基准   /   艏盖闭合',m.spec.id===104?'动作   /   左艏盖开启':'动作   /   右艏盖开启',m.spec.id===104?'艉部   /   双侧推进':'艉部   /   单轴推进'][c],x+19,y+39,22,sea,600);
+  }
+  s.scene.remove(o)
+ }
+ text('ARACHNE      ·      造型审阅     /     仅展现动作，不计命中或装填',44,H-36,21,sub);
+}
+function ports(models){
+ const W=paper.width=2270,H=paper.height=1488;
+ fill(0,0,W,H,'#0e1c28');
+ text('ATLAS     /     03    +    SUBMERGED',45,47,21,sea,700);
+ text('隐藏式艏管与单轴推进',42,102,37,fg,700);
+ text('同排艏盖使用同一机位    /    各艇局部放大',W-43,100,23,sub,600,true);
+ for(const [j,m] of models.entries()){
+  const dy=131+643*j,id=m.spec.id,big=id===120,bow=m.bounds[2][1],aft=m.bounds[2][0];
+  const o=ship(m);s.scene.add(o);
+  text(id+'   ·   '+m.name+'     /     '+m.spec.version,44,dy+33,26,fg,600);
+  text('艇长  '+m.size[2].toFixed(3)+'      导管外径  '+m.spec.driveDiameter.toFixed(3),W-45,dy+33,23,sea,600,true);
+  for(let c=0;c<4;c++){
+   const w=529,h=535,x=42+552*c,y=dy+56;
+   o.userData.pose(c?1:0);
+   const [span,dir,target]=c<2?[big?.321:.261,[0,.012,1],[0,big?-.074:-.053,bow-.08]]:
+    c===2?[big?.883:.634,[.375,.19,-1],[0,big?-.10:-.061,aft+.21]]:
+    big?[.753,[.21,.935,.71],[.012,.277,-.892]]:[.868,[.19,.75,.76],[0,.14,.26]];
+   s.draw(w,h-55,span,dir,target);
+   fill(x,y,w,h,'#203342');ctx.drawImage(screen,x,y+55);
+   fill(x,y,w,55,'#192d3b');
+   text(['01   艏盖闭合','02   双盖开启  /  '+m.spec.bowPorts+' 管','03   单轴导管与舵面',big?'04   导弹舱盖开启':'04   侦察围壳'][c],x+17,y+38,23,sea,600);
+  }
+  s.scene.remove(o)
+ }
+ text('ARACHNE      ·      检视姿态打开两侧艏盖     /     120 展示一个可动舱盖     /     无战斗逻辑',44,H-38,22,sub);
+}
+function render(models,mode){
+ if(mode==='ports')return ports(models);
+ if(mode==='hydro')return hydro(models);
+ if(mode==='receipt'||mode==='registered')return aligned(models,mode);
+ if(mode==='proof'||mode==='stern')return proof(models,mode);
+ if(mode==='deck'||mode==='service')return deckCheck(models,mode);
+ const alone=models.length===1, split=mode==='two'&&!alone, top=mode==='top', submarine=models.every(m=>m.spec.id===104||m.spec.id===120);
+ const mixed=!submarine&&models.some(m=>m.spec.depth);
+ const W=paper.width=split?2396:1520,each=split?1176:W,cols=split?2:1;
+ const span=Math.max(...models.map(m=>m.size[2])),scale=Math.floor((each-222)/span),above=Math.max(...models.map(m=>m.bounds[1][1])),draft=Math.max(...models.map(m=>-m.bounds[1][0])),beam=Math.max(...models.map(m=>m.size[0]));
+ const first=126,pad=82,both=mode==='two',rh=Math.ceil(scale*(top?beam:Math.max(above+draft,both?beam:0)))+pad+46;
+ const rows=alone&&both?2:models.length;
+ const compact=alone&&both&&models[0].spec.deckY;
+ const trim=compact?Math.max(0,Math.floor((beam-above-draft)*scale)):0;
+ const H=paper.height=first+rows*rh+80-trim;
+ fill(0,0,W,H,'#101c28');
+ text('ATLAS    /    03     +     '+(mixed?'HULL COMPARISON':submarine?'SUBMERGED':'SURFACE'),44,41,19,sea,700);
+ text(alone?models[0].spec.id+'   '+models[0].name+'  ·  '+models[0].spec.version:(both?'同尺度对照     /     舷侧  +  俯视':top?'俯视     /     同尺度':'水线侧视     /     同尺度'),42,91,36,fg,700);
+ text('ARACHNE     ·     造型审阅',W-46,49,21,fg,600,true);
+ text('舰艏向左      /      正交投影      /      '+scale+' px  =  1 世界单位',W-46,88,20,sub,400,true);
+ for(let r=0;r<rows;r++){
+  const m=models[alone?0:r],obj=ship(m);s.scene.add(obj);
+  for(let col=0;col<cols;col++){
+   const plan=top||(both&&(alone?r===1:col===1)),x=col*(each+40),y=first+r*rh-(r?trim:0),id=m.spec.id;
+   const cx=x+each/2,cy=plan?Math.round(y+(rh+pad-32)/2):Math.round(y+pad+scale*above);
+   const w=each-48,h=rh-14-(r?0:trim);
+   fill(x+24,y,w,h,'#203342');
+   const dy=plan?0:(cy-(y+h/2))/scale;
+   const lineY=Math.round(cy);
+   for(let a=-12;a<=12;a++){
+    const xx=cx+scale*.5*a;
+    if(xx<x+30||xx>x+each-30)continue;
+    line(xx,y+56,xx,y+h-10,a===0?'#466071':'#2b4252',1)
+   }
+   for(let a=-5;a<=5;a++){
+    const yy=lineY+a*scale/2;
+    if(yy<y+56||yy>y+h-6)continue;
+    line(x+29,yy,x+each-29,yy,'#2b4252')
+   }
+   s.draw(w,h,w/scale,plan?[0,1,0]:[1,0,0],[0,dy,0],plan?[-1,0,0]:[0,1,0]);
+   ctx.drawImage(screen,x+24,y);
+   if(!plan){
+    if(!m.spec.depth)fill(x+24,lineY,w,y+h-lineY,'rgba(31,136,201,.26)');
+    line(x+24,lineY,x+each-24,lineY,sea,1.7,[12,8]);
+    text(m.spec.depth?'中心线':'WL  0',x+40,lineY-10,17,sea,600);
+    const floor=Math.round(cy-m.bounds[1][0]*scale);
+    if(!m.spec.depth){
+     const rx=x+each-65;
+     line(rx,cy,rx,floor,sea,1.5);line(rx-7,floor,rx+7,floor,sea,1.5);
+     text('−'+m.spec.draft.toFixed(2),rx-13,cy+(floor-cy)*.5+6,18,sea,600,true)
+    }
+   }
+   text((plan?'俯视':'侧视')+'     '+id+'    '+m.spec.version,x+45,y+37,21,fg,600);
+   text((plan?'全宽 '+m.size[0].toFixed(3):'全长 '+m.size[2].toFixed(3)+'    全高 '+m.size[1].toFixed(3)),x+each-45,y+37,19,sub,500,true);
+  }
+  s.scene.remove(obj)
+ }
+ const yy=H-41;line(44,yy,44+scale,yy,fg,3);
+ for(let i=0;i<=4;i++)line(44+i*scale/4,yy-6,44+i*scale/4,yy+6,fg,2);
+ text('1.0',scale+57,yy+7,19,fg,600);
+ text(mixed?'水面舰按水线对齐     /     潜艇按艇体中心对齐     ·     同尺度外形对照':submarine?'浅潜中心 −2.5     /     深潜中心 −9.0     ·     按艇体中心对齐':'蓝线为设计水面     ·     吃水从水面量至龙骨     ·     未计尾流',W-44,yy+7,19,sub,400,true);
+}
+unpack().then(data=>{window.allShips=data;window.makePlate=(ids,mode)=>render(ids.map(id=>data.findLast(m=>String(m.spec.id)===id.split('-')[0]&&(!id.includes('-')||m.spec.version===id.split('-')[1]))),mode);window.ready=true})
+</script></html>

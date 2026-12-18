@@ -1,0 +1,356 @@
+{
+  "id": 140,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "FootL",
+          "point": [
+            0.318,
+            -0.491,
+            -0.425
+          ]
+        },
+        {
+          "name": "FootR",
+          "point": [
+            -0.318,
+            -0.491,
+            -0.425
+          ]
+        },
+        {
+          "name": "JetL",
+          "point": [
+            0.168,
+            -0.004,
+            -1.221
+          ]
+        },
+        {
+          "name": "JetR",
+          "point": [
+            -0.168,
+            -0.004,
+            -1.221
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.491,
+            0.794
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.076,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorL1",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustL1",
+          "point": [
+            0.0,
+            -0.254722,
+            -0.407641
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorL2",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustL2",
+          "point": [
+            0.0,
+            -0.19986,
+            -0.494671
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorR1",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustR1",
+          "point": [
+            0.0,
+            -0.254722,
+            -0.407641
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VectorR2",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "ThrustR2",
+          "point": [
+            0.0,
+            -0.19986,
+            -0.494671
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PodL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "RocketL1",
+          "point": [
+            0.169,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketL2",
+          "point": [
+            0.0,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketL3",
+          "point": [
+            -0.169,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketL4",
+          "point": [
+            0.169,
+            0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketL5",
+          "point": [
+            0.0,
+            0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketL6",
+          "point": [
+            -0.169,
+            0.087,
+            0.527
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PodR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "RocketR1",
+          "point": [
+            0.169,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketR2",
+          "point": [
+            0.0,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketR3",
+          "point": [
+            -0.169,
+            -0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketR4",
+          "point": [
+            0.169,
+            0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketR5",
+          "point": [
+            0.0,
+            0.087,
+            0.527
+          ]
+        },
+        {
+          "name": "RocketR6",
+          "point": [
+            -0.169,
+            0.087,
+            0.527
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Yaw",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pitch",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Aim",
+          "point": [
+            0.0,
+            0.0,
+            0.167
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TubeL",
+      "parent": "Pitch",
+      "sockets": [
+        {
+          "name": "MuzzleL",
+          "point": [
+            0.0,
+            0.0,
+            0.645
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TubeR",
+      "parent": "Pitch",
+      "sockets": [
+        {
+          "name": "MuzzleR",
+          "point": [
+            0.0,
+            0.0,
+            0.645
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 1.2,
+  "tier": 3,
+  "band": "low",
+  "height": 1.4,
+  "revision": 2,
+  "family": "gunships",
+  "gestures": [
+    {
+      "part": "VectorL1",
+      "axis": "X",
+      "amount": -54,
+      "curve": "Stroke"
+    },
+    {
+      "part": "VectorL2",
+      "axis": "X",
+      "amount": -64,
+      "curve": "Stroke"
+    },
+    {
+      "part": "VectorR1",
+      "axis": "X",
+      "amount": -54,
+      "curve": "Stroke"
+    },
+    {
+      "part": "VectorR2",
+      "axis": "X",
+      "amount": -64,
+      "curve": "Stroke"
+    },
+    {
+      "part": "PodL",
+      "axis": "X",
+      "amount": 18,
+      "curve": "Stroke"
+    },
+    {
+      "part": "PodR",
+      "axis": "X",
+      "amount": 18,
+      "curve": "Stroke"
+    },
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 67,
+      "curve": "Swing"
+    },
+    {
+      "part": "Pitch",
+      "axis": "X",
+      "amount": 33,
+      "curve": "Stroke"
+    },
+    {
+      "part": "TubeL",
+      "axis": "Slide",
+      "amount": 0.084,
+      "curve": "First"
+    },
+    {
+      "part": "TubeR",
+      "axis": "Slide",
+      "amount": 0.084,
+      "curve": "Second"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "id": 128,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Engine",
+          "point": [
+            0.0,
+            -0.026,
+            -1.403
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.46,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.55,
+            -0.009,
+            -0.233
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.55,
+            -0.009,
+            -0.233
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.051,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bomb",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Release",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FlapL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FlapR",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 0.75,
+  "tier": 1,
+  "band": "low",
+  "height": 0.8,
+  "revision": 1,
+  "family": "bombers",
+  "gestures": [
+    {
+      "part": "FlapL",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Open"
+    },
+    {
+      "part": "FlapR",
+      "axis": "X",
+      "amount": -15,
+      "curve": "Open"
+    },
+    {
+      "part": "Bomb",
+      "axis": "Down",
+      "amount": 0.377,
+      "curve": "Drop"
+    }
+  ]
+}

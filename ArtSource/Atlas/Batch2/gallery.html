@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Atlas · 空军建模定稿 / 02</title>
+<style>
+:root{--bg:#0b141e;--fg:#eef6ff;--sea:#142430;--line:#2e4251;--cyan:#51e5f5;--muted:#a4bbc9;--dim:#6f8d9e;--mono:'Cascadia Mono',Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 'Segoe UI','Microsoft YaHei',sans-serif}
+a,button{font:inherit;color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}button{border:1px solid var(--line);cursor:pointer;background:#101d29;border-radius:4px;padding:7px 14px;white-space:nowrap}button:hover,button[aria-pressed=true]{background:#153741;border-color:#398697}button:focus-visible,a:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.wrap{max-width:1500px;width:94%;margin:auto}header{background:#101d29;border-bottom:1px solid var(--line)}header .wrap,.bar,nav,.tabs,.title,.foot,.sets{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header .wrap{min-height:66px}.mark{font:700 20px 'Bahnschrift',sans-serif;color:#fff;letter-spacing:.2em}.mark svg{width:35px;vertical-align:middle;margin-right:12px}nav{margin-left:auto;gap:24px}nav a{color:var(--muted);font-size:14px}
+small,.eyebrow,dt{font:13px/1.55 var(--mono);color:var(--muted);letter-spacing:.03em}.eyebrow{color:var(--cyan);letter-spacing:.12em;text-transform:uppercase}.sep{width:1px;height:21px;background:var(--line);margin:0 7px}.badge{padding:4px 10px;color:#ffd590;background:#312a21;border-radius:3px;font-size:12px}h1,h2,h3,p,figure,dd,dl{margin:0}h1{font-size:clamp(26px,2.4vw,39px);letter-spacing:.06em;line-height:1.33;margin:10px 0 16px}h2{font-size:clamp(23px,2vw,31px);font-weight:630;letter-spacing:.024em}h3{font-size:18px}p{color:var(--muted);font-size:14px}img{display:block;width:100%}
+.hero{margin:34px 0 0;display:grid;grid-template-columns:minmax(265px,1fr) 3fr;align-items:center;gap:clamp(18px,2.5vw,38px)}.hero .buttons{margin-top:25px;display:flex;flex-direction:column;align-items:flex-start;gap:16px}.primary{background:var(--cyan);color:#09232d;padding:10px 23px;font-weight:700;border-radius:4px}.primary:hover{background:#a7f3fa;text-decoration:none}.picture{width:100%;padding:0;display:block;overflow:hidden;border:0;cursor:zoom-in;position:relative;border-radius:4px;background:#263c4d}.picture::after{content:'⤢';font-size:18px;position:absolute;right:12px;top:12px;color:white;background:#0b141eb0;width:31px;border-radius:3px;opacity:0}.picture:hover::after,.picture:focus-visible::after{opacity:1}.picture img{object-fit:contain}.wide img{aspect-ratio:1.92}.hero .picture img{background:#16232e}.tabs,.sets{gap:5px}.tabs button,.sets button{font-size:13px;color:var(--muted)}button[aria-pressed=true]{color:var(--cyan)}.foot{margin-top:12px;font-size:13px}.foot a,.title a{margin-left:auto}.title{margin:0 0 6px}section{border-top:1px solid var(--line);margin:38px 0 0;padding-top:30px;scroll-margin:14px}.lead{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap;justify-content:space-between;margin-bottom:22px}.num{font:500 .74em var(--mono);color:var(--cyan);margin-right:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.compare{min-width:0}.compare img,.motion img{aspect-ratio:16/9;background:#172b37}.compare .title{font-size:14px}.compare .title small{color:var(--cyan)}.compare h3{font-size:17px}.airframes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 16px}.tile{background:var(--sea);border-radius:4px;overflow:hidden}.tile img{aspect-ratio:4/3}.tile .picture{border-radius:0}.tile .body{padding:15px 16px}.id{font:17px var(--mono);margin-right:8px;color:var(--cyan)}.tile .title{gap:5px}.tile h3{font-size:16px}.body p{font-size:13px}.tile .title small{margin-left:auto}.body .foot{padding-top:11px;border-top:1px solid var(--line)}.body .foot a:first-child{margin:0}.motion{display:grid;grid-template-columns:minmax(195px,.7fr) 2fr;gap:24px}.chapters{display:flex;flex-direction:column;gap:7px}.chapters button{text-align:left;color:#bdd4df;display:flex;gap:18px;justify-content:space-between;align-items:center;padding:10px 14px}.chapters .num{font-size:14px;margin-right:14px}.chapters button[aria-pressed=true]{color:white}.chapters p{margin-top:14px}.motion .tabs{margin-top:14px}.motion .tabs a{margin-left:auto;font-size:14px}footer{padding:32px 0;margin-top:39px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+dialog{position:fixed;width:98vw;height:97dvh;max-width:none;max-height:none;padding:0;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px}dialog[open]{display:grid;grid-template-rows:1fr auto}dialog::backdrop{background:#04090ef0}dialog .box{min-height:0}dialog img{height:100%;object-fit:contain}dialog .bar{gap:10px;padding:12px 15px;justify-content:center}dialog .bar span{margin-right:auto}dialog .bar button:last-child{margin-left:8px}body:has(dialog[open]){overflow:hidden}::selection{background:#245968;color:white}[hidden]{display:none!important}
+@media(max-width:1050px){.airframes{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{grid-template-columns:1fr}.hero>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:17px;flex-wrap:wrap}.hero .buttons{margin-top:0}.hero h1{margin:6px 0}.hero p{max-width:520px}}
+@media(max-width:770px){nav{gap:16px;width:100%}header .wrap{padding:15px 0}.grid,.motion{grid-template-columns:1fr}.airframes{grid-template-columns:repeat(2,minmax(0,1fr))}.chapters{flex-direction:row;flex-wrap:wrap}.chapters button{font-size:13px;padding:6px}.chapters p{display:none}.hero .buttons{flex-direction:row;align-items:center}.wrap{width:92%}.foot a{margin:0}.tabs button,.sets button{padding:6px 9px}section{margin-top:28px}.lead{gap:12px}.tile .body{padding:12px}.hero{margin-top:22px}.motion .tabs a{margin-left:0}}
+@media(max-width:510px){.airframes{grid-template-columns:1fr}.sep{display:none}nav{font-size:13px;gap:10px}header .wrap{gap:8px}.mark{font-size:17px}.mark svg{width:26px}.badge{margin-left:auto}.hero .buttons{gap:12px}.primary{padding:8px 13px}.motion .tabs{gap:4px}dialog .bar span{width:100%}dialog .bar button{padding:6px 10px}}
+#ab .picture img{aspect-ratio:2164/652;object-fit:contain}#ab .picture:after{top:50%;opacity:0}#ab .picture:hover:after{opacity:1}
+#pairLink{margin-left:auto}.hero .buttons{flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="mark" href="#overview"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path fill="#51e5f5" d="M1 32 17 4h6l16 28h-8L20 12 9 32z"/><path fill="#e5f3fa" d="m14 32 6-11 6 11z"/></svg>ATLAS</a><span class="sep"></span><small>02　空军</small><span class="badge">16 款建模已验收</span>
+<nav aria-label="查看内容"><a href="#overview">同比例总装</a><a href="#changes">两轮对比</a><a href="#field">实机对照</a><a href="#motion">动作分解</a><a href="#roster">单体档案</a></nav></div></header>
+<main class="wrap" id="overview">
+<div class="hero">
+ <div><div><div class="eyebrow">Atlas / 02　·　16 aircraft</div><h1>空军建模定稿</h1><p>重构 13 款，保留三款轰炸机。从前到后依次为 T1、T2、T3。三维页按 V 比较首轮与定稿。</p></div>
+  <div class="buttons"><a href="Atlas-Batch2-3D.html" class="primary">旋转查看 16 架　↗</a><a href="#motion">查看喷口与武装　↓</a></div>
+ </div>
+ <div><div id="cover"></div><div class="foot"><div class="tabs" id="plates"></div><a id="assembly">进入三维页　↗</a></div></div>
+</div>
+<section id="changes">
+ <div class="lead"><div><h2><span class="num">01</span>两轮同机位对比</h2><p>左为首轮，右为第二轮定稿。每组使用相同半径、镜头与姿态。点击放大，用左右键翻看。</p></div><div class="tabs" id="families"></div></div>
+ <div id="ab"></div>
+ <div class="foot"><div class="tabs" id="directions"></div><a id="pairLink">打开同组三维　↗</a></div>
+</section>
+<section id="field">
+ <div class="lead"><div><h2><span class="num">02</span>Windows 实机对照</h2><p>独立预览 · URP / Direct3D 12 · 2560 × 1440 · Tick 0。点击画面放大并打开原图。</p></div><div class="tabs" id="lens"></div></div>
+ <div id="comparisons" class="grid"></div>
+ <div class="foot"><p id="field-note"></p></div>
+</section>
+<section id="motion">
+ <div class="lead"><div><h2><span class="num">03</span>动作分解</h2><p>同一组实机图使用固定机位，切换步骤检查位移、遮挡和姿态。画面只演示分件。</p></div><a id="clip" href="Atlas-02-motion.mp4" hidden>▶　WebGL 动作短片　20 秒</a></div>
+ <div class="motion">
+  <div class="chapters" id="topics"></div>
+  <div><div id="sequence"></div><div class="tabs" id="steps"></div></div>
+ </div>
+</section>
+<section id="roster">
+ <div class="lead"><div><h2><span class="num">04</span>单体档案</h2><p>单体按外形单独取景。三档面数按近、中、远排列。比例以总装和同系对照为准。</p></div>
+ <div class="sets" id="filters"></div></div>
+ <div class="airframes" id="tiles"></div>
+</section>
+<footer>ATLAS　/　02　·　仅供建模评审。飞行、装卸、作战与供电逻辑未接入本组预览。<a href="#overview">返回顶部 ↑</a></footer>
+</main>
+<dialog id="box" aria-label="放大图片">
+ <div class="box"><img id="photo" alt=""></div>
+ <div class="bar"><span id="caption"></span><a id="original" target="_blank" rel="noopener">原尺寸 PNG ↗</a><button id="back">← 上一张</button><button id="next">下一张 →</button><button id="close">关闭</button></div>
+</dialog>
+<script>
+'use strict';
+const {roster,groups,cards,poses,clip}=/*RECORDS*/;
+document.getElementById('clip').hidden=!clip;
+const $=id=>document.getElementById(id),viewer='Atlas-Batch2-3D.html#';
+function tabs(holder,labels,show,start=0){
+ const root=$(holder);root.replaceChildren();
+ const select=i=>{
+   [...root.querySelectorAll('button')].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+   show(i);
+ };
+ labels.forEach((l,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML=l;b.onclick=()=>select(i);root.append(b)});
+ select(start);
+}
+let strip=[],current=0;
+function present(i){
+ current=(i+strip.length)%strip.length;
+ const [key,title]=strip[current];
+ $('photo').src=$('original').href='png/'+key+'.png';
+ $('photo').alt=title;
+ $('caption').textContent=(current+1)+' / '+strip.length+'　'+title;
+ $('next').hidden=$('back').hidden=strip.length===1;
+ if(!$('box').open)$('box').showModal();
+}
+function photo(collection,index,cls=''){
+ const [k,title]=collection[index],b=document.createElement('button');
+ b.className='picture '+cls;b.type='button';b.title='放大 · '+title;
+ b.innerHTML='<img decoding="async" src="jpg/'+k+'.jpg" alt="'+title+'">';
+ b.onclick=()=>{strip=collection;present(index)};
+ return b;
+}
+$('next').onclick=()=>present(current+1);
+$('back').onclick=()=>present(current-1);
+$('close').onclick=()=>$('box').close();
+$('box').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();present(current+(e.key==='ArrowLeft'?-1:1))}};
+const plates=[['site','编队斜视'],['site-plan','编队俯视'],['apron','机坪对照'],['apron-plan','机坪俯视']];
+tabs('plates',plates.map(p=>p[1]),i=>{
+  $('cover').replaceChildren(photo(plates,i,'wide'));
+  $('assembly').href=viewer+(i<2?'site':'apron')+(i%2?'/top':'');
+});
+const changed=['maritime','gunships','lifters','fighters','scouts'],directions=['斜视','俯视剪影'];
+let currentFamily=0,topView=0;
+function showPair(){
+ const key=changed[currentFamily];
+ const pairs=changed.map(k=>['compare-'+k+(topView?'-top':''),groups[k]+' · 首轮与定稿 · '+directions[topView]]);
+ $('ab').replaceChildren(photo(pairs,currentFamily));
+ $('pairLink').href=viewer+key+(topView?'/top':'');
+}
+tabs('families',changed.map(k=>groups[k]),i=>{currentFamily=i;showPair()});
+tabs('directions',directions,i=>{topView=i;showPair()});
+const views=[['near','55° 近景'],['tactical','65° 战术'],['active','B1 动作'],['mid','公共色'],['study','Blender']];
+const notes=['原生近景，A1 色，LOD 0。','原生战术距离，A1 色，LOD 2。','B1 色，LOD 0。按动作另取低角度或斜视。','公共色，LOD 1。按同系最大外形取景。','Blender 斜视。用于比较同系尺寸和各阶剪影。'];
+tabs('lens',views.map(v=>v[1]),i=>{
+ const keys=Object.keys(groups),[type,view]=views[i];
+ const series=keys.map(k=>[type==='study'?k:'urp-'+k+'-'+type,groups[k]+' · '+view+'　'+cards[k].join(' / ')]);
+ const board=$('comparisons');board.replaceChildren();
+ keys.forEach((k,j)=>{
+   const el=document.createElement('article');el.className='compare';
+   el.innerHTML='<div class="title"><h3>'+groups[k]+'</h3><small>'+cards[k].join(' / ')+'</small><a href="'+viewer+k+'">同系三维 ↗</a></div>';
+   el.append(photo(series,j));board.append(el);
+ });
+ $('field-note').textContent=notes[i]+(type==='study'?'':'　系列照将机身中心统一放在地表上方 1.5 个世界单位，运输机在原生机位按左上、左下、右侧分列。单独的分层图沿用项目高低空高度。');
+});
+
+const chapters=[...poses,['bands','105 / 121','飞行层',[['','高低空对照']]]];
+const cues=[
+ '129 两侧的封闭式发动机舱绕轴偏转，喷口由朝后下方转为垂直向下。中运和重运采用相同的转向方式。',
+ '140 的两组火箭巢各有六个独立挂点，向下转动 18°。中央双管机炮另有转台。火箭仅作造型方案，未改变实战火力。',
+ '136 的单枚鱼雷收在前掠翼下的浅槽内，两侧夹臂松开 51° 后才下落。',
+ '141 在机腹内收纳一枚重型鱼雷。两扇舱门向外转到 90°，鱼雷垂直离舱。',
+ '139 转入悬停并开舱后，吊架先向外伸再降低。机身下降前，吊架收回、舱门关闭，最后四只支脚着地。',
+ '厚飞翼的两扇腹舱门先张开，中央一枚重弹随后离舱。可从三维机腹视角检查舱内。',
+ '停机时环形雷达回到基准方向，工作灯熄灭。前方光学镜头保留。',
+ '下颌双管共用转台与俯仰架。左右两管按各自轴向交替后坐。',
+ '平地表面 Y = 4。105 机身中心在低空 Y = 5.5，121 在高空 Y = 9。仅核对展示高度。'
+];
+tabs('topics',chapters.map(([k,i,label])=>'<span><span class="num">'+i+'</span>'+label+'</span>'),j=>{
+ const [k,i,label,steps]=chapters[j];
+ const set=steps.map(([step,key])=>['urp-'+k+(step?'-'+step:''),i+' '+label+' · '+key]);
+ let note=$('cue');
+ if(!note){note=document.createElement('p');note.id='cue';$('topics').append(note)}
+ note.textContent=cues[j];
+ tabs('steps',steps.map(s=>s[1]),index=>$('sequence').replaceChildren(photo(set,index)),k==='vector'||k==='salvo'?1:k==='cargo'?2:0);
+ if(k!=='bands'){
+   const a=document.createElement('a');a.href=viewer+i+(k==='radar'?'':k==='salvo'?'/front':k==='cargo'||k==='vector'?'/side':'/belly');
+   a.textContent='查看三维动作 ↗';$('steps').append(a);
+ }
+});
+tabs('filters',['全部 16','T1 · 4','T2 · 6','T3 · 6','低空','高空'],index=>{
+ const units=roster.filter(m=>!index||(index<4?m.t===index:m.band===(index===4?'低空':'高空')));
+ const list=units.map(m=>[m.id,m.id+' T'+m.t+' '+m.name+' v'+m.v]);
+ const native=units.map(m=>['urp-'+m.id+'-near',m.id+' '+m.name+' · Windows 55° 原生近景']);
+ const panel=$('tiles');panel.replaceChildren();
+ units.forEach((m,i)=>{
+    const tile=document.createElement('article');tile.className='tile';
+    tile.append(photo(list,i));
+    const copy=document.createElement('div');copy.className='body';
+    copy.innerHTML='<div class="title"><h3><span class="id">'+m.id+'</span>'+m.name+'</h3><small>v'+m.v+'</small></div>'+
+     '<p>'+m.alias+'　/　T'+m.t+'　'+m.band+'　R '+m.r.toFixed(2)+'</p>'+
+     '<p>'+m.n+' 分件　·　'+m.tris.join(' / ')+' 面</p>'+
+     '<div class="foot"><a href="'+viewer+m.id+'">打开三维 ↗</a><a href="png/urp-'+m.id+'-near.png">实机近景 ⤢</a></div>';
+    copy.querySelector('.foot a:last-child').onclick=e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();strip=native;present(i)}};
+    tile.append(copy);panel.append(tile);
+ });
+});
+if(location.hash)requestAnimationFrame(()=>$(location.hash.slice(1))?.scrollIntoView());
+</script>
+</body>
+</html>

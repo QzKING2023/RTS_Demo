@@ -1,0 +1,109 @@
+{
+  "id": 171,
+  "cells": 3,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Bus",
+          "point": [
+            0.0,
+            -0.863,
+            0.956
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": []
+    },
+    {
+      "name": "WestFore",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "ExhaustWestFore",
+          "point": [
+            0.0,
+            0.043292,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "EastFore",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "ExhaustEastFore",
+          "point": [
+            0.0,
+            0.043292,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "WestAft",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "ExhaustWestAft",
+          "point": [
+            0.0,
+            0.043292,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "EastAft",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "ExhaustEastAft",
+          "point": [
+            0.0,
+            0.043292,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rotor",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "CrownVent",
+          "point": [
+            0.0,
+            0.081667,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inductor",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Phase",
+          "point": [
+            -0.484,
+            -0.054,
+            0.0
+          ]
+        }
+      ]
+    }
+  ]
+}

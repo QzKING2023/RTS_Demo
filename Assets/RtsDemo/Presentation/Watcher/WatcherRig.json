@@ -1,0 +1,141 @@
+{
+  "id": 134,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Jet",
+          "point": [
+            0.0,
+            0.037,
+            -1.046
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.214,
+            1.032
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.246,
+            0.112,
+            -1.097
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.246,
+            0.112,
+            -1.097
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.027,
+            -0.033
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Optic",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Sight",
+          "point": [
+            0.0,
+            -0.028,
+            0.186
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Radar",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Survey",
+          "point": [
+            0.0,
+            0.219,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Indicator",
+      "parent": "Radar",
+      "sockets": []
+    },
+    {
+      "name": "TabL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "TabR",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 0.7,
+  "tier": 2,
+  "band": "high",
+  "height": 0.7,
+  "revision": 2,
+  "family": "scouts",
+  "gestures": [
+    {
+      "part": "Hull",
+      "axis": "Y",
+      "amount": 9,
+      "curve": "Swing"
+    },
+    {
+      "part": "Optic",
+      "axis": "Z",
+      "amount": 32,
+      "curve": "Swing"
+    },
+    {
+      "part": "Radar",
+      "axis": "Z",
+      "amount": -360,
+      "curve": "Spin"
+    },
+    {
+      "part": "TabL",
+      "axis": "X",
+      "amount": 14,
+      "curve": "Swing"
+    },
+    {
+      "part": "TabR",
+      "axis": "X",
+      "amount": -14,
+      "curve": "Swing"
+    }
+  ]
+}

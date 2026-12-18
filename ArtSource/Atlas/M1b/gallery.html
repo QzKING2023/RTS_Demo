@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Atlas · 扩张与升级 | M1b 建筑审阅</title>
+<style>
+:root{--page:#0c131a;--panel:#121e28;--line:#304351;--ink:#f4f9fc;--sub:#abc2d1;--cyan:#00e5ff;--teal:#163744;--mono:'Cascadia Mono',Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-padding-top:77px}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.72 'Segoe UI','Microsoft YaHei',sans-serif}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}button,a,input{touch-action:manipulation}button,select{color:inherit;cursor:pointer;font:inherit}
+button{border:1px solid transparent;background:none;border-radius:4px;padding:7px 12px}button:hover{background:#203442}
+button,a{transition:color .14s,background .14s,border-color .14s}button[aria-pressed=true]{background:var(--teal);border-color:#327281;color:#8cf7ff}
+a{text-decoration:none;color:inherit}a:hover{color:var(--cyan)}[hidden]{display:none!important}img,video{display:block;width:100%}
+h1,h2,h3,p,figure,dl,dd{margin:0}h1,h2,h3{font-weight:670;line-height:1.28}h1{font-size:clamp(37px,4vw,68px);letter-spacing:.02em}h2{font-size:clamp(25px,2.2vw,38px)}h3{font-size:23px}
+p{color:var(--sub);text-wrap:pretty}b{font-weight:600}.mono,.index,.tech,dt{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{width:min(90%,1536px);margin:0 auto}
+header{position:sticky;top:0;z-index:8;background:#0c131af4;border-bottom:1px solid #304351b0;backdrop-filter:blur(10px)}
+.bar,.brand,nav,.line,.links,.toolbar,.next,.prev,.foot,.toolbar div,.caption{display:flex;align-items:center}
+.bar{height:68px;gap:21px}.brand{gap:11px;font:700 21px/1 'Bahnschrift','Segoe UI',sans-serif;letter-spacing:.18em}
+.brand svg{width:37px;color:var(--cyan)}.bar .tag{margin-right:auto;font:14px var(--mono);color:var(--cyan);padding-left:22px;border-left:1px solid #496272}
+nav{gap:clamp(16px,2.2vw,34px);color:#c3d2dc;font-size:14px}nav a{white-space:nowrap}
+.link{color:#9deff9;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:9px}.link::after{content:'↗';font:17px Arial}
+.action{display:inline-flex;align-items:center;gap:14px;border:1px solid #526b79;padding:11px 18px;color:#ebf6fd;border-radius:5px;font-weight:600;font-size:14px;white-space:nowrap}
+.action.primary{border-color:var(--cyan);background:var(--cyan);color:#082430}.action.primary:hover{background:#97f6ff;border-color:#97f6ff}
+.action svg{width:18px}.action:hover{color:#7ef6ff;border-color:#59dbe8}.bar .action{padding:6px 14px;font-size:13px}
+.cover{display:grid;grid-template-columns:34fr 66fr;align-items:center;gap:4%;padding:clamp(29px,3.2vw,62px) 0}
+.index,.tech{display:flex;align-items:center;gap:15px;color:#6cecf8;font-size:13px;letter-spacing:.13em;line-height:1.3}
+.index::before{content:"";width:32px;height:2px;background:var(--cyan)}
+.cover h1{margin:21px 0}.cover p{font-size:clamp(15px,1.16vw,19px);max-width:27em;line-height:1.85}
+.links{gap:12px;flex-wrap:wrap;margin-top:29px}
+.metrics{display:flex;gap:clamp(16px,3vw,46px);border-top:1px solid var(--line);padding-top:20px;margin-top:clamp(23px,3vw,52px)}
+.metrics div{display:flex;align-items:center;gap:10px}.metrics dt{color:#fff;font-size:clamp(23px,2.1vw,31px);line-height:1}.metrics dd{font-size:13px;line-height:1.35;color:#a8bdca}
+.poster,.plate,.solo,.video-frame{display:block;position:relative;overflow:hidden;border-radius:7px;background:#21313e}
+.poster img{aspect-ratio:1616/1112;object-fit:contain}.magnify:after{content:"⛶";position:absolute;right:12px;bottom:12px;font:23px/34px Arial;width:36px;text-align:center;border:1px solid #94afbc7a;border-radius:4px;background:#10202cb8;color:#fff;transition:background .14s}
+.magnify:hover:after{background:#0d374b}
+.caption{justify-content:space-between;gap:12px;font-size:13px;color:var(--sub);padding-top:12px;flex-wrap:wrap}
+.caption .mono{font-size:12px;color:#91afc2}.caption .mono::before{content:"";display:inline-block;background:#ffbd42;width:6px;height:6px;border-radius:50%;margin:0 9px 1px 0}
+section{border-top:1px solid var(--line);padding:clamp(35px,4vw,67px) 0}
+.line{justify-content:space-between;gap:22px;margin-bottom:26px;align-items:end}.line h2{margin-top:11px}
+.line p{max-width:41em;font-size:14px}.line .link{white-space:nowrap;font-size:14px}
+.rack{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:9px;margin-bottom:22px}
+.rack button{padding:0;text-align:left;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.rack button[aria-pressed=true]{background:#183b48;border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+.rack button:hover{border-color:#5edce8}.rack img{aspect-ratio:4/3;object-fit:cover}.rack span{display:block;font-size:13px;font-weight:600;line-height:1.5;padding:8px 9px 10px;color:#eaf4fb}.rack small{display:block;font:12px var(--mono);color:#88adbd;margin-bottom:3px}
+.rack button[aria-pressed=true] small{color:var(--cyan)}
+.sheet,.film{display:grid;gap:clamp(18px,2.25vw,38px);grid-template-columns:minmax(0,1.8fr) minmax(355px,1fr);align-items:center}
+figure{min-width:0}.solo img,.solo video{aspect-ratio:4/3;object-fit:contain;max-height:78vh}
+.solo video{background:#081219}.sheet article{background:var(--panel);padding:clamp(17px,1.9vw,34px);border-radius:7px}
+.sheet h3,.film h3{margin:8px 0 12px}.sheet article p,.film p{font-size:14px}
+.tech{font-size:12px;letter-spacing:.06em}.numbers{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);margin:20px 0;padding:15px 0}
+.numbers dt{color:#95b5c6;font-size:12px}.numbers dd{font:22px/1.4 var(--mono)}
+.fields{font-size:13px;color:#97afbd;margin:15px 0 7px}
+.options{display:flex;gap:5px;flex-wrap:wrap}.options button{flex:1;white-space:nowrap;color:#d1e0e9;font-size:13px;padding:6px;background:#0e1720;border-color:#304555}
+.options button:hover{border-color:#7693a9}.options button[aria-pressed=true]{color:#8af2ff;background:var(--teal);border-color:#328490}
+#swatches{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px}
+#swatches button{padding:5px 0;font:11px/1.5 var(--mono);color:#bfd3e0}#swatches i{display:block;width:20px;height:20px;background:var(--paint);border-radius:50%;margin:0 auto 6px}
+.sheet .links{margin-top:18px}.sheet .links a{flex:1;font-size:13px;justify-content:center}
+.film{margin-top:42px;padding-top:38px;border-top:1px solid #273845}.film .action{margin-top:18px}.video-frame video{aspect-ratio:16/9;object-fit:contain}.film .links{margin:16px 0;font-size:14px;gap:25px}
+.groups{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}.groups button{font-size:14px;padding:7px 15px;border-color:var(--line)}
+.plate{background:#111c25}.plate img{aspect-ratio:16/9;max-height:76vh;object-fit:contain}
+.toolbar{justify-content:space-between;gap:15px;margin:14px 0 0}.toolbar div{gap:7px}.toolbar button{border:1px solid var(--line);line-height:1.2}
+.toolbar .mono{color:#adc7d6;font-size:13px;white-space:nowrap}.toolbar .link{font-size:14px}.toolbar b{font-size:15px;font-weight:500}
+.context{margin-top:8px;max-width:70em;font-size:14px}.frames{display:flex;gap:9px;overflow:auto;padding:12px 2px 15px;margin-top:9px;scrollbar-width:thin;scrollbar-color:#3e5867 transparent}
+.frames button{flex:0 0 clamp(131px,12vw,185px);min-width:0;text-align:left;padding:0;overflow:hidden;background:var(--panel);border:1px solid var(--line);color:#dce9f0}
+.frames button[aria-pressed=true]{border-color:#68f3ff;color:#70edf8;background:var(--teal)}
+.frames button:hover{border-color:#5edce8}.frames img{aspect-ratio:16/9;object-fit:contain;background:#18242d}.frames span{padding:6px 8px 8px;display:block;font-size:12px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.record{display:flex;gap:20px;flex-wrap:wrap;font-size:14px;margin-top:16px}
+footer{color:#88a7ba;border-top:1px solid var(--line);padding:26px 0 50px}.foot{justify-content:space-between;font-size:13px;gap:16px}
+dialog{border:0;padding:0;margin:0;background:#050b12f5;color:var(--ink);width:100vw;height:100dvh;max-width:100vw;max-height:100dvh}dialog::backdrop{background:#09131b}
+dialog[open]{display:flex;flex-direction:column}dialog img{object-fit:contain;min-height:0;flex:1;width:100%;cursor:zoom-out}
+dialog .toolbar{padding:11px 19px;margin:0;flex-shrink:0}dialog button{font-size:14px}body:has(dialog[open]){overflow:hidden}
+@media(max-width:1200px){.wrap{width:93%}.cover{gap:3%;grid-template-columns:37fr 63fr}.cover h1{margin:14px 0}.cover .links{margin-top:20px}.rack{gap:6px}.rack span{font-size:12px;padding:7px}.groups{gap:7px}.groups button{padding:6px 10px}.sheet{align-items:start}}
+@media(max-width:970px){.rack{grid-template-columns:repeat(3,minmax(0,1fr))}.rack button{display:flex;align-items:center}.rack img{width:39%}.rack span{font-size:13px;padding:8px}.cover{display:flex;flex-direction:column;align-items:stretch;gap:23px}.cover article{display:grid;grid-template-columns:1.45fr .8fr;align-items:end;column-gap:20px}.cover p{max-width:none;font-size:14px}.cover .links,.cover .metrics{grid-column:2;justify-content:flex-end;align-self:start;gap:12px}.cover .links{grid-row:1/3;margin:0;align-self:center}.cover .metrics{grid-row:3;margin:0;padding-top:10px}.metrics dd{font-size:12px}.cover h1{font-size:40px;grid-column:1}.index{font-size:12px}.line{flex-wrap:wrap;gap:12px}.line p{max-width:50em}.sheet,.film{grid-template-columns:1fr 1fr}.solo img,.solo video{max-height:none}.sheet figure{position:sticky;top:84px}.film .links{margin:12px 0;gap:13px}.film .action{margin:6px 0}.sheet article{padding:16px}.sheet article p{font-size:13px}.sheet .options button{font-size:12px;padding:4px}.sheet .numbers{margin:13px 0;padding:8px 0}.bar{gap:12px}.bar .tag{padding-left:13px}}
+@media(max-width:760px){.wrap{width:91%}nav{gap:16px;font-size:13px}.brand{font-size:17px;letter-spacing:.12em;gap:7px}.brand svg{width:28px}.bar{height:57px}.bar .action{display:none}.cover article{display:block}.cover h1{font-size:clamp(32px,7vw,42px);margin:13px 0 10px}.cover .links{justify-content:flex-start;margin:19px 0 0}.cover .metrics{display:none}.action{padding:9px 14px;font-size:13px;gap:10px}.links{gap:10px}.sheet,.film{grid-template-columns:auto}.sheet figure{position:relative;top:auto}.line{margin-bottom:17px}.groups{gap:5px;margin-bottom:15px}.groups button{font-size:13px;padding:6px 10px}.film h3{font-size:21px}.toolbar{align-items:start;gap:8px;flex-wrap:wrap}.toolbar b{width:100%}.toolbar div{order:3}.toolbar b{font-size:14px}.context{font-size:13px}.record,.caption{font-size:12px;gap:10px}.frames{padding-top:6px}.foot{font-size:12px}.sheet .options button{padding:7px}.sheet .links a{padding:8px}.sheet .numbers{padding:12px 0}.rack button{display:block}.rack img{width:100%;aspect-ratio:1.7;object-fit:cover}.rack span{font-size:12px;padding:6px 7px}.rack small{display:none}.sheet article{padding:18px}.line h2{margin-top:8px}.sheet .links{margin-top:14px}.sheet .caption{padding:9px 0 0}#swatches i{width:18px;height:18px}}
+@media(max-width:500px){.bar .tag{display:none}.brand{margin-right:auto}nav{gap:13px;font-size:12px}.bar{gap:6px}.sheet article{padding:14px}.rack span{text-align:center}.tech{font-size:11px}.cover{padding-top:25px}.line .link{font-size:13px}.caption .mono{font-size:11px}.toolbar .link{font-size:13px}.foot{flex-wrap:wrap}.sheet .options button{padding:5px 3px}.sheet h3{font-size:21px}.links{gap:8px}.sheet .links a{font-size:12px}.groups button{padding:6px 8px}.video-frame{border-radius:5px}.record{gap:14px}dialog .toolbar b{order:1;width:100%}}
+@media(max-width:370px){.brand{font-size:14px}.bar nav{gap:8px;font-size:11px}.rack span{font-size:11px}.rack button span{padding:5px 0}.caption .mono{display:none}.sheet .options button{font-size:11px}.sheet .links a{padding:7px 4px}.cover .links{gap:8px}.action{padding:8px 10px}}
+</style>
+</head>
+<body id="top">
+<header><div class="wrap bar">
+ <a href="#top" class="brand"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path fill="currentColor" d="M1 32 17 4h6l16 28h-8L20 12 9 32z"/><path fill="#e5f3fa" d="m14 32 6-11 6 11z"/></svg>ATLAS</a><span class="tag">M1b</span>
+ <nav aria-label="评审导航"><a href="#units">单体</a><a href="#motion">转台</a><a href="#layouts">装配</a><a href="#match">实战</a><a class="link" href="Atlas-M1b-3D.html">三维</a></nav>
+</div></header>
+<main class="wrap">
+ <div class="cover">
+  <article>
+   <div class="index">M1b　 /　 ATLAS　 •　 02B</div>
+   <h1>扩张与升级</h1>
+   <p>三塔电厂、环形机房和一格仓库围成了新矿区。近看升降机构，拉远比较天际线，再到海面检查浮式基础。</p>
+   <div class="links"><a href="Atlas-M1b-3D.html" class="action primary"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m10 1 8 4.5v9L10 19l-8-4.5v-9zM2 5.5l8 4.6 8-4.6M10 10v9"/></svg>打开三维总装</a><a href="../Atlas-M1b.mp4" class="action">观看转台　72 秒</a></div>
+   <dl class="metrics"><div><dt>05</dt><dd>新建筑<br>编号</dd></div><div><dt>09</dt><dd>独立<br>外观</dd></div><div><dt>17</dt><dd>装配<br>分件</dd></div></dl>
+  </article>
+  <figure><a class="poster magnify" href="art/site.jpg"><img src="art/site.jpg" alt="扩张总装，同尺度的高阶电厂、制造器、四仓围矿、储能筒、109 与工程兵"></a>
+   <figcaption class="caption"><span>Blender　/　02B 同尺度总装 · 12 座建筑与 106 工程兵</span><span class="mono">建模已验收</span></figcaption>
+  </figure>
+ </div>
+ <section id="units">
+  <div class="line"><div><div class="index">01　/　 MODELS</div><h2>五个编号，九套外观</h2></div>
+   <p>切换建筑时保留角度或席位色。两种仓库各有三阶，始终占一格。电厂按不同占地分别建造。这里的单体镜头各自取景，比例以总装为准。</p>
+  </div>
+  <div class="rack" id="models" aria-label="九套独立外观"></div>
+  <div class="sheet">
+   <figure><a id="proof" class="solo magnify" href="art/170-hero.jpg"><img id="frame" alt="T2 电厂" src="art/170-hero.jpg"></a>
+    <div class="solo" id="clip" hidden><video id="orbit" loop muted playsinline controls preload="none"></video></div>
+    <figcaption class="caption"><span id="viewName" aria-live="polite"></span><a class="link" id="original" href="art/170-hero.jpg" target="_blank">原图</a></figcaption>
+   </figure>
+   <article>
+    <div id="id" class="tech"></div><h3 id="product"></h3><p id="description"></p>
+    <dl id="counts" class="numbers" aria-label="各档 Unity 三角面数"></dl>
+    <div class="fields">Blender · 造型与正交视图</div><div id="studio" class="options"></div>
+    <div class="fields">Windows URP · 固定机位换档与动作</div><div id="engine" class="options"></div>
+    <div class="fields" id="paint">Windows URP · 八席与公共色</div><div id="swatches"></div>
+    <div class="links"><a id="unit3d" class="action primary" href="Atlas-M1b-3D.html#170">打开三维单体 ↗</a><a id="videoLink" class="action" href="170.mp4">单体转台　8 秒</a></div>
+   </article>
+  </div>
+  <div class="film" id="motion">
+   <div class="video-frame"><video src="nine.mp4" poster="nine.jpg" aria-label="九套建筑同屏转台" loop muted playsinline controls preload="none"></video></div>
+   <article><div class="index">02　/　 MOTION</div><h3>同一圈，九种轮廓</h3>
+    <p>第一行看电厂与制造器，第二行对比物质仓抽屉，第三行数储能筒。每格来自 240 帧 Windows URP 单体录制。近景镜头围绕建筑转一周，转子、托盘和夹模随之运动。</p>
+    <div class="links"><a class="link" href="nine.mp4">4K 同屏</a><a href="orbits.txt" class="link" target="_blank">转台记录</a></div>
+    <a class="action" href="../Atlas-M1b.mp4">逐件观看 · 1080p / 72 秒</a>
+   </article>
+  </div>
+ </section>
+ <section id="layouts">
+  <div class="line"><div><div class="index">03　/　 ASSEMBLY</div><h2>升阶与部署</h2></div><p>按建筑选择比较组。Blender 图用于核对几何与比例，Windows URP 图来自真实地图上的独立摆放。点图放大，可用方向键切换同组画面。</p></div>
+  <div id="assembly"></div>
+  <div class="record"><a class="link" href="seats.jpg" target="_blank">九款 × 九色全表</a><a class="link" href="Atlas-M1b-3D.html#fields-coast">三维矿区布局</a><a class="link" href="Atlas-M1b-3D.html#district">三维升阶总装</a><a class="link" href="Atlas-M1b-3D.html#transfer">三维转移对照</a></div>
+ </section>
+ <section id="match">
+  <div class="line"><div><div class="index">04　/　 MATCH</div><h2>母厂在普通对局中</h2></div><p>Windows URP · Twin Straits · 种子 42 · Atlas 1v1。沿用 C0 的 101 开局和目录尺寸。170–175 尚未进入普通对局，上一组的摆放和机构换姿只用于模型评审。</p></div>
+  <div id="live"></div>
+  <div class="record"><a class="link" href="match.txt" target="_blank">机位、订单与终局记录</a><a href="Atlas-M1b-3D.html#108" class="link">三维母厂挂件</a></div>
+ </section>
+</main>
+<footer><div class="wrap foot"><span>ATLAS　/　M1b　 ·　 2026.12.16　 ·　 建模已定稿</span><a href="#top">返回顶部 ↑</a></div></footer>
+<dialog id="zoom" aria-label="放大查看"><div class="toolbar"><b id="expanded"></b><div><button id="older" aria-label="上一张">←</button><button id="newer" aria-label="下一张">→</button><a href="art/site.jpg" target="_blank" id="full" class="link">原图</a><button id="close">关闭</button></div></div><img id="big" alt=""></dialog>
+<script>
+'use strict';
+const info=/*REVIEW_DATA*/;
+const $=id=>document.getElementById(id);
+const viewer='Atlas-M1b-3D.html#';
+const text=(id,t)=>$(id).textContent=t;
+const art=k=>'art/'+k+'.jpg',urp=k=>'urp/'+k+'.png';
+const thumb=path=>'thumb/'+path.replace('/','-').replace('.png','.jpg');
+const asButton=(container,html,fn)=>{
+ const b=document.createElement('button');
+ b.type='button';b.innerHTML=html;b.onclick=fn;container.append(b);return b;
+};
+function active(container,index){
+ [...container.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+}
+let switchImage;
+function enlarge(anchor,navigate=null){
+ const dialog=$('zoom');
+ switchImage=navigate;
+ const src=anchor.querySelector('img');
+ $('big').src=src.src;$('big').alt=src.alt;
+ text('expanded',src.alt);$('full').href=src.src;
+ $('older').hidden=$('newer').hidden=!navigate;
+ if(!dialog.open)dialog.showModal();
+}
+const bind=(anchor,act)=>anchor.onclick=e=>{if(e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;e.preventDefault();enlarge(anchor,act)};
+bind(document.querySelector('.poster'));
+$('older').onclick=()=>switchImage?.(-1);
+$('newer').onclick=()=>switchImage?.(1);
+$('big').onclick=$('close').onclick=()=>$('zoom').close();
+$('zoom').onkeydown=e=>{
+ if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&switchImage){
+   e.preventDefault();switchImage(e.key==='ArrowRight'?1:-1);
+ }
+};
+const captions={
+ '170':'三座风塔抬高后排，正面保留双条席位色和闪电标记。后塔与前面两塔的高度差，在侧面尤其清楚。',
+ '171':'中央大转子取代三塔式布局。感应环绕着主机房旋转，四座角塔在俯视下组成五点轮廓。',
+ '174':'白色立架夹住中央坯料，两侧夹模向内合拢，升台从环形基座抬起。用 B1 动作图检查夹模与坯料的间隙。',
+ '172':'低矮方箱只露出一排横向装卸口，顶盖带有白色箱块标记。升降托盘位于两侧导轨之间。',
+ '172-2':'第二层抽屉向上叠起。横向开口与顶部箱块保留在原来的方形轮廓内。',
+ '172-3':'三层横向装卸口组成最高的箱架。四座同阶物质仓贴靠矿机时，托盘与四边斜撑仍有间隙。',
+ '173':'单只储能筒嵌入基座。两侧席位色护板和橙色箍环围住筒身，顶面的正极便于俯视辨认。',
+ '173-2':'两只窄筒并列，端子同步升降。顶面的双圆与物质仓的方块形成区别。',
+ '173-3':'三只储能筒排成三角形。正极标记、橙色箍环与一格基座沿用前两阶的设计。'
+};
+const studioViews=['斜视','正面','侧面','俯视','背面','B1 动作'];
+const gameViews=['LOD 0','LOD 1','LOD 2','55°','B1 动作','转台'];
+const angles=['lod0','lod1','lod2','near55','turn'];
+const modes=['studio','engine','swatches'];
+const labels=['A1','A2','A3','A4','B1','B2','B3','B4','公共'];
+let current=0,mode='studio',view=0;
+const products=info.products;
+function show(index,kind=mode,idx=view,autoplay=false){
+ current=(index+products.length)%products.length;mode=kind;view=idx;
+ const {tag,name,title,cells,tri,parts,ports}=products[current];
+ const moving=kind==='engine'&&idx===5;
+ const src=kind==='studio'?art(tag+'-'+info.views[idx]):kind==='swatches'?urp(tag+'-seat'+idx):moving?tag+'.mp4':urp(tag+'-'+angles[idx]);
+ const desc=(kind==='studio'?'Blender　/　'+studioViews[idx]:'Windows URP　/　'+(kind==='engine'?gameViews[idx]:labels[idx]+'　#'+info.colors[idx]));
+ const unit=tag.slice(0,3)+'　'+title;
+ text('id',tag.slice(0,3)+'  /  '+cells+' × '+cells+' 格　·　'+parts+' 分件　·　'+ports+' 挂点');
+ text('product',title);text('description',captions[tag]);
+ text('viewName',unit+'　·　'+desc);
+ $('counts').innerHTML=tri.map((n,i)=>'<div><dt>LOD '+i+' · 面</dt><dd>'+n.toLocaleString('en-US')+'</dd></div>').join('');
+ $('unit3d').href=viewer+tag;$('videoLink').href=tag+'.mp4';
+ $('original').href=src;text('original',moving?'原视频':'原图');
+ active($('models'),current);
+ modes.forEach(k=>active($(k),kind===k?view:-1));
+ $('proof').hidden=moving;$('clip').hidden=!moving;
+ const video=$('orbit');
+ video.pause();
+ if(moving){
+   video.poster=urp(tag+'-lod0');video.src=src;video.setAttribute('aria-label',unit+'单体转台');
+   if(autoplay)video.play().catch(()=>{});
+ }else{
+   $('proof').href=src;$('frame').src=src;$('frame').alt=unit+' · '+desc;
+ }
+}
+function inspect(index,kind,idx){
+ show(index,kind,idx,true);
+ if(!matchMedia('(max-width:760px)').matches)return;
+ const figure=document.querySelector('.sheet figure'),rect=figure.getBoundingClientRect();
+ if(rect.top<57||rect.bottom>innerHeight)figure.scrollIntoView({block:'start'});
+}
+products.forEach(({tag,title},i)=>asButton($('models'),'<img loading="lazy" alt="" src="'+thumb(art(tag+'-hero'))+'"><span><small>'+tag.slice(0,3)+'</small>'+title+'</span>',()=>inspect(i,mode,view)));
+[studioViews,gameViews,labels].forEach((set,n)=>set.forEach((label,i)=>{
+ const b=asButton($(modes[n]),(n===2?'<i style="--paint:#'+info.colors[i]+'"></i>':'')+label,()=>inspect(current,modes[n],i));
+ if(n===2)b.title=label+' #'+info.colors[i];
+}));
+function nextUnit(delta){show(current+delta);enlarge($('proof'),nextUnit)}
+bind($('proof'),nextUnit);
+show(0);
+document.addEventListener('play',e=>document.querySelectorAll('video').forEach(v=>{if(v!==e.target)v.pause()}),true);
+const A=(src,title)=>[art(src),title,'Blender'];
+const U=(src,title)=>[urp(src),title,'Windows URP'];
+const L=(key,name)=>[0,1,2].map(i=>U(key+'-lod'+i,name+' · LOD '+i));
+const T=key=>[1,2,3].flatMap(n=>[U(key+n,'T'+n+' · 斜视'),U(key+n+'-65','T'+n+' · 65°')]);
+const sets=[
+ ['扩张总装','总装中的建筑统一按 02B 格距摆放。后排从左往右为 170、171、174。左前方的四座 T3 物质仓围着 T3 矿机，109 和 106 用于对照开局比例。',[
+  A('site','斜视总装'),A('site-plan','总装俯视'),U('site','同尺度实机'),U('site55','55° · 近看'),U('near','55° · 近景机位'),U('site65','65° · 战术远景'),U('seats','席位分色'),U('common','公共色'),['seats.jpg','九款 × 九色','Windows URP 组图']]],
+ ['供电','从左到右为 109、170、171。两座、三座、中央主转子与四角副塔依次展开。三座建筑按不同占地独立建造。',[
+  A('pair','109 与 170'),A('power','三代电厂'),A('power-plan','顶面'),A('power-profile','侧立面'),U('power','供电阶梯'),U('power65','俯角 65°')]],
+ ['储存','前排是物质仓，后排是能量仓。每排由左至右为 T1、T2、T3。单位编号和一格占地不随升阶改变。',[
+  A('storage','两排仓库'),A('storage-plan','顶面'),A('storage-profile','侧立面'),U('storage','六仓同屏'),U('storage65','俯角 65°')]],
+ ['矿区','T2 矿机增设双导轨，T3 补上贯通跨梁。四仓紧贴矿机的四条边，在三档网格中检查升降行程与外缘间隙。',[
+  A('quad','四仓围矿'),A('mine','107 升阶'),U('quad','上冲姿态'),U('quad65','俯角 65°'),U('mine','矿机对照'),...L('mine3','T3 矿机')]],
+ ['母厂','108 的单侧挂点在陆军滚轮、空军风扇与海军浮筒中三选一，也可留空。后部增高门架标记 T2，前伸的纵梁标记 T3。',[
+  A('modules','T1 三挂件'),A('factory','三阶与挂件'),...T('factory'),...L('dock','T3 海军')]],
+ ['核心','175 的行星要塞和核心雷达以封舱替换正门。每种形态都有三阶，升级时在肩部增加翼板和鳍片。三形态同阶对照中，普通核心位于最左。',[
+  A('core','三形态'),A('bridges','普通核心升阶'),A('keeps','行星要塞升阶'),A('arrays','核心雷达升阶'),...T('core'),...L('fort','T3 要塞'),...L('scan','T3 雷达')]],
+ ['水上与转移','水上部署使用浮式基础。仅 108 和 175 展示飞行形态，两者在飞行中收起设备并露出升力舱。以下为离散装配姿态，起降过程待玩法接入。',[
+  A('offshore','水上基础'),U('water','六座浮台'),U('float','水线近看'),U('transfer-Ground','转移前'),U('transfer-Flight','飞行'),U('transfer-keel','底部'),U('transfer-Water','落水后'),A('cruise','飞行轮廓'),A('airborne','升力舱')]],
+ ['升阶总装','由前至后为矿机、母厂、普通核心、行星要塞和核心雷达。分件板将 17 个升级部件移开陈列，同一安装位的互斥件分开展示。',[
+  A('district','15 座建筑'),A('rack','17 个分件')]],
+ ['三矿布局','同一镜头下摆放三座 T2 矿机、十二座物质仓和一座普通核心。沿岸组把三座仓库移到水上，矿机全在陆地。核心正门前留出两排空格。这组只看前线建筑占地，示意岸线不对应实际关卡。',[
+  A('cluster','集中矿区'),A('spread','分散矿区'),A('coast','沿岸矿区')]]
+];
+const sequence=(tick,main='detail')=>{
+ const variants={detail:'母厂细节',hud:'观战界面',near:'55° 近景',tactical:'65° 战术',map:'74° 全图'};
+ return [main,...Object.keys(variants).filter(k=>k!==main)].map(k=>U('ai-'+tick+'-'+k,variants[k]));
+};
+const matches=[
+ ['T 360 · 空槽','开局仍由 101 指挥官出场。Tick 360，第一座 108 已经建成，侧面的挂件槽为空。',[...sequence(360),U('opening','Tick 0 · 开局')]],
+ ['T 482 · 陆军','Tick 482，陆军滚轮装到同一座母厂的侧面。111 生产订单完成 35.56%，可对照下方记录中的订单和可见分件。',sequence(482)],
+ ['T 540 · 出厂','Tick 540，双方已各有一辆 111。普通对局使用 C0 出生位置，镜头同时记录母厂和首辆车。',[U('ai-exit','母厂与首车'),...sequence(540)]],
+ ['T 1560 · 扩张','Tick 1560，108 仍是 T1 陆军母厂。按下方缩略图核对建筑群、近景界面、战术机位和全图。',[U('ai-network','基地扩张'),...sequence(1560,'tactical')]],
+ ['T 17586 · 终局','对局在 Tick 17,586 结束，B 队胜。后段每 12 Tick 采样一次，未捕捉到 T2、T3 或空军、海军挂件。高阶和其他军种的展示见上方独立装配组。',[U('ai-final','终局全图')]]
+];
+function gallery(root,groups){
+ const block=$(root);
+ block.innerHTML='<div class="groups"></div><a class="plate magnify" href="art/site.jpg"><img loading="lazy" alt=""></a>'+
+ '<div class="toolbar"><b aria-live="polite"></b><div><button aria-label="上一张">←</button><span class="mono"></span><button aria-label="下一张">→</button></div><a class="link" href="art/site.jpg" target="_blank">查看原图</a></div><p class="context"></p><div class="frames"></div>';
+ const find=q=>block.querySelector(q);
+ const chips=find('.groups'),strip=find('.frames'),hero=find('.plate'),pic=hero.querySelector('img');
+ const [back,forward]=block.querySelectorAll('.toolbar button');
+ let group=0,index=0;
+ function openPage(i){
+   const [name,note,views]=groups[group],n=views.length;
+   index=(i+n)%n;
+   const [src,label,camera]=views[index];
+   pic.src=hero.href=find('.link').href=src;
+   pic.alt=find('.toolbar b').textContent=name+'　/　'+label+'　·　'+camera;
+   find('.mono').textContent=String(index+1).padStart(2,'0')+' / '+String(n).padStart(2,'0');
+   find('.context').textContent=note;
+   back.disabled=forward.disabled=n<2;
+   strip.hidden=find('.toolbar div').hidden=n<2;
+   active(strip,index);
+   const b=strip.children[index];
+   strip.scrollLeft+=b.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-b.offsetWidth)/2;
+ }
+ function change(i){
+    group=i;active(chips,i);strip.replaceChildren();
+    groups[i][2].forEach(([src,label,camera],j)=>{
+       const b=asButton(strip,'<img loading="lazy" src="'+thumb(src)+'" alt=""><span>'+label+'</span>',()=>openPage(j));
+       b.title=label+' · '+camera;
+    });
+    openPage(0);
+ }
+ function move(delta){
+    openPage(index+delta);
+    if($('zoom').open)enlarge(hero,move);
+ }
+ back.onclick=()=>move(-1);forward.onclick=()=>move(1);
+ groups.forEach(([name],i)=>asButton(chips,name,()=>change(i)));
+ bind(hero,d=>move(d));
+ change(0);
+}
+gallery('assembly',sets);gallery('live',matches);
+</script>
+</body>
+</html>

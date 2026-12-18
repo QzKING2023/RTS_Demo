@@ -1,0 +1,19 @@
+{
+  "id": 144,
+  "version": "v02-p01",
+  "name": "Harbormaster",
+  "receiver": "5a31226868c9bd5e5533f536df82716e6edd0a6f12d3fdf12b80dabbc297649c",
+  "source": "e29aa9c26747178dd3697da31f27d51d64166455642ac7dabc162eba0866cd99",
+  "triangles": [
+    21621,
+    6363,
+    1042
+  ],
+  "parts": 20,
+  "sockets": 27,
+  "files": {
+    "Harbormaster.fbx": "466ee25b0de4dbb17f322d3964dae2c88bdbb670c9eeaa8cf993df2423cf360f",
+    "HarbormasterAO.png": "0a373e0cb56d3f5537eecbf56cf6cc5d231bb367a68b976728295592d738bb2d",
+    "HarbormasterRig.json": "d0fc385bb601ecef57677d7c969c7e73b79334e32ca1c2f9d33153413ceeb982"
+  }
+}

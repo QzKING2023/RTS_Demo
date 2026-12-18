@@ -1,0 +1,19 @@
+{
+  "id": 120,
+  "version": "v03-p01",
+  "name": "Undertow",
+  "receiver": "404adce45eed89df69ea6c6dde945fdc27ca9ccaa28e5f0095276bbb7916c9d7",
+  "source": "35b4acfd1d340bd3e68fc2c4e513e6afc39dc24fd4b434cb1de194b90c159916",
+  "triangles": [
+    13590,
+    5431,
+    1642
+  ],
+  "parts": 8,
+  "sockets": 23,
+  "files": {
+    "Undertow.fbx": "ab86f9155b23a127ac73bf84c101385dc57b1b54f4fdaa9f6fdaed466a61f315",
+    "UndertowAO.png": "9c260fcbf1ef5dda8b9c6331b32156b6a44487e81a2e631014cc73d70d89ba79",
+    "UndertowRig.json": "badca0d0a3a74a9c53363a776046b114cea20a40f3d239e992f1406c5d8fee3f"
+  }
+}

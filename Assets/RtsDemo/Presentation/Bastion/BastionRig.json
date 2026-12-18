@@ -1,0 +1,85 @@
+{
+  "id": 102,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.7275,
+            -0.972,
+            -0.89
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.7275,
+            -0.972,
+            -0.89
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Spine",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.0,
+            1.74
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 0.85,
+  "tier": 2,
+  "gestures": [
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 42,
+      "curve": "Swing"
+    },
+    {
+      "part": "Spine",
+      "axis": "Slide",
+      "amount": 0.084,
+      "curve": "Stroke"
+    }
+  ]
+}

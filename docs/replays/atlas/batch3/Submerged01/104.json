@@ -1,0 +1,19 @@
+{
+  "id": 104,
+  "version": "v03-p01",
+  "name": "Sounder",
+  "receiver": "bf929c3aff3ab6dcea72f42c09b63d6c6f7cb2880f789514421f9bf68b64c60d",
+  "source": "b0de06358fff2ea4472e31284ce18033f8a83d1aa5dfef6b57f9be848aedd4dc",
+  "triangles": [
+    6722,
+    3873,
+    1300
+  ],
+  "parts": 7,
+  "sockets": 17,
+  "files": {
+    "Sounder.fbx": "66d9f8ac4afdb0dc3c37f2a6c82c4d82ad6cc23aeb4ca764d21a2acd726546ec",
+    "SounderAO.png": "ae05ee2c71ee72ddfb73e7ba8c94bc836ff2a9bd9559106823106b896e3e2947",
+    "SounderRig.json": "28df4cd641098ee1abdb0065c2ed6861bb9d9723775f9a8d87656a3383a56262"
+  }
+}

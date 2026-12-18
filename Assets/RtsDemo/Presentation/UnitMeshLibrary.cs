@@ -40,7 +40,10 @@ namespace RtsDemo.Presentation
         public const int TacticalIconStart = TurretStart + FactionCount;
         public const int ContactStart = TacticalIconStart + TacticalIconMeshLibrary.MeshCount;
         public const int CrystalStart = ContactStart + 4;
-        public const int MeshCount = CrystalStart + 5;
+        public const int TreadShadow = CrystalStart + 5;
+        public const int LightVehicleShadow = TreadShadow + 1;
+        public const int StructureShadow = LightVehicleShadow + 1;
+        public const int MeshCount = StructureShadow + 1;
         public const int MaterialIndex = 0;
 
         private readonly Mesh[] meshes = new Mesh[MeshCount];
@@ -80,6 +83,9 @@ namespace RtsDemo.Presentation
             diamond.Fill(new Vector2[] { new(.22f,0),new(0,.22f),new(-.22f,0),new(0,-.22f) },PaletteToken.SonarContactPulse);
             meshes[ContactStart+3] = diamond.Build("Sonar center");
             for (int i = 0; i < 5; i++) meshes[CrystalStart+i] = BuildCrystal(i);
+            meshes[TreadShadow] = BuildTreadShadow();
+            meshes[LightVehicleShadow] = BuildTreadShadow(.851f, .92f);
+            meshes[StructureShadow] = BuildStructureShadow();
             RenderMeshes = new RenderMeshArray(new[] { material }, meshes);
         }
 
@@ -189,6 +195,25 @@ namespace RtsDemo.Presentation
             }
             return contour;
         }
+
+        // A broad track footprint with a soft contact edge. Keep the shared slope and intel layer.
+        public static Mesh BuildTreadShadow(float width = 1, float length = 1)
+        {
+            var footprint = new Vector2[]
+            {
+                new(.83f, 1.13f), new(-.83f, 1.13f), new(-1.05f, .91f), new(-1.05f, -.91f),
+                new(-.83f, -1.13f), new(.83f, -1.13f), new(1.05f, -.91f), new(1.05f, .91f)
+            };
+            for (int i = 0; i < footprint.Length; i++)
+                footprint[i] = Vector2.Scale(footprint[i], new Vector2(width, length));
+            var mesh = new PaletteMeshBuilder(onGround: true);
+            mesh.Fill(footprint, PaletteToken.UiHardShadow);
+            mesh.Ring(PaletteMeshBuilder.Scale(footprint, 1.27f), footprint,
+                PaletteToken.UiHardShadow, fadeOuter: true);
+            return mesh.Build("Tread contact");
+        }
+
+        public static Mesh BuildStructureShadow() => BuildTreadShadow(.945f, .88f);
 
         public static Mesh BuildShadow(Faction faction)
         {
@@ -360,13 +385,15 @@ namespace RtsDemo.Presentation
         }
 
         public void Ring(Vector2[] outer, Vector2[] inner, PaletteToken token, float seatMask = 0f,
-            float outerY = 0, float innerY = 0)
+            float outerY = 0, float innerY = 0, bool fadeOuter = false)
         {
             int first = vertices.Count;
             var color = Palette.GetColor(token);
+            var edge = color;
+            if (fadeOuter) edge.a = 0;
             for (int i = 0; i < outer.Length; i++)
             {
-                AddVertex(outer[i], color, seatMask, outerY, outerY != innerY);
+                AddVertex(outer[i], edge, seatMask, outerY, outerY != innerY);
                 AddVertex(inner[i], color, seatMask, innerY, outerY != innerY);
             }
             for (int i = 0; i < outer.Length; i++)

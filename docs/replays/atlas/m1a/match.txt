@@ -1,0 +1,529 @@
+pass=all guid=23eee85521d1463184db58132ebd3a57 2560x1440 Direct3D12 NVIDIA GeForce RTX 5070 Laptop GPU
+STUDIO: isolated linked models / 02B cell 1.333333 / ground (144.00, 4.00, 34.00)
+site  tick=0  pitch=38.00  yaw=342.00  fov=40.0
+  106 (141.333, 4.600, 30.350) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  108 (148.000, 6.000, 35.333) manual-lod0 observed=0 travel=0.00
+  109 (146.667, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  111 (148.333, 4.600, 31.423) manual-lod0 observed=0 travel=0.00
+  175 (141.333, 7.333, 35.333) manual-lod0 observed=0 travel=0.00
+seats  tick=0  pitch=38.00  yaw=342.00  fov=40.0
+  106 (141.333, 4.600, 30.350) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  108 (148.000, 6.000, 35.333) manual-lod0 observed=0 travel=0.00
+  109 (146.667, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  111 (148.333, 4.600, 31.423) manual-lod0 observed=0 travel=0.00
+  175 (141.333, 7.333, 35.333) manual-lod0 observed=0 travel=0.00
+neutral  tick=0  pitch=38.00  yaw=342.00  fov=40.0
+  106 (141.333, 4.600, 30.350) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  108 (148.000, 6.000, 35.333) manual-lod0 observed=0 travel=0.00
+  109 (146.667, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  111 (148.333, 4.600, 31.423) manual-lod0 observed=0 travel=0.00
+  175 (141.333, 7.333, 35.333) manual-lod0 observed=0 travel=0.00
+site55  tick=0  pitch=55.00  yaw=0.00  fov=40.0
+  106 (141.333, 4.600, 30.350) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  108 (148.000, 6.000, 35.333) manual-lod0 observed=0 travel=0.00
+  109 (146.667, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  111 (148.333, 4.600, 31.423) manual-lod0 observed=0 travel=0.00
+  175 (141.333, 7.333, 35.333) manual-lod0 observed=0 travel=0.00
+site65  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  106 (141.333, 4.600, 30.350) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  108 (148.000, 6.000, 35.333) manual-lod0 observed=0 travel=0.00
+  109 (146.667, 4.667, 30.000) manual-lod0 observed=0 travel=0.00
+  111 (148.333, 4.600, 31.423) manual-lod0 observed=0 travel=0.00
+  175 (141.333, 7.333, 35.333) manual-lod0 observed=0 travel=0.00
+175-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-lod0  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-lod1  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod1 observed=0 travel=0.00
+175-lod2  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod2 observed=0 travel=0.00
+175-turn  tick=0  pitch=25.00  yaw=24.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat0  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat1  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat2  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat3  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat4  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat5  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat6  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat7  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+175-seat8  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+108-near55  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-lod0  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-lod1  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod1 observed=0 travel=0.00
+108-lod2  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod2 observed=0 travel=0.00
+108-turn  tick=0  pitch=25.00  yaw=24.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat0  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat1  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat2  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat3  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat4  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat5  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat6  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat7  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+108-seat8  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+107-near55  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-lod0  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-lod1  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod1 observed=0 travel=0.00
+107-lod2  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod2 observed=0 travel=0.00
+107-turn  tick=0  pitch=25.00  yaw=24.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat0  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat1  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat2  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat3  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat4  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat5  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat6  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat7  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+107-seat8  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-near55  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-lod0  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-lod1  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod1 observed=0 travel=0.00
+109-lod2  tick=0  pitch=29.00  yaw=327.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod2 observed=0 travel=0.00
+109-turn  tick=0  pitch=25.00  yaw=24.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat0  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat1  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat2  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat3  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat4  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat5  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat6  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat7  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+109-seat8  tick=0  pitch=42.00  yaw=336.00  fov=40.0
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+dispatch  tick=0  pitch=12.00  yaw=354.00  fov=40.0
+  106 (144.000, 4.737, 31.630) manual-lod0 observed=0 travel=0.00
+  175 (144.000, 7.333, 34.000) manual-lod0 observed=0 travel=0.00
+delivery  tick=0  pitch=13.00  yaw=353.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+  111 (144.000, 4.850, 33.710) manual-lod0 observed=0 travel=0.00
+delivery-top  tick=0  pitch=53.00  yaw=16.00  fov=40.0
+  108 (144.000, 6.000, 34.000) manual-lod0 observed=0 travel=0.00
+  111 (144.000, 4.850, 33.710) manual-lod0 observed=0 travel=0.00
+work  tick=0  pitch=26.00  yaw=348.00  fov=40.0
+  106 (142.120, 4.600, 34.000) manual-lod0 observed=0 travel=0.00
+  107 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+utilities  tick=0  pitch=35.00  yaw=343.00  fov=40.0
+  106 (142.120, 4.600, 32.440) manual-lod0 observed=0 travel=0.00
+  107 (141.333, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+  109 (144.000, 4.667, 34.000) manual-lod0 observed=0 travel=0.00
+ORDINARY: Twin Straits / seed 42 / 1v1 / Atlas mirror / default deployment
+STATE opening 0
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+Panel pixels 327113
+opening-hud  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+opening-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+opening-detail  tick=0  pitch=41.00  yaw=329.00  fov=40.0
+opening-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+Panel pixels 327113
+opening-map  tick=0  pitch=74.00  yaw=0.00  fov=40.0
+STATE ai-107 90
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+Panel pixels 327113
+ai-107-hud  tick=90  pitch=55.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=90 travel=0.00
+ai-107-near  tick=90  pitch=55.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=90 travel=0.00
+ai-107-detail  tick=90  pitch=32.00  yaw=147.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=90 travel=0.00
+ai-107-tactical  tick=90  pitch=65.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod1 observed=90 travel=0.00
+Panel pixels 327113
+ai-107-map  tick=90  pitch=74.00  yaw=0.00  fov=40.0
+STATE ai-109 180
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+Panel pixels 327113
+ai-109-hud  tick=180  pitch=55.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+ai-109-near  tick=180  pitch=55.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+ai-109-detail  tick=180  pitch=32.00  yaw=147.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+ai-109-tactical  tick=180  pitch=65.00  yaw=352.00  fov=40.0
+  107 (18.000, 4.600, 46.000) Lod1 observed=180 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=180 travel=0.00
+Panel pixels 327113
+ai-109-map  tick=180  pitch=74.00  yaw=0.00  fov=40.0
+STATE ai-106 270
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 7 seat=0 unit=106 xyz=10.000,4.600,50.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=118.000,4.600,54.000 yaw=0.0
+Panel pixels 327113
+ai-106-hud  tick=270  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=270 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+ai-106-near  tick=270  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=270 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+ai-106-detail  tick=270  pitch=39.00  yaw=329.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=270 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+ai-106-tactical  tick=270  pitch=65.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=270 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=270 travel=0.00
+Panel pixels 327113
+ai-106-map  tick=270  pitch=74.00  yaw=0.00  fov=40.0
+STATE construction 302
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 7 seat=0 unit=106 xyz=10.000,4.600,50.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=118.000,4.600,54.000 yaw=0.0
+  Order 7 unit=108 Construction Active progress=0.3556 producer=1 xz=18.00,50.00 blocked=False
+  Order 9 unit=109 Construction Active progress=0.0944 producer=7 xz=10.00,46.00 blocked=False
+Panel pixels 327113
+construction-hud  tick=302  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=302 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=302 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=302 travel=0.00
+construction-near  tick=302  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=302 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=302 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=302 travel=0.00
+construction-tactical  tick=302  pitch=65.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=302 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod1 observed=302 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=302 travel=0.00
+Panel pixels 327113
+construction-map  tick=302  pitch=74.00  yaw=0.00  fov=40.0
+STATE ai-108 360
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 9 seat=0 unit=108 xyz=18.000,4.600,50.000 yaw=0.0 module=None
+  SimId 10 seat=4 unit=108 xyz=126.000,4.600,54.000 yaw=0.0 module=None
+  SimId 7 seat=0 unit=106 xyz=10.000,4.600,50.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=118.000,4.600,54.000 yaw=0.0
+  Order 9 unit=109 Construction Active progress=0.4167 producer=7 xz=10.00,46.00 blocked=False
+Panel pixels 327113
+ai-108-hud  tick=360  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+ai-108-near  tick=360  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+ai-108-detail  tick=360  pitch=32.00  yaw=147.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+ai-108-tactical  tick=360  pitch=65.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=360 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod1 observed=360 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod1 observed=360 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=360 travel=0.00
+Panel pixels 327113
+ai-108-map  tick=360  pitch=74.00  yaw=0.00  fov=40.0
+STATE production 482
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 13 seat=0 unit=109 xyz=10.000,4.600,46.000 yaw=0.0
+  SimId 14 seat=4 unit=109 xyz=118.000,4.600,50.000 yaw=0.0
+  SimId 9 seat=0 unit=108 xyz=18.000,4.600,50.000 yaw=0.0 module=Land
+  SimId 10 seat=4 unit=108 xyz=126.000,4.600,54.000 yaw=0.0 module=Land
+  SimId 7 seat=0 unit=106 xyz=10.000,4.600,50.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=118.000,4.600,54.000 yaw=0.0
+  SimId 11 seat=0 unit=113 xyz=25.035,4.600,51.933 yaw=25.0
+  SimId 12 seat=4 unit=113 xyz=126.000,6.600,45.733 yaw=180.0
+  Order 13 unit=111 Production Active progress=0.3556 producer=9 xz=18.00,54.00 blocked=False
+Panel pixels 327113
+production-hud  tick=482  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+production-near  tick=482  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+production-detail  tick=482  pitch=31.00  yaw=147.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+production-tactical  tick=482  pitch=65.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=482 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod1 observed=482 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod1 observed=482 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=482 travel=0.00
+Panel pixels 327113
+production-map  tick=482  pitch=74.00  yaw=0.00  fov=40.0
+STATE ai-111 540
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 13 seat=0 unit=109 xyz=10.000,4.600,46.000 yaw=0.0
+  SimId 14 seat=4 unit=109 xyz=118.000,4.600,50.000 yaw=0.0
+  SimId 9 seat=0 unit=108 xyz=18.000,4.600,50.000 yaw=0.0 module=Land
+  SimId 10 seat=4 unit=108 xyz=126.000,4.600,54.000 yaw=0.0 module=Land
+  SimId 7 seat=0 unit=106 xyz=10.000,4.600,50.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=118.000,4.600,54.000 yaw=0.0
+  SimId 11 seat=0 unit=113 xyz=25.878,4.600,59.604 yaw=2.9
+  SimId 12 seat=4 unit=113 xyz=120.289,4.745,42.378 yaw=-99.4
+  SimId 15 seat=0 unit=111 xyz=18.000,4.600,54.000 yaw=0.0
+  SimId 16 seat=4 unit=111 xyz=130.000,4.600,54.000 yaw=0.0
+Panel pixels 327113
+ai-111-hud  tick=540  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+ai-111-near  tick=540  pitch=55.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+ai-111-detail  tick=540  pitch=32.00  yaw=147.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+ai-111-tactical  tick=540  pitch=65.00  yaw=352.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod1 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+Panel pixels 327113
+ai-111-map  tick=540  pitch=74.00  yaw=0.00  fov=40.0
+Delivery gap 4.000 108 to 111
+ai-exit  tick=540  pitch=37.00  yaw=143.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+ai-base  tick=540  pitch=45.00  yaw=209.00  fov=40.0
+  106 (10.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=540 travel=0.00
+  111 (18.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+ai-bravo  tick=540  pitch=30.00  yaw=147.00  fov=40.0
+  106 (118.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+  107 (118.000, 4.600, 58.000) Lod0 observed=540 travel=0.00
+  108 (126.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+  109 (122.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  109 (118.000, 4.600, 50.000) Lod0 observed=540 travel=0.00
+  111 (130.000, 4.600, 54.000) Lod0 observed=540 travel=0.00
+STATE expansion 1560
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 21 seat=4 unit=107 xyz=118.000,4.600,46.000 yaw=0.0
+  SimId 24 seat=0 unit=107 xyz=18.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 13 seat=0 unit=109 xyz=10.000,4.600,46.000 yaw=0.0
+  SimId 14 seat=4 unit=109 xyz=118.000,4.600,50.000 yaw=0.0
+  SimId 17 seat=0 unit=109 xyz=14.000,4.600,54.000 yaw=0.0
+  SimId 18 seat=4 unit=109 xyz=122.000,4.600,58.000 yaw=0.0
+  SimId 19 seat=0 unit=109 xyz=10.000,6.600,54.000 yaw=0.0
+  SimId 20 seat=4 unit=109 xyz=126.000,6.600,50.000 yaw=0.0
+  SimId 9 seat=0 unit=108 xyz=18.000,4.600,50.000 yaw=0.0 module=Land
+  SimId 10 seat=4 unit=108 xyz=126.000,4.600,54.000 yaw=0.0 module=Land
+  SimId 7 seat=0 unit=106 xyz=22.000,4.600,52.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=114.004,4.600,43.985 yaw=-179.9
+  SimId 12 seat=4 unit=113 xyz=29.103,4.600,26.000 yaw=-90.0
+  SimId 22 seat=0 unit=113 xyz=25.989,4.600,47.610 yaw=179.9
+  SimId 23 seat=4 unit=113 xyz=130.000,4.600,68.000 yaw=0.0
+  SimId 15 seat=0 unit=111 xyz=22.224,4.600,63.360 yaw=-177.6
+  SimId 16 seat=4 unit=111 xyz=120.051,4.600,38.915 yaw=115.2
+Panel pixels 327113
+expansion-hud  tick=1560  pitch=55.00  yaw=352.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 58.000) Lod0 observed=1560 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+expansion-near  tick=1560  pitch=55.00  yaw=352.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 58.000) Lod0 observed=1560 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+expansion-detail  tick=1560  pitch=31.00  yaw=147.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 58.000) Lod0 observed=1560 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+expansion-tactical  tick=1560  pitch=65.00  yaw=352.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 58.000) Lod1 observed=1560 travel=0.00
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+Panel pixels 327113
+expansion-map  tick=1560  pitch=74.00  yaw=0.00  fov=40.0
+ai-network  tick=1560  pitch=52.00  yaw=211.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  107 (18.000, 4.600, 58.000) Lod1 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+ai-plateau  tick=1560  pitch=23.00  yaw=327.00  fov=40.0
+  106 (22.000, 4.600, 52.000) Lod0 observed=1560 travel=42.10
+  107 (18.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  107 (18.000, 4.600, 58.000) Lod1 observed=1560 travel=0.00
+  108 (18.000, 4.600, 50.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  109 (10.000, 6.600, 54.000) Lod0 observed=1560 travel=0.00
+  109 (14.000, 4.600, 46.000) Lod0 observed=1560 travel=0.00
+  111 (22.230, 4.600, 63.493) Lod0 observed=1560 travel=32.27
+STATE final 1560
+  SimId 1 seat=0 unit=101 xyz=14.000,5.300,50.000 yaw=0.0
+  SimId 2 seat=4 unit=101 xyz=122.000,5.300,54.000 yaw=0.0
+  SimId 3 seat=0 unit=107 xyz=18.000,4.600,46.000 yaw=0.0
+  SimId 4 seat=4 unit=107 xyz=118.000,4.600,58.000 yaw=0.0
+  SimId 21 seat=4 unit=107 xyz=118.000,4.600,46.000 yaw=0.0
+  SimId 24 seat=0 unit=107 xyz=18.000,4.600,58.000 yaw=0.0
+  SimId 5 seat=0 unit=109 xyz=14.000,4.600,46.000 yaw=0.0
+  SimId 6 seat=4 unit=109 xyz=122.000,4.600,50.000 yaw=0.0
+  SimId 13 seat=0 unit=109 xyz=10.000,4.600,46.000 yaw=0.0
+  SimId 14 seat=4 unit=109 xyz=118.000,4.600,50.000 yaw=0.0
+  SimId 17 seat=0 unit=109 xyz=14.000,4.600,54.000 yaw=0.0
+  SimId 18 seat=4 unit=109 xyz=122.000,4.600,58.000 yaw=0.0
+  SimId 19 seat=0 unit=109 xyz=10.000,6.600,54.000 yaw=0.0
+  SimId 20 seat=4 unit=109 xyz=126.000,6.600,50.000 yaw=0.0
+  SimId 9 seat=0 unit=108 xyz=18.000,4.600,50.000 yaw=0.0 module=Land
+  SimId 10 seat=4 unit=108 xyz=126.000,4.600,54.000 yaw=0.0 module=Land
+  SimId 7 seat=0 unit=106 xyz=22.000,4.600,52.000 yaw=0.0
+  SimId 8 seat=4 unit=106 xyz=114.004,4.600,43.985 yaw=-179.9
+  SimId 12 seat=4 unit=113 xyz=29.103,4.600,26.000 yaw=-90.0
+  SimId 22 seat=0 unit=113 xyz=25.989,4.600,47.610 yaw=179.9
+  SimId 23 seat=4 unit=113 xyz=130.000,4.600,68.000 yaw=0.0
+  SimId 15 seat=0 unit=111 xyz=22.224,4.600,63.360 yaw=-177.6
+  SimId 16 seat=4 unit=111 xyz=120.051,4.600,38.915 yaw=115.2
+END sought= construction=True production=True expansion=True
+COMPLETE

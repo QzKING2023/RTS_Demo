@@ -4,8 +4,7 @@ namespace RtsDemo.Presentation
 {
     public sealed class LinebackerAppearance : UnitAppearance
     {
-        public Transform Tracks, Hull, Turret, Port, Starboard;
-        public Transform PortTip, StarboardTip;
+        public Transform Tracks, Hull, Turret, Slide;
         private static readonly int Damage = Shader.PropertyToID("_Damage");
         private MaterialPropertyBlock properties;
         private Vector2 damage;
@@ -29,12 +28,8 @@ namespace RtsDemo.Presentation
 
             Turret.localRotation = Quaternion.Euler(-motion.Fire * 3 * MotionAmplitude + 11 * collapse,
                 motion.AimDegrees - lag + 18 * collapse, 14 * collapse);
-            Turret.localPosition = new Vector3(0, collapse * (.58f - .7f * collapse), -.27f);
-            bool port = motion.ShotNumber == 0 || (motion.ShotNumber & 1) == 1;
-            float slide = -.18f * motion.Fire * MotionAmplitude;
-            Port.localPosition = new Vector3(-.23f, 0, port ? slide : 0);
-            Starboard.localPosition = new Vector3(.23f, 0, port ? 0 : slide);
-            EffectOrigin = port ? PortTip : StarboardTip;
+            Turret.localPosition = new Vector3(0, -.08f + collapse * (.58f - .7f * collapse), -.16f);
+            Slide.localPosition = Vector3.back * (.145f * motion.Fire * MotionAmplitude + .24f * collapse);
 
             var next = new Vector2(hit, collapse);
             if (damage == next) return;

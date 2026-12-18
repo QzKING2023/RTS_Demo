@@ -48,6 +48,7 @@ namespace RtsDemo.Presentation
 
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateAfter(typeof(UnitVisualSystem))]
+    [UpdateAfter(typeof(EconomyVisualSystem))]
     [UpdateBefore(typeof(ProjectileVisualSystem))]
     [UpdateBefore(typeof(LatticeOverlaySystem))]
     public partial class UnitAppearanceSystem : SystemBase
@@ -95,6 +96,7 @@ namespace RtsDemo.Presentation
                 if (adjacent)
                 {
                     float distance = math.distance(last.Position, pose.Position);
+                    motion.Travel += distance;
                     motion.Speed = math.saturate(distance * MatchState.TickRate / math.max(.001f, MoveSpeed));
                     float turn = Mathf.DeltaAngle(math.degrees(last.HeadingRadians), math.degrees(pose.HeadingRadians));
                     motion.Turn = math.clamp(motion.Turn * .72f + turn / 90, -1f, 1f);
@@ -126,6 +128,7 @@ namespace RtsDemo.Presentation
                 float t = samples.Phase(time);
                 frame.Time = math.lerp(previous.Time, motion.Time, t);
                 frame.Speed = math.lerp(previous.Speed, motion.Speed, t);
+                frame.Travel = math.lerp(previous.Travel, motion.Travel, t);
                 frame.Turn = math.lerp(previous.Turn, motion.Turn, t);
                 var pose = last;
                 var yaw = manager.GetComponentData<UnitTurretYaw>(Unit);
@@ -337,6 +340,12 @@ namespace RtsDemo.Presentation
                 model.transform.localScale = Vector3.one * pose.Scale;
                 model.SetDetail(EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail);
                 model.SetColors(color, visual);
+                if (model is UniversalFactoryAppearance factory)
+                {
+                    var state = EntityManager.HasComponent<FactoryAppearanceState>(binding.Unit)
+                        ? EntityManager.GetComponentData<FactoryAppearanceState>(binding.Unit) : default;
+                    factory.SetConfiguration(state.Module, state.Tier);
+                }
                 model.Pose(binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime));
             }
         }

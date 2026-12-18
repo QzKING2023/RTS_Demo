@@ -283,12 +283,21 @@ namespace RtsDemo.Presentation
                     showEconomy && badges && stalled ? 1f : 0f);
             }
 
-            foreach (var (pose, owner, factory, links) in SystemAPI.Query<RefRO<UnitPose>,
-                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>())
+            var samples = SystemAPI.GetComponentLookup<UnitPoseSamples>(true);
+            var fittings = SystemAPI.GetComponentLookup<FactoryAppearanceState>();
+            foreach (var (pose, owner, factory, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
+                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithEntityAccess())
             {
                 bool showProduction = team < 0 || team == owner.ValueRO.TeamIndex;
-                UpdateFactory(pose.ValueRO, showProduction ? factory.ValueRO : default, links.ValueRO,
-                    worldAlpha, badges, display.CleanView, ref writer);
+                // A detailed factory switches to its symbol by projected size, like the other authored bodies.
+                float bodyAlpha = worldAlpha;
+                if (samples.TryGetComponent(entity, out var sample) && sample.Detail != UnitDetail.Legacy)
+                    bodyAlpha = sample.Detail == UnitDetail.Symbol ? 0f : 1f;
+                var visible = showProduction ? factory.ValueRO : default;
+                if (fittings.HasComponent(entity))
+                    fittings[entity] = new FactoryAppearanceState { Module = visible.ActiveModule, Tier = visible.BaseTier };
+                UpdateFactory(pose.ValueRO, visible, links.ValueRO,
+                    bodyAlpha, badges && bodyAlpha > 0f, display.CleanView, ref writer);
             }
         }
 

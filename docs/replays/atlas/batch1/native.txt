@@ -1,0 +1,17 @@
+Atlas 01 | isolated mobile studies | 5d32120e3d6c4f32aa2173fb800d8372 | 2560x1440 | Direct3D12 | NVIDIA GeForce RTX 5070 Laptop GPU
+air-near ids=116,127 Lod0 seat=0 phase=0.000 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.3276 mode=native
+air-tactical ids=116,127 Lod2 seat=0 phase=0.000 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.3981 mode=native
+air-active ids=116,127 Lod0 seat=4 phase=0.500 tick=0 pitch=26.00 yaw=348.00 fov=40.0 margin=0.0950 mode=framed
+air-mid ids=116,127 Lod1 seat=8 phase=0.000 tick=0 pitch=37.00 yaw=348.00 fov=40.0 margin=0.0950 mode=framed
+air-front ids=116,127 Lod0 seat=0 phase=0.000 tick=0 pitch=9.00 yaw=24.00 fov=40.0 margin=0.0950 mode=framed
+air-twin ids=116 Lod0 seat=0 phase=0.000 tick=0 pitch=26.00 yaw=349.00 fov=40.0 margin=0.0950 mode=framed
+walker-near ids=125,118 Lod0 seat=0 phase=0.000 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1471 mode=native
+walker-tactical ids=125,118 Lod2 seat=0 phase=0.000 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.3226 mode=native
+walker-active ids=125,118 Lod0 seat=4 phase=0.424 tick=0 pitch=18.00 yaw=348.00 fov=40.0 margin=0.0950 mode=framed
+walker-mid ids=125,118 Lod1 seat=8 phase=0.000 tick=0 pitch=37.00 yaw=348.00 fov=40.0 margin=0.0950 mode=framed
+walker-arm ids=118 Lod0 seat=0 phase=0.000 tick=0 pitch=16.00 yaw=62.00 fov=40.0 margin=0.0950 mode=framed
+walker-cab ids=118 Lod0 seat=0 phase=0.000 tick=0 pitch=20.00 yaw=346.00 fov=40.0 margin=0.0950 mode=framed
+walker-side ids=118 Lod0 seat=0 phase=0.000 tick=0 pitch=6.00 yaw=114.00 fov=40.0 margin=0.0950 mode=framed
+116-near ids=116 Lod0 seat=0 phase=0.000 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.3897 mode=native
+118-near ids=118 Lod0 seat=0 phase=0.000 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1835 mode=native
+COMPLETE

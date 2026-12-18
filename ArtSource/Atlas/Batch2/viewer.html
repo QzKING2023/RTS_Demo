@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Atlas · 移动第 2 批 · 空军三维评审</title>
+<style>
+:root{--bg:#0f141a;--nav:#141b24;--line:#2d3c48;--ink:#f8fafc;--muted:#afc3d2;--blue:#00e5ff;--soft:#183745;--mono:'Cascadia Mono',Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Segoe UI','Microsoft YaHei',sans-serif}body{min-height:100svh;display:flex;flex-direction:column}button,input,select{font:inherit;color:inherit;accent-color:var(--blue)}button,select{cursor:pointer;touch-action:manipulation;border:1px solid var(--line);border-radius:5px;background:var(--nav);padding:7px 11px;transition:background .15s,border-color .15s}button:hover,select:hover{background:#233846;border-color:#62879a}button:active{transform:translateY(1px)}button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}button[aria-pressed=true]{color:var(--blue);border-color:#167783;background:var(--soft)}[hidden]{display:none!important}svg{vertical-align:middle}
+header{height:69px;padding:0 25px 0 21px;display:flex;align-items:center;gap:16px;background:var(--nav);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);font:700 21px/1 'Bahnschrift','Segoe UI',sans-serif;letter-spacing:.16em}
+.brand svg{width:37px;color:var(--blue)}.separator{height:24px;width:1px;background:#354853}
+h1{font-size:16px;font-weight:600;margin:0;letter-spacing:.06em}h1 b{font:15px var(--mono);color:var(--blue);margin-right:12px}
+.topnote{margin-left:auto;display:flex;align-items:center;gap:8px;color:#bed4df;font-size:12px}.topnote::before{content:"";width:6px;height:6px;background:#ffc400;border-radius:50%}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(314px,25vw,390px);height:calc(100dvh - 69px);min-height:530px}
+.work{min-width:0;display:flex;flex-direction:column;height:100%;overflow:hidden}
+nav{background:#10171f;overflow-x:auto;scrollbar-width:thin;display:flex;align-items:center;padding:11px 16px;gap:6px;flex-shrink:0;border-bottom:1px solid var(--line)}
+nav button{white-space:nowrap;padding:6px 12px;border-radius:3px;color:var(--muted);background:transparent;border-color:transparent;font-size:13px}
+.stage{flex:1;position:relative;overflow:hidden;isolation:isolate;background:#354957}
+#view,#still{width:100%;height:100%;position:absolute;inset:0;display:block;touch-action:none;cursor:grab;outline-offset:-3px;object-fit:contain}#view:active{cursor:grabbing}
+#loading{position:absolute;inset:45% 20% auto;text-align:center;padding:14px;color:var(--ink);background:#111b24ea;border-radius:4px}
+.hud{position:absolute;inset:15px 18px auto;display:flex;justify-content:space-between;align-items:center;pointer-events:none;gap:12px}
+.hud button,.actions button{pointer-events:auto;background:#14202cda;backdrop-filter:blur(8px);border-color:#7192a357;color:#e5f5fa;padding:7px 12px;font-size:12px}
+.hud button:hover,.actions button:hover{background:#192b38}
+.hud button[aria-pressed=true],.actions button[aria-pressed=true]{color:#71f4ff;border-color:#2beaf885;background:#123442}
+#label{font:12px var(--mono);color:#fff;letter-spacing:.11em;display:inline-flex;align-items:center;gap:10px;text-shadow:0 1px 3px #0b131d}
+#label::before{content:"";display:inline-block;width:20px;height:2px;background:#00e5ff}
+.actions{position:absolute;inset:auto 18px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+.actions div,.hud div{display:flex;gap:5px;align-items:center}
+#angle{font:12px var(--mono);letter-spacing:.02em;color:#f1f5f9;text-shadow:0 1px 4px #0e1920}
+.hint{min-height:42px;padding:0 19px;background:#131b24;border-top:1px solid var(--line);display:flex;align-items:center;gap:22px;color:#b3c4d1;font-size:12px}
+#stats{margin-left:auto;font:12px var(--mono);white-space:nowrap;color:#c5d7e2}
+aside{height:100%;overflow:auto;scrollbar-color:#3f5967 transparent;scrollbar-width:thin;background:#131a22;border-left:1px solid var(--line);padding:20px 21px 22px}
+select{width:100%;height:40px;color:#e6f7fa;border-color:#3a505f;background:#0e161e;padding:6px 9px}option{background:#152230;color:#fff}
+.intro{margin-top:18px}h2{font-size:24px;line-height:1.4;font-weight:650;margin:4px 0 7px;letter-spacing:.03em}p{font-size:13px;line-height:1.7;color:#c2d2de;margin:0}
+#kicker{font:12px var(--mono);color:#80edf8;letter-spacing:.09em}
+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 9px}
+h3{font-size:13px;font-weight:600;margin:0}.section-title small{color:var(--muted);font-size:12px}
+.row{display:flex;gap:5px}.row button{padding:7px 4px;flex:1;min-width:0;font-size:13px}.subrow+.subrow:not([hidden]){margin-top:12px}
+#seats{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}#seats button{padding:5px 0 3px;border:1px solid transparent;color:#b6c6d2;font:11px/1.4 var(--mono);background:none}
+#seats button[aria-pressed=true]{color:#e2fafb;border-color:#76949e;background:#213344}
+#seats button:hover{background:#203341}#seats i{display:block;background:var(--chip);width:17px;height:17px;margin:0 auto 4px;border-radius:50%}
+.motion{display:flex;align-items:center;gap:13px}.motion button{width:67px;padding:6px 0;font-size:13px}.motion input{flex:1;width:0;min-width:0}
+.note{margin-top:18px;font-size:12px;color:#9db2c1;line-height:1.7}
+@media(min-width:861px){body{height:100dvh;min-height:600px}main{flex:none}#view{min-height:0}}
+@media(max-width:1100px){.hint span:nth-child(3){display:none}#angle{display:none}.actions{justify-content:center}nav{padding:9px}nav button{padding:5px 8px}.hint{gap:14px}}
+@media(max-width:860px){body{min-height:100dvh}header{height:54px;gap:10px;padding:0 14px}.brand{font-size:16px;gap:6px}.brand svg{width:29px}h1{font-size:14px}h1 b{font-size:13px;margin-right:8px}.topnote{font-size:11px}main{display:block;height:auto;min-height:0}.work{height:clamp(372px,65svh,660px);position:sticky;top:0;z-index:5}.hint{min-height:32px}.hint span{display:none}.hint:before{content:"单指旋转 · 双指缩放或平移";font-size:11px}aside{height:auto;border:0;padding:17px 20px 36px;overflow:visible}.intro{margin-top:14px}h2{font-size:21px}.hud{inset:11px 12px auto}.actions{inset:auto 8px 10px}.actions button,.hud button{padding:6px 10px}#label{font-size:11px}#seats i{width:21px;height:21px}}
+@media(max-width:540px){.topnote{display:none}.hint{padding:0 11px}#stats{font-size:10px}.hint:before{content:"单指旋转 · 双指缩放"}.hud button,.actions button{padding:6px 8px}.actions{gap:4px}.actions div,.hud div{gap:3px}aside{padding:15px 16px 34px}#label{letter-spacing:0}#label::before{width:12px}}
+@media(max-width:384px){#angle,#spin{display:none}#label{font-size:10px}.hint:before{content:"拖动旋转"}}
+@media(max-height:620px) and (max-width:860px){.work{position:relative;height:78svh;min-height:340px}}
+@media(max-width:860px){.hint:not(.single):before{content:"点选模型 · 拖动旋转"}}
+@media(max-width:340px){.hint:not(.single):before{content:"点选模型"}}
+#groups{flex-wrap:wrap;gap:2px 4px}
+#groups button{padding:5px 9px}
+#groups button[aria-pressed=true]{border-color:var(--blue)}
+#groups,#choice{font-weight:500}
+@media(max-width:1100px){#groups{flex-wrap:nowrap}#groups button{padding:5px 7px}}
+@media(max-width:500px){.actions #camera button{padding:6px 5px}#angle{display:none}#label{font-size:10px}#spin{display:none}}
+#groups{overflow-x:auto;flex-wrap:nowrap}#camera button{padding:6px 9px}
+@media(max-width:1000px){#angle{display:none}.actions div{gap:3px}.actions button,#camera button{padding:6px 5px}}
+@media(max-width:460px){.actions{flex-wrap:wrap;gap:5px}.actions div{justify-content:center}#camera{width:100%}.work{height:clamp(415px,60svh,610px)}#spin{display:block}}
+#markers{pointer-events:none;position:absolute;inset:0;overflow:hidden}
+#markers button{pointer-events:auto;position:absolute;border:1px solid #50829488;background:#0b1823bf;color:#d3f6ff;letter-spacing:.065em;border-radius:3px;font:12px/16px var(--mono);padding:1px 6px;transform:translateX(-50%)}
+#markers button:hover,#markers button:focus-visible{background:#163347;border-color:var(--blue);color:white}
+@media(max-width:550px){.hud{inset:10px 8px auto;gap:3px}.hud button{padding:6px 7px}.hud div{gap:3px}#label{font-size:0;gap:0}#label::before{display:none}#markers button{font-size:10px;line-height:13px;padding:1px 2px}.actions{left:6px;right:6px}}
+#revision{gap:0;padding:3px;border-radius:6px;background:#101c27ed;box-shadow:0 1px 3px #06142066;pointer-events:auto}
+#revision button{line-height:18px;background:transparent;border:1px solid transparent;padding:4px 13px;white-space:nowrap}
+#revision button[aria-pressed=true]{background:#114552;border-color:#29dded87;color:#9bfaff}
+#revision button:first-child[aria-pressed=true]{background:#493621;border-color:#faa93b99;color:#ffe1a3}
+#revision::after{content:"V";font:11px var(--mono);padding:2px 5px;margin:0 6px 0 9px;border:1px solid #95adbb60;border-radius:3px;color:#c9dae3}
+@media(max-width:750px){#revision::after{display:none}#revision button{padding:3px 8px}.hud{gap:4px}#return{font-size:11px}}
+@media(max-width:400px){#revision button,.hud button{font-size:11px;padding:4px 5px}#return{padding:5px 4px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path fill="currentColor" d="M1 32 17 4h6l16 28h-8L20 12 9 32z"/><path fill="#e5f3fa" d="m14 32 6-11 6 11z"/></svg>ATLAS</div>
+ <span class="separator"></span><h1><b>02</b>空军</h1><span class="topnote" id="edition">建模定稿　/　独立预览</span>
+</header>
+<main>
+ <div class="work">
+  <nav id="groups" aria-label="同屏比较"></nav>
+  <div class="stage">
+   <canvas id="view" tabindex="0" aria-label="点选模型查看单体，Esc 返回。方向键旋转，加减键缩放，Home 复位。"></canvas>
+   <img id="still" hidden alt="编队静帧">
+   <div id="markers"></div>
+   <div class="hud"><span id="label"></span><button id="return" hidden title="Esc"></button><div id="revision" title="按 V 在同一机位切换首轮与定稿" role="group" aria-label="同一机位比较版本"></div><div><button id="ids" title="标出可点选的单位编号">编号</button><button id="grid" title="按 02B 每格 4/3 世界单位显示参考线">参考格</button><button id="reset" title="Home">复位</button></div></div>
+   <div class="actions"><div id="camera"></div><span id="angle"></span><div><button id="spin">环绕</button><button id="fullscreen">全屏</button></div></div>
+   <div id="loading" role="status">正在载入本地网格…</div>
+  </div>
+  <div class="hint"><span id="tip">点选模型查看单体</span><span>拖动旋转 · 滚轮缩放</span><span>右键拖动平移</span><span id="stats"></span></div>
+ </div>
+ <aside>
+  <select id="choice" aria-label="选择模型或同屏布局"></select>
+  <div class="intro" aria-live="polite"><div id="kicker"></div><h2 id="title"></h2><p id="description"></p></div>
+  <section id="config">
+    <div id="familyRow" class="subrow"><div class="section-title"><h3>同系单体</h3><small id="size"></small></div><div id="family" class="row"></div></div>
+    <div class="subrow" id="powerRow"><div class="section-title"><h3>机载系统</h3><small id="powerTitle"></small></div><div class="row" id="power"></div></div>
+  </section>
+  <section><div class="section-title"><h3>网格细节</h3><small id="lod"></small></div><div id="level" class="row"></div><div id="paint" class="row" style="margin-top:6px"></div></section>
+  <section><div class="section-title"><h3>席位色</h3><small id="color"></small></div><div id="seats"></div></section>
+  <section><div class="section-title"><h3>姿态进度</h3><small id="position"></small></div><div class="motion"><button id="play">播放</button><input aria-label="动作进度" id="pose" type="range" min="0" max="1000" value="0"></div><div id="keys" class="row" style="margin-top:6px"></div></section>
+  <div class="note" id="scope"></div>
+ </aside>
+</main>
+<script>
+'use strict';
+const meta=/*META*/;
+const $=id=>document.getElementById(id),canvas=$('view');
+const {sin,cos,min,max}=Math,rad=Math.PI/180,clamp=(x,a,b)=>max(a,min(x,b));
+const seatsLinear=meta.seats.map(hex=>hex.match(/../g).map(v=>Math.pow(parseInt(v,16)/255,2.2)));
+const seats=['A1','A2','A3','A4','B1','B2','B3','B4','公共'];
+const cell=meta.cell;
+let coords;
+
+
+const sceneNotes={
+ pair:'左侧为第 0 批定稿的 111 轻型坦克，右侧为 105 轻型战斗机。对照机宽、机长和前肩的阵营条纹。',
+ site:'前排 T1，中排 T2，后排 T3。按机种纵向对照。每架飞机都可点选，Esc 返回原编队。',
+ apron:'按 02B 的展示尺度排列母厂、车辆、机甲和运输机。用侧视检查大件与侧舱的相对尺寸。',
+ fighters:'左起 105、131、137。短三角翼、宽肩双尾、双叉机首。切到俯视或纯剪影，对照机身和翼面的差别。',
+ bombers:'左起 128、132、138。直翼、双发宽翼、厚飞翼。切到机腹，推动姿态进度检查弹体与舱门。',
+ lifters:'左起 129、133、139。短舱穿梭机、错列翼运输机、双纵梁重型运输机。封闭发动机转向下方后，侧门吊架伸出并下放。',
+ scouts:'左起 130、134、121。弯折飞翼、端板短翼、双梁闭合翼。三款均为无武装侦察机。',
+ gunships:'135 为串列座舱、长尾梁。140 采用短宽机身和双火箭巢。切到侧面看封闭发动机转向。',
+ maritime:'136 为低空前掠翼，141 的后掠翼尖包住机尾。切到机腹对照半埋挂架和全封闭重雷舱。'
+};
+const historyNotes={
+ site:'首轮造型。按 V 切换同机位的定稿。128、132、138 三款轰炸机两轮相同。',
+ apron:'首轮运输机与原有地面单位。各架展示半径和机位保持不变。',
+ pair:'首轮 105 与第 0 批 111 轻型坦克。对照进气肩、座舱及尾翼。',
+ fighters:'首轮 105、131、137。短三角翼、后掠双尾、长箭翼。可按 V 对照新版剪影。',
+ lifters:'首轮的两、四、六座升力风扇。按 V 对照三款封闭式矢量喷气机。',
+ gunships:'首轮使用环形升力风扇。140 只有下颌双管炮，未加火箭。',
+ scouts:'首轮 130、134、121。分别带机鼻光学镜组、短雷达板和实心背盘。',
+ maritime:'首轮两架均用双浮梁和外露鱼雷。切换定稿，观察新机翼和机腹收纳方式。'
+};
+const shortNames=Object.fromEntries(Object.entries(meta.plans).map(([id,p])=>[id,p.label]));
+const notes={
+ 105:'短三角翼直接接入机身，单垂尾，前置单炮。左右升降副翼反向联动。',
+ 131:'后掠主翼和外张双尾之间留出缺口，推进器后置，前肩分布两组光学窗。',
+ 137:'机首分成左右炮梁，低矮座舱藏在两梁之间，尾端双翼外挑。可查看两炮独立后坐。',
+ 128:'机腹中线挂一枚航弹。短粗机身与直翼相接，弹架从下方可见。',
+ 132:'双发宽翼，翼下安装滑翔弹。分件姿态展示挂架和释放路线。',
+ 138:'厚飞翼，中央弹舱。下视时先开门再投下一枚重弹，舱门可以独立转动。',
+ 129:'短机身、双矢量喷口，单侧吊舱。运载量 4，单批交接 1 个实体。无武装。',
+ 133:'偏置驾驶舱，前窄后宽的错列四发。两侧重机枪保留。运载量 12，单批交接 2 个实体。',
+ 139:'重型双梁、宽驾驶台和六台矢量发动机。背部为护盾装置。运载量 32，单批交接 4 个实体。',
+ 130:'翼尖上折的轻型光学侦察机。机首光学镜组转动，机身不带雷达或武器。',
+ 134:'短翼两端带垂尾。横向雷达阵列可旋转，停机时机首光学头仍能工作。',
+ 121:'前后两道翼梁组成闭合长翼。背部环形雷达独立旋转。此版按 02B 取消火力，原 C0 对局不变。',
+ 135:'两台翼尖矢量发动机。切到侧面观察喷口转向，切到机腹查看单管下颌炮的俯仰与后坐。',
+ 140:'两侧各一座六联装火箭巢，四台封闭式发动机。腹炮双管轮射，俯瞄时火箭巢随动。火箭仅展示挂载，未接入射击规则。',
+ 136:'前掠翼、短鸭翼和扁平测距窗。机腹的折叠锁爪向两侧打开，单枚鱼雷垂直投放。',
+ 141:'宽体折翼，机翼两端向后延伸。单枚重雷平时完全收在内舱，开门后垂直投放。'
+};
+const groups=Object.fromEntries(Object.entries(meta.plans).map(([id,p])=>[id,[p.label,sceneNotes[id],p.az,p.el]]));
+const singles=Object.fromEntries(Object.entries(meta.labels).map(([k,title])=>{
+ const ref=meta.scene[k].cells?'已验收建筑，按原占地比例展示。此处只用于静态对照。':'已验收的地面参照，保留原有造型与展示尺度。';
+ return [k,[title,notes[k]||ref,37,meta.scene[k].study?39:27]];
+}));
+const all={...groups,...singles},angles=['斜视','正面','侧面','俯视','55°','65°','机腹'];
+const state={id:meta.start,prior:false,yaw:0,pitch:34,cam:0,x:0,y:0,zoom:1,level:0,seat:0,phase:0,spin:false,play:false,grid:false,powered:true,silhouette:false};
+const solo=()=>Object.hasOwn(singles,state.id);
+const study=code=>meta.scene[code]?.study;
+state.alignment='';
+let numbers=innerWidth>=1040;
+const deckView=()=>state.id==='site'&&['front','side'].includes(state.alignment);
+const sceneKey=()=>[state.id,state.alignment,state.powered,state.prior].join('.');
+const coastEdge=()=>0;
+let itemsStamp,cached;
+function layout(){
+ const key=sceneKey()+'/'+state.level;
+ if(key===itemsStamp)return cached;
+ const {id,level}=state;
+ const angle=state.alignment==='plan'&&!meta.aligned[id]?.plan?'front':state.alignment;
+ const items=solo()?[{id:+id,x:0,y:0,yaw:0,h:meta.scene[id].study ? .59*meta.scene[id].size:0}]:meta.aligned[id]?.[angle]||meta.plans[id].items;
+ cached=items.map(o=>{
+   const code=String(o.id),k=state.prior&&meta.prior[code]||code,model=meta.scene[k],sea=false;
+   return {code,k,sea,model,yaw:o.yaw*rad,lod:state.powered?model.lods[level]:model.lods[level].filter(p=>p.name!=='Indicator'),close:model.lods[0],
+      pivot:Object.fromEntries(model.lods[level].map(p=>[p.name,p.pivot])),
+      pos:[o.x*cell,o.y*cell,o.h],stand:deckView()?(model.tier-1)*2.85:0};
+ });
+ itemsStamp=key;
+ return cached;
+}
+// Rotate local rigid groups around their authored Blender centres, child before parent.
+const rz=a=>[cos(a),sin(a),0,-sin(a),cos(a),0,0,0,1];
+const rx=a=>[1,0,0,0,cos(a),sin(a),0,-sin(a),cos(a)];
+const ry=a=>[cos(a),0,-sin(a),0,1,0,sin(a),0,cos(a)];
+const mv=(m,[u,v,w])=>[0,1,2].map(i=>u*m[i]+v*m[i+3]+w*m[i+6]);
+const mm=(m,n)=>[0,3,6].flatMap(i=>mv(m,n.slice(i,i+3)));
+function transform(item,part,phase=state.phase){
+ const role=part.name,r=item.model.size,P=item.pivot;
+ const cycle=phase*Math.PI*2,stroke=(1-cos(cycle))*.5,sway=sin(cycle);
+ let rot=rx(0),shift=[0,0,0];
+ function pivot(center,m){
+   rot=mm(m,rot);
+   shift=mv(m,shift.map((q,i)=>q-center[i])).map((q,i)=>q+center[i]);
+ }
+ const ramp=(a,b)=>{
+   const t=clamp((1-Math.abs(2*phase-1)-a)/(b-a),0,1);
+   return t*t*(3-2*t);
+ };
+ const curves={Stroke:stroke,Swing:sway,First:max(0,sway),Second:max(0,-sway),
+     Open:ramp(.04,.4),Drop:ramp(.42,.92),Spin:phase,Vector:ramp(0,.212),Shutter:ramp(.015,.22)-ramp(.77,.85),Transfer:ramp(.23,.43)-ramp(.63,.765),Lower:ramp(.434,.5)-ramp(.561,.626),Park:ramp(.85,1)};
+ for(const drive of item.model.chains[role]||[]){
+   if(drive.part==='Radar'&&!state.powered)continue;
+   const value=curves[drive.curve]*drive.amount;
+   if(drive.axis==='Slide')shift[1]+=value;
+   else if(drive.axis==='Across')shift[0]+=value;
+   else if(drive.axis==='Down')shift[2]-=value;
+   else if(drive.axis==='Recoil'){
+     shift[1]+=value*cos(drive.angle*rad);shift[2]-=value*sin(drive.angle*rad);
+   }
+   else pivot(P[drive.part],({X:rx,Y:ry,Z:rz})[drive.axis](value*rad));
+ }
+ const world=rz(item.yaw),offset=mv(world,shift);
+ offset[2]+=item.stand/r;
+ if(item.model.family==='lifters')offset[2]-=item.pos[2]*curves.Park/r;
+ return [mm(world,rot).map(v=>v*r),item.pos.map((v,i)=>v+r*offset[i])];
+}
+function basis(yaw,pitch){
+ const a=yaw*rad,e=pitch*rad;
+ return [cos(a),-sin(a)*sin(e),sin(a)*cos(e),sin(a),cos(a)*sin(e),-cos(a)*cos(e),0,cos(e),sin(e)];
+}
+// Sample the rigid envelopes only when an assembly changes. LOD swaps and strokes share one frame.
+let savedProfile,savedKey;
+function profile(){
+ const key=state.id+'/'+state.alignment;
+ if(key===savedKey)return savedProfile;
+ const outline=[];let lightSpan=0;
+ // One framing envelope for both submissions. Even folded or irregular parts
+ // stay in the same camera space throughout a revision switch.
+ const pair=layout().flatMap(row=>[row.code,meta.prior[row.code]].filter(Boolean).map(k=>{
+   const model=meta.scene[k],close=model.lods[0];
+   return {...row,k,model,close,pivot:Object.fromEntries(close.map(p=>[p.name,p.pivot]))};
+ }));
+ for(const item of pair){
+    const [cx,cy]=item.pos,steps=new Map();
+    for(const part of item.close)for(const t of [0,.056,.106,.2,.25,.265,.375,.5,.75]){
+       const [m,[a,b,c]]=transform(item,part,t);
+       for(let i=part.start*5,end=i+part.count*5;i<end;i+=5){
+          const u=coords[i],v=coords[i+1],w=coords[i+2];
+          const x=a+m[0]*u+m[3]*v+m[6]*w-cx;
+          const y=b+m[1]*u+m[4]*v+m[7]*w-cy;
+          const z=Math.round((c+m[2]*u+m[5]*v+m[8]*w)*160);
+          const d=x*x+y*y;
+          if(d>(steps.get(z)||0))steps.set(z,d);
+       }
+    }
+    for(const [q,sq] of steps){
+       const z=q/160,r=Math.sqrt(sq);
+       outline.push([cx,cy,z,r]);
+       lightSpan=max(lightSpan,Math.hypot(Math.hypot(cx,cy)+r,z));
+    }
+ }
+ savedKey=key;
+ return savedProfile={outline,lightSpan:lightSpan*1.06};
+}
+function frame(aspect){
+ const {yaw,pitch,zoom}=state,{outline,lightSpan}=profile();
+ const b=basis(yaw,pitch),s=Math.abs(sin(pitch*rad));
+ let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+ for(const [x,y,z,r] of outline){
+   const px=x*b[0]+y*b[3],py=x*b[1]+y*b[4]+z*b[7];
+   left=min(left,px-r);right=max(right,px+r);
+   bottom=min(bottom,py-r*s);top=max(top,py+r*s);
+ }
+ const height=canvas.clientHeight;
+ const pad=clamp(54/height,.06,.16),area=1-2*pad;
+ const span=max((right-left)/(aspect*.92),(top-bottom)/(area*.937))/zoom;
+ return {b,center:[0,0,0],span,lightSpan,x:-(right+left)/2,y:-(top+bottom)/2};
+}
+// A pointer tap casts one orthographic ray through the current animated triangles.
+// Reuse the renderer's exact pose and packing. This also handles openings between rigid parts.
+function pick(clientX,clientY){
+ const rect=canvas.getBoundingClientRect(),cam=frame(canvas.width/canvas.height),b=cam.b;
+ const px=(clientX-rect.left-rect.width/2)*cam.span/rect.height-cam.x-state.x;
+ const py=(rect.top+rect.height/2-clientY)*cam.span/rect.height-cam.y-state.y;
+ let best=-Infinity,hit=null;
+ const point=new Float64Array(9);
+ for(const item of layout())for(const part of item.lod){
+   const [o,[a,d,c]]=transform(item,part);
+   for(let i=part.start*5,end=i+part.count*5;i<end;i+=15){
+     for(let j=0;j<3;j++){
+       const k=i+5*j,u=coords[k],v=coords[k+1],w=coords[k+2];
+       const x=a+o[0]*u+o[3]*v+o[6]*w,y=d+o[1]*u+o[4]*v+o[7]*w,z=c+o[2]*u+o[5]*v+o[8]*w;
+       point[j]=x*b[0]+y*b[3]-px;
+       point[3+j]=x*b[1]+y*b[4]+z*b[7]-py;
+       point[6+j]=x*b[2]+y*b[5]+z*b[8];
+     }
+     const l=point[1]*point[5]-point[2]*point[4],m=point[2]*point[3]-point[0]*point[5];
+     if(l*m<0)continue;
+     const n=point[0]*point[4]-point[1]*point[3],area=l+m+n;
+     if(n*(l+m)<0||Math.abs(area)<1e-12)continue;
+     const depth=(l*point[6]+m*point[7]+n*point[8])/area;
+     if(depth>best){best=depth;hit=item}
+   }
+ }
+ if(hit&&Object.hasOwn(singles,hit.code))choose(hit.code,hit);
+}
+/*RENDER*/
+// Attach each id to the projected outline, including the space used by an open bay or a moving load.
+function labels(){
+ const layer=$('markers'),items=layout();
+ layer.hidden=!numbers||solo();
+ if(layer.hidden)return;
+ const key=items.map(v=>v.code).join('/');
+ if(layer.dataset.key!==key){
+   layer.dataset.key=key;layer.replaceChildren();
+   for(const item of items){
+     const b=document.createElement('button');b.type='button';b.textContent=item.code;
+     b.title=meta.labels[item.code];b.setAttribute('aria-label',item.code+' '+b.title);
+     b.onclick=()=>choose(item.code);layer.append(b);
+   }
+ }
+ const w=canvas.clientWidth,h=canvas.clientHeight,cam=frame(canvas.width/canvas.height);
+ const b=cam.b,s=h/cam.span,offsetX=w*.5+s*(state.x+cam.x),offsetY=h*.5-s*(state.y+cam.y);
+ const silhouettes=items.map(item=>{
+   let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+   for(const part of item.lod){
+     const [m,c]=transform(item,part);
+     const k=mm(b,m),a=mv(b,c);
+     for(let i=part.start*5,end=i+part.count*5;i<end;i+=5){
+       const u=coords[i],v=coords[i+1],z=coords[i+2];
+       const x=a[0]+u*k[0]+v*k[3]+z*k[6], y=a[1]+u*k[1]+v*k[4]+z*k[7];
+       left=min(left,x);right=max(right,x);bottom=min(bottom,y);top=max(top,y);
+     }
+   }
+   return [offsetX+left*s,offsetY-top*s,offsetX+right*s,offsetY-bottom*s];
+ });
+ const reserved=[...silhouettes],foot=document.querySelector('.actions').offsetTop;
+ silhouettes.forEach(([x0,y0,x1,y1],index)=>{
+   const button=layer.children[index],cx=(x0+x1)*.5,cy=(y0+y1)*.5-10;
+   const half=w<530?13:20;
+   button.hidden=true;
+   for(const [x,y] of [[cx,y1+4],[cx,y0-24],[x0-half-4,cy],[x1+half+4,cy],
+                      [x0-half-4,y1-22],[x1+half+4,y1-22]]){
+      if(x<half||x>w-half||y<52||y+21>foot)continue;
+      if(reserved.some(([l,t,r,b])=>x+half>l&&x-half<r&&y+20>t&&y<b))continue;
+      button.hidden=false;button.style.left=x+'px';button.style.top=y+'px';
+      reserved.push([x-half,y,x+half,y+20]);break;
+   }
+ });
+}
+let render,last=0,waiting=false;
+function motion(){
+ $('pose').value=Math.round(1000*state.phase);
+ $('position').textContent=Math.round(state.phase*100)+'%';
+ const active=poseKeys().steps.findIndex(t=>Math.abs(state.phase-t)<.001);
+ select('keys',active);
+}
+function redraw(){
+ if(!render||waiting||document.hidden)return;
+ waiting=true;
+ requestAnimationFrame(now=>{
+   waiting=false;
+   const dt=last?min(64,now-last)*.001:0;last=now;
+   if(state.spin)state.yaw=(state.yaw+dt*13)%360;
+   if(state.play){
+     state.phase=(state.phase+dt/8)%1;
+     motion();
+   }
+   $('angle').textContent='AZ '+Math.round((state.yaw%360+360)%360)%360+'°　EL '+Math.round(state.pitch)+'°';
+   render();labels();
+   if(state.spin||state.play)redraw();
+ });
+}
+const press=(el,v)=>el.setAttribute('aria-pressed',String(!!v));
+function buttons(id,options,action){
+ $(id).replaceChildren();
+ options.forEach((label,i)=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;
+    button.onclick=()=>action(i);
+    $(id).append(button);
+ });
+}
+function select(id,index){
+ [...$(id).children].forEach((el,i)=>press(el,i===index));
+}
+let previous;
+function poseKeys(){
+ const key=meta.scene[state.id]?.family||state.id;
+ const steps=[0,.25,.5,.75];
+ if(state.id==='140')return {names:['平飞','首管',state.prior?'俯瞄':'火箭俯瞄','次管'],steps};
+ if(state.id==='135')return {names:['平飞','后坐','俯瞄','侧转'],steps};
+ if(state.id==='137')return {names:['平飞','首管','回平','次管'],steps};
+ if(['128','132'].includes(state.id))return {names:['巡航','襟翼','释放','复位'],steps:[0,.2,.5,1]};
+ switch(key){
+ case 'fighters':return {names:['平飞','倾斜','回平','反向'],steps};
+ case 'lifters':return {names:[state.prior?'悬停':'平飞',state.prior?'抬门':'转向','开舱','交接','回收','落地'],steps:[0,.056,.11,.265,.425,.5]};
+ case 'scouts':return {names:['正向','侧扫','回正','反扫'],steps};
+ case 'bombers':case 'maritime':return {names:['巡航','解锁','释放','展示复位'],steps:[0,.2,.5,1]};
+ case 'gunships':return {names:['平飞','首管','俯瞄','侧转'],steps};
+ default:return {names:['初始','¼','½','¾'],steps};
+ }
+}
+function update(){
+ const {id,level,seat,spin,play,grid,silhouette}=state;
+ const [title,description]=all[id],single=solo(),items=layout(),main=items[0];
+ const compare=items.some(t=>meta.prior[t.code]);
+ $('revision').hidden=!compare;
+ $('edition').textContent=(state.prior&&compare?'首轮对照':'建模定稿')+'　/　独立预览';
+ select('revision',state.prior?0:1);
+ const side=main.model.cells;
+ const size=side?'占地 '+side+' × '+side+' 格':'展示半径 '+Number(main.model.size).toFixed(2);
+ const suffix=single?'　/　'+size:'　/　'+items.length+' 件';
+ $('choice').value=id;
+ const angle=['','front','side','top','near','tactical','belly'][state.cam];
+ const route=id+(angle?'/'+angle:'')+(state.prior&&compare?'/first':'');
+ if(location.hash.slice(1)!==route)history.replaceState(null,'','#'+route);
+ $('label').hidden=single;
+ $('ids').hidden=single;
+ press($('ids'),numbers);
+ $('return').hidden=!single;
+ $('return').textContent='← 返回'+shortNames[previous?.id||meta.start];
+ $('tip').textContent=single?'Esc 返回同屏':'点选模型查看单体';
+ document.querySelector('.hint').classList.toggle('single',single);
+ $('label').textContent='ATLAS   /   02   ·   LOD '+level;
+ $('kicker').textContent=single?'ID  '+id+'  /  '+main.model.name+(study(id)?'  ·  v'+main.model.version+'  /  '+(main.model.band==='low'?'低空':'高空'):'  ·  参照'):'ATLAS   /   02   ·   '+items.length+' 件';
+ $('title').textContent=title;
+ $('description').textContent=state.prior&&compare?
+     (single?meta.scene[meta.prior[id]].note:historyNotes[id]):description;
+ const family=meta.groups[id]||Object.values(meta.groups).find(ids=>ids.includes(+id));
+ $('familyRow').hidden=!family;
+ if(family){
+   buttons('family',family.map(i=>'T'+meta.scene[i].tier+'  ·  '+i),i=>{
+     if(+state.id!==family[i])choose(String(family[i]));
+   });
+   select('family',single?family.indexOf(+id):-1);
+   $('size').textContent=single?size:'点选查看';
+ }
+ $('powerRow').hidden=!items.some(o=>o.model.lods[0].some(p=>p.name==='Indicator'));
+ $('powerTitle').textContent=items.some(o=>o.model.family==='scouts')?(items.some(o=>o.code==='139')?'雷达与护盾装置':'雷达工作灯与扫描'):'护盾装置指示灯';
+ select('power',state.powered?0:1);
+ $('config').hidden=[...$('config').children].every(el=>el.hidden);
+ $('grid').disabled=silhouette;
+ $('seats').querySelectorAll('button').forEach(b=>b.disabled=silhouette);
+ $('color').textContent=silhouette?'剪影模式':seats[seat]+'   #'+meta.seats[seat];
+ const index=Object.keys(groups).indexOf(id);
+ select('groups',index);select('paint',+silhouette);
+ if(index>=0){
+   const nav=$('groups'),el=nav.children[index],box=nav.getBoundingClientRect(),target=el.getBoundingClientRect();
+   if(target.right>box.right||target.left<box.left)nav.scrollLeft+=target.left-box.left-(box.width-target.width)*.5;
+ }
+ select('level',level);select('seats',seat);select('camera',state.cam);
+ press($('spin'),spin);press($('play'),play);press($('grid'),grid);
+ $('play').textContent=play?'暂停':'播放';
+ $('lod').textContent='LOD '+level+suffix;
+ const triangles=items.reduce((sum,item)=>sum+item.lod.reduce((s,p)=>s+p.count,0)/3,0);
+ $('stats').textContent=triangles.toLocaleString('en-US')+' 三角面  /  '+items.reduce((s,t)=>s+t.lod.length,0)+' 分件';
+ $('scope').textContent=id==='site'?'机坪统一比例。正面和侧面将各阶分层排开，便于比较。姿态、离地高度仅作展示，实际飞行层以模拟为准。':meta.aligned[id]?'正面和侧面会将各款同向排开。斜视恢复原编队。可点选编号查看单体。'
+    :'同屏使用统一尺度，单体自动取景。旋转可查看下表面。台面高度和姿态仅演示分件，飞行层与作战判定以模拟为准。';
+ const movable=items.some(o=>study(o.code));
+ if(!movable){state.play=false;press($('play'),false);$('play').textContent='播放'}
+ $('pose').closest('section').hidden=!movable;
+ const {names,steps}=poseKeys();
+ const signature=names.join('/')+'|'+steps.join('/');
+ if($('keys').dataset.layout!==signature){
+   $('keys').dataset.layout=signature;
+   buttons('keys',names,i=>{state.phase=steps[i];state.play=false;update()});
+ }
+ motion();redraw();
+}
+function preset(i=0){
+ const [, ,a,e]=all[state.id];
+ state.alignment=meta.aligned[state.id]?(['','front','side','plan','','','plan'][i]||''):'';
+ [state.yaw,state.pitch]=[[a,e],[0,deckView()?0:3],[state.alignment?0:-90,deckView()?0:3],[0,90],[0,55],[0,65],[0,-56]][i];
+ Object.assign(state,{cam:i,spin:false,zoom:1,x:0,y:0});
+ update();
+}
+function choose(id){
+ if(!Object.hasOwn(all,id))id=meta.start;
+ if(!solo()&&Object.hasOwn(singles,id))previous={...state,play:false,spin:false};
+ if(!(meta.plans[id]?.items||[{id}]).some(o=>meta.prior[o.id]))state.prior=false;
+ Object.assign(state,{id,play:false,phase:0});
+ preset();
+}
+function back(){
+ if(!solo())return;
+ if(!previous)return choose(meta.start);
+ Object.assign(state,previous,{seat:state.seat,level:state.level,grid:state.grid,silhouette:state.silhouette,
+   prior:meta.prior[state.id]?state.prior:previous.prior});
+ update();
+}
+function zoomAt(factor,x=0,y=0){
+ const ratio=canvas.clientWidth/canvas.clientHeight;
+ const before=frame(ratio).span;
+ state.zoom=clamp(state.zoom*factor,.48,5);
+ const d=frame(ratio).span-before;
+ state.x+=d*x;state.y+=d*y;redraw();
+}
+function slide(dx,dy){
+ const h=canvas.clientHeight,world=frame(canvas.clientWidth/h).span/h;
+ state.x+=dx*world;state.y-=dy*world;redraw();
+}
+function rotate(dx,dy){
+ state.spin=false;state.cam=-1;
+ state.yaw=(state.yaw-dx*.39)%360;
+ state.pitch=clamp(state.pitch+dy*.33,-89.9,90);
+ press($('spin'),false);select('camera',-1);redraw();
+}
+function controls(){
+ for(const [list,header] of [[groups,'同屏布局'],[singles,'单体与参照']]){
+    const group=document.createElement('optgroup');
+    group.label=header;
+    for(const [id,[title]] of Object.entries(list)){
+       const option=document.createElement('option');
+       option.textContent=(list===singles?id+'　':'')+title;option.value=id;
+       group.append(option);
+    }
+    $('choice').append(group);
+ }
+ $('choice').onchange=()=>choose($('choice').value);
+ $('return').onclick=back;
+ const swap=first=>{state.prior=first;update()};
+ buttons('revision',['首轮','定稿'],i=>swap(i===0));
+ window.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!document.fullscreenElement)back();
+   if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!$('revision').hidden){
+     e.preventDefault();swap(!state.prior);
+   }
+ });
+ buttons('groups',Object.keys(groups).map(id=>shortNames[id]),i=>choose(Object.keys(groups)[i]));
+ buttons('camera',angles,preset);
+ const adjust=key=>i=>{state[key]=i;update()};
+ buttons('power',['通电','停机'],i=>{state.powered=i===0;update()});
+ buttons('paint',['原色','纯剪影'],i=>{state.silhouette=!!i;update()});
+ buttons('level',['近景','中景','远景'],adjust('level'));
+ buttons('seats',seats,adjust('seat'));
+ [...$('seats').children].forEach((b,i)=>{
+    const swatch=document.createElement('i');swatch.style.setProperty('--chip','#'+meta.seats[i]);
+    b.prepend(swatch);b.title=seats[i]+' #'+meta.seats[i];
+ });
+ $('ids').onclick=()=>{numbers=!numbers;update()};
+ $('grid').onclick=()=>{state.grid=!state.grid;update()};
+ $('reset').onclick=()=>{state.play=false;state.phase=0;preset()};
+ $('spin').onclick=()=>{state.spin=!state.spin;state.cam=-1;last=0;update()};
+ $('play').onclick=()=>{state.play=!state.play;last=0;update()};
+ $('pose').oninput=()=>{
+    state.play=false;state.phase=+$('pose').value/1000;
+    update();
+ };
+ const fs=$('fullscreen');
+ if(!document.fullscreenEnabled) fs.hidden=true;
+ fs.onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.querySelector('.stage').requestFullscreen()};
+ document.onfullscreenchange=()=>{fs.textContent=document.fullscreenElement?'退出全屏':'全屏';redraw()};
+ canvas.oncontextmenu=e=>e.preventDefault();
+ canvas.addEventListener('wheel',e=>{
+   e.preventDefault();
+   const rect=canvas.getBoundingClientRect();
+   zoomAt(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-210,210)*.0014),
+     (e.clientX-rect.left-rect.width/2)/rect.height,(rect.top+rect.height/2-e.clientY)/rect.height);
+ },{passive:false});
+ const pointers=new Map();
+ let tap;
+ canvas.onpointerdown=e=>{
+   canvas.setPointerCapture(e.pointerId);
+   pointers.set(e.pointerId,[e.clientX,e.clientY]);
+   tap=!solo()&&pointers.size===1&&e.button===0&&!e.shiftKey?[e.clientX,e.clientY]:null;
+ };
+ canvas.onpointermove=e=>{
+   const old=pointers.get(e.pointerId);
+   if(!old)return;
+   const x=e.clientX,y=e.clientY,dx=x-old[0],dy=y-old[1];
+   if(tap&&Math.hypot(x-tap[0],y-tap[1])<5)return;
+   tap=null;
+   if(pointers.size===2){
+      const [a,b]=[...pointers.values()].find(point=>point!==old);
+      zoomAt(Math.hypot(x-a,y-b)/max(3,Math.hypot(old[0]-a,old[1]-b)));
+      slide(dx/2,dy/2);
+   }else if(e.buttons!==1||e.shiftKey)slide(dx,dy);
+   else rotate(dx,dy);
+   pointers.set(e.pointerId,[x,y]);
+ };
+ canvas.onpointerup=e=>{
+   if(pointers.delete(e.pointerId)&&tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<5)pick(e.clientX,e.clientY);
+   tap=null;
+ };
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(pointers.delete(e.pointerId))tap=null};
+ canvas.onkeydown=e=>{
+   const act={ArrowLeft:()=>rotate(15,0),ArrowRight:()=>rotate(-15,0),ArrowUp:()=>rotate(0,15),
+     ArrowDown:()=>rotate(0,-15),Home:()=>preset(0),'+':()=>zoomAt(1.12),'=':()=>zoomAt(1.12),'-':()=>zoomAt(.89)}[e.key];
+   if(act){e.preventDefault();act()}
+ };
+ new ResizeObserver(redraw).observe(canvas);
+ document.addEventListener('visibilitychange',()=>{last=0;if(!document.hidden)redraw()});
+ window.onhashchange=()=>{
+    const route=location.hash.slice(1).split('/'),[id,angle]=route;
+    state.prior=route.includes('first');
+    choose(id);
+    const view=['','front','side','top','near','tactical','belly'].indexOf(angle);
+    if(view>0)preset(view);
+ };
+ window.onhashchange();
+}
+function fallback(error){
+ console.error(error);
+ render=null;state.spin=false;
+ $('loading').hidden=false;
+ $('loading').textContent='已显示 Blender 总装静帧。转动模型需要支持 WebGL 2 的新版浏览器。';
+ $('still').src='data:image/png;base64,/*STILL*/';
+ $('still').hidden=false;
+ document.querySelectorAll('button,input,.hud,.status').forEach(el=>el.hidden=true);
+ document.querySelector('aside').hidden=true;
+ document.querySelector('.hint').hidden=true;
+ $('groups').hidden=true;
+ document.querySelector('.stage').classList.add('static');
+ document.querySelector('main').style.gridTemplateColumns='1fr';
+ canvas.hidden=true;
+}
+async function start(){
+ const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,depth:true});
+ if(!gl)throw Error('WebGL 2 unavailable');
+ const zipped=Uint8Array.from(atob('/*DATA*/'),s=>s.charCodeAt(0));
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+ render=renderer(gl,bytes);
+ controls();
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false});
+ canvas.addEventListener('webglcontextrestored',()=>{render=renderer(gl,bytes);$('loading').hidden=true;redraw()});
+ render();
+ if(gl.getError()!==gl.NO_ERROR)throw Error('Render error');
+ $('loading').hidden=true;
+}
+start().catch(fallback);
+</script>
+</body>
+</html>

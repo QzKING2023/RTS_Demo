@@ -1,0 +1,29 @@
+FirstOrdinaryPair Passed
+Linebacker order=13 Complete@540 paid=35.00/120.00
+Linebacker 60s mass/energy-stall-ticks=0/0 band-losses=0/0 deliveries=8
+Linebacker firstProduct=111#13@540 firstT2=none firstArrival=111#28@2196 through=17586 winner=1 orderEnd=540 firstOrderArrival=2234 factoryLost=3558
+Upgrade 60s mass/energy-stall-ticks=0/811 band-losses=0/0 deliveries=0
+Upgrade order=13 Canceled@2616 paid=42.50/145.72
+Upgrade firstProduct=none firstT2=none firstArrival=none through=4724 winner=1 orderEnd=2616 firstOrderArrival=0 factoryLost=2616
+matching before choice=451, t=451 factory=9 111@float2(18f, 54f) or T2 stock=50.91693/118.000984 income=float2(4f, 12f) committed=float2(2.916605f, 9.99979f) budget=float2(60.00032f, 144.0012f) contacts=0 roles=4,2,1,1,0,0,6 band=60..76
+OneOptionOverDeepWaterAndNoneWhileUpgrading Passed
+Tick 16: order=2 producer=2 FactoryUpgrade/108
+Tick 16: order=3 producer=1 Construction/109
+OrdinaryOpportunities Passed
+ticks=17586 winner=1 matching=17587
+seat=0 visits=979 Bare=108 Busy=255 Both=613 Recovery=3 episodes=50 budget-ok-111=49 budget-ok-T2=0 first=(451, 9) Production/111/Complete Production/111/Complete=14 no-request=564 Production/113/Complete=29 Production/112/Complete=4 Production/112/Canceled=1 Production/113/Paused=1
+seat=4 visits=1149 Bare=1 Busy=310 Both=835 Recovery=3 episodes=62 budget-ok-111=62 budget-ok-T2=0 first=(451, 10) Production/111/Complete Production/111/Complete=17 no-request=773 Production/113/Complete=31 Production/112/Complete=13 Production/112/Active=1
+OriginalRetoolDoesNotSubmitOnLeanBudget Passed
+SameStartDifferentFirstOrders(210,720) Passed
+original=FactoryUpgrade/108 tier=T2
+Linebacker order=1 complete=90 stock=211.00/744.00
+Linebacker 115: Complete@450 progress=1.0000 stall-ticks=0/0
+Upgrade order=1 complete=180 stock=142.00/527.99
+Upgrade 115: Complete@360 progress=1.0000 stall-ticks=0/0
+SameStartDifferentFirstOrders(90,360) Passed
+original=Production/111 tier=0
+Linebacker order=1 complete=90 stock=91.00/384.00
+Linebacker 115: Complete@563 progress=1.0000 stall-ticks=232/0
+Upgrade order=1 complete=180 stock=22.00/168.00
+Upgrade 115: Complete@475 progress=1.0000 stall-ticks=236/0
+Saving results to: C:/Users/q1625/AppData/LocalLow/DefaultCompany/RTS_Demo\TestResults.xml

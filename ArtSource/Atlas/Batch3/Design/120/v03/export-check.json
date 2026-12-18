@@ -1,0 +1,24 @@
+{
+  "snapshot": "9ca7fb0ec8b7dd7259063b60e39ca21ff1c50a7c1cd7c37604fc04c13dbb4d74",
+  "registeredGLB": "9e935ab1c32d445e57c974099db58a57912de5d80d70caf58094cae096eb5fee",
+  "exportedGLB": "989de8d03ffe2a2c696fd0a3d16eeb551b1713ea8f8463f103ac3bd29aff70a2",
+  "workingCopy": "cfa3ee81-4df6-48c6-959a-5c332ad06f1a",
+  "revision": 0,
+  "check": {
+    "defaultMaterialPrimitives": 0,
+    "issues": [],
+    "materialCount": 14,
+    "unusedSlots": [],
+    "valid": true
+  },
+  "nodeCount": 73,
+  "triangles": 12366,
+  "geometryIdentical": true,
+  "uvIdentical": true,
+  "glbOptions": [
+    "--if-revision",
+    "0",
+    "--size",
+    "2048"
+  ]
+}

@@ -1,0 +1,36 @@
+M1d | isolated land studies | f35e3a8ee43b49a1a786038e9bc3c429 | 2560x1440 | Direct3D12 | NVIDIA GeForce RTX 5070 Laptop GPU
+arc-near-raw ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=-0.0750 mode=native
+arc-near-fit ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0950 mode=framed
+arc-tactical ids=160,161 Lod2 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.2176 mode=native
+arc-active ids=160,161 Lod0 tick=0 pitch=31.00 yaw=331.00 fov=40.0 margin=0.0950 mode=framed
+arc-off ids=160,161 Lod0 tick=0 pitch=31.00 yaw=331.00 fov=40.0 margin=0.0950 mode=framed
+arc-mid ids=160,161 Lod1 tick=0 pitch=31.00 yaw=331.00 fov=40.0 margin=0.0950 mode=framed
+arc-profile-raw ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=-0.2208 mode=native
+arc-profile-fit ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0950 mode=framed
+vault-near ids=162,163 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0351 mode=native
+vault-tactical ids=162,163 Lod2 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.2358 mode=native
+vault-active ids=162,163 Lod0 tick=0 pitch=55.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+vault-off ids=162,163 Lod0 tick=0 pitch=55.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+vault-mid ids=162,163 Lod1 tick=0 pitch=55.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+sentinel-near ids=164,165 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1519 mode=native
+sentinel-tactical ids=164,165 Lod2 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.3166 mode=native
+sentinel-active ids=164,165 Lod0 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+sentinel-off ids=164,165 Lod0 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+sentinel-mid ids=164,165 Lod1 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+halo-near ids=166,167 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1267 mode=native
+halo-tactical ids=166,167 Lod2 tick=0 pitch=65.00 yaw=352.00 fov=40.0 margin=0.3202 mode=native
+halo-active ids=166,167 Lod0 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+halo-off ids=166,167 Lod0 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+halo-mid ids=166,167 Lod1 tick=0 pitch=31.00 yaw=345.00 fov=40.0 margin=0.0950 mode=framed
+160-near ids=160 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.2555 mode=native
+161-near-raw ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=-0.0750 mode=native
+161-near-fit ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0950 mode=framed
+161-profile-raw ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=-0.2208 mode=native
+161-profile-fit ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0950 mode=framed
+162-near ids=162 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.2582 mode=native
+163-near ids=163 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0351 mode=native
+164-near ids=164 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.3346 mode=native
+165-near ids=165 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1519 mode=native
+166-near ids=166 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.2952 mode=native
+167-near ids=167 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.1267 mode=native
+COMPLETE

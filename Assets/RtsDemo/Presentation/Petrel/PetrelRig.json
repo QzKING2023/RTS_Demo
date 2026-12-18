@@ -1,0 +1,182 @@
+{
+  "id": 136,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "ArrayL",
+          "point": [
+            0.237,
+            -0.078,
+            0.854
+          ]
+        },
+        {
+          "name": "ArrayR",
+          "point": [
+            -0.237,
+            -0.078,
+            0.854
+          ]
+        },
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "JetL",
+          "point": [
+            0.487,
+            0.057,
+            -1.081
+          ]
+        },
+        {
+          "name": "JetR",
+          "point": [
+            -0.487,
+            0.057,
+            -1.081
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.357,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.589,
+            0.076,
+            0.148
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.589,
+            0.076,
+            0.148
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.06,
+            -0.047
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Torpedo",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Nose",
+          "point": [
+            0.0,
+            0.0,
+            0.84669
+          ]
+        },
+        {
+          "name": "Release",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LatchL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "GripL",
+          "point": [
+            0.0,
+            -0.082,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FlapL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "LatchR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "GripR",
+          "point": [
+            0.0,
+            -0.082,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FlapR",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 0.95,
+  "tier": 2,
+  "band": "low",
+  "height": 0.9,
+  "revision": 2,
+  "family": "maritime",
+  "gestures": [
+    {
+      "part": "LatchL",
+      "axis": "Y",
+      "amount": 51,
+      "curve": "Open"
+    },
+    {
+      "part": "FlapL",
+      "axis": "X",
+      "amount": -16,
+      "curve": "Open"
+    },
+    {
+      "part": "LatchR",
+      "axis": "Y",
+      "amount": -51,
+      "curve": "Open"
+    },
+    {
+      "part": "FlapR",
+      "axis": "X",
+      "amount": -16,
+      "curve": "Open"
+    },
+    {
+      "part": "Torpedo",
+      "axis": "Down",
+      "amount": 0.385,
+      "curve": "Drop"
+    }
+  ]
+}

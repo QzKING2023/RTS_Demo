@@ -1,0 +1,870 @@
+{
+  "id": 142,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "ASW.L",
+          "point": [
+            -0.52,
+            -0.01625,
+            -0.81375
+          ],
+          "forward": [
+            -0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "ASW.R",
+          "point": [
+            0.52,
+            -0.01625,
+            -0.81375
+          ],
+          "forward": [
+            0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Bow",
+          "point": [
+            0.0,
+            0.0,
+            1.9937501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "BridgeEye",
+          "point": [
+            0.0,
+            0.598125,
+            0.285625
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.3503125,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.174375,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.0",
+          "point": [
+            -0.125625,
+            0.244375,
+            1.765625
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.1",
+          "point": [
+            -0.244375,
+            0.244375,
+            1.48875
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.2",
+          "point": [
+            -0.324375,
+            0.244375,
+            1.0562501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.3",
+          "point": [
+            -0.369375,
+            0.244375,
+            0.4775
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.4",
+          "point": [
+            -0.383125,
+            0.244375,
+            -0.584375
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.5",
+          "point": [
+            -0.368125,
+            0.244375,
+            -1.468125
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.L.6",
+          "point": [
+            -0.305625,
+            0.244375,
+            -1.74125
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.0",
+          "point": [
+            0.125625,
+            0.244375,
+            1.765625
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.1",
+          "point": [
+            0.244375,
+            0.244375,
+            1.48875
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.2",
+          "point": [
+            0.324375,
+            0.244375,
+            1.0562501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.3",
+          "point": [
+            0.369375,
+            0.244375,
+            0.4775
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.4",
+          "point": [
+            0.383125,
+            0.244375,
+            -0.584375
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.5",
+          "point": [
+            0.368125,
+            0.244375,
+            -1.468125
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Pass.R.6",
+          "point": [
+            0.305625,
+            0.244375,
+            -1.74125
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Stern",
+          "point": [
+            0.0,
+            0.0,
+            -1.9193751
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Tube.L.1",
+          "point": [
+            -0.2785664,
+            0.3025,
+            -0.8296325
+          ],
+          "forward": [
+            -0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Tube.L.2",
+          "point": [
+            -0.3121966,
+            0.3025,
+            -0.7830101
+          ],
+          "forward": [
+            -0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Tube.L.3",
+          "point": [
+            -0.3458267,
+            0.3025,
+            -0.7363877
+          ],
+          "forward": [
+            -0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Tube.R.1",
+          "point": [
+            0.2785664,
+            0.3025,
+            -0.8296325
+          ],
+          "forward": [
+            0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Tube.R.2",
+          "point": [
+            0.3121966,
+            0.3025,
+            -0.7830101
+          ],
+          "forward": [
+            0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "Tube.R.3",
+          "point": [
+            0.3458267,
+            0.3025,
+            -0.7363877
+          ],
+          "forward": [
+            0.811,
+            0.0,
+            -0.585
+          ]
+        },
+        {
+          "name": "VLS.L1",
+          "point": [
+            -0.1265625,
+            0.343125,
+            -1.56375
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "VLS.L2",
+          "point": [
+            -0.1265625,
+            0.343125,
+            -1.30375
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "VLS.L3",
+          "point": [
+            -0.1265625,
+            0.343125,
+            -1.0437499
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "VLS.R1",
+          "point": [
+            0.1265625,
+            0.343125,
+            -1.56375
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "VLS.R2",
+          "point": [
+            0.1265625,
+            0.343125,
+            -1.30375
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "VLS.R3",
+          "point": [
+            0.1265625,
+            0.343125,
+            -1.0437499
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Wake.L",
+          "point": [
+            -0.17875,
+            -0.1128206,
+            -1.8421371
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Wake.R",
+          "point": [
+            0.17875,
+            -0.1128206,
+            -1.8421371
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.0,
+            -0.4891406
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JetR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "JetL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuardR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuardRPitch",
+      "parent": "GuardR",
+      "sockets": [
+        {
+          "name": "GuardR.L",
+          "point": [
+            -0.0288312,
+            0.0,
+            -0.1394884
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "GuardR.R",
+          "point": [
+            0.0288312,
+            0.0,
+            -0.1394884
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GuardL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuardLPitch",
+      "parent": "GuardL",
+      "sockets": [
+        {
+          "name": "GuardL.L",
+          "point": [
+            -0.0288312,
+            0.0,
+            -0.1394884
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "GuardL.R",
+          "point": [
+            0.0288312,
+            0.0,
+            -0.1394884
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fore",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ForePitch",
+      "parent": "Fore",
+      "sockets": []
+    },
+    {
+      "name": "ForeRecoil",
+      "parent": "ForePitch",
+      "sockets": [
+        {
+          "name": "Fore.Muzzle.1",
+          "point": [
+            0.0326124,
+            0.0,
+            0.4408155
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Fore.Muzzle.2",
+          "point": [
+            -0.0326124,
+            0.0,
+            0.4408155
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upper",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "UpperPitch",
+      "parent": "Upper",
+      "sockets": []
+    },
+    {
+      "name": "UpperRecoil",
+      "parent": "UpperPitch",
+      "sockets": [
+        {
+          "name": "Upper.Muzzle.1",
+          "point": [
+            0.0329136,
+            0.0,
+            0.4068281
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Upper.Muzzle.2",
+          "point": [
+            -0.0329136,
+            0.0,
+            0.4068281
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BayR1",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "BayR2",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "BayR3",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "BayL1",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "BayL2",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "BayL3",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "review": {
+    "radius": 1.6,
+    "depth": 0,
+    "waterline": -0.8256249912083149,
+    "design": "v03",
+    "revision": "v03-p01",
+    "model": "Bulwark",
+    "tier": 3,
+    "height": 1.679,
+    "draft": 0.279,
+    "length": 6.261,
+    "width": 1.728,
+    "gestures": [
+      {
+        "part": "JetR",
+        "axis": "Z",
+        "amount": 145,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "JetL",
+        "axis": "Z",
+        "amount": -145,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "GuardR",
+        "axis": "Y",
+        "amount": -64,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "GuardRPitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      },
+      {
+        "part": "GuardL",
+        "axis": "Y",
+        "amount": 64,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "GuardLPitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      },
+      {
+        "part": "Fore",
+        "axis": "Y",
+        "amount": -54,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "ForePitch",
+        "axis": "X",
+        "amount": -14,
+        "limits": [
+          -36,
+          0
+        ]
+      },
+      {
+        "part": "ForeRecoil",
+        "axis": "linearZ",
+        "amount": -0.025625,
+        "limits": [
+          -0.05159375,
+          0.0
+        ]
+      },
+      {
+        "part": "Upper",
+        "axis": "Y",
+        "amount": -54,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "UpperPitch",
+        "axis": "X",
+        "amount": -14,
+        "limits": [
+          -36,
+          0
+        ]
+      },
+      {
+        "part": "UpperRecoil",
+        "axis": "linearZ",
+        "amount": -0.025,
+        "limits": [
+          -0.04899375,
+          0.0
+        ]
+      },
+      {
+        "part": "BayR1",
+        "axis": "Z",
+        "amount": 0,
+        "limits": [
+          -92,
+          0
+        ]
+      },
+      {
+        "part": "BayR2",
+        "axis": "Z",
+        "amount": -85,
+        "limits": [
+          -92,
+          0
+        ]
+      },
+      {
+        "part": "BayR3",
+        "axis": "Z",
+        "amount": 0,
+        "limits": [
+          -92,
+          0
+        ]
+      },
+      {
+        "part": "BayL1",
+        "axis": "Z",
+        "amount": 0,
+        "limits": [
+          0,
+          92
+        ]
+      },
+      {
+        "part": "BayL2",
+        "axis": "Z",
+        "amount": 85,
+        "limits": [
+          0,
+          92
+        ]
+      },
+      {
+        "part": "BayL3",
+        "axis": "Z",
+        "amount": 0,
+        "limits": [
+          0,
+          92
+        ]
+      }
+    ],
+    "parked": 0,
+    "parkScale": 0.0
+  }
+}

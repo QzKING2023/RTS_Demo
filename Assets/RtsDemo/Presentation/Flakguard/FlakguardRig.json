@@ -1,0 +1,118 @@
+{
+  "id": 116,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.6565,
+            -0.972,
+            -0.872
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.6565,
+            -0.972,
+            -0.872
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Flak",
+      "parent": "Crown",
+      "sockets": []
+    },
+    {
+      "name": "TubeL",
+      "parent": "Flak",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.669005,
+            1.434685
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TubeR",
+      "parent": "Flak",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.669005,
+            1.434685
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 0.75,
+  "tier": 2,
+  "gestures": [
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 30,
+      "curve": "Swing"
+    },
+    {
+      "part": "Flak",
+      "axis": "X",
+      "amount": -26,
+      "curve": "Stroke"
+    },
+    {
+      "part": "TubeL",
+      "axis": "Recoil",
+      "amount": 0.069,
+      "curve": "First",
+      "angle": 25
+    },
+    {
+      "part": "TubeR",
+      "axis": "Recoil",
+      "amount": 0.069,
+      "curve": "Second",
+      "angle": 25
+    }
+  ]
+}

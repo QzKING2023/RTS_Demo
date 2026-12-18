@@ -1,0 +1,18 @@
+PASS site 8 models 94 occupied building cells
+PASS base 11 models 108 occupied building cells
+PASS scale 3 models 43 occupied building cells
+PASS arc 2 models 34 occupied building cells
+PASS vault 2 models 34 occupied building cells
+PASS sentinel 2 models 13 occupied building cells
+PASS halo 2 models 13 occupied building cells
+PASS power 3 models 22 occupied building cells
+PASS AtlasM1d.blend relative libraries 8 groups 8
+PASS AtlasM1dBase.blend relative libraries 11 groups 11
+PASS 160 LongRangeT2 triangles 4470 2181 924 parts 5 sockets 3 height 1.89895 radial extent 0.92336
+PASS 161 LongRangeT3 triangles 6515 3065 1322 parts 5 sockets 3 height 2.18576 radial extent 0.90784
+PASS 162 MissileSilo triangles 2437 1150 730 parts 5 sockets 5 height 0.715 full width 1.72400
+PASS 163 StrategicSilo triangles 3554 1699 1047 parts 5 sockets 5 height 0.871 full width 1.71974
+PASS 164 MissileDefenseT2 triangles 2843 1540 868 parts 4 sockets 3 height 1.469 lift +0.12000
+PASS 165 MissileDefenseT3 triangles 4307 2072 1078 parts 4 sockets 3 height 1.645 lift +0.12000
+PASS 166 ShieldGeneratorT2 triangles 3733 2155 1230 parts 4 sockets 3 height 2.02802 halo 72 poses
+PASS 167 ShieldGeneratorT3 triangles 5353 2645 1570 parts 4 sockets 3 height 2.27486 halo 72 poses

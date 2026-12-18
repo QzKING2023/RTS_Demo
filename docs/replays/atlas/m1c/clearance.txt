@@ -1,0 +1,36 @@
+PASS site 15 models 61 occupied building cells
+PASS coast 17 models 74 occupied building cells
+PASS ground 3 models comparison
+PASS air 3 models comparison
+PASS marine 3 models comparison
+PASS radar 3 models comparison
+PASS sonar 3 models comparison
+PASS water 9 models 35 occupied building cells
+PASS pair 4 models comparison
+PASS power 4 models comparison
+PASS AtlasM1c.blend relative libraries 15 groups 15
+PASS AtlasM1cCoast.blend relative libraries 18 groups 17
+PASS 145 PointDefenseT1 triangles 3238 1327 410 parts 4 sockets 3 height 1.141 sweep 0.9836
+PASS 146 PointDefenseT2 triangles 3824 1597 564 parts 4 sockets 4 height 1.28088 sweep 0.98788
+PASS 147 PointDefenseT3 triangles 4196 1859 838 parts 4 sockets 3 height 1.443 sweep 0.98477
+PASS 148 AirDefenseT1 triangles 3907 1584 470 parts 4 sockets 4 height 2.15787 sweep 0.81862
+PASS 149 AirDefenseT2 triangles 4235 1946 680 parts 4 sockets 4 height 2.01192 sweep 0.91827
+PASS 150 AirDefenseT3 triangles 5047 2584 902 parts 4 sockets 6 height 2.27083 sweep 0.94291
+PASS 151 TorpedoTowerT1 triangles 3198 1424 494 parts 4 sockets 4 height 1.226 sweep 0.81083
+PASS 152 TorpedoTowerT2 triangles 4007 1894 570 parts 4 sockets 5 height 1.345 sweep 0.91167
+PASS 153 TorpedoTowerT3 triangles 4683 2192 806 parts 4 sockets 6 height 1.447 sweep 0.98045
+PASS 154 RadarStationT1 triangles 2867 1038 432 parts 4 sockets 3 height 1.90263 sweep 0.92169
+PASS 155 RadarStationT2 triangles 3405 1288 542 parts 4 sockets 3 height 2.20631 sweep 0.88868
+PASS 156 RadarStationT3 triangles 4979 1746 868 parts 4 sockets 3 height 2.70881 sweep 0.90824
+CLEAR 157 0 collar gap 0.014059
+CLEAR 157 1 collar gap 0.011312
+CLEAR 157 2 collar gap 0.006315
+PASS 157 SonarStationT1 triangles 4413 1864 656 parts 5 sockets 5 height 0.896 sweep 0.573
+CLEAR 158 0 collar gap 0.026784
+CLEAR 158 1 collar gap 0.021292
+CLEAR 158 2 collar gap 0.01263
+PASS 158 SonarStationT2 triangles 5175 2244 762 parts 5 sockets 5 height 0.999 sweep 0.573
+CLEAR 159 0 collar gap 0.026784
+CLEAR 159 1 collar gap 0.021292
+CLEAR 159 2 collar gap 0.01263
+PASS 159 SonarStationT3 triangles 6007 2680 868 parts 5 sockets 5 height 1.198 sweep 0.573

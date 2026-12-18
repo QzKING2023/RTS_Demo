@@ -1,0 +1,334 @@
+{
+  "id": 104,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Axis",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Bow",
+          "point": [
+            0.0,
+            0.0,
+            1.9866282
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.2941176,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Lookout",
+          "point": [
+            0.0,
+            0.2552941,
+            0.4094117
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Port.L.1",
+          "point": [
+            -0.0339992,
+            -0.0803535,
+            1.9272022
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Port.L.2",
+          "point": [
+            -0.0339992,
+            -0.0443523,
+            1.9272022
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Port.R.1",
+          "point": [
+            0.0339992,
+            -0.0803535,
+            1.9272022
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Port.R.2",
+          "point": [
+            0.0339992,
+            -0.0443523,
+            1.9272022
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Sonar",
+          "point": [
+            0.0,
+            0.0317647,
+            1.8452823
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Stern",
+          "point": [
+            0.0,
+            0.0,
+            -2.0900939
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Tube.L.1",
+          "point": [
+            -0.0339992,
+            -0.0803535,
+            1.9878045
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Tube.L.2",
+          "point": [
+            -0.0339992,
+            -0.0443523,
+            1.9878045
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Tube.R.1",
+          "point": [
+            0.0339992,
+            -0.0803535,
+            1.9878045
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Tube.R.2",
+          "point": [
+            0.0339992,
+            -0.0443523,
+            1.9878045
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Wake.C",
+          "point": [
+            0.0,
+            -0.0741176,
+            -2.093612
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.0,
+            -0.5095882
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PlaneR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ShutterR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PlaneL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ShutterL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Rudder",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "JetC",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "review": {
+    "radius": 0.85,
+    "depth": 2.5,
+    "waterline": -0.7058823529411764,
+    "design": "v03",
+    "revision": "v03-p01",
+    "model": "Sounder",
+    "tier": 2,
+    "height": 0.5,
+    "draft": 0,
+    "length": 3.4652,
+    "width": 0.5753,
+    "gestures": [
+      {
+        "part": "PlaneR",
+        "axis": "X",
+        "amount": -15,
+        "limits": [
+          -21,
+          21
+        ]
+      },
+      {
+        "part": "ShutterR",
+        "axis": "Y",
+        "amount": 98,
+        "limits": [
+          0,
+          105
+        ]
+      },
+      {
+        "part": "PlaneL",
+        "axis": "X",
+        "amount": -15,
+        "limits": [
+          -21,
+          21
+        ]
+      },
+      {
+        "part": "ShutterL",
+        "axis": "Y",
+        "amount": -98,
+        "limits": [
+          -105,
+          0
+        ]
+      },
+      {
+        "part": "Rudder",
+        "axis": "Y",
+        "amount": -24,
+        "limits": [
+          -35,
+          35
+        ]
+      },
+      {
+        "part": "JetC",
+        "axis": "Z",
+        "amount": 177,
+        "limits": [
+          -360,
+          360
+        ]
+      }
+    ],
+    "parked": 0,
+    "parkScale": 0.0
+  }
+}

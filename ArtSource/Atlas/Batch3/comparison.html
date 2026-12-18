@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Atlas · 水面舰艇同屏评审</title>
+<style>
+:root{color-scheme:dark;--bg:#0a131e;--ink:#ecf4f8;--dim:#a0b5c6;--c:#7deaf0;--rule:#2a4151;--slate:#142432;--blue:#101d29;--gold:#ffc68d}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-rows:70px minmax(0,1fr);height:100dvh;min-height:540px;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input,textarea{font:inherit;font-size:13px;cursor:pointer;color:inherit}
+button,select{border:1px solid transparent;background:transparent;border-radius:6px;padding:8px 11px;white-space:nowrap;transition:background .13s,color .13s}
+button:hover,select:hover{background:#244051}
+select{border-color:#355260;background:#172a38;max-width:100%}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+button:disabled,input:disabled{cursor:default;opacity:.43}
+[hidden]{display:none!important}
+header,.row,.cluster,.wordmark,.choice,.bar,.mrow{display:flex;align-items:center}
+header{border-bottom:1px solid var(--rule);justify-content:space-between;padding:0 25px;gap:20px;background:#0e1a26}
+.brand{font-size:19px;font-weight:720;letter-spacing:2.4px}
+.logo{height:17px;width:15px;border-left:7px solid var(--c);border-right:4px solid var(--c);transform:skew(-25deg);margin:0 12px 0 4px}
+h1,h2,h3,p{margin:0}
+h1{font-weight:600;font-size:17px;margin-left:19px;padding-left:19px;border-left:1px solid #40515f;letter-spacing:.04em}
+.mono,.tag,.id,.dim,.scale,output,.status{font-family:"Cascadia Mono","Consolas","Microsoft YaHei UI",monospace}
+.tag{color:#84cbd5;font-size:11px;letter-spacing:1.45px}
+.cluster{gap:6px}.row{justify-content:space-between;gap:10px}.bar{justify-content:space-between;gap:8px;padding:9px 18px;overflow-x:auto;background:#10202c;border-bottom:1px solid var(--rule)}
+.choice{padding:3px;gap:3px;background:#0a1621;border:1px solid var(--rule);border-radius:8px}
+.choice button{font-weight:500;color:#b7c8d4;padding:7px 15px}
+button[aria-pressed=true],.choice button[aria-pressed=true]{background:#224656;color:var(--c);border-color:#407486}
+.choice button[aria-pressed=true]{border-color:transparent}
+.status{font-size:12px;white-space:nowrap;color:#bad1de}
+.status i{display:inline-block;border-radius:50%;width:7px;height:7px;margin-right:9px;background:var(--c)}
+#review{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
+#main{display:grid;grid-template-rows:auto minmax(0,1fr) 46px;min-height:0;min-width:0}
+#frame{min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 46%,#305464 0%,#1b3749 57%,#112536 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;outline:0;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+.under{padding:0 21px;display:flex;gap:12px;align-items:center;justify-content:space-between;background:#0d1c28;border-top:1px solid var(--rule);color:var(--dim);font-size:12px}
+#ids{position:absolute;inset:0;pointer-events:none}
+.ship{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:5px;position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#0b1927e8;box-shadow:0 2px 6px #0002;border:1px solid #386171;color:#c1d7e4;line-height:1.25}
+.ship b{color:var(--c);font:700 16px Consolas,monospace}.ship small{font:12px Consolas,monospace;color:#afc4d2}.ship:hover{background:#234758}
+.ship.focus{left:50%;top:30px}
+#caption{position:absolute;left:20px;top:18px;color:#bad9e6;pointer-events:none;text-shadow:0 1px 3px #081c2b;font:12px Consolas,"Microsoft YaHei",monospace;letter-spacing:.6px}
+#mode{position:absolute;right:18px;top:16px;pointer-events:none;color:var(--c);background:#0d2634cf;border:1px solid #486f81;border-radius:5px;font-size:12px;padding:5px 10px}
+#original[aria-pressed=true],#mode.hold{color:var(--gold);border-color:#b48958;background:#42362b}
+#original{touch-action:none;user-select:none;border-color:#3d596a;font-size:12px}
+#yardstick{position:absolute;left:22px;bottom:14px;pointer-events:none;color:#cee3f1;font-size:12px;text-shadow:0 1px 3px #122739}
+#ruler{height:6px;border:1px solid #b5d0e1;border-top:0;margin:2px 0 6px}
+#airkey{position:absolute;right:19px;bottom:18px;color:#cae3ec;font-size:12px;text-shadow:0 1px 3px #081c2b;pointer-events:none}
+#spinner{position:absolute;left:8%;top:40%;right:8%;text-align:center;color:#a5d7dd}
+#fallback{white-space:pre-wrap;padding:14px;border-radius:6px;width:100%;background:#0a1621;color:var(--c);cursor:text;margin-top:10px}
+aside{background:#101d2a;border-left:1px solid var(--rule);overflow:auto;padding:21px 22px 24px;scrollbar-width:thin;scrollbar-color:#365266 transparent}
+h2{font-size:19px;letter-spacing:.03em}h3{font-size:14px;line-height:1.4;font-weight:600}
+aside p{font-size:12px;line-height:1.65;color:var(--dim)}
+.section{padding:17px 0;border-bottom:1px solid var(--rule)}
+.section:first-child{padding-top:0}.section:last-child{border-bottom:none;padding-bottom:0}
+.badge{color:var(--c);font-size:11px;border:1px solid #346374;background:#193643;padding:3px 7px;border-radius:4px;white-space:nowrap}
+#recipes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:13px}
+#recipes button{font-weight:500;border-color:#354e60;background:#152939;padding:7px 2px}
+#recipes button[aria-pressed=true]{background:#204858;border-color:#498695}
+#recipes button:hover{background:#294958}#recipes span{display:block;font-size:10px;color:#b6cad8;margin-top:4px}
+#refs{margin-top:7px}
+#refs .row{padding-top:7px}
+label{font-size:13px}output{color:var(--c);font-weight:600;font-size:15px}
+.range{display:flex;gap:10px;align-items:center;margin:3px 0}
+input[type=range]{width:100%;height:18px;accent-color:#78e4ef;margin:0}
+input[type=checkbox]{accent-color:#75dbe6;vertical-align:middle;margin:0 6px 2px 0}
+#sync{color:var(--dim);font-size:12px}
+#linkrow{margin-top:9px}
+#hint{font-size:12px;color:#9fb8c8}
+.airlabel{margin:11px 0 8px}
+.airlabel select{min-width:116px;padding-top:6px;padding-bottom:6px}
+#berth{width:100%}#berth button{padding:5px;flex:1;font-size:12px}
+#metrics{margin:9px 0 4px}
+.mrow{gap:9px;align-items:baseline;line-height:1.65;font-size:13px}
+.mrow strong{font:600 15px Consolas,monospace;color:var(--c)}
+.mrow .dim{color:#c4d5e1}.mrow .pc{margin-left:auto}
+.track{height:4px;background:#294452;border-radius:2px;margin:6px 0 10px;position:relative}
+.track .mark{position:absolute;top:-3px;height:10px;width:1px;background:#d0e6ef;left:66.6667%}
+.track div{border-radius:2px;height:100%;background:#72e0e8}
+#copy{background:var(--c);color:#102431;border:1px solid var(--c);font-size:14px;font-weight:650;width:100%;padding:10px}
+#copy:hover{background:#a8f6fd}#msg{margin-top:9px}
+.warn{color:var(--gold)}
+@media(max-width:1170px){#review{grid-template-columns:minmax(0,1fr) 302px}aside{padding:16px}.bar{padding:7px 9px}.bar button{padding:6px 8px}.bar .cluster{gap:3px}header{padding:0 16px}.under{padding:0 13px}.status{display:none}h1{font-size:16px}.ship{padding:5px 8px;gap:6px}.ship b{font-size:14px}#caption{top:15px;left:13px}#mode{top:11px;right:11px}.under span:nth-child(2){display:none}}
+@media(max-height:810px){body{grid-template-rows:54px minmax(0,1fr)}aside{padding-top:13px}.section{padding:10px 0}#recipes{margin-top:8px}#refs .row{padding-top:4px}#main{grid-template-rows:auto minmax(0,1fr) 37px}.airlabel{margin:7px 0}.track{margin:4px 0 6px}#refs input{height:15px}}
+@media(max-width:880px){
+ body{height:auto;min-height:100dvh;display:block}header{height:54px;gap:10px}#review{display:block}
+ #main{position:sticky;top:0;z-index:3;height:59dvh;min-height:335px;background:var(--bg);grid-template-rows:auto minmax(0,1fr) 33px}
+ #main .bar{padding:5px 8px;gap:13px}#frame{min-height:0}.under{font-size:11px}.under span:nth-child(2),#caption,.ship span{display:none}
+ aside{overflow:visible;border:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}.section{padding:10px 0}
+ #recipes button{padding:7px 3px}.wordmark h1{display:none}#scopes button{padding:6px 10px}.brand{font-size:16px}
+ .ship{padding:4px 7px;gap:6px}#mode{font-size:10px}#airkey{right:10px;bottom:9px;font-size:10px}#yardstick{left:11px;bottom:6px;font-size:10px}
+}
+@media(max-width:620px){aside{display:block;padding:14px 16px 24px}header{padding:0 10px}.logo{width:12px;height:14px;margin-right:8px}.choice button{font-size:12px}.brand{font-size:14px;letter-spacing:1px}#scopes button{padding:6px 7px}.bar button{font-size:12px}.section{padding:12px 0}#main{height:54dvh;min-height:296px}.ship small{font-size:10px}.ship b{font-size:13px}#original{font-size:11px;padding:4px 8px}.under span:first-child{font-size:10px}}
+</style></head>
+<body>
+<header><div class="wordmark"><span class="logo"></span><span class="brand">ATLAS</span><h1>水面舰艇同屏评审</h1></div>
+<div id="scopes" class="choice" aria-label="同屏范围"><button data-k="trio">三舰同屏</button><button data-k="pair">两艘航母</button><button data-k="fleet">水面六舰</button></div>
+<span class="status"><i></i>03　 /　造型与比例</span></header>
+<div id="review">
+<div id="main">
+ <div class="bar">
+ <div id="angles" class="cluster"><button data-k="fleet">编队</button><button data-k="plan">俯视</button><button data-k="side">舷侧</button><button data-k="front">斜前</button><button data-k="bottom">船底</button></div>
+ <div class="cluster"><button id="pose">关键姿态</button><button id="ocean">水面</button><button id="seat">席位 A1</button><button id="reset">复位</button></div>
+ </div>
+ <div id="frame"><canvas id="gl" tabindex="0" aria-label="拖动旋转，滚轮缩放，双击复位"></canvas>
+ <div id="caption"></div><div id="mode">原始比例</div><div id="ids"></div>
+ <div id="yardstick"><div id="ruler"></div><span id="distance"></span></div>
+ <div id="airkey"></div>
+ <div id="spinner" role="status">正在载入六艘舰艇与两款飞机…</div>
+ </div>
+ <div class="under"><span>拖动旋转 · 滚轮缩放 · 点编号单看</span><span>双击恢复视角</span><button id="original" title="按住 O 键临时显示原比例">按住看原比例　O</button></div>
+</div>
+<aside>
+<div class="section">
+ <div class="row"><h2>比例试排</h2><span class="badge">只改预览</span></div>
+ <p style="margin-top:5px">选择方案或拖动滑杆。119 和驱逐舰作为固定参照。</p>
+ <div id="recipes"><button data-k="base">原始<span>100 / 100</span></button><button data-k="small">缩小飞机<span>55 / 100</span></button><button data-k="mixed">组合<span>75 / 145</span></button><button data-k="large">放大航母<span>100 / 190</span></button></div>
+ <div id="refs">
+ <div class="row"><label for="air">甲板飞机 · 131 / 138</label><output id="ao" for="air">100%</output></div>
+ <div class="range"><input type="range" min="15" max="130" step="1" value="100" id="air"></div>
+ <div class="row"><label id="label143" for="s143">143 + 144 · 航母</label><output id="b143" for="s143">100%</output></div>
+ <div class="range"><input id="s143" type="range" min="70" max="260" step="1" value="100"></div>
+ <div id="more"><div class="row"><label for="s144">144 · 重型航空母舰</label><output id="b144" for="s144">100%</output></div>
+ <div class="range"><input id="s144" type="range" min="70" max="260" step="1" value="100"></div></div>
+ <div class="row" id="linkrow"><label id="sync"><input type="checkbox" id="tie" checked>两舰等比调整</label><span id="hint">飞机 % / 航母 %</span></div>
+ </div>
+</div>
+<div class="section">
+ <div class="row"><h3>机型与位置</h3><span class="tag">DECK</span></div>
+ <div class="row airlabel"><label for="p143">143　甲板</label><select id="p143" aria-label="143 的机型"></select></div>
+ <div class="row airlabel"><label for="p144">144　甲板</label><select id="p144" aria-label="144 的机型"></select></div>
+ <div class="choice" id="berth"><button data-k="center">居中停靠</button><button data-k="lane">沿引导线</button><button data-k="offset">138 偏置</button></div>
+</div>
+<div class="section">
+ <div class="row"><h3>翼展占甲板宽度</h3><span class="tag">SPAN</span></div>
+ <div id="metrics"></div>
+ <p id="note">白线代表整幅甲板宽度。比例用来比较外形，未计算飞行轨迹。</p>
+</div>
+<div class="section">
+ <button id="copy">复制当前比例</button>
+ <textarea rows="4" id="fallback" readonly hidden aria-label="当前比例"></textarea>
+ <p id="msg" role="status">把比例发回对话即可。此页不会提交确认或修改模型。</p>
+</div>
+</aside>
+</div>
+<script>/*THREE*/</script><script>/*CORE*/
+/*UI*/
+</script></body></html>

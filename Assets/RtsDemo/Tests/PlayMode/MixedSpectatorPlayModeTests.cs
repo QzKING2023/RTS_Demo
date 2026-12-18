@@ -32,6 +32,7 @@ namespace RtsDemo.Tests.PlayMode
         private SpectatorInput input;
         private uint hiddenSequence;
         private string operation;
+        private HashSet<ushort> authored;
         private RenderTexture battlefield, overlay;
         private SpectatorPlaybackState Playback => game.Spectator.PlaybackState;
         private MatchState State => game.Manager.GetComponentData<MatchState>(game.Match);
@@ -51,6 +52,8 @@ namespace RtsDemo.Tests.PlayMode
         {
             // The B1–B3 camera and group checks refer to this opening's units at Ticks 600 and 4200.
             var config = MatchLaunchConfig.CreateScale4v4(MapPreset.TwinStraits, 42);
+            authored = UnitAppearance.LoadDefaults().Select(model => model.UnitId).ToHashSet();
+            CollectionAssert.IsSubsetOf(new ushort[] { 106, 107, 108, 109, 111, 113, 214, 311 }, authored);
             var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
             using var session = game = new FixedEngagement();
             using var devices = input = new SpectatorInput();
@@ -382,12 +385,12 @@ namespace RtsDemo.Tests.PlayMode
                 bool body = known && !symbol;
                 if (projected || !known)
                     Assert.That(Shown(links.IconEntity), Is.EqualTo(known && !clean && symbol && !item.Crowded));
-                else if (id.UnitId is 111 or 214 or 311)
+                else if (authored.Contains(id.UnitId))
                     body = Shown(links.ChassisEntity); // Outside the camera depth range, the last LOD may persist.
                 Assert.That(Shown(links.ChassisEntity), Is.EqualTo(body));
                 if (!known) Assert.That(Shown(links.ShadowEntity), Is.False);
                 if (!body) continue;
-                if (id.UnitId is 111 or 214 or 311)
+                if (authored.Contains(id.UnitId))
                     visible.Add((id.UnitId, manager.GetComponentData<UnitPose>(unit).Center));
                 else if (manager.HasComponent<MaterialMeshInfo>(links.ChassisEntity))
                     legacy.Add(id.UnitId);

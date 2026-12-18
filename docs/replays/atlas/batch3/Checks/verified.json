@@ -1,0 +1,198 @@
+{
+  "snapshots": 22,
+  "accepted": [
+    {
+      "id": 114,
+      "design": "v03",
+      "finish": "v03-p02",
+      "name": "Cutter",
+      "triangles": [
+        11914,
+        3818,
+        616
+      ],
+      "length": 3.3265,
+      "parts": 8,
+      "sockets": 32,
+      "transferTriangles": 8372,
+      "nodes": 60,
+      "positionError": 1.2437316265767606e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 1.2567459153731105e-07
+    },
+    {
+      "id": 117,
+      "design": "v03",
+      "finish": "v03-p01",
+      "name": "Depthguard",
+      "triangles": [
+        14475,
+        4864,
+        712
+      ],
+      "length": 4.699,
+      "parts": 9,
+      "sockets": 35,
+      "transferTriangles": 10588,
+      "nodes": 76,
+      "positionError": 1.874391437617362e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 1.2311790240553592e-07
+    },
+    {
+      "id": 142,
+      "design": "v03",
+      "finish": "v03-p01",
+      "name": "Bulwark",
+      "triangles": [
+        20919,
+        5680,
+        932
+      ],
+      "length": 6.261,
+      "parts": 19,
+      "sockets": 45,
+      "transferTriangles": 14440,
+      "nodes": 115,
+      "positionError": 2.7126864710069754e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 1.4115319042410375e-07
+    },
+    {
+      "id": 143,
+      "design": "v02",
+      "finish": "v02-p01",
+      "name": "Mariner",
+      "triangles": [
+        13712,
+        4282,
+        618
+      ],
+      "length": 7.984,
+      "parts": 6,
+      "sockets": 16,
+      "transferTriangles": 9188,
+      "nodes": 76,
+      "positionError": 2.520164232855393e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 2.154107629189413e-07
+    },
+    {
+      "id": 144,
+      "design": "v02",
+      "finish": "v02-p01",
+      "name": "Harbormaster",
+      "triangles": [
+        21621,
+        6363,
+        1042
+      ],
+      "length": 10.044,
+      "parts": 20,
+      "sockets": 27,
+      "transferTriangles": 13770,
+      "nodes": 136,
+      "positionError": 3.787906841523636e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 4.0875181000663635e-07
+    },
+    {
+      "id": 119,
+      "design": "v02",
+      "finish": "v02-p01",
+      "name": "Ironclad",
+      "triangles": [
+        27666,
+        6932,
+        1102
+      ],
+      "length": 9.092,
+      "parts": 17,
+      "sockets": 26,
+      "transferTriangles": 19428,
+      "nodes": 120,
+      "positionError": 3.276824944720147e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 2.0462915916128944e-07
+    },
+    {
+      "id": 104,
+      "design": "v03",
+      "finish": "v03-p01",
+      "name": "Sounder",
+      "triangles": [
+        6722,
+        3873,
+        1300
+      ],
+      "length": 3.4652,
+      "parts": 7,
+      "sockets": 17,
+      "transferTriangles": 5290,
+      "nodes": 66,
+      "positionError": 1.0347366341534325e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 1.427227487181573e-07
+    },
+    {
+      "id": 120,
+      "design": "v03",
+      "finish": "v03-p01",
+      "name": "Undertow",
+      "triangles": [
+        13590,
+        5431,
+        1642
+      ],
+      "length": 6.7907,
+      "parts": 8,
+      "sockets": 23,
+      "transferTriangles": 12366,
+      "nodes": 73,
+      "positionError": 1.778919807016166e-07,
+      "uvError": 2.9802322387695312e-08,
+      "fbxPivotError": 1.9397716171572364e-07
+    }
+  ],
+  "frames": 83,
+  "pinEntries": 261,
+  "totalParts": 94,
+  "totalSockets": 221,
+  "triangles": [
+    130619,
+    41243,
+    7964
+  ],
+  "editMode": {
+    "runs": [
+      {
+        "file": "edit-art.xml",
+        "sha256": "01a87db710aec23dfcb9fb4a877c91b948dbd92bca1f0ddc46e6938e4cf8e4cc",
+        "durationSeconds": 4.1663269,
+        "groups": {
+          "AtlasAircraftArtTests": 38,
+          "AtlasMobileArtTests": 18,
+          "AtlasVehicleArtTests": 8,
+          "AtlasVesselArtTests": 17,
+          "UnitArtPreviewTests": 3,
+          "PaletteConsistencyTests": 2
+        },
+        "passed": 86
+      },
+      {
+        "file": "edit-inspector.xml",
+        "sha256": "9bd0fb01f8d0b333073e1f3823493edd0b8a1274ea53e1b3f13b41735e31385e",
+        "durationSeconds": 5.284179,
+        "groups": {
+          "AtlasAircraftArtTests": 38,
+          "AtlasMobileArtTests": 18,
+          "AtlasVehicleArtTests": 8,
+          "AtlasVesselArtTests": 18,
+          "UnitArtPreviewTests": 3
+        },
+        "passed": 85
+      }
+    ],
+    "distinct": 87
+  }
+}

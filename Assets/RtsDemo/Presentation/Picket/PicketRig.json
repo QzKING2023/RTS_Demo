@@ -1,0 +1,116 @@
+{
+  "id": 105,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Engine",
+          "point": [
+            0.0,
+            -0.023,
+            -1.055
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.26,
+            -0.021
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            1.335,
+            -0.03,
+            -0.497
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -1.335,
+            -0.03,
+            -0.497
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ElevonL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ElevonR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Cannon",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Muzzle",
+          "point": [
+            0.0,
+            0.0,
+            0.298
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 0.55,
+  "tier": 1,
+  "band": "low",
+  "height": 0.6,
+  "revision": 2,
+  "family": "fighters",
+  "gestures": [
+    {
+      "part": "Hull",
+      "axis": "Y",
+      "amount": 16,
+      "curve": "Swing"
+    },
+    {
+      "part": "ElevonL",
+      "axis": "X",
+      "amount": 21,
+      "curve": "Swing"
+    },
+    {
+      "part": "ElevonR",
+      "axis": "X",
+      "amount": -21,
+      "curve": "Swing"
+    },
+    {
+      "part": "Cannon",
+      "axis": "Slide",
+      "amount": 0.069,
+      "curve": "Stroke"
+    }
+  ]
+}

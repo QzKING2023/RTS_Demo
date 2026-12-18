@@ -1,0 +1,375 @@
+{
+  "unit": 122,
+  "version": "v03-p02",
+  "scope": "UnitArtStudies/122",
+  "designerAcceptance": "pending",
+  "drafts": {
+    "v01": "1b2a73d231b8e1e4fd39643eec2e9d0b50f8b09e8048122fa72a88d810966f62",
+    "v02": "4e55e9697bdca5b97d393a215d64f7b4627039d6fa129c0dd5167e7212d1e232",
+    "v03": "cc8acfc69c030e9df05cbd655db8f2f4e8b972cf9891fc7b36d3c73b893adc29"
+  },
+  "visualWorld": {
+    "v02": {
+      "width": 8.572,
+      "length": 10.651,
+      "height": 8.0
+    },
+    "v03": {
+      "width": 8.572,
+      "length": 14.116,
+      "height": 5.72
+    }
+  },
+  "studyRadius": 4,
+  "unchangedCatalog": "f71c634df8e5d0031832e5e037e91cda245b623b3d5ceb17569a105a8d775de4",
+  "sources": {
+    "ArtSource/Atlas/AtlasBatch4.blend": "5f8c03564139748d99a8fda17c3bab800c7b523c9ad2ea3501ba2bd353b54282",
+    "ArtSource/Atlas/Colossus/Colossus.blend": "fb436fae4479bad5cac571be0d9641c408c77e6002c0b1381c5dc3566beccfa3",
+    "ArtSource/Atlas/Hammer/Hammer.blend": "5427525ea75c210d607264427859080f051ab5d675c9c10b4a677a8cfb35ace3",
+    "ArtSource/Atlas/Linebacker/Linebacker.blend": "329f8677c0e5cf7f7b52c517bc8fa1cf456611fa2fca88ce9241e9964cdce2d1",
+    "ArtSource/Atlas/Skipper/Skipper.blend": "1983db1dbf3d7963d32dfd5315108d78193f4320a501b1009701568b7995febf",
+    "ArtSource/Atlas/UniversalFactory/UniversalFactory.blend": "14510d442d2f2cb129c7eff661b9d23d90e7f82286a5e891bf2974e3e384f68a"
+  },
+  "triangles": [
+    58307,
+    13299,
+    2902
+  ],
+  "exportedMeshes": 120,
+  "minGunEnvelopeGap": 0.15518,
+  "minFixedEnvelopeGap": 0.0711,
+  "unityAnimation": {
+    "source": "7ae3dd34a6d3a9dd8129b1dbe0f7bc8aab69a1c45df3a3586b9ed8f43ae14fa0",
+    "poses": {
+      "Operation": 361,
+      "Formation": 361,
+      "Assembly": 361,
+      "Launch": 361,
+      "Sealed": 361
+    },
+    "links": 40,
+    "sockets": 32,
+    "triangles": [
+      58307,
+      13299,
+      2902
+    ],
+    "maxAbs": [
+      5.680781841278076,
+      4.0,
+      8.042034149169922
+    ],
+    "limit": [
+      5.9,
+      4.02,
+      8.64
+    ],
+    "loopSeam": 2.980232238769531e-07,
+    "chamberPairs": 53,
+    "gunPairs": 56,
+    "crossings": [
+      {},
+      {},
+      {}
+    ]
+  },
+  "centerlineStationsPerVehicle": 161,
+  "vehicles": [
+    {
+      "id": 111,
+      "radius": 0.6,
+      "fore": 0.54334,
+      "aft": -0.5362,
+      "topMargin": 1.1209,
+      "sideMargin": 0.6382,
+      "windowsTop": 1.1209,
+      "windowsSide": 0.6382
+    },
+    {
+      "id": 113,
+      "radius": 0.4,
+      "fore": 0.37202,
+      "aft": -0.37106,
+      "topMargin": 1.45847,
+      "sideMargin": 0.9628,
+      "windowsTop": 1.45847,
+      "windowsSide": 0.9628
+    },
+    {
+      "id": 123,
+      "radius": 0.65,
+      "fore": 0.4897,
+      "aft": -0.47523,
+      "topMargin": 0.56519,
+      "sideMargin": 0.65845,
+      "windowsTop": 0.57035,
+      "windowsSide": 0.65844
+    },
+    {
+      "id": 124,
+      "radius": 0.55,
+      "fore": 0.52036,
+      "aft": -0.51743,
+      "topMargin": 1.07683,
+      "sideMargin": 0.81105,
+      "windowsTop": 1.08292,
+      "windowsSide": 0.81105
+    },
+    {
+      "id": 102,
+      "radius": 0.85,
+      "fore": 0.78848,
+      "aft": -0.75892,
+      "topMargin": 0.88531,
+      "sideMargin": 0.43428,
+      "windowsTop": 0.88531,
+      "windowsSide": 0.43426
+    },
+    {
+      "id": 115,
+      "radius": 0.9,
+      "fore": 0.96086,
+      "aft": -0.92956,
+      "topMargin": 0.66056,
+      "sideMargin": 0.2389,
+      "windowsTop": 0.66187,
+      "windowsSide": 0.2389
+    },
+    {
+      "id": 116,
+      "radius": 0.75,
+      "fore": 0.68222,
+      "aft": -0.65613,
+      "topMargin": 0.73664,
+      "sideMargin": 0.6085,
+      "windowsTop": 0.73664,
+      "windowsSide": 0.6085
+    }
+  ],
+  "opening": {
+    "min": [
+      -1.3,
+      2.617,
+      0.289
+    ],
+    "max": [
+      1.3,
+      6.77,
+      2.432
+    ],
+    "intrusions": [],
+    "rampMinimum": 0.0010987
+  },
+  "passage": {
+    "source": "7ae3dd34a6d3a9dd8129b1dbe0f7bc8aab69a1c45df3a3586b9ed8f43ae14fa0",
+    "stationsPerRoute": 161,
+    "substeps": 16,
+    "levels": 3,
+    "vehicles": {
+      "111": {
+        "sha256": "c587ec34b94c5818d4094d5202a2b14784fdebace688f9efa164cbe478a5db1f",
+        "triangles": 5760,
+        "samples": 2561
+      },
+      "113": {
+        "sha256": "f095946e7faa6f27a64f4cde36f1cb5dd9af2d28e01fce5dd020349e6ec626da",
+        "triangles": 5063,
+        "samples": 2561
+      },
+      "123": {
+        "sha256": "c6829e3c118032fc825042981d5e7abc280f4fb68b1332507139b1a84f80355d",
+        "triangles": 5803,
+        "samples": 2561
+      },
+      "124": {
+        "sha256": "f02a0dc8ebb7121aeb43ec538567c3cbc2374e2ef3201300cd0969c361b3d4e9",
+        "triangles": 5565,
+        "samples": 2561
+      },
+      "102": {
+        "sha256": "001a8d7fcb7a848149d58d2db7e99adefe127f79c4dbf9b06a089f24728e5fa8",
+        "triangles": 6738,
+        "samples": 2561
+      },
+      "115": {
+        "sha256": "181578afedf686c5dd9522b20733d48b2120c3a37177b5a6a346987084d10779",
+        "triangles": 8477,
+        "samples": 2561
+      },
+      "116": {
+        "sha256": "6c8611d6fb78dd19c9f3bc86bcc39c08c67554309ebb4fb7863cf949e40d65e5",
+        "triangles": 7319,
+        "samples": 2561
+      }
+    },
+    "reach": {
+      "x": [
+        -1.23,
+        1.23
+      ],
+      "y": [
+        -0.03,
+        2.32
+      ],
+      "z": [
+        -13,
+        -1.86
+      ]
+    },
+    "candidates": [
+      [
+        0,
+        "Plant"
+      ],
+      [
+        0,
+        "Ramp"
+      ],
+      [
+        1,
+        "Plant"
+      ],
+      [
+        1,
+        "Ramp"
+      ],
+      [
+        2,
+        "Plant"
+      ],
+      [
+        2,
+        "Ramp"
+      ]
+    ],
+    "intersections": [],
+    "maxVerticalCorrection": 0.001377
+  },
+  "editMode": {
+    "passed": 141,
+    "dedicated": [
+      "ArtWindowCanReturnFromOtherStudiesAndDisplaysEveryMotionAndFinish",
+      "FactoryIsOneIndependentStudyAndDoesNotReplaceTheHistoricalCatalogEntry",
+      "MotionSamplesStaggerTheTwoAutocannonsAndParkDuringLaunch",
+      "SixMountsSixteenMuzzlesAndHatchReturnExactlyAfterSeeking(Lod0)",
+      "SixMountsSixteenMuzzlesAndHatchReturnExactlyAfterSeeking(Lod1)",
+      "SixMountsSixteenMuzzlesAndHatchReturnExactlyAfterSeeking(Lod2)",
+      "ThreeLevelsKeepTheSameOriginMaterialAndWorkingJoints",
+      "TreadsAreRigidReversibleInstanceLocalAndSurviveLodChanges",
+      "TwinFlakPivotsAreMidshipsWithIndependentSlides(Lod0)",
+      "TwinFlakPivotsAreMidshipsWithIndependentSlides(Lod1)",
+      "TwinFlakPivotsAreMidshipsWithIndependentSlides(Lod2)"
+    ],
+    "endedAt": "2026-12-18 15:14:27Z",
+    "duration": "14.1955594",
+    "xml": "da015af723843cf12f98645afc3db8348c377e3e7fce7648d365c5c078fe78c2"
+  },
+  "player": {
+    "id": "81f3090f8f044971a055ac5718e8697b",
+    "topBelowWater": {
+      "6": 0.28,
+      "8": 2.28,
+      "14": 8.28
+    },
+    "nativeMargins": {
+      "near": "-0.3943",
+      "tactical": "-0.0457"
+    },
+    "stream": {
+      "codec_name": "h264",
+      "width": 1920,
+      "height": 1080,
+      "pix_fmt": "yuv420p",
+      "r_frame_rate": "30/1",
+      "duration": "32.000000",
+      "nb_frames": "960"
+    },
+    "movieFrames": 960,
+    "files": {
+      "Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4": "5e90475c4a1ed08362cdcaf54fc5aded1f255a4adfd049c923899eeef98d6a13",
+      "Builds/AtlasBatch4/Gallery/URP/122-assembly.png": "fd19557b1b05b6e0366cbc95eee2b780f053e3f39b408109832c11d12d40e65a",
+      "Builds/AtlasBatch4/Gallery/URP/122-depth-14.png": "06895454eff2b42eae287fbbf3c7492ff70cc5aacabdd557c90c0e9e0b229620",
+      "Builds/AtlasBatch4/Gallery/URP/122-depth-6.png": "c5c457fe9a54af5f2ea0516ced208087ffbbd25543d8e268a1ff577f9b3c5803",
+      "Builds/AtlasBatch4/Gallery/URP/122-depth-8.png": "db7e905cc8189e11a5c2121384b7254304fae2cf85456f6e679183d3c5e4afbf",
+      "Builds/AtlasBatch4/Gallery/URP/122-hangar.png": "8822d8fd5007b04c4e95e78fbc9addbc2a8f41fcd6430ead243fac79934677e9",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-102.png": "5ba74c50d88b37fc3159d25f910f3f0217fce932ee3655076ec6d2bc58b17f1c",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-111.png": "7d783992ea3c8d2d3f0944d6a3b7ba282c5d64ada1828410e634213b03a59209",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-113.png": "2775127fccd7dadde36f63c28f9839b6ddee03c6142e9f0dbcde209a01a6c077",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-115.png": "298f146686e49c4b1d052910d002e8cf1f1b39437b1d860080a05f87656f8923",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-116.png": "6cee34bf286f4cab4cd400d29a79f0b56b700a72c4f401f79d68e029ee2b114a",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-123.png": "5391fef974a6fe12f5e58c9f8e8bbd5664cc4e6153ade1eb31b818ba6ecb637b",
+      "Builds/AtlasBatch4/Gallery/URP/122-launch-124.png": "69104340124f83271059bb4d98c3fa2420f699a7e7f49a1dd31356c800f65f43",
+      "Builds/AtlasBatch4/Gallery/URP/122-lineup.png": "cff2130a58af0e880740218c1341870ec40d20f56745cdfdef660f71f034438c",
+      "Builds/AtlasBatch4/Gallery/URP/122-Lod0.png": "7b8251d71b8cddb15c614055366f275408805de07623d8b1b578032730eab125",
+      "Builds/AtlasBatch4/Gallery/URP/122-Lod1.png": "c202ec5c9f521383db0a1acdfacdea745ca4690e13c5405c44c5b6c68ced1247",
+      "Builds/AtlasBatch4/Gallery/URP/122-Lod2.png": "360e7a308909abff74480d3d91385ea854ee10f81e26fcc88d3aa787a0981f72",
+      "Builds/AtlasBatch4/Gallery/URP/122-near-fit.png": "f74661d7b6b39b31921fb16e2dbd341a1e6b480ab736c521129a1eaceb9e961b",
+      "Builds/AtlasBatch4/Gallery/URP/122-near-raw.png": "6613c7fefa73baf65ee803640c5fc066a830d42ce59503e1121c1b487ddb597f",
+      "Builds/AtlasBatch4/Gallery/URP/122-sealed.png": "0f97c6c79a320bc9ef50230df090c399c18dd8fbc9551c2a6d842adbdf037e4d",
+      "Builds/AtlasBatch4/Gallery/URP/122-side.png": "8fde9954be570bc5029fc6ce34e172142ff3bb58075cb6b7fc4ac707ef18104a",
+      "Builds/AtlasBatch4/Gallery/URP/122-tactical-fit.png": "68f3e669de41ceb5f4dc7a2cd6b77503d941cb8886c0440168ec6e17d04f8dfc",
+      "Builds/AtlasBatch4/Gallery/URP/122-tactical-raw.png": "efdca4d5014ea18ac2ad30d3b904df8784af43fa007e0f3533223ab2451ad35b",
+      "Builds/AtlasBatch4/Gallery/URP/122-top.png": "0ad5af657f1002dc6bab5fd499ef95246d0029b75cc8eaa8e1f800e48cbfb68a",
+      "Builds/AtlasBatch4/Gallery/URP/122-twin.png": "0e22c74ee760ee802e1af9bd95084b3036f8cfbb987ee9a40ebc934329079f5b",
+      "Builds/AtlasBatch4/Gallery/URP/record.txt": "f09b4cf192fc79cd6ca5b2124e9eee5fb5f64dbff9df5c74ca6a78b7e5fc842a",
+      "Builds/AtlasBatch4/Motion-p02b/record.txt": "6db951e8fbb41284cce03f0cb8de8b4eda24269f8f6a9cdf1c7163a93cc78b60"
+    }
+  },
+  "pagesAndStills": {
+    "Builds/AtlasBatch4/Gallery/122-v02-p01-plan.png": "69b3e6107f62dbe3df9ab542b7c8334dc8aabcde21780195b864c91886cbb731",
+    "Builds/AtlasBatch4/Gallery/122-v02-p01-side.png": "82e07600429dba938b88b1f6801792c6f7bb083e416824e4dba564e94cc105ed",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-aa.png": "eed7e15c0199b4c865055cf3cb1550e9a7a1b62cd5eb4fdfc0c83f6db45acce9",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-assembly.png": "4ff065e77ac496abc32035f29399921a59afcdf508fa2e8fb259d8487507d7bf",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-exit.png": "335a0f765bc5002cef77da66012cae307f870c3a3a3b0e97afc5e88fe2357d90",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-hero.png": "d2e93c8f73b03a9f65ec884ca3d55994bdb5396d4c86a56e8eff726dbb20e383",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-plan.png": "42b991dd3bc5b4b11ad33fa70e311364c46d4372694e6d2af21e4daacf9f791f",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-shut.png": "c601a170e23e0e71e6d81329053b27b3e248380a3c7a22a063f53e6eec446f1c",
+    "Builds/AtlasBatch4/Gallery/122-v03-p02-side.png": "48765a6d9fe4f4b7c8ff3992256f56c44e65a600544ed3de7294788b615b3e8d",
+    "Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html": "4b40ab6ed4cec3770371be85e8fb4ce65c616ea24bd235b7e7c6929c35dc3d94",
+    "Builds/AtlasBatch4/Gallery/Atlas-URP.html": "121d7314d40c06722a53cac725c538a3b1c8e192b4e261567efe35156ef76dcb",
+    "Builds/AtlasBatch4/Gallery/index.html": "4880bb1f9d6e852083aed4f94bcb252abd48a8f52bbef28c56a1530634e2146e"
+  },
+  "unity": {
+    "Assets/RtsDemo/Editor/AtlasColossusGenerator.cs": "452d87dc42b7a1a6c43b2c6035723d977adcbdd95e78ddce4aad2d2390108bbb",
+    "Assets/RtsDemo/Editor/AtlasColossusGenerator.cs.meta": "82057b6e7d8784a48b8845875fc4cf1b6f4561e95e44e45c73f6720c1fbb61c5",
+    "Assets/RtsDemo/Editor/UnitArtPreview.cs": "7173ee56cc84c201dfcb469dad6a361a673d2c3ec26afd18f745d40a132b1ed6",
+    "Assets/RtsDemo/Editor/UnitArtPreview.cs.meta": "cc2a328c5eac780013dfea42b5dc48c85e59ec3884ef7469e645bec299b0f89e",
+    "Assets/RtsDemo/Editor/UnitArtWindow.cs": "3f35fc4fa871f478556adcfc75f7c3459530ebc431788d65078d3b27c0af880c",
+    "Assets/RtsDemo/Editor/UnitArtWindow.cs.meta": "8b97324a94f7571c4b4305dd32802546564abb1781f7e913a407ba790c008843",
+    "Assets/RtsDemo/Presentation/AtlasColossusStudyAppearance.cs": "016a94046a66bf5e90ccd5c359b6d5c22af49001926ae47752cbc7edf928d437",
+    "Assets/RtsDemo/Presentation/AtlasColossusStudyAppearance.cs.meta": "de5daadd9e25eed4a1a28d1614f6702d6b4f5655ccf03e6e9d7ed781e623761c",
+    "Assets/RtsDemo/Presentation/Colossus/Atlas.mat": "5485d565960d206c880a1600aecd5572598d4953da020f143cc30afdea55e520",
+    "Assets/RtsDemo/Presentation/Colossus/Atlas.mat.meta": "e0f3541ff71f8d12922bd4df9c84e8751d2bc337354abf8c8f9636d375b10896",
+    "Assets/RtsDemo/Presentation/Colossus/Colossus.fbx": "496c198b7039d939e4d0505f4d9e45ec36d541fcdcf07e1cc56ca4fb9f57d79f",
+    "Assets/RtsDemo/Presentation/Colossus/Colossus.fbx.meta": "da293304a7ea2572d7a292b3e574909d8627d2e7e2a9bb0783d08ce3f9380c56",
+    "Assets/RtsDemo/Presentation/Colossus/ColossusAO.png": "671be52a2faf020b2583bdc3a42d806dfd4fb2e274000692dadb1b0a7a504ace",
+    "Assets/RtsDemo/Presentation/Colossus/ColossusAO.png.meta": "d7ad7d5ce6a76a76fe7f7aa74752a83bac3ab3759ed1dd5c1b8c298568bd5757",
+    "Assets/RtsDemo/Presentation/Colossus/ColossusRig.json": "f2fd6d89db7ad97bf1e7b96a9304d686a244395b55c1b5bdb86b413950bdb7bf",
+    "Assets/RtsDemo/Presentation/Colossus/ColossusRig.json.meta": "d808fcf96ceefe4d6fc793bd9ead3caaaeec75ede6029af7c54680fb1ffeef99",
+    "Assets/RtsDemo/Presentation/Colossus/Resources/UnitArtStudies/122.prefab": "3e8343f9add167413f7d7009ad5d49c3ddad16e21ab4ccdfadbb26d3e30d77ae",
+    "Assets/RtsDemo/Presentation/Colossus/Resources/UnitArtStudies/122.prefab.meta": "0f24b11f8eb26d22545a34d0784ba139a3e9bf5206a9ead54f13616497d68749",
+    "Assets/RtsDemo/Presentation/Colossus/Resources/UnitArtStudies.meta": "e90611da76ae13dd86e901d545fc5ea84a97c7e3abf71aee84500395a2ebb792",
+    "Assets/RtsDemo/Presentation/Colossus/Resources.meta": "2d2ddc6138b1c9f2060a2d8a62c625de48b206656d816fe7854fde58b8cb94a8",
+    "Assets/RtsDemo/Presentation/Colossus.meta": "78f38f5455208b74be4278d345963de5ea77e28a801880c6adcd19d193c27493",
+    "Assets/RtsDemo/Tests/EditMode/AtlasColossusArtTests.cs": "ac3ececdc1b74ff63c1536b9c5f53952d1cc1cc0b5b868c9c4646141299c6d33",
+    "Assets/RtsDemo/Tests/EditMode/AtlasColossusArtTests.cs.meta": "6ed1b86d169714a9d45af00df88e3a2306df80bdd372c95530ca33d7a5e2a0c2"
+  },
+  "dependencies": {
+    "externalGuids": {
+      "20dfdf67a27651a4389607d5b52b70b2": {
+        "path": "Assets/RtsDemo/Presentation/Linebacker/Linebacker.shader",
+        "sha256": "8bff7c97728505caf62bfe84c2cf1b3f60c0d29598ef5e6a34954ae3ed4d95d2",
+        "meta": "da42f1a15b82a5cfb7ecafdd8ea6b66c190d30c59a109f657f5bef3490b604b1"
+      },
+      "b60b71b6b550c91448cbfd3828d6e358": {
+        "path": "Assets/RtsDemo/Presentation/Linebacker/Paints.asset",
+        "sha256": "29279f364277b356d475ca94f6d2e540263b2bc344c6eb282345d55aaa65feb3",
+        "meta": "3e113cf3afa997fc27090d8b43554db8a475d108db43473ff4340181f0e74635"
+      }
+    },
+    "sharedEditorBefore": {
+      "UnitArtPreview.cs": "d5385527f09c5ae0f63bb356470c7f26c0a69c294088964e1311f536036f81ab",
+      "UnitArtWindow.cs": "6b52e09825e50dd0a830658b93a18b3fd3b6724b1d89524bb37ec3105309fa7e"
+    }
+  }
+}

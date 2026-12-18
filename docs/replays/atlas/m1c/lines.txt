@@ -1,0 +1,60 @@
+pass=lines guid=1026ad27ce05415ab40db16b076f8dca 2560x1440 Direct3D12 NVIDIA GeForce RTX 5070 Laptop GPU
+Stage (144.00, 4.00, 34.00) / sea (146.00, 3.00, 106.00)
+STUDIO: isolated linked models / 02B cell 1.333333 / ground (144.00, 4.00, 34.00)
+ground-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 145 (139.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+ground-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 145 (139.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+air-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+air-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 148 (140.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+marine-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 151 (141.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+marine-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 151 (141.333, 4.093, 106.000) Lod2 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 106.000) Lod2 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 106.000) Lod2 Foundation,Upper,Crown,Cap
+radar-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+radar-near-off  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown
+  Study 155 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown
+  Study 156 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown
+radar-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+radar-tactical-off  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown
+  Study 155 (143.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown
+  Study 156 (147.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown
+sonar-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+sonar-near-off  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap
+  Study 158 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap
+  Study 159 (149.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap
+sonar-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+sonar-tactical-off  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod2 Foundation,Upper,Band,Cap
+  Study 158 (145.333, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap
+  Study 159 (149.333, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap
+COMPLETE

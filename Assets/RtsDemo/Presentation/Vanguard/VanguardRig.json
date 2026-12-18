@@ -1,0 +1,105 @@
+{
+  "id": 125,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.734,
+            -0.972,
+            -0.802
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.734,
+            -0.972,
+            -0.802
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "West",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.0,
+            1.818
+          ]
+        }
+      ]
+    },
+    {
+      "name": "East",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.0,
+            1.818
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 1.15,
+  "tier": 3,
+  "gestures": [
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": 42,
+      "curve": "Swing"
+    },
+    {
+      "part": "West",
+      "axis": "Slide",
+      "amount": 0.084,
+      "curve": "First"
+    },
+    {
+      "part": "East",
+      "axis": "Slide",
+      "amount": 0.084,
+      "curve": "Second"
+    }
+  ]
+}

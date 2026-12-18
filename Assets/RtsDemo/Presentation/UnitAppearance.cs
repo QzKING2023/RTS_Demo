@@ -9,7 +9,7 @@ namespace RtsDemo.Presentation
     public struct UnitMotion
     {
         public uint Tick, ShotTick, HitTick, ShotNumber;
-        public float Time, Speed, Turn, AimDegrees, Fire, Hit, Death;
+        public float Time, Speed, Travel, Turn, AimDegrees, Fire, Hit, Death;
         public Vector3 GroundNormal;
     }
 
@@ -88,9 +88,14 @@ namespace RtsDemo.Presentation
             }
         }
 
-        public static IEnumerable<UnitAppearance> LoadDefaults()
+        public static IEnumerable<UnitAppearance> LoadDefaults() => LoadFolder("UnitAppearances");
+
+        // Deliberately excluded from the launch bindings. These models have no gameplay entry yet.
+        public static IEnumerable<UnitAppearance> LoadStudies() => LoadFolder("UnitArtStudies");
+
+        private static IEnumerable<UnitAppearance> LoadFolder(string folder)
         {
-            foreach (var prefab in Resources.LoadAll<GameObject>("UnitAppearances"))
+            foreach (var prefab in Resources.LoadAll<GameObject>(folder))
                 if (prefab.TryGetComponent<UnitAppearance>(out var appearance))
                     yield return appearance;
         }

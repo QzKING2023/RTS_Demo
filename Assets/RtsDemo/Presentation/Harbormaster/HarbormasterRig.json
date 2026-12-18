@@ -1,0 +1,651 @@
+{
+  "id": 144,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Approach",
+          "point": [
+            -0.0904762,
+            0.2885714,
+            -2.2690477
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Bow",
+          "point": [
+            0.0,
+            0.0,
+            2.4376192
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "BridgeEye",
+          "point": [
+            1.0109524,
+            0.4921429,
+            1.1564952
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.2738869,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.1661905,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Launch",
+          "point": [
+            -0.0904762,
+            0.2885714,
+            2.3771431
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Service138",
+          "point": [
+            0.0,
+            0.2885714,
+            -1.0342501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Stern",
+          "point": [
+            0.0,
+            0.0,
+            -2.3452384
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Stop",
+          "point": [
+            -0.0904762,
+            0.2885714,
+            -1.0342501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Support.-1.0",
+          "point": [
+            0.7080953,
+            0.3280953,
+            -1.9928572
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Support.-1.1",
+          "point": [
+            0.7080953,
+            0.3280953,
+            -1.8447621
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Support.-1.2",
+          "point": [
+            0.7080953,
+            0.3280953,
+            -1.6966667
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Support.1.0",
+          "point": [
+            0.5480953,
+            0.3280953,
+            -1.9928572
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Support.1.1",
+          "point": [
+            0.5480953,
+            0.3280953,
+            -1.8447621
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Support.1.2",
+          "point": [
+            0.5480953,
+            0.3280953,
+            -1.6966667
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "Wake.L",
+          "point": [
+            -0.23464,
+            -0.1075252,
+            -2.1801662
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Wake.R",
+          "point": [
+            0.23464,
+            -0.1075252,
+            -2.1801662
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "WideStop",
+          "point": [
+            -0.4976191,
+            0.2885714,
+            -1.0342501
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.0,
+            -0.5978572
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JetR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "JetL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PointFore",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PointForePitch",
+      "parent": "PointFore",
+      "sockets": [
+        {
+          "name": "PointFore.L",
+          "point": [
+            -0.0208338,
+            0.0,
+            -0.0963952
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "PointFore.R",
+          "point": [
+            0.0208338,
+            0.0,
+            -0.0963952
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Radar",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Sensor",
+          "point": [
+            0.0,
+            0.0259047,
+            0.0149762
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ServiceR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ServiceRSlew",
+      "parent": "ServiceR",
+      "sockets": []
+    },
+    {
+      "name": "ServiceRLift",
+      "parent": "ServiceRSlew",
+      "sockets": []
+    },
+    {
+      "name": "ServiceRElbow",
+      "parent": "ServiceRLift",
+      "sockets": []
+    },
+    {
+      "name": "ServiceRWrist",
+      "parent": "ServiceRElbow",
+      "sockets": [
+        {
+          "name": "Maintenance.R",
+          "point": [
+            0.0,
+            0.0,
+            0.1414286
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ServiceL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "ServiceLSlew",
+      "parent": "ServiceL",
+      "sockets": []
+    },
+    {
+      "name": "ServiceLLift",
+      "parent": "ServiceLSlew",
+      "sockets": []
+    },
+    {
+      "name": "ServiceLElbow",
+      "parent": "ServiceLLift",
+      "sockets": []
+    },
+    {
+      "name": "ServiceLWrist",
+      "parent": "ServiceLElbow",
+      "sockets": [
+        {
+          "name": "Maintenance.L",
+          "point": [
+            0.0,
+            0.0,
+            0.1414286
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AftBayR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "AftBayL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PointAft",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PointAftPitch",
+      "parent": "PointAft",
+      "sockets": [
+        {
+          "name": "PointAft.L",
+          "point": [
+            -0.022397,
+            0.0,
+            -0.1036285
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "PointAft.R",
+          "point": [
+            0.0223972,
+            0.0,
+            -0.1036285
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    }
+  ],
+  "review": {
+    "radius": 2.1,
+    "depth": 0,
+    "waterline": -0.8338095205170768,
+    "design": "v02",
+    "revision": "v02-p01",
+    "model": "Harbormaster",
+    "tier": 3,
+    "height": 1.8483,
+    "draft": 0.349,
+    "length": 10.044,
+    "width": 5.1738,
+    "gestures": [
+      {
+        "part": "JetR",
+        "axis": "Z",
+        "amount": 150,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "JetL",
+        "axis": "Z",
+        "amount": -150,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "PointFore",
+        "axis": "Y",
+        "amount": 77,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "PointForePitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      },
+      {
+        "part": "Radar",
+        "axis": "Y",
+        "amount": -69,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "ServiceR",
+        "axis": "linearY",
+        "amount": 0.1685714,
+        "limits": [
+          0.0,
+          0.16857142857142857
+        ]
+      },
+      {
+        "part": "ServiceRSlew",
+        "axis": "Y",
+        "amount": -64,
+        "limits": [
+          -83,
+          0
+        ]
+      },
+      {
+        "part": "ServiceRLift",
+        "axis": "X",
+        "amount": -51,
+        "limits": [
+          -72,
+          0
+        ]
+      },
+      {
+        "part": "ServiceRElbow",
+        "axis": "X",
+        "amount": 67,
+        "limits": [
+          0,
+          92
+        ]
+      },
+      {
+        "part": "ServiceRWrist",
+        "axis": "linearZ",
+        "amount": 0.157619,
+        "limits": [
+          0.0,
+          0.15761904761904763
+        ]
+      },
+      {
+        "part": "ServiceL",
+        "axis": "linearY",
+        "amount": 0.1685714,
+        "limits": [
+          0.0,
+          0.16857142857142857
+        ]
+      },
+      {
+        "part": "ServiceLSlew",
+        "axis": "Y",
+        "amount": 64,
+        "limits": [
+          0,
+          83
+        ]
+      },
+      {
+        "part": "ServiceLLift",
+        "axis": "X",
+        "amount": -51,
+        "limits": [
+          -72,
+          0
+        ]
+      },
+      {
+        "part": "ServiceLElbow",
+        "axis": "X",
+        "amount": 67,
+        "limits": [
+          0,
+          92
+        ]
+      },
+      {
+        "part": "ServiceLWrist",
+        "axis": "linearZ",
+        "amount": 0.157619,
+        "limits": [
+          0.0,
+          0.15761904761904763
+        ]
+      },
+      {
+        "part": "AftBayR",
+        "axis": "linearX",
+        "amount": 0.17,
+        "limits": [
+          -0.0,
+          0.16999999999999998
+        ]
+      },
+      {
+        "part": "AftBayL",
+        "axis": "linearX",
+        "amount": -0.17,
+        "limits": [
+          -0.16999999999999998,
+          -0.0
+        ]
+      },
+      {
+        "part": "PointAft",
+        "axis": "Y",
+        "amount": 57,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "PointAftPitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      }
+    ],
+    "parked": 138,
+    "parkScale": 0.55
+  }
+}

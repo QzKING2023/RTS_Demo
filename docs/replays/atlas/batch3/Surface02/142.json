@@ -1,0 +1,19 @@
+{
+  "id": 142,
+  "version": "v03-p01",
+  "name": "Bulwark",
+  "receiver": "08b9e6786d36cdd7959e1652141d7905c004a66597fefff6f198cd7c6028433d",
+  "source": "3c3a8e2e966cc6be9136fb02a5f1bdc02a8a232dc9133fd07c14dc08a61910f5",
+  "triangles": [
+    20919,
+    5680,
+    932
+  ],
+  "parts": 19,
+  "sockets": 45,
+  "files": {
+    "Bulwark.fbx": "5c715a5ecfebeebd87d272c154c853943647effe5684fa2f104566f2e78de59c",
+    "BulwarkAO.png": "1e62c6599d8369ac8bdf1c9decbf448a3d2eb172ece1cedf437fb59dad9fb059",
+    "BulwarkRig.json": "003cc5c97c3edef6685695a3682845f66a28f1171b7a37507c2cc274f7d4d8e0"
+  }
+}

@@ -1,0 +1,2184 @@
+{
+  "design": {
+    "version": "v03",
+    "dateUTC": "2026-12-18",
+    "round": "DD-03",
+    "record": "三款 v03 造型和同屏比例均确认"
+  },
+  "project": "e96087e8-4aae-4390-9ca3-c77e2b443602",
+  "revision": 9,
+  "file": "117-v03.glb",
+  "source": "117-v03.arcd",
+  "units": "Atlas world units at review scale",
+  "forward": "+Z",
+  "up": "+Y",
+  "port": "+X",
+  "neutral": "all group deltas zero",
+  "groupsConvention": "absolute neutral pivots, in parent order. Rotations degrees right handed, linear axes in world units.",
+  "blender": "(x,-z,y), Z=0 waterline or submarine centre",
+  "unity": "(-x,y,z) before division by display radius",
+  "spec": {
+    "id": 117,
+    "version": "v03",
+    "name": "Depthguard",
+    "radius": 1.2,
+    "height": 1.41,
+    "draft": 0.21,
+    "simulation": {
+      "radius": 1.2,
+      "height": 1.8,
+      "draft": 0.6
+    },
+    "propellerDiameter": 0.12558,
+    "propellerCenterDepth": 0.13587
+  },
+  "bounds": [
+    [
+      -0.6524999737739563,
+      0.6524999737739563
+    ],
+    [
+      -0.20999999344348907,
+      1.2000000065565108
+    ],
+    [
+      -2.253999948501587,
+      2.444999933242798
+    ]
+  ],
+  "size": [
+    1.305,
+    1.41,
+    4.699
+  ],
+  "groups": {
+    "Hull": {
+      "parent": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "axis": null,
+      "range": null,
+      "pose": 0
+    },
+    "JetR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.217,
+        -0.13587,
+        -1.780465456
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": -145
+    },
+    "JetL": {
+      "parent": "Hull",
+      "pivot": [
+        0.217,
+        -0.13587,
+        -1.780465456
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 145
+    },
+    "Main": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.37511857000000004,
+        1.397
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": 46
+    },
+    "MainPitch": {
+      "parent": "Main",
+      "pivot": [
+        0.0,
+        0.4362089,
+        1.517912
+      ],
+      "axis": "X",
+      "range": [
+        -36,
+        0
+      ],
+      "pose": -14
+    },
+    "MainRecoil": {
+      "parent": "MainPitch",
+      "pivot": [
+        0.0,
+        0.4362089,
+        1.517912
+      ],
+      "axis": "linearZ",
+      "range": [
+        -0.074425,
+        0
+      ],
+      "pose": -0.035
+    },
+    "Radar": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        1.035,
+        -0.29200000000000004
+      ],
+      "axis": "Y",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 73
+    },
+    "AA": {
+      "parent": "Hull",
+      "pivot": [
+        0.0,
+        0.5036336,
+        -1.774
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": -52
+    },
+    "AAPitch": {
+      "parent": "AA",
+      "pivot": [
+        0.0,
+        0.5731604,
+        -1.80473464
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        70
+      ],
+      "pose": 42
+    }
+  },
+  "markers": {
+    "Waterline": {
+      "group": "Hull",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Wake.R": {
+      "group": "Hull",
+      "position": [
+        -0.217,
+        -0.13587,
+        -2.161056352
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Wake.L": {
+      "group": "Hull",
+      "position": [
+        0.217,
+        -0.13587,
+        -2.161056352
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "ASW.R": {
+      "group": "Hull",
+      "position": [
+        -0.652,
+        -0.026,
+        -1.471
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "ASW.L": {
+      "group": "Hull",
+      "position": [
+        0.652,
+        -0.026,
+        -1.471
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Main.Muzzle.1": {
+      "group": "MainRecoil",
+      "position": [
+        -0.046305517500000004,
+        0.4362089,
+        2.136798125
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Main.Muzzle.2": {
+      "group": "MainRecoil",
+      "position": [
+        0.046305517500000004,
+        0.4362089,
+        2.136798125
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "AA.R": {
+      "group": "AAPitch",
+      "position": [
+        -0.05956836,
+        0.5731604,
+        -2.08496224
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "AA.L": {
+      "group": "AAPitch",
+      "position": [
+        0.05956836,
+        0.5731604,
+        -2.08496224
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Tube.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.286623918,
+        0.416,
+        -1.49690799
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.33658876800000004,
+        0.416,
+        -1.42764048
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.R.3": {
+      "group": "Hull",
+      "position": [
+        -0.386553618,
+        0.416,
+        -1.35837297
+      ],
+      "direction": [
+        -0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.1": {
+      "group": "Hull",
+      "position": [
+        0.286623918,
+        0.416,
+        -1.49690799
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.2": {
+      "group": "Hull",
+      "position": [
+        0.33658876800000004,
+        0.416,
+        -1.42764048
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "Tube.L.3": {
+      "group": "Hull",
+      "position": [
+        0.386553618,
+        0.416,
+        -1.35837297
+      ],
+      "direction": [
+        0.811,
+        0,
+        -0.585
+      ]
+    },
+    "BridgeEye": {
+      "group": "Hull",
+      "position": [
+        0,
+        0.72,
+        0.444
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.0": {
+      "group": "Hull",
+      "position": [
+        0.152,
+        0.326,
+        1.985
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.1": {
+      "group": "Hull",
+      "position": [
+        0.306,
+        0.326,
+        1.53
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.2": {
+      "group": "Hull",
+      "position": [
+        0.376,
+        0.326,
+        1.105
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.3": {
+      "group": "Hull",
+      "position": [
+        0.424,
+        0.326,
+        0.536
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.4": {
+      "group": "Hull",
+      "position": [
+        0.426,
+        0.326,
+        -1.31
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.5": {
+      "group": "Hull",
+      "position": [
+        0.345,
+        0.326,
+        -1.766
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.L.6": {
+      "group": "Hull",
+      "position": [
+        0.294,
+        0.326,
+        -2.032
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.0": {
+      "group": "Hull",
+      "position": [
+        -0.152,
+        0.326,
+        1.985
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.1": {
+      "group": "Hull",
+      "position": [
+        -0.306,
+        0.326,
+        1.53
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.2": {
+      "group": "Hull",
+      "position": [
+        -0.376,
+        0.326,
+        1.105
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.3": {
+      "group": "Hull",
+      "position": [
+        -0.424,
+        0.326,
+        0.536
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.4": {
+      "group": "Hull",
+      "position": [
+        -0.426,
+        0.326,
+        -1.31
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.5": {
+      "group": "Hull",
+      "position": [
+        -0.345,
+        0.326,
+        -1.766
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Pass.R.6": {
+      "group": "Hull",
+      "position": [
+        -0.294,
+        0.326,
+        -2.032
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "Hull.Shell.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 476,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.0003124999930150807,
+          0.015312500298023224
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Shell.Ink",
+      "group": "Hull",
+      "material": "Ink",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 52,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.062187500298023224
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Shell.Mechanism",
+      "group": "Hull",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 80,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.11687500029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Shell.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 52,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.062187500298023224
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Shell.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 52,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.062187500298023224
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Propulsion.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 232,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.4996874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Propulsion.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 64,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3356249928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Propulsion.Ink",
+      "group": "Hull",
+      "material": "Ink",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 144,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.4371874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "JetR.Steel",
+      "group": "JetR",
+      "material": "Steel",
+      "translation": [
+        -0.279,
+        -0.164,
+        -2.30084
+      ],
+      "triangles": 268,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.4996874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "JetL.Steel",
+      "group": "JetL",
+      "material": "Steel",
+      "translation": [
+        0.279,
+        -0.164,
+        -2.30084
+      ],
+      "triangles": 268,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7496874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.ASW.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 216,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9996874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.ASW.Ink",
+      "group": "Hull",
+      "material": "Ink",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 1120,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7496874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.023125000298023224
+        ]
+      ]
+    },
+    {
+      "name": "Hull.ASW.Mechanism",
+      "group": "Hull",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 304,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.4996874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Forecastle.Armor",
+      "group": "Hull",
+      "material": "Armor",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.14031249284744263
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Eyes.Lamp",
+      "group": "Hull",
+      "material": "Lamp",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07781250029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Sponson.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7028124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Sponson.Ceramic",
+      "group": "Hull",
+      "material": "Ceramic",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 336,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bands.Seat",
+      "group": "Hull",
+      "material": "Seat",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 240,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Sponson.Mechanism",
+      "group": "Hull",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5778124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.ID.Stencil",
+      "group": "Hull",
+      "material": "Stencil",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 180,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Strake.Seat",
+      "group": "Hull",
+      "material": "Seat",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Outrigger.Armor",
+      "group": "Hull",
+      "material": "Armor",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.4528124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Outrigger.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9528124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Cooling.Ink",
+      "group": "Hull",
+      "material": "Ink",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 240,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9996874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.007499999832361937
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Cooling.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 616,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7496874928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.015312500298023224
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Outrigger.Warning",
+      "group": "Hull",
+      "material": "Warning",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07781250029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Boatdeck.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9528124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Boatdeck.Seat",
+      "group": "Hull",
+      "material": "Seat",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5778124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Transom.Beacon",
+      "group": "Hull",
+      "material": "Beacon",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07781250029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Vanes.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 1632,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.12531250715255737,
+          0.1676563024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Trunks.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07781250029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Trunks.Warning",
+      "group": "Hull",
+      "material": "Warning",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Insignia.Stencil",
+      "group": "Hull",
+      "material": "Stencil",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 36,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3082813024520874
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Insignia.Warning",
+      "group": "Hull",
+      "material": "Warning",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5387499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bow.Mechanism",
+      "group": "Hull",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.7887499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Races.Ink",
+      "group": "Hull",
+      "material": "Ink",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07000000029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Races.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3199999928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Main.Gunmetal",
+      "group": "Main",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.10125000029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Main.Armor",
+      "group": "Main",
+      "material": "Armor",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.6012499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Main.Glass",
+      "group": "Main",
+      "material": "Glass",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.10125000029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Main.Lamp",
+      "group": "Main",
+      "material": "Lamp",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3512499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Main.Ceramic",
+      "group": "Main",
+      "material": "Ceramic",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 88,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3903124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Main.Seat",
+      "group": "Main",
+      "material": "Seat",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9528124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Main.Warning",
+      "group": "Main",
+      "material": "Warning",
+      "translation": [
+        0,
+        0.423615,
+        1.346
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.8434374928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "MainPitch.Mechanism",
+      "group": "MainPitch",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.09343750029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "MainRecoil.Alloy",
+      "group": "MainRecoil",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3434374928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "MainRecoil.Gunmetal",
+      "group": "MainRecoil",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3434374928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "MainRecoil.Seat",
+      "group": "MainRecoil",
+      "material": "Seat",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.09343750029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "MainRecoil.Steel",
+      "group": "MainRecoil",
+      "material": "Steel",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5934374928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "MainRecoil.Ink",
+      "group": "MainRecoil",
+      "material": "Ink",
+      "translation": [
+        0,
+        0.54155,
+        1.49256
+      ],
+      "triangles": 72,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3434374928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 204,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7496874928474426
+        ],
+        [
+          0.12531250715255737,
+          0.13249999284744263
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Armor",
+      "group": "Hull",
+      "material": "Armor",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 112,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.9059374928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Glass",
+      "group": "Hull",
+      "material": "Glass",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Ceramic",
+      "group": "Hull",
+      "material": "Ceramic",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 44,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5699999928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 84,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.8668749928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Seat",
+      "group": "Hull",
+      "material": "Seat",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.SeatLight",
+      "group": "Hull",
+      "material": "SeatLight",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.07781250029802322
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Bridge.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5778124928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Optics.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.8512499928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Optics.Lamp",
+      "group": "Hull",
+      "material": "Lamp",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5387499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.RadarSeat.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 52,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.062187500298023224
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.RadarSeat.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 44,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.8043749928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Radar.Gunmetal",
+      "group": "Radar",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        1.035,
+        -0.334
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3512499928474426
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Radar.Glass",
+      "group": "Radar",
+      "material": "Glass",
+      "translation": [
+        0,
+        1.035,
+        -0.334
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5387499928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Radar.Steel",
+      "group": "Radar",
+      "material": "Steel",
+      "translation": [
+        0,
+        1.035,
+        -0.334
+      ],
+      "triangles": 252,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.24968749284744263
+        ],
+        [
+          0.2503125071525574,
+          0.2574999928474426
+        ]
+      ]
+    },
+    {
+      "name": "Radar.Seat",
+      "group": "Radar",
+      "material": "Seat",
+      "translation": [
+        0,
+        1.035,
+        -0.334
+      ],
+      "triangles": 120,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.7028124928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Radar.Beacon",
+      "group": "Radar",
+      "material": "Beacon",
+      "translation": [
+        0,
+        1.035,
+        -0.334
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.0003124999930150807,
+          0.0035937000066041946
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Quarterdeck.Steel",
+      "group": "Hull",
+      "material": "Steel",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3512499928474426
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Quarterdeck.Armor",
+      "group": "Hull",
+      "material": "Armor",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.10125000029802322
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.PointDefense.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 52,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5621874928474426
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    },
+    {
+      "name": "AA.Armor",
+      "group": "AA",
+      "material": "Armor",
+      "translation": [
+        0,
+        0.60972,
+        -1.71
+      ],
+      "triangles": 60,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3512499928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "AA.Seat",
+      "group": "AA",
+      "material": "Seat",
+      "translation": [
+        0,
+        0.60972,
+        -1.71
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.7887499928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "AAPitch.Mechanism",
+      "group": "AAPitch",
+      "material": "Mechanism",
+      "translation": [
+        0,
+        0.72008,
+        -1.75216
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.2503125071525574,
+          0.3278124928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "AAPitch.Ink",
+      "group": "AAPitch",
+      "material": "Ink",
+      "translation": [
+        0,
+        0.72008,
+        -1.75216
+      ],
+      "triangles": 56,
+      "uvBounds": [
+        [
+          0.5003125071525574,
+          0.5778124928474426
+        ],
+        [
+          0.12531250715255737,
+          0.1285938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Transom.Gunmetal",
+      "group": "Hull",
+      "material": "Gunmetal",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 28,
+      "uvBounds": [
+        [
+          0.7503125071525574,
+          0.7887499928474426
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    },
+    {
+      "name": "Hull.Transom.Alloy",
+      "group": "Hull",
+      "material": "Alloy",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 84,
+      "uvBounds": [
+        [
+          0.0003124999930150807,
+          0.11687500029802322
+        ],
+        [
+          0.2503125071525574,
+          0.2535938024520874
+        ]
+      ]
+    }
+  ],
+  "camera": {
+    "eye": [
+      4.9,
+      3.2,
+      3.65
+    ],
+    "fov": 30,
+    "orthoHeight": 3.25,
+    "projection": "orthographic",
+    "target": [
+      0,
+      0.179,
+      0
+    ]
+  }
+}

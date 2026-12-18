@@ -1,0 +1,103 @@
+{
+  "source": "Builds\\AtlasBatch2\\Gallery\\Atlas-Batch2-3D.html",
+  "sha256": "849ff2929b47ae492e97a7569deff35a9ec1d744f6897d226fe8c86ea9e048ad",
+  "method": "Orthographic X,Y swept silhouettes at +0.022 over deck, stowed equipment. Strictly constant offset. Stop footprint uses the bottom 0.049 of the mesh.",
+  "checks": {
+    "143-v02": [
+      {
+        "id": 131,
+        "aircraftVersion": 3,
+        "radius": 0.75,
+        "size": [
+          2.589,
+          0.691573,
+          2.225749
+        ],
+        "stoppedOrigin": [
+          0.25,
+          0.54969,
+          -1.722987
+        ],
+        "lowFootprintInsideAtStop": true,
+        "stopMargin": 1.204299,
+        "minSweptSeparation": 0.010517,
+        "nearest": "Hull.Launch.Stencil",
+        "islandClearance": 0.4645,
+        "overlap": {},
+        "portOverhang": 0.0,
+        "starboardOverhang": 0.0
+      },
+      {
+        "id": 138,
+        "aircraftVersion": 1,
+        "radius": 1.35,
+        "size": [
+          5.13675,
+          1.008356,
+          3.193311
+        ],
+        "stoppedOrigin": [
+          1.15,
+          0.5502560000000001,
+          -1.722987
+        ],
+        "lowFootprintInsideAtStop": true,
+        "stopMargin": 0.186761,
+        "minSweptSeparation": 0.0125,
+        "nearest": "Hull.Sash.Seat",
+        "islandClearance": 0.087127,
+        "overlap": {},
+        "portOverhang": 2.073375,
+        "starboardOverhang": 0.0
+      }
+    ],
+    "144-v02": [
+      {
+        "id": 131,
+        "aircraftVersion": 3,
+        "radius": 0.75,
+        "size": [
+          2.589,
+          0.691573,
+          2.225749
+        ],
+        "stoppedOrigin": [
+          0.19,
+          0.62869,
+          -2.171925
+        ],
+        "lowFootprintInsideAtStop": true,
+        "stopMargin": 1.706299,
+        "minSweptSeparation": 0.012917,
+        "nearest": "Hull.Launch.Stencil",
+        "islandClearance": 0.713044,
+        "overlap": {},
+        "portOverhang": 0.0,
+        "starboardOverhang": 0.0
+      },
+      {
+        "id": 138,
+        "aircraftVersion": 1,
+        "radius": 1.35,
+        "size": [
+          5.13675,
+          1.008356,
+          3.193311
+        ],
+        "stoppedOrigin": [
+          1.045,
+          0.629256,
+          -2.171925
+        ],
+        "lowFootprintInsideAtStop": true,
+        "stopMargin": 0.733761,
+        "minSweptSeparation": 0.013,
+        "nearest": "Hull.Crossing.Stencil",
+        "islandClearance": 0.286695,
+        "overlap": {},
+        "portOverhang": 1.526375,
+        "starboardOverhang": 0.0
+      }
+    ]
+  }
+}

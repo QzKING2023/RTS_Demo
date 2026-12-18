@@ -1,0 +1,735 @@
+pass=all guid=bf37fc0732e441418ab1acd5ee1d1eff 2560x1440 Direct3D12 NVIDIA GeForce RTX 5070 Laptop GPU
+Stage (144.00, 4.00, 34.00) / sea (146.00, 3.00, 106.00)
+STUDIO: isolated linked models / 02B cell 1.333333 / ground (144.00, 4.00, 34.00)
+145-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+145-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+145-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 145 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+145-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 145 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+146-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+146-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+146-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 146 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+146-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 146 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+147-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+147-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+147-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 147 (144.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+147-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 147 (146.000, 5.419, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+148-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+148-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+148-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 148 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+148-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 148 (146.000, 3.806, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+149-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+149-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+149-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 149 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+149-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 149 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+150-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+150-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+150-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 150 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+150-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 150 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+151-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod1 Foundation,Upper,Crown,Cap
+151-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod2 Foundation,Upper,Crown,Cap
+151-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+151-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 151 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod1 Foundation,Upper,Crown,Cap
+152-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod2 Foundation,Upper,Crown,Cap
+152-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+152-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 152 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod1 Foundation,Upper,Crown,Cap
+153-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod2 Foundation,Upper,Crown,Cap
+153-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+153-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 153 (146.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+154-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod1 Foundation,Upper,Crown,Beacon
+154-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+154-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+154-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 154 (144.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown
+154-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 154 (146.000, 3.806, 106.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+155-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Beacon
+155-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+155-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+155-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 155 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown
+155-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 155 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+156-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Beacon
+156-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Beacon
+156-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+156-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 156 (144.000, 5.333, 34.000) Lod0 Foundation,Upper,Crown
+156-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 156 (146.000, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+157-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+157-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+157-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+157-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap
+157-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 157 (146.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+158-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+158-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+158-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap
+158-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 158 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-near55  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-lod0  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-lod1  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+159-lod2  tick=0  pitch=31.00  yaw=329.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+159-turn  tick=0  pitch=23.00  yaw=24.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat0  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat1  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat2  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat3  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat4  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat5  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat6  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat7  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-seat8  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+159-off  tick=0  pitch=41.00  yaw=341.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap
+159-water  tick=0  pitch=14.00  yaw=338.00  fov=40.0
+  Study 159 (146.000, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+ground  tick=0  pitch=28.00  yaw=345.00  fov=40.0
+  Study 145 (139.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+ground65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 145 (139.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+air  tick=0  pitch=28.00  yaw=345.00  fov=40.0
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+air65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+marine  tick=0  pitch=28.00  yaw=345.00  fov=40.0
+  Study 151 (141.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+marine65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 151 (141.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 106.000) Lod0 Foundation,Upper,Crown,Cap
+radar  tick=0  pitch=28.00  yaw=345.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+radar65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 154 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Beacon
+sonar  tick=0  pitch=28.00  yaw=345.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+sonar65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 157 (142.000, 3.547, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 106.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+land  tick=0  pitch=33.00  yaw=344.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+land55  tick=0  pitch=55.00  yaw=355.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+land65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+land-common  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod1 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod1 Foundation,Upper,Crown,Beacon
+land-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod0 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod0 Foundation,Upper,Crown,Beacon
+land-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 145 (139.333, 5.333, 30.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 146 (143.333, 5.333, 30.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 147 (148.000, 6.000, 30.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 148 (140.000, 4.667, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 149 (143.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 150 (147.333, 5.333, 34.000) Lod2 Foundation,Upper,Crown,Leaf
+  Study 154 (140.000, 4.667, 38.000) Lod2 Foundation,Upper,Crown,Beacon
+  Study 155 (143.333, 5.333, 38.000) Lod2 Foundation,Upper,Crown,Beacon
+  Study 156 (147.333, 5.333, 38.000) Lod2 Foundation,Upper,Crown,Beacon
+sea  tick=0  pitch=33.00  yaw=344.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+sea55  tick=0  pitch=55.00  yaw=355.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+sea65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+sea-common  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod1 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod1 Foundation,Upper,Band,Cap,Beacon
+sea-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod0 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+sea-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 151 (141.333, 4.093, 104.000) Lod2 Foundation,Upper,Crown,Cap
+  Study 152 (145.333, 4.093, 104.000) Lod2 Foundation,Upper,Crown,Cap
+  Study 153 (150.000, 4.640, 104.000) Lod2 Foundation,Upper,Crown,Cap
+  Study 157 (142.000, 3.547, 108.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (145.333, 4.093, 108.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (149.333, 4.093, 108.000) Lod2 Foundation,Upper,Band,Cap,Beacon
+float  tick=0  pitch=33.00  yaw=344.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+float55  tick=0  pitch=55.00  yaw=355.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+float65  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+float-common  tick=0  pitch=65.00  yaw=0.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod1 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod1 Foundation,Upper,Crown,Beacon,Float
+float-near  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod0 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+float-tactical  tick=0  pitch=65.00  yaw=352.00  fov=40.0
+  Study 145 (141.333, 4.613, 102.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 146 (145.333, 4.613, 102.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 147 (150.000, 5.419, 102.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 148 (142.000, 3.806, 106.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 149 (145.333, 4.613, 106.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 150 (149.333, 4.613, 106.000) Lod2 Foundation,Upper,Crown,Leaf,Float
+  Study 154 (142.000, 3.806, 110.000) Lod2 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (145.333, 4.613, 110.000) Lod2 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (149.333, 4.613, 110.000) Lod2 Foundation,Upper,Crown,Beacon,Float
+core  tick=0  pitch=32.00  yaw=343.00  fov=40.0
+  Study 175 (140.667, 7.333, 34.000) Lod0 Foundation,Upper,Bridge,FL,FR,AL,AR,BridgeWings,BridgeFins,SealedBay,Aerial,Scanner
+  Study 154 (145.333, 4.667, 32.667) Lod0 Foundation,Upper,Crown,Beacon
+  Study 155 (146.000, 5.333, 36.000) Lod0 Foundation,Upper,Crown,Beacon
+  Study 156 (149.333, 5.333, 36.000) Lod0 Foundation,Upper,Crown,Beacon
+on  tick=0  pitch=32.00  yaw=346.00  fov=40.0
+  Study 154 (142.000, 3.806, 108.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 155 (146.000, 4.613, 108.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 156 (150.000, 4.613, 108.000) Lod0 Foundation,Upper,Crown,Beacon,Float
+  Study 157 (142.000, 3.547, 104.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 158 (146.000, 4.093, 104.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+  Study 159 (150.000, 4.093, 104.000) Lod0 Foundation,Upper,Band,Cap,Beacon
+off  tick=0  pitch=32.00  yaw=346.00  fov=40.0
+  Study 154 (142.000, 3.806, 108.000) Lod0 Foundation,Upper,Crown,Float
+  Study 155 (146.000, 4.613, 108.000) Lod0 Foundation,Upper,Crown,Float
+  Study 156 (150.000, 4.613, 108.000) Lod0 Foundation,Upper,Crown,Float
+  Study 157 (142.000, 3.547, 104.000) Lod0 Foundation,Upper,Band,Cap
+  Study 158 (146.000, 4.093, 104.000) Lod0 Foundation,Upper,Band,Cap
+  Study 159 (150.000, 4.093, 104.000) Lod0 Foundation,Upper,Band,Cap
+ORDINARY Twin Straits / seed 42 / 1v1 / Atlas mirror / default deployment
+STATE opening 0
+  2 unit identities. No M1c defaults, instances or entities.
+  unit=101 count=2 first SimId=1
+Panel pixels 327113
+ai-opening  tick=0  pitch=55.00  yaw=352.00  fov=40.0
+STATE normal-540 540
+  16 unit identities. No M1c defaults, instances or entities.
+  unit=101 count=2 first SimId=1
+  unit=107 count=2 first SimId=3
+  unit=108 count=2 first SimId=9
+  unit=109 count=4 first SimId=5
+  unit=106 count=2 first SimId=7
+  unit=111 count=2 first SimId=15
+  unit=113 count=2 first SimId=11
+Panel pixels 327113
+ai-540-hud  tick=540  pitch=55.00  yaw=352.00  fov=40.0
+ai-540-near  tick=540  pitch=55.00  yaw=352.00  fov=40.0
+ai-540-tactical  tick=540  pitch=65.00  yaw=352.00  fov=40.0
+Panel pixels 327113
+ai-540-map  tick=540  pitch=74.00  yaw=0.00  fov=40.0
+STATE normal-1560 1560
+  24 unit identities. No M1c defaults, instances or entities.
+  unit=101 count=2 first SimId=1
+  unit=107 count=4 first SimId=3
+  unit=108 count=2 first SimId=9
+  unit=109 count=8 first SimId=5
+  unit=106 count=2 first SimId=7
+  unit=111 count=2 first SimId=15
+  unit=113 count=3 first SimId=12
+Panel pixels 327113
+ai-1560-hud  tick=1560  pitch=55.00  yaw=352.00  fov=40.0
+ai-1560-near  tick=1560  pitch=55.00  yaw=352.00  fov=40.0
+ai-1560-tactical  tick=1560  pitch=65.00  yaw=352.00  fov=40.0
+Panel pixels 327113
+ai-1560-map  tick=1560  pitch=74.00  yaw=0.00  fov=40.0
+STATE end 17586
+  146 unit identities. No M1c defaults, instances or entities.
+  unit=101 count=1 first SimId=2
+  unit=107 count=1 first SimId=4
+  unit=108 count=1 first SimId=10
+  unit=109 count=5 first SimId=18
+  unit=106 count=1 first SimId=52
+  unit=111 count=2 first SimId=29
+  unit=113 count=3 first SimId=150
+ORDINARY end Tick=17586 finished=True winner=1
+Panel pixels 978785
+ai-final  tick=17586  pitch=74.00  yaw=0.00  fov=40.0
+COMPLETE

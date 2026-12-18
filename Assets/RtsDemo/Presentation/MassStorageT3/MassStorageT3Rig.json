@@ -1,0 +1,39 @@
+{
+  "id": 172,
+  "cells": 1,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Input",
+          "point": [
+            0.0,
+            -0.792,
+            -0.911
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": []
+    },
+    {
+      "name": "Magazine",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "CargoLatch",
+          "point": [
+            0.0,
+            0.26,
+            0.783
+          ]
+        }
+      ]
+    }
+  ]
+}

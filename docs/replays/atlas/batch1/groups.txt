@@ -1,0 +1,49 @@
+PASS 27 layouts and 18 prior variants, 14 poses, 3 levels, 8442 instances, no inter-model mesh intersections
+Phases: 0, 0.125, 0.135, 0.25, 0.325, 0.4, 0.44, 0.5, 0.56, 0.6, 0.675, 0.75, 0.865, 0.875
+site  102, 115, 116, 168, 125, 126, 127, 169, 118
+site (before)  102, 115, 116, 168, 125, 126, 127, 169, 118
+changes  116, 118
+changes (before)  116, 118
+tanks  111, 102, 125
+support  123, 115, 126
+air  124, 116, 127
+air (before)  124, 116, 127
+engineers  106, 168, 169
+walker  125, 118
+walker (before)  125, 118
+t2  102, 115, 116, 168
+t2 (before)  102, 115, 116, 168
+t3  125, 126, 127, 169, 118
+t3 (before)  125, 126, 127, 169, 118
+parade  111, 123, 124, 106, 113, 102, 115, 116, 168, 125, 126, 127, 169, 118
+parade (before)  111, 123, 124, 106, 113, 102, 115, 116, 168, 125, 126, 127, 169, 118
+base  175, 108, 171, 167, 147, 106, 111, 102, 115, 116, 168, 125, 126, 127, 169, 118
+base (before)  175, 108, 171, 167, 147, 106, 111, 102, 115, 116, 168, 125, 126, 127, 169, 118
+changes/front  116, 118
+changes/front (before)  116, 118
+changes/side  116, 118
+changes/side (before)  116, 118
+tanks/front  111, 102, 125
+tanks/side  111, 102, 125
+support/front  123, 115, 126
+support/side  123, 115, 126
+air/front  124, 116, 127
+air/front (before)  124, 116, 127
+air/side  124, 116, 127
+air/side (before)  124, 116, 127
+engineers/front  106, 168, 169
+engineers/side  106, 168, 169
+walker/front  125, 118
+walker/front (before)  125, 118
+walker/side  125, 118
+walker/side (before)  125, 118
+t2/front  102, 115, 116, 168
+t2/front (before)  102, 115, 116, 168
+t2/side  102, 115, 116, 168
+t2/side (before)  102, 115, 116, 168
+t3/front  125, 126, 127, 169, 118
+t3/front (before)  125, 126, 127, 169, 118
+t3/side  125, 126, 127, 169, 118
+t3/side (before)  125, 126, 127, 169, 118
+33e4c86658df01891b2188769a2f6da78e482fd177659ef92dfb349b70e8d204  models.json
+ea561407893a9702293fedda7fdbb633fb8dbebdd468e4236ce1ab7d26044d21  data.gz

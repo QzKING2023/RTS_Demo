@@ -1,0 +1,81 @@
+{
+  "id": 174,
+  "cells": 2,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Power",
+          "point": [
+            0.0,
+            -0.8105,
+            -0.9245
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": []
+    },
+    {
+      "name": "Collet",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Charge",
+          "point": [
+            0.0,
+            0.0165,
+            0.5255
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lift",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Output",
+          "point": [
+            0.0,
+            0.494,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DieL",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "DieContactL",
+          "point": [
+            -0.305,
+            0.0015,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DieR",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "DieContactR",
+          "point": [
+            0.305,
+            0.0015,
+            0.0
+          ]
+        }
+      ]
+    }
+  ]
+}

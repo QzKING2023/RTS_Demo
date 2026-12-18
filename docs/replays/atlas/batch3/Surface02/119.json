@@ -1,0 +1,19 @@
+{
+  "id": 119,
+  "version": "v02-p01",
+  "name": "Ironclad",
+  "receiver": "4b83ac4bd5ea9bd6dc9dbc1f19506b390e1dd44ceb95dbda159edc829c153295",
+  "source": "b72023a127cdce6a4589428597d4f4544beda14720cbe3846762fa18964b153b",
+  "triangles": [
+    27666,
+    6932,
+    1102
+  ],
+  "parts": 17,
+  "sockets": 26,
+  "files": {
+    "Ironclad.fbx": "2f67f192e1445282799a3c5407939ef3f9d285a56f8c699c75d39f1ea88ccc13",
+    "IroncladAO.png": "9b6155a2f1bb25e8248648df70ea20b376cddf37e0a7ef8cea5fa7a38ede9f3e",
+    "IroncladRig.json": "d4978949902868da0462b6a1a5def8cbd7fb097fbe0818f4edab73fadd3b4d81"
+  }
+}

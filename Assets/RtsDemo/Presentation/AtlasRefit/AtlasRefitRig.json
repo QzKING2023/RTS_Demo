@@ -1,0 +1,229 @@
+{
+  "id": 0,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Float",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            -0.913,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MineLift",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "RailStop",
+          "point": [
+            -0.78,
+            0.53,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MineCrown",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "BridgeTop",
+          "point": [
+            0.0,
+            0.601,
+            0.563
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AirDeck",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Deck",
+          "point": [
+            -0.159667,
+            0.575,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Slipway",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Slip",
+          "point": [
+            -0.147333,
+            -0.045,
+            0.468
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DockLift",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "DockSpine",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "DockHull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "FrontL",
+          "point": [
+            0.680667,
+            -0.996333,
+            0.637667
+          ]
+        },
+        {
+          "name": "FrontR",
+          "point": [
+            -0.680667,
+            -0.996333,
+            0.637667
+          ]
+        },
+        {
+          "name": "RearL",
+          "point": [
+            0.680667,
+            -0.996333,
+            -0.637667
+          ]
+        },
+        {
+          "name": "RearR",
+          "point": [
+            -0.680667,
+            -0.996333,
+            -0.637667
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BridgeWings",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "BridgeFins",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "SealedBay",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Bastion",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Keep",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Crest",
+          "point": [
+            0.0,
+            0.1066,
+            0.4414
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Aerial",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Scanner",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Focus",
+          "point": [
+            0.0,
+            0.552154,
+            0.182253
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Parked",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "FoldedFocus",
+          "point": [
+            0.0,
+            0.241,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CoreHull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "AftL",
+          "point": [
+            0.696,
+            -0.9976,
+            -0.704
+          ]
+        },
+        {
+          "name": "AftR",
+          "point": [
+            -0.696,
+            -0.9976,
+            -0.704
+          ]
+        },
+        {
+          "name": "ForeL",
+          "point": [
+            0.696,
+            -0.9976,
+            0.704
+          ]
+        },
+        {
+          "name": "ForeR",
+          "point": [
+            -0.696,
+            -0.9976,
+            0.704
+          ]
+        }
+      ]
+    }
+  ]
+}

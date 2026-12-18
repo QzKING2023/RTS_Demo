@@ -1,0 +1,53 @@
+Atlas 02 · Unity 6000.7.0f1 · EditMode · 2026-12-17
+本轮按最终用例清单记录，141 的离舱行程用例以 0.605 的最新参数计。保留两次运行的实际计数。
+
+Builds/AtlasBatch2/Checks/redesign.xml  43/43 passed  0 failed  sha256 ff12adbf4fc9dcc276500c8f49dfcbf44e28607d2fe13ba4792e9c9a92981906
+Builds/AtlasBatch2/Checks/release.xml  38/38 passed  0 failed  sha256 c2e65d8518c091a909bbfc45f6f9d2777590d806c65e3e055b9e0f7dfc00f015
+
+新增五架喷口方向、回正与进度检查，另查 140 两组六联装火箭巢及机炮分离。
+141 延长离舱行程后复测 38 项 AtlasAircraftArtTests。
+PASS 43/43 distinct EditMode cases by latest execution.
+
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.AircraftColumnsCanSwitchBetweenExistingAndNewModelsWithoutLeavingGhosts
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.AllHooksClearTheHatchBeforeLoweringAndRetractBeforeLanding(129,1)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.AllHooksClearTheHatchBeforeLoweringAndRetractBeforeLanding(133,2)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.AllHooksClearTheHatchBeforeLoweringAndRetractBeforeLanding(139,4)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.AllSixteenRemainIsolatedIncludingTheExistingPicketAndOspreyIds
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.CuttingRadarPowerLeavesOpticsAndAirframeActive(121)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.CuttingRadarPowerLeavesOpticsAndAirframeActive(134)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.HeavyGunshipHasTwoSixCellPodsIndependentOfItsChinGuns
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(105,1,0.55f,0.6f,False,4,7,1,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(121,3,0.9f,0.9f,True,6,9,0,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(128,1,0.75f,0.8f,False,4,7,0,1)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(129,1,0.9f,1.1f,False,7,12,0,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(130,1,0.45f,0.5f,False,4,7,0,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(131,2,0.75f,0.8f,True,4,8,1,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(132,2,1.0f,1.0f,True,5,9,0,2)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(133,2,1.25f,1.4f,False,19,20,2,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(134,2,0.7f,0.7f,True,6,8,0,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(135,2,0.95f,1.1f,False,6,11,1,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(136,2,0.95f,0.9f,False,6,13,0,1)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(137,3,0.95f,1.0f,True,5,9,2,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(138,3,1.35f,1.3f,True,6,10,0,1)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(139,3,1.65f,1.8f,False,30,28,2,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(140,3,1.2f,1.4f,False,11,27,2,0)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.ImportPreservesDimensionsRigDetailsTintAndAbsolutePoses(141,3,1.2f,1.1f,False,6,13,0,1)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.NozzlesTurnFromCruiseToVerticalAndResetAtEveryDetail(129,2,0.106f,90)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.NozzlesTurnFromCruiseToVerticalAndResetAtEveryDetail(133,4,0.106f,90)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.NozzlesTurnFromCruiseToVerticalAndResetAtEveryDetail(135,2,0.5f,86)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.NozzlesTurnFromCruiseToVerticalAndResetAtEveryDetail(139,6,0.106f,90)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.NozzlesTurnFromCruiseToVerticalAndResetAtEveryDetail(140,4,0.5f,86)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.OneReleasePerPassAndDoorsBeforePayload(128,0.377f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.OneReleasePerPassAndDoorsBeforePayload(132,0.377f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.OneReleasePerPassAndDoorsBeforePayload(136,0.385f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.OneReleasePerPassAndDoorsBeforePayload(138,0.48f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.OneReleasePerPassAndDoorsBeforePayload(141,0.605f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.PairedBarrelsAlternateOnTheirOwnAxes(133,0.052f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.PairedBarrelsAlternateOnTheirOwnAxes(137,0.065f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.PairedBarrelsAlternateOnTheirOwnAxes(139,0.052f)
+release Passed   RtsDemo.Tests.EditMode.AtlasAircraftArtTests.PairedBarrelsAlternateOnTheirOwnAxes(140,0.084f)
+redesign Passed   RtsDemo.Tests.EditMode.UnitArtPreviewTests.AllThreeModelsRepaintForSeatAndPoseOutsidePlayMode
+redesign Passed   RtsDemo.Tests.EditMode.UnitArtPreviewTests.OptInSampleBoundsEncloseTheMovingShapeDuringOverlappingActions(0.0f)
+redesign Passed   RtsDemo.Tests.EditMode.UnitArtPreviewTests.OptInSampleBoundsEncloseTheMovingShapeDuringOverlappingActions(1.0f)
+redesign Passed   RtsDemo.Tests.PaletteConsistencyTests.PaletteAndGeneratedStylesheetMatchArtBible
+redesign Passed   RtsDemo.Tests.PaletteConsistencyTests.SpectatorSceneBuildsWithPaletteMaterialsAndNoPhysics

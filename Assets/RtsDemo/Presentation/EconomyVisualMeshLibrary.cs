@@ -137,7 +137,7 @@ namespace RtsDemo.Presentation
             Graphics.RenderMesh(parameters,mesh,0,matrix);
         }
 
-        public void Attach(EntityManager manager, Entity unit, UnitIdentity identity)
+        public void Attach(EntityManager manager, Entity unit, UnitIdentity identity, bool gantriesInModel = false)
         {
             bool shield = manager.HasComponent<EnergyShield>(unit);
             bool badge = identity.Faction != Faction.Amalgam &&
@@ -150,11 +150,13 @@ namespace RtsDemo.Presentation
                     Badge = badge ? CreateLayer(manager, 2) : Entity.Null
                 });
             if (identity.IsUniversalFactory || manager.HasComponent<UniversalFactoryState>(unit))
+            {
+                if (gantriesInModel) manager.AddComponent<FactoryAppearanceState>(unit);
                 manager.AddComponentData(unit, new UniversalFactoryVisualLinks
                 {
-                    GantryLand = CreateLayer(manager, GantryLandIndex),
-                    GantryAir = CreateLayer(manager, GantryAirIndex),
-                    GantryNaval = CreateLayer(manager, GantryNavalIndex),
+                    GantryLand = CreateLayer(manager, GantryLandIndex, gantriesInModel),
+                    GantryAir = CreateLayer(manager, GantryAirIndex, gantriesInModel),
+                    GantryNaval = CreateLayer(manager, GantryNavalIndex, gantriesInModel),
                     ProgressRing = CreateLayer(manager, ProgressRingIndex),
                     BadgeBg = CreateLayer(manager, FactoryBadgeBgIndex),
                     LabelLand = CreateLayer(manager, LabelLandIndex),
@@ -166,6 +168,7 @@ namespace RtsDemo.Presentation
                     DigitOnes = CreateLayer(manager, DigitStartIndex),
                     PercentGlyph = CreateLayer(manager, PercentGlyphIndex)
                 });
+            }
         }
 
         public static void Detach(EntityManager manager, Entity unit)
@@ -196,6 +199,7 @@ namespace RtsDemo.Presentation
                 DestroyLayer(links.DigitOnes);
                 DestroyLayer(links.PercentGlyph);
                 manager.RemoveComponent<UniversalFactoryVisualLinks>(unit);
+                if (manager.HasComponent<FactoryAppearanceState>(unit)) manager.RemoveComponent<FactoryAppearanceState>(unit);
             }
 
             void DestroyLayer(Entity layer)
@@ -204,11 +208,13 @@ namespace RtsDemo.Presentation
             }
         }
 
-        private Entity CreateLayer(EntityManager manager, int mesh)
+        private Entity CreateLayer(EntityManager manager, int mesh, bool inModel = false)
         {
             var layer = manager.CreateEntity(typeof(LocalTransform), typeof(UnitRenderTransform), typeof(UnitVisualParams));
-            RenderMeshUtility.AddComponents(layer, manager, new RenderMeshDescription(ShadowCastingMode.Off),
-                renderMeshes, MaterialMeshInfo.FromRenderMeshArrayIndices(0, mesh));
+            // Keep one authorized visibility value for both the flat fallback and the 3D cassette.
+            if (inModel) manager.AddComponent<LocalToWorld>(layer);
+            else RenderMeshUtility.AddComponents(layer, manager, new RenderMeshDescription(ShadowCastingMode.Off),
+                    renderMeshes, MaterialMeshInfo.FromRenderMeshArrayIndices(0, mesh));
             return layer;
         }
 

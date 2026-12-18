@@ -1,0 +1,281 @@
+{
+  "textures": [],
+  "authoring": "Constant PBR channels. GLB quantizes roughness and metallic to 8-bit. No external texture maps.",
+  "delivery": "Shared Atlas finish. AO in UV0, palette index and flags in UV1. Only 7 and 10 may change seats.",
+  "materials": {
+    "Gunmetal": {
+      "slot": 1,
+      "role": "submerged hull / dark steel",
+      "seat": false,
+      "sRGB": "#232C36",
+      "authoredMetallic": 0.38,
+      "authoredRoughness": 0.54,
+      "glb": {
+        "baseColorFactor": [
+          0.016807375475764275,
+          0.02518685720860958,
+          0.036889445036649704,
+          1.0
+        ],
+        "metallicFactor": 0.3803921568627451,
+        "roughnessFactor": 0.5411764705882353
+      }
+    },
+    "Ink": {
+      "slot": 0,
+      "role": "ink / seals",
+      "seat": false,
+      "sRGB": "#0B0E12",
+      "authoredMetallic": 0.23,
+      "authoredRoughness": 0.48,
+      "glb": {
+        "baseColorFactor": [
+          0.003346535763899161,
+          0.004391442037410293,
+          0.006048833022857054,
+          1
+        ],
+        "metallicFactor": 0.23,
+        "roughnessFactor": 0.48
+      }
+    },
+    "Mechanism": {
+      "slot": 2,
+      "role": "mechanism / dark deck",
+      "seat": false,
+      "sRGB": "#414B55",
+      "authoredMetallic": 0.58,
+      "authoredRoughness": 0.4,
+      "glb": {
+        "baseColorFactor": [
+          0.052860647023180246,
+          0.07036009569659588,
+          0.09084171118340768,
+          1
+        ],
+        "metallicFactor": 0.58,
+        "roughnessFactor": 0.4
+      }
+    },
+    "Steel": {
+      "slot": 3,
+      "role": "deck / steel",
+      "seat": false,
+      "sRGB": "#636E78",
+      "authoredMetallic": 0.44,
+      "authoredRoughness": 0.46,
+      "glb": {
+        "baseColorFactor": [
+          0.12477181756095049,
+          0.1559264637078274,
+          0.18782077230067787,
+          1
+        ],
+        "metallicFactor": 0.44,
+        "roughnessFactor": 0.46
+      }
+    },
+    "Alloy": {
+      "slot": 13,
+      "role": "exposed alloy",
+      "seat": false,
+      "sRGB": "#8F9CA6",
+      "authoredMetallic": 0.46,
+      "authoredRoughness": 0.42,
+      "glb": {
+        "baseColorFactor": [
+          0.27467731206038465,
+          0.33245153634617935,
+          0.38132601143253014,
+          1
+        ],
+        "metallicFactor": 0.46,
+        "roughnessFactor": 0.42
+      }
+    },
+    "Armor": {
+      "slot": 4,
+      "role": "armor plating",
+      "seat": false,
+      "sRGB": "#ACBBC4",
+      "authoredMetallic": 0.19,
+      "authoredRoughness": 0.54,
+      "glb": {
+        "baseColorFactor": [
+          0.41254261348390375,
+          0.4969329950608704,
+          0.5520114015120001,
+          1
+        ],
+        "metallicFactor": 0.19,
+        "roughnessFactor": 0.54
+      }
+    },
+    "Seat": {
+      "slot": 7,
+      "role": "seat paint",
+      "seat": true,
+      "sRGB": "#00E5FF",
+      "authoredMetallic": 0.16,
+      "authoredRoughness": 0.42,
+      "glb": {
+        "baseColorFactor": [
+          0,
+          0.7835377915261935,
+          1,
+          1
+        ],
+        "metallicFactor": 0.16,
+        "roughnessFactor": 0.42
+      }
+    },
+    "Lamp": {
+      "slot": 9,
+      "role": "fixed navigation light",
+      "seat": false,
+      "sRGB": "#DBF5E4",
+      "authoredMetallic": 0.02,
+      "authoredRoughness": 0.18,
+      "glb": {
+        "baseColorFactor": [
+          0.7083757798916868,
+          0.9130986517934192,
+          0.7758222183174236,
+          1
+        ],
+        "metallicFactor": 0.02,
+        "roughnessFactor": 0.18
+      }
+    },
+    "Stencil": {
+      "slot": 6,
+      "role": "fixed stencils and numerals",
+      "seat": false,
+      "sRGB": "#F1F5F9",
+      "authoredMetallic": 0.03,
+      "authoredRoughness": 0.55,
+      "glb": {
+        "baseColorFactor": [
+          0.8796223968878317,
+          0.9130986517934192,
+          0.9473065367331999,
+          1
+        ],
+        "metallicFactor": 0.03,
+        "roughnessFactor": 0.55
+      }
+    },
+    "Ceramic": {
+      "slot": 5,
+      "role": "ceramic composite",
+      "seat": false,
+      "sRGB": "#D1DAE1",
+      "authoredMetallic": 0.14,
+      "authoredRoughness": 0.49,
+      "glb": {
+        "baseColorFactor": [
+          0.6375968739940326,
+          0.7011018919329731,
+          0.7529422167760779,
+          1
+        ],
+        "metallicFactor": 0.14,
+        "roughnessFactor": 0.49
+      }
+    },
+    "SeatLight": {
+      "slot": 10,
+      "role": "seat light",
+      "seat": true,
+      "sRGB": "#00E5FF",
+      "authoredMetallic": 0.04,
+      "authoredRoughness": 0.17,
+      "glb": {
+        "baseColorFactor": [
+          0,
+          0.7835377915261935,
+          1,
+          1
+        ],
+        "metallicFactor": 0.04,
+        "roughnessFactor": 0.17
+      }
+    },
+    "Warning": {
+      "slot": 8,
+      "role": "fixed warnings",
+      "seat": false,
+      "sRGB": "#FF9719",
+      "authoredMetallic": 0.18,
+      "authoredRoughness": 0.43,
+      "glb": {
+        "baseColorFactor": [
+          1,
+          0.30946892281750854,
+          0.00972121732023785,
+          1
+        ],
+        "metallicFactor": 0.18,
+        "roughnessFactor": 0.43
+      }
+    },
+    "Glass": {
+      "slot": 12,
+      "role": "tinted glass",
+      "seat": false,
+      "sRGB": "#323C46",
+      "authoredMetallic": 0.57,
+      "authoredRoughness": 0.14,
+      "glb": {
+        "baseColorFactor": [
+          0.03189603307301153,
+          0.04518620438567554,
+          0.06124605423161761,
+          1
+        ],
+        "metallicFactor": 0.57,
+        "roughnessFactor": 0.14
+      }
+    },
+    "Beacon": {
+      "slot": 11,
+      "role": "fixed amber beacon",
+      "seat": false,
+      "sRGB": "#FF9719",
+      "authoredMetallic": 0.06,
+      "authoredRoughness": 0.25,
+      "glb": {
+        "baseColorFactor": [
+          1,
+          0.30946892281750854,
+          0.00972121732023785,
+          1
+        ],
+        "metallicFactor": 0.06,
+        "roughnessFactor": 0.25
+      }
+    }
+  },
+  "markings": [
+    "Hull.Belt.Seat",
+    "Hull.Fascia.Seat",
+    "Hull.Perimeter.Lamp",
+    "Hull.AftMark.Stencil",
+    "Hull.Catapult.SeatLight",
+    "Hull.Launch.Stencil",
+    "Hull.Lane.Stencil",
+    "Hull.Touchdown.Stencil",
+    "Hull.WorkPad.Warning",
+    "Hull.Crossing.Stencil",
+    "Hull.Lift.Warning",
+    "Hull.Number.Stencil",
+    "Hull.Sash.Seat",
+    "PointFore.Seat",
+    "Hull.Island.Seat",
+    "Hull.Walk.Lamp",
+    "Hull.Roof.Seat",
+    "Radar.SeatLight",
+    "Hull.Whip.Beacon",
+    "Hull.Numeral.Stencil"
+  ]
+}

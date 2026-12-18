@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>122 巨像 · 尾舱净空预检</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf0ef;color:#12252b;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;--muted:#506267;--cyan:#146c69;--warn:#a33920;--mono:"Cascadia Mono",Consolas,monospace}main{width:min(1416px,95%);margin:0 auto;padding:25px 0 32px}header,.row,nav,.cap,.m,.ctl>label,.sub{display:flex;align-items:center;justify-content:space-between;gap:8px}header{border-bottom:2px solid #17323b;padding-bottom:15px}.eyebrow,.num,output,.tag,td:not(:first-child),.cap span{font-family:var(--mono);font-variant-numeric:tabular-nums}.eyebrow{font-size:13px;color:#116661;letter-spacing:1px;font-weight:bold}.eyebrow b{font-size:14px;letter-spacing:.3px}h1,h2,p{margin:0}h1{font-size:clamp(23px,2.25vw,34px);letter-spacing:.04em;line-height:1.38}h2{font-size:18px}.sub{color:var(--muted);margin:12px 0 18px;font-size:14px}.tag{color:#1d4e54;background:#dce8e7;border-radius:3px;padding:4px 9px;font-size:13px}select,button,input{font:inherit;accent-color:var(--cyan)}select,button{border:1px solid #adbcbb;background:white;padding:6px 11px;color:#223d40;cursor:pointer;border-radius:4px}button:hover,button:focus-visible,select:hover{border-color:var(--cyan);color:var(--cyan)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e59140;outline-offset:2px}nav{justify-content:flex-start;gap:5px;flex-wrap:wrap}nav button{flex:1 0 auto;font-size:14px;padding:9px 5px;white-space:nowrap}nav button.active{background:#193742;color:white;border-color:#193742}nav button.active .num{color:#85dfcd}.num{font-weight:700;margin-right:3px}.grid{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:14px;margin-top:12px}.plate{background:#12232c;color:white;padding:19px;display:flex;flex-direction:column;border-radius:6px}.plate h2{font-weight:600;font-size:21px}.minor{color:#aac2cb;font-size:13px}.flag{font-weight:bold;color:#7bdfc3;white-space:nowrap}.flag.bad,.bad{color:#ff9f7d}.views{display:grid;grid-template-columns:43fr 57fr;gap:12px;margin:14px 0;flex:1}.view{display:flex;min-width:0;flex-direction:column;border:1px solid #354b57;background:#172e39}.cap{padding:7px 12px;font-size:13px;color:#d2e6e8;border-bottom:1px solid #384e58}.cap span{color:#acc5ce}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}.surface{min-height:236px;position:relative;flex:1}.ms{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.m{border-top:1px solid #405761;align-items:baseline;font-size:13px;padding:10px 0 4px;color:#ccdade}.m output{color:white;font-size:19px}.m output.bad{color:#ff9f7d}.foot{border-top:1px solid #354b57;padding-top:11px;margin-top:8px}.legend{display:inline-flex;align-items:center;gap:6px;margin-right:16px}.legend i{width:13px;height:3px;display:inline-block}.ctl{background:white;padding:17px;border:1px solid #d1dcda;border-radius:6px}.ctl button{font-size:13px}.ctl .line{border-top:1px solid #e1e7e6;padding-top:14px;margin-top:9px}.ctl label{margin:11px 0 0;font-size:14px}.ctl output{font-weight:bold;color:#145e5f}input[type=range]{display:block;width:100%;height:21px;margin:2px 0 1px;cursor:pointer}.ctl p,section p,footer{color:var(--muted);font-size:13px}.ctl p{margin-top:11px}.ctl .row+label{margin-top:10px}.presets{display:flex;gap:6px;margin-top:11px}.presets button{flex:1}.table{margin-top:16px;background:#fff;border:1px solid #d0dbd9;padding:17px;border-radius:6px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px;margin:10px 0}th,td{text-align:right;padding:7px 9px}th{color:#54686c;font-size:13px;font-weight:500;background:#f0f4f3}td{border-top:1px solid #e2e9e8}td:first-child,th:first-child{text-align:left}tr.active td{background:#e0f2ee;color:#0a5550}td button{background:none;color:inherit;border:0;font-size:14px;padding:0}td button:hover{text-decoration:underline}td.hit,tr.active td.hit{color:var(--warn);font-weight:bold}.table p{max-width:1050px}.pill{color:#125f55;padding:5px 9px;background:#e0f1e9;font-size:13px;font-weight:bold;border-radius:3px}.pill.bad{background:#fce7df;color:var(--warn)}footer{margin-top:15px;line-height:1.8}summary{cursor:pointer;color:#244f59;font-weight:bold}details p{padding:5px 0 2px}.nowrap{white-space:nowrap}
+@media(max-width:1120px){.grid{grid-template-columns:1fr}.ctl{display:grid;grid-template-columns:repeat(3,1fr);column-gap:22px}.ctl .row,.ctl p,.ctl .presets{grid-column:1/-1}.ctl .line{grid-row:4}.ctl label:nth-of-type(1){grid-row:2;grid-column:1}.ctl label:nth-of-type(2){grid-row:2;grid-column:2}.ctl input:nth-of-type(1){grid-row:3;grid-column:1}.ctl input:nth-of-type(2){grid-row:3;grid-column:2}.ctl label:nth-of-type(n+3){grid-row:5}.ctl input:nth-of-type(n+3){grid-row:6}.surface{min-height:260px}}
+@media(max-width:700px){main{width:94%;padding-top:15px}header,.sub,.table>.row{align-items:flex-start;flex-direction:column}.sub{margin-bottom:11px}.grid,.views{grid-template-columns:1fr}.plate,.table,.ctl{padding:12px}.views{gap:8px;margin:11px 0}.surface{min-height:198px}.plate h2{font-size:17px}nav button{font-size:13px;flex-basis:30%}.flag{font-size:13px}.ms{gap:6px}.m{flex-direction:column;gap:0}.m output{font-size:17px}.ctl{column-gap:12px}.ctl label{font-size:13px;flex-wrap:wrap}.tag{font-size:12px}.minor{font-size:12px}.ctl output{font-size:13px}.ctl .row+label{margin-top:10px}.legend{margin-right:7px}th,td{padding:7px 6px}.eyebrow{font-size:12px}}
+@media(min-width:1121px){.surface{min-height:294px}}
+</style></head><body>
+<main>
+<header><div><div class="eyebrow">ATLAS &nbsp; / &nbsp; 122 &nbsp; · &nbsp; COLOSSUS</div><h1>移动工厂的尾舱要留多大？</h1></div><div class="tag">Unity 6000.7.0f1　/　七款陆军实测</div></header>
+<div class="sub"><p>按车体中心线对准出口，试算收拢状态下的开口和装配空间。尺寸均为世界单位。</p><label class="nowrap">比例　<select id="scale"><option value="designScale">02B 设计半径</option><option value="products">已验收展示半径</option></select></label></div>
+<nav aria-label="切换出舱车型" id="units"></nav>
+<div class="grid">
+<div class="plate">
+<div class="row"><h2 id="title"></h2><div class="flag" id="fit" role="status"></div></div>
+<div class="minor" id="caption"></div>
+<div class="views">
+<div class="view"><div class="cap"><b>出口正视</b><span id="front"></span></div><div class="surface"><canvas id="a" aria-label="车辆正视与尾舱门框的相对位置"></canvas></div></div>
+<div class="view"><div class="cap"><b>装配区侧视</b><span id="side"></span></div><div class="surface"><canvas id="b" aria-label="车辆侧视与装配区的相对位置"></canvas></div></div>
+</div>
+<div class="ms"><div class="m">单侧最小余量 <output id="dw"></output></div><div class="m">顶部余量 <output id="dh"></output></div><div class="m">纵向总余量 <output id="dl"></output></div></div>
+<div class="minor foot"><span class="legend"><i style="background:#70d5c6"></i>拟定舱壁</span><span class="legend"><i style="background:#f7b566"></i>车辆外缘</span><span class="legend"><i style="background:#ff8463"></i>空间不足</span>网格间隔 0.25</div>
+</div>
+<div class="ctl">
+<div class="row"><h2>当前姿态</h2><button id="zero">回正</button></div>
+<label for="yaw">偏航 <output id="yv"></output></label><input type="range" id="yaw" min="-5" max="5" step="1" value="0">
+<label for="pitch">俯仰 <output id="pv"></output></label><input type="range" id="pitch" min="-8" max="8" step="1" value="0">
+<div class="row line"><h2>预留空间</h2><button id="reset">恢复建议值</button></div>
+<label for="w">净宽 <output id="wv"></output></label><input type="range" id="w" min="1" max="3.6" step=".05" value="2.60">
+<label for="h">净高 <output id="hv"></output></label><input type="range" id="h" min=".9" max="3" step=".05" value="2.15">
+<label for="l">净长 <output id="lv"></output></label><input type="range" id="l" min="1.3" max="5" step=".05" value="3.80">
+<div class="presets"><button id="tilt">试最大偏角</button><button id="tight">试窄舱</button></div>
+<p>调姿态看单车，调舱体看下表。车体最低点贴底，车头朝右。图中的舱壁仅用于测量。</p>
+</div>
+</div>
+<section class="table">
+<div class="row"><h2>哪款车决定舱门尺寸？</h2><div class="pill" id="count"></div></div>
+<p>每车取三个细节档的顶点并集。偏航 −5° 至 5°、俯仰 −8° 至 8°，每隔 1° 测一次。后三列分别取 187 种姿态中的最大值。</p>
+<div class="scroll"><table><thead><tr><th>点击切换</th><th>半径</th><th>平置宽</th><th>平置高</th><th>平置长</th><th>所需净宽</th><th>所需净高</th><th>所需净长</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="why"></p>
+</section>
+<footer><details><summary>口径和限制</summary><p>图形来自七份现有 Unity Prefab 的近景三角网格，使用 Atlas 色板做示意着色。所有数字都使用三个细节档，比较使用未舍入值。净宽为中心线至较远一侧的两倍，纵向允许按当前外缘居中。正俯仰表示车头抬起。展示版的 113、123、124 半径均为 0.60，02B 设计版分别为 0.40、0.65、0.55。</p>
+<p>图中没有 122 成品、真实门框、坡面或机械臂。角度和开口是首稿建议。实际交付还要检查运动扫掠、接地、地形和离厂路径。无游戏数据写入。</p></details></footer>
+</main><script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), val=id=>Number($(id).value), set=(id,t)=>$(id).textContent=t;
+const names={111:'轻型坦克',113:'侦察车',123:'轻型机动火炮',124:'轻型防空车',102:'主战坦克',115:'机动火炮',116:'自行防空系统'};
+const colors=data.palette.map(hex=>hex.match(/../g).map(s=>Math.sqrt(parseInt(s,16)/255)*215+10));
+colors[7]=[62,165,225];colors[10]=[134,221,255];
+let current=115;const cache={};
+function model(id){
+ if(cache[id])return cache[id];
+ const bytes=Uint8Array.from(atob(data.models[id]),c=>c.charCodeAt(0)), view=new DataView(bytes.buffer);
+ let k=0;const int=()=>{k+=4;return view.getInt32(k-4,true)}, f=()=>{k+=4;return view.getFloat32(k-4,true)};
+ const verts=[],tris=[];
+ while(k<bytes.length){
+   const draw=bytes[k++],n=int(),base=verts.length/3;
+   for(let i=0;i<n;i++)verts.push(f(),f(),f());
+   if(draw){const count=int();for(let i=0;i<count;i++)tris.push(3*(base+int()),3*(base+int()),3*(base+int()),bytes[k++])}
+ }
+ return cache[id]={verts:new Float32Array(verts),tris:new Int32Array(tris)};
+}
+function pose(row){
+ const {verts, tris}=model(row.id), out=new Float32Array(verts.length);
+ const toRad=Math.PI/180, yaw=val('yaw')*toRad, pitch=-val('pitch')*toRad;
+ const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch);
+ let low=Infinity,high=-Infinity,front=-Infinity,rear=Infinity,half=0;
+ for(let k=0;k<verts.length;k+=3){
+   const x=verts[k]*row.radius,y=verts[k+1]*row.radius,z=verts[k+2]*row.radius;
+   const h=a*y-b*z,t=b*y+a*z,u=c*x+s*t,v=c*t-s*x;
+   out[k]=u; out[k+1]=h; out[k+2]=v;
+   half=Math.max(half,Math.abs(u)); low=Math.min(low,h); high=Math.max(high,h);
+   front=Math.max(front,v);rear=Math.min(rear,v);
+ }
+ return {out,tris,low,depth:(front+rear)/2,width:2*half,height:high-low,length:front-rear};
+}
+// Orthographic rasterization with a depth buffer keeps the offline page independent of WebGL.
+function paint(canvas,side,shape,scale){
+ const {out,tris,low,depth,width,height,length}=shape;
+ const dpr=2;
+ const cw=canvas.clientWidth,ch=canvas.clientHeight;
+ const w=canvas.width=Math.round(cw*dpr),h=canvas.height=Math.round(ch*dpr),ctx=canvas.getContext('2d');
+ const cx=w/2, unit=scale*dpr, door=val(side?'l':'w'), dh=val('h'), req=side?length:width;
+ const floor=h*.53+Math.min((h*.38),unit*Math.max(dh,height)/2);
+ ctx.lineWidth=1;ctx.strokeStyle='#223e4b';
+ for(let j=-Math.ceil(w/(unit*.5));j<=Math.ceil(w/(unit*.5));j++){
+   const x=cx+.25*unit*j;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()
+ }
+ for(let j=-2;j<=Math.ceil(h/(unit*.25));j++){const y=floor-.25*j*unit;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ ctx.save();ctx.fillStyle='#6bd4ca0b';ctx.fillRect(cx-unit*door/2,floor-unit*dh,door*unit,dh*unit);
+ ctx.strokeStyle='#61838d';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo(0,floor);ctx.lineTo(w,floor);ctx.stroke();
+ ctx.setLineDash([5*dpr,5*dpr]);ctx.strokeStyle='#65838e';ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx,h);ctx.stroke();ctx.restore();
+ const img=ctx.getImageData(0,0,w,h),buf=img.data,zbuf=new Float32Array(w*h).fill(-Infinity);
+ const p=new Float32Array(out.length);
+ for(let i=0;i<out.length;i+=3){
+   p[i]=cx+(side?out[i+2]-depth:out[i])*unit;
+   p[i+1]=floor-(out[i+1]-low)*unit;p[i+2]=side?-out[i]:out[i+2];
+ }
+ for(let i=0;i<tris.length;i+=4){
+   let A=tris[i],B=tris[i+1],C=tris[i+2],x=p[A],y=p[A+1],z=p[A+2];
+   let dx=p[B]-x,dy=p[B+1]-y,dz=p[B+2]-z,ex=p[C]-x,ey=p[C+1]-y,ez=p[C+2]-z;
+   let det=dx*ey-dy*ex;if(Math.abs(det)<1e-5)continue;
+   let x0=Math.max(0,Math.floor(Math.min(x,p[B],p[C]))),x1=Math.min(w-1,Math.floor(Math.max(x,p[B],p[C])));
+   let y0=Math.max(0,Math.floor(Math.min(y,p[B+1],p[C+1]))),y1=Math.min(h-1,Math.floor(Math.max(y,p[B+1],p[C+1])));
+   let nx=(dy*ez-dz*ey)*unit/det,ny=(dz*ex-dx*ez)*unit/det;
+   const col=colors[tris[i+3]], light=.72+.72*Math.max(0,(.63-.43*nx-.68*ny)/Math.sqrt(nx*nx+ny*ny+1));
+   for(let j=y0;j<=y1;j++)for(let k=x0;k<=x1;k++){
+     const u=((k+.5-x)*ey-(j+.5-y)*ex)/det,v=((j+.5-y)*dx-(k+.5-x)*dy)/det;
+     if(u<-.00001||v<-.00001||u+v>1.00001)continue;
+     const q=z+u*dz+v*ez,ix=j*w+k;
+     if(q<=zbuf[ix])continue;zbuf[ix]=q;
+     const outOfBounds=Math.abs(k-cx)>door*unit/2||j<floor-dh*unit;
+     buf[4*ix]=outOfBounds?255:col[0]*light+8;buf[4*ix+1]=outOfBounds?121:col[1]*light+10;buf[4*ix+2]=outOfBounds?81:col[2]*light+12;
+     buf[4*ix+3]=255;
+   }
+ }
+ ctx.putImageData(img,0,0);
+ ctx.strokeStyle=(dh<height||door<req)?'#ff8463':'#70d5c6';ctx.lineWidth=dpr*2;
+ ctx.beginPath();ctx.moveTo(cx-door*unit/2,floor);ctx.lineTo(cx-door*unit/2,floor-dh*unit);ctx.lineTo(cx+door*unit/2,floor-dh*unit);ctx.lineTo(cx+door*unit/2,floor);ctx.stroke();
+ ctx.strokeStyle='#f7b566';ctx.lineWidth=dpr;ctx.setLineDash([4*dpr,4*dpr]);ctx.strokeRect(cx-req*unit/2,floor-height*unit,req*unit,height*unit);
+ ctx.fillStyle='#d7e7ea';ctx.font=12*dpr+'px Consolas, monospace';ctx.textAlign='center';
+ ctx.fillText(req.toFixed(3)+' × '+height.toFixed(3),cx,Math.min(h-5*dpr,floor+18*dpr));
+}
+function render(){
+ const rows=data[$('scale').value], row=rows.find(d=>d.id===current);
+ const shape=pose(row), w=val('w'),h=val('h'),l=val('l');
+ for(const k of ['w','h','l']) set(k+'v',val(k).toFixed(2));
+ set('pv',val('pitch')+'°');set('yv',val('yaw')+'°');
+ set('title',current+'　'+names[current]);
+ set('caption','当前车宽 '+shape.width.toFixed(3)+'　高 '+shape.height.toFixed(3)+'　长 '+shape.length.toFixed(3));
+ set('front',w.toFixed(2)+' × '+h.toFixed(2));set('side',l.toFixed(2)+' × '+h.toFixed(2));
+ const margins=[(w-shape.width)/2,h-shape.height,l-shape.length];
+ const clear=margins.every(x=>x>=0);
+ set('fit',clear?'当前姿态可容纳':'当前姿态空间不足');$('fit').classList.toggle('bad',!clear);
+ margins.forEach((v,i)=>{const id=['dw','dh','dl'][i];set(id,(v>=0?'+':'−')+Math.abs(v).toFixed(3));$(id).classList.toggle('bad',v<0)});
+ const scale=Math.min(($('a').clientWidth-26)/Math.max(3.0,w,shape.width),($('b').clientWidth-26)/Math.max(4.1,l,shape.length),
+  (Math.min($('a').clientHeight,$('b').clientHeight)-50)/Math.max(h,shape.height,2.15));
+ if(scale>0){paint($('a'),false,shape,scale);paint($('b'),true,shape,scale)}
+ let good=0, html='';
+ for(const r of rows){
+   const limit=[r.sweptWidth>w,r.sweptHeight>h,r.sweptLength>l];
+   if(!limit.some(Boolean))good++;
+   html+='<tr class="'+(current===r.id?'active':'')+'"><td><button data-id="'+r.id+'"><span class="num">'+r.id+'</span> '+names[r.id]+'</button></td>'+
+   [r.radius,r.centeredWidth,r.height,r.length,r.sweptWidth,r.sweptHeight,r.sweptLength].map((v,i)=>'<td class="'+(limit[i-4]?'hit':'')+'">'+(limit[i-4]?'超 ':'')+v.toFixed(i?3:2)+'</td>').join('')+'</tr>';
+ }
+ if($('rows').innerHTML!==html)$('rows').innerHTML=html;
+ set('count',good+' / 7 款容纳全部采样姿态');$('count').classList.toggle('bad',good!==7);
+ const top=rows.reduce((a,b)=>a.height>b.height?a:b);
+ set('why','平置时，最高的是 '+top.id+' '+names[top.id]+'（'+top.height.toFixed(3)+'）。计入偏航和俯仰后，115 的长炮管抬高了净高需求，三项最大值都来自 115。');
+ for(const btn of $('units').children){const active=Number(btn.dataset.id)===current;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',active)}
+}
+for(const row of data.designScale){
+ const button=document.createElement('button');button.dataset.id=row.id;
+ button.innerHTML='<span class="num">'+row.id+'</span> '+names[row.id];
+ $('units').append(button)
+}
+for(const el of [$('units'),$('rows')]) el.addEventListener('click',e=>{const b=e.target.closest('button');if(b){current=Number(b.dataset.id);render()}});
+let task;function redraw(){cancelAnimationFrame(task);task=requestAnimationFrame(render)}
+for(const el of document.querySelectorAll('input,select'))el.addEventListener('input',redraw);
+function adjust(o){for(const [k,v] of Object.entries(o))$(k).value=v;render()}
+$('zero').onclick=()=>adjust({yaw:0,pitch:0});
+$('reset').onclick=()=>adjust({w:2.6,h:2.15,l:3.8});
+$('tilt').onclick=()=>adjust({yaw:5,pitch:8});
+$('tight').onclick=()=>adjust({w:2,h:1.6,l:3});
+new ResizeObserver(redraw).observe($('a').parentElement);render();
+</script></body></html>

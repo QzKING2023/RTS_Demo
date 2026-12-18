@@ -1,0 +1,27 @@
+{
+  "design": {
+    "114": {"version":"v03", "dateUTC":"2026-12-18", "round":"DD-03", "record":"三款 v03 造型和同屏比例均确认"},
+    "117": {"version":"v03", "dateUTC":"2026-12-18", "round":"DD-03", "record":"三款 v03 造型和同屏比例均确认"},
+    "142": {"version":"v03", "dateUTC":"2026-12-18", "round":"DD-03", "record":"三款 v03 造型和同屏比例均确认"},
+    "119": {"version":"v02", "dateUTC":"2026-12-18", "round":"BB-02", "record":"确认 119 的 v2 造型"},
+    "143": {"version":"v02", "dateUTC":"2026-12-18", "round":"CV-02", "record":"我认为当前的造型合格，可以全部进入 bpy 精修环节。"},
+    "144": {"version":"v02", "dateUTC":"2026-12-18", "round":"CV-02", "record":"我认为当前的造型合格，可以全部进入 bpy 精修环节。"},
+    "104": {"version":"v03", "dateUTC":"2026-12-18", "round":"SS-03", "record":"虽然艇首的鱼雷管盖略有穿模，但无伤大雅，通过。"},
+    "120": {"version":"v03", "dateUTC":"2026-12-18", "round":"SS-03", "record":"虽然艇首的鱼雷管盖略有穿模，但无伤大雅，通过。"}
+  },
+  "scale":[{"round":"DD-03","approved":["114-v03","117-v03","142-v03"],"plate":"destroyers-v03.png"},
+           {"round":"surface-02","approved":["143-v02","144-v02","119-v02","114-v03","117-v03","142-v03"],"ships":1.0,
+            "deckAircraft":0.55,"position":"lane","aircraft":{"143":131,"144":138},"plate":"surface-55.png"},
+           {"round":"SS-03","approved":["104-v03","120-v03"],"plate":"subs-v03.png"}],
+  "modeling":{
+    "114":"v03-p02", "117":"v03-p01", "142":"v03-p01",
+    "143":"v02-p01", "144":"v02-p01", "119":"v02-p01",
+    "104":"v03-p01", "120":"v03-p01"
+  },
+  "acceptance":[
+    {"round":"Surface02","dateUTC":"2026-12-18","ships":[114,117,142,143,144,119],
+     "sameScale":true,"record":"六舰本轮精修与同屏均通过"},
+    {"round":"Submerged01","dateUTC":"2026-12-18","ships":[104,120],
+     "sameScale":true,"record":"104、120 v03-p01 精修和同屏均通过"}
+  ]
+}

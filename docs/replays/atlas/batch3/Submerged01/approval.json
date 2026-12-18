@@ -1,0 +1,14 @@
+{
+  "round": "Submerged01",
+  "dateUTC": "2026-12-18",
+  "ships": [
+    104,
+    120
+  ],
+  "sameScale": true,
+  "record": "104、120 v03-p01 精修和同屏均通过",
+  "versions": {
+    "104": "v03-p01",
+    "120": "v03-p01"
+  }
+}

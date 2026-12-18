@@ -1,0 +1,21 @@
+{
+  "snapshot": "cc8acfc69c030e9df05cbd655db8f2f4e8b972cf9891fc7b36d3c73b893adc29",
+  "version": "v03-p02",
+  "firstFbx": "496c198b7039d939e4d0505f4d9e45ec36d541fcdcf07e1cc56ca4fb9f57d79f",
+  "rebuiltFbx": "6d40be3110d64f1c3736512154356cf0eba532a424e0533c385afd907a0efba1",
+  "meshCount": 120,
+  "channels": [
+    "matrix",
+    "positions",
+    "indices",
+    "triangles",
+    "normals",
+    "materials",
+    "uv"
+  ],
+  "meshDigest": "6f6fe35c5343a4d909f3515d9d9a5c31fe47f68b8c8e252a700600c4ffe85c31",
+  "matchingFiles": {
+    "ColossusRig.json": "f2fd6d89db7ad97bf1e7b96a9304d686a244395b55c1b5bdb86b413950bdb7bf",
+    "ColossusAO.png": "671be52a2faf020b2583bdc3a42d806dfd4fb2e274000692dadb1b0a7a504ace"
+  }
+}

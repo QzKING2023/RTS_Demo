@@ -1,0 +1,6 @@
+M1d | isolated land studies | f35e3a8ee43b49a1a786038e9bc3c429 | 1920x1440 | Direct3D12 | NVIDIA GeForce RTX 5070 Laptop GPU
+arc-near-43 ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0778 mode=native
+arc-profile-43 ids=160,161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0382 mode=native
+161-near-43 ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0963 mode=native
+161-profile-43 ids=161 Lod0 tick=0 pitch=55.00 yaw=352.00 fov=40.0 margin=0.0382 mode=native
+COMPLETE

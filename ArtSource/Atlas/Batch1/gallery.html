@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas · 第 1 批移动单位 | 建模定稿</title>
+<style>
+:root{color-scheme:dark;--paper:#ebf2f6;--ice:#a7bcc9;--accent:#5ce6ef;--edge:#2e414e;--base:#0d151c;--panel:#15222c;--mono:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}html{scroll-padding-top:25px}body{margin:0;font:15px/1.65 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:var(--base);color:var(--paper)}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3{line-height:1.28}a{color:inherit;text-decoration:none}
+a:hover{color:var(--accent)}a:focus-visible,button:focus-visible{outline:2px solid white;outline-offset:3px}
+main,nav{width:min(1520px,92vw);margin:auto}header{border-bottom:1px solid var(--edge)}
+nav,.line,.logo,.navlinks,.buttons,.tags,figcaption{display:flex;align-items:center}
+nav,.line,figcaption{justify-content:space-between;gap:18px}
+nav{height:73px}.logo{font-weight:750;font-size:21px;letter-spacing:.14em;gap:10px}.logo svg{width:38px;height:31px}
+.navlinks{gap:26px;color:#cbdae3;font-size:14px}.navlinks a{padding:10px 0}
+.mono,.index,.tag,small{font:13px/1.55 var(--mono);letter-spacing:.05em}
+small{color:var(--ice)}.tag{display:inline-flex;align-items:center;gap:9px;color:#b4c7d1;letter-spacing:.02em}
+.tag:before{content:'';background:var(--accent);width:6px;height:6px;display:block;transform:rotate(45deg)}
+.lead{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:42px 0 25px}
+h1{font-size:clamp(29px,3.35vw,53px);font-weight:650;letter-spacing:.01em;margin-top:5px}
+header .tag{font-family:inherit;font-size:14px}.lead p,.sub,.caption{color:var(--ice)}
+.lead b,.index{color:var(--accent)}.lead p{margin-top:13px}.lead .mono{color:var(--accent);letter-spacing:.14em}
+.buttons{gap:5px;flex-wrap:wrap}.cta,.buttons button,.link{border:1px solid var(--edge);background:transparent;color:#c8d9e3;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit;border-radius:4px}
+.buttons button,.link{padding:7px 14px;font-size:14px;gap:12px;white-space:nowrap}
+.buttons button:hover,.link:hover{border-color:#5e8f9a;color:#ebfeff}
+button[aria-pressed=true]{background:#153441;border-color:#367b84;color:var(--accent)}
+.cta{padding:12px 21px;font-weight:650;background:#6de7ed;color:#0a232a;white-space:nowrap;gap:24px;border:0}
+.cta:hover{background:#bcfbff;color:#041315}.cta span{font-size:20px;line-height:1}
+.board{display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,23vw,358px);border:1px solid var(--edge);border-radius:6px;overflow:hidden;background:var(--panel)}
+.panel{padding:clamp(18px,2.05vw,34px);align-self:center;min-width:0}
+.panel h2{font-size:24px;margin:.3em 0 .75em}.panel p{font-size:14px;color:#c1d2db;margin-bottom:20px}
+.frame{display:flex;align-items:center;justify-content:center;position:relative;background:#111d26;min-width:0}
+.frame img{width:100%;display:block;object-fit:contain}.expand{font-size:22px;line-height:1;position:absolute;bottom:14px;right:14px;background:#0b1824ae;color:white;border:1px solid #ffffff55;padding:7px 9px;border-radius:4px}
+.frame:hover .expand{color:#82ffff;background:#112430}
+#board .frame img{aspect-ratio:1.89}#board .panel{align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+#boards{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+#deployment video{display:block;width:100%;aspect-ratio:16/9;background:#0b141a}
+#deployment .panel{align-self:center}
+#deployment .panel h3{font-size:23px;margin:7px 0 12px}
+#deployment .buttons a{padding:6px 12px}
+#boards [data-key=changes]{grid-column:1/-1}#boards button{padding:6px 0}.panel .line{border-top:1px solid #36505e;margin-top:23px;padding-top:17px}.panel .line a{color:var(--accent);font-weight:600}
+section{margin-top:64px}section h2{font-size:clamp(23px,2vw,32px);font-weight:620}.index{margin-bottom:6px}
+.sub{margin:10px 0 21px;font-size:15px}.modes{padding:13px 0 15px}
+#families{gap:8px}#families button{padding:9px 18px}
+#stage .frame img{aspect-ratio:16/9}
+#stage .panel h3{font-size:24px;margin:6px 0 12px}#stage .panel p{margin-bottom:19px}
+#stills{display:grid;grid-template-columns:1fr;gap:7px}#stills button{justify-content:space-between;text-align:left;padding:10px 13px}#stills button span{font:12px var(--mono);opacity:.76}
+figcaption{font-size:14px;color:#aec3cf;padding:12px 0}figcaption a{white-space:nowrap;color:#ecf5fb}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+article{border:1px solid var(--edge);background:var(--panel);border-radius:5px;overflow:hidden;display:flex;flex-direction:column}
+article img{aspect-ratio:4/3}article .body{padding:18px 20px 19px;flex:1;display:flex;flex-direction:column}
+article h3{font-size:clamp(18px,1.48vw,24px);font-weight:620;margin:9px 0}article .mono{color:var(--accent);font-size:14px}
+article p{color:#b1c4ce;font-size:14px;margin-bottom:15px}article .actions{border-top:1px solid var(--edge);margin-top:auto;padding-top:13px;display:flex;gap:20px;font-size:14px}
+.actions a:first-child{color:var(--accent)}.actions a:hover{text-decoration:underline}article small{white-space:nowrap}
+footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:27px 0 38px;margin-top:48px;color:#a7bcc9;border-top:1px solid var(--edge);font-size:14px}footer a{white-space:nowrap}
+@media(max-width:1120px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel p{font-size:13px}.panel{padding:18px}#board .frame img{aspect-ratio:auto}.panel .line{margin-top:16px;padding-top:13px}#stills button{padding:7px 11px}}
+@media(max-width:920px){.board{grid-template-columns:1fr}.panel{padding:17px 22px}.panel p{margin-bottom:14px}#boards,#stills{display:flex;flex-wrap:wrap}#boards button{padding:7px 13px}.panel h2,#stage .panel h3{margin:6px 0;font-size:20px}.lead{padding:29px 0 22px}.navlinks{gap:14px}.navlinks a{font-size:13px}#families button{padding:7px 10px}section{margin-top:40px}header .tag{display:none}}
+@media(max-width:625px){main,nav{width:92%}nav{height:59px}.logo{font-size:17px;gap:5px}.logo svg{width:26px}.lead{flex-direction:column;align-items:flex-start;gap:15px}.lead p{font-size:14px}.cta{padding:9px 13px;font-size:14px}.navlinks{gap:11px}.sub{font-size:14px;margin-bottom:14px}.panel{padding:16px}.expand{font-size:15px;padding:5px;bottom:9px;right:8px}#grid{grid-template-columns:1fr;gap:13px}#stills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#stills button{padding:9px 4px;font-size:13px;justify-content:center;gap:6px}#stills button span{font-size:11px}.panel .line{gap:10px}.line{gap:12px}.panel .line a{font-size:14px}.line small,figcaption{font-size:12px}#families button{padding:6px 10px;font-size:13px}.modes{padding:0 0 12px}.navlinks a:last-child{display:none}footer{font-size:13px}.tag{font-size:12px}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body id="top">
+<header><nav>
+<a href="#top" class="logo" aria-label="Atlas 首页"><svg viewBox="0 0 43 34" aria-hidden="true"><path fill="#47e5ef" d="M0 32 16 2H27L43 32H33L21.5 10 10 32Z"/><path fill="#d6e2e9" d="M15 32 21.5 20 28 32Z"/></svg>ATLAS</a>
+<div class="navlinks"><a href="#formation">总装</a><a href="#deployment">部署</a><a href="#families-view">系列</a><a href="#individuals">单体</a><a href="Atlas-Batch1-3D.html#site">进入三维 ↗</a></div>
+<span class="tag">9 款建模已验收　·　2026.12.16</span>
+</nav></header>
+<main>
+<div id="formation" class="lead">
+<div><div class="mono">ATLAS &nbsp; / &nbsp; MOBILE &nbsp; 01</div><h1>第 1 批移动单位</h1>
+<p>七款陆军和两款两栖工程兵已定稿。在三维页按 <b>V</b> 可对照 116 与 118 的上轮模型。</p></div>
+<a class="cta" href="Atlas-Batch1-3D.html#site">查看九款三维总装 <span>↗</span></a>
+</div>
+<div class="board" id="board">
+<a class="frame" href="png/site.png" target="_blank" rel="noopener"><img src="jpg/site.jpg" alt="第 1 批九款定稿同屏"><span class="expand" aria-hidden="true">↗</span></a>
+<div class="panel"><small>BLENDER &nbsp; / &nbsp; 同比例</small><h2 id="boardTitle">本批九款</h2>
+<p id="boardNote">前排左起为 102、115、116、168，后排为 125、126、127、169。右侧是 118 攻城机甲。</p>
+<div class="buttons" id="boards" aria-label="总装视图"></div>
+<div class="line"><a id="board3d" href="Atlas-Batch1-3D.html#site">转动查看 ↗</a><small>点击图片看原图</small></div>
+</div></div>
+<section id="deployment">
+<div class="index">01　/　部署</div><h2>从行军到架炮</h2>
+<p class="sub">左侧 115 展开一对后支腿，右侧 126 展开四角支腿。落脚后两车才转动炮架、抬升和后坐。</p>
+<div class="board">
+<div class="frame"><video controls muted playsinline loop preload="metadata" src="deployment.mp4" poster="jpg/urp-support-raise.jpg" aria-label="115 与 126 支腿外伸、下落、抬炮、后坐和收起的预览"></video></div>
+<div class="panel"><small>WINDOWS URP　/　8.2 s</small><h3>部署分解</h3>
+<p>独立模型演示。播放时长仅供观察机构运动。下列五帧可打开原图查看支脚和炮架。</p>
+<div class="buttons" aria-label="分解动作原图">
+<a class="link" target="_blank" rel="noopener" href="png/urp-support-travel.png">行军</a>
+<a class="link" target="_blank" rel="noopener" href="png/urp-support-extend.png">外伸</a>
+<a class="link" target="_blank" rel="noopener" href="png/urp-support-plant.png">落地</a>
+<a class="link" target="_blank" rel="noopener" href="png/urp-support-raise.png">抬升</a>
+<a class="link" target="_blank" rel="noopener" href="png/urp-support-kick.png">后坐</a>
+</div>
+<div class="line"><a href="Atlas-Batch1-3D.html#support">手动调整姿态 ↗</a><a href="deployment.mp4" target="_blank" rel="noopener">原片 ↗</a></div>
+</div></div>
+</section>
+<section id="families-view">
+<div class="index">02　/　系列</div><h2>从三阶轮廓到实机距离</h2>
+<p class="sub">每组先用 Blender 比例图对照，再切换 Windows URP 画面。原生取景保持观战镜头的俯角和距离。</p>
+<div class="modes"><div class="buttons" id="families" aria-label="系列"></div></div>
+<figure><div class="board" id="stage">
+<a class="frame" target="_blank" rel="noopener" href="png/support.png"><img src="jpg/support.jpg" alt="三阶机动火炮"><span class="expand" aria-hidden="true">↗</span></a>
+<div class="panel"><small id="familyIds"></small><h3 id="familyTitle"></h3>
+<p id="familyNote"></p><div id="stills" class="buttons" aria-label="图片来源与镜头"></div>
+<div class="line"><a id="family3d" href="Atlas-Batch1-3D.html#support">旋转本组模型 ↗</a><small id="detail"></small></div></div></div>
+<figcaption><span id="source"></span><a id="original" target="_blank" rel="noopener">打开原图 ↗</a></figcaption></figure>
+</section>
+<section id="individuals">
+<div class="index">03　/　单体</div><h2>九款模型</h2>
+<p class="sub">单体图使用各自的取景范围。三维页可切换细节档、席位色、剪影与姿态，工程兵另有水面预览。</p>
+<div id="grid"></div>
+</section>
+<section id="history">
+<div class="index">04　/　修订记录</div><h2>从五款初稿到两款定稿</h2>
+<p class="sub">第一轮调整了两阶火炮、防空车和攻城机甲。历史页中的 116 为单管 v3，118 为高舱 v4。最终采用双联装 116 v4 和低舱 118 v5。</p>
+<div class="buttons">
+<a class="link" href="Atlas-Batch1-3D.html#changes">两款定稿与上轮对照 ↗</a>
+<a class="link" href="Atlas-FirstReview-3D.html#changes">第一轮三维存档 ↗</a>
+<a class="link" href="png/revisions.png">第一轮五款对照 ↗</a>
+<a class="link" href="png/profiles.png">第一轮侧面 ↗</a>
+</div></section>
+<footer><p>独立美术预览　·　九款均未接入实战。168 与 169 的展示半径暂定为 0.78 和 0.96。</p><a href="#top">回到顶部 ↑</a></footer>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), viewer='Atlas-Batch1-3D.html#';
+const plates={
+ 'mech-update':['118 攻城机甲','左为上轮 v4，右为定稿 v5。驾驶舱降到双肩之间，右臂保留长管单炮，左臂加宽护甲。','118'],
+ 'mech-side':['118 侧面','左为上轮 v4，右为定稿 v5。看前倾的胸甲、后背厚度、前伸的膝关节与分开的脚趾。','118/side'],
+ 'flak-update':['116 自行防空','左为上轮 v3，右为定稿 v4。中置单管改为双联装 40 mm 机炮。两门炮共用低炮架，各自供弹、后坐。','116'],
+ 'flak-front':['116 正面','左为上轮 v3，右为定稿 v4。车体宽度不变。对照炮口间距和两侧护板的位置。','116/front'],
+ changes:['两款同屏','左为 116 v4，右为 118 v5。两款沿用上轮展示半径，按同一比例排列。','changes'],
+ site:['本批九款','前排左起为 102、115、116、168，后排为 125、126、127、169。右侧是 118 攻城机甲。','site'],
+ parade:['合计十四款','前排是已验收的五款 T1，依次为 111、123、124、106、113。中排四款 T2，后排五款 T3。','parade'],
+ 'site-plan':['九款俯视','统一朝向正下方，观察转台、车身和机甲双肩的相对宽度。','site'],
+ 'parade-plan':['十四款俯视','从下到上依次为 T1、T2、T3。五款 T1 沿用已验收的比例。','parade'],
+ t2:['T2 横排','左起为 102 主战坦克、115 机动火炮、116 自行防空系统、168 工程兵。','t2'],
+ t3:['T3 横排','左起为 125 重坦、126 重型机动火炮、127 高级移动防空系统、169 工程兵和 118 机甲。','t3'],
+ base:['基地同屏','左侧为核心基地 175 与通用母厂 108。九款新模型、两辆 T1 参照车与四批已验收建筑共用一个比例。','base'],
+ 'base-plan':['基地俯视','参照建筑保持原有占地格，近景模型朝下。站位只用于比较视觉尺度。','base']
+};
+const families={
+ tanks:['坦克','单管与双管','对照 111 的紧凑车身、102 的斜肩和 125 的双管。俯视时注意车顶的纵向色带。',111],
+ support:['机动火炮','低炮架与支腿','从 123 到 115 的开放式炮架、126 的横置尾舱。切换动作姿态查看两点和四点支撑。',123],
+ air:['移动防空','从高射炮到弹炮结合','124 是轮式轻型双管，116 使用双联装 40 mm 机炮。127 装有两座双联装 30 mm 自动炮和四枚导弹。',124],
+ engineers:['工程兵','单臂与双臂','106 与 168 都是偏置驾驶舱。168 带有卷盘和调平脚，169 的驾驶舱位于双臂之间。',106],
+ walker:['重坦与机甲','低位驾驶舱与右臂炮','125 用于对照尺度。切换至胸甲、单臂和侧面特写，可看 118 两侧的肩甲、驾驶舱与屈膝姿态。',0]
+};
+const modes={
+ studio:['同比例对照','BLENDER','Blender 正交视图　·　统一展示比例'],
+ near:['55° 近景','LOD 0','Windows URP　·　原生近景　·　A1 席位色'],
+ tactical:['65° 战术距离','LOD 2','Windows URP　·　原生战术距离　·　A1 席位色'],
+ active:['动作姿态','LOD 0','Windows URP　·　单独取景　·　B1 席位色'],
+ mid:['中景细节','LOD 1','Windows URP　·　单独取景　·　公共色'],
+ water:['55° 水面','LOD 0','Windows URP　·　原生近景　·　夹爪展开'],
+ front:['防空正面','LOD 0','Windows URP　·　单独取景　·　双联装与弹炮组合'],
+ twin:['双联装特写','LOD 0','Windows URP　·　单独取景　·　116 双联装 40 mm'],
+ cab:['驾驶舱特写','LOD 0','Windows URP　·　单独取景　·　118 前侧'],
+ side:['机甲侧面','LOD 0','Windows URP　·　单独取景　·　118 炮管与后跟'],
+ arm:['单臂特写','LOD 0','Windows URP　·　单独取景　·　118 右侧']
+};
+const special={water:'engineers',front:'air',twin:'air',arm:'walker',cab:'walker',side:'walker'};
+const detail={
+ 102:'宽履带与斜肩装甲，席位色双纹从转台向侧面延伸。',
+ 125:'宽扁上装，双管交替运动。纵带与横带区分上下两层。',
+ 115:'开放式低炮架配长炮管。两只后支脚藏在履带上方，展开后再抬炮。',
+ 126:'长炮架嵌入横置尾舱。四角支腿向两侧伸出后落地支撑。',
+ 116:'双联装 40 mm 机炮共用低炮架。独立后坐，双侧供弹，保留偏置观察镜。',
+ 127:'两座双联装 30 mm 自动炮，外侧各带两枚防空导弹。中部光学头独立可辨。',
+ 168:'偏置驾驶舱、折臂、黄顶调平脚和侧置卷盘。',
+ 169:'双臂分置中央驾驶舱两侧，浮舱和工具可在水面查看。',
+ 118:'驾驶舱嵌入前倾胸甲，双肩拓宽。右臂单门长炮，左臂为护甲与机械手。'
+};
+function options(container,items,pick){
+ const wrap=$(container);
+ for(const [key,row] of Object.entries(items)){
+   const b=document.createElement('button');
+   b.type='button';b.dataset.key=key;b.textContent=row[0];
+   if(container==='stills'){const sub=document.createElement('span');sub.textContent=row[1];b.appendChild(sub)}
+   b.onclick=()=>pick(key);wrap.appendChild(b);
+ }
+}
+function pressed(container,key){
+ for(const button of $(container).children)button.setAttribute('aria-pressed',button.dataset.key===key);
+}
+function photo(block,name,alt){
+ const a=$(block).querySelector('.frame'),img=a.querySelector('img');
+ img.src='jpg/'+name+'.jpg';img.alt=alt;a.href='png/'+name+'.png';
+}
+function plate(key){
+ pressed('boards',key);const [title,tip,group]=plates[key];
+ photo('board',key,title);$('boardTitle').textContent=title;$('boardNote').textContent=tip;
+ $('board3d').href=viewer+group;
+}
+let mode='studio',group='walker';
+function show(){
+ const [label,heading,tip,ref]=families[group];
+ if(special[mode]&&special[mode]!==group)mode='near';
+ const studio=mode==='studio',pair=data.pairs[group],ids=mode==='twin'?[116]:special[mode]==='walker'?[118]:studio&&ref?[ref,...pair]:pair;
+ const key=studio?group:'urp-'+group+'-'+mode;
+ pressed('families',group);pressed('stills',mode);
+ for(const button of $('stills').children){
+   const owner=special[button.dataset.key];
+   button.hidden=!!owner&&owner!==group;
+ }
+ $('familyIds').textContent='ID　'+ids.join('　/　');$('familyTitle').textContent=heading;
+ $('familyNote').textContent=tip;$('source').textContent=modes[mode][2];
+ $('family3d').href=viewer+(ids.length===1?ids[0]:group);$('detail').textContent=studio?'同比例':'2560 × 1440';
+ photo('stage',key,label+' · '+modes[mode][0]);$('original').href='png/'+key+'.png';
+}
+const boardOrder=['site','parade','site-plan','parade-plan','t2','t3','base','base-plan','changes','mech-update','mech-side','flak-update','flak-front'];
+options('boards',Object.fromEntries(boardOrder.map(k=>[k,plates[k]])),plate);
+options('families',families,k=>{group=k;show()});
+options('stills',modes,k=>{mode=k;show()});
+plate('site');show();
+for(const id of data.order){
+ const model=data.models[id],card=document.createElement('article');
+ card.id='model-'+id;
+ card.innerHTML='<a class="frame" href="png/'+id+'.png" target="_blank" rel="noopener">'+
+  '<img loading="lazy" alt="'+id+' '+model.cn+'" width="1080" height="810" style="height:auto" src="jpg/'+id+'.jpg"><span class="expand" aria-hidden="true">↗</span></a>'+
+  '<div class="body"><div class="line"><span class="mono">'+id+'　/　'+model.name+'</span><small>已通过　v'+model.v+'</small></div>'+
+  '<h3>T'+model.tier+' '+model.cn+' · '+model.parts+' 分件</h3><p>'+detail[id]+'</p>'+
+  '<div class="actions"><a href="'+viewer+id+'">查看三维 ↗</a><a href="png/urp-'+id+'-near.png" target="_blank" rel="noopener">实机近景 ↗</a></div></div>';
+ $('grid').appendChild(card);
+}
+</script>
+</body>
+</html>

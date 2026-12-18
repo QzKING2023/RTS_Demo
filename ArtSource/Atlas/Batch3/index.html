@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas 03 · 舰艇定稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1620;color:#e5eef4;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+:root{--a:#7ee5ee;--dim:#aac0d1;--line:#284052}main,header,footer{width:min(1560px,93vw);margin:auto}
+header,footer,.band,.meta,.cta,.caption{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:21px 0;border-bottom:1px solid var(--line)}.brand{font:650 20px/1.4 Consolas,monospace;letter-spacing:3px}
+.brand:before{content:"";display:inline-block;width:6px;height:15px;background:var(--a);transform:skew(-23deg);box-shadow:9px 0 var(--a);margin-right:24px}
+.brand span{color:var(--a)}.minor,.chip,footer{font-size:13px;color:var(--dim)}.chip{border:1px solid #305358;border-radius:4px;color:var(--a);padding:4px 10px}
+a{text-decoration:none;color:inherit}a:focus-visible{outline:3px solid #ffbd5d;outline-offset:3px}a:hover{color:var(--a)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,3vw,54px);font-weight:650;line-height:1.25;letter-spacing:.02em}
+h2{font-size:22px;letter-spacing:.06em}h3{font-size:17px;font-weight:600}.hero{display:grid;grid-template-columns:minmax(280px,1fr) 2.25fr;gap:4.5%;align-items:center;margin:33px 0 24px}
+.left>p{color:var(--dim);margin:13px 0 20px}aside{letter-spacing:.15em;font:bold 14px Consolas,monospace;color:var(--a);margin-bottom:12px}
+.art{display:block}.art img{width:100%;display:block;aspect-ratio:5/3;border-radius:9px;border:1px solid var(--line)}
+.cta{padding:11px 0;border-top:1px solid var(--line)}.cta b{font-size:16px}.cta span{color:var(--a)}.cta small{color:var(--dim);display:block;font-size:13px}
+.primary{background:var(--a);color:#0d2630;border:none;border-radius:6px;margin-bottom:13px;padding:13px 16px}
+.primary span{color:inherit}.primary:hover{background:#a1f7f7;color:#091b28}
+.band{margin:26px 0 18px;flex-wrap:wrap}.units{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px}
+article{border:1px solid var(--line);border-radius:8px;background:#111f2c;overflow:hidden;min-width:0}
+article img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#1b2e40}.body{padding:13px 15px 14px}
+.caption{flex-wrap:wrap;gap:5px}.caption b{font:bold 17px Consolas,monospace;color:var(--a);margin-right:8px}
+code,.num{color:var(--dim);font:13px Consolas,monospace}.body p{font-size:13px;color:var(--dim);margin:5px 0 12px}
+.routes{display:flex;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.routes a,.band a{font-size:14px;color:var(--a)}.routes a:hover,.band a:hover{text-decoration:underline}
+footer{margin-top:28px;border-top:1px solid var(--line);padding:16px 0 28px;flex-wrap:wrap}
+@media(max-width:1160px){.units{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{gap:24px;grid-template-columns:1fr 2fr}.minor{font-size:12px}}
+@media(max-width:880px){.hero{grid-template-columns:1fr;gap:20px}.art{grid-row:1}.left>p{margin:8px 0 14px}.hero{margin-top:18px}.units{gap:10px}.body{padding:12px}header{padding:13px 0}.minor{display:none}}
+@media(max-width:600px){.units{grid-template-columns:1fr}.band{gap:6px}body{font-size:14px}.brand{font-size:17px}h2{font-size:20px}}
+</style></head>
+<body>
+<header><div class="brand">ATLAS <span>/ 03</span></div><div class="minor">RTS_DEMO　　　移动单位　 /　舰艇</div><span class="chip">建模通过　8 / 8</span></header>
+<main>
+<section class="hero"><div class="left">
+<aside>NAVAL REGISTER</aside>
+<h1>舰艇定稿</h1>
+<p>三阶驱逐舰、两艘航母、一艘战列舰与两阶潜艇。单舰视图按 V 对比确认稿和精修版，按空格看关键姿态。</p>
+<a class="cta primary" href="Atlas-Fleet-3D.html#fleet"><b>旋转查看八舰</b><span>↗</span></a>
+<a class="cta" href="Atlas-URP.html#line/pair"><div><b>Unity URP 实机原帧</b><small>55° 近景与 65° 战术　·　83 张</small></div><span>↗</span></a>
+<a class="cta" href="Atlas-Batch3-3D.html#destroyers"><div><b>造型修改记录</b><small>保留 22 份 Arachne 原稿</small></div><span>↗</span></a>
+<a class="cta" href="Atlas-Surface-Review.html"><div><b>舰机比例试排</b><small>定稿舰体 100%　·　甲板飞机 55%</small></div><span>↗</span></a>
+</div><a href="naval-register.png" class="art" title="查看总览原图"><img src="naval-register.png" alt="Blender 同尺度总览，八舰与 131、138 两架甲板飞机"></a></section>
+<div class="band"><h2>逐舰查看</h2><div class="routes" style="border:0;padding:0"><a href="Atlas-URP.html#escorts/formation">三阶驱逐舰</a><a href="Atlas-URP.html#deck/formation">航母停机</a><a href="Atlas-URP.html#capital/formation">主力舰</a><a href="Atlas-URP.html#subs/formation">两艇同尺</a><a href="Atlas-URP.html#subs/depth">潜深</a></div></div>
+<section class="units"><!--UNITS--></section>
+</main>
+<footer><span>Windows 独立预览　·　Unity URP　·　Tick 0　·　2560 × 1440</span><span>网页灯光供几何检查，材质与席位色以实机帧为准。</span></footer>
+</body></html>

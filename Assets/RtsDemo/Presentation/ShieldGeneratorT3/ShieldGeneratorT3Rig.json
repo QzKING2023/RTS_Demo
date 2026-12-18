@@ -1,0 +1,52 @@
+{
+  "id": 167,
+  "cells": 3,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": [
+        {
+          "name": "Crest",
+          "point": [
+            0.0,
+            1.23488,
+            -0.483621
+          ]
+        },
+        {
+          "name": "Deck",
+          "point": [
+            0.0,
+            -0.203,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Halo",
+      "parent": "Upper",
+      "sockets": []
+    },
+    {
+      "name": "Beacon",
+      "parent": "Halo",
+      "sockets": [
+        {
+          "name": "Glow",
+          "point": [
+            0.0,
+            0.486606,
+            -0.168719
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": 117,
+  "version": "v03-p01",
+  "name": "Depthguard",
+  "receiver": "080e81bc1163580d4a434c7d4c677af20d5ebf5aad9faed88ccbca2be509645e",
+  "source": "f418bdcd7bab81e9d2234dcd1b5c65a9fbc41d93e1baaae6c30543774a56e740",
+  "triangles": [
+    14475,
+    4864,
+    712
+  ],
+  "parts": 9,
+  "sockets": 35,
+  "files": {
+    "Depthguard.fbx": "11e5d86ea2bae9f2b927b104faf54b53985068acf4e2766bef03967ce8552aab",
+    "DepthguardAO.png": "d08cabd74f0d59831fe86e144ccdf58b1cdef4076885312a0403d21bd5b1dd64",
+    "DepthguardRig.json": "e8321c819a39cbcbee49b3ec44bb12d197b9bec34f61e35fb8bd24119f808b55"
+  }
+}

@@ -1,0 +1,304 @@
+{
+  "spec": {
+    "id": 104,
+    "version": "v02",
+    "name": "Sounder",
+    "radius": 0.85,
+    "height": 0.5,
+    "draft": 0,
+    "depth": 2.5,
+    "platform": "shallow",
+    "reference": "hull axis",
+    "illustratedLaunch": "L"
+  },
+  "groups": {
+    "Hull": {
+      "parent": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "axis": null,
+      "range": null,
+      "pose": 0
+    },
+    "JetR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.281,
+        -0.075,
+        -1.248
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": -177
+    },
+    "PlaneR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.199,
+        -0.045,
+        1.018
+      ],
+      "axis": "X",
+      "range": [
+        -21,
+        21
+      ],
+      "pose": -15
+    },
+    "ShutterR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.10608,
+        -0.056,
+        1.529
+      ],
+      "axis": "Y",
+      "range": [
+        -99,
+        0
+      ],
+      "pose": 0
+    },
+    "JetL": {
+      "parent": "Hull",
+      "pivot": [
+        0.281,
+        -0.075,
+        -1.248
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 177
+    },
+    "PlaneL": {
+      "parent": "Hull",
+      "pivot": [
+        0.199,
+        -0.045,
+        1.018
+      ],
+      "axis": "X",
+      "range": [
+        -21,
+        21
+      ],
+      "pose": -15
+    },
+    "ShutterL": {
+      "parent": "Hull",
+      "pivot": [
+        0.10608,
+        -0.056,
+        1.529
+      ],
+      "axis": "Y",
+      "range": [
+        0,
+        99
+      ],
+      "pose": 93
+    },
+    "Rudder": {
+      "parent": "Hull",
+      "pivot": [
+        0,
+        -0.062,
+        -1.298
+      ],
+      "axis": "Y",
+      "range": [
+        -35,
+        35
+      ],
+      "pose": 24
+    }
+  },
+  "markers": {
+    "Sonar": {
+      "group": "Hull",
+      "position": [
+        0,
+        0.027,
+        1.47
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Axis": {
+      "group": "Hull",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Lookout": {
+      "group": "Hull",
+      "position": [
+        0,
+        0.21832000000000001,
+        0.3649
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Wake.R": {
+      "group": "Hull",
+      "position": [
+        -0.281,
+        -0.075,
+        -1.31412
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Tube.R": {
+      "group": "Hull",
+      "position": [
+        -0.061,
+        -0.056,
+        1.543
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Wake.L": {
+      "group": "Hull",
+      "position": [
+        0.281,
+        -0.075,
+        -1.31412
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Tube.L": {
+      "group": "Hull",
+      "position": [
+        0.061,
+        -0.056,
+        1.543
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "materials": {
+    "Ink": [
+      0,
+      "#0B0E12",
+      0.23,
+      0.48
+    ],
+    "Gunmetal": [
+      1,
+      "#232C36",
+      0.38,
+      0.54
+    ],
+    "Mechanism": [
+      2,
+      "#414B55",
+      0.58,
+      0.4
+    ],
+    "Steel": [
+      3,
+      "#636E78",
+      0.44,
+      0.46
+    ],
+    "Armor": [
+      4,
+      "#ACBBC4",
+      0.19,
+      0.54
+    ],
+    "Ceramic": [
+      5,
+      "#D1DAE1",
+      0.14,
+      0.49
+    ],
+    "Stencil": [
+      6,
+      "#F1F5F9",
+      0.03,
+      0.55
+    ],
+    "Seat": [
+      7,
+      "#00E5FF",
+      0.16,
+      0.42
+    ],
+    "Warning": [
+      8,
+      "#FF9719",
+      0.18,
+      0.43
+    ],
+    "Lamp": [
+      9,
+      "#DBF5E4",
+      0.02,
+      0.18
+    ],
+    "SeatLight": [
+      10,
+      "#00E5FF",
+      0.04,
+      0.17
+    ],
+    "Beacon": [
+      11,
+      "#FF9719",
+      0.06,
+      0.25
+    ],
+    "Glass": [
+      12,
+      "#323C46",
+      0.57,
+      0.14
+    ],
+    "Alloy": [
+      13,
+      "#8F9CA6",
+      0.46,
+      0.42
+    ]
+  }
+}

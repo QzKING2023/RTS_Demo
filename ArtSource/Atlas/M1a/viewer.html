@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>开局基地 · Atlas M1a 三维看模</title>
+<style>
+:root{--ink:#ecf3f6;--line:#303e49;--dim:#a0b5c0;--accent:#84e2ed;--bar:66px;--mono:Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}body{margin:0;background:#10181f;color:var(--ink);font:14px/1.55 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+[hidden]{display:none!important}button,input{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer;border:1px solid #344550;border-radius:5px;padding:7px 12px;background:#16232c;white-space:nowrap}
+button:hover{background:#293c4b;border-color:#5c7683}button[aria-pressed=true]{background:#17343e;border-color:#69becb;color:#bbf6fb}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid #ffbc6c;outline-offset:-3px}
+button:disabled,input:disabled{cursor:default;opacity:.45}
+header,.brand,.kit,.row,.topline,.hud,.status,.section-title,.label,.dock{display:flex;align-items:center}
+header{justify-content:space-between;gap:10px;background:#0d151b;border-bottom:1px solid #22313b;height:var(--bar);padding:0 26px}
+.brand{gap:15px;white-space:nowrap}.brand svg{width:40px}.brand b{font:700 19px/1 var(--mono);letter-spacing:.16em}
+.brand em{font:15px/1 var(--mono);color:var(--accent);letter-spacing:.02em}.brand span{font-size:16px;letter-spacing:.05em;border-left:1px solid #40505c;padding-left:18px;margin-left:3px}
+.hint{color:#acbfca;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,23vw,371px);height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar))}
+.stage{position:relative;min-width:0;overflow:hidden;isolation:isolate;background:#314452}
+canvas,#still{width:100%;height:100%;position:absolute;inset:0;display:block}
+canvas{cursor:grab;touch-action:none;outline:0}canvas:active{cursor:grabbing}#still{object-fit:contain;background:#536f80}
+.hud,.dock,.kit,.status{position:absolute;z-index:1}
+.hud{top:24px;left:26px;gap:15px;pointer-events:none;text-shadow:0 2px 10px #11253599}
+.hud strong{font-size:19px;letter-spacing:.055em}.hud small{font:13px var(--mono);color:#e0eff5}
+.kit{top:19px;right:20px;gap:6px}
+.kit button,.dock button{background:#0e1b24da;color:#e7f1f6;border:1px solid #a4c7de2b;backdrop-filter:blur(8px);font-size:13px}
+.kit button:hover,.dock button:hover{background:#263f4c}.kit button[aria-pressed=true],.dock button[aria-pressed=true]{color:#a3f7fc;border-color:#80e4ef9e;background:#102d37ed}
+.dock{bottom:21px;left:50%;transform:translateX(-50%);gap:4px}
+.status{bottom:75px;width:100%;justify-content:center;pointer-events:none;font-size:12px;letter-spacing:.03em;text-shadow:0 1px 4px #122833}
+#note{color:#d6e2ec}.message{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);width:max-content;max-width:90%;background:#101b25ed;padding:11px 18px;border-radius:6px;text-align:center}
+aside{background:#101920;border-left:1px solid #1b2a33;overflow-y:auto;padding:8px 23px 22px;scrollbar-width:thin}
+section{padding:18px 0;border-bottom:1px solid var(--line)}
+.section-title{margin-bottom:11px;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;letter-spacing:.04em}
+.section-title span{font:13px/1.3 var(--mono);color:var(--dim);letter-spacing:0}
+#models{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#models button{display:flex;align-items:center;gap:10px;text-align:left;font-size:14px;padding:9px 10px}
+#models button:first-child{grid-column:1/-1}#models em{font:13px var(--mono);color:#a0bbc8}
+#models button[aria-pressed=true] em{color:var(--accent)}#models small{margin-left:auto;color:#abbdc7;font-size:12px}
+p{margin:12px 0 0;color:var(--dim);line-height:1.65;font-size:13px}
+.row{gap:6px}.row button{flex:1;padding:7px 6px;font-size:13px}
+#seats{display:grid;grid-template-columns:repeat(9,1fr);gap:1px;margin:1px -4px 0}
+#seats button{border:1px solid transparent;background:none;font:12px var(--mono);text-align:center;color:#9bb3c2;padding:4px 0}
+#seats button:before{background:var(--chip);border:2px solid #101920;content:"";display:block;border-radius:50%;height:16px;width:16px;margin:0 auto 7px}
+#seats button[aria-pressed=true]:before,#seats button:hover:before{box-shadow:0 0 0 1px var(--chip)}
+#seats button[aria-pressed=true]{color:#fff}#seats button:last-child{font:11px sans-serif}
+input{accent-color:#86dae5;cursor:pointer}input[type=range]{padding:0;margin:1px 0 5px;width:100%;height:18px}
+input[type=checkbox]{width:16px;height:16px;margin:0 9px 0 0}
+.label{cursor:pointer;color:#d8e8ec;font-size:13px;margin-top:9px}
+#align{margin-top:14px}#align button{font-size:13px}
+#context{color:#b6ccd6}#foot{font-size:12px;margin-top:15px;line-height:1.65}#foot b{color:#eac48e;font-weight:500}
+@media(min-width:881px) and (max-height:817px){
+:root{--bar:56px}aside{padding:4px 18px 16px}section{padding:12px 0}.section-title{margin-bottom:7px}
+#models button{padding:7px 9px}#foot{margin-top:11px}.label{margin-top:6px}p{margin-top:8px}
+}
+@media(max-width:1050px){
+.hint{display:none}.hud{left:16px;top:22px}.hud small{display:none}.kit{top:15px;right:14px}.dock{bottom:13px}
+}
+@media(max-width:880px){
+:root{--bar:56px}header{padding:0 17px}main{height:auto;display:block}
+.stage{position:sticky;top:0;z-index:3;height:clamp(350px,57svh,625px);border-bottom:1px solid var(--line)}
+aside{overflow:visible;display:grid;grid-template-columns:1fr 1fr;column-gap:26px;padding:0 18px 24px}
+section:first-child{grid-column:1/-1}#models{grid-template-columns:repeat(5,minmax(0,1fr))}#models button:first-child{grid-column:auto}
+#models button{justify-content:center;padding:8px;gap:5px}#models small{display:none}#models em{font-size:12px}
+#foot{grid-column:1/-1;margin-top:10px}.dock button,.kit button{font-size:13px;padding:7px 10px}.status{bottom:60px}
+}
+@media(max-width:660px){
+:root{--bar:51px}.brand{gap:10px}.brand b{font-size:16px}.brand svg{width:32px}.brand span{font-size:14px;padding-left:12px}.brand em{font-size:13px}
+aside{display:block;padding:0 14px 16px}section{padding:13px 0}
+#models{gap:4px}#models button{display:block;text-align:center;font-size:13px;padding:7px 0}#models em{display:block;margin-bottom:1px;font-size:12px}
+#models button:first-child em{font-size:11px;line-height:14px}
+.hud strong{font-size:15px}.hud{top:17px;left:12px}.kit{top:12px;right:10px;gap:3px}
+.dock,.kit{justify-content:center}.dock button,.kit button{padding:6px 8px;font-size:12px}
+.dock{width:100%;gap:3px}.status{bottom:54px;font-size:11px}.section-title{margin-bottom:8px}
+#seats button:before{height:21px;width:21px}.stage{height:clamp(303px,50svh,480px)}p{margin-top:8px}
+}
+@media(max-width:368px){.dock button{padding:6px}.kit button{padding:5px 6px;font-size:11px}#models button{font-size:12px}}
+@media(max-width:880px) and (max-height:560px){.stage{height:56svh;min-height:190px}.status{display:none}.kit{top:8px}.hud{top:12px}.dock{bottom:8px}}
+@media(max-height:470px){.status{display:none}.kit{top:8px}.hud{top:12px}.dock{bottom:8px}}
+.stage.static{display:grid;grid-template-rows:minmax(0,1fr) auto}
+.static #still{position:static;min-height:0}
+.static .message{position:static;width:100%;max-width:none;transform:none;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg viewBox="0 0 72 46" aria-hidden="true"><path d="M2 43 19 6h8L10 43Z" fill="#ffb256"/><path d="M16 43 35 3h14L30 43ZM37 43 53 12l17 31Z" fill="#edf6f9"/></svg>
+  <b>ATLAS <em>M1a</em></b><span>开局基地 · 三维看模</span>
+ </div>
+ <div class="hint">拖动旋转　·　滚轮缩放　·　右键拖动平移　·　双击复位</div>
+</header>
+<main>
+ <div class="stage">
+  <canvas id="view" tabindex="0" aria-label="三维模型。用方向键旋转，加减键缩放，Home 复位。"></canvas>
+  <img hidden id="still" alt="开局基地总装备用静帧">
+  <div class="hud"><strong id="name">基地总装</strong><small id="angle"></small></div>
+  <div class="kit"><button id="spin" aria-pressed="false">环绕</button><button id="grid" aria-pressed="true">网格</button><button id="reset">复位</button></div>
+  <div class="dock" aria-label="相机角度" role="group" id="camera"></div>
+  <div class="status"><span id="note"></span></div>
+  <div class="message" id="loading" role="status">正在装配网格…</div>
+ </div>
+ <aside>
+  <section>
+   <div class="section-title">模型<span id="size">02B</span></div>
+   <div id="models" aria-label="模型" role="group"></div>
+   <p id="brief"></p>
+  </section>
+  <section>
+   <div class="section-title">网格细节<span id="count"></span></div>
+   <div class="row" id="lod" aria-label="网格细节" role="group"></div>
+  </section>
+  <section>
+   <div class="section-title">席位色<span id="seatText"></span></div>
+   <div id="seats" aria-label="席位色" role="group"></div>
+  </section>
+  <section>
+   <label for="pose" class="section-title"><b id="poseTitle">部件行程</b><span id="percent"></span></label>
+   <input id="pose" type="range" min="0" max="100" value="0" step="1">
+   <label class="label" id="moduleLabel"><input type="checkbox" id="module" checked>陆军滚轮组</label>
+   <label class="label" id="refsLabel"><input type="checkbox" id="refs" checked>参照车 106 与 111</label>
+   <div class="row" id="align" hidden role="group" aria-label="通道检查"></div>
+   <p id="context"></p>
+  </section>
+  <p id="foot"><b>02B 设计比例</b>　按原始 FBX 进行浏览器渲染，仅供造型与装配检查。当前对局沿用 101 和 C0 尺寸，画面以 Unity 实机记录为准。</p>
+ </aside>
+</main>
+<script>
+'use strict';
+const meta=/*META*/;
+const $=id=>document.getElementById(id);
+const canvas=$('view');
+const numbers=[0,175,108,107,109];
+const names=['基地总装','核心基地','通用母厂','矿机','电厂'];
+const angles=[['斜视',19,38],['正面',0,6],['侧面',90,6],['俯视',0,90],['55°',0,55],['65°',-8,65]];
+const seats=['A1','A2','A3','A4','B1','B2','B3','B4','公共'];
+const rad=Math.PI/180;
+const {sin,cos,max,min}=Math;
+const clamp=(x,a,b)=>max(a,min(x,b));
+const state={id:0,yaw:19,pitch:38,cam:0,level:0,seat:0,pose:0,car:0,x:0,y:0,zoom:1,spin:false,grid:true};
+const posed=()=>state.car&&state.id===175?1:state.pose;
+const layout=()=>{
+ const {id,car,level}=state, items=[];
+ function add(k,pos,yaw,detail=level){
+   const model=meta.scene[k];
+   items.push({k,model,pos:pos||model.pos,yaw:yaw??model.yaw,lod:model.lods[detail]});
+ }
+ if(id===0){
+   for(const k of numbers.slice(1))add(k);
+   if($('refs').checked){add(106);add(111)}
+ }else{
+   add(id,[0,0,0],0);
+   if(car)add(car,id===175?[0,-2.37,.205*2/3]:[0,-.29,.375*2/3],0,0);
+ }
+ return items;
+};
+function visible(item,part){
+ return !(item.k===108&&part.name==='Gantry'&&!$('module').checked);
+}
+// Orthonormal basis for a Z-up camera. Positive yaw looks from the right.
+function basis(yaw,pitch){
+ const a=yaw*rad,e=pitch*rad;
+ return [cos(a),-sin(a)*sin(e),sin(a)*cos(e),sin(a),cos(a)*sin(e),-cos(a)*cos(e),0,cos(e),sin(e)];
+}
+// The outer radius at each height gives a stable frame for every azimuth.
+// Fit both ends of the strokes together so the camera stays put when scrubbing.
+const profiles=new Map();
+let coords;
+function profile(){
+ const key=state.id+'/'+state.car;
+ if(profiles.has(key))return profiles.get(key);
+ const center=state.id?[0,0,0]:[0,-.25,0], steps=new Map();
+ const items=layout();
+ if(!state.id&&items.length===4)for(const k of [106,111]){
+   const model=meta.scene[k];
+   items.push({k,model,pos:model.pos,yaw:model.yaw});
+ }
+ for(const item of items)for(const part of item.model.lods.flat())for(const t of [0,1]){
+   const [[u,v,r],[a,b,c]]=transform(item,part,t);
+   for(let i=part.start*5,end=i+part.count*5;i<end;i+=5){
+     const x=a+r*(u*coords[i]-v*coords[i+1])-center[0];
+     const y=b+r*(v*coords[i]+u*coords[i+1])-center[1];
+     const height=Math.ceil((c+r*coords[i+2])*200);
+     const d=x*x+y*y;
+     if(d>(steps.get(height)||0))steps.set(height,d);
+   }
+ }
+ const result={center,outline:[...steps].map(([z,d])=>[z/200,Math.sqrt(d)])};
+ profiles.set(key,result);
+ return result;
+}
+function frame(aspect){
+ const {yaw,pitch,zoom}=state,{center,outline}=profile();
+ const b=basis(yaw,pitch);
+ const s=sin(pitch*rad),c=cos(pitch*rad);
+ let top=-Infinity,bottom=Infinity,radius=0;
+ for(const [z,r] of outline){
+   radius=max(radius,r);top=max(top,z*c+r*s);bottom=min(bottom,z*c-r*s);
+ }
+ const height=canvas.clientHeight;
+ const head=$('reset').parentNode.offsetTop+$('reset').offsetHeight+10;
+ const label=$('note').parentNode;
+ const foot=height-(label.offsetHeight?label.offsetTop:$('camera').offsetTop)+10;
+ const area=max(.45,(height-head-foot)/height);
+ const span=max(2*radius/(aspect*.935),(top-bottom)/(area*.94))/zoom;
+ const shift=(foot-head)*.5/height;
+ const y=span*shift-.5*(top+bottom);
+ return {b,center,span,y,shift};
+}
+function transform(item,part,pose=posed()){
+ const role=part.name, radius=item.model.size, beta=item.yaw;
+ let dx=0,dy=0,dz=0,turn=0;
+ switch(item.k){
+  case 175:
+   if(role==='WestDoor')dx=-.249*pose;
+   if(role==='EastDoor')dx=.249*pose;
+   if(role==='Mast')dz=.029*pose;
+   if(['FL','FR','AL','AR'].includes(role))turn=pose*rad*108*(role==='FL'||role==='AR'?1:-1);
+   break;
+  case 108:
+   if(['Rail','Trolley','Hoist'].includes(role))dy=-1.159/3*pose;
+   if(['Trolley','Hoist'].includes(role))dx=-1.039/3*pose;
+   if(role==='Hoist')dz=-.073*pose;
+   break;
+  case 107:
+   if(role==='Chuck')turn=pose*rad*180;
+   if(role==='Ram')dz=.174765*pose;
+   break;
+  case 109:
+   if(role==='WestFan'||role==='EastFan')turn=pose*rad*360*(role==='WestFan'?1:-1);
+   break;
+ }
+ const [x,y]=part.pivot;
+ const u=x+dx-cos(turn)*x+sin(turn)*y, v=y+dy-sin(turn)*x-cos(turn)*y;
+ const [a,b,c]=item.pos;
+ return [[cos(beta+turn),sin(beta+turn),radius],
+         [a+radius*(cos(beta)*u-sin(beta)*v),b+radius*(sin(beta)*u+cos(beta)*v),c+radius*dz]];
+}
+const objectInputs=`
+layout(location=0)in vec3 p;
+uniform vec3 turn,offset;
+vec3 position(){
+ mat2 spin=mat2(turn.x,turn.y,-turn.y,turn.x);
+ return vec3(spin*p.xy,p.z)*turn.z+offset;
+}`;
+const camera=`
+uniform mat3 eye;
+uniform vec3 focus;
+uniform vec2 pan,extent;
+`;
+const solar=`
+uniform mat3 light;
+uniform float radius;
+vec3 sunPos(vec3 pt){
+ vec3 v=light*pt/radius;
+ return vec3(v.xy,-v.z*.65);
+}`;
+const shade=`
+uniform highp sampler2DShadow depth;
+float visibility(vec3 pt,float spread){
+ vec3 proj=sunPos(pt)*.5+.5;
+ if(max(abs(proj.x-.5),abs(proj.y-.5))>.497)return 1.;
+ float s=0.;
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
+   s+=texture(depth,vec3(proj.xy+vec2(x,y)*spread,proj.z-.00037));
+ }
+ return s/9.;
+}`;
+const depthVertex=`#version 300 es
+`+objectInputs+solar+`
+void main(){gl_Position=vec4(sunPos(position()),1.);}`;
+const depthFragment=`#version 300 es
+precision highp float;
+void main(){}`;
+const solidVertex=`#version 300 es
+`+objectInputs+camera+`
+layout(location=1)in vec3 n;
+layout(location=2)in float coat;
+layout(location=3)in vec2 uv;
+out vec3 pos,normal;
+flat out int finish;
+out vec2 st;
+void main(){
+ pos=position();
+ normal=vec3(mat2(turn.x,turn.y,-turn.y,turn.x)*n.xy,n.z);
+ finish=int(coat); st=uv;
+ vec3 cam=eye*(pos-focus);
+ gl_Position=vec4((cam.xy+pan)/extent,-cam.z/40.,1.);
+}`;
+const solidFragment=`#version 300 es
+precision highp float;
+precision highp int;
+`+camera+solar+shade+`
+in vec3 pos,normal;
+flat in int finish;
+in vec2 st;
+out vec4 frag;
+uniform vec3 pigments[14],seat;
+uniform sampler2D ao;
+void main(){
+ int index=finish&15;
+ bool team=index==7||index==10;
+ bool lamp=index>=9&&index<=11;
+ float edge=finish>=32?1.:0.;
+ float metal=index==4||index>=12?1.:0.;
+ vec3 paint=team?seat:pigments[index];
+ vec3 n=normalize(normal);
+ vec3 front=transpose(eye)*vec3(0,0,1),sun=transpose(light)*vec3(0,0,1);
+ float rim=pow(max(0.,1.-abs(dot(n,front))),4.);
+ float lambert=max(0.,dot(n,sun));
+ float lit=visibility(pos+n*.0006*radius,.00061);
+ vec3 diffuse=mix(vec3(.25,.28,.34),vec3(.64,.74,.84),.5+.5*n.z);
+ diffuse+=vec3(.83,.79,.72)*lambert*mix(.16,1.,lit);
+ diffuse+=vec3(.20,.24,.28)*max(0.,dot(n,normalize(vec3(1.,.6,.35))));
+ vec3 color=mix(paint,vec3(.9,.94,1.),.09*edge)*diffuse;
+ vec3 reflectDir=normalize(front+sun);
+ float glint=pow(max(0.,dot(reflectDir,n)),mix(23.,56.,metal));
+ color+=vec3(.96,.94,.9)*glint*(.037+metal*.14+.105*edge)*lit;
+ color+=vec3(.68,.85,1.)*rim*(.035+metal*.115);
+ if(team)color=mix(color,paint,.36);
+ float contact=texture(ao,st).r;
+ if(finish>=16)color*=.32+.68*contact;
+ if(lamp)color=paint*1.45+vec3(.08,.11,.14);
+ float heel=smoothstep(0.,.09*radius,pos.z);
+ color*=.84+.16*heel;
+ // Soft shoulder retains panel boundaries on the white upper decks.
+ vec3 bright=max(color-.72,vec3(0));
+ color=min(color,vec3(.72))+.28*bright/(bright+.26);
+ frag=vec4(pow(max(vec3(0),color),vec3(1./2.2)),1.);
+}`;
+const groundVertex=`#version 300 es
+out vec2 plane;
+void main(){
+ plane=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ gl_Position=vec4(plane,.999,1.);
+}`;
+const groundFragment=`#version 300 es
+precision highp float;
+`+camera+solar+shade+`
+in vec2 plane;
+out vec4 frag;
+uniform vec4 sites[6];
+uniform int size;
+uniform bool grid;
+void main(){
+ vec3 pt=focus+transpose(eye)*vec3(plane*extent-pan,0.);
+ vec3 facing=transpose(eye)*vec3(0,0,1);
+ vec2 xy=pt.xy-pt.z*facing.xy/facing.z;
+ float px=max(.0001,length(fwidth(xy))*.55);
+ float falloff=smoothstep(.35,3.,length(xy)/radius);
+ vec3 steel=mix(vec3(.204,.286,.347),vec3(.385,.504,.575),.5+.5*plane.y);
+ steel*=1.-.15*dot(plane,plane);
+ float shade=visibility(vec3(xy,0),.0021);
+ float contact=1.,corners=0.;
+ for(int i=0;i<6;i++){
+    if(i>=size)break;
+    vec4 site=sites[i];
+    vec2 p=abs(xy-site.xy)/site.z;
+    float d=length(max(p-vec2(.69,.7),0.));
+    float q=px/site.z;
+    contact*=1.-.50*exp(-d*d*4.8);
+    if(site.w>.5){
+       vec2 tip=p-1.017;
+       if(min(tip.x,tip.y)>-.20&&max(tip.x,tip.y)<.004)
+          corners=max(corners,1.-smoothstep(.003,.003+q,abs(max(tip.x,tip.y))));
+    }
+ }
+ if(grid){
+   vec2 f=xy*.75;
+   vec2 a=abs(fract(f)-.5);
+   vec2 lines=1.-smoothstep(vec2(0.),fwidth(f)*.9,a);
+   float guide=max(lines.x,lines.y);
+   float mark=max(lines.x*(1.-smoothstep(.035,.055,a.y)),lines.y*(1.-smoothstep(.035,.055,a.x)));
+   steel+=vec3(.66,.90,1.)*(.042*guide+.13*mark)*(1.-falloff);
+   steel=mix(steel,vec3(.7,.91,.98),corners*.8);
+ }
+ steel*=contact*(.70+.30*shade);
+ frag=vec4(steel,1.);
+}`;
+
+function renderer(gl,bytes){
+ coords=new Float32Array(bytes.buffer,0,meta.vertexBytes/4);
+ const compile=(type,src)=>{
+   const shader=gl.createShader(type);
+   gl.shaderSource(shader,src);
+   gl.compileShader(shader);
+   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+   return shader;
+ };
+ function link(v,f){
+   const program=gl.createProgram();
+   const vertex=compile(gl.VERTEX_SHADER,v),pixel=compile(gl.FRAGMENT_SHADER,f);
+   gl.attachShader(program,vertex);gl.attachShader(program,pixel);gl.linkProgram(program);
+   gl.deleteShader(vertex);gl.deleteShader(pixel);
+   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+   const u={program};
+   for(let i=0;i<gl.getProgramParameter(program,gl.ACTIVE_UNIFORMS);i++){
+     const name=gl.getActiveUniform(program,i).name;
+     u[name.split('[')[0]]=gl.getUniformLocation(program,name);
+   }
+   return u;
+ }
+ const solid=link(solidVertex,solidFragment),floor=link(groundVertex,groundFragment),shadow=link(depthVertex,depthFragment);
+ const vertices=gl.createVertexArray();
+ gl.bindVertexArray(vertices);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+ gl.bufferData(gl.ARRAY_BUFFER,bytes.subarray(0,meta.vertexBytes),gl.STATIC_DRAW);
+ function attr(i,n,type,unit,start){
+   gl.enableVertexAttribArray(i);
+   gl.vertexAttribPointer(i,n,type,unit,meta.stride,start);
+ }
+ attr(0,3,gl.FLOAT,false,0);
+ attr(1,3,gl.BYTE,true,12);
+ attr(2,1,gl.UNSIGNED_BYTE,false,15);
+ attr(3,2,gl.UNSIGNED_SHORT,true,16);
+ gl.bindVertexArray(null);
+ const aoMaps={};
+ const tex=gl.TEXTURE_2D;
+ function texture(minify){
+   const result=gl.createTexture();
+   gl.bindTexture(tex,result);
+   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,minify);
+   gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(tex,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(tex,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   return result;
+ }
+ const d=meta.aoSize;
+ for(const [key,m] of Object.entries(meta.scene)){
+   aoMaps[key]=texture(gl.LINEAR_MIPMAP_LINEAR);
+   gl.texImage2D(tex,0,gl.R8,d,d,0,gl.RED,gl.UNSIGNED_BYTE,bytes.subarray(m.ao,m.ao+d*d));
+   gl.generateMipmap(tex);
+ }
+ gl.activeTexture(gl.TEXTURE1);
+ const side=2048;
+ texture(gl.LINEAR);
+ gl.texImage2D(tex,0,gl.DEPTH_COMPONENT24,side,side,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+ gl.texParameteri(tex,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+ gl.texParameteri(tex,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+ const fbo=gl.createFramebuffer();
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,tex,gl.getParameter(gl.TEXTURE_BINDING_2D),0);
+ gl.drawBuffers([gl.NONE]);
+ gl.readBuffer(gl.NONE);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Depth target unavailable');
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ gl.activeTexture(gl.TEXTURE0);
+ const sun=basis(-34,58);
+ for(const u of [solid,floor,shadow]){
+   gl.useProgram(u.program);
+   gl.uniformMatrix3fv(u.light,false,sun);
+   if(u.depth)gl.uniform1i(u.depth,1);
+ }
+ gl.useProgram(solid.program);
+ gl.uniform1i(solid.ao,0);
+ gl.uniform3fv(solid.pigments,meta.pigments.flat());
+ function paint(u,items){
+   gl.bindVertexArray(vertices);
+   for(const item of items){
+     if(u===solid)gl.bindTexture(tex,aoMaps[item.k]);
+     for(const part of item.lod){
+       if(!visible(item,part))continue;
+       const [turn,offset]=transform(item,part);
+       gl.uniform3fv(u.turn,turn);
+       gl.uniform3fv(u.offset,offset);
+       gl.drawArrays(gl.TRIANGLES,part.start,part.count);
+     }
+   }
+   gl.bindVertexArray(null);
+ }
+ let stamp;
+ return ()=>{
+   const resolution=min(2,devicePixelRatio||1,2500/max(1,canvas.clientWidth),2000/max(1,canvas.clientHeight));
+   const width=max(1,Math.round(canvas.clientWidth*resolution)),height=max(1,Math.round(canvas.clientHeight*resolution));
+   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+   const aspect=width/height, cam=frame(aspect), items=layout();
+   const r=state.id?1.86*meta.scene[state.id].size:8.55;
+   const key=[state.id,state.car,state.level,state.pose,$('module').checked,$('refs').checked].join('/');
+   if(key!==stamp){
+     gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,side,side);
+     gl.enable(gl.DEPTH_TEST);
+     gl.clear(gl.DEPTH_BUFFER_BIT);
+     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);
+     gl.useProgram(shadow.program);gl.uniform1f(shadow.radius,r);
+     paint(shadow,items);
+     gl.disable(gl.POLYGON_OFFSET_FILL);
+     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+     stamp=key;
+   }
+   gl.viewport(0,0,width,height);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   for(const u of [floor,solid]){
+     gl.useProgram(u.program);
+     gl.uniform1f(u.radius,r);
+     gl.uniformMatrix3fv(u.eye,false,cam.b);
+     gl.uniform3fv(u.focus,cam.center);
+     gl.uniform2f(u.extent,cam.span*aspect*.5,cam.span*.5);
+     gl.uniform2f(u.pan,state.x,state.y+cam.y);
+     if(u===floor){
+       gl.disable(gl.DEPTH_TEST);
+       gl.uniform1i(floor.size,items.length);
+       gl.uniform4fv(floor.sites,items.flatMap(t=>[t.pos[0],t.pos[1],t.model.size,numbers.includes(t.k)?1:0]));
+       gl.uniform1i(floor.grid,+state.grid);
+       gl.drawArrays(gl.TRIANGLES,0,3);
+     }else{
+       gl.enable(gl.DEPTH_TEST);
+       gl.uniform3fv(solid.seat,meta.seats[state.seat].match(/../g).map(v=>Math.pow(parseInt(v,16)/255,2.2)));
+       paint(solid,items);
+     }
+   }
+ };
+}
+
+let render,waiting=false,last=0;
+function redraw(){
+ if(!render||waiting)return;
+ waiting=true;
+ requestAnimationFrame(time=>{
+   waiting=false;
+   if(state.spin&&last){
+     state.yaw=(state.yaw+min(time-last,70)*.018)%360;
+   }
+   last=time;
+   $('angle').textContent=''.concat('AZ ',Math.round((state.yaw%360+360)%360)%360,'°    EL ',Math.round(state.pitch),'°');
+   render();
+   if(state.spin)redraw();
+ });
+}
+const pressed=(el,v)=>el.setAttribute('aria-pressed',String(v));
+function buttons(parent,options,action){
+ $(parent).replaceChildren();
+ options.forEach((html,i)=>{
+   const button=document.createElement('button');
+   button.type='button';button.innerHTML=html;
+   button.addEventListener('click',()=>action(i));
+   $(parent).append(button);
+ });
+}
+function select(group,i){
+ [...$(group).children].forEach((el,index)=>pressed(el,index===i));
+}
+function update(){
+ const {id,level,seat,car,spin,grid}=state;
+ const idx=numbers.indexOf(id);
+ const title=names[idx];
+ $('name').textContent=id?id+'　'+title:title;
+ document.title=title+' · Atlas M1a 三维看模';
+ $('size').textContent=id?({175:'5 × 5 格',108:'3 × 3 格',107:'1 × 1 格',109:'1 × 1 格'})[id]:'1 格 ≈ 1.33';
+ $('brief').textContent=[
+   '按设计占地同屏布置。核心与母厂在后，前排依次为工程兵、矿机、电厂和轻坦。',
+   '四角升力舱围住指挥台，双门向两侧收起。检查门洞时会将 106 的机械臂收拢。',
+   '贯通车道朝向白色箭头。移动行车、放下吊具，侧面的滚轮组可单独卸下。',
+   '四条斜撑贴地，围住采集井。拖动滑杆查看压头与内圈的分层。',
+   '双塔高于矿机压头。两只风扇反向转动，闪电位于朝前的斜面。'
+ ][idx];
+ const count=layout().reduce((total,t)=>total+t.lod.filter(p=>visible(t,p)).reduce((sum,p)=>sum+p.count/3,0),0);
+ $('count').textContent=count.toLocaleString('en-US')+' 三角面';
+ $('seatText').textContent=seats[seat]+'   #'+meta.seats[seat];
+ $('poseTitle').textContent=['部件行程','双门与桅杆','行车与吊具','转环与压头','风扇转角'][idx];
+ const percent=Math.round(posed()*100);
+ $('percent').textContent=id===109?Math.round(percent*3.6)+'°':percent+'%';
+ $('pose').value=percent;
+ $('pose').disabled=id===175&&car!==0;
+ $('moduleLabel').hidden=id!==0&&id!==108;
+ $('refsLabel').hidden=id!==0;
+ $('align').hidden=id!==108&&id!==175;
+ $('align').children[2].hidden=id===175;
+ if(car){
+   $('context').textContent=id===175?'保持全开。106 单侧最小余量 0.207，顶部 0.136。':
+    (car===106?'106 单侧余量 0.222，吊具最低时顶部余量 0.052。':'111 单侧余量 0.142，吊具最低时顶部余量 0.112。');
+ }else{
+   $('context').textContent=['滑杆同步演示双门、吊具和运转部件。单独查看建筑可检查通道。',
+    '选择「放入 106」查看门洞净空。','选择车辆放入车道，再拖动上方滑杆检查净空。',
+    '滑杆只改变机械姿态，不表示采集进度。','两侧肩板与塔颈色环跟随席位色。'][idx];
+ }
+ $('note').textContent=car?'车辆固定近档　·　净空按平地直行计算，单位为世界单位':
+   (id?'正交视图　·　'+['近档','中档','远档'][level]:'02B 总装　·　'+($('refs').checked?'四栋建筑与两辆参照车':'四栋建筑'));
+ select('models',idx);select('camera',state.cam);select('lod',level);select('seats',seat);
+ select('align',[0,106,111].indexOf(car));pressed($('spin'),spin);pressed($('grid'),grid);
+ redraw();
+}
+function preset(i=0){
+ state.cam=i;state.yaw=angles[i][1];state.pitch=angles[i][2];
+ state.x=state.y=0;state.zoom=1;state.spin=false;update();
+}
+function choose(i){
+ state.id=numbers[i];state.car=0;state.pose=0;
+ history.replaceState(null,'',location.pathname?location.href.split('#')[0]+'#'+(state.id||'site'):'#site');
+ preset(state.cam<0?0:state.cam);
+}
+function free(){
+ state.spin=false;state.cam=-1;
+ pressed($('spin'),false);select('camera',-1);
+}
+function zoomAt(factor,x=0,y=0){
+ const ratio=canvas.clientWidth/canvas.clientHeight;
+ const {span:prior,shift}=frame(ratio);
+ state.zoom=clamp(state.zoom*factor,.6,7);
+ const delta=frame(ratio).span-prior;
+ state.x+=x*delta;state.y+=(y-shift)*delta;
+ redraw();
+}
+function slide(dx,dy){
+ const world=frame(canvas.clientWidth/canvas.clientHeight).span/canvas.clientHeight;
+ state.x+=dx*world;state.y-=dy*world;redraw();
+}
+function rotate(dx,dy){
+ free();
+ state.yaw-=dx*.34;
+ state.pitch=clamp(state.pitch+dy*.34,3,90);
+ redraw();
+}
+function controls(){
+ buttons('models',numbers.map((id,i)=>`<em>${id||'ALL'}</em>${names[i]}${id?'':'<small>02B</small>'}`),choose);
+ buttons('camera',angles.map(a=>a[0]),preset);
+ buttons('lod',['近档 0','中档 1','远档 2'],i=>{state.level=i;update()});
+ buttons('seats',seats,i=>{state.seat=i;update()});
+ [...$('seats').children].forEach((el,i)=>el.style.setProperty('--chip','#'+meta.seats[i]));
+ buttons('align',['单体','放入 106','放入 111'],i=>{
+   state.car=[0,106,111][i];
+   if(state.car){
+     state.pose=1;
+     preset(1);
+     state.pitch=12;state.yaw=-6;state.cam=-1;
+   }else{
+     state.pose=0;preset(0);
+   }
+   update();
+ });
+ $('pose').oninput=e=>{state.pose=Number(e.target.value)/100;update()};
+ $('refs').onchange=$('module').onchange=update;
+ $('spin').onclick=()=>{
+   state.spin=!state.spin;
+   if(state.spin){state.cam=-1;last=0}
+   update();
+ };
+ $('grid').onclick=()=>{state.grid=!state.grid;update()};
+ $('reset').onclick=()=>preset(0);
+ canvas.ondblclick=()=>preset(0);
+ canvas.oncontextmenu=e=>e.preventDefault();
+ canvas.addEventListener('wheel',e=>{
+   e.preventDefault();
+   const rect=canvas.getBoundingClientRect();
+   zoomAt(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-210,210)*.0014),
+     (e.clientX-rect.left-rect.width/2)/rect.height,(rect.top+rect.height/2-e.clientY)/rect.height);
+ },{passive:false});
+ const pointers=new Map();
+ canvas.onpointerdown=e=>{
+   canvas.setPointerCapture(e.pointerId);
+   pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ };
+ canvas.onpointermove=e=>{
+   const old=pointers.get(e.pointerId);
+   if(!old)return;
+   const x=e.clientX,y=e.clientY,dx=x-old[0],dy=y-old[1];
+   if(pointers.size===2){
+      const [a,b]=[...pointers.values()].find(point=>point!==old);
+      zoomAt(Math.hypot(x-a,y-b)/max(3,Math.hypot(old[0]-a,old[1]-b)));
+      slide(dx/2,dy/2);
+   }else if(e.buttons!==1||e.shiftKey)slide(dx,dy);
+   else rotate(dx,dy);
+   pointers.set(e.pointerId,[x,y]);
+ };
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
+ canvas.onkeydown=e=>{
+   const act={ArrowLeft:()=>rotate(15,0),ArrowRight:()=>rotate(-15,0),ArrowUp:()=>rotate(0,15),
+     ArrowDown:()=>rotate(0,-15),Home:()=>preset(0),'+':()=>zoomAt(1.12),'=':()=>zoomAt(1.12),'-':()=>zoomAt(.89)}[e.key];
+   if(act){e.preventDefault();act()}
+ };
+ new ResizeObserver(redraw).observe(canvas);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)last=0});
+ window.onhashchange=()=>choose(max(0,numbers.indexOf(Number(location.hash.slice(1)))));
+ window.onhashchange();
+}
+function fallback(error){
+ console.error(error);
+ render=null;state.spin=false;
+ $('loading').textContent='已显示 Blender 总装静帧。转动模型需要支持 WebGL 2 的新版浏览器。';
+ $('still').src='data:image/jpeg;base64,/*STILL*/';
+ $('still').hidden=false;
+ document.querySelectorAll('button,input,.hud,.status').forEach(el=>el.hidden=true);
+ document.querySelector('aside').hidden=true;
+ document.querySelector('.hint').hidden=true;
+ document.querySelector('.stage').classList.add('static');
+ document.querySelector('main').style.gridTemplateColumns='1fr';
+ canvas.hidden=true;
+}
+async function start(){
+ const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,depth:true});
+ if(!gl)throw Error('WebGL 2 unavailable');
+ const zipped=Uint8Array.from(atob('/*DATA*/'),s=>s.charCodeAt(0));
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+ render=renderer(gl,bytes);
+ controls();
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').hidden=false});
+ canvas.addEventListener('webglcontextrestored',()=>{render=renderer(gl,bytes);$('loading').hidden=true;redraw()});
+ render();
+ if(gl.getError()!==gl.NO_ERROR)throw Error('Render error');
+ $('loading').hidden=true;
+}
+start().catch(fallback);
+</script>
+</body>
+</html>

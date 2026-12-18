@@ -1,0 +1,618 @@
+{
+  "spec": {
+    "id": 119,
+    "version": "v02",
+    "name": "Ironclad",
+    "radius": 2.3,
+    "height": 2.087,
+    "draft": 0.387,
+    "simulation": {
+      "radius": 2.3,
+      "height": 2.8,
+      "draft": 1.1
+    },
+    "mainBattery": "A, B and Y linked",
+    "weatherDeck": 0.424,
+    "propellerDiameter": 0.231426,
+    "propellerCenterDepth": 0.25038900000000003,
+    "propellerArrangement": "two shafts, five blades per screw"
+  },
+  "groups": {
+    "Hull": {
+      "parent": null,
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "axis": null,
+      "range": null,
+      "pose": 0
+    },
+    "JetR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.40964,
+        -0.25038900000000003,
+        -3.4365386879999997
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": -150
+    },
+    "JetL": {
+      "parent": "Hull",
+      "pivot": [
+        0.40964,
+        -0.25038900000000003,
+        -3.4365386879999997
+      ],
+      "axis": "Z",
+      "range": [
+        -360,
+        360
+      ],
+      "pose": 150
+    },
+    "MountA": {
+      "parent": "Hull",
+      "pivot": [
+        0,
+        0.518575,
+        3.098
+      ],
+      "axis": "Y",
+      "range": [
+        -119,
+        119
+      ],
+      "pose": 78
+    },
+    "MountAPitch": {
+      "parent": "MountA",
+      "pivot": [
+        0,
+        0.6385,
+        3.332975
+      ],
+      "axis": "X",
+      "range": [
+        -39,
+        0
+      ],
+      "pose": -12
+    },
+    "MountASlide": {
+      "parent": "MountAPitch",
+      "pivot": [
+        0,
+        0.6385,
+        3.332975
+      ],
+      "axis": "linearZ",
+      "range": [
+        -0.133,
+        0
+      ],
+      "pose": -0.07604999999999999
+    },
+    "MountB": {
+      "parent": "Hull",
+      "pivot": [
+        0,
+        0.838575,
+        1.804
+      ],
+      "axis": "Y",
+      "range": [
+        -107,
+        107
+      ],
+      "pose": 78
+    },
+    "MountBPitch": {
+      "parent": "MountB",
+      "pivot": [
+        0,
+        0.9585,
+        2.038975
+      ],
+      "axis": "X",
+      "range": [
+        -39,
+        0
+      ],
+      "pose": -12
+    },
+    "MountBSlide": {
+      "parent": "MountBPitch",
+      "pivot": [
+        0,
+        0.9585,
+        2.038975
+      ],
+      "axis": "linearZ",
+      "range": [
+        -0.133,
+        0
+      ],
+      "pose": -0.07604999999999999
+    },
+    "MountY": {
+      "parent": "Hull",
+      "pivot": [
+        0,
+        0.524104,
+        -2.892
+      ],
+      "axis": "Y",
+      "range": [
+        -119,
+        119
+      ],
+      "pose": -78
+    },
+    "MountYPitch": {
+      "parent": "MountY",
+      "pivot": [
+        0,
+        0.6510400000000001,
+        -3.1407119999999997
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        39
+      ],
+      "pose": 12
+    },
+    "MountYSlide": {
+      "parent": "MountYPitch",
+      "pivot": [
+        0,
+        0.6510400000000001,
+        -3.1407119999999997
+      ],
+      "axis": "linearZ",
+      "range": [
+        0,
+        0.133
+      ],
+      "pose": 0.080496
+    },
+    "GuardR": {
+      "parent": "Hull",
+      "pivot": [
+        -0.733,
+        0.701194,
+        -0.741
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": 81
+    },
+    "GuardRPitch": {
+      "parent": "GuardR",
+      "pivot": [
+        -0.733,
+        0.772216,
+        -0.768132
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        70
+      ],
+      "pose": 42
+    },
+    "GuardL": {
+      "parent": "Hull",
+      "pivot": [
+        0.733,
+        0.701194,
+        -0.741
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": -81
+    },
+    "GuardLPitch": {
+      "parent": "GuardL",
+      "pivot": [
+        0.733,
+        0.772216,
+        -0.768132
+      ],
+      "axis": "X",
+      "range": [
+        0,
+        70
+      ],
+      "pose": 42
+    },
+    "Optic": {
+      "parent": "Hull",
+      "pivot": [
+        0,
+        1.507,
+        -0.205
+      ],
+      "axis": "Y",
+      "range": [
+        -180,
+        180
+      ],
+      "pose": 78
+    }
+  },
+  "markers": {
+    "Waterline": {
+      "group": "Hull",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Wake.R": {
+      "group": "Hull",
+      "position": [
+        -0.40964,
+        -0.25038900000000003,
+        -4.171130496
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Wake.L": {
+      "group": "Hull",
+      "position": [
+        0.40964,
+        -0.25038900000000003,
+        -4.171130496
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "A.Muzzle.1": {
+      "group": "MountASlide",
+      "position": [
+        -0.18915,
+        0.6385,
+        4.452275
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "A.Muzzle.2": {
+      "group": "MountASlide",
+      "position": [
+        0.0,
+        0.6385,
+        4.452275
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "A.Muzzle.3": {
+      "group": "MountASlide",
+      "position": [
+        0.18915,
+        0.6385,
+        4.452275
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "A.Axis": {
+      "group": "MountA",
+      "position": [
+        0,
+        0.6385,
+        3.332975
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "B.Muzzle.1": {
+      "group": "MountBSlide",
+      "position": [
+        -0.18915,
+        0.9585,
+        3.1582749999999997
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "B.Muzzle.2": {
+      "group": "MountBSlide",
+      "position": [
+        0.0,
+        0.9585,
+        3.1582749999999997
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "B.Muzzle.3": {
+      "group": "MountBSlide",
+      "position": [
+        0.18915,
+        0.9585,
+        3.1582749999999997
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "B.Axis": {
+      "group": "MountB",
+      "position": [
+        0,
+        0.9585,
+        2.038975
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "Y.Muzzle.1": {
+      "group": "MountYSlide",
+      "position": [
+        -0.20020800000000002,
+        0.6510400000000001,
+        -4.325448
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Y.Muzzle.2": {
+      "group": "MountYSlide",
+      "position": [
+        0.0,
+        0.6510400000000001,
+        -4.325448
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Y.Muzzle.3": {
+      "group": "MountYSlide",
+      "position": [
+        0.20020800000000002,
+        0.6510400000000001,
+        -4.325448
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Y.Axis": {
+      "group": "MountY",
+      "position": [
+        0,
+        0.6510400000000001,
+        -3.1407119999999997
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "BridgeEye": {
+      "group": "Hull",
+      "position": [
+        0,
+        1.323,
+        0.715
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    "GuardR.R": {
+      "group": "GuardRPitch",
+      "position": [
+        -0.786466,
+        0.772216,
+        -1.015512
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "GuardR.L": {
+      "group": "GuardRPitch",
+      "position": [
+        -0.679534,
+        0.772216,
+        -1.015512
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "GuardL.R": {
+      "group": "GuardLPitch",
+      "position": [
+        0.679534,
+        0.772216,
+        -1.015512
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "GuardL.L": {
+      "group": "GuardLPitch",
+      "position": [
+        0.786466,
+        0.772216,
+        -1.015512
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "Rangefinder": {
+      "group": "Optic",
+      "position": [
+        0,
+        1.58,
+        -0.078
+      ],
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "materials": {
+    "Ink": [
+      0,
+      "#0B0E12",
+      0.23,
+      0.48
+    ],
+    "Gunmetal": [
+      1,
+      "#232C36",
+      0.38,
+      0.54
+    ],
+    "Mechanism": [
+      2,
+      "#414B55",
+      0.58,
+      0.4
+    ],
+    "Steel": [
+      3,
+      "#636E78",
+      0.44,
+      0.46
+    ],
+    "Armor": [
+      4,
+      "#ACBBC4",
+      0.19,
+      0.54
+    ],
+    "Ceramic": [
+      5,
+      "#D1DAE1",
+      0.14,
+      0.49
+    ],
+    "Stencil": [
+      6,
+      "#F1F5F9",
+      0.03,
+      0.55
+    ],
+    "Seat": [
+      7,
+      "#00E5FF",
+      0.16,
+      0.42
+    ],
+    "Warning": [
+      8,
+      "#FF9719",
+      0.18,
+      0.43
+    ],
+    "Lamp": [
+      9,
+      "#DBF5E4",
+      0.02,
+      0.18
+    ],
+    "SeatLight": [
+      10,
+      "#00E5FF",
+      0.04,
+      0.17
+    ],
+    "Beacon": [
+      11,
+      "#FF9719",
+      0.06,
+      0.25
+    ],
+    "Glass": [
+      12,
+      "#323C46",
+      0.57,
+      0.14
+    ],
+    "Alloy": [
+      13,
+      "#8F9CA6",
+      0.46,
+      0.42
+    ]
+  }
+}

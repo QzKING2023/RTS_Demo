@@ -1,0 +1,159 @@
+{
+  "id": 115,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Frame",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Ground",
+          "point": [
+            0.0,
+            -1.0,
+            0.0
+          ]
+        },
+        {
+          "name": "TrailL",
+          "point": [
+            0.6645,
+            -0.972,
+            -1.03
+          ]
+        },
+        {
+          "name": "TrailR",
+          "point": [
+            -0.6645,
+            -0.972,
+            -1.03
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hull",
+      "parent": "Frame",
+      "sockets": [
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.507,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "Cradle",
+      "parent": "Crown",
+      "sockets": []
+    },
+    {
+      "name": "Spine",
+      "parent": "Cradle",
+      "sockets": [
+        {
+          "name": "Pulse",
+          "point": [
+            0.0,
+            0.451485,
+            2.5605
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JackRearL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PadRearL",
+      "parent": "JackRearL",
+      "sockets": [
+        {
+          "name": "ShoeRearL",
+          "point": [
+            0.0,
+            -0.026,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JackRearR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "PadRearR",
+      "parent": "JackRearR",
+      "sockets": [
+        {
+          "name": "ShoeRearR",
+          "point": [
+            0.0,
+            -0.026,
+            0.0
+          ]
+        }
+      ]
+    }
+  ],
+  "radius": 0.9,
+  "tier": 2,
+  "gestures": [
+    {
+      "part": "JackRearL",
+      "axis": "Across",
+      "amount": -0.348,
+      "curve": "Spread"
+    },
+    {
+      "part": "PadRearL",
+      "axis": "Down",
+      "amount": 0.239,
+      "curve": "Plant"
+    },
+    {
+      "part": "JackRearR",
+      "axis": "Across",
+      "amount": 0.348,
+      "curve": "Spread"
+    },
+    {
+      "part": "PadRearR",
+      "axis": "Down",
+      "amount": 0.239,
+      "curve": "Plant"
+    },
+    {
+      "part": "Crown",
+      "axis": "Z",
+      "amount": -17,
+      "curve": "Aim"
+    },
+    {
+      "part": "Cradle",
+      "axis": "X",
+      "amount": -28,
+      "curve": "Aim"
+    },
+    {
+      "part": "Spine",
+      "axis": "Recoil",
+      "amount": 0.067,
+      "curve": "Kick",
+      "angle": 10
+    }
+  ]
+}

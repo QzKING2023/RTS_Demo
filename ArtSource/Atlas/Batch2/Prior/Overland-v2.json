@@ -1,0 +1,565 @@
+{
+  "id": 139,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Emitter",
+          "point": [
+            0.0,
+            0.521,
+            0.099
+          ]
+        },
+        {
+          "name": "FootAftL",
+          "point": [
+            0.357,
+            -0.514,
+            -1.186
+          ]
+        },
+        {
+          "name": "FootAftR",
+          "point": [
+            -0.357,
+            -0.514,
+            -1.186
+          ]
+        },
+        {
+          "name": "FootForeL",
+          "point": [
+            0.357,
+            -0.514,
+            1.12
+          ]
+        },
+        {
+          "name": "FootForeR",
+          "point": [
+            -0.357,
+            -0.514,
+            1.12
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.514,
+            0.0
+          ]
+        },
+        {
+          "name": "Service",
+          "point": [
+            0.0,
+            -0.077,
+            -1.507
+          ]
+        },
+        {
+          "name": "Shield",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "ThrustL1",
+          "point": [
+            0.958,
+            0.022,
+            0.886
+          ]
+        },
+        {
+          "name": "ThrustL2",
+          "point": [
+            0.958,
+            0.022,
+            -0.086
+          ]
+        },
+        {
+          "name": "ThrustL3",
+          "point": [
+            0.958,
+            0.022,
+            -1.058
+          ]
+        },
+        {
+          "name": "ThrustR1",
+          "point": [
+            -0.958,
+            0.022,
+            0.886
+          ]
+        },
+        {
+          "name": "ThrustR2",
+          "point": [
+            -0.958,
+            0.022,
+            -0.086
+          ]
+        },
+        {
+          "name": "ThrustR3",
+          "point": [
+            -0.958,
+            0.022,
+            -1.058
+          ]
+        },
+        {
+          "name": "TransferForeL",
+          "point": [
+            0.491,
+            -0.159,
+            -0.066
+          ]
+        },
+        {
+          "name": "TransferForeR",
+          "point": [
+            -0.491,
+            -0.159,
+            -0.066
+          ]
+        },
+        {
+          "name": "TransferRearL",
+          "point": [
+            0.491,
+            -0.159,
+            -0.968
+          ]
+        },
+        {
+          "name": "TransferRearR",
+          "point": [
+            -0.491,
+            -0.159,
+            -0.968
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            -0.115,
+            -0.196
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FanL1",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FanL2",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FanL3",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FanR1",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FanR2",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "FanR3",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GateForeL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "CraneForeL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuideForeL",
+      "parent": "CraneForeL",
+      "sockets": []
+    },
+    {
+      "name": "HookForeL",
+      "parent": "GuideForeL",
+      "sockets": [
+        {
+          "name": "HookEndForeL",
+          "point": [
+            0.0,
+            -0.045,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GateForeR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "CraneForeR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuideForeR",
+      "parent": "CraneForeR",
+      "sockets": []
+    },
+    {
+      "name": "HookForeR",
+      "parent": "GuideForeR",
+      "sockets": [
+        {
+          "name": "HookEndForeR",
+          "point": [
+            0.0,
+            -0.045,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GateRearL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "CraneRearL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuideRearL",
+      "parent": "CraneRearL",
+      "sockets": []
+    },
+    {
+      "name": "HookRearL",
+      "parent": "GuideRearL",
+      "sockets": [
+        {
+          "name": "HookEndRearL",
+          "point": [
+            0.0,
+            -0.045,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GateRearR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "CraneRearR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuideRearR",
+      "parent": "CraneRearR",
+      "sockets": []
+    },
+    {
+      "name": "HookRearR",
+      "parent": "GuideRearR",
+      "sockets": [
+        {
+          "name": "HookEndRearR",
+          "point": [
+            0.0,
+            -0.045,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountL",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "YawL",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GimbalL",
+      "parent": "MountL",
+      "sockets": []
+    },
+    {
+      "name": "TubeL",
+      "parent": "GimbalL",
+      "sockets": [
+        {
+          "name": "MuzzleL",
+          "point": [
+            0.0,
+            0.0,
+            0.424
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountR",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "YawR",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GimbalR",
+      "parent": "MountR",
+      "sockets": []
+    },
+    {
+      "name": "TubeR",
+      "parent": "GimbalR",
+      "sockets": [
+        {
+          "name": "MuzzleR",
+          "point": [
+            0.0,
+            0.0,
+            0.424
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Indicator",
+      "parent": "Hull",
+      "sockets": []
+    }
+  ],
+  "radius": 1.65,
+  "tier": 3,
+  "band": "low",
+  "height": 1.8,
+  "revision": 2,
+  "family": "lifters",
+  "gestures": [
+    {
+      "part": "FanL1",
+      "axis": "Z",
+      "amount": -1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "FanL2",
+      "axis": "Z",
+      "amount": -1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "FanL3",
+      "axis": "Z",
+      "amount": -1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "FanR1",
+      "axis": "Z",
+      "amount": 1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "FanR2",
+      "axis": "Z",
+      "amount": 1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "FanR3",
+      "axis": "Z",
+      "amount": 1440,
+      "curve": "Spin"
+    },
+    {
+      "part": "GateForeL",
+      "axis": "Down",
+      "amount": -0.332,
+      "curve": "Shutter"
+    },
+    {
+      "part": "CraneForeL",
+      "axis": "Across",
+      "amount": -0.393,
+      "curve": "Transfer"
+    },
+    {
+      "part": "GuideForeL",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "HookForeL",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "GateForeR",
+      "axis": "Down",
+      "amount": -0.332,
+      "curve": "Shutter"
+    },
+    {
+      "part": "CraneForeR",
+      "axis": "Across",
+      "amount": 0.393,
+      "curve": "Transfer"
+    },
+    {
+      "part": "GuideForeR",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "HookForeR",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "GateRearL",
+      "axis": "Down",
+      "amount": -0.332,
+      "curve": "Shutter"
+    },
+    {
+      "part": "CraneRearL",
+      "axis": "Across",
+      "amount": -0.393,
+      "curve": "Transfer"
+    },
+    {
+      "part": "GuideRearL",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "HookRearL",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "GateRearR",
+      "axis": "Down",
+      "amount": -0.332,
+      "curve": "Shutter"
+    },
+    {
+      "part": "CraneRearR",
+      "axis": "Across",
+      "amount": 0.393,
+      "curve": "Transfer"
+    },
+    {
+      "part": "GuideRearR",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "HookRearR",
+      "axis": "Down",
+      "amount": 0.161,
+      "curve": "Lower"
+    },
+    {
+      "part": "MountL",
+      "axis": "Z",
+      "amount": -63,
+      "curve": "Stroke"
+    },
+    {
+      "part": "GimbalL",
+      "axis": "X",
+      "amount": 24,
+      "curve": "Swing"
+    },
+    {
+      "part": "TubeL",
+      "axis": "Slide",
+      "amount": 0.052,
+      "curve": "First"
+    },
+    {
+      "part": "MountR",
+      "axis": "Z",
+      "amount": 63,
+      "curve": "Stroke"
+    },
+    {
+      "part": "GimbalR",
+      "axis": "X",
+      "amount": 24,
+      "curve": "Swing"
+    },
+    {
+      "part": "TubeR",
+      "axis": "Slide",
+      "amount": 0.052,
+      "curve": "Second"
+    }
+  ]
+}

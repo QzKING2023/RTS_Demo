@@ -1,0 +1,76 @@
+{
+  "id": 159,
+  "cells": 2,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            -0.82,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": [
+        {
+          "name": "Deck",
+          "point": [
+            0.0,
+            -0.353,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Band",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Index",
+          "point": [
+            0.0,
+            0.077,
+            0.499
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cap",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Badge",
+          "point": [
+            0.0,
+            0.546,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Beacon",
+      "parent": "Cap",
+      "sockets": [
+        {
+          "name": "Glow",
+          "point": [
+            0.0,
+            0.015,
+            0.0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,26 @@ namespace RtsDemo.Tests.PlayMode
 {
     public class LinebackerPlayModeTests
     {
+        [Test]
+        public void ImportedLevelsKeepGroundContactAndSupportPicking()
+        {
+            var model = Resources.Load<LinebackerAppearance>("UnitAppearances/111");
+            Assert.That(model.UnitId, Is.EqualTo(111));
+            Assert.That(model.transform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(model.Details.Length, Is.EqualTo(4));
+            foreach (var part in model.Details)
+            foreach (var mesh in new[] { part.Filter.sharedMesh, part.Simplified, part.Silhouette })
+            {
+                Assert.That(mesh.isReadable, Is.True, mesh.name);
+                Assert.That(mesh.subMeshCount, Is.EqualTo(1), mesh.name);
+                Assert.That(mesh.uv2.Length, Is.EqualTo(mesh.vertexCount), mesh.name);
+                if (part.Filter.transform == model.Tracks)
+                    Assert.That(mesh.bounds.min.y, Is.EqualTo(-1).Within(.001f), mesh.name);
+                if (part.Filter.transform == model.Slide)
+                    Assert.That(mesh.bounds.max.z, Is.EqualTo(model.EffectOrigin.localPosition.z).Within(.005f), mesh.name);
+            }
+        }
+
         [UnityTest]
         public IEnumerator RecoilUsesOneRepresentationAtEachDistance()
         {
@@ -198,7 +218,7 @@ namespace RtsDemo.Tests.PlayMode
         public IEnumerator Engagement() => FixedEngagement.Check(111);
 
         [UnityTest]
-        public IEnumerator PausedRoundTripThroughFullMapRestoresRecoilAndTheEmissionSide()
+        public IEnumerator PausedRoundTripThroughFullMapRestoresRecoilAndTheCentralMarker()
         {
             using var duel = new FixedEngagement();
             duel.Launch(111, 111);
@@ -210,7 +230,7 @@ namespace RtsDemo.Tests.PlayMode
             var model = duel.Model(duel.Right);
             Assert.That(model.Motion.Fire, Is.EqualTo(1));
             var tip = model.EffectOrigin.position;
-            float side = model.transform.InverseTransformPoint(tip).x;
+            AssertCentralMarker(model);
             zoom.SetView(SpectatorView.FullMap);
             yield return null;
             Assert.That(duel.Model(duel.Right), Is.Null);
@@ -230,18 +250,18 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
             }
             Assert.That(model.Motion.ShotNumber, Is.EqualTo(2));
-            Assert.That(side * model.transform.InverseTransformPoint(model.EffectOrigin.position).x, Is.LessThan(0));
+            AssertCentralMarker(model);
         }
 
         [UnityTest]
-        public IEnumerator ConsecutiveShotsAlternateVisibleTipsAcrossAChangeOfScale()
+        public IEnumerator ConsecutiveShotsKeepTheCentralTipAcrossAChangeOfScale()
         {
             using var duel = new FixedEngagement();
             duel.Launch(111, 111);
             yield return null;
             var model = duel.Model(duel.Right);
             var effects = duel.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
-            float firstSide = 0;
+            float firstScale = model.transform.localScale.x;
             for (int shot = 1; shot <= 2; shot++)
             {
                 while (model.Motion.ShotNumber < shot && duel.Tick < 40)
@@ -261,18 +281,28 @@ namespace RtsDemo.Tests.PlayMode
                 var tip = model.EffectOrigin.position;
                 float Distance(int n) => Vector3.Distance(tip, effects.BodyMatrix(4, n).MultiplyPoint3x4(Vector3.zero));
                 Assert.That(Mathf.Min(Distance(0), Distance(1)), Is.LessThan(.001f));
-                float side = model.transform.InverseTransformPoint(tip).x;
+                AssertCentralMarker(model);
                 Capture(duel, model, "tip", 10);
                 Capture(duel, model, "overhead", 0, 86);
                 if (shot == 1)
                 {
-                    firstSide = side;
                     var scale = duel.Manager.GetComponentData<UnitVisualState>(duel.Right);
                     scale.VisualScale = .8f;
                     duel.Manager.SetComponentData(duel.Right, scale);
                 }
-                else Assert.That(side * firstSide, Is.LessThan(0), "Fire from the other side of the hull");
+                else Assert.That(model.transform.localScale.x, Is.LessThan(firstScale));
             }
+        }
+
+        private static void AssertCentralMarker(UnitAppearance model)
+        {
+            var unit = (LinebackerAppearance)model;
+            Assert.That(model.EffectOrigin.parent, Is.SameAs(unit.Slide));
+            Vector3 local = unit.Turret.InverseTransformPoint(model.EffectOrigin.position);
+            Assert.That(local.x, Is.EqualTo(0).Within(.001f));
+            Assert.That(unit.Slide.localPosition.z, Is.LessThan(0), "Visible recoil");
+            var mesh = unit.Slide.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(model.EffectOrigin.localPosition.z, Is.EqualTo(mesh.bounds.max.z).Within(.005f));
         }
 
         private static void Capture(FixedEngagement duel, UnitAppearance model, string view, float yaw, float pitch = 23)

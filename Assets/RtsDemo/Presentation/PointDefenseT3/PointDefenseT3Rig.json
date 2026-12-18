@@ -1,0 +1,53 @@
+{
+  "id": 147,
+  "cells": 3,
+  "parts": [
+    {
+      "name": "Foundation",
+      "parent": "",
+      "sockets": []
+    },
+    {
+      "name": "Upper",
+      "parent": "Foundation",
+      "sockets": [
+        {
+          "name": "Deck",
+          "point": [
+            0.0,
+            -0.296,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Crown",
+      "parent": "Upper",
+      "sockets": [
+        {
+          "name": "Badge",
+          "point": [
+            0.0,
+            0.738,
+            -0.408
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Leaf",
+      "parent": "Crown",
+      "sockets": [
+        {
+          "name": "Accent",
+          "point": [
+            0.0,
+            0.0,
+            0.836
+          ]
+        }
+      ]
+    }
+  ]
+}

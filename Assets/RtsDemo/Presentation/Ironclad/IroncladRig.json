@@ -1,0 +1,600 @@
+{
+  "id": 119,
+  "cells": 0,
+  "parts": [
+    {
+      "name": "Hull",
+      "parent": "",
+      "sockets": [
+        {
+          "name": "Bow",
+          "point": [
+            0.0,
+            0.0,
+            2.0469568
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "BridgeEye",
+          "point": [
+            0.0,
+            0.5752174,
+            0.3108696
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Center",
+          "point": [
+            0.0,
+            0.2854348,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Keel",
+          "point": [
+            0.0,
+            -0.1682609,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Stern",
+          "point": [
+            0.0,
+            0.0,
+            -1.9060869
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Wake.L",
+          "point": [
+            -0.1781044,
+            -0.1088648,
+            -1.8135351
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Wake.R",
+          "point": [
+            0.1781044,
+            -0.1088648,
+            -1.8135351
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Waterline",
+          "point": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "Wreck",
+          "point": [
+            0.0,
+            0.0,
+            -0.4941305
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JetR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "JetL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "MountA",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "A.Axis",
+          "point": [
+            0.0,
+            0.0521413,
+            0.102163
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountAPitch",
+      "parent": "MountA",
+      "sockets": []
+    },
+    {
+      "name": "MountASlide",
+      "parent": "MountAPitch",
+      "sockets": [
+        {
+          "name": "A.Muzzle.1",
+          "point": [
+            0.0822391,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "A.Muzzle.2",
+          "point": [
+            0.0,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "A.Muzzle.3",
+          "point": [
+            -0.0822391,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountB",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "B.Axis",
+          "point": [
+            0.0,
+            0.0521413,
+            0.102163
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountBPitch",
+      "parent": "MountB",
+      "sockets": []
+    },
+    {
+      "name": "MountBSlide",
+      "parent": "MountBPitch",
+      "sockets": [
+        {
+          "name": "B.Muzzle.1",
+          "point": [
+            0.0822391,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "B.Muzzle.2",
+          "point": [
+            0.0,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "B.Muzzle.3",
+          "point": [
+            -0.0822391,
+            0.0,
+            0.4866521
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountY",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Y.Axis",
+          "point": [
+            0.0,
+            0.0551896,
+            -0.1081357
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "MountYPitch",
+      "parent": "MountY",
+      "sockets": []
+    },
+    {
+      "name": "MountYSlide",
+      "parent": "MountYPitch",
+      "sockets": [
+        {
+          "name": "Y.Muzzle.1",
+          "point": [
+            0.087047,
+            0.0,
+            -0.5151026
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Y.Muzzle.2",
+          "point": [
+            0.0,
+            0.0,
+            -0.5151026
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "Y.Muzzle.3",
+          "point": [
+            -0.087047,
+            0.0,
+            -0.5151026
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GuardR",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuardRPitch",
+      "parent": "GuardR",
+      "sockets": [
+        {
+          "name": "GuardR.L",
+          "point": [
+            -0.0232461,
+            0.0,
+            -0.1075565
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "GuardR.R",
+          "point": [
+            0.0232461,
+            0.0,
+            -0.1075565
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GuardL",
+      "parent": "Hull",
+      "sockets": []
+    },
+    {
+      "name": "GuardLPitch",
+      "parent": "GuardL",
+      "sockets": [
+        {
+          "name": "GuardL.L",
+          "point": [
+            -0.0232461,
+            0.0,
+            -0.1075565
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        },
+        {
+          "name": "GuardL.R",
+          "point": [
+            0.0232461,
+            0.0,
+            -0.1075565
+          ],
+          "forward": [
+            0,
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Optic",
+      "parent": "Hull",
+      "sockets": [
+        {
+          "name": "Rangefinder",
+          "point": [
+            0.0,
+            0.0317392,
+            0.0552174
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "review": {
+    "radius": 2.3,
+    "depth": 0,
+    "waterline": -0.8317391328189684,
+    "design": "v02",
+    "revision": "v02-p01",
+    "model": "Ironclad",
+    "tier": 3,
+    "height": 2.087,
+    "draft": 0.387,
+    "length": 9.092,
+    "width": 2.547,
+    "gestures": [
+      {
+        "part": "JetR",
+        "axis": "Z",
+        "amount": 150,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "JetL",
+        "axis": "Z",
+        "amount": -150,
+        "limits": [
+          -360,
+          360
+        ]
+      },
+      {
+        "part": "MountA",
+        "axis": "Y",
+        "amount": -78,
+        "limits": [
+          -119,
+          119
+        ]
+      },
+      {
+        "part": "MountAPitch",
+        "axis": "X",
+        "amount": -12,
+        "limits": [
+          -39,
+          0
+        ]
+      },
+      {
+        "part": "MountASlide",
+        "axis": "linearZ",
+        "amount": -0.0330652,
+        "limits": [
+          -0.05782608695652175,
+          0.0
+        ]
+      },
+      {
+        "part": "MountB",
+        "axis": "Y",
+        "amount": -78,
+        "limits": [
+          -107,
+          107
+        ]
+      },
+      {
+        "part": "MountBPitch",
+        "axis": "X",
+        "amount": -12,
+        "limits": [
+          -39,
+          0
+        ]
+      },
+      {
+        "part": "MountBSlide",
+        "axis": "linearZ",
+        "amount": -0.0330652,
+        "limits": [
+          -0.05782608695652175,
+          0.0
+        ]
+      },
+      {
+        "part": "MountY",
+        "axis": "Y",
+        "amount": 78,
+        "limits": [
+          -119,
+          119
+        ]
+      },
+      {
+        "part": "MountYPitch",
+        "axis": "X",
+        "amount": 12,
+        "limits": [
+          0,
+          39
+        ]
+      },
+      {
+        "part": "MountYSlide",
+        "axis": "linearZ",
+        "amount": 0.0349983,
+        "limits": [
+          0.0,
+          0.05782608695652175
+        ]
+      },
+      {
+        "part": "GuardR",
+        "axis": "Y",
+        "amount": -81,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "GuardRPitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      },
+      {
+        "part": "GuardL",
+        "axis": "Y",
+        "amount": 81,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "part": "GuardLPitch",
+        "axis": "X",
+        "amount": 42,
+        "limits": [
+          0,
+          70
+        ]
+      },
+      {
+        "part": "Optic",
+        "axis": "Y",
+        "amount": -78,
+        "limits": [
+          -180,
+          180
+        ]
+      }
+    ],
+    "parked": 0,
+    "parkScale": 0.0
+  }
+}

@@ -260,7 +260,8 @@ namespace RtsDemo.Presentation
                 UnitPresentationSpawner.Attach(manager, unit, definition, meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
                 if (identity.IsStructure && zoomController != null)
                     zoomController.RegisterStructure(unit, definition.ChassisRadius);
-                economyMeshes.Attach(manager, unit, identity);
+                economyMeshes.Attach(manager, unit, identity, identity.IsUniversalFactory &&
+                    appearanceSystem?.Find(identity.UnitId) is UniversalFactoryAppearance);
             }
         }
 
