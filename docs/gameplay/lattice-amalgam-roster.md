@@ -286,7 +286,7 @@ flowchart TB
 4. **多挂点与残骸可辨识性（`art-bible.md` §3.3 & §3.4）**：多联发兵种按 `UnitMotion.ShotNumber` 交替切换 `EffectOrigin`；阵亡 `Death`（`1/6 → 1` 共 6 Tick）演出“内核熄灭晶瓣散落”（Lattice）与“表面张力丧失坍缩摊散”（Amalgam），最终转为共用 `WreckageNeutral` 色令但保留原阵营碎晶/惰性软体轮廓的可回收/可吞噬残骸。
 5. **分批送审路线（遵循 [Blender 快速送审 Plan B](../agents/blender.md#快速送审)）**：
    - **Lattice 首批代表资产（`M5 + M6` 先导，全谱系规范见 [Lattice 视觉造型设计册](../lattice-visual-design.md)）**：`201 Prime Core`（三阶晶环变化）+ `208 War-Gate`（陆坞/水坞对照）+ `214 Dart`（对接 `FixedEngagement(214)`）+ `202 Prism`（半透明折射隐身样板）+ `244 Skiff`（上岸折鳍锁鱼雷样板）。
-   - **Amalgam 首批代表资产（`M8 + M9` 先导）**：`301 Mother-Mass`（$\sqrt{\text{Mass}}$ 缩放、三阶冠冕与 `#FF2A55` 退化样板）+ `307 Siphon Cyst & 313 Nutrient Vesicle`（脉动吐球样板）+ `311 Lobe Guard`（对接 `FixedEngagement(311)` 及跨岸 GPU 变形）+ `302 Burrower`（陆潜双形态与 `0.6～0.8s` 沸腾显形出刀样板）+ `334 Lurk-Pod`（扎根隐身伏击苞样板）。
+   - **Amalgam 首批代表资产（`M8 + M9` 先导，全谱系规范见 [Amalgam 视觉造型设计册](../amalgam-visual-design.md)）**：`301 Mother-Mass`（$\sqrt{\text{Mass}}$ 缩放、三阶冠冕与 `#FF2A55` 退化样板）+ `307 Siphon Cyst & 313 Nutrient Vesicle`（脉动吐球样板）+ `311 Lobe Guard`（对接 `FixedEngagement(311)` 及跨岸 GPU 变形）+ `302 Burrower`（陆潜双形态与 `0.6～0.8s` 沸腾显形出刀样板）+ `334 Lurk-Pod`（扎根隐身伏击苞样板）。
 
 ---
 
@@ -300,17 +300,12 @@ flowchart TB
 - **`Q464` · [已确认，后由 `Q474` 扩至 `351`]（C0 目录编号继承、历史冻结与新号段契约）**：确认继承 `201～217` / `301～312` 全部现役编号（保留 `214 Dart`、`311 Lobe Guard` 等测试基准），将废止旧机制编号 **`206, 210, 211, 212`** 正式冻结为**历史保留（禁止静默重映射）**，锁定 `218～269` 与 `313～351` 设计号段（C0 空号 `306, 308` 留空）。
 - **`Q465` · [已确认 · 方向 1]（外观剪影动作总表验收通过 & 下一阶段玩法分册与数值收官）**：确认双阵营 `S/A/B` 资产分级、单色剪影母题与 `UnitAppearance.OnMotion` 状态挂点契约；从 `Q466～Q470` 落盘 `02C Lattice` 与 `02D Amalgam` 专题分册。
 - **`Q471～Q474` · [设计者已确认无微调 · 2026-12-17]**：确认全连通建筑供部队余电（`Q471`）、陆坞 `22` 款 vs 水坞 `14` 款各有侧重分工（`Q472`）、`307` 有线吸管蓄流主动升级（`Q473`）、`334～351` 全系活体器官拔根机动与主动供养升级 + 母体退化保留单一在制单（`Q474`），并已完成 `art-bible.md` 与 `ADR-0011 / 0025 / 0026` 同步。
-- **`Q475～Q478` · [设计者已确认定稿 · 2026-12-17]**：确认 [02C-02 Lattice 地形遮挡、离厂净空与跨阵营对位细则](lattice/micro-physics.md) 与 [Lattice M5～M7 视觉造型规范](../lattice-visual-design.md) 全案可行；下一新会话直接进入 Amalgam（`02D-02` + `M8～M10`，从 `Q479` 起）专场。
+- **`Q475～Q478` · [设计者已确认定稿 · 2026-12-17]**：确认 [02C-02 Lattice 地形遮挡、离厂净空与跨阵营对位细则](lattice/micro-physics.md) 与 [Lattice M5～M7 视觉造型规范](../lattice-visual-design.md) 全案可行。
+- **`Q479～Q482` · [设计者已确认定稿 · 2026-12-17]**：确认 [02D-02 Amalgam 母体生兵、矿球寻路、抢残骸与近战现身细则](amalgam/micro-physics.md) 与 [Amalgam M8～M10 视觉造型规范](../amalgam-visual-design.md) 全案可行；至此 **`02C Lattice` 与 `02D Amalgam` 玩法细则与视觉造型规范双线全部定稿收官**。
 
 ---
 
-## 新会话接续入口
+## 新会话接续入口（`02C / 02D` 设计收官后实装或建模分流）
 
-```text
-在独立干净工作树 .worktrees/faction-design（分支 gemini/faction-design）继续推进 RTS_Demo 的 Amalgam（02D）玩法分域细则与 M8～M10 视觉造型设计专场（不启动 Blender 建模，不修改 Unity 代码/资产，勿改动主工作区）。
-必读范围：.worktrees/faction-design 下的 ROADMAP.md#从这里继续、docs/agents/gameplay-design.md、docs/gameplay/amalgam.md、docs/gameplay/lattice-amalgam-roster.md（§四、§五、§六）、docs/adr/0026-amalgam-voluntary-tiering-vesicle-logistics-and-evolution.md、docs/art-bible.md（§3、§4）及对标范本 docs/gameplay/lattice/micro-physics.md、docs/lattice-visual-design.md。
-当前进度：Q436～Q478（含 Lattice 细则与 M5～M7 视觉造型规范）已全部由设计者确认。本会话从 Q479 开始，用和 Atlas / Lattice 文档一致的直白清晰中文完成两项交付：
-1. Amalgam 玩法细则补完（docs/gameplay/amalgam/micro-physics.md）：明确 301 母体分裂占位、软封顶（半径 1.68～3.2）通行路宽与多母合哺 312 巨茧站位，313 营养囊球跨坡道/海域寻路、中途母体阵亡或转移归属及敌火打爆残骸结算，全员吞噬（η=0.75）吸取距离、多单位抢同一残骸分配、1.8s/15s 结茧期间挨打与主动供养升级打断规则，链⑤/链⑨/334～336 0.7s 沸腾显形前摇与近战够不到挥空（02A Q147）边界，以及四组跨阵营对位时间账。
-2. Amalgam 视觉造型与防撞脸设计册（docs/amalgam-visual-design.md，对标 lattice-visual-design.md）：锁定 M8～M10 全部现役 Unit ID 在 55° 近景与 65° 单色（G 键）下的九链+活体器官防撞脸轮廓表、T1→T2→T3 解剖结构升级规矩（禁止单纯把肉球放大）、陆海/陆潜 0.6s 双形态变形与器官拔根蠕动 vs 扎根展开长相、石墨表皮/流银高光/队伍色脉流与退化 #FF2A55 红边配色占比、三档 LOD 面数及同屏总装规范。
-结束条件：设计者审阅确认 Amalgam 细则与视觉造型规范后提交干净检查点，完成 02C/02D 玩法与视觉设计双线收官。
-```
+- **玩法实装拆票线**：读取 `docs/gameplay/lattice.md`、`docs/gameplay/lattice/micro-physics.md`、`docs/gameplay/amalgam.md`、`docs/gameplay/amalgam/micro-physics.md` 与 `ADR-0025 / ADR-0026`，按 `AGENTS.md` 走 `/to-spec` → `/to-tickets` → `/implement-spec` 分批实装并跑受控回归测试。
+- **三维建模快速送审线（`M5～M7` / `M8～M10`）**：读取 `docs/agents/blender.md#快速送审` 与 [Lattice 视觉造型规范](../lattice-visual-design.md)（首轮 5 件：`201 + 208(陆/水) + 214 + 202 + 244`）或 [Amalgam 视觉造型规范](../amalgam-visual-design.md)（首轮 5 件：`301 + 307/313 + 311 + 302 + 334`），独立预览不改现行对局 `TickDigest`。

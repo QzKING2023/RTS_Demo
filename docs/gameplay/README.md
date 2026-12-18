@@ -2,7 +2,7 @@
 
 [返回首版路线图](../../ROADMAP.md) · [首版 PRD](../prd/first-release-ai-spectator.md) · [术语表](../../GLOSSARY.md)
 
-**当前交接**　**2026-12-17 · 阶段 `02` 三阵营核心机制（`Q1～Q474`）及 Lattice [地形离厂细则](lattice/micro-physics.md) / [M5～M7 视觉造型规范](../lattice-visual-design.md)（`Q475～Q478`）均已确认定稿；下一会话进入 Amalgam 细则与 `M8～M10` 视觉造型专场（从 `Q479` 起）。** [02A 全局框架](framework.md)（至 Q245）、[02B Atlas](atlas/handoff.md)（至 Q435）、[02C Lattice](lattice.md)（至 Q478 全部封板）与 [02D Amalgam 及三方横向总复核](amalgam.md)（至 Q474，待补细则与造型册）均已建立完整基线。首轮参考数值与新增机制待 Unity 实装及对局验证；[AI-02·1 首单配对实验](../ai/02-first-experiment.md)已独立验收，[C0 原型的首单验证](../../prototype/ai-02/README.md)已跑通。
+**当前交接**　**2026-12-17 · 阶段 `02` 三阵营玩法定型与双阵营视觉造型规范（`Q1～Q482`）已全部确认定稿收官。** [02A 全局框架](framework.md)（至 Q245）、[02B Atlas](atlas/handoff.md)（至 Q435）、[02C Lattice](lattice.md)（含 [地形离厂细则](lattice/micro-physics.md) 与 [M5～M7 视觉造型规范](../lattice-visual-design.md)，至 Q478）及 [02D Amalgam 与三方横向总复核](amalgam.md)（含 [生兵与抢残骸细则](amalgam/micro-physics.md) 与 [M8～M10 视觉造型规范](../amalgam-visual-design.md)，至 Q482）均已完成验收封板。首轮参考数值与新增机制待按优先级拆票在 Unity 实装及对局验证；[AI-02·1 首单配对实验](../ai/02-first-experiment.md)已独立验收，[C0 原型的首单验证](../../prototype/ai-02/README.md)已跑通。
 
 **2026-12-13 · 02A 全部 8 个主题设计已确认，讨论至 Q245。** [全局玩法框架汇总](framework.md)集中列出共通规则、阵营差异、数值参照与验证归属。新机制尚待实现和对局验证。
 
@@ -193,6 +193,7 @@
 - **Q466～Q470** 设计者确认首轮 [02C Lattice 专题分册](lattice.md)与 [02D Amalgam 专题分册（含两轮水域、S1～S7、E1～E6 三阵营横向总复核）](amalgam.md)，锁定首轮算力、造价、工时、机体储能、母体保底与进化差额 $\Delta C$ 参考算例及 `02A / GLOSSARY.md` 同步修订。
 - **Q471～Q474**（2026-12-17 二轮边界校准）：**Q471** 放宽 Lattice 机动部队接网余电至**任一已建成连通建筑**（母核半径 `18`、其余连通建筑与中继半径 `12`、`217 Tesseract` 半径 `16`），确认母核与重炮/光矛井限陆地、折射塔单发耗电；**Q472** 将陆地与水面 `208 War-Gate` 改为**各有侧重分工**（陆坞 `22` 款专司漂浮陆战与对地空军，水坞 `14` 款专司舰潜两栖与猎潜机，共享 `7` 款基础勤务/制空/侦察）；**Q473** 确认 `307 Siphon Cyst` 采用与母体同源的**体内蓄流主动升级**（锁定蜕变前可泄放吐球）；**Q474** 确认全部高阶战略器官（扩展为 `343～351` 完整 `T2→T3` 链）**均支持由低阶主动升级且保留拔根蠕动机动能力**，并确认母体退化时腔内单一在制单保留生完。
 - **Q475～Q478**（2026-12-17 Lattice 细则与视觉规范定稿）：设计者确认 [02C-02 Lattice 地形遮挡、离厂净空与跨阵营对位细则](lattice/micro-physics.md)（高台连线 $d_{\text{high}} < d_{\text{low}}$、平缓海岸陆水贴边 `+0` 跳、贴岸水坞 `+0.40` 挪位出 `246` 与深水造潜艇、隐身 `15%` 回充重隐、多武器优先序与四组对位时间账）及 [Lattice M5～M7 视觉造型规范](../lattice-visual-design.md)（65 个现役 ID 单色防撞脸轮廓、三阶升级结构规矩、配色占比与六小批快速送审计划）。
+- **Q479～Q482**（2026-12-17 Amalgam 细则与视觉规范定稿，`02C/02D` 双线收官）：设计者确认 [02D-02 Amalgam 母体生兵、矿球寻路、抢残骸与近战现身细则](amalgam/micro-physics.md)（母体 `5,166` 矿半径 `3.20` 封顶、绕身 12 方向吐兵、最多 4 母围喂 `312` 大茧，`313` 矿球绕坡道穿友军与失主残骸账，抢残骸两轮平分、结茧涨血、喂器官升级中途搬家保进度，`4.5` 贴脸圈同步起算 `0.70s` 现身前摇与后退打空规则，及四组跨阵营时间账）与 [Amalgam M8～M10 视觉造型规范](../amalgam-visual-design.md)（49 个现役 ID 单色防撞脸轮廓、水陆/搬家两种样子、三阶升级长相规矩、配色占比与 `M8～M10b` 六小批快速送审计划）。
 
 ### 每个阵营的交付清单
 
@@ -211,6 +212,6 @@
 
 - **02A 设计已确认**。[汇总页](framework.md)按八个主题列明共同边界、三方分工和待验证判例。02B 用[矿区对照](atlas.md#矿区对照)、[后方失守](atlas.md#失去后方后的对照)及[外围矿点防空对照](atlas.md#外围矿点防空对照)检验。
 - **02B 设计已整体验收**。优先实装并验证 Atlas 实验依赖的经济、生产、升阶和交付规则。旧版与新版的工时和样本[按规则版本分开](../ai/README.md#ai-02-首个实验与可行性设计)。
-- **02C & 02D 设计已整体验收（至 Q470）**。[02C Lattice 正式分册](lattice.md)、[02D Amalgam 正式分册及三阵营横向复核](amalgam.md)、[先导总案](lattice-amalgam-vision.md)与[谱系剪影总表](lattice-amalgam-roster.md)均已确认定稿，`02A` 与 `GLOSSARY.md` 旧判例已同步修订。阶段 `02` 三阵营玩法设计整体完成，首轮参数与受控判例交由工程实装与对局验证。
+- **02C & 02D 设计已整体验收（至 Q482）**。[02C Lattice 正式分册](lattice.md)（含[地形离厂细则](lattice/micro-physics.md)与 [M5～M7 造型册](../lattice-visual-design.md)）、[02D Amalgam 正式分册及三阵营横向复核](amalgam.md)（含[生兵与抢残骸细则](amalgam/micro-physics.md)与 [M8～M10 造型册](../amalgam-visual-design.md)）、[先导总案](lattice-amalgam-vision.md)与[谱系剪影总表](lattice-amalgam-roster.md)均已确认定稿，`02A` 与 `GLOSSARY.md` 旧判例已同步修订。阶段 `02` 三阵营玩法设计与双阵营视觉规范整体完成，首轮参数与受控判例交由工程实装与对局验证。
 - **02 机制验证**。沿用[项目工程流程](../../AGENTS.md)，将达成共识的改动整理为 GitHub 规格与任务。用参考数值验证玩法和受控判例，区分设计目标与实测结论。
 - **后续验收**。向 [03A、03B、03C](../../ROADMAP.md#交付顺序) 分别交接共用决策条件、Atlas 受控对照和三阵营普通局判例。04、05 按确认的清单制作三维模型与动作。08 跨地图、种子和出生位检验三阵营权重与平衡。
