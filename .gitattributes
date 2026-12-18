@@ -19,3 +19,12 @@
 *.meta text eol=lf
 
 Assets/RtsDemo/Presentation/Palette.uss text eol=lf
+
+# Keep the exact bytes of Atlas source snapshots and review evidence.
+# The approved.sha256 manifests cover mixed line endings, including scripts.
+ArtSource/Atlas/** -text
+docs/replays/atlas/** -text
+Assets/RtsDemo/Presentation/**/*Rig.json text eol=crlf
+*.blend binary
+*.fbx binary
+*.glb binary

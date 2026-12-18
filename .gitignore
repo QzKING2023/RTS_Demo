@@ -4,11 +4,19 @@
 /[Oo]bj/
 /[Bb]uild/
 /[Bb]uilds/
+/.builds/
+/.worktrees/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 /.utmp/
+
+# Local diagnostics and authoring caches
+debug.log
+__pycache__/
+*.pyc
+*.blend[0-9]
 
 # IDE & Editor files
 /.vs/
