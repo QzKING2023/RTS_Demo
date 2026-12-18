@@ -730,6 +730,19 @@
     align-items: center;
 }
 
+.modal-section--maps {
+    padding-top: 6px;
+    padding-bottom: 4px;
+}
+
+.modal-group--wrap {
+    flex-wrap: wrap;
+}
+
+.modal-group--wrap .hud-btn {
+    margin-bottom: 4px;
+}
+
 .modal-label {
     font-size: 11px;
     -unity-font-style: bold;
