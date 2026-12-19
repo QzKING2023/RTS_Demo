@@ -11,7 +11,7 @@ namespace RtsDemo.AI
     // Find the first turn of a terrain route, then ask reserves to clear that leg.
     internal sealed class AtlasPatrol
     {
-        readonly int[] parent, queue;
+        readonly AtlasRouteSearch search;
         internal readonly HashSet<int2> Passage = new();
         readonly List<int2> trail = new();
         uint observer;
@@ -47,8 +47,7 @@ namespace RtsDemo.AI
 
         internal AtlasPatrol(int count)
         {
-            parent = new int[count];
-            queue = new int[count];
+            search = new AtlasRouteSearch(count);
         }
 
         // A reserve directly in front of the scout cannot reverse through it.
@@ -97,23 +96,13 @@ namespace RtsDemo.AI
                 math.distancesq(movement.Position, scout.Pose.Position) >= .04f ||
                 math.any(c.Manager.GetComponentData<LandOrder>(scout.Entity).GoalCell != start)))
                 return destination;
-            System.Array.Fill(parent, -1);
-            parent[source] = source;
-            queue[0] = source;
-            int tail = 1;
-            for (int head = 0; head < tail && parent[last] == -1; head++)
+            search.Begin(width, source);
+            var parent = search.Parent;
+            var queue = search.Queue;
+            for (int head = 0; head < search.Count && parent[last] == -1; head++)
             {
                 int current = queue[head];
-                var edges = c.Terrain[offset + current];
-                for (int direction = 0; direction < 4; direction++)
-                {
-                    if (!edges.CanCross(direction)) continue;
-                    var next = Cell(current) + TraversalCell.Direction(direction);
-                    int index = Index(next);
-                    if (parent[index] != -1 || c.Structures.Contains(next) && index != last) continue;
-                    parent[index] = current;
-                    queue[tail++] = index;
-                }
+                search.Expand(current, c.Terrain[offset + current], c.Structures, occupiedGoal: last);
             }
             if (parent[last] == -1) return destination;
             int length = 0;

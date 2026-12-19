@@ -32,30 +32,22 @@ namespace RtsDemo.AI
             int width = c.Map.Value.Size.x;
             int Index(int2 p) => p.y * width + p.x;
             int2 Cell(int i) => new(i % width, i / width);
-            int count = c.Map.Value.Cells.Length;
-            var parent = new int[count];
-            System.Array.Fill(parent, -1);
-            var queue = new int[count];
+            var route = new AtlasRouteSearch(c.Map.Value.Cells.Length);
+            var parent = route.Parent;
+            var queue = route.Queue;
             int start = Index(home), end = Index(Search);
             int profile = c.Profiles[scout.Definition.Identity.CatalogIndex].Offset;
-            parent[start] = queue[0] = start;
-            int tail = 1;
-            for (int head = 0; head < tail && parent[end] == -1; head++)
+            System.Predicate<int2> flank = next =>
+            {
+                if (math.distancesq((float2)next, obstacle) <= radius * radius) return false;
+                float2 step = (float2)(next - home);
+                return math.abs(math.dot(step, axis) - half) > 1 || math.dot(step, outward) >= 8;
+            };
+            route.Begin(width, start);
+            for (int head = 0; head < route.Count && parent[end] == -1; head++)
             {
                 int current = queue[head];
-                var edges = c.Terrain[profile + current];
-                for (int direction = 0; direction < 4; direction++)
-                {
-                    if (!edges.CanCross(direction)) continue;
-                    int2 next = Cell(current) + TraversalCell.Direction(direction);
-                    int index = Index(next);
-                    if (parent[index] != -1 || c.Structures.Contains(next) ||
-                        math.distancesq((float2)next, obstacle) <= radius * radius) continue;
-                    float2 step = (float2)(next - home);
-                    if (math.abs(math.dot(step, axis) - half) <= 1 && math.dot(step, outward) < 8) continue;
-                    parent[index] = current;
-                    queue[tail++] = index;
-                }
+                route.Expand(current, c.Terrain[profile + current], c.Structures, allow: flank);
             }
             if (parent[end] < 0)
             {
@@ -66,7 +58,7 @@ namespace RtsDemo.AI
                 if (!occupied && !avoided) return;
                 float nearest = math.distancesq((float2)home, Search);
                 float sight = scout.Definition.Combat.OpticalRange / c.Map.Value.CellSize;
-                for (int i = 1; i < tail; i++)
+                for (int i = 1; i < route.Count; i++)
                 {
                     int2 point = Cell(queue[i]);
                     float2 offset = point - home;
