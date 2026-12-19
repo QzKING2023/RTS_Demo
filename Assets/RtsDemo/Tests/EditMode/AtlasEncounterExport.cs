@@ -72,10 +72,28 @@ namespace RtsDemo.Tests
 
         const string Intel = "observed,mask,history,ix,iy,vx,vy,unit,hp,height";
 
+        void Factory(EntityManager manager, Entity match)
+        {
+            if (!manager.HasBuffer<AtlasFactoryDecision>(match)) return;
+            var options = manager.GetBuffer<AtlasFactoryOption>(match, true);
+            foreach (var f in manager.GetBuffer<AtlasFactoryDecision>(match, true))
+            {
+                Row("factory", "tick,seat,id,order,task,action,unit,committedMass,committedEnergy,availableMass,availableEnergy,legal,excluded,command",
+                    $"{f.Tick},{f.Seat},{f.Factory},{f.CurrentOrder},{f.Task},{f.Choice.Action},{f.Choice.Product},{f.Committed.x:R},{f.Committed.y:R},{f.Available.x:R},{f.Available.y:R},{f.CandidateCount},{f.ExcludedCount},{f.CommandIndex}");
+                for (int i = 0; i < f.CandidateCount + f.ExcludedCount; i++)
+                {
+                    var option = options[f.Start + i];
+                    Row("factoryOptions", "tick,seat,id,n,action,unit,exclusion,risk,preference,utility,x,y",
+                        $"{f.Tick},{f.Seat},{f.Factory},{i},{option.Action},{option.Product},{option.Exclusion},{(byte)option.Risk},{option.Preference},{option.Utility},{option.Position.x:R},{option.Position.y:R}");
+                }
+            }
+        }
+
         public void Sample(EntityManager manager, Entity match)
         {
             if (directory == null) return;
             if (!wroteMap) Terrain(manager);
+            Factory(manager, match);
             var state = manager.GetComponentData<MatchState>(match);
             uint t = state.Tick;
             foreach (var a in manager.GetBuffer<AtlasTacticalObservation>(match, true))
