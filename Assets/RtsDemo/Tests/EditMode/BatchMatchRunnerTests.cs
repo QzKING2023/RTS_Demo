@@ -267,6 +267,7 @@ namespace RtsDemo.Tests
                 var setup = config.BuildMatchSetup(map, catalog);
                 var match = MatchSpawner.Start(manager, setup);
                 StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
+                manager.AddComponentData(match, new AtlasOpeningPolicy { Version = config.AtlasOpening });
                 var group = world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();
                 group.RateManager = null;
                 group.AddSystemToUpdateList(world.CreateSystem(typeof(LandCombatSystem)));

@@ -32,6 +32,7 @@ namespace RtsDemo.Tests
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             Assert.That(catalog, Is.Not.Null);
             var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, 42);
+            config.AtlasOpening = AtlasOpeningVersion.LegacyC0;
             List<TickDigest> expected;
             using (var baseline = new SpectatorEntryFixture(config, catalog)) expected = Play(baseline);
             using var game = new SpectatorEntryFixture(config, catalog);
