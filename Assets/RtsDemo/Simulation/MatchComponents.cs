@@ -54,6 +54,9 @@ namespace RtsDemo.Simulation
         public byte Team, SourceSeat;
         public RtsDemo.Core.CombatDomainMask TargetDomains;
         public bool Waterborne;
+        // For the firing team's tracer. Never recover an anonymous target's height from Velocity.
+        public bool AnonymousAim;
+        public float2 AimPosition;
         public float3 Origin, Velocity;
         public float Gravity, Lifetime, Damage, SplashRadius;
     }
