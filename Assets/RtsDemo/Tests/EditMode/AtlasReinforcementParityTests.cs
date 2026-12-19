@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+
+namespace RtsDemo.Tests
+{
+    public class AtlasReinforcementParityTests
+    {
+        [Test, Timeout(1200000)]
+        public void OrdinaryBattleMatchesFixedBatchUntilLimitOrVictory(
+            [Values(1, 2, 3, 4)] int size, [Values(42u, 20261218u)] uint seed)
+        {
+            const int limit = 180 * MatchState.TickRate;
+            var config = AtlasOpeningFixture.Config(size, seed, AtlasOpeningVersion.Reinforcements);
+            var live = new AtlasSettlementObserver();
+            var expected = new List<TickDigest>();
+            MatchState end;
+            using (var game = new SpectatorEntryFixture(config))
+            {
+                live.Attach(game.Manager, game.Match);
+                while (game.State.Tick < limit && !game.State.Finished)
+                {
+                    game.Step();
+                    live.Observe(game.Manager, game.Match);
+                    expected.Add(TickDigest.Capture(game.Manager, game.Match));
+                }
+                end = game.State;
+                foreach (byte index in config.GetAiControlledSeatIndices())
+                {
+                    var evidence = new AtlasReinforcementEvidence(live.Seats[index], beforeDamage: false);
+                    evidence.Write(config, -1, end);
+                    evidence.CheckSettlement();
+                }
+            }
+
+            var replay = new AtlasSettlementObserver();
+            var actual = new List<TickDigest>();
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            try
+            {
+                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
+                using var batch = BatchMatchRunner.Start(request, path);
+                batch.MatchStarted += replay.Attach;
+                batch.TickCompleted += replay.Observe;
+                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
+                batch.Advance(limit);
+                Assert.That(batch.Error, Is.Null);
+                Assert.That(batch.Status, Is.EqualTo(end.Finished ? BatchRunStatus.Completed : BatchRunStatus.Running));
+                Assert.That(batch.FirstOrders, Is.Null);
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+
+            Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+            foreach (byte index in config.GetAiControlledSeatIndices())
+                CheckEvidence(live.Seats[index], replay.Seats[index]);
+        }
+
+        // The simulation digest deliberately omits the opt-in settlement buffers.
+        static void CheckEvidence(AtlasSeatTimeline live, AtlasSeatTimeline replay)
+        {
+            var seat = $"Seat {live.End.SeatIndex}";
+            Assert.That(replay.Ticks, Is.EqualTo(live.Ticks), seat);
+            Assert.That(replay.SecondIncomeTick, Is.EqualTo(live.SecondIncomeTick), seat);
+            Assert.That(replay.Mines.Count, Is.EqualTo(live.Mines.Count), seat);
+            for (int i = 0; i < live.Mines.Count; i++)
+            {
+                var a = live.Mines[i];
+                var b = replay.Mines[i];
+                Assert.That((b.Cell, b.OrderId, b.SimId, b.AcceptedTick, b.CompleteTick, b.IncomeTick),
+                    Is.EqualTo((a.Cell, a.OrderId, a.SimId, a.AcceptedTick, a.CompleteTick, a.IncomeTick)), seat);
+                Assert.That(b.Income, Is.EqualTo(a.Income), seat);
+            }
+            Assert.That(replay.Orders.Count, Is.EqualTo(live.Orders.Count), seat);
+            for (int i = 0; i < live.Orders.Count; i++)
+            {
+                var a = live.Orders[i];
+                var b = replay.Orders[i];
+                Assert.That((b.Order, b.AcceptedTick, b.PaidTick, b.DeliveryTick, b.UnitSimId, b.TransferredMass, b.TransferredEnergy),
+                    Is.EqualTo((a.Order, a.AcceptedTick, a.PaidTick, a.DeliveryTick, a.UnitSimId, a.TransferredMass, a.TransferredEnergy)), seat);
+                Assert.That(b.Payments, Is.EqualTo(a.Payments), seat);
+            }
+            CollectionAssert.AreEqual(live.CombatDeliveries.Select(o => o.Order.Id),
+                replay.CombatDeliveries.Select(o => o.Order.Id), seat);
+        }
+    }
+}

@@ -47,14 +47,15 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasRebuildsItsOnlyMineAndRecordsTheActualIncomeGap()
+        public void AtlasRebuildsItsOnlyMineAndRecordsTheActualIncomeGap(
+            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 109, 109);
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7) },
                 40, 16, deposits: new[] { mine });
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             for (int i = 0; i < 300 && w.Economy[0].TotalMassGenerated == 0; i++) w.StepAiFull();
             double mined = w.Economy[0].TotalMassGenerated;
             Assert.That(mined, Is.Positive);
@@ -73,7 +74,8 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasSearchChangesStanceWhenTheClosestOneIsBlocked(
-            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
@@ -171,16 +173,20 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasSearchFindsAnUnknownDepositAndStartsConstructionWithFunding()
+        public void AtlasSearchFindsAnUnknownDepositAndStartsConstructionWithFunding(
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 8, 7, 101, 106, 109, 109, 109);
-            seat.StartingMass = seat.MassStorageCap = 2100;
-            seat.StartingEnergy = seat.EnergyStorageCap = 7200;
+            if (version == AtlasOpeningVersion.SearchOnly)
+            {
+                seat.StartingMass = seat.MassStorageCap = 2100;
+                seat.StartingEnergy = seat.EnergyStorageCap = 7200;
+            }
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7) },
                 40, 16, deposits: new[] { mine });
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             for (int tick = 0; tick < 1200 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
             var timeline = w.Events.Where(e => math.all(e.Position == Center(mine))).ToArray();
             var discovered = timeline.Single(e => e.EventKind == AiEventKind.DepositDiscovered);
@@ -234,7 +240,8 @@ namespace RtsDemo.Tests
 
         [Test]
         public void OnlyOneEngineerTravelsToRebuildAndANewPlanSurvivesLossEnRoute([Values] bool loseBuilder,
-            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            AtlasOpeningVersion version)
         {
             var lost = new int2(3, 9);
             var alternate = new int2(9, 5);
@@ -283,7 +290,8 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasExpandsOnReachableLandWhenTheNearerDepositIsAcrossWater()
+        public void AtlasExpandsOnReachableLandWhenTheNearerDepositIsAcrossWater(
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
         {
             var home = new int2(2, 5);
             var island = new int2(7, 5);
@@ -295,6 +303,8 @@ namespace RtsDemo.Tests
                 deposits: new[] { home, island, inland });
             w.Place(w.Units[1], 6, 26);
             w.EnableAi(42, 0);
+            if (version == AtlasOpeningVersion.Reinforcements)
+                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepFull(15);
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
             for (int i = 0; i < 450 && w.Economy[0].MassGeneration < 8; i++) w.StepAiFull();

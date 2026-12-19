@@ -72,15 +72,17 @@ namespace RtsDemo.Tests
             if (!legacy) Assert.That(travelling, Is.True);
         }
 
-        [TestCase(35, true)]
-        [TestCase(105, false)]
-        public void FirstGeneratorReportsOnlyWhenItUsesMineFunds(int mass, bool emergency)
+        [TestCase(35, true, AtlasOpeningVersion.Spectator)]
+        [TestCase(105, false, AtlasOpeningVersion.Spectator)]
+        [TestCase(35, true, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(105, false, AtlasOpeningVersion.Reinforcements)]
+        public void FirstGeneratorReportsOnlyWhenItUsesMineFunds(int mass, bool emergency, AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106);
             seat.StartingMass = mass;
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15);
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepAiFull();
             var power = w.Events.Single(e => e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 109);
             Assert.That(w.Events.Any(e => e.EventKind == AiEventKind.EmergencyPowerThenRetryMine &&
@@ -88,10 +90,13 @@ namespace RtsDemo.Tests
                 Is.EqualTo(emergency));
         }
 
-        [TestCase(35, 119, false)]
-        [TestCase(34, 120, false)]
-        [TestCase(35, 120, true)]
-        public void MineNeedsBothStocksAtAcceptance(int mass, int energy, bool expected)
+        [TestCase(35, 119, false, AtlasOpeningVersion.BudgetOnly)]
+        [TestCase(34, 120, false, AtlasOpeningVersion.BudgetOnly)]
+        [TestCase(35, 120, true, AtlasOpeningVersion.BudgetOnly)]
+        [TestCase(35, 119, false, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(34, 120, false, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(35, 120, true, AtlasOpeningVersion.Reinforcements)]
+        public void MineNeedsBothStocksAtAcceptance(int mass, int energy, bool expected, AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 109);
             seat.StartingMass = mass;
@@ -99,21 +104,21 @@ namespace RtsDemo.Tests
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15,
                 deposits: new[] { new int2(3, 7) });
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.BudgetOnly });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepAiFull();
             Assert.That(w.Orders.AsNativeArray().ToArray().Any(o => o.UnitId == 107), Is.EqualTo(expected));
         }
 
-        [TestCase(35)]
-        [TestCase(70)]
-        public void AcceptedMineConsumesItsCostOnlyOnceAndReleasesTheReserve(int mass)
+        [Test]
+        public void AcceptedMineConsumesItsCostOnlyOnceAndReleasesTheReserve([Values(35, 70)] int mass,
+            [Values(AtlasOpeningVersion.BudgetOnly, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 108, 109, 109, 109, 109);
             seat.StartingMass = mass;
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15,
                 deposits: new[] { new int2(3, 7) });
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.BudgetOnly });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             for (int i = 0; i < 450; i++)
             {
                 w.StepAiFull();

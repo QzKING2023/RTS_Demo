@@ -269,13 +269,21 @@ namespace RtsDemo.Tests
                 if (order.Kind != WorkKind.Production) continue;
                 if ((order.Status == WorkStatus.Complete) != (result.DeliveryTick == tick))
                     throw new InvalidOperationException($"Tick {tick}: completion and spawn disagree for order {order.Id}.");
-                if (result.DeliveryTick != tick || result.Payments.Count == 0 || seat.ExitRelocations.Contains(order.Id))
-                    continue;
-                if (catalog.Value.TryGetById(order.UnitId, out var product) && !product.Identity.IsStructure &&
-                    !product.Identity.IsCommandCore && product.Identity.Role != TacticalRole.ReconSensor &&
+                if (result.DeliveryTick != tick) continue;
+                // The invested total includes retained work from a previous order. A
+                // delivery must account for exactly one product, including that credit.
+                if (!catalog.Value.TryGetById(order.UnitId, out var product) ||
+                    !OnePrice(order.InvestedMass, product.Combat.MassCost) ||
+                    !OnePrice(order.InvestedEnergy, seat.End.UsesEnergy ? product.Combat.EnergyCost : 0))
+                    throw new InvalidOperationException($"Tick {tick}: incorrect total cost for delivery {order.Id}.");
+                if (result.Payments.Count == 0 || seat.ExitRelocations.Contains(order.Id)) continue;
+                if (!product.Identity.IsStructure && !product.Identity.IsCommandCore && product.Identity.Role != TacticalRole.ReconSensor &&
                     product.Weapon.Mode != WeaponMode.None && product.Weapon.Damage > 0)
                     seat.CombatDeliveries.Add(result);
             }
         }
+
+        // Production accumulates many fractions of the catalog price as floats.
+        static bool OnePrice(float paid, float cost) => Math.Abs(paid - cost) <= Math.Max(.001f, cost * .00002f);
     }
 }

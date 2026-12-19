@@ -345,8 +345,43 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void SearchingWithIncomeDoesNotRevealTheNextDeposit()
+        {
+            var home = new int2(2, 6);
+            var hidden = new int2(14, 12);
+            using var clear = Opening(new[] { home });
+            using var extra = Opening(new[] { home, hidden });
+            for (int tick = 1; tick <= 120; ++tick)
+            {
+                clear.StepAiFull();
+                extra.StepAiFull();
+                Assert.That(extra.Economy[0].MassGeneration, Is.EqualTo(4), $"Tick {tick}");
+                Assert.That(extra.Pose(1).Position, Is.EqualTo(clear.Pose(1).Position), $"Tick {tick}");
+                Assert.That(extra.Manager.GetComponentData<LandOrder>(extra.Units[1]),
+                    Is.EqualTo(clear.Manager.GetComponentData<LandOrder>(clear.Units[1])), $"Tick {tick}");
+            }
+            Assert.That(extra.Economy[0].TotalMassGenerated, Is.EqualTo(16).Within(.001));
+            CollectionAssert.AreEqual(clear.Events, extra.Events);
+            CollectionAssert.AreEqual(clear.Orders.AsNativeArray().ToArray(), extra.Orders.AsNativeArray().ToArray());
+            DepositExpansionTests.CheckMineMarkers(extra, hidden, false);
+
+            CombatTestWorld Opening(int2[] deposits)
+            {
+                var seat = CombatTestWorld.Funded(0, 2, 3, 101, 106, 107, 108, 109, 109, 109, 109);
+                var world = new CombatTestWorld(new[] { seat, Force(4, 35, 12, 201) },
+                    width: 40, height: 16, deposits: deposits);
+                world.Place(world.Units[1], 22, 14);
+                world.Place(world.Units[2], 10, 26);
+                world.EnableAi(42, 0);
+                world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+                return world;
+            }
+        }
+
+        [Test]
         public void EngineerSearchIgnoresUnseenDepositsAndRestoresIncomeOnDiscovery(
-            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            AtlasOpeningVersion version)
         {
             var discovered = new int2(12, 3);
             AiDoctrineEvent[] actions = null;
@@ -363,7 +398,7 @@ namespace RtsDemo.Tests
                     deposits: deposit.HasValue ? new[] { deposit.Value } : null, configure: unit =>
                     {
                         // Only the extractor is affordable, isolating the engineer's choice.
-                        if (unit.UnitId != 107) unit.Combat.MassCost = 100;
+                        if (version != AtlasOpeningVersion.Reinforcements && unit.UnitId != 107) unit.Combat.MassCost = 100;
                     });
                 world.Place(world.Units[1], 22, 14);
                 world.EnableAi(42, 0);
@@ -380,11 +415,11 @@ namespace RtsDemo.Tests
                 Assert.That(observer.Candidates, Is.Empty);
                 actions ??= world.Events;
                 CollectionAssert.AreEqual(actions, world.Events);
-                if (version == AtlasOpeningVersion.Spectator && deposit.HasValue)
+                if (version != AtlasOpeningVersion.LegacyC0 && deposit.HasValue)
                     DepositExpansionTests.CheckMineMarkers(world, deposit.Value, false);
                 if (deposit.HasValue && math.all(deposit.Value == discovered))
                 {
-                    Advance(world, version == AtlasOpeningVersion.Spectator ? 1680 : 300);
+                    Advance(world, version == AtlasOpeningVersion.LegacyC0 ? 300 : 1680);
                     Assert.That(world.Economy[0].MassGeneration, Is.EqualTo(4));
                     Assert.That(world.Economy[0].TotalMassGenerated, Is.Positive);
                 }
