@@ -41,8 +41,11 @@ namespace RtsDemo.AI
             });
         }
         public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective,float2? destination=null)
+            => MoveIfChanged(actor, goal, objective, destination);
+
+        internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination)
         {
-            if(actor.Seat!=c.Seat.SeatIndex) return;
+            if(actor.Seat!=c.Seat.SeatIndex) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
             bool route = actor.Definition.Combat.MoveSpeed > 0 && actor.Definition.Identity.Domain != CombatDomain.Air;
             bool reassigned = false;
@@ -75,9 +78,10 @@ namespace RtsDemo.AI
             }
             bool unchanged = previous.HasGoal && math.all(previous.GoalCell == goal) &&
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value));
-            if (unchanged && !reassigned) return;
+            if (unchanged && !reassigned) return false;
             if (!unchanged) c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
             Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective,destination:destination);
+            return !unchanged;
         }
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)

@@ -47,6 +47,8 @@ namespace RtsDemo.AI
         internal float2 Position;
         internal uint Tick;
         internal AiObjectiveKind Objective;
+        internal AtlasTacticalTask Task;
+        internal AtlasTacticalReason Reason;
         internal bool Detour, ToDeposit;
     }
 

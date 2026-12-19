@@ -61,6 +61,7 @@ namespace RtsDemo.AI
         readonly (uint tick, int roles)[] previousNeeds = new (uint, int)[8];
         readonly Dictionary<uint,MoveProgress> movement=new();
         readonly List<UnitSnapshot> snapshot=new();
+        readonly List<IntelEcho>[] teamSignals = { new(), new() };
         readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
         BlobAssetReference<MapBlueprintBlob> routeMap;
         TerrainRoutes routes;
@@ -85,6 +86,7 @@ namespace RtsDemo.AI
         {
             using var stageScope = StageDiagnostics.Measure(Stage.StrategicAI);
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
+            AtlasTacticalTrace.Clear(EntityManager, match);
             if (EntityManager.HasBuffer<AtlasFactoryDecision>(match))
             {
                 EntityManager.GetBuffer<AtlasFactoryDecision>(match).Clear();
@@ -126,6 +128,7 @@ namespace RtsDemo.AI
                 if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
             }
             var lossRules = new FactoryLossRules();
+            bool sampled = false;
             for(int i=0;i<seats.Length;i++)
             {
                 var seat=seats[i];
@@ -139,9 +142,21 @@ namespace RtsDemo.AI
                 bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
-                if(!enteringStall && decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15)!=0) continue;
+                bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
+                if (!due && atlas != AtlasOpeningVersion.Encounters) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
+                if (atlas == AtlasOpeningVersion.Encounters)
+                {
+                    if (!sampled)
+                    {
+                        CaptureSignals(map);
+                        sampled = true;
+                    }
+                    (influence.Tactics ??= new AtlasTacticalMemory()).Sample(
+                        seat.SeatIndex, state.Tick, teamSignals[seat.TeamIndex]);
+                }
+                if (!due) continue;
                 var observation=new StrategicObservation {Economy=economy,Influence=influence,CellSize=map.Value.CellSize};
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
@@ -191,6 +206,30 @@ namespace RtsDemo.AI
             else if (lossRules.CancelProductionSeats != 0)
                 EntityManager.AddComponentData(match, lossRules);
         }
+        // A signal can disappear and return between two strategic decisions.
+        // Read only the sensor feed here, never the target's pose or identity.
+        void CaptureSignals(BlobAssetReference<MapBlueprintBlob> map)
+        {
+            teamSignals[0].Clear();
+            teamSignals[1].Clear();
+            foreach (var (sensor, owner) in SystemAPI.Query<RefRO<TeamIntel>, RefRO<UnitSeatTeam>>())
+            {
+                int team = 1 - owner.ValueRO.TeamIndex;
+                var echo = sensor.ValueRO.ForTeam(team);
+                if (ValidEcho(map, ref echo, out _)) teamSignals[team].Add(echo);
+            }
+        }
+
+        static bool ValidEcho(BlobAssetReference<MapBlueprintBlob> map, ref IntelEcho echo, out ElevationTier terrain)
+        {
+            terrain = default;
+            if (echo.Mask == IntelMask.None) return false;
+            var cell = (int2)math.floor(echo.Position / map.Value.CellSize);
+            if (!MapQuery.TryGetElevationTier(ref map.Value, cell, out terrain)) return false;
+            if (terrain > ElevationTier.Shallows) echo.Mask &= ~IntelMask.Sonar;
+            return echo.Mask != IntelMask.None;
+        }
+
         struct UnitSnapshot
         {
             public Entity Entity;
@@ -300,9 +339,7 @@ namespace RtsDemo.AI
                 if(owner.TeamIndex!=c.Seat.TeamIndex)
                 {
                     var echo=row.Intel.ForTeam(c.Seat.TeamIndex);
-                    if(echo.Mask==0 || !MapQuery.TryGetElevationTier(ref c.Map.Value,c.Cell(echo.Position),out var terrain)) continue;
-                    if(terrain>ElevationTier.Shallows) echo.Mask &= ~IntelMask.Sonar;
-                    if(echo.Mask==0) continue;
+                    if (!ValidEcho(c.Map, ref echo, out var terrain)) continue;
                     var contact=new Contact {Echo=echo,Terrain=terrain};
                     if((echo.Mask & IntelMask.Optical)!=0)
                     {

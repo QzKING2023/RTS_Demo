@@ -150,7 +150,7 @@ namespace RtsDemo.AI
                 else if (!id.IsStructure)
                 {
                     if(c.Large) { c.Maneuver(unit,plan); continue; }
-                    Dispatch(plan, c, unit);
+                    if (c.AtlasOpening != AtlasOpeningVersion.Encounters) Dispatch(plan, c, unit);
                 }
             }
             if (c.AtlasOpening.TracksMineIncome() && c.Catalog.Value.TryGetById(107, out var mine))
@@ -165,6 +165,7 @@ namespace RtsDemo.AI
                 observation.Influence.AwaitingMineFunds = waiting;
             }
             if (c.AtlasReinforcementsEnabled) ((Budget)c.Budget).ReportFactoryWait(plan.Recovery || restoringPower);
+            if (c.AtlasOpening == AtlasOpeningVersion.Encounters) AtlasDispatch.Run(c, plan);
             // Track the seat even if it has no live factories or a later builder took the task.
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }

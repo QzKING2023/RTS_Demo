@@ -9,16 +9,17 @@ namespace RtsDemo.Tests
     public class AtlasReinforcementMatrixTests
     {
         [Test]
-        public void OrdinaryEntriesDefaultToReinforcementsAndRespectAnExplicitOlderOpening()
+        public void OrdinaryEntriesDefaultToEncountersAndRespectExplicitOlderOpenings()
         {
             var config = MatchLaunchConfig.CreateDefault(1);
-            foreach (var version in new[] { AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Spectator })
+            foreach (var version in new[] { AtlasOpeningVersion.Encounters, AtlasOpeningVersion.Reinforcements,
+                         AtlasOpeningVersion.Spectator })
             {
+                if (version != AtlasOpeningVersion.Encounters) config.AtlasOpening = version;
                 using var game = new SpectatorEntryFixture(config);
                 Assert.That(game.Manager.GetComponentData<AtlasOpeningPolicy>(game.Match).Version, Is.EqualTo(version));
                 var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
                 Assert.That(request.ConfigFor(0).AtlasOpening, Is.EqualTo(version));
-                config.AtlasOpening = AtlasOpeningVersion.Spectator;
             }
         }
 
