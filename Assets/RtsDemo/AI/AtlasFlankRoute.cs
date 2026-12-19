@@ -15,16 +15,17 @@ namespace RtsDemo.AI
         internal int Risk;
         internal bool Open => Path.Count > 0;
 
-        internal AtlasFlankRoute(DoctrineContext c, FriendlyUnit scout, int2 home, int2 obstacle, int side)
+        internal AtlasFlankRoute(DoctrineContext c, FriendlyUnit scout, int2 home, int2 obstacle, int2 search, int side)
         {
             Number = side;
-            Search = c.Observation.Search;
+            Search = search;
             // 基地四邻可能已建满生产设施，不能从指挥官脚下判定全军无路可走。
             float2 axis = (float2)(Search - home);
             float half = math.length(axis) * .5f;
             axis = math.normalizesafe(axis);
             float2 outward = new float2(-axis.y, axis.x) * (side == 1 ? 1 : -1);
-            float radius = math.clamp(math.distance((float2)home, obstacle) - 2, 3, 10);
+            // 刚出发就受阻时，原接敌点可能就是出发处。避让范围不能封死本队所有出口。
+            float radius = math.clamp(math.distance((float2)home, obstacle) - 2, 0, 10);
             Turn = Check = math.clamp(home + (int2)math.round(axis * half + outward * 8), int2.zero, c.Map.Value.Size - 1);
             if (half < 5) return;
 
@@ -48,7 +49,7 @@ namespace RtsDemo.AI
                     if (!edges.CanCross(direction)) continue;
                     int2 next = Cell(current) + TraversalCell.Direction(direction);
                     int index = Index(next);
-                    if (parent[index] != -1 || c.Structures.Contains(next) && index != end ||
+                    if (parent[index] != -1 || c.Structures.Contains(next) ||
                         math.distancesq((float2)next, obstacle) <= radius * radius) continue;
                     float2 step = (float2)(next - home);
                     if (math.abs(math.dot(step, axis) - half) <= 1 && math.dot(step, outward) < 8) continue;
@@ -58,17 +59,20 @@ namespace RtsDemo.AI
             }
             if (parent[end] < 0)
             {
-                // 待搜索地点本身可能就在交战区内。只在通路已经越过中段，
-                // 且仍与原路分离时，才改在同一侧能走到的地方查探。
-                if (math.distancesq((float2)Search, obstacle) > radius * radius) return;
+                // 终点本身有建筑时，只能从已绕过中段且能靠近观察的空地查探。
+                // 终点在原交战区内时，仍须在同一侧与原路保持足够距离。
+                bool occupied = c.Structures.Contains(Search);
+                bool avoided = math.distancesq((float2)Search, obstacle) <= radius * radius;
+                if (!occupied && !avoided) return;
                 float nearest = math.distancesq((float2)home, Search);
+                float sight = scout.Definition.Combat.OpticalRange / c.Map.Value.CellSize;
                 for (int i = 1; i < tail; i++)
                 {
                     int2 point = Cell(queue[i]);
                     float2 offset = point - home;
-                    if (math.dot(offset, axis) <= half + 1 || math.dot(offset, outward) < 8) continue;
+                    if (math.dot(offset, axis) <= half + 1 || avoided && math.dot(offset, outward) < 8) continue;
                     float distance = math.distancesq((float2)point, Search);
-                    if (distance >= nearest) continue;
+                    if (distance >= nearest || occupied && distance > sight * sight) continue;
                     nearest = distance;
                     end = queue[i];
                 }
@@ -81,6 +85,14 @@ namespace RtsDemo.AI
             int turn = Path.FindIndex(p => math.dot((float2)(p - home), axis) >= half);
             Turn = Path[turn];
             Check = Path[math.max(turn, (Path.Count - 1) * 3 / 4)];
+        }
+
+        internal bool SamePath(AtlasFlankRoute other)
+        {
+            if (Path.Count != other.Path.Count) return false;
+            for (int i = 0; i < Path.Count; i++)
+                if (math.any(Path[i] != other.Path[i])) return false;
+            return true;
         }
 
         internal void Assess(AtlasDispatch d, FriendlyUnit scout)

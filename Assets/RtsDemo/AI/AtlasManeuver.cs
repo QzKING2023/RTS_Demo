@@ -192,7 +192,7 @@ namespace RtsDemo.AI
                     review.Counter = null;
                     return;
                 }
-                review.Counter ??= new AtlasCounterattack(d, wave, scout, review.Contact);
+                review.Counter ??= new AtlasCounterattack(d, wave, review.Contact);
                 if (!review.Counter.Assign(d, scout))
                 {
                     review.Counter = null;

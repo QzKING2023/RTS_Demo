@@ -8,7 +8,10 @@ namespace RtsDemo.AI
 {
     internal sealed class AtlasCounterattack
     {
-        readonly AtlasFlankRoute[] routes;
+        readonly AtlasFlankRoute[] routes = new AtlasFlankRoute[2];
+        readonly HashSet<int2> structures = new();
+        readonly int2 gate, search;
+        int profile = -1;
         readonly AtlasWave failed;
         readonly HashSet<uint> turned = new(), through = new();
         AtlasFlankRoute route;
@@ -16,14 +19,27 @@ namespace RtsDemo.AI
         bool confirmed, engaged;
         int wave;
 
-        internal AtlasCounterattack(AtlasDispatch d, AtlasWave failed, FriendlyUnit scout, int2 gate)
+        internal AtlasCounterattack(AtlasDispatch d, AtlasWave failed, int2 gate)
         {
             this.failed = failed;
-            routes = new[]
+            this.gate = gate;
+            search = d.Context.Observation.Search;
+        }
+
+        // 只比较本席获知的建筑格，搜索终点沿用本轮最初记录。无关地点施工不应撤销现场确认。
+        void RecheckPaths(DoctrineContext c, FriendlyUnit scout)
+        {
+            int offset = c.Profiles[scout.Definition.Identity.CatalogIndex].Offset;
+            if (profile == offset && structures.SetEquals(c.Structures)) return;
+            profile = offset;
+            structures.Clear();
+            structures.UnionWith(c.Structures);
+            for (int i = 0; i < routes.Length; i++)
             {
-                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 1),
-                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 2)
-            };
+                var old = routes[i];
+                var next = new AtlasFlankRoute(c, scout, failed.Origin, gate, search, old?.Number ?? i + 1);
+                if (old == null || !old.SamePath(next)) routes[i] = next;
+            }
         }
 
         // 同一轮里被回防抽走的人不能再领撤回命令，幸存者各自返回出发站位。
@@ -49,6 +65,7 @@ namespace RtsDemo.AI
             var c = d.Context;
             var front = d.Memory.Front;
             var here = c.Cell(scout.Pose.Position);
+            RecheckPaths(c, scout);
             foreach (var option in routes) option.Assess(d, scout);
             System.Array.Sort(routes, (a, b) => Rank(a).CompareTo(Rank(b)));
             (bool, int, int, int) Rank(AtlasFlankRoute r) => (!r.Open, r.Risk, r.Path.Count, r.Number);
@@ -56,7 +73,8 @@ namespace RtsDemo.AI
             var best = routes[0];
             if (route != best || observer != scout.Id)
             {
-                Recall(d, observer != scout.Id ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.RouteRisk);
+                Recall(d, observer != scout.Id ? AtlasTacticalReason.InsufficientSupport :
+                    route != routes[0] && route != routes[1] ? AtlasTacticalReason.RouteBlocked : AtlasTacticalReason.RouteRisk);
                 route = best;
                 observer = scout.Id;
             }
