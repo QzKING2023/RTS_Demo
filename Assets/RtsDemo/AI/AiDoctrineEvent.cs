@@ -37,6 +37,10 @@ namespace RtsDemo.AI
         public AtlasTacticalReason Reason;
         public IntelMask IntelMask;
         public uint ObservedTick;
+        public bool HasMine, HistoricalIntel;
+        public int2 Mine;
+        public int Route, Wave;
+        public float2 IntelPosition;
         public AiEventFields ValidFields;
     }
 }

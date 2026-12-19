@@ -108,12 +108,17 @@ namespace RtsDemo.AI
                     Command = c.Manager.GetComponentData<LandOrder>(unit.Entity)
                 });
             c.Movement.TryGetValue(unit.Id, out var progress);
-            if (progress.Task != choice.Task || progress.Reason != choice.Reason)
+            int2? mine = choice.HasMine ? choice.Mine : null;
+            if (progress.Task != choice.Task || progress.Reason != choice.Reason ||
+                !System.Nullable.Equals(progress.Mine, mine) || progress.Route != choice.Route || progress.Wave != choice.Wave)
             {
                 c.Commands.Emit(AiEventKind.TacticalAssignment, unit.Id, pos: c.Center(choice.Goal),
                     objective: objective, task: choice);
                 progress.Task = choice.Task;
                 progress.Reason = choice.Reason;
+                progress.Mine = mine;
+                progress.Route = choice.Route;
+                progress.Wave = choice.Wave;
                 c.Movement[unit.Id] = progress;
             }
             return true;

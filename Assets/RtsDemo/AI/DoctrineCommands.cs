@@ -28,7 +28,9 @@ namespace RtsDemo.AI
                 TechTier=tier==0?def.Identity.Tier:tier,FactoryModule=module,Position=pos.GetValueOrDefault(),
                 TargetCell=c.Cell(pos.GetValueOrDefault()),Objective=objective.GetValueOrDefault(),
                 Task=task.Task, Reason=task.Reason, ObservedTick=task.Observation.ObservedTick,
-                IntelMask=task.Observation.Mask,
+                IntelMask=task.Observation.Mask, IntelPosition=task.Observation.Position,
+                HistoricalIntel=task.Observation.History, HasMine=task.HasMine, Mine=task.Mine,
+                Route=task.Route, Wave=task.Wave,
                 ValidFields=(privatePlan?AiEventFields.PrivatePlan:0)|(actor==0?0:AiEventFields.Actor)|(order==0?0:AiEventFields.Order)|
                 (pos.HasValue?AiEventFields.Location:0)|(module==0?0:AiEventFields.Module)|
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|
