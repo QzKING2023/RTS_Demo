@@ -188,6 +188,58 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ATeamSeesTheSameMuzzleAndDirectionAfterSkippingTheLaunchOfAnEqualRangeShot()
+        {
+            Matrix4x4? previous = null;
+            foreach (bool swap in new[] { false, true })
+            {
+                Start((0, 111), (0, 113), (1, 111), (1, 111));
+                var m = game.Manager;
+                var control = m.GetBuffer<AiControlledSeat>(game.Match);
+                for (int i = control.Length - 1; i >= 0; i--)
+                    if (control[i].SeatIndex == 4) control.RemoveAt(i);
+                var tank = Unit(0, 111);
+                Place(tank, new float2(90, 90));
+                Place(Unit(0, 113), new float2(90, 80));
+                Guard(Unit(4, 101));
+                Entity[] targets;
+                using (var query = m.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(Health)))
+                using (var entities = query.ToEntityArray(Allocator.Temp))
+                    targets = entities.ToArray().Where(e => m.GetComponentData<UnitIdentity>(e).UnitId == 111 &&
+                        m.GetComponentData<UnitSeatTeam>(e).SeatIndex == 4).OrderBy(e => m.GetComponentData<SimId>(e).Value).ToArray();
+                Place(targets[swap ? 1 : 0], new float2(88, 104));
+                Place(targets[swap ? 0 : 1], new float2(92, 104));
+                foreach (var target in targets) Guard(target);
+                game.View.GetComponent<StrategicZoomController>().SetView(SpectatorView.Tactical, new Vector2(90, 95));
+                hud.SetObserverTeam(0);
+                yield return null;
+                game.Step();
+                var shot = m.GetBuffer<Projectile>(game.Match, true).AsNativeArray().ToArray().Single();
+                Assert.That(shot.AnonymousAim, Is.True);
+                Assert.That(shot.AimPosition, Is.EqualTo(new float2(88, 104)));
+                foreach (var target in targets)
+                    Assert.That(m.GetComponentData<TeamIntel>(target).Team0.Mask, Is.EqualTo(IntelMask.Radar));
+                game.Step(); // 倍速时，两刻仿真之间不绘制画面。
+                yield return null;
+                var effects = game.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+                Assert.That(effects.TracerCount, Is.EqualTo(1));
+                var frame = effects.BodyMatrix(0, 0);
+                var tip = game.Model(tank).EffectOrigin.position;
+                Assert.That(Vector3.Distance(frame.MultiplyPoint3x4(Vector3.zero), tip), Is.LessThan(.001f));
+                yield return null;
+                Assert.That(effects.BodyMatrix(0, 0), Is.EqualTo(frame));
+                game.Step();
+                yield return null;
+                var next = effects.BodyMatrix(0, 0);
+                Assert.That(next, Is.Not.EqualTo(frame));
+                var direction = math.normalize(new float2(next.m02, next.m22));
+                Assert.That(math.dot(direction, math.normalize(shot.Velocity.xz)), Is.GreaterThan(.9999f));
+                if (previous.HasValue) Assert.That(next, Is.EqualTo(previous.Value));
+                previous = next;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator OwnTracerStopsAtTheOpticalBoundaryWhileTheRoundRemainsInFlight()
         {
             var (shooter, target, scout) = StartAmbush();

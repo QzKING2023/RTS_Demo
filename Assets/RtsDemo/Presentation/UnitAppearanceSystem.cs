@@ -218,23 +218,30 @@ namespace RtsDemo.Presentation
         private Dictionary<uint, ShotView> allowed = new(), current = new();
         private uint observedTick;
         private readonly List<(Projectile Round, bool Model)> teamTracers = new();
+        // 暗处命中会移除真实弹体，却不能改变本队曳光的首帧和寿命。
+        private readonly Dictionary<uint, uint> tracerFirstVisible = new();
         internal IReadOnlyList<(Projectile Round, bool Model)> TeamTracers => teamTracers;
 
         internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
 
         internal bool HasModelEffect(uint id) => allowed.TryGetValue(id, out var shot) && shot.HasModel;
 
-        internal bool StartsAtEmitter(Projectile shot)
+        internal bool StartsAtEmitter(Projectile shot, bool trace)
         {
-            if (!allowed.TryGetValue(shot.ShotId, out var state) ||
-                state.FirstVisibleTick != 0 && state.FirstVisibleTick != observedTick)
-                return false;
+            uint first;
+            if (trace) first = tracerFirstVisible[shot.ShotId];
+            else if (allowed.TryGetValue(shot.ShotId, out var state)) first = state.FirstVisibleTick;
+            else return false;
+            if (first != 0 && first != observedTick) return false;
             return emitters.TryGetValue(shot.SourceId, out var binding) && binding.Instance != null &&
                 binding.Instance.Motion.Fire > 0 && binding.Instance.Motion.ShotTick == shot.LaunchTick;
         }
 
         internal void MarkVisible(uint id, float3 origin)
         {
+            // 切换全知和本队视角时，已经离膛的弹体不能再次从炮口出发。
+            if (tracerFirstVisible.TryGetValue(id, out uint first) && first == 0)
+                tracerFirstVisible[id] = observedTick;
             if (!allowed.TryGetValue(id, out var shot) ||
                 shot.FirstVisibleTick != 0 && shot.FirstVisibleTick != observedTick) return;
             shot.FirstVisibleTick = observedTick;
@@ -287,7 +294,10 @@ namespace RtsDemo.Presentation
                 {
                     var tracer = teamTracers[i].Round;
                     if ((tick - tracer.LaunchTick) / (float)MatchState.TickRate >= tracer.Lifetime)
+                    {
+                        tracerFirstVisible.Remove(tracer.ShotId);
                         teamTracers.RemoveAt(i);
+                    }
                 }
             }
             foreach (var shot in rounds)
@@ -336,8 +346,10 @@ namespace RtsDemo.Presentation
                 velocity = shot.Velocity;
                 duration = shot.AimDuration;
             }
+            tracerFirstVisible[shot.ShotId] = 0;
             teamTracers.Add((new Projectile
             {
+                ShotId = shot.ShotId,
                 Team = shot.Team, SourceSeat = shot.SourceSeat, SourceId = shot.SourceId, LaunchTick = shot.LaunchTick,
                 Origin = shot.Origin, Velocity = velocity, Gravity = shot.Gravity, Lifetime = duration
             }, emitters.ContainsKey(shot.SourceId)));
@@ -403,6 +415,7 @@ namespace RtsDemo.Presentation
             emitters.Clear();
             observedTick = 0;
             teamTracers.Clear();
+            tracerFirstVisible.Clear();
             allowed.Clear();
             current.Clear();
             sources.Clear();

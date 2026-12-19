@@ -207,14 +207,14 @@ namespace RtsDemo.Presentation
                 float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
                 float3 origin = trace ? view.Origin(shot.SourceId, shot.LaunchTick, shot.Origin)
                     : view?.Origin(shot) ?? shot.Origin;
-                if (ticks == 0 || !trace && view != null && view.StartsAtEmitter(shot)) pos = origin;
+                if (ticks == 0 || view != null && view.StartsAtEmitter(shot, trace)) pos = origin;
                 bool model = trace ? view.TeamTracers[i].Model : view != null && view.HasModelEffect(shot.ShotId);
                 if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
                     (!checkSight || Visible(ref map.Value,origin)))
                     Add(Flash,origin,Quaternion.identity,model);
                 // A team sees its own muzzle flash, but no tracer outside its optical coverage.
                 if (!InView(pos) || checkSight && !Visible(ref map.Value,pos)) continue;
-                if (!trace) view?.MarkVisible(shot.ShotId, origin);
+                view?.MarkVisible(shot.ShotId, origin);
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
                 int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
                 Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?
