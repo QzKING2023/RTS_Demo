@@ -2,7 +2,7 @@
 
 [首版路线图](../../../ROADMAP.md#从这里继续) · [阵营交付清单](../README.md#每个阵营的交付清单) · [02A 全局框架汇总](../framework.md) · [阿特拉斯阵营基础](../atlas.md)
 
-**2026 年 12 月 18 日 · [Atlas 实现计划书](../../atlas-implementation-plan.md)待审阅。** 十二个分册给出已确认的玩法设计和首轮参数。计划书负责安排实现顺序、风险验证与逐图完赛检查。
+**2026 年 12 月 18 日 · [Atlas 实现计划书](../../atlas-implementation-plan.md)已确认。** 十二个分册给出玩法设计与首轮参数。工程范围见[规格拆分建议](../../atlas-specs/README.md)，首份从[原图开矿](../../atlas-specs/first-mine.md)开始。
 
 **2026-12-17 · [第 2 批空军建模（16 款）](../../replays/atlas/batch2/README.md)已全部验收**：T3 重型对地攻击炮艇（140）的两座六联装火箭巢造型已定稿并预留 `12` 个发射挂点；现阶段[空军参数表](air.md#16-款产品)仍按双管机炮核算其基础火力，火箭巢的独立瞄准与伤害规则留待后续平衡迭代。
 
@@ -18,7 +18,7 @@
 
 ## 新会话开场
 
-先读[实现计划书](../../atlas-implementation-plan.md)和[阵营交接表](handoff.md)。开局、观战与规则 AI 的实测范围见[基线记录](../../archive/atlas-baseline-2026-12-18/README.md#experiment)。原型与正式规则的目录、经济和对局证据分别维护。
+对照[实现顺序](../../atlas-implementation-plan.md#delivery)和[阵营交接表](handoff.md)核对本轮范围。开局和规则 AI 的实测见[基线记录](../../archive/atlas-baseline-2026-12-18/README.md#experiment)。各版目录、经济和对局证据分别维护。三阵营全部完成且规则 AI 验收通过后，再开展 Transformer 训练与接入。
 
 [Atlas 建模交接](../../atlas-modeling.md#新会话入口)记录全部 32 款建筑和 39 款机动单位。[第 3 批舰艇](../../replays/atlas/batch3/README.md)八款已通过，第 4 批[巨像（122）](../../replays/atlas/batch4/README.md)已交付 `v03-p02`，待设计者验收。
 

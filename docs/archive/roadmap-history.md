@@ -9,6 +9,7 @@
 - [第 3 批水面舰艇与潜艇](../replays/atlas/batch3/README.md)八款及同屏已通过。[第 4 批巨像（122）](../replays/atlas/batch4/README.md)已交付 v03-p02，待设计者验收。Atlas 共有 32 款建筑与 38 款机动单位通过建模验收。
 - 地图制作、三阵营设计与中文文稿已汇入本地基线，四张对战地图已接入。现行 C0 规则在原地图上的八场 Atlas 普通镜像对局均未决。详见[清理与对照记录](atlas-baseline-2026-12-18/README.md)。
 - [Atlas 实现计划书](../atlas-implementation-plan.md)提交审阅。12 月 27 日仍为首个可视观战版目标，正式规则与毕业设计模型实验另行验收。
+- 设计者随后确认计划。三阵营全部完成且规则 AI 通过实战验收后，再启动 Transformer 训练和接入。以本地基线 `f3efc36` 整理了[规格拆分建议](../atlas-specs/README.md)与[首份开矿草案](../atlas-specs/first-mine.md)，待核对范围和依赖。
 
 ## 一、三维建模批次验收归档（2026-12-15 ～ 2026-12-17）
 

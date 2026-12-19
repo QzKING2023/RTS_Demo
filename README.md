@@ -2,7 +2,7 @@
 
 Unity 6.7 LTS（`6000.7.0f1`，URP）的即时战略观战项目。
 
-**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)待审阅。四张分人数对战地图已接入，现行原型在原图上仍有开局无法采矿的问题。实测数据与清理范围见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
+**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。请先看[规格拆分建议](docs/atlas-specs/README.md)和[第一份开矿规格草案](docs/atlas-specs/first-mine.md)。当前版本由规则 AI 决策。等三阵营全部完成且规则 AI 表现通过验收后，再训练和接入 Transformer。四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
 
 | 要查的内容 | 入口 |
 | --- | --- |
@@ -12,4 +12,4 @@ Unity 6.7 LTS（`6000.7.0f1`，URP）的即时战略观战项目。
 | 美术和地图 | [Atlas 建模验收](docs/atlas-modeling.md#新会话入口) · [地图说明](docs/maps/competitive-map-pack.md) · [尺度与经济调研](docs/gameplay/supcom-research.md) |
 | 协作与工程 | [项目约定](AGENTS.md) · [术语表](GLOSSARY.md) · [架构决策](docs/adr/) · [性能验证预算](docs/benchmark.md#benchmark-budget-check) |
 
-用指定版本的 Unity 打开项目根目录，首次启动会重建 `Library`。观战入口是 [Spectator 场景](Assets/Scenes/Spectator.unity)。复查同阵营对局时，需选定对应地图，并把所有启用席位设为 Atlas。本机另有带目录和示意图的审阅版 `output/pdf/Atlas-Implementation-Plan.pdf`，以仓库中的 Markdown 原稿为准。大型审阅包和本机验证材料保存在本地 `Builds`、`Logs` 等目录，单独检出 Git 仓库不会自动带上这些文件。
+用指定版本的 Unity 打开项目根目录，首次启动会重建 `Library`。观战入口是 [Spectator 场景](Assets/Scenes/Spectator.unity)。复查同阵营对局时，需选定对应地图，并把所有启用席位设为 Atlas。本机的 `output/pdf/Atlas-Implementation-Plan.pdf` 是首次送审时的快照。批准后的排期和训练顺序以仓库中的 Markdown 为准。大型审阅包和本机验证材料保存在本地 `Builds`、`Logs` 等目录，单独检出 Git 仓库不会自动带上这些文件。
