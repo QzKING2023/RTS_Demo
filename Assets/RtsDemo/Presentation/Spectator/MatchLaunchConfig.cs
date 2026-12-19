@@ -74,6 +74,7 @@ namespace RtsDemo.Presentation
     public sealed class MatchLaunchConfig
     {
         public const int SeatCount = 8;
+        public const string AtlasDuelRevision = "encounters-v1";
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
         public MapElevations Elevations { get; set; } = MapElevations.Default;
@@ -95,6 +96,14 @@ namespace RtsDemo.Presentation
                     SeatIndex = i, TeamIndex = Palette.TeamForSeat(i), Faction = (Faction)((i % 4) % 3)
                 };
             config.SetSeatsPerTeam(seatsPerTeam);
+            return config;
+        }
+
+        public static MatchLaunchConfig CreateAtlasDuel(uint seed)
+        {
+            var config = CreateDefault(1, MapPreset.CanisFjord, seed);
+            config.SetSeatFaction(0, Faction.Atlas);
+            config.SetSeatFaction(4, Faction.Atlas);
             return config;
         }
 
