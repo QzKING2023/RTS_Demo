@@ -773,10 +773,10 @@ namespace RtsDemo.AI
             return best<float.MaxValue;
         }
 
-        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def)
+        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def, int? roleWeight = null)
         {
             var id = def.Identity;
-            int weight = p.RoleWeights[(int)id.Role];
+            int weight = roleWeight ?? p.RoleWeights[(int)id.Role];
             int priority = p.Needs?.Priority(id.Role, weight) ?? weight;
             if (p.Needs != null && priority == 0) return int.MinValue;
             return 8 * priority + (int)id.Tier + ((((int)p.Domains & (1 << (int)id.Domain)) != 0) ? 4 : 0);

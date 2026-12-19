@@ -159,6 +159,23 @@ namespace RtsDemo.AI
                     return;
                 }
                 var need = p.NextBuild(u, core, collect, collect && !core);
+                if (c.AtlasReinforcementsEnabled && !core && p.Expand && c.Planned(107) == 1 &&
+                    !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
+                    need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
+                {
+                    // A scout may have found a distant deposit while the approaches to home
+                    // are still unexplored. Search the closer gap before committing to the trip.
+                    var near = c.Routes.ScoutNearHome(c, u);
+                    var home = c.Center(c.Observation.Home);
+                    if (math.any(near != c.Cell(u.Pose.Position)) && (!collect ||
+                        math.distance(home, c.Center(near)) + u.Definition.Combat.OpticalRange <
+                        math.distance(home, c.Center(target))))
+                    {
+                        DepositPlanning.Travel(c, u, 107, default, null);
+                        c.Commands.Move(u, near, AiObjectiveKind.Scout);
+                        return;
+                    }
+                }
                 if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
                 deposit = target;
                 id = need switch
@@ -363,7 +380,11 @@ namespace RtsDemo.AI
                 var e=c.Observation.Economy;
                 if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
-                int utility=Utility(p,def);
+                // An existing or committed scout can investigate new echoes. Keep a
+                // second scout in the mix, with the weight of a routine support role.
+                bool covered = c.AtlasReinforcementsEnabled && id.Role == TacticalRole.ReconSensor &&
+                    c.Observation.RoleCounts[(int)id.Role] + c.Budget.PendingRoles[(int)id.Role] > 0;
+                int utility = Utility(p, def, covered ? 1 : null);
                 if(utility==int.MinValue || utility<minimumUtility) continue;
                 bool wait = c.AtlasBudgetEnabled && !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def));
                 // Rank funded production first. If every option risks the mine, wait and log the best candidate.
