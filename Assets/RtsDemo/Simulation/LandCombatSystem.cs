@@ -25,6 +25,12 @@ namespace RtsDemo.Simulation
         public FixedList64Bytes<uint> BySeat;
     }
 
+    public struct ContactTargetingRules : IComponentData
+    {
+        // 只有选择新版规则的席位，才在等距回波间按水平位置排序。
+        public byte AnonymousTieSeats;
+    }
+
     [BurstCompile, UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
     public partial struct LandCombatSystem : ISystem
     {
@@ -194,7 +200,9 @@ namespace RtsDemo.Simulation
                     }
                     focusIndices.Add(id != 0 && low < bodies.Length && bodies[low].Id == id ? low : -1);
                 }
-            var targeting = new Targeting { FocusIndices=focusIndices, Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), Results=aims, Movement=true };
+            SystemAPI.TryGetSingleton<ContactTargetingRules>(out var targetingRules);
+            var targeting = new Targeting { FocusIndices=focusIndices, Rules=targetingRules,
+                Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), Results=aims, Movement=true };
             SystemAPI.TryGetSingletonBuffer<AiControlledSeat>(out var controlled);
             // Scripted formations use explicit movement orders, like AI-controlled seats.
             bool scripted = SystemAPI.HasSingleton<ScriptedOrders>();
@@ -355,7 +363,9 @@ namespace RtsDemo.Simulation
                         math.distancesq(b.Pose.Position,bodies[index].Pose.Position)<=b.Def.Weapon.Range*b.Def.Weapon.Range)
                     { refresh=true; break; }
                 int target=b.SensorsOffline || b.Hp<=0 ? -1 : refresh
-                    ? Acquire(ref map,b.Owner.TeamIndex==0?gridTeam1:gridTeam0,bodies.AsArray(),b,b.Owner.SeatIndex < focusIndices.Length ? focusIndices[b.Owner.SeatIndex] : -1,out origin,out velocity,out duration) : aim.Target;
+                    ? Acquire(ref map,b.Owner.TeamIndex==0?gridTeam1:gridTeam0,bodies.AsArray(),b,
+                        b.Owner.SeatIndex < focusIndices.Length ? focusIndices[b.Owner.SeatIndex] : -1,
+                        targetingRules,out origin,out velocity,out duration) : aim.Target;
                 b.Weapon.TargetId = target < 0 ? 0 : bodies[target].Id;
                 if (target >= 0)
                 {
@@ -760,6 +770,7 @@ namespace RtsDemo.Simulation
             [WriteOnly] public NativeArray<Aim> Results;
             public bool Movement;
             public FixedList64Bytes<int> FocusIndices;
+            public ContactTargetingRules Rules;
             public void Evaluate()
             {
                 if (Bodies.Length < 64) this.Run(Bodies.Length);
@@ -776,12 +787,15 @@ namespace RtsDemo.Simulation
                     Results[i]=aim;
                     return;
                 }
-                aim.Target=Acquire(ref Map.Value,b.Owner.TeamIndex==0?Team1:Team0,Bodies,b,!Movement && b.Owner.SeatIndex < FocusIndices.Length ? FocusIndices[b.Owner.SeatIndex] : -1,out aim.Origin,out aim.Velocity,out aim.Time);
+                aim.Target=Acquire(ref Map.Value,b.Owner.TeamIndex==0?Team1:Team0,Bodies,b,
+                    !Movement && b.Owner.SeatIndex < FocusIndices.Length ? FocusIndices[b.Owner.SeatIndex] : -1,
+                    Rules,out aim.Origin,out aim.Velocity,out aim.Time);
                 Results[i]=aim;
             }
         }
 
-        private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,int focusIndex,out float3 origin,out float3 velocity,out float time)
+        private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,
+            int focusIndex, ContactTargetingRules rules, out float3 origin,out float3 velocity,out float time)
         {
             var weapon = b.Def.Weapon;
             origin = b.Center;
@@ -821,7 +835,7 @@ namespace RtsDemo.Simulation
                             var enemy = bodies[j];
                             float dist = math.distancesq(b.Pose.Position,enemy.Pose.Position);
                             if (enemy.Owner.TeamIndex == b.Owner.TeamIndex || enemy.Hp <= 0 || dist > limit ||
-                                (dist == limit && best >= 0 && enemy.Id > bodies[best].Id)) continue;
+                                (dist == limit && best >= 0 && !PreferAtEqualRange(b.Owner, enemy, bodies[best], rules))) continue;
                             if (!TryAim(ref map,b,enemy,dist,origin,out float3 v,out float t)) continue;
                             best = j;
                             limit = dist;
@@ -832,6 +846,19 @@ namespace RtsDemo.Simulation
                 }
             }
             return best;
+        }
+
+        // 精确等距时才看探测方式。两处均已目视则维持原规则，匿名回波不按真实身份排序。
+        static bool PreferAtEqualRange(UnitSeatTeam shooter, in Body candidate, in Body current,
+            ContactTargetingRules rules)
+        {
+            if ((rules.AnonymousTieSeats & (1 << shooter.SeatIndex)) == 0) return candidate.Id < current.Id;
+            var a = candidate.Intel.ForTeam(shooter.TeamIndex);
+            var b = current.Intel.ForTeam(shooter.TeamIndex);
+            bool visible = (a.Mask & IntelMask.Optical) != 0;
+            if (visible != ((b.Mask & IntelMask.Optical) != 0)) return visible;
+            if (visible) return candidate.Id < current.Id;
+            return a.Position.x != b.Position.x ? a.Position.x < b.Position.x : a.Position.y < b.Position.y;
         }
 
         // For a live opposing pair. Passing this check does not guarantee a clear 3D path.

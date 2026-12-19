@@ -92,6 +92,8 @@ namespace RtsDemo.Tests
             digest.Buffer<AiControlledSeat>(manager,match,Category.Seats);
             if (manager.HasComponent<FactoryLossRules>(match))
                 digest.Append(Category.Seats, manager.GetComponentData<FactoryLossRules>(match));
+            if (manager.HasComponent<ContactTargetingRules>(match))
+                digest.Append(Category.Seats, manager.GetComponentData<ContactTargetingRules>(match));
             digest.Buffer<SeatEconomy>(manager,match,Category.Economy);
             digest.Buffer<WorkOrder>(manager,match,Category.Orders);
             digest.Buffer<FactoryRetoolCommand>(manager,match,Category.Orders);

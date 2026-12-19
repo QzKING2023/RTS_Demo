@@ -46,6 +46,75 @@ namespace RtsDemo.Tests
         static T[] Read<T>(CombatTestWorld game) where T : unmanaged, IBufferElementData =>
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
+        [TestCase(AtlasOpeningVersion.Encounters, 0)]
+        [TestCase(AtlasOpeningVersion.Encounters, 1)]
+        [TestCase(AtlasOpeningVersion.Encounters, 2)]
+        [TestCase(AtlasOpeningVersion.Reinforcements, 0)]
+        public void EqualRangeSignalsUseOnlyLegalTiesAndKeepOpticalAndLegacyRules(AtlasOpeningVersion version, int optical)
+        {
+            var left = new float2(88, 104);
+            var right = new float2(92, 104);
+            using var first = Start(false, true);
+            using var swapped = Start(true, true);
+            using var plain = Start(true, false);
+            foreach (var g in new[] { first, swapped, plain }) g.StepAiFull();
+            var initial = Fired(first);
+            var reverse = Fired(swapped);
+            var withoutTrace = Fired(plain);
+            Assert.That(reverse, Is.EqualTo(withoutTrace));
+            Assert.That(TickDigest.FirstDifference(new[] { TickDigest.Capture(swapped.Manager, swapped.Match) },
+                new[] { TickDigest.Capture(plain.Manager, plain.Match) }), Is.Null);
+            var a = Read<ProjectileEvidence>(first).Single(s => s.Source == 2);
+            var b = Read<ProjectileEvidence>(swapped).Single(s => s.Source == 2);
+            Assert.That(a.Kind, Is.EqualTo(ProjectileEvent.Launch));
+            Assert.That(b.Kind, Is.EqualTo(ProjectileEvent.Launch));
+            TestContext.WriteLine($"互换敌军编号，目视目标 {optical} 个，实际射向 {a.Position} 与 {b.Position}。");
+            if (version != AtlasOpeningVersion.Encounters || optical == 2)
+            {
+                Assert.That((a.Position, b.Position), Is.EqualTo((left, right)));
+                return;
+            }
+            var expected = optical == 1 ? right : left;
+            Assert.That((a.Position, b.Position), Is.EqualTo((expected, expected)));
+            Assert.That(initial.AnonymousAim, Is.EqualTo(optical == 0));
+            Assert.That(initial.AimPosition, Is.EqualTo(optical == 0 ? expected : default));
+            Assert.That(initial.Velocity, Is.EqualTo(reverse.Velocity));
+            Assert.That(initial.LaunchTick, Is.EqualTo(reverse.LaunchTick));
+
+            CombatTestWorld Start(bool swap, bool trace)
+            {
+                var config = AtlasOpeningFixture.Config(1, 42, version);
+                var g = new CombatTestWorld(config.BuildMap(), new MatchSetup
+                {
+                    Seats = new[]
+                    {
+                        CombatTestWorld.Funded(0, 13, 27, 101, 111, 113),
+                        CombatTestWorld.Funded(4, 70, 32, 101, 111, 111)
+                    }
+                });
+                g.EnableAi(42, 0);
+                g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = version });
+                if (trace) AtlasEncounterExport.Attach(g.Manager, g.Match);
+                // 旧版首刻先向东行驶一步。校准初始站位，仍按开火瞬间的真实距离核查。
+                g.Place(g.Units[1], version == AtlasOpeningVersion.Encounters ? 90 : 90 - 4f / MatchState.TickRate, 90);
+                g.Place(g.Units[2], optical == 1 ? 105 : 90, optical == 0 ? 80 : 94);
+                g.Place(g.Units[swap ? 5 : 4], left.x, left.y);
+                g.Place(g.Units[swap ? 4 : 5], right.x, right.y);
+                foreach (int i in new[] { 3, 4, 5 }) ParkEnemy(g, i);
+                return g;
+            }
+
+            Projectile Fired(CombatTestWorld g)
+            {
+                var seen = g.Units.Skip(4).Select(e => g.Manager.GetComponentData<TeamIntel>(e).Team0).ToArray();
+                Assert.That(seen.All(s => s.Mask.HasFlag(IntelMask.Radar)), Is.True);
+                Assert.That(seen.Count(s => s.Mask.HasFlag(IntelMask.Optical)), Is.EqualTo(optical));
+                var shot = Read<Projectile>(g).Single(p => p.SourceId == 2);
+                Assert.That(math.distancesq(shot.Origin.xz, left), Is.EqualTo(math.distancesq(shot.Origin.xz, right)));
+                return shot;
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void TwoAnonymousSignalsKeepTheirOrderWhenTheHiddenTankChanges(bool swapEmitters)
