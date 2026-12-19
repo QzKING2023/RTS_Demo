@@ -262,7 +262,9 @@ namespace RtsDemo.AI
             {
                 var identity=u.Definition.Identity;
                 alliedSeats.Add(u.Seat);
-                if (!Large && u.Definition.Economy.BuildPower > 0)
+                // Shared vision includes allied bodies, not their future construction sites or exits.
+                if (!Large && (!AtlasReinforcementsEnabled || u.Seat == Seat.SeatIndex) &&
+                    u.Definition.Economy.BuildPower > 0)
                 {
                     var assignment = Assignment(u);
                     if (assignment.OrderId != 0) Assigned.Add((u.Seat, assignment.OrderId));
@@ -299,7 +301,7 @@ namespace RtsDemo.AI
             {
                 int index=Orders.Active[indexedOrders++];
                 var o=orders[index];
-                if(o.Status>WorkStatus.Paused) continue;
+                if (o.Status > WorkStatus.Paused || AtlasReinforcementsEnabled && o.SeatIndex != Seat.SeatIndex) continue;
                 if (!Large && !Assigned.Contains((o.SeatIndex, o.Id))) continue;
                 activeOrders[o.Id]=index;
                 bool product = o.Kind == WorkKind.Construction || o.Kind == WorkKind.Production;
