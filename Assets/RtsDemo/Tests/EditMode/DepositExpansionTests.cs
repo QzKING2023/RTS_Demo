@@ -26,7 +26,50 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasSearchChangesStanceWhenTheClosestOneIsBlocked()
+        public void AtlasReportsInsufficientFundsWithoutStartingUnpaidConstruction()
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109);
+            seat.StartingMass = 34;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15,
+                deposits: new[] { new int2(3, 7) });
+            w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            for (int i = 0; i < 150; i++) w.StepAiFull();
+            Assert.That(w.Orders.Length, Is.Zero);
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(34));
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.Zero);
+            Assert.That(w.Events.Any(e => e.Tick <= 30 && e.UnitId == 107 &&
+                e.EventKind == AiEventKind.MineAwaitingFunds), Is.True);
+        }
+
+        [Test]
+        public void AtlasRebuildsItsOnlyMineAndRecordsTheActualIncomeGap()
+        {
+            var mine = new int2(3, 7);
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 109, 109);
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7) },
+                40, 16, deposits: new[] { mine });
+            w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            for (int i = 0; i < 300 && w.Economy[0].TotalMassGenerated == 0; i++) w.StepAiFull();
+            double mined = w.Economy[0].TotalMassGenerated;
+            Assert.That(mined, Is.Positive);
+            uint first = w.State.Tick;
+            w.Manager.SetComponentData(OwnedExtractor(w, mine, 107), new Health());
+            for (int i = 0; i < 30; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.EqualTo(mined));
+            Assert.That(w.Events.Any(e => e.Tick > first && e.UnitId == 107 &&
+                e.EventKind == AiEventKind.ConstructionOrdered), Is.True);
+            for (int i = 0; i < 600 && w.Economy[0].TotalMassGenerated == mined; i++) w.StepAiFull();
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.GreaterThan(mined));
+            Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeStarted).Tick, Is.EqualTo(first));
+            Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeInterrupted).Tick, Is.EqualTo(first + 1));
+            Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeRestored).Tick, Is.EqualTo(w.State.Tick));
+        }
+
+        [Test]
+        public void AtlasSearchChangesStanceWhenTheClosestOneIsBlocked(
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
@@ -35,11 +78,15 @@ namespace RtsDemo.Tests
             w.Place(w.Units[1], 30, 30);
             w.Place(w.Units[2], 14, 34);
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepAiFull();
             var closest = w.Manager.GetComponentData<LandOrder>(w.Units[1]).Destination;
             Assert.That(closest, Is.EqualTo(Center(new int2(5, 7))));
             w.Place(w.Units[3], closest.x, closest.y);
+            for (int i = 0; i < 30; i++) w.StepAiFull();
+            Assert.That(w.Events.Any(e => e.Tick > 1 && e.ActorSimId == 2 &&
+                e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Contest &&
+                math.any(e.Position != closest)), Is.True);
             for (int tick = 0; tick < 600 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
             Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);
             var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
@@ -138,8 +185,9 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(8));
         }
 
-        [TestCase(true), TestCase(false)]
-        public void OnlyOneEngineerTravelsToRebuildAndANewPlanSurvivesLossEnRoute(bool loseBuilder)
+        [Test]
+        public void OnlyOneEngineerTravelsToRebuildAndANewPlanSurvivesLossEnRoute([Values] bool loseBuilder,
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
         {
             var lost = new int2(3, 9);
             var alternate = new int2(9, 5);
@@ -151,6 +199,7 @@ namespace RtsDemo.Tests
             w.Place(w.Units[2], 22, 26);
             w.Place(w.Units[3], 14, 38);
             w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepFull(15);
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
             Assert.That(OwnedExtractor(w, lost, 107), Is.EqualTo(w.Units[3]));
@@ -158,18 +207,28 @@ namespace RtsDemo.Tests
             w.StepFull(15);
             Assert.That(w.Economy[0].MassGeneration, Is.Zero);
             w.StepAiFull();
-            bool Approaching(int index) => w.Manager.GetComponentData<LandOrder>(w.Units[index]).HasDestination;
+            bool Approaching(int index) => w.Manager.GetComponentData<LandOrder>(w.Units[index]).HasDestination &&
+                !w.Events.Any(e => e.ActorSimId == index + 1 && e.EventKind == AiEventKind.ReclaimAssigned);
             Assert.That(new[] { 1, 2 }.Count(Approaching), Is.EqualTo(1));
             int first = Approaching(1) ? 1 : 2;
             Assert.That(math.distance(w.Pose(first).Position, Center(lost)), Is.GreaterThan(8));
             if (loseBuilder) w.Kill(first);
             else w.Place(w.Units[4], 14, 38);
+            uint interrupted = w.State.Tick;
+            for (int i = 0; i < 30; i++) w.StepAiFull();
             for (int i = 0; i < 450 && w.Economy[0].MassGeneration == 0; i++) w.StepAiFull();
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
             var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
             Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(order.Position, Is.EqualTo(Center(loseBuilder ? lost : alternate)));
             OwnedExtractor(w, loseBuilder ? lost : alternate, 107);
+            var events = w.Events;
+            Assert.That(events.Any(e => e.Tick > interrupted && e.Tick <= interrupted + 30 &&
+                e.ActorSimId == order.ProducerId &&
+                (e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 107 ||
+                 e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Contest &&
+                 !events.Any(r => r.ActorSimId == e.ActorSimId && r.Tick == e.Tick &&
+                     r.EventKind == AiEventKind.ReclaimAssigned))), Is.True);
             if (loseBuilder) Assert.That(order.ProducerId, Is.Not.EqualTo(first + 1));
             double before = w.Economy[0].TotalMassGenerated;
             w.StepFull(30);

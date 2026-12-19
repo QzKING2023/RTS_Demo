@@ -110,6 +110,17 @@ namespace RtsDemo.AI
                     Dispatch(plan, c, unit);
                 }
             }
+            if (c.AtlasOpening == AtlasOpeningVersion.Spectator && c.Catalog.Value.TryGetById(107, out var mine))
+            {
+                var observation = c.Observation;
+                var stock = new float2(observation.Economy.MassStored, observation.Economy.EnergyStored);
+                var cost = new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
+                bool waiting = plan.EstablishIncome && !c.Budget.IncomePending && observation.Deposits.Count > 0 &&
+                    math.any(c.Budget.Committed + cost > stock + .00003f);
+                if (waiting && !observation.Influence.AwaitingMineFunds)
+                    c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
+                observation.Influence.AwaitingMineFunds = waiting;
+            }
             // Track the seat even if it has no live factories or a later builder took the task.
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
