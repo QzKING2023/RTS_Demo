@@ -20,6 +20,7 @@ namespace RtsDemo.Tests
         {
             var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
             var expected = new List<TickDigest>();
+            bool finished;
             using (var game = new SpectatorEntryFixture(config))
             {
                 while (!game.State.Finished && game.State.Tick < 5400)
@@ -27,23 +28,11 @@ namespace RtsDemo.Tests
                     game.Step();
                     expected.Add(TickDigest.Capture(game.Manager, game.Match));
                 }
+                finished = game.State.Finished;
             }
 
             var observer = new AtlasSettlementObserver();
-            var actual = new List<TickDigest>();
-            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-            try
-            {
-                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
-                using var batch = BatchMatchRunner.Start(request, path);
-                batch.MatchStarted += observer.Attach;
-                batch.TickCompleted += observer.Observe;
-                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
-                batch.Advance(5400);
-                Assert.That(batch.Error, Is.Null);
-                Assert.That(batch.FirstOrders, Is.Null);
-            }
-            finally { if (File.Exists(path)) File.Delete(path); }
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, 5400, observer, finished);
 
             Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
             foreach (var index in config.GetAiControlledSeatIndices())

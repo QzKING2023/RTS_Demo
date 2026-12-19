@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
@@ -42,21 +40,7 @@ namespace RtsDemo.Tests
             }
 
             var replay = new AtlasSettlementObserver();
-            var actual = new List<TickDigest>();
-            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-            try
-            {
-                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
-                using var batch = BatchMatchRunner.Start(request, path);
-                batch.MatchStarted += replay.Attach;
-                batch.TickCompleted += replay.Observe;
-                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
-                batch.Advance(limit);
-                Assert.That(batch.Error, Is.Null);
-                Assert.That(batch.Status, Is.EqualTo(end.Finished ? BatchRunStatus.Completed : BatchRunStatus.Running));
-                Assert.That(batch.FirstOrders, Is.Null);
-            }
-            finally { if (File.Exists(path)) File.Delete(path); }
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, limit, replay, end.Finished);
 
             Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
             foreach (byte index in config.GetAiControlledSeatIndices())

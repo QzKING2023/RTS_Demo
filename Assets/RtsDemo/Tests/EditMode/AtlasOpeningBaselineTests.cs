@@ -17,6 +17,27 @@ namespace RtsDemo.Tests
 {
     internal static class AtlasOpeningFixture
     {
+        public static List<TickDigest> ObserveFixedBatch(MatchLaunchConfig config, int limit,
+            AtlasSettlementObserver observer, bool finished)
+        {
+            var actual = new List<TickDigest>();
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            try
+            {
+                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
+                using var batch = BatchMatchRunner.Start(request, path);
+                batch.MatchStarted += observer.Attach;
+                batch.TickCompleted += observer.Observe;
+                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
+                batch.Advance(limit);
+                Assert.That(batch.Error, Is.Null);
+                Assert.That(batch.Status, Is.EqualTo(finished ? BatchRunStatus.Completed : BatchRunStatus.Running));
+                Assert.That(batch.FirstOrders, Is.Null);
+                return actual;
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
         public static void Isolate(EntityManager manager, Entity match, MatchLaunchConfig config, int team)
         {
             if (team == -1) return;
