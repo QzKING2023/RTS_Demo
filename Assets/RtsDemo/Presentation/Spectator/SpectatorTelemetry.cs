@@ -151,6 +151,15 @@ namespace RtsDemo.Presentation
             {
                 var entry = source.DoctrineEvents[eventCursor];
                 if (entry.Event.TeamIndex != team) continue;
+                // The team can see why a line is waiting. Only the complete replay
+                // keeps the proposed product, exit and actor of an unsubmitted plan.
+                var evt = entry.Event;
+                if ((evt.ValidFields & AiEventFields.PrivatePlan) != 0)
+                    entry = new DoctrineEventEntry(new AiDoctrineEvent
+                    {
+                        Sequence = evt.Sequence, Tick = evt.Tick, MatchTimeSeconds = evt.MatchTimeSeconds,
+                        SeatIndex = evt.SeatIndex, TeamIndex = evt.TeamIndex, Faction = evt.Faction, EventKind = evt.EventKind
+                    });
                 Analytics.AppendEvent(entry.Event);
                 view.DoctrineEvents.Add(entry);
                 view.HasDoctrineEvent = true;

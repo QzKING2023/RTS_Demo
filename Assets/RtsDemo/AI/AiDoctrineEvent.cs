@@ -9,8 +9,12 @@ namespace RtsDemo.AI
         TierRequested, FactoryRetooled, DemandPaused, DemandResumed, ObjectiveAssigned, ExitRelocated,
         RecoveryEntered, RecoveryExited, SubCoreDeployed, LatticeDisconnected, MotherMassFission,
         MotherMassDegeneration, SeatEliminated, ReclaimSpike, ExperimentalCompleted, MineBudgetDeferred, DepositDiscovered, BuilderArrived,
-        MineIncomeStarted, MineIncomeInterrupted, MineIncomeRestored, MineAwaitingFunds, EmergencyPowerThenRetryMine }
-    [System.Flags] public enum AiEventFields : byte { Actor=1, Product=2, Location=4, Order=8, Module=16, Tier=32, Objective=64 }
+        MineIncomeStarted, MineIncomeInterrupted, MineIncomeRestored, MineAwaitingFunds, EmergencyPowerThenRetryMine,
+        FactoryAwaitingFunds }
+    [System.Flags] public enum AiEventFields : byte
+    {
+        Actor=1, Product=2, Location=4, Order=8, Module=16, Tier=32, Objective=64, PrivatePlan=128
+    }
     [System.Serializable]
     public struct AiDoctrineEvent : IBufferElementData
     {

@@ -9,6 +9,42 @@ namespace RtsDemo.Tests
     public class AtlasReinforcementProductionTests
     {
         [Test]
+        public void AnEmptyStockDefersALegalProductAndMiningPaysForItWithoutASecondPrompt()
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111, 113);
+            seat.StartingMass = 0;
+            using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
+                deposits: new[] { new int2(2, 5) });
+            world.Place(world.Units[2], 10, 22);
+            world.EnableAi(42, 0);
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(world.Manager, world.Match);
+            var row = observer.Seats[0];
+            for (int i = 0; i < 360; i++)
+            {
+                world.StepAiFull();
+                observer.Observe(world.Manager, world.Match);
+                if (row.CombatDeliveries.Count != 0) break;
+            }
+            var wait = world.Events.FirstOrDefault(e => e.EventKind == AiEventKind.FactoryAwaitingFunds);
+            Assert.That(wait.Tick, Is.InRange(1u, 15u));
+            Assert.That(wait.OrderId, Is.Zero);
+            Assert.That(wait.ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
+            Assert.That(world.Catalog.TryGetById(wait.UnitId, out var product), Is.True);
+            var cost = product.Combat.MassCost;
+            Assert.That(cost, Is.GreaterThan(0));
+            var funded = row.Ticks.First(t => t.OpeningMass + 3 * row.End.MassGeneration >= cost);
+            var delivery = row.CombatDeliveries.Single();
+            Assert.That(delivery.AcceptedTick, Is.InRange(funded.Tick, funded.Tick + 30), "重新有能力付款后应恢复生产");
+            Assert.That(delivery.Order.ProducerId, Is.EqualTo(wait.ActorSimId));
+            Assert.That(delivery.Order.UnitId, Is.EqualTo(wait.UnitId));
+            Assert.That(delivery.Payments.Sum(p => p.Mass), Is.EqualTo(cost).Within(.001));
+            Assert.That(row.End.TotalMassGenerated, Is.GreaterThanOrEqualTo(cost));
+            Assert.That(row.End.TotalMassReclaimed, Is.Zero);
+        }
+
+        [Test]
         public void AnExistingScoutLetsTheFactoryReinforceTheFightingForce()
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111, 113);

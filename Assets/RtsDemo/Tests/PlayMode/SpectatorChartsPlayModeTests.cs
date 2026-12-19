@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -11,7 +12,6 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 #if UNITY_EDITOR
-using System.Linq;
 using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
@@ -155,6 +155,40 @@ namespace RtsDemo.Tests.PlayMode
             view.targetTexture = null;
         }
 #endif
+
+        [UnityTest]
+        public IEnumerator ATeamCanSeeWhyAnAllyWaitsButNotAnUnsubmittedProductOrExit()
+        {
+            var hud = CreateHudAtResolution(2560, 1440);
+            yield return null;
+            var snapshot = BuildRichTimeSeriesSnapshot();
+            var plan = new AiDoctrineEvent
+            {
+                Sequence = 5, Tick = 600, MatchTimeSeconds = 20, SeatIndex = 1, TeamIndex = 0,
+                Faction = Faction.Atlas, EventKind = AiEventKind.FactoryAwaitingFunds,
+                ActorSimId = 7, UnitId = 111, TechTier = TechTier.T1, FactoryModule = FactoryModuleKind.Land,
+                Position = new float2(30, 26), TargetCell = new int2(7, 6),
+                ValidFields = AiEventFields.PrivatePlan | AiEventFields.Actor | AiEventFields.Product |
+                    AiEventFields.Module | AiEventFields.Tier | AiEventFields.Location
+            };
+            snapshot.DoctrineEvents.Add(new DoctrineEventEntry(plan));
+            hud.ApplySnapshot(snapshot);
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Last().Event, Is.EqualTo(plan));
+            hud.SetObserverTeam(0);
+            var reason = new AiDoctrineEvent
+            {
+                Sequence = plan.Sequence, Tick = plan.Tick, MatchTimeSeconds = plan.MatchTimeSeconds,
+                SeatIndex = plan.SeatIndex, TeamIndex = plan.TeamIndex, Faction = plan.Faction, EventKind = plan.EventKind
+            };
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Last().Event, Is.EqualTo(reason));
+            Assert.That(hud.LatestSnapshot.LatestDoctrineSummary, Is.EqualTo(SpectatorFormatters.FormatDoctrineSummary(reason)));
+            Assert.That(hud.AnalyticsState.TryGetFocusTarget(plan.Sequence, out _), Is.False);
+            Assert.That(hud.AnalyticsState.TryGetFocusTarget(2, out _), Is.True);
+            hud.SetObserverTeam(1);
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Any(e => e.Event.Sequence == plan.Sequence), Is.False);
+            hud.SetObserverTeam(-1);
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Last().Event, Is.EqualTo(plan));
+        }
 
         [UnityTest]
         public IEnumerator TeamSwitchRevokesEventSelectionAndLocationEvenWhilePaused()
