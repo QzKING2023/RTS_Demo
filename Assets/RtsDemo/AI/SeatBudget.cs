@@ -198,7 +198,8 @@ namespace RtsDemo.AI
             var order = quote.Order;
             if (!quote.Available || submitted.Contains(order.ProducerId) ||
                 order.Kind == WorkKind.Repair && repairs.Contains(order.TargetId)) return false;
-            return Covers(Required(quote)) || CanRestoreIncome(order.Kind, quote.Product);
+            return Covers(Required(quote)) || CanRestoreIncome(order.Kind, quote.Product) ||
+                CanRestorePower(order.Kind, quote.Product);
         }
 
         protected float2 Required(in WorkQuote quote)
@@ -218,7 +219,12 @@ namespace RtsDemo.AI
         {
             var order = quote.Order;
             var product = quote.Product;
-            if (CanRestoreIncome(order.Kind, product)) ChangeWork(true);
+            if (CanRestorePower(order.Kind, product))
+            {
+                SetConsumers(true);
+                ChangeWork(true);
+            }
+            else if (CanRestoreIncome(order.Kind, product)) ChangeWork(true);
             if (work.TryGetValue(order.ProducerId, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 var released = Remaining(prior, previous);
