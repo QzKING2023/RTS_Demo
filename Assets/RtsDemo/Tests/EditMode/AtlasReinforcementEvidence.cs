@@ -1,0 +1,98 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Presentation;
+using RtsDemo.Simulation;
+using static System.FormattableString;
+
+namespace RtsDemo.Tests
+{
+    internal sealed class AtlasReinforcementEvidence
+    {
+        public readonly FactoryOrderOutcome First, Second;
+        public readonly AtlasFundingProof Proof;
+        public readonly uint Through;
+        readonly AtlasSeatTimeline row;
+
+        public AtlasReinforcementEvidence(AtlasSeatTimeline row, bool beforeDamage)
+        {
+            this.row = row;
+            Through = (uint)row.Ticks.Count;
+            if (beforeDamage)
+                foreach (var tick in new[] { row.FirstHit, row.FirstShieldHit, row.FirstLoss, row.EliminationTick })
+                    if (tick > 0) Through = Math.Min(Through, tick - 1);
+            if (row.SecondIncomeTick == 0 || row.SecondIncomeTick >= Through) return;
+            First = row.CombatDeliveries.FirstOrDefault(o =>
+                o.AcceptedTick > row.SecondIncomeTick && o.DeliveryTick <= Through);
+            if (First == null) return;
+            Second = row.CombatDeliveries.FirstOrDefault(o =>
+                o.AcceptedTick > First.DeliveryTick && o.DeliveryTick <= Through);
+            Proof = AtlasFundingProof.Measure(row, Through);
+        }
+
+        public void CheckSettlement()
+        {
+            var e = row.End;
+            var start = row.Ticks[0];
+            Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(e.TotalMassGenerated).Within(.001));
+            // Retool losses refer to amounts spent earlier. Only overflow is taken
+            // out of storage on top of the stream of actual charges.
+            Assert.That(start.OpeningMass + e.TotalMassAcquired - e.TotalMassOverflowLoss -
+                row.Ticks.Sum(t => t.MassSpent), Is.EqualTo(e.MassStored).Within(.05));
+            Assert.That(start.OpeningEnergy + e.TotalEnergyGenerated - e.TotalEnergyOverflowLoss -
+                row.Ticks.Sum(t => t.EnergySpent), Is.EqualTo(e.EnergyStored).Within(.25));
+            foreach (var order in row.Orders)
+            {
+                Assert.That(order.TransferredMass + order.Payments.Sum(p => (double)p.Mass),
+                    Is.EqualTo(order.Order.InvestedMass).Within(.001));
+                Assert.That(order.TransferredEnergy + order.Payments.Sum(p => (double)p.Energy),
+                    Is.EqualTo(order.Order.InvestedEnergy).Within(.001));
+            }
+            foreach (var order in row.CombatDeliveries)
+            {
+                Assert.That(order.Payments[0].Tick, Is.InRange(order.AcceptedTick, order.PaidTick));
+                Assert.That(order.PaidTick, Is.InRange(1u, order.DeliveryTick));
+                Assert.That(order.UnitSimId, Is.Positive);
+            }
+            Assert.That(Proof.Minimum, Is.LessThanOrEqualTo(Proof.FromSecond + .05));
+        }
+
+        const string Header = "map,seed,version,isolatedTeam,seat,lastTick,finished,through," +
+            "firstOrder,firstX,firstZ,firstComplete,firstIncome,firstMined," +
+            "secondOrder,secondX,secondZ,secondComplete,secondIncome,secondMined,concurrent," +
+            "factory1,order1,unit1,accepted1,firstPayment1,paid1,delivered1,entity1,mass1,energy1," +
+            "factory2,order2,unit2,accepted2,firstPayment2,paid2,delivered2,entity2,mass2,energy2," +
+            "proofFrom,proofTo,proofDelivered,opening,combatPaid,otherMines,reclaimed,secondMine,minimum,proofOrders," +
+            "firstDamageDealt,firstHealthDrop,firstShieldHit,firstLoss,eliminated,energyStallTicks,massStallTicks," +
+            "mined,totalReclaimed,massSpent,energyGenerated,energySpent,massOverflow,energyOverflow," +
+            "massRetoolLoss,energyRetoolLoss,massLeft,energyLeft";
+
+        public void Write(MatchLaunchConfig config, int team, MatchState state)
+        {
+            var e = row.End;
+            var key = $"{config.MapPreset},{config.Seed},{config.AtlasOpening},{team},{e.SeatIndex}";
+            var p = Proof;
+            TestContext.WriteLine("reinforcementHeader," + Header);
+            TestContext.WriteLine($"reinforcement,{key},{state.Tick},{state.Finished},{Through}," +
+                $"{Mine(row.FirstMine)},{Mine(row.SecondMine)},{row.SecondIncomeTick}," +
+                $"{Round(First)},{Round(Second)},{p.Start},{p.End},{p.Delivered}," +
+                Invariant($"{p.Opening:F6},{p.Paid:F6},{p.OtherMines:F6},{p.Reclaimed:F6},{p.FromSecond:F6},{p.Minimum:F6},{p.Orders},") +
+                $"{row.FirstDamage},{row.FirstHit},{row.FirstShieldHit},{row.FirstLoss},{row.EliminationTick},{e.EnergyStallTicks},{e.MassStallTicks}," +
+                Invariant($"{e.TotalMassGenerated:F6},{e.TotalMassReclaimed:F6},{row.Ticks.Sum(t => t.MassSpent):F6},{e.TotalEnergyGenerated:F6},{row.Ticks.Sum(t => t.EnergySpent):F6},") +
+                Invariant($"{e.TotalMassOverflowLoss:F6},{e.TotalEnergyOverflowLoss:F6},{e.TotalMassRetoolLoss:F6},{e.TotalEnergyRetoolLoss:F6},{e.MassStored:F6},{e.EnergyStored:F6}"));
+            foreach (var order in row.CombatDeliveries)
+            {
+                var paid = order.Payments.Where(t => t.Tick >= p.Start && t.Tick <= p.End).Sum(t => (double)t.Mass);
+                TestContext.WriteLine(Invariant($"combatDelivery,{key},{Round(order)},{order.TransferredMass:F6},{order.TransferredEnergy:F6},{paid:F6}"));
+            }
+        }
+
+        static string Mine(AtlasMineTimeline mine) => mine == null ? "0,0,0,0,0,0" :
+            Invariant($"{mine.OrderId},{mine.Site.x},{mine.Site.y},{mine.CompleteTick},{mine.IncomeTick},{mine.Mass:F6}");
+
+        static string Round(FactoryOrderOutcome o) => o == null ? "0,0,0,0,0,0,0,0,0,0" :
+            $"{o.Order.ProducerId},{o.Order.Id},{o.Order.UnitId},{o.AcceptedTick},{o.Payments[0].Tick},{o.PaidTick},{o.DeliveryTick},{o.UnitSimId}," +
+            Invariant($"{o.Payments.Sum(x => (double)x.Mass):F6},{o.Payments.Sum(x => (double)x.Energy):F6}");
+    }
+}
