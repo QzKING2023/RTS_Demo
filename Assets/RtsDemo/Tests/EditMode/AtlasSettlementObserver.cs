@@ -36,6 +36,7 @@ namespace RtsDemo.Tests
         public readonly List<FactoryOrderOutcome> Orders = new(), CombatDeliveries = new();
         public readonly HashSet<uint> ExitRelocations = new();
         public AtlasMineTimeline FirstMine, SecondMine;
+        public byte TeamIndex;
         public uint FirstIncomeTick, SecondIncomeTick;
         public uint FirstHit, FirstLoss, FirstDamage, FirstShieldHit, EliminationTick;
         public SeatEconomy End;
@@ -151,6 +152,8 @@ namespace RtsDemo.Tests
             manager.AddBuffer<ProductionDelivery>(match);
             foreach (var row in manager.GetBuffer<SeatEconomy>(match, true))
                 Seats.Add(row.SeatIndex, new AtlasSeatTimeline { End = row });
+            foreach (var seat in manager.GetBuffer<SeatState>(match, true))
+                Seats[seat.SeatIndex].TeamIndex = seat.TeamIndex;
             using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
             catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));

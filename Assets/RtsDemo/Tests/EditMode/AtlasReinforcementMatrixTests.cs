@@ -41,16 +41,25 @@ namespace RtsDemo.Tests
 
             var seats = config.GetAiControlledSeatIndices().Where(i => config.Seats[i].TeamIndex == team).ToArray();
             var observations = seats.Select(i => (seat: i, row: observer.Seats[i],
-                evidence: new AtlasReinforcementEvidence(observer.Seats[i], beforeDamage: true))).ToArray();
+                evidence: new AtlasReinforcementEvidence(observer, i, beforeDamage: true))).ToArray();
             foreach (var sample in observations)
             {
                 sample.evidence.Write(config, team, game.State);
                 activity.Write(config, team, sample.seat);
             }
             Assert.That(observations.Length, Is.EqualTo(size));
+            // Sight is shared. Even an unharmed ally must stop counting at the
+            // first interruption anywhere on the team, including a core blast.
+            var firstEnemyHit = config.GetAiControlledSeatIndices().Except(seats)
+                .Select(i => observer.Seats[i].FirstDamage).Where(t => t > 0)
+                .DefaultIfEmpty(game.State.Tick + 1).Min();
+            var firstTeamLoss = observations.Select(o => o.row.FirstLoss).Where(t => t > 0)
+                .DefaultIfEmpty(game.State.Tick + 1).Min();
             foreach (var (seat, row, evidence) in observations)
             {
                 string label = $"{config.MapPreset} seed={seed} seat={seat} through={evidence.Through}";
+                Assert.That(evidence.Through, Is.LessThan(firstTeamLoss), label);
+                Assert.That(evidence.Through, Is.LessThan(firstEnemyHit), label);
                 evidence.CheckSettlement();
                 Assert.That(activity.LongestUnexplained(seat), Is.LessThan(450u), label);
                 Assert.That(activity.Restarts(seat), Is.Positive, label);

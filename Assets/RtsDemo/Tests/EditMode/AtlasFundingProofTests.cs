@@ -19,13 +19,20 @@ namespace RtsDemo.Tests
             var overlap = new FactoryOrderOutcome { AcceptedTick = 4, DeliveryTick = 5 };
             var next = new FactoryOrderOutcome { AcceptedTick = 6, DeliveryTick = 8 };
             seat.CombatDeliveries.AddRange(new[] { prior, first, overlap, next });
-            var live = new AtlasReinforcementEvidence(seat, false);
+            var match = new AtlasSettlementObserver();
+            match.Seats.Add(0, seat);
+            var live = new AtlasReinforcementEvidence(match, 0, false);
             Assert.That(live.First, Is.SameAs(first));
             Assert.That(live.Second, Is.SameAs(next));
-            var controlled = new AtlasReinforcementEvidence(seat, true);
+            var controlled = new AtlasReinforcementEvidence(match, 0, true);
             Assert.That(controlled.Through, Is.EqualTo(7));
             Assert.That(controlled.First, Is.SameAs(first));
             Assert.That(controlled.Second, Is.Null);
+            match.Seats.Add(1, new AtlasSeatTimeline { FirstLoss = 4 });
+            Assert.That(new AtlasReinforcementEvidence(match, 0, true).First, Is.Null);
+            match.Seats.Add(4, new AtlasSeatTimeline { TeamIndex = 1, FirstDamage = 3, FirstLoss = 1 });
+            Assert.That(new AtlasReinforcementEvidence(match, 0, true).Through, Is.EqualTo(2));
+            Assert.That(new AtlasReinforcementEvidence(match, 0, false).Second, Is.SameAs(next));
         }
 
         [Test]

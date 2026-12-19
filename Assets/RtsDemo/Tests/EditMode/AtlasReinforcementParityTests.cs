@@ -34,7 +34,7 @@ namespace RtsDemo.Tests
                 end = game.State;
                 foreach (byte index in config.GetAiControlledSeatIndices())
                 {
-                    var evidence = new AtlasReinforcementEvidence(live.Seats[index], beforeDamage: false);
+                    var evidence = new AtlasReinforcementEvidence(live, index, beforeDamage: false);
                     evidence.Write(config, -1, end);
                     activity.Write(config, -1, index);
                     evidence.CheckSettlement();
@@ -67,6 +67,8 @@ namespace RtsDemo.Tests
         static void CheckEvidence(AtlasSeatTimeline live, AtlasSeatTimeline replay)
         {
             var seat = $"Seat {live.End.SeatIndex}";
+            Assert.That((replay.FirstHit, replay.FirstDamage, replay.FirstLoss, replay.FirstShieldHit, replay.EliminationTick),
+                Is.EqualTo((live.FirstHit, live.FirstDamage, live.FirstLoss, live.FirstShieldHit, live.EliminationTick)), seat);
             Assert.That(replay.Ticks, Is.EqualTo(live.Ticks), seat);
             Assert.That(replay.SecondIncomeTick, Is.EqualTo(live.SecondIncomeTick), seat);
             Assert.That(replay.Mines.Count, Is.EqualTo(live.Mines.Count), seat);

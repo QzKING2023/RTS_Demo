@@ -12,16 +12,22 @@ namespace RtsDemo.Tests
     {
         public readonly FactoryOrderOutcome First, Second;
         public readonly AtlasFundingProof Proof;
-        public readonly uint Through;
+        public readonly uint Through, FirstEnemyDamage;
         readonly AtlasSeatTimeline row;
 
-        public AtlasReinforcementEvidence(AtlasSeatTimeline row, bool beforeDamage)
+        public AtlasReinforcementEvidence(AtlasSettlementObserver match, byte seat, bool beforeDamage)
         {
-            this.row = row;
+            row = match.Seats[seat];
             Through = (uint)row.Ticks.Count;
+            FirstEnemyDamage = match.Seats.Values.Where(s => s.TeamIndex != row.TeamIndex)
+                .Select(s => s.FirstDamage).Where(t => t > 0).DefaultIfEmpty().Min();
             if (beforeDamage)
-                foreach (var tick in new[] { row.FirstHit, row.FirstShieldHit, row.FirstLoss, row.EliminationTick })
-                    if (tick > 0) Through = Math.Min(Through, tick - 1);
+            {
+                uint firstInterruption = match.Seats.Values.Where(s => s.TeamIndex == row.TeamIndex)
+                    .SelectMany(s => new[] { s.FirstHit, s.FirstShieldHit, s.FirstLoss, s.EliminationTick })
+                    .Append(FirstEnemyDamage).Where(t => t > 0).DefaultIfEmpty(Through + 1).Min();
+                Through = firstInterruption - 1;
+            }
             if (row.SecondIncomeTick == 0 || row.SecondIncomeTick >= Through) return;
             First = row.CombatDeliveries.FirstOrDefault(o =>
                 o.AcceptedTick > row.SecondIncomeTick && o.DeliveryTick <= Through);
@@ -64,7 +70,7 @@ namespace RtsDemo.Tests
             "factory1,order1,unit1,accepted1,firstPayment1,paid1,delivered1,entity1,mass1,energy1," +
             "factory2,order2,unit2,accepted2,firstPayment2,paid2,delivered2,entity2,mass2,energy2," +
             "proofFrom,proofTo,proofDelivered,opening,combatPaid,otherMines,reclaimed,secondMine,minimum,proofOrders," +
-            "firstDamageDealt,firstHealthDrop,firstShieldHit,firstLoss,eliminated,energyStallTicks,massStallTicks," +
+            "firstDamageDealt,firstEnemyDamage,firstHealthDrop,firstShieldHit,firstLoss,eliminated,energyStallTicks,massStallTicks," +
             "mined,totalReclaimed,massSpent,energyGenerated,energySpent,massOverflow,energyOverflow," +
             "massRetoolLoss,energyRetoolLoss,massLeft,energyLeft";
 
@@ -78,7 +84,7 @@ namespace RtsDemo.Tests
                 $"{Mine(row.FirstMine)},{Mine(row.SecondMine)},{row.SecondIncomeTick}," +
                 $"{Round(First)},{Round(Second)},{p.Start},{p.End},{p.Delivered}," +
                 Invariant($"{p.Opening:F6},{p.Paid:F6},{p.OtherMines:F6},{p.Reclaimed:F6},{p.FromSecond:F6},{p.Minimum:F6},{p.Orders},") +
-                $"{row.FirstDamage},{row.FirstHit},{row.FirstShieldHit},{row.FirstLoss},{row.EliminationTick},{e.EnergyStallTicks},{e.MassStallTicks}," +
+                $"{row.FirstDamage},{FirstEnemyDamage},{row.FirstHit},{row.FirstShieldHit},{row.FirstLoss},{row.EliminationTick},{e.EnergyStallTicks},{e.MassStallTicks}," +
                 Invariant($"{e.TotalMassGenerated:F6},{e.TotalMassReclaimed:F6},{row.Ticks.Sum(t => t.MassSpent):F6},{e.TotalEnergyGenerated:F6},{row.Ticks.Sum(t => t.EnergySpent):F6},") +
                 Invariant($"{e.TotalMassOverflowLoss:F6},{e.TotalEnergyOverflowLoss:F6},{e.TotalMassRetoolLoss:F6},{e.TotalEnergyRetoolLoss:F6},{e.MassStored:F6},{e.EnergyStored:F6}"));
             foreach (var order in row.CombatDeliveries)
