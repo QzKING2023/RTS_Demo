@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using RtsDemo.AI;
 
 namespace RtsDemo.Tests
 {
@@ -7,8 +8,18 @@ namespace RtsDemo.Tests
     {
         public uint Start, End, Delivered;
         public double Opening, Paid, FromSecond, OtherMines, Reclaimed;
-        public string Orders;
+        uint[] orderIds;
+        public readonly string Orders => orderIds == null ? string.Empty : string.Join("+", orderIds);
         public readonly double Minimum => Paid - Opening - OtherMines - Reclaimed;
+
+        public readonly double ChargeFor(FactoryOrderOutcome order)
+        {
+            if (orderIds == null || !orderIds.Contains(order.Order.Id)) return 0;
+            double amount = 0;
+            foreach (var payment in order.Payments)
+                if (payment.Tick >= Start && payment.Tick <= End) amount += payment.Mass;
+            return amount;
+        }
 
         // Use only newly paid mass on actual deliveries. Even an overflow, or income
         // already used for construction, is allowed to pay the army in this lower bound.
@@ -52,7 +63,7 @@ namespace RtsDemo.Tests
             var used = delivered.Where(o => o.Payments.Any(p =>
                 p.Tick >= best.Start && p.Tick <= best.End && p.Mass > 0)).ToArray();
             best.Delivered = used.Max(o => o.DeliveryTick);
-            best.Orders = string.Join("+", used.Select(o => o.Order.Id));
+            best.orderIds = used.Select(o => o.Order.Id).ToArray();
             return best;
         }
     }

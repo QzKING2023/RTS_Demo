@@ -75,6 +75,14 @@ namespace RtsDemo.Tests
             tank.Payments.Add(new OrderPayment { Tick = 3, Mass = 6 });
             tank.Payments.Add(new OrderPayment { Tick = 4, Mass = 5 });
             seat.CombatDeliveries.Add(tank);
+            // An older order on a parallel line also pays during the chosen
+            // interval. Its charge must be zero in the supporting order ledger.
+            var earlier = new FactoryOrderOutcome
+            {
+                Order = new WorkOrder { Id = 7 }, AcceptedTick = 1, DeliveryTick = 4
+            };
+            earlier.Payments.Add(new OrderPayment { Tick = 4, Mass = 1 });
+            seat.CombatDeliveries.Add(earlier);
             var proof = AtlasFundingProof.Measure(seat, 4);
             Assert.That((proof.Start, proof.End, proof.Delivered), Is.EqualTo((3u, 4u, 4u)));
             Assert.That(proof.Paid, Is.EqualTo(11));
@@ -84,6 +92,8 @@ namespace RtsDemo.Tests
             Assert.That(proof.Opening, Is.EqualTo(2));
             Assert.That(proof.Minimum, Is.EqualTo(5));
             Assert.That(proof.Orders, Is.EqualTo("8"));
+            Assert.That(proof.ChargeFor(tank), Is.EqualTo(11));
+            Assert.That(proof.ChargeFor(earlier), Is.Zero);
 
             void AddTick(uint tick, double opening, double second, double other, double reclaimed)
             {
