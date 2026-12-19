@@ -2,7 +2,7 @@
 
 [返回开发路线图](../../ROADMAP.md) · [首版 PRD](../prd/first-release-ai-spectator.md) · [领域术语表](../../GLOSSARY.md) · [玩法设计协作规范](../agents/gameplay-design.md) · [逐题讨论历史归档（默认免读）](../archive/gameplay-q-history.md)
 
-**2026 年 12 月 18 日 · 三阵营设计和 [Atlas 实现计划书](../atlas-implementation-plan.md)已确认。** [规格拆分](../atlas-specs/README.md)已确认，[原图开矿](../atlas-specs/first-mine.md)已通过验收。[第二处矿和连续增援](../atlas-specs/second-mine.md)待审阅。[原型实测](../archive/atlas-baseline-2026-12-18/README.md#experiment)保留作对照。正式规则待实装。
+**2026 年 12 月 18 日 · 三阵营设计和 [Atlas 实现计划书](../atlas-implementation-plan.md)已确认。** [规格拆分](../atlas-specs/README.md)已确认，[原图开矿](../atlas-specs/first-mine.md)和[第二处矿和连续增援](../atlas-specs/second-mine.md)均已通过验收。[原型实测](../archive/atlas-baseline-2026-12-18/README.md#experiment)保留作对照。正式规则待实装。
 
 [02A 全局玩法框架](framework.md)八大主题、[02B 阿特拉斯重工（Atlas）12 个专题](atlas/handoff.md)、[02C 晶格网络（Lattice）正式分册](lattice.md)（含[地形遮挡与离厂细则](lattice/micro-physics.md)及 [M5～M7 视觉造型规范](../lattice-visual-design.md)）以及 [02D 融聚母群（Amalgam）正式分册与三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）均已经设计者验收定稿。各项新增机制与首轮参考数值待按优先级拆票在 Unity 中实装并通过受控场景与实战对局验证；对战 AI 线的[第一笔生产订单配对实验方案](../ai/02-first-experiment.md)与 [C0 原型订单验证](../../prototype/ai-02/README.md)已独立跑通。
 

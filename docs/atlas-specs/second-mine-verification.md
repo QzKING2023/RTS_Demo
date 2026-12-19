@@ -120,7 +120,7 @@
 
 - [记录两处矿的产出和实际出兵 #98](https://github.com/QzKING2023/RTS_Demo/issues/98) 提供共用验收记录。[让第二处矿支持连续出兵 #99](https://github.com/QzKING2023/RTS_Demo/issues/99)和[断电恢复 #100](https://github.com/QzKING2023/RTS_Demo/issues/100) 均依赖这项工作。
 - [重建唯一母厂 #101](https://github.com/QzKING2023/RTS_Demo/issues/101) 依赖连续出兵。GitHub 已登记父子关系和原生阻塞关系。工程票关闭表示本地交付完成，规格验收由设计者决定。
-- 集成分支从已验收的 `codex/92-integration`（`a43f0f6`）建立。本地合入四张子票后审查，在同一分支完成修复和复验。下一步由设计者审阅[本轮验收记录](second-mine.md)。
+- 集成分支从已验收的 `codex/92-integration`（`a43f0f6`）建立。本地合入四张子票后审查，在同一分支完成修复和复验。设计者已审阅[本轮验收记录](second-mine.md)，确认 `8fbfb38` 通过验收。
 
 ## 工程规范审查（Standards）
 

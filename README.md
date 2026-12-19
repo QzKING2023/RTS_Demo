@@ -2,7 +2,7 @@
 
 Unity 6.7 LTS（`6000.7.0f1`，URP）的即时战略观战项目。
 
-**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。[原图开矿与恢复收入](docs/atlas-specs/first-mine.md)已通过验收。[第二处矿和连续增援](docs/atlas-specs/second-mine.md)已完成本地复验，等设计者审阅。当前由普通规则 AI 决策。三个阵营的普通 AI 全部通过验收后再开发高级 AI。暂不训练或接入 Transformer。旧版在四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
+**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。[原图开矿与恢复收入](docs/atlas-specs/first-mine.md)和[第二处矿和连续增援](docs/atlas-specs/second-mine.md)均已通过验收。下一份规格是“矿区遭遇和换路反攻”。当前由普通规则 AI 决策。三个阵营的普通 AI 全部通过验收后再开发高级 AI。暂不训练或接入 Transformer。旧版在四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
 
 | 要查的内容 | 入口 |
 | --- | --- |

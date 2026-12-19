@@ -10,7 +10,7 @@
 
 ## 新会话入口
 
-> 继续对战 AI 工作时，先读[路线图交接](../../ROADMAP.md#从这里继续)、[规格拆分](../atlas-specs/README.md)和当前父规格。[首份开矿规格](../atlas-specs/first-mine.md)已通过验收。[第二处矿和连续增援](../atlas-specs/second-mine.md)在 `codex/97-integration` 等待设计者审阅。只有复核旧实验时，才按需查阅阶段 03A（规则基线与训练环境）的首批工程记录。
+> 继续对战 AI 工作时，先读[路线图交接](../../ROADMAP.md#从这里继续)、[规格拆分](../atlas-specs/README.md)和当前父规格。[首份开矿规格](../atlas-specs/first-mine.md)和[第二处矿和连续增援](../atlas-specs/second-mine.md)均已通过验收。下一份规格从本地 `codex/97-integration` 的 `8fbfb38` 继续。只有复核旧实验时，才按需查阅阶段 03A（规则基线与训练环境）的首批工程记录。
 >
 > - **观战版。** [逐席记录](../atlas-implementation-plan.md#opening)显示，开矿之前坦克就可能占尽预算。先看[新矿实际出资与恢复记录](../atlas-specs/second-mine.md)，后续按[验收清单](../atlas-implementation-plan.md#acceptance)完成 1v1 至 4v4。
 > - **毕业设计。** 保留已完成的订单实验与待审证据。当前不做训练采样、离线训练或 Unity 权重接入。原型可行性节点（G1）仍需真实模型的实战证据。

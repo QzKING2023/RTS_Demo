@@ -1,6 +1,6 @@
 # Atlas 普通 AI · 第二处矿和连续增援
 
-**四张原图的全部出生位置均通过本轮自动验证，等待设计者审阅。** 开发从[首份规格](first-mine.md)的验收提交 `a43f0f6` 继续。本地分支为 `codex/97-integration`，验证的代码提交为 `2b7cd74`。[父规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)记录了验收条件。
+**设计者已确认本轮通过验收。** 开发从[首份规格](first-mine.md)的验收提交 `a43f0f6` 继续。本地 `codex/97-integration` 的验收提交为 `8fbfb38`，受测代码提交为 `2b7cd74`。[父规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)记录了验收条件。
 
 [逐席结果](second-mine.csv) · [生产付款明细](second-mine-payments.csv) · [母厂决策](second-mine-decisions.csv) · [产线空闲](second-mine-activity.csv) · [复验方法、故障记录和审查结果](second-mine-verification.md)
 
@@ -74,4 +74,4 @@
 - 完整 EditMode 1,278 项、PlayMode 125 项通过，零失败、零跳过。首份规格的 200 行[逐席账目](first-mine.csv)逐行一致。工程规范和规格符合性审查均已完成，见[复验报告](second-mine-verification.md)。
 - 本机可直接打开 `Builds/Archive/Atlas-97/atlas-review.html`，切换原图、种子和出生位置，对照模拟刻、收支与交付。同目录的 `Atlas-97-evidence.zip` 是离线验收包。受控组和实战组各有 40 行记录。组内同一出生位置在两个种子下的第二处矿投产时刻、两轮交付时刻和出资下限都相同。两个种子用于检查结果能否复现，不能据此判断阵营平衡。
 - 使用现行原型（C0）的经济、科技和单位。本轮没有调整地图、资源、造价或工期。四张原图的完整对局、Windows 交付和性能尚未验收。没有推送代码或合入 `main`。
-- 下一份“矿区遭遇和换路反攻”尚未启动，等待设计者审阅本轮结果。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不做 Transformer 训练或接入。
+- 下一份[矿区遭遇和换路反攻](README.md#spectator)尚未启动。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不做 Transformer 训练或接入。
