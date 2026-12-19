@@ -14,6 +14,10 @@ namespace RtsDemo.AI
         internal sealed class Budget : SeatBudget
         {
             internal bool UnfundedMine;
+            // No attempt, all local sites blocked, or at least one legal site.
+            internal bool? FactorySiteAvailable;
+            internal bool NeedsFactoryRebuild => c.AtlasReinforcementsEnabled &&
+                c.Observation.Influence.HadFactory && Producers == 0 && !ProducerPending;
             internal Budget(DoctrineContext context) : base(context) { }
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
             protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
@@ -64,6 +68,7 @@ namespace RtsDemo.AI
             internal override void Prepare()
             {
                 base.Prepare();
+                if (c.AtlasReinforcementsEnabled && Producers > 0) c.Observation.Influence.HadFactory = true;
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
                 {
                     var factory = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == queued.FactorySimId);
@@ -78,6 +83,27 @@ namespace RtsDemo.AI
                     Reserve(Quote(factory, product));
                     c.ReserveSite(product, queued.ExitPosition, queued.NewOrderId);
                 }
+            }
+
+            internal void ReportFactoryWait(bool restoringPower)
+            {
+                var influence = c.Observation.Influence;
+                AiEventKind? wait = null;
+                if (NeedsFactoryRebuild)
+                {
+                    // A legal site without a pending order means the budget did not
+                    // cover the rebuild. Report once, after all builders had a turn.
+                    wait = restoringPower || !Generator ? AiEventKind.FactoryRebuildAwaitingPower :
+                        FactorySiteAvailable switch
+                        {
+                            true => AiEventKind.FactoryRebuildAwaitingFunds,
+                            false => AiEventKind.FactoryRebuildAwaitingSite,
+                            null => AiEventKind.FactoryRebuildAwaitingBuilder
+                        };
+                }
+                if (wait.HasValue && wait != influence.FactoryRebuildWait && c.Catalog.Value.TryGetById(108, out var factory))
+                    c.Commands.Emit(wait.Value, def:factory);
+                influence.FactoryRebuildWait = wait;
             }
         }
 
@@ -120,6 +146,7 @@ namespace RtsDemo.AI
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
             }
+            if (c.AtlasReinforcementsEnabled) ((Budget)c.Budget).ReportFactoryWait(plan.Recovery || restoringPower);
             // Track the seat even if it has no live factories or a later builder took the task.
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
@@ -160,7 +187,10 @@ namespace RtsDemo.AI
                     c.Commands.Move(u, c.Routes.ScoutNearHome(c, u), AiObjectiveKind.Scout);
                     return;
                 }
-                var need = p.NextBuild(u, core, collect, collect && !core);
+                // With mining intact the core can replace the lost line itself.
+                // Do not tie it up training a worker first. Power still takes priority.
+                bool trainWorker = core && (p.EstablishIncome || !((Budget)c.Budget).NeedsFactoryRebuild);
+                var need = p.NextBuild(u, trainWorker, collect, collect && !core);
                 if (c.AtlasReinforcementsEnabled && !core && p.Expand && c.Planned(107) == 1 &&
                     !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
                     need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
@@ -221,6 +251,8 @@ namespace RtsDemo.AI
                 }
                 else if(!Site(c,u,def,out pos,preferShallows: def.Identity.IsUniversalFactory))
                 {
+                    if (c.AtlasReinforcementsEnabled && def.Identity.IsUniversalFactory)
+                        ((Budget)c.Budget).FactorySiteAvailable ??= false;
                     if(c.Large && def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
                     return;
                 }
@@ -233,6 +265,8 @@ namespace RtsDemo.AI
                 }
                 if (id == 107 && c.AtlasSearchEnabled)
                     c.Commands.Emit(AiEventKind.BuilderArrived, u.Id, def:def, pos:pos);
+                if (c.AtlasReinforcementsEnabled && def.Identity.IsUniversalFactory)
+                    ((Budget)c.Budget).FactorySiteAvailable = true;
                 bool emergencyPower = false;
                 if (c.AtlasBudgetEnabled && id != 107 &&
                     !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def,

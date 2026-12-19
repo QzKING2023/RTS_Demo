@@ -204,7 +204,8 @@ namespace RtsDemo.Simulation
                 ProcessRetools(match.Tick + 1, retools, seats, economy, orders, ref catalog.Value, ref map,
                     assignments, factories, receipts);
             }
-            IndexSeatOrders(orders);
+            SystemAPI.TryGetSingleton<FactoryLossRules>(out var lossRules);
+            IndexSeatOrders(orders, lossRules);
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var reclaimedBySeat = new FixedList64Bytes<float>();
@@ -477,7 +478,7 @@ namespace RtsDemo.Simulation
             }
         }
 
-        private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders)
+        private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders, FactoryLossRules lossRules)
         {
             for (int i = 1; i < orders.Length; i++)
                 if (orders[i].Id < orders[i - 1].Id)
@@ -494,6 +495,14 @@ namespace RtsDemo.Simulation
                 var order = orders[i];
                 if (order.SeatIndex >= firstOrder.Length ||
                     (order.Status != WorkStatus.Active && order.Status != WorkStatus.Paused)) continue;
+                // A paid order can spawn without build power. If the producer was already
+                // lost before settlement, do not let a newly cleared exit deliver it.
+                if (lossRules.CancelsOnLoss(order) && order.ProducerId != 0 &&
+                    (!byId.TryGetValue(order.ProducerId, out int producer) || !BelongsTo(participants[producer], order.SeatIndex)))
+                {
+                    orders.ElementAt(i).Status = WorkStatus.Canceled;
+                    continue;
+                }
                 seatOrders.Add(new int2(i, firstOrder[order.SeatIndex]));
                 firstOrder[order.SeatIndex] = seatOrders.Length - 1;
             }
@@ -752,12 +761,14 @@ namespace RtsDemo.Simulation
             return true;
         }
 
-        internal static void CancelFactoryUpgrade(DynamicBuffer<WorkOrder> orders, uint id, uint producerId)
+        internal static void CancelFactoryWork(DynamicBuffer<WorkOrder> orders, uint id, uint producerId,
+            FactoryLossRules lossRules)
         {
             int index = FindOrder(orders, id);
             if (index < 0) return;
             ref var order = ref orders.ElementAt(index);
-            if (order.Kind == WorkKind.FactoryUpgrade && order.ProducerId == producerId && order.Status <= WorkStatus.Paused)
+            if (order.ProducerId == producerId && order.Status <= WorkStatus.Paused &&
+                (order.Kind == WorkKind.FactoryUpgrade || lossRules.CancelsOnLoss(order)))
                 order.Status = WorkStatus.Canceled;
         }
 

@@ -17,7 +17,9 @@ namespace RtsDemo.AI
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
             bool privatePlan = c.AtlasReinforcementsEnabled && kind is
                 AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
-                AiEventKind.GeneratorAwaitingEnergy;
+                AiEventKind.GeneratorAwaitingEnergy or AiEventKind.FactoryRebuildAwaitingFunds or
+                AiEventKind.FactoryRebuildAwaitingPower or AiEventKind.FactoryRebuildAwaitingSite or
+                AiEventKind.FactoryRebuildAwaitingBuilder;
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
                 MatchTimeSeconds=c.Tick/(double)MatchState.TickRate,SeatIndex=c.Seat.SeatIndex,TeamIndex=c.Seat.TeamIndex,
                 Faction=c.Seat.Faction,EventKind=kind,ActorSimId=actor,OrderId=order,UnitId=def.Identity.UnitId,
