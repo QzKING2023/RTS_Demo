@@ -673,6 +673,7 @@ namespace RtsDemo.Tests
                     e.SeatIndex == 0 && e.EventKind == AiEventKind.ConstructionOrdered &&
                     e.UnitId == product && e.Tick >= loss)) Step();
                 Assert.That(seat.Ticks.Any(t => t.Tick >= loss && t.Reclaimed > 0), Is.True);
+                TestContext.WriteLine($"第 {game.State.Tick} 刻物质库存 {seat.End.MassStored}，能量库存 {seat.End.EnergyStored}。");
             }
             var build = game.Events.First(e => e.SeatIndex == 0 && e.EventKind == AiEventKind.ConstructionOrdered &&
                 e.UnitId == product && e.Tick >= loss);
