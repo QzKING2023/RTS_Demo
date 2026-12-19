@@ -29,11 +29,20 @@ namespace RtsDemo.Tests
         public readonly List<(uint Tick, double Mass)> Income = new();
     }
 
+    internal sealed class AtlasFactoryRecord
+    {
+        public AtlasFactoryDecision Decision;
+        public AtlasFactoryOption[] Candidates, Excluded;
+        public FactoryRetoolReceipt? Receipt;
+        public FactoryOrderOutcome Outcome;
+    }
+
     internal sealed class AtlasSeatTimeline
     {
         public readonly List<AtlasSettlementTick> Ticks = new();
         public readonly List<AtlasMineTimeline> Mines = new();
         public readonly List<FactoryOrderOutcome> Orders = new(), CombatDeliveries = new();
+        public readonly List<AtlasFactoryRecord> Decisions = new();
         public readonly HashSet<uint> ExitRelocations = new();
         public AtlasMineTimeline FirstMine, SecondMine;
         public byte TeamIndex;
@@ -131,6 +140,7 @@ namespace RtsDemo.Tests
     internal sealed class AtlasSettlementObserver
     {
         public readonly Dictionary<byte, AtlasSeatTimeline> Seats = new();
+        public readonly List<FactoryRetoolReceipt> RejectedCommands = new();
         readonly HashSet<int2> deposits = new(), claimed = new();
         readonly Dictionary<uint, FactoryOrderOutcome> factoryOrders = new();
         readonly HashSet<uint> deliveredOrders = new(), spawned = new(), observedOrders = new();
@@ -148,6 +158,8 @@ namespace RtsDemo.Tests
             world = manager.World;
             attached = match;
             manager.AddBuffer<DepositSettlement>(match);
+            manager.AddBuffer<AtlasFactoryDecision>(match);
+            manager.AddBuffer<AtlasFactoryOption>(match);
             manager.AddBuffer<FactoryRetoolReceipt>(match);
             manager.AddBuffer<ProductionDelivery>(match);
             foreach (var row in manager.GetBuffer<SeatEconomy>(match, true))
@@ -226,12 +238,20 @@ namespace RtsDemo.Tests
 
         void ObserveFactories(EntityManager manager, Entity match, uint tick)
         {
-            foreach (var receipt in manager.GetBuffer<FactoryRetoolReceipt>(match, true))
+            var receipts = manager.GetBuffer<FactoryRetoolReceipt>(match, true);
+            foreach (var receipt in receipts)
             {
                 var order = receipt.Order;
-                if (receipt.Rejection != FactoryRetoolRejection.None || order.Id == 0) continue;
+                if (receipt.Tick != tick || receipt.Rejection != FactoryRetoolRejection.None && order.Id != 0)
+                    throw new InvalidOperationException($"Tick {tick}: inconsistent factory receipt.");
+                if (receipt.Rejection != FactoryRetoolRejection.None)
+                {
+                    RejectedCommands.Add(receipt);
+                    continue;
+                }
+                if (order.Id == 0) continue; // Module-only change
                 var command = receipt.Command;
-                if (receipt.Tick != tick || order.Id != command.NewOrderId || order.ProducerId != command.FactorySimId ||
+                if (order.Id != command.NewOrderId || order.ProducerId != command.FactorySimId ||
                     (order.Kind == WorkKind.Production ? order.UnitId != command.TargetUnitId :
                         order.Kind != WorkKind.FactoryUpgrade || order.UpgradeTier != command.UpgradeBaseTier))
                     throw new InvalidOperationException($"Tick {tick}: inconsistent receipt for order {order.Id}.");
@@ -246,6 +266,7 @@ namespace RtsDemo.Tests
                     seat.ExitRelocations.Add(order.Id);
                 seat.Orders.Add(accepted);
             }
+            ObserveDecisions(manager, match, tick, receipts);
 
             var deliveries = manager.GetBuffer<ProductionDelivery>(match, true);
             foreach (var delivery in deliveries)
@@ -301,6 +322,45 @@ namespace RtsDemo.Tests
             }
             if (observedOrders.Count != factoryOrders.Count)
                 throw new InvalidOperationException($"Tick {tick}: a factory order disappeared.");
+        }
+
+        void ObserveDecisions(EntityManager manager, Entity match, uint tick, DynamicBuffer<FactoryRetoolReceipt> receipts)
+        {
+            var options = manager.GetBuffer<AtlasFactoryOption>(match, true).AsNativeArray();
+            foreach (var decision in manager.GetBuffer<AtlasFactoryDecision>(match, true))
+            {
+                // A controlled scenario can advance settlement without running AI.
+                if (decision.Tick < tick) continue;
+                if (decision.Tick != tick) throw new InvalidOperationException($"Tick {tick}: future factory decision.");
+                var record = new AtlasFactoryRecord
+                {
+                    Decision = decision,
+                    Candidates = options.GetSubArray(decision.Start, decision.CandidateCount).ToArray(),
+                    Excluded = options.GetSubArray(decision.Start + decision.CandidateCount, decision.ExcludedCount).ToArray()
+                };
+                Seats[decision.Seat].Decisions.Add(record);
+                var choice = decision.Choice;
+                if (record.Candidates.Length == 0 ? choice.Action != AtlasFactoryAction.None :
+                    !choice.Equals(record.Candidates[0]))
+                    throw new InvalidOperationException($"Tick {tick}: inconsistent choice at factory {decision.Factory}.");
+                bool needsCommand = choice.Action is AtlasFactoryAction.Produce or AtlasFactoryAction.ChangeProduct or
+                    AtlasFactoryAction.Upgrade or AtlasFactoryAction.ChangeExit;
+                if (needsCommand != (decision.CommandIndex >= 0))
+                    throw new InvalidOperationException($"Tick {tick}: unexpected submission state for factory {decision.Factory}.");
+                if (!needsCommand) continue;
+                var command = decision.Command;
+                if (decision.CommandIndex >= receipts.Length || !receipts[decision.CommandIndex].Command.Equals(command) ||
+                    command.FactorySimId != decision.Factory || command.TargetUnitId != choice.Product ||
+                    command.TargetModule != choice.Module || !command.ExitPosition.Equals(choice.Position) ||
+                    command.UpgradeBaseTier != (choice.Action == AtlasFactoryAction.Upgrade ? choice.Tier : 0))
+                    throw new InvalidOperationException($"Tick {tick}: altered or missing command for factory {decision.Factory}.");
+                var receipt = receipts[decision.CommandIndex];
+                record.Receipt = receipt;
+                if (receipt.Rejection != FactoryRetoolRejection.None) continue;
+                record.Outcome = factoryOrders[receipt.Order.Id];
+                if (record.Outcome.Order.SeatIndex != decision.Seat)
+                    throw new InvalidOperationException($"Tick {tick}: wrong seat for factory {decision.Factory}.");
+            }
         }
 
         // Production accumulates many fractions of the catalog price as floats.

@@ -45,6 +45,10 @@ namespace RtsDemo.AI
                     !(quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107) ||
                     ProtectIncome(quote));
 
+            internal AtlasFactoryRisk FactoryRisk(in WorkQuote quote) =>
+                !base.CanFund(quote) ? AtlasFactoryRisk.Budget :
+                ProtectIncome(quote) ? AtlasFactoryRisk.None : AtlasFactoryRisk.MineReserve;
+
             // Re-evaluate the gap each decision. Travel and accepted work both enter
             // Committed, so once either starts there is no second hold.
             internal bool ProtectIncome(in WorkQuote quote)
@@ -126,6 +130,7 @@ namespace RtsDemo.AI
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
                 c.Manager.GetComponentData<EnergyConsumer>(u.Entity).Paused);
             int factorySlot=0;
+            AtlasFactoryPolicy policy = null;
             foreach (var unit in c.Budget?.ExecutionOrder(plan) ?? c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex) continue;
@@ -135,6 +140,8 @@ namespace RtsDemo.AI
                     if (c.FirstOrders != null)
                         FirstOrder(plan, c, unit, factorySlot, restoringPower,
                             c.FirstOrders.TrackRecovery(c, recovery, restoringPower));
+                    else if (c.AtlasReinforcementsEnabled)
+                        (policy ??= new AtlasFactoryPolicy(plan, c)).Decide(unit, restoringPower);
                     else if (!restoringPower) Produce(plan, c, unit, factorySlot);
                     factorySlot++;
                 }
@@ -406,11 +413,6 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if (c.AtlasReinforcementsEnabled)
-            {
-                Reinforce(p, c, u, state, active, order);
-                return;
-            }
             if(c.Large ? targetTier > state.BaseTier :
                 !active && c.Budget.ShouldUpgrade(p, u, state.BaseTier, WorkKind.FactoryUpgrade))
             {
@@ -463,53 +465,6 @@ namespace RtsDemo.AI
             var module=UniversalFactoryMath.ModuleForDomain(product.Identity.Domain);
             if(active && (module==state.ActiveModule || order.Progress>.8f)) return;
             c.Commands.Retool(u,product,exit);
-        }
-
-        static void Reinforce(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor,
-            UniversalFactoryState state, bool active, WorkOrder order)
-        {
-            if (active && (order.Kind != WorkKind.Production || order.Status != WorkStatus.Active)) return;
-            var budget = (Budget)c.Budget;
-            var best = (funded: false, utility: 0);
-            UnitDefinitionBlob product = default;
-            float2 exit = default;
-            AiEventKind? wait = null;
-            for (int i = 0; i < c.Catalog.Value.Count; i++)
-            {
-                var candidate = c.Catalog.Value.GetByIndex(i);
-                var id = candidate.Identity;
-                if (id.Faction != Faction.Atlas || id.IsStructure || id.IsCommandCore || id.Tier > state.BaseTier ||
-                    !Site(c, actor, candidate, out var position)) continue;
-
-                // A scout already in the field or on order can investigate new echoes.
-                // Additional scouts compete with routine support, even in quiet sectors.
-                bool covered = id.Role == TacticalRole.ReconSensor &&
-                    c.Observation.RoleCounts[(int)id.Role] + budget.PendingRoles[(int)id.Role] > 0;
-                int utility = SeatBudget.IsCombat(candidate) ? Utility(plan, candidate, covered ? 1 : null) : 0;
-                if (active && (order.Progress >= .5f || !plan.Needs.Confirmed(id.Role) ||
-                    UniversalFactoryMath.ModuleMatchesDomain(state.ActiveModule, id.Domain) ||
-                    state.LastHotSwapTick != 0 && c.Tick - state.LastHotSwapTick < 3 * MatchState.TickRate))
-                    utility = 0;
-
-                // Keep the best legal alternative even when the policy chooses to wait.
-                // The core handles engineering support, so a worker has no combat priority.
-                var quote = budget.Quote(actor, candidate);
-                AiEventKind? reason = !budget.CanFund(quote) ? AiEventKind.FactoryAwaitingFunds :
-                    !budget.ProtectIncome(quote) ? AiEventKind.MineBudgetDeferred : null;
-                var rank = (funded: !reason.HasValue, utility);
-                if (utility <= 0 || rank.CompareTo(best) <= 0) continue;
-                best = rank;
-                product = candidate;
-                exit = position;
-                wait = reason;
-            }
-            if (!active && state.BaseTier < TechTier.Experimental &&
-                budget.ShouldUpgrade(plan, actor, state.BaseTier, WorkKind.FactoryUpgrade))
-                c.Commands.Retool(actor, default, actor.Pose.Position, state.BaseTier + 1);
-            else if (wait.HasValue)
-                c.Commands.Emit(wait.Value, actor.Id, def: product, pos: exit);
-            else if (best.utility > 0)
-                c.Commands.Retool(actor, product, exit);
         }
     }
 }

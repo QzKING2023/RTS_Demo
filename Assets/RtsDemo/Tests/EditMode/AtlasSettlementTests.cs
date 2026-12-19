@@ -363,6 +363,8 @@ namespace RtsDemo.Tests
             var policy = game.Manager.GetComponentData<AtlasOpeningPolicy>(game.Match);
             Assert.That(policy.Version, Is.EqualTo(config.AtlasOpening));
             Assert.That(game.Manager.HasBuffer<FactoryRetoolReceipt>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<AtlasFactoryDecision>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<AtlasFactoryOption>(game.Match), Is.False);
             Assert.That(game.Manager.HasBuffer<ProductionDelivery>(game.Match), Is.False);
             Assert.That(game.Manager.HasBuffer<DepositSettlement>(game.Match), Is.False);
             var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);

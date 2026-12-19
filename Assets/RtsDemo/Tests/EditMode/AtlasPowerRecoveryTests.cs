@@ -217,6 +217,11 @@ namespace RtsDemo.Tests
             Assert.That(s.Tank.Order.Status, Is.EqualTo(WorkStatus.Paused));
             var pause = s.Game.Events.Single(e => e.EventKind == AiEventKind.DemandPaused && e.OrderId == paid.Id);
             Assert.That(pause.Tick, Is.EqualTo(stalled + 1));
+            var rescue = s.Seat.Decisions.Single(d => d.Decision.Tick == pause.Tick);
+            Assert.That(rescue.Decision.Task, Is.EqualTo(AtlasFactoryTask.PowerRecovery));
+            Assert.That(rescue.Decision.CurrentOrder, Is.EqualTo(paid.Id));
+            Assert.That(rescue.Candidates, Is.Empty);
+            Assert.That(rescue.Receipt.HasValue, Is.False);
 
             uint restored = 0;
             for (int i = 0; i < 1500 && s.Tank.DeliveryTick == 0; i++)

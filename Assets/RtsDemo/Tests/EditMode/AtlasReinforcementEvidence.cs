@@ -79,6 +79,16 @@ namespace RtsDemo.Tests
             var e = row.End;
             var key = $"{config.MapPreset},{config.Seed},{config.AtlasOpening},{team},{e.SeatIndex}";
             var p = Proof;
+            var decisions = row.Decisions;
+            TestContext.WriteLine("factoryDecisionHeader,map,seed,version,isolatedTeam,seat,decisions,wait,keep,recovery,noCandidates,submitted,accepted,rejected,delivered");
+            TestContext.WriteLine($"factoryDecision,{key},{decisions.Count}," +
+                $"{decisions.Count(d => d.Decision.Choice.Action == AtlasFactoryAction.Wait)}," +
+                $"{decisions.Count(d => d.Decision.Choice.Action == AtlasFactoryAction.Keep)}," +
+                $"{decisions.Count(d => d.Decision.Task is AtlasFactoryTask.PowerRecovery or AtlasFactoryTask.PausedConsumers)}," +
+                $"{decisions.Count(d => d.Decision.Task is AtlasFactoryTask.NoCandidates or AtlasFactoryTask.Queued or AtlasFactoryTask.Occupied)}," +
+                $"{decisions.Count(d => d.Decision.CommandIndex >= 0)},{decisions.Count(d => d.Outcome != null)}," +
+                $"{decisions.Count(d => d.Receipt.HasValue && d.Receipt.Value.Rejection != FactoryRetoolRejection.None)}," +
+                $"{decisions.Count(d => d.Outcome?.DeliveryTick > 0)}");
             TestContext.WriteLine("reinforcementHeader," + Header);
             TestContext.WriteLine($"reinforcement,{key},{state.Tick},{state.Finished},{Through}," +
                 $"{Mine(row.FirstMine)},{Mine(row.SecondMine)},{row.SecondIncomeTick}," +
