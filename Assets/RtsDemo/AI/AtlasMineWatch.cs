@@ -9,6 +9,40 @@ namespace RtsDemo.AI
     // replacement to a mine, and never infer a deposit from terrain data.
     internal static class AtlasMineWatch
     {
+        // 侦察力量折损、无法出击时，让一名待命成员守住唯一收入来源。
+        // 预备阵地在矿旁已探明的空地上，不能占矿、占出口或补进正在执行的任务。
+        internal static void CoverIncome(AtlasDispatch d, HashSet<int2> lanes, List<FriendlyUnit> factories)
+        {
+            var c = d.Context;
+            if (d.Memory.Front.Patrol == null || d.Memory.Assault.Paused != null ||
+                d.Members.Exists(x => x.Definition.Identity.Role == TacticalRole.ReconSensor) ||
+                c.Observation.Economy.MassGeneration <= 0 || d.Memory.MineGuards.Count != 0) return;
+            var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0);
+            if (sites.Count != 1) return;
+            var site = c.Cell(sites[0].Pose.Position);
+            if (!c.Observation.Influence.KnownDeposits.Contains(site)) return;
+            var unit = d.Members.Find(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
+                (u.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0);
+            if (unit.Id == 0) return;
+            float best = float.PositiveInfinity;
+            int2 goal = default;
+            for (int y = -2; y <= 2; y++)
+            for (int x = -2; x <= 2; x++)
+            {
+                var cell = site + new int2(x, y);
+                if (math.any(cell < 0) || math.any(cell >= c.Map.Value.Size) || lanes.Contains(cell) ||
+                    !c.Observation.Influence.Explored(cell) || c.Observation.Influence.KnownDeposits.Contains(cell) ||
+                    factories.Exists(f => math.cmax(math.abs(cell - c.Cell(f.Pose.Position))) <= 1)) continue;
+                float distance = math.distance(c.Center(cell), unit.Pose.Position);
+                if (distance >= best || !c.Free(unit.Definition, c.Center(cell), ignoreActor: unit.Id) ||
+                    math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell)) continue;
+                best = distance;
+                goal = cell;
+            }
+            if (math.isfinite(best))
+                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.WatchMine, goal, mine: site));
+        }
+
         internal static void Assign(AtlasDispatch d)
         {
             var c = d.Context;
