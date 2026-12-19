@@ -378,9 +378,12 @@ namespace RtsDemo.Simulation
                             FireBeam(b,target,origin,velocity,seats,economies,shields,lances,ledger,ref match,ref beamKilledAny,ref seatEliminated,resizedMothers);
                             continue;
                         }
+                        var contact = bodies[target].Intel.ForTeam(b.Owner.TeamIndex);
+                        bool anonymous = (contact.Mask & IntelMask.Optical) == 0;
                         shots.Add(new Projectile { ShotId = ++match.NextShotId, LaunchTick = match.Tick,
                             Team = b.Owner.TeamIndex, SourceSeat = b.Owner.SeatIndex, SourceId = b.Id, Origin = origin, Velocity = velocity,
                             TargetDomains = weapon.TargetDomains, Waterborne = weapon.Waterborne,
+                            AnonymousAim = anonymous, AimPosition = anonymous ? contact.Position : default,
                             Gravity = weapon.Gravity, Lifetime = weapon.Gravity > 0 ? duration + 1f : duration + 1f / MatchState.TickRate,
                             Damage = weapon.Damage, SplashRadius = weapon.SplashRadius });
                         if (projectiles.IsCreated)
