@@ -9,6 +9,7 @@ namespace RtsDemo.AI
     internal sealed partial class AtlasTacticalMemory
     {
         internal readonly HashSet<int2> GuardedTargets = new();
+        internal AtlasInterception Interception;
     }
 
     internal static class AtlasDefense
@@ -30,7 +31,7 @@ namespace RtsDemo.AI
                         !LandCombatSystem.IsCandidate(enemy, mine.Definition,
                             math.distancesq(target.Position, mine.Pose.Position), target.Mask)) continue;
                     d.Memory.GuardedTargets.Add(c.Cell(target.Position));
-                    GuardMine(d, cell, target, enemy);
+                    GuardMine(d, mine, target, enemy);
                 }
             }
 
@@ -68,24 +69,41 @@ namespace RtsDemo.AI
             }
         }
 
-        static void GuardMine(AtlasDispatch d, int2 mine, AtlasTacticalObservation target, UnitDefinitionBlob enemy)
+        static void GuardMine(AtlasDispatch d, FriendlyUnit mine, AtlasTacticalObservation target, UnitDefinitionBlob enemy)
         {
-            var candidates = d.Members.FindAll(d.Available);
-            (bool, float, uint) Rank(FriendlyUnit unit) =>
-                (unit.Definition.Identity.Role == TacticalRole.ReconSensor,
-                    math.distancesq(unit.Pose.Position, target.Position), unit.Id);
-            candidates.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
+            var c = d.Context;
+            var cell = c.Cell(mine.Pose.Position);
+            var route = d.Memory.Interception ??= new AtlasInterception(c.Map.Value.Cells.Length);
+            // 仅使用可见兵种的公开武器参数。假定对方已装填，算出采矿机最早何时可能被摧毁。
+            var weapon = enemy.Weapon;
+            float shots = math.ceil(mine.Health / weapon.Damage);
+            float deadline = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
+            if (weapon.Speed > 0) deadline += math.distance(mine.Pose.Position, target.Position) / weapon.Speed;
+            var candidates = new List<(FriendlyUnit unit, int2 goal, float seconds, AtlasTacticalReason reason)>();
+            foreach (var unit in d.Members)
+            {
+                if (!d.Available(unit)) continue;
+                var goal = c.Cell(unit.Pose.Position);
+                float seconds = 0;
+                var reason = !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask)
+                    ? AtlasTacticalReason.Incompatible
+                    : !route.Approach(c, unit, cell, target.Position, out goal, out seconds)
+                    ? AtlasTacticalReason.Unreachable
+                    : seconds > deadline ? AtlasTacticalReason.TooLate : AtlasTacticalReason.MineThreat;
+                candidates.Add((unit, goal, seconds, reason));
+            }
+            candidates.Sort((a, b) =>
+                (a.reason != AtlasTacticalReason.MineThreat, a.seconds, a.unit.Definition.Identity.Role == TacticalRole.ReconSensor, a.unit.Id)
+                .CompareTo((b.reason != AtlasTacticalReason.MineThreat, b.seconds, b.unit.Definition.Identity.Role == TacticalRole.ReconSensor, b.unit.Id)));
+
             FriendlyUnit guard = default;
             AtlasTacticalOption chosen = default;
-            foreach (var unit in candidates)
+            foreach (var (unit, goal, seconds, reason) in candidates)
             {
-                var distance = math.distancesq(unit.Pose.Position, target.Position);
-                bool compatible = LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask);
-                bool inRange = compatible && LandCombatSystem.IsCandidate(unit.Definition, enemy, distance, target.Mask);
-                var reason = !compatible ? AtlasTacticalReason.Incompatible : chosen.Eligible ?
-                    AtlasTacticalReason.Covered : inRange ? AtlasTacticalReason.MineThreat : AtlasTacticalReason.TooLate;
-                var option = d.Offer(unit, AtlasTacticalTask.Defend, reason, d.Context.Cell(unit.Pose.Position),
-                    target, mine, eligible: reason == AtlasTacticalReason.MineThreat);
+                bool covered = chosen.Eligible && reason == AtlasTacticalReason.MineThreat;
+                var option = d.Offer(unit, AtlasTacticalTask.Defend, covered ? AtlasTacticalReason.Covered : reason,
+                    goal, target, cell, math.any(c.Cell(unit.Pose.Position) != goal) ? c.Center(goal) : null,
+                    eligible: !covered && reason == AtlasTacticalReason.MineThreat, travelSeconds: seconds);
                 if (!option.Eligible) continue;
                 guard = unit;
                 chosen = option;
