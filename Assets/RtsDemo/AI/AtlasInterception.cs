@@ -15,7 +15,7 @@ namespace RtsDemo.AI
             queue = new int[area];
         }
 
-        internal bool Approach(DoctrineContext c, FriendlyUnit unit, int2 mine, float2 target,
+        internal bool Approach(DoctrineContext c, FriendlyUnit unit, int2 mine, float2 target, float reach,
             out int2 goal, out float seconds)
         {
             int width = c.Map.Value.Size.x;
@@ -32,7 +32,7 @@ namespace RtsDemo.AI
             if (!departure.Allowed && def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged)
                 departure = TraversalCell.Departure(ref c.Map.Value, def, unit.Pose.Position);
             float2 Point(int index) => index == source ? unit.Pose.Position : c.Center(Cell(index));
-            bool InRange(int index) => math.distancesq(Point(index), target) <= def.Weapon.Range * def.Weapon.Range;
+            bool InRange(int index) => math.distancesq(Point(index), target) <= reach * reach;
 
             // 优先在矿区近旁拦截。若岸线或断崖挡住近路，仍可从能开火的一侧支援。
             float radius = 2.5f * c.Map.Value.CellSize;

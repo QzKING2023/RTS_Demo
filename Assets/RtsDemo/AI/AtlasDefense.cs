@@ -10,6 +10,7 @@ namespace RtsDemo.AI
     {
         internal readonly HashSet<int2> GuardedTargets = new();
         internal AtlasInterception Interception;
+        internal readonly Dictionary<int2, (uint id, float hp, uint hurt, bool seen)> MineHealth = new();
         internal Dictionary<uint, int2> MineGuards = new(), PreviousGuards = new();
     }
 
@@ -28,15 +29,27 @@ namespace RtsDemo.AI
                 if (mine.Seat != c.Seat.SeatIndex || mine.Definition.Economy.ExtractionRate <= 0 ||
                     c.Observation.Economy.MassGeneration <= 0 || !c.Observation.Influence.KnownDeposits.Contains(cell))
                     continue;
+                memory.MineHealth.TryGetValue(cell, out var prior);
+                uint hurt = prior.id == mine.Id ? prior.hurt : 0;
+                bool seen = false;
                 foreach (var target in d.Contacts)
                 {
                     if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
                         !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) ||
                         !LandCombatSystem.IsCandidate(enemy, mine.Definition,
                             math.distancesq(target.Position, mine.Pose.Position), target.Mask)) continue;
-                    d.Memory.GuardedTargets.Add(c.Cell(target.Position));
+                    seen = true;
+                    memory.GuardedTargets.Add(c.Cell(target.Position));
                     GuardMine(d, mine, target, enemy);
                 }
+
+                // 失去目视时不把交火末尾的受损算作另一名袭击者。
+                // 此后新发生的伤害只能说明本席采矿机受损，不能推断射手位置或身份。
+                if (seen) hurt = 0;
+                else if (prior.id == mine.Id && !prior.seen && mine.Health < prior.hp) hurt = c.Tick;
+                memory.MineHealth[cell] = (mine.Id, mine.Health, hurt, seen);
+                if (!seen && hurt != 0 && c.Tick - hurt < MatchState.TickRate)
+                    GuardMine(d, mine, default, default);
             }
 
             // 记录解除防守的原因，保留本轮指挥权给侦察和主力。
@@ -85,20 +98,28 @@ namespace RtsDemo.AI
             var c = d.Context;
             var cell = c.Cell(mine.Pose.Position);
             var route = d.Memory.Interception ??= new AtlasInterception(c.Map.Value.Cells.Length);
-            // 仅使用可见兵种的公开武器参数。假定对方已装填，算出采矿机最早何时可能被摧毁。
-            var weapon = enemy.Weapon;
-            float shots = math.ceil(mine.Health / weapon.Damage);
-            float deadline = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
-            if (weapon.Speed > 0) deadline += math.distance(mine.Pose.Position, target.Position) / weapon.Speed;
+            bool confirmed = (target.Mask & IntelMask.Optical) != 0;
+            var destination = confirmed ? target.Position : mine.Pose.Position;
+            // 射手未知时只调附近的侦察车，按五秒内能复查现场筛选。目视后按公开武器参数估算。
+            float deadline = 5;
+            if (confirmed)
+            {
+                var weapon = enemy.Weapon;
+                float shots = math.ceil(mine.Health / weapon.Damage);
+                deadline = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
+                if (weapon.Speed > 0) deadline += math.distance(mine.Pose.Position, target.Position) / weapon.Speed;
+            }
             var candidates = new List<(FriendlyUnit unit, int2 goal, float seconds, AtlasTacticalReason reason)>();
             foreach (var unit in d.Members)
             {
                 if (!d.Available(unit)) continue;
                 var goal = c.Cell(unit.Pose.Position);
                 float seconds = 0;
-                var reason = !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask)
-                    ? AtlasTacticalReason.Incompatible
-                    : !route.Approach(c, unit, cell, target.Position, out goal, out seconds)
+                bool compatible = confirmed ? LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask)
+                    : unit.Definition.Identity.Role == TacticalRole.ReconSensor;
+                float reach = confirmed ? unit.Definition.Weapon.Range : unit.Definition.Combat.OpticalRange;
+                var reason = !compatible ? AtlasTacticalReason.Incompatible
+                    : !route.Approach(c, unit, cell, destination, reach, out goal, out seconds)
                     ? AtlasTacticalReason.Unreachable
                     : seconds > deadline ? AtlasTacticalReason.TooLate : AtlasTacticalReason.MineThreat;
                 candidates.Add((unit, goal, seconds, reason));

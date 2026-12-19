@@ -310,5 +310,39 @@ namespace RtsDemo.Tests
             Assert.That(mine.Income.Last().Tick, Is.EqualTo(game.State.Tick));
             Assert.That(seat.CombatDeliveries.Any(x => x.DeliveryTick > resumed.Tick), Is.True);
         }
+
+        [Test]
+        public void UnseenShotsSendHelpToTheInjuredExtractorWithoutRevealingAShooter()
+        {
+            using var west = HurtFrom(32);
+            using var east = HurtFrom(60);
+            var site = new int2(11, 8);
+            var hp = west.Manager.GetComponentData<Health>(west.Units[2]).Current;
+            TestContext.WriteLine($"第 {west.State.Tick} 刻，采矿机生命值为 {hp}。两次对照中，射手分别在矿区两侧。");
+            Assert.That(hp, Is.InRange(1, 139));
+            Assert.That(east.Manager.GetComponentData<Health>(east.Units[2]).Current, Is.EqualTo(hp));
+            Assert.That(Rows<AtlasTacticalObservation>(west), Is.Empty);
+            Assert.That(Rows<AtlasTacticalObservation>(east), Is.Empty);
+            CollectionAssert.AreEqual(Rows<AtlasTacticalOption>(west), Rows<AtlasTacticalOption>(east));
+            CollectionAssert.AreEqual(Rows<AtlasTacticalDecision>(west), Rows<AtlasTacticalDecision>(east));
+            var decision = Rows<AtlasTacticalDecision>(west).Single(x => x.Actor == 5);
+            TestContext.WriteLine($"侦察车执行 {decision.Task}，原因 {decision.Reason}，指令 {decision.Command.GoalCell}。");
+            Assert.That(decision.Reason, Is.EqualTo(AtlasTacticalReason.MineThreat));
+            Assert.That(decision.Choice.Mine, Is.EqualTo(site));
+            Assert.That(decision.Choice.Observation.Mask, Is.EqualTo(IntelMask.None));
+            Assert.That(decision.Choice.Observation.UnitId, Is.Zero);
+            Assert.That(math.distance((float2)decision.Goal, site), Is.LessThanOrEqualTo(2.5f));
+
+            static CombatTestWorld HurtFrom(float x)
+            {
+                var game = Fjord(new ushort[] { 113 }, 113);
+                game.Place(game.Units[2], 46, 34);
+                game.Place(game.Units[4], 46, 60);
+                for (int i = 0; i < 14; i++) game.StepAiFull();
+                StationEnemy(game, 6, new float2(x, 34));
+                while (game.State.Tick < 46) game.StepAiFull();
+                return game;
+            }
+        }
     }
 }
