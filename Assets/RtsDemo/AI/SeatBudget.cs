@@ -193,15 +193,21 @@ namespace RtsDemo.AI
         internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production) =>
             CanFund(Quote(actor, product, kind));
 
-        internal bool CanFund(in WorkQuote quote)
+        internal virtual bool CanFund(in WorkQuote quote)
         {
             var order = quote.Order;
             if (!quote.Available || submitted.Contains(order.ProducerId) ||
                 order.Kind == WorkKind.Repair && repairs.Contains(order.TargetId)) return false;
+            return Covers(Required(quote)) || CanRestoreIncome(order.Kind, quote.Product);
+        }
+
+        protected float2 Required(in WorkQuote quote)
+        {
+            var order = quote.Order;
             float2 required = Committed + Remaining(order, quote.Product);
             if (work.TryGetValue(order.ProducerId, out var prior) &&
                 c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) required -= Remaining(prior, previous);
-            return Covers(required) || CanRestoreIncome(order.Kind, quote.Product);
+            return required;
         }
 
         // The independently accumulated stock and progress can differ by a few
