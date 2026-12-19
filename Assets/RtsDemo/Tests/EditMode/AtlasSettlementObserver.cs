@@ -133,7 +133,7 @@ namespace RtsDemo.Tests
         public readonly Dictionary<byte, AtlasSeatTimeline> Seats = new();
         readonly HashSet<int2> deposits = new(), claimed = new();
         readonly Dictionary<uint, FactoryOrderOutcome> factoryOrders = new();
-        readonly HashSet<uint> deliveredOrders = new(), spawned = new();
+        readonly HashSet<uint> deliveredOrders = new(), spawned = new(), observedOrders = new();
         readonly Dictionary<Entity, float> health = new();
         BlobAssetReference<UnitCatalogBlob> catalog;
         World world;
@@ -255,18 +255,33 @@ namespace RtsDemo.Tests
                     throw new InvalidOperationException($"Tick {tick}: invalid delivery {delivery.OrderId}/{delivery.SimId}.");
                 // Core production has no factory receipt and cannot contribute a reinforcement.
                 if (!factoryOrders.TryGetValue(delivery.OrderId, out var accepted)) continue;
+                if (accepted.Order.Status > WorkStatus.Paused || accepted.Order.Kind != WorkKind.Production)
+                    throw new InvalidOperationException($"Tick {tick}: unexpected delivery for order {delivery.OrderId}.");
                 if (manager.GetComponentData<UnitSeatTeam>(delivery.Unit).SeatIndex != accepted.Order.SeatIndex ||
                     manager.GetComponentData<UnitIdentity>(delivery.Unit).UnitId != accepted.Order.UnitId)
                     throw new InvalidOperationException($"Tick {tick}: wrong owner or product for order {delivery.OrderId}.");
             }
+            observedOrders.Clear();
             foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
             {
-                if (!factoryOrders.TryGetValue(order.Id, out var result) || result.Order.Status > WorkStatus.Paused) continue;
+                if (!factoryOrders.TryGetValue(order.Id, out var result)) continue;
                 var previous = result.Order;
-                if (previous.SeatIndex != order.SeatIndex || previous.ProducerId != order.ProducerId ||
+                if (!observedOrders.Add(order.Id) || previous.SeatIndex != order.SeatIndex ||
+                    previous.ProducerId != order.ProducerId || previous.UpgradeTier != order.UpgradeTier ||
                     previous.UnitId != order.UnitId || previous.Kind != order.Kind ||
                     order.InvestedMass < previous.InvestedMass || order.InvestedEnergy < previous.InvestedEnergy)
                     throw new InvalidOperationException($"Tick {tick}: inconsistent factory order {order.Id}.");
+                if (previous.Status > WorkStatus.Paused)
+                {
+                    // The final tick itself may have paid before a fatal hit.
+                    // No subsequent settlement may touch that snapshot.
+                    if (order.Status != previous.Status || order.Progress != previous.Progress ||
+                        order.InvestedMass != previous.InvestedMass || order.InvestedEnergy != previous.InvestedEnergy ||
+                        !order.Position.Equals(previous.Position) || order.ExitBlocked != previous.ExitBlocked ||
+                        order.TargetId != previous.TargetId)
+                        throw new InvalidOperationException($"Tick {tick}: final order {order.Id} changed.");
+                    continue;
+                }
                 var seat = Seats[order.SeatIndex];
                 result.Settle(order, tick, deliveries, seat.End);
                 if (order.Kind != WorkKind.Production) continue;
@@ -284,6 +299,8 @@ namespace RtsDemo.Tests
                     product.Weapon.Mode != WeaponMode.None && product.Weapon.Damage > 0)
                     seat.CombatDeliveries.Add(result);
             }
+            if (observedOrders.Count != factoryOrders.Count)
+                throw new InvalidOperationException($"Tick {tick}: a factory order disappeared.");
         }
 
         // Production accumulates many fractions of the catalog price as floats.
