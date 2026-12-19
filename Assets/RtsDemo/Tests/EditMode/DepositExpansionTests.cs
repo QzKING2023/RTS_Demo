@@ -1,4 +1,7 @@
 using System.Linq;
+using System.Collections.Generic;
+using RtsDemo.Presentation;
+using UnityEngine;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -95,19 +98,56 @@ namespace RtsDemo.Tests
             Assert.That(order.Position, Is.EqualTo(Center(mine)));
         }
 
+        internal sealed class MineObserver : IFactionDoctrine
+        {
+            readonly AtlasFactionDoctrine atlas = new();
+            public Faction Faction => Faction.Atlas;
+            public readonly List<(uint tick, int2 cell)> Candidates = new();
+            public void Apply(in StrategicPlan plan, DoctrineContext context)
+            {
+                foreach (var cell in context.Observation.Deposits) Candidates.Add((context.Tick, cell));
+                atlas.Apply(plan, context);
+            }
+        }
+
+        internal static void CheckMineMarkers(CombatTestWorld w, int2 deposit, bool discovered)
+        {
+            var field = new GameObject();
+            try
+            {
+                var renderer = field.AddComponent<BattlefieldRenderer>();
+                renderer.Build(CombatTestWorld.Blueprint(40, 16, null, null));
+                uint terrain = field.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(1);
+                renderer.Build(CombatTestWorld.Blueprint(40, 16, null, new[] { deposit }));
+                var mesh = field.GetComponent<MeshFilter>().sharedMesh;
+                var events = w.Manager.GetBuffer<AiDoctrineEvent>(w.Match, true);
+                uint all = mesh.GetIndexCount(1);
+                Assert.That(all, Is.GreaterThan(terrain));
+                renderer.ShowDeposits(0, events);
+                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(discovered ? all : terrain));
+                renderer.ShowDeposits(1, events);
+                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(terrain));
+                renderer.ShowDeposits(-1, events);
+                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(all));
+            }
+            finally { Object.DestroyImmediate(field); }
+        }
+
         [Test]
-        public void AtlasSearchKeepsApproachingALostContactWithoutReadingHiddenOccupation()
+        public void AtlasSearchKeepsApproachingALostContactWithoutReadingHiddenOccupation(
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
-            CombatTestWorld Scenario(bool occupied)
+            CombatTestWorld Scenario(bool occupied, out MineObserver observer)
             {
                 var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
                 var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7, 101, 107) },
-                    40, 16, deposits: new[] { mine });
+                    40, 16, deposits: new[] { mine }, configure: unit => unit.Combat.RadarRange = 0);
                 w.Place(w.Units[1], 30, 30);
                 w.Place(w.Units[2], 14, 34);
                 w.EnableAi(42, 0);
-                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+                w.Ai.Registry.Register(observer = new MineObserver());
+                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
                 w.StepAiFull();
                 w.Place(w.Units[2], 38, 26);
                 if (occupied) w.Place(w.Units.Last(), 14, 30);
@@ -115,8 +155,13 @@ namespace RtsDemo.Tests
                 w.Ai.Update();
                 return w;
             }
-            using var clear = Scenario(false);
-            using var blocked = Scenario(true);
+            using var clear = Scenario(false, out var known);
+            using var blocked = Scenario(true, out var occupied);
+            Assert.That(known.Candidates.Last().cell, Is.EqualTo(mine));
+            CollectionAssert.AreEqual(known.Candidates, occupied.Candidates);
+            CheckMineMarkers(clear, mine, true);
+            CheckMineMarkers(blocked, mine, true);
+            Assert.That(blocked.Manager.GetComponentData<TeamIntel>(blocked.Units.Last()).Team0.Mask, Is.EqualTo(IntelMask.None));
             CollectionAssert.AreEqual(clear.Events, blocked.Events);
             var route = clear.Events.Last(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned);
             Assert.That(route.Objective, Is.EqualTo(AiObjectiveKind.Contest));

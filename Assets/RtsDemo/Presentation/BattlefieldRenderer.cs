@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.AI;
+using Unity.Entities;
 using RtsDemo.Map;
 using Unity.Mathematics;
 using UnityEngine;
@@ -37,6 +39,34 @@ namespace RtsDemo.Presentation
             target.GetPropertyBlock(properties);
             properties.SetFloat("_HideMarkers", visible ? 0 : 1);
             target.SetPropertyBlock(properties);
+        }
+
+        // Deposit rings follow the static grid and ramp markings in the overlay.
+        readonly List<(int2 cell, int start, int end)> rings = new();
+        readonly HashSet<int2>[] discovered = { new(), new() };
+        readonly List<int> visibleIndices = new();
+        List<int> overlayIndices;
+        int overlayBase, shownTeam, eventsRead;
+
+        public void ShowDeposits(int team, DynamicBuffer<AiDoctrineEvent> events)
+        {
+            if (rings.Count == 0) return;
+            bool changed = team != shownTeam;
+            while (eventsRead < events.Length)
+            {
+                var entry = events[eventsRead++];
+                if (entry.EventKind == AiEventKind.DepositDiscovered &&
+                    discovered[entry.TeamIndex].Add(entry.TargetCell) && entry.TeamIndex == team)
+                    changed = true;
+            }
+            if (!changed) return;
+            shownTeam = team;
+            visibleIndices.Clear();
+            for (int i = 0; i < rings[0].start; i++) visibleIndices.Add(overlayIndices[i]);
+            foreach (var ring in rings)
+                if (team < 0 || discovered[team].Contains(ring.cell))
+                    for (int i = ring.start; i < ring.end; i++) visibleIndices.Add(overlayIndices[i]);
+            mesh.SetTriangles(visibleIndices, 1, false, overlayBase);
         }
 
         public void SetMatchTime(float seconds)
@@ -145,12 +175,20 @@ namespace RtsDemo.Presentation
                     DrawChevrons(cell, origin, data.Ramp);
             }
 
+            rings.Clear();
+            foreach (var cells in discovered) cells.Clear();
+            eventsRead = 0;
+            shownTeam = -1;
+            overlayIndices = markings.Indices;
+            overlayBase = solid.Vertices.Count;
             foreach (var deposit in map.MassDeposits)
             {
+                int start = overlayIndices.Count;
                 var center = new Vector2(deposit.x + .5f, deposit.y + .5f) * map.CellSize;
                 float height = Mathf.Max(map.WaterY, map.Elevations[map[deposit].Tier]) + OverlayLift;
                 Ring(center, height, .25f * map.CellSize, .19f * map.CellSize);
                 Ring(center, height, .075f * map.CellSize, 0);
+                rings.Add((deposit, start, overlayIndices.Count));
             }
 
             mesh = new Mesh { name = "Spectator Battlefield", hideFlags = HideFlags.HideAndDontSave,

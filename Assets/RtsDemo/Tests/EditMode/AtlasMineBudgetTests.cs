@@ -72,6 +72,22 @@ namespace RtsDemo.Tests
             if (!legacy) Assert.That(travelling, Is.True);
         }
 
+        [TestCase(35, true)]
+        [TestCase(105, false)]
+        public void FirstGeneratorReportsOnlyWhenItUsesMineFunds(int mass, bool emergency)
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106);
+            seat.StartingMass = mass;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15);
+            w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            w.StepAiFull();
+            var power = w.Events.Single(e => e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 109);
+            Assert.That(w.Events.Any(e => e.EventKind == AiEventKind.EmergencyPowerThenRetryMine &&
+                e.Sequence < power.Sequence && e.OrderId == power.OrderId && e.ActorSimId == power.ActorSimId),
+                Is.EqualTo(emergency));
+        }
+
         [TestCase(35, 119, false)]
         [TestCase(34, 120, false)]
         [TestCase(35, 120, true)]

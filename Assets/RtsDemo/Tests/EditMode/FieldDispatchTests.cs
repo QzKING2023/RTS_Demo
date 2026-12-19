@@ -345,9 +345,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void EngineerSearchIgnoresUnseenDepositsAndRestoresIncomeOnDiscovery()
+        public void EngineerSearchIgnoresUnseenDepositsAndRestoresIncomeOnDiscovery(
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
         {
             var discovered = new int2(12, 3);
+            AiDoctrineEvent[] actions = null;
             var trace = Trace(discovered);
             CollectionAssert.AreEqual(trace, Trace(new int2(6, 10)));
             CollectionAssert.AreEqual(trace, Trace(null));
@@ -365,6 +367,9 @@ namespace RtsDemo.Tests
                     });
                 world.Place(world.Units[1], 22, 14);
                 world.EnableAi(42, 0);
+                var observer = new DepositExpansionTests.MineObserver();
+                world.Ai.Registry.Register(observer);
+                world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = version });
                 var result = new List<(float2, int2)>();
                 for (int i = 0; i < 120; i++)
                 {
@@ -372,9 +377,14 @@ namespace RtsDemo.Tests
                     result.Add((world.Pose(1).Position, world.Manager.GetComponentData<LandOrder>(world.Units[1]).GoalCell));
                 }
                 Assert.That(world.Orders.Length, Is.Zero);
+                Assert.That(observer.Candidates, Is.Empty);
+                actions ??= world.Events;
+                CollectionAssert.AreEqual(actions, world.Events);
+                if (version == AtlasOpeningVersion.Spectator && deposit.HasValue)
+                    DepositExpansionTests.CheckMineMarkers(world, deposit.Value, false);
                 if (deposit.HasValue && math.all(deposit.Value == discovered))
                 {
-                    Advance(world, 300);
+                    Advance(world, version == AtlasOpeningVersion.Spectator ? 1680 : 300);
                     Assert.That(world.Economy[0].MassGeneration, Is.EqualTo(4));
                     Assert.That(world.Economy[0].TotalMassGenerated, Is.Positive);
                 }

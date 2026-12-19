@@ -62,7 +62,7 @@ namespace RtsDemo.Tests
             : this(Blueprint(width, height, terrain, deposits), new MatchSetup { Seats = seats },
                 configure, padding, reverseAllocation, flight) { }
 
-        static MapBlueprint Blueprint(int width, int height, Func<int,int,MapCell> terrain, int2[] deposits)
+        internal static MapBlueprint Blueprint(int width, int height, Func<int,int,MapCell> terrain, int2[] deposits)
         {
             var cells = new MapCell[width*height];
             for (int i = 0; i < cells.Length; i++)
