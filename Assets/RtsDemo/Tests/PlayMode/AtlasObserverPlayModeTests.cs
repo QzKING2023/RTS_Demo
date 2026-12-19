@@ -429,7 +429,7 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator AVisibleEngagementAndItsFinalReportKeepTheSelectedTeamScope()
+        public IEnumerator AVisibleEngagementKeepsTheTeamScopeUntilTheFullPostMatchReport()
         {
             var (shooter, defender, _) = StartAmbush(wounded: false, scoutInSight: true);
             var m = game.Manager;
@@ -454,12 +454,8 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Capture("optical-contact");
 
-            // Force a terminal state through a loss on the scripted side.
-            m.SetComponentData(Unit(4, 101), new Health());
-            game.Step();
-            yield return null;
-            Assert.That(m.GetComponentData<MatchState>(game.Match).Finished, Is.True);
-            Assert.That(hud.LatestSnapshot.Finished, Is.True);
+            // The battle, including its last live frame, is restricted to the selected team.
+            Assert.That(hud.LatestSnapshot.Finished, Is.False);
             Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
             hud.SetObserverTeam(1);
             Assert.That(hud.LatestSnapshot.Seats[0].Enabled, Is.False);
@@ -469,6 +465,25 @@ namespace RtsDemo.Tests.PlayMode
             hud.SetObserverTeam(-1);
             Assert.That(hud.LatestSnapshot.Seats[0].Enabled && hud.LatestSnapshot.Seats[4].Enabled, Is.True);
             Assert.That(hud.LatestSnapshot.DoctrineEvents.Any(e => e.Event.TeamIndex == 0), Is.True);
+
+            hud.SetObserverTeam(0);
+            Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
+            // Force a terminal state through a loss on the scripted side. The post-match
+            // ledger and history must include both sides even if a team was selected.
+            m.SetComponentData(Unit(4, 101), new Health());
+            game.Step();
+            yield return null;
+            Assert.That(m.GetComponentData<MatchState>(game.Match).Finished, Is.True);
+            foreach (int team in new[] { 0, 1, -1 })
+            {
+                hud.SetObserverTeam(team);
+                var final = hud.LatestSnapshot;
+                Assert.That(final.Finished, Is.True);
+                Assert.That(final.Seats[0].Enabled && final.Seats[4].Enabled, Is.True);
+                foreach (var row in m.GetBuffer<SeatLedger>(game.Match, true))
+                    Assert.That(final.Seats[row.SeatIndex].Ledger.TotalDamageDealt, Is.EqualTo(row.TotalDamageDealt));
+                Assert.That(final.DoctrineEvents.Any(e => e.Event.TeamIndex == 0), Is.True);
+            }
         }
 
         [UnityTest]
