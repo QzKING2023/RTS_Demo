@@ -8,7 +8,7 @@
 
 **2026 年 12 月 18 日 · [Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。** 这一版由规则 AI 负责整场对局。阿特拉斯重工、晶格网络、融聚母群全部完成，且三阵营规则 AI 的实战表现通过验收后，再启动 Transformer 训练与接入。保留开发基线 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
 
-- **[首份开矿规格](docs/atlas-specs/first-mine.md)待设计者审阅。** 在四张原图的受控开局和实战中，各有 40 次席位观察，全部在 60 秒内取得采矿收入。候选版本在本地 `codex/92-integration`。审阅通过后再启动第二处矿和连续增援。
+- **[首份开矿规格](docs/atlas-specs/first-mine.md)待设计者审阅。** 在四张原图的受控开局和实战中，各有 40 次席位观察，全部在 60 秒内取得采矿收入。最近站位受阻、工程兵阵亡和唯一采矿机被毁后，受控用例均恢复收入。候选代码为本地 `codex/92-integration` 的 `64ce626`。审阅通过后再启动第二处矿和连续增援。
 
 - **旧版开局对照。** [四张地图](docs/maps/competitive-map-pack.md)的 8 场 Atlas 对局均未决。首次看到出生矿时，[22 个席位把余款投给了坦克，另 18 个席位已经付不起采矿机](docs/atlas-implementation-plan.md#opening)。仅在临时副本把每席一处矿移近后，8 场有 7 场自然结束。新版继续使用原图。
 - **玩法设计已确认，正式规则待实现。** [全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。Atlas 从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号。晶格网络与融聚母群的兵种、补充规则和视觉规范见[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
