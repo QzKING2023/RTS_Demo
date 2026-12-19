@@ -72,7 +72,7 @@ namespace RtsDemo.AI
             Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective,destination:destination);
         }
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
-            WorkStatus status=WorkStatus.Active,TechTier upgrade=0)
+            WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             if (!c.Large)
@@ -82,6 +82,7 @@ namespace RtsDemo.AI
                 c.Budget.Reserve(quote);
             }
             uint id=NextId();
+            if (beforeOrder.HasValue) Emit(beforeOrder.Value, actor.Id, id, def, pos);
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
                 UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});

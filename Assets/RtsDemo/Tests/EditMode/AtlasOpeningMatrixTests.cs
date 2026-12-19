@@ -22,21 +22,60 @@ namespace RtsDemo.Tests
             public SeatEconomy End;
             public Unity.Mathematics.float2 Site;
 
+            readonly Dictionary<uint, (uint accepted, uint paid)> starts = new();
+
             public void Observe(uint tick, SeatEconomy economy, DynamicBuffer<WorkOrder> orders)
             {
                 End = economy;
                 MassSpent += economy.MassSpent;
                 EnergySpent += economy.EnergySpent;
-                if (Income == 0 && economy.TotalMassGenerated > 0) Income = tick;
+                if (Income != 0) return;
+                if (Complete == 0)
+                {
+                    Accepted = Paid = Order = 0;
+                    Site = default;
+                }
                 foreach (var order in orders)
                 {
                     if (order.SeatIndex != economy.SeatIndex || order.UnitId != 107 || order.Kind != WorkKind.Construction) continue;
-                    if (Accepted == 0) { Accepted = tick; Order = order.Id; Site = order.Position; }
-                    if (order.Id != Order) continue;
-                    if (Paid == 0 && order.InvestedMass > 0) Paid = tick;
-                    if (Complete == 0 && order.Status == WorkStatus.Complete) Complete = tick;
+                    if (order.Status == WorkStatus.Canceled) continue;
+                    if (!starts.TryGetValue(order.Id, out var start)) start.accepted = tick;
+                    if (start.paid == 0 && order.InvestedMass > 0) start.paid = tick;
+                    starts[order.Id] = start;
+                    if (Complete != 0 || (Accepted != 0 && order.Status != WorkStatus.Complete)) continue;
+                    Order = order.Id;
+                    Site = order.Position;
+                    (Accepted, Paid) = start;
+                    if (order.Status == WorkStatus.Complete) Complete = tick;
+                }
+                if (economy.TotalMassGenerated > 0)
+                {
+                    Assert.That(Complete, Is.Positive, $"Seat {economy.SeatIndex} tick={tick} order={Order}");
+                    Income = tick;
                 }
             }
+        }
+
+        [Test]
+        public void CanceledMineDoesNotGetCreditForItsReplacement()
+        {
+            using var game = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 3, 4), CombatTestWorld.Funded(4, 12, 4) });
+            var orders = game.Orders;
+            var row = new Timeline();
+            var economy = new SeatEconomy();
+            orders.Add(new WorkOrder { Id = 1, UnitId = 107, Kind = WorkKind.Construction, InvestedMass = 1 });
+            row.Observe(1, economy, orders);
+            orders.ElementAt(0).Status = WorkStatus.Canceled;
+            var site = new Unity.Mathematics.float2(14, 30);
+            orders.Add(new WorkOrder { Id = 2, UnitId = 107, Kind = WorkKind.Construction, Position = site });
+            row.Observe(2, economy, orders);
+            orders.ElementAt(1).InvestedMass = 35;
+            orders.ElementAt(1).Status = WorkStatus.Complete;
+            row.Observe(3, economy, orders);
+            economy.TotalMassGenerated = 1;
+            row.Observe(4, economy, orders);
+            Assert.That(row.Site, Is.EqualTo(site));
+            Assert.That((row.Order, row.Accepted, row.Paid, row.Complete, row.Income), Is.EqualTo((2u, 2u, 3u, 3u, 4u)));
         }
 
         static Timeline[] Run(MatchLaunchConfig config, int team, List<TickDigest> trace)

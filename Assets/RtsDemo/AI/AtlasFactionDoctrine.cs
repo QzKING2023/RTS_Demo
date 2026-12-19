@@ -51,8 +51,6 @@ namespace RtsDemo.AI
                 if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107)
                     return math.all(required <= stored + .00003f);
                 if (IncomePending) return math.all(required <= stored + .00003f);
-                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 109 &&
-                    !Generator && !PowerPending) return true;
 
                 if (c.Catalog.Value.TryGetById(107, out var mine))
                     required += new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
@@ -113,10 +111,9 @@ namespace RtsDemo.AI
             if (c.AtlasOpening == AtlasOpeningVersion.Spectator && c.Catalog.Value.TryGetById(107, out var mine))
             {
                 var observation = c.Observation;
-                var stock = new float2(observation.Economy.MassStored, observation.Economy.EnergyStored);
-                var cost = new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
+                var budget = (Budget)c.Budget;
                 bool waiting = plan.EstablishIncome && !c.Budget.IncomePending && observation.Deposits.Count > 0 &&
-                    math.any(c.Budget.Committed + cost > stock + .00003f);
+                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction));
                 if (waiting && !observation.Influence.AwaitingMineFunds)
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
@@ -203,19 +200,25 @@ namespace RtsDemo.AI
                 }
                 if (id == 107 && c.AtlasSearchEnabled)
                     c.Commands.Emit(AiEventKind.BuilderArrived, u.Id, def:def, pos:pos);
+                bool emergencyPower = false;
                 if (c.AtlasBudgetEnabled && id != 107 &&
                     !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def,
                         def.Identity.IsStructure ? WorkKind.Construction : WorkKind.Production)))
                 {
-                    c.Commands.Emit(AiEventKind.MineBudgetDeferred, u.Id, def:def);
-                    return;
+                    emergencyPower = id == 109 && !c.Budget.Generator && !c.Budget.PowerPending && !c.Budget.IncomePending;
+                    if (!emergencyPower)
+                    {
+                        c.Commands.Emit(AiEventKind.MineBudgetDeferred, u.Id, def:def);
+                        return;
+                    }
                 }
                 c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend);
                 float draw=def.Combat.EnergyCost*u.Definition.Economy.BuildPower/def.Combat.BuildTime;
                 if(c.Large) draw*=c.Macro.BuildPowerMultiplier;
                 bool defer=id==109 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
                 c.Commands.Work(u,def.Identity.IsStructure?WorkKind.Construction:WorkKind.Production,def,pos,
-                    status:defer?WorkStatus.Paused:WorkStatus.Active);
+                    status:defer?WorkStatus.Paused:WorkStatus.Active,
+                    beforeOrder:emergencyPower ? AiEventKind.EmergencyPowerThenRetryMine : null);
                 return;
             }
             foreach(var ally in c.Allies)

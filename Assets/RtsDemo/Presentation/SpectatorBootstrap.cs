@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.AI;
 using RtsDemo.Simulation;
 using Unity.Transforms;
 using Unity.Rendering;
@@ -41,6 +42,7 @@ namespace RtsDemo.Presentation
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
         private BattlefieldRenderer battlefield;
+        private int atlasObserverTeams;
         private bool hasRenderQueries;
 
         public World ActiveWorld => world;
@@ -139,6 +141,7 @@ namespace RtsDemo.Presentation
             {
                 battlefield = GetComponent<BattlefieldRenderer>();
                 battlefield.Build(map);
+                atlasObserverTeams = 0;
                 var manager = world.EntityManager;
                 SpectatorMatchRuntime.InstallMap(manager, map, ref blob, ref mapEntity);
                 manager.AddComponent<IntelObserverSingleton>(mapEntity);
@@ -165,6 +168,11 @@ namespace RtsDemo.Presentation
                 if (setup != null)
                 {
                     StartMatch(manager, setup, config);
+                    if (config != null && manager.HasComponent<AtlasOpeningPolicy>(match) &&
+                        manager.GetComponentData<AtlasOpeningPolicy>(match).Version is AtlasOpeningVersion.Spectator or AtlasOpeningVersion.SearchOnly)
+                        foreach (var seat in config.Seats)
+                            if (seat.Enabled && seat.Faction == Faction.Atlas)
+                                atlasObserverTeams |= 1 << seat.TeamIndex;
                     PlaybackState.ApplyTimeScale();
                     CurrentConfig = config;
                 }
@@ -271,6 +279,12 @@ namespace RtsDemo.Presentation
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
             battlefield.SetMatchTime((float)manager.GetComponentData<MatchState>(match).MatchElapsedSeconds);
+            if (atlasObserverTeams != 0 && manager.HasBuffer<AiDoctrineEvent>(match))
+            {
+                int team = PlaybackState.ObserverTeamIndex;
+                if (team >= 0 && (atlasObserverTeams & (1 << team)) == 0) team = -1;
+                battlefield.ShowDeposits(team, manager.GetBuffer<AiDoctrineEvent>(match, true));
+            }
             AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
