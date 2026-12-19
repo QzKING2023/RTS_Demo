@@ -56,7 +56,25 @@ namespace RtsDemo.AI
                     queue[tail++] = index;
                 }
             }
-            if (parent[end] < 0) return;
+            if (parent[end] < 0)
+            {
+                // 待搜索地点本身可能就在交战区内。只在通路已经越过中段，
+                // 且仍与原路分离时，才改在同一侧能走到的地方查探。
+                if (math.distancesq((float2)Search, obstacle) > radius * radius) return;
+                float nearest = math.distancesq((float2)home, Search);
+                for (int i = 1; i < tail; i++)
+                {
+                    int2 point = Cell(queue[i]);
+                    float2 offset = point - home;
+                    if (math.dot(offset, axis) <= half + 1 || math.dot(offset, outward) < 8) continue;
+                    float distance = math.distancesq((float2)point, Search);
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    end = queue[i];
+                }
+                if (parent[end] < 0) return;
+                Search = Cell(end);
+            }
             for (int i = end; i != start; i = parent[i]) Path.Add(Cell(i));
             Path.Add(home);
             Path.Reverse();

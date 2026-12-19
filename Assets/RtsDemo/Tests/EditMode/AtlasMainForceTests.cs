@@ -391,6 +391,38 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ScoutKeepsSightOutsideTheObservedGuardsRangeWhileTheColumnIsComing()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101, 113 });
+            game.Place(game.Units[3], 54, 146);
+            Guard(game, 5, new float2(54, 161));
+            int watched = 0;
+            float margin = 0;
+            uint loss = 0;
+            int hit = 0;
+            for (int i = 0; i < 135; i++)
+            {
+                game.StepAiFull();
+                hit += Trace<ProjectileEvidence>(game).Count(x => x.Kind == ProjectileEvent.Hit && x.Target == 4);
+                if (Trace<BattlefieldLoss>(game).Any(x => x.SimId == 4)) loss = game.State.Tick;
+                foreach (var decision in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (decision.Actor != 4 || decision.Tick < 46 ||
+                        decision.Reason != AtlasTacticalReason.OpticalContact) continue;
+                    watched++;
+                    float distance = math.distance(decision.Position, decision.Choice.Observation.Position);
+                    margin = distance - 16;
+                    Assert.That(distance, Is.LessThanOrEqualTo(18));
+                }
+            }
+            TestContext.WriteLine($"侦察车在观察后段持续目视 {watched} 次，最后比守军射程远 {margin:F2}，中弹 {hit} 次，阵亡时刻 {loss}。");
+            Assert.That(loss, Is.Zero);
+            Assert.That(hit, Is.InRange(1, 3));
+            Assert.That(watched, Is.GreaterThanOrEqualTo(5));
+            Assert.That(margin, Is.Positive);
+        }
+
+        [Test]
         public void NearbyObservationOutranksAnAnonymousSignalOnTheSamePatrol()
         {
             using var game = Fjord(new ushort[] { 101, 113 }, new ushort[] { 101, 111, 111 });
@@ -429,6 +461,171 @@ namespace RtsDemo.Tests
                 !x.History && x.Mask.HasFlag(IntelMask.Optical)), Is.True);
             Assert.That(posts.Keys, Is.EquivalentTo(new uint[] { 2, 3 }));
             Assert.That(posts.Values.Distinct().Count(), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ANewlyBlockedRallyPostIsReplacedBeforeThePairAdvances()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113, 109 }, new ushort[] { 101, 111 });
+            game.Place(game.Units[3], 54, 126);
+            Guard(game, 6, new float2(54, 182));
+            int2 blocked = default, next = default;
+            uint closed = 0, changed = 0;
+            for (int i = 0; i < 1500; i++)
+            {
+                game.StepAiFull();
+                var group = Trace<AtlasTacticalDecision>(game).Where(x => x.Actor is 2 or 3).ToArray();
+                if (group.Length != 2) continue;
+                var member = group.Single(x => x.Actor == 2);
+                if (member.Tick % 150 == 1)
+                    TestContext.WriteLine($"第 {member.Tick} 刻，" + string.Join("、", group.Select(m =>
+                        $"{m.Actor} 在 {m.Position}，{m.Task} 计划 {m.Goal}，命令 {m.Command.GoalCell}")));
+                if (closed == 0)
+                {
+                    if (member.Task != AtlasTacticalTask.Assemble) continue;
+                    closed = member.Tick;
+                    blocked = member.Goal;
+                    var location = ((float2)blocked + .5f) * game.Map.CellSize;
+                    Assert.That(math.distance(member.Position, location), Is.GreaterThan(game.Map.CellSize));
+                    // 只模拟发电厂（109）在先前的空位竣工，不改动任何车辆的指令。
+                    game.Place(game.Units[4], location.x, location.y);
+                    continue;
+                }
+                if (member.Task == AtlasTacticalTask.Assemble)
+                {
+                    Assert.That(member.Goal, Is.Not.EqualTo(blocked), "已被建筑占用的集结位置仍在分配。");
+                    if (changed == 0) changed = game.State.Tick;
+                    next = member.Goal;
+                }
+                if (member.Task != AtlasTacticalTask.Advance) continue;
+                TestContext.WriteLine($"第 {closed} 刻集结位置 {blocked} 被占用，第 {changed} 刻另选 {next}，第 {member.Tick} 刻出发。");
+                Assert.That(changed, Is.InRange(closed + 1, closed + 15));
+                Assert.That((int2)math.floor(member.Position / game.Map.CellSize), Is.EqualTo(next));
+                Assert.That(group.All(d => d.Task == AtlasTacticalTask.Advance), Is.True);
+                return;
+            }
+            Assert.Fail("集结点被占用后未能重新集结出发。");
+        }
+
+        [Test]
+        public void NewScoutReceivesAnExitFromWhichItCanLeaveTheBase([Values] bool enclosed)
+        {
+            using var game = Fjord(new ushort[] { 101, 106, 108, 109, 109, 109 }, new ushort[] { 101 });
+            // 母厂北侧的空格能放下车，但另三面全是建筑时没有出路。移开侧面一座作对照。
+            var site = new float2(54, 110);
+            game.Place(game.Units[0], 50, 110);
+            game.Place(game.Units[1], 42, 110);
+            game.Place(game.Units[2], site.x, site.y);
+            game.Place(game.Units[3], 54, 102);
+            game.Place(game.Units[4], 50, 106);
+            game.Place(game.Units[5], enclosed ? 58 : 66, 106);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            uint scout = 0;
+            float distance = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                game.StepAiFull();
+                observer.Observe(game.Manager, game.Match);
+                if (scout == 0)
+                {
+                    var vehicle = observer.Seats[0].Orders.FirstOrDefault(o =>
+                        o.Order.UnitId == 113 && o.DeliveryTick > 0);
+                    if (vehicle == null) continue;
+                    scout = vehicle.UnitSimId;
+                    TestContext.WriteLine($"第 {game.State.Tick} 刻交付 T1 地面侦察车（113），出口 {vehicle.Order.Position}。");
+                    Assert.That(math.all(vehicle.Order.Position == new float2(54, 106)), Is.EqualTo(!enclosed));
+                }
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                    if (d.Actor == scout) distance = math.max(distance, math.distance(d.Position, site));
+                if (distance > 6 * game.Map.CellSize) break;
+            }
+            Assert.That(scout, Is.Positive);
+            Assert.That(distance, Is.GreaterThan(6 * game.Map.CellSize));
+        }
+
+        [Test]
+        public void ABriefRemoteSightingDoesNotSendTheEntireColumnOutAndBack([Values] bool stays)
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101, 111 });
+            game.Place(game.Units[3], 54, 146);
+            uint ready = 0;
+            while (!game.State.Finished && game.State.Tick < 1200)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                var column = orders.Where(x => x.Actor is 2 or 3).ToArray();
+                Assert.That(column.Length, Is.EqualTo(2));
+                if (ready == 0)
+                {
+                    if (!column.All(x => x.Task == AtlasTacticalTask.Assemble &&
+                        math.all((int2)math.floor(x.Position / game.Map.CellSize) == x.Goal))) continue;
+                    if (math.distance(game.Pose(3).Position, column[0].Position) < 36) continue;
+                    ready = game.State.Tick;
+                    Guard(game, 5, game.Pose(3).Position + new float2(0, 10));
+                    continue;
+                }
+                var seen = Trace<AtlasTacticalObservation>(game).Any(x => !x.History &&
+                    x.Mask.HasFlag(IntelMask.Optical));
+                TestContext.WriteLine($"第 {game.State.Tick} 刻，前方目视 {seen}，主力任务 {column[0].Task}。");
+                if (game.State.Tick == ready + 15)
+                {
+                    Assert.That(seen, Is.True);
+                    Assert.That(column.All(x => x.Task == AtlasTacticalTask.Assemble), Is.True);
+                    if (!stays) Guard(game, 5, new float2(266, 130));
+                    continue;
+                }
+                Assert.That(seen, Is.EqualTo(stays));
+                Assert.That(column.All(x => stays ? x.Task == AtlasTacticalTask.Advance :
+                    x.Task is not (AtlasTacticalTask.Advance or AtlasTacticalTask.Regroup)), Is.True);
+                return;
+            }
+            Assert.Fail("未能在侦察车前出后安排两辆坦克等候。");
+        }
+
+        [Test]
+        public void SightOnTheOtherFrontCannotReplaceTheObjectiveOfThisWave([Values] bool sameFront)
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113, 113 }, new ushort[] { 101, 111, 111 });
+            game.Place(game.Units[3], 54, 126);
+            game.Place(game.Units[4], 102, 86);
+            Guard(game, 6, new float2(54, 182));
+            var next = sameFront ? new float2(58, 182) : new float2(110, 86);
+            uint launched = 0;
+            while (!game.State.Finished && game.State.Tick < 1500)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (launched == 0 && orders.Any(d => d.Task == AtlasTacticalTask.Advance))
+                    launched = game.State.Tick;
+                if (launched == 0) continue;
+                if (game.State.Tick == launched + 60)
+                {
+                    // 对手撤走，另一辆车在原地附近或另一战线暴露。双方均不改动本席命令。
+                    Guard(game, 6, new float2(266, 130));
+                    Guard(game, 7, next);
+                }
+                if (game.State.Tick <= launched + 60 || orders.Length == 0) continue;
+                var live = Trace<AtlasTacticalObservation>(game).Where(x => !x.History &&
+                    x.Mask.HasFlag(IntelMask.Optical)).ToArray();
+                Assert.That(live.Length, Is.EqualTo(1));
+                Assert.That(math.distance(live[0].Position, next), Is.LessThan(1));
+                var members = orders.Where(x => x.Actor is 2 or 3).ToArray();
+                TestContext.WriteLine($"第 {game.State.Tick} 刻，另一个目标在 {live[0].Position}，" +
+                    $"首轮成员的命令是 {string.Join("、", members.Select(x => x.Task))}。");
+                Assert.That(members.Length, Is.EqualTo(2));
+                Assert.That(members.All(x => x.Choice.Wave == 1 &&
+                    x.Task == (sameFront ? AtlasTacticalTask.Advance : AtlasTacticalTask.Regroup)), Is.True);
+                var attacks = Trace<AtlasTacticalOption>(game).Where(x => x.Actor is 2 or 3 &&
+                    x.Task == AtlasTacticalTask.Advance && x.Observation.Equals(live[0])).ToArray();
+                Assert.That(attacks.Length, Is.EqualTo(2));
+                Assert.That(attacks.All(x => x.Wave == 1 && x.Eligible == sameFront &&
+                    (sameFront || x.Reason == AtlasTacticalReason.OtherFront)), Is.True,
+                    "异地目视可以留作下一次集结的情报，不能列成这一轮可以执行的命令。");
+                return;
+            }
+            Assert.Fail("未能观察到第一轮出发后的接替目标。");
         }
 
         [Test]
@@ -488,6 +685,103 @@ namespace RtsDemo.Tests
             Assert.That(staging.Select(d => d.Goal).Distinct().Count(), Is.EqualTo(staging.Length));
             Assert.That(holding, Is.GreaterThanOrEqualTo(2));
             Assert.That(orders.Any(x => x.Task == AtlasTacticalTask.Advance), Is.False);
+        }
+
+        [Test]
+        public void ExploratoryPatrolNeverAbsorbsTheWholeReserveWhileLookingForAContact()
+        {
+            var force = new List<ushort> { 101, 113 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 20));
+            using var game = Fjord(force.ToArray(), new ushort[] { 101 });
+            game.StepAiFull();
+            var orders = Trace<AtlasTacticalDecision>(game);
+            var mobile = orders.Where(x => x.Task == AtlasTacticalTask.Patrol &&
+                x.Reason == AtlasTacticalReason.Search).ToArray();
+            TestContext.WriteLine($"第一轮搜索由 {mobile.Length} 名预备队成员协助，" +
+                $"另有 {orders.Count(x => x.Task == AtlasTacticalTask.Hold)} 名成员留守。");
+            Assert.That(mobile.Length, Is.EqualTo(2).Or.EqualTo(4));
+            Assert.That(mobile.All(x => x.Choice.Observation.Mask == IntelMask.None && !x.Choice.HasMine));
+            Assert.That(orders.Any(x => x.Task == AtlasTacticalTask.Advance), Is.False);
+        }
+
+        [Test]
+        public void ExtraReservesCoverAnExploredDistantMineInPairsAndLeaveGuardsAtHome()
+        {
+            var force = new List<ushort> { 101, 113 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 18));
+            using var game = Fjord(force.ToArray(), new ushort[] { 101 });
+            game.Place(game.Units[1], 54, 182);
+            int2 mine = new(13, 45);
+            var patrol = new Dictionary<uint, int2>();
+            int guards = 0;
+            for (int i = 0; i < 1800 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                if (Trace<AtlasTacticalObservation>(game).Any(x => !x.History)) break;
+                var decisions = Trace<AtlasTacticalDecision>(game);
+                if (decisions.Length == 0) continue;
+                Assert.That(decisions.Any(x => x.Task == AtlasTacticalTask.Advance), Is.False);
+                patrol.Clear();
+                guards = decisions.Count(x => x.Task == AtlasTacticalTask.Hold);
+                foreach (var member in decisions)
+                {
+                    if (member.Reason != AtlasTacticalReason.WatchMine || !member.Choice.HasMine ||
+                        !math.all(member.Choice.Mine == mine)) continue;
+                    Assert.That(member.Task, Is.EqualTo(AtlasTacticalTask.Patrol));
+                    Assert.That(member.Actor, Is.Not.EqualTo(2u));
+                    Assert.That(math.all(member.Goal == mine), Is.False);
+                    if (math.distance(member.Position, new float2(54, 182)) < 3 * game.Map.CellSize)
+                        patrol.Add(member.Actor, member.Goal);
+                }
+                if (patrol.Count >= 2) break;
+            }
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，抵达已探明矿点周围的巡逻成员有 {patrol.Count} 人，留守 {guards} 人。");
+            Assert.That(patrol.Count, Is.EqualTo(2));
+            Assert.That(patrol.Values.Distinct().Count(), Is.EqualTo(2));
+            Assert.That(guards, Is.GreaterThanOrEqualTo(4));
+        }
+
+        [Test]
+        public void ReservesTakeTheScoutsForwardPostsWhenDistantSightIsLostBeforeEngagement()
+        {
+            var force = new List<ushort> { 101, 113 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 12));
+            using var game = Fjord(force.ToArray(), new ushort[] { 101, 111 });
+            var home = game.Pose(0).Position;
+            float cell = game.Map.CellSize;
+            var seen = new HashSet<int2>();
+            uint contact = 0, first = 0, recalled = 0;
+            for (int i = 0; i < 2600 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                var scout = game.Pose(1).Position;
+                seen.Add((int2)math.floor(scout / cell));
+                if (contact == 0 && math.distance(home, scout) > 18 * cell)
+                {
+                    contact = game.State.Tick;
+                    Guard(game, force.Count + 1, scout + math.normalizesafe(scout - home) * 16);
+                }
+                if (first == 0 && orders.Any(d => d.Task == AtlasTacticalTask.Advance))
+                {
+                    first = game.State.Tick;
+                    Guard(game, force.Count + 1, new float2(266, 130));
+                }
+                if (recalled == 0 && orders.Any(d => d.Task == AtlasTacticalTask.Regroup &&
+                    d.Reason == AtlasTacticalReason.LostContact)) recalled = game.State.Tick;
+                if (recalled == 0 || game.State.Tick <= recalled) continue;
+                var reserve = orders.Where(d => d.Task == AtlasTacticalTask.Assemble).ToArray();
+                if (reserve.Length < 2) continue;
+                var near = reserve.Count(d => seen.Any(p => math.distance((float2)p,d.Goal) <= 3) &&
+                    math.distance(home, ((float2)d.Goal + .5f) * cell) > 10 * cell);
+                TestContext.WriteLine($"第 {contact} 刻侦察车在外遇敌，第 {first} 刻出发，第 {recalled} 刻撤回，" +
+                    $"第 {game.State.Tick} 刻另有 {reserve.Length} 名成员集结，其中 {near} 名沿已查探的前方通路就位。");
+                Assert.That(orders.Any(d => d.Task == AtlasTacticalTask.Advance), Is.False);
+                Assert.That(near, Is.GreaterThanOrEqualTo(2));
+                return;
+            }
+            Assert.Fail($"未能观察到后续集结。接敌 {contact}，首次出发 {first}，撤回 {recalled}。");
         }
 
         [Test]

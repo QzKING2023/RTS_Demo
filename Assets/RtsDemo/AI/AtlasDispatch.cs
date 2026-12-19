@@ -108,6 +108,13 @@ namespace RtsDemo.AI
                     Command = c.Manager.GetComponentData<LandOrder>(unit.Entity)
                 });
             c.Movement.TryGetValue(unit.Id, out var progress);
+            if (choice.Task == AtlasTacticalTask.Assemble && progress.Detour &&
+                math.any(c.Cell(unit.Pose.Position) != choice.Goal) &&
+                math.all(c.Manager.GetComponentData<LandOrder>(unit.Entity).GoalCell == c.Cell(unit.Pose.Position)))
+            {
+                if (progress.WaitingAtRally == 0) progress.WaitingAtRally = c.Tick;
+            }
+            else progress.WaitingAtRally = 0;
             int2? mine = choice.HasMine ? choice.Mine : null;
             if (progress.Task != choice.Task || progress.Reason != choice.Reason ||
                 !System.Nullable.Equals(progress.Mine, mine) || progress.Route != choice.Route || progress.Wave != choice.Wave)
@@ -119,8 +126,8 @@ namespace RtsDemo.AI
                 progress.Mine = mine;
                 progress.Route = choice.Route;
                 progress.Wave = choice.Wave;
-                c.Movement[unit.Id] = progress;
             }
+            c.Movement[unit.Id] = progress;
             return true;
         }
     }

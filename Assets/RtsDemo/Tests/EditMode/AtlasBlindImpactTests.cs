@@ -124,6 +124,10 @@ namespace RtsDemo.Tests
             var right = new AtlasSettlementObserver();
             left.Attach(hit.Manager, hit.Match);
             right.Attach(miss.Manager, miss.Match);
+            using var hitLog = new AtlasEncounterExport("103-dark-hit");
+            using var missLog = new AtlasEncounterExport("103-dark-miss");
+            hitLog.Sample(hit.Manager, hit.Match);
+            missLog.Sample(miss.Manager, miss.Match);
             uint launch = 0, shot = 0, impact = 0;
             int decisions = 0, options = 0, history = 0;
             for (int t = 1; t <= 180; t++)
@@ -132,6 +136,8 @@ namespace RtsDemo.Tests
                 miss.StepAiFull();
                 left.Observe(hit.Manager, hit.Match);
                 right.Observe(miss.Manager, miss.Match);
+                hitLog.Sample(hit.Manager, hit.Match);
+                missLog.Sample(miss.Manager, miss.Match);
                 string label = $"tick={t}";
                 var seen = Read<AtlasTacticalObservation>(hit);
                 var candidates = Read<AtlasTacticalOption>(hit);

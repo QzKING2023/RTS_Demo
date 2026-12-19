@@ -63,13 +63,15 @@ namespace RtsDemo.Tests
             w.Manager.SetComponentData(OwnedExtractor(w, mine, 107), new Health());
             for (int i = 0; i < 30; i++) w.StepAiFull();
             Assert.That(w.Economy[0].TotalMassGenerated, Is.EqualTo(mined));
-            Assert.That(w.Events.Any(e => e.Tick > first && e.UnitId == 107 &&
-                e.EventKind == AiEventKind.ConstructionOrdered), Is.True);
+            var rebuilt = w.Events.FirstOrDefault(e => e.Tick > first && e.UnitId == 107 &&
+                e.EventKind == AiEventKind.ConstructionOrdered);
+            Assert.That(rebuilt.Tick, Is.InRange(first + 1, first + 30));
             for (int i = 0; i < 600 && w.Economy[0].TotalMassGenerated == mined; i++) w.StepAiFull();
             Assert.That(w.Economy[0].TotalMassGenerated, Is.GreaterThan(mined));
             Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeStarted).Tick, Is.EqualTo(first));
             Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeInterrupted).Tick, Is.EqualTo(first + 1));
             Assert.That(w.Events.Single(e => e.EventKind == AiEventKind.MineIncomeRestored).Tick, Is.EqualTo(w.State.Tick));
+            TestContext.WriteLine($"lost={first} interrupted={first + 1} rebuild={rebuilt.Tick} restored={w.State.Tick}");
         }
 
         [Test]
@@ -90,15 +92,17 @@ namespace RtsDemo.Tests
             Assert.That(closest, Is.EqualTo(Center(new int2(5, 7))));
             w.Place(w.Units[3], closest.x, closest.y);
             for (int i = 0; i < 30; i++) w.StepAiFull();
-            Assert.That(w.Events.Any(e => e.Tick > 1 && e.ActorSimId == 2 &&
+            var changed = w.Events.FirstOrDefault(e => e.Tick > 1 && e.ActorSimId == 2 &&
                 e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Contest &&
-                math.any(e.Position != closest)), Is.True);
+                math.any(e.Position != closest));
+            Assert.That(changed.Tick, Is.InRange(2u, 31u));
             for (int tick = 0; tick < 600 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
             Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);
             var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
             Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(order.ProducerId, Is.EqualTo(2));
             Assert.That(order.Position, Is.EqualTo(Center(mine)));
+            TestContext.WriteLine($"blocked=1 moved={changed.Tick} from={closest} to={changed.Position} income={w.State.Tick}");
         }
 
         internal sealed class MineObserver : IFactionDoctrine
@@ -277,13 +281,16 @@ namespace RtsDemo.Tests
             Assert.That(order.Position, Is.EqualTo(Center(loseBuilder ? lost : alternate)));
             OwnedExtractor(w, loseBuilder ? lost : alternate, 107);
             var events = w.Events;
-            Assert.That(events.Any(e => e.Tick > interrupted && e.Tick <= interrupted + 30 &&
+            var response = events.FirstOrDefault(e => e.Tick > interrupted && e.Tick <= interrupted + 30 &&
                 e.ActorSimId == order.ProducerId &&
                 (e.EventKind == AiEventKind.ConstructionOrdered && e.UnitId == 107 ||
                  e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Contest &&
                  !events.Any(r => r.ActorSimId == e.ActorSimId && r.Tick == e.Tick &&
-                     r.EventKind == AiEventKind.ReclaimAssigned))), Is.True);
+                     r.EventKind == AiEventKind.ReclaimAssigned)));
+            Assert.That(response.Tick, Is.InRange(interrupted + 1, interrupted + 30));
             if (loseBuilder) Assert.That(order.ProducerId, Is.Not.EqualTo(first + 1));
+            TestContext.WriteLine($"lostBuilder={loseBuilder} interrupted={interrupted} first={first + 1} " +
+                $"builder={order.ProducerId} changed={response.Tick} restored={w.State.Tick} mine={order.Position}");
             double before = w.Economy[0].TotalMassGenerated;
             w.StepFull(30);
             Assert.That(w.Economy[0].TotalMassGenerated - before, Is.EqualTo(4).Within(.001));

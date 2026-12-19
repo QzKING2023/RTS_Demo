@@ -20,6 +20,8 @@ namespace RtsDemo.AI
         internal int Number;
         internal AtlasWave Active, Last;
         internal readonly List<AtlasRetreat> Retreats = new();
+        // 仅保留上次目视或静止回波的地格。两次在同一带发现敌情不等于认出了同一个敌人。
+        internal readonly List<int2> RecentSites = new();
         internal bool Returning => Retreats.Count != 0;
     }
 
@@ -43,6 +45,10 @@ namespace RtsDemo.AI
         internal int2 Origin, Goal;
         internal int2? Mine;
         internal AtlasTacticalReason EndReason;
+
+        // 以发起本轮推进时的目标区域为准。其他战线的目视接触不能
+        // 延长这一轮，也不能算作此处取得的进展。
+        internal bool Covers(int2 cell) => math.distancesq((float2)cell, Goal) <= 25;
     }
 
     internal static class AtlasMainForce
@@ -75,7 +81,7 @@ namespace RtsDemo.AI
                 if (wave.Engaged) continue;
                 foreach (var contact in d.Contacts)
                 {
-                    if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
+                    if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 || !wave.Covers(c.Cell(contact.Position)) ||
                         !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
                     if (!LandCombatSystem.IsCandidate(member.Definition, enemy,
                         math.distancesq(member.Pose.Position, contact.Position), contact.Mask)) continue;
@@ -145,6 +151,12 @@ namespace RtsDemo.AI
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
             Deploy(d, fighters);
+            var seen = d.Memory.Front.RecentSites;
+            seen.Clear();
+            foreach (var point in d.Contacts)
+                if ((point.Mask & IntelMask.Optical) != 0 ? point.Health > 0 : math.lengthsq(point.Velocity) <= .0001f)
+                    seen.Add(d.Context.Cell(point.Position));
+            AtlasMineWatch.Assign(d);
             ClearExits(d);
         }
 
@@ -185,6 +197,14 @@ namespace RtsDemo.AI
                             DoctrinePlanning.ReachableGoal(c, capable[0], cell), contact, eligible: false);
                     continue;
                 }
+                if (front.Active is { } current && !current.Covers(cell))
+                {
+                    foreach (var unit in capable)
+                        d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.OtherFront,
+                            DoctrinePlanning.ReachableGoal(c, unit, cell), contact,
+                            AtlasVanguard.NearbyMine(c, contact.Position), eligible: false, wave: current.Number);
+                    continue;
+                }
                 if (selected.Count == 0 || math.all(d.Plan.ObjectiveCell == cell) &&
                     math.any(c.Cell(target.Position) != cell))
                 {
@@ -205,7 +225,18 @@ namespace RtsDemo.AI
             if (!confirmed)
                 selected = fighters.FindAll(x => (x.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0 &&
                     x.Definition.Identity.Domain == CombatDomain.Land);
-            if (selected.Count < 2 || front.Scout == 0) return;
+            if (selected.Count < 2) return;
+            if (front.Scout == 0)
+            {
+                // Keep the last staging posts under observation while a scout
+                // checks an old sighting, without sending the group after it.
+                if (d.Memory.Assault.Paused == null && front.Active == null)
+                    foreach (var unit in fighters)
+                        if (front.Posts.TryGetValue(unit.Id, out var slot))
+                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble,
+                                AtlasTacticalReason.InsufficientSupport, slot, destination: c.Center(slot)));
+                return;
+            }
 
             var scout = d.Members.Find(x => x.Id == front.Scout);
             var approach = c.Cell(scout.Pose.Position);
@@ -218,6 +249,12 @@ namespace RtsDemo.AI
                 if (!confirmed && math.length(toward) < 8) return;
                 float steps = math.clamp(math.length(toward) - 4, 0, 7);
                 front.Rally = home + (int2)math.round(math.normalizesafe(toward) * steps);
+                // 上一队没能接敌就失联时，预备队可以在仍在前出的侦察车后方集合。
+                // 只沿己方实际走过的路选位置，既不追踪敌人，也不把旧位置当作进攻命令。
+                if (selected.Count > 4 &&
+                    front.Last is { EndReason: AtlasTacticalReason.LostContact, Engaged: false, Lost: 0 } &&
+                    front.Patrol.NextPost(c, front.Rally.Value, out var forward))
+                    front.Rally = forward;
             }
             // Do not extend the departure deadline each time another vehicle rolls off the line.
             selected.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
@@ -234,9 +271,22 @@ namespace RtsDemo.AI
                 var arrived = new List<FriendlyUnit>();
                 var previous = front.Posts;
                 var retained = new Dictionary<uint, int2>();
+                // 还有足够成员在赶赴原定位置时，不因后车短暂停下而打乱队形。
+                var displaced = new HashSet<uint>();
                 foreach (var member in selected)
-                    if (previous.TryGetValue(member.Id, out var held) && front.Patrol?.Passage.Contains(held) != true)
-                        retained.Add(member.Id, held);
+                {
+                    if (!previous.TryGetValue(member.Id, out var held)) continue;
+                    if (c.Structures.Contains(held)) displaced.Add(member.Id);
+                    else if (front.Patrol?.Passage.Contains(held) != true) retained.Add(member.Id, held);
+                }
+                var blocked = selected.FindAll(u => retained.TryGetValue(u.Id, out var held) &&
+                    math.any(c.Cell(u.Pose.Position) != held) && BlockedAtPost(c, u));
+                if (retained.Count - blocked.Count < 2)
+                    foreach (var member in blocked)
+                    {
+                        retained.Remove(member.Id);
+                        displaced.Add(member.Id);
+                    }
                 front.Posts.Clear();
                 foreach (var p in retained) front.Posts.Add(p.Key, p.Value);
                 while (true)
@@ -245,7 +295,8 @@ namespace RtsDemo.AI
                     {
                         if (!front.Posts.TryGetValue(unit.Id, out var post))
                         {
-                            if (!FindPost(c, unit, front, out post)) continue;
+                            var nearest = displaced.Contains(unit.Id) ? c.Cell(unit.Pose.Position) : front.Rally.Value;
+                            if (!FindPost(c, unit, front, nearest, out post)) continue;
                             front.Posts[unit.Id] = post;
                         }
                         else if (math.all(c.Cell(unit.Pose.Position) == post)) arrived.Add(unit);
@@ -258,16 +309,23 @@ namespace RtsDemo.AI
                     front.Posts.Clear();
                     arrived.Clear();
                 }
-                if (arrived.Count < 2 || !confirmed)
+                // 经过先前查探的驻守地点可以在转为目视后立刻出发。突现的远方接触
+                // 需要再次确认，已经能直接交战则不必等下一次。匿名信号不能单独发起推进。
+                bool sustained = confirmed && (front.RecentSites.Exists(site =>
+                    math.cmax(math.abs(site - c.Cell(target.Position))) <= 1) ||
+                    arrived.Exists(unit => math.distance(unit.Pose.Position, target.Position) <=
+                        unit.Definition.Weapon.Range));
+                if (arrived.Count < 2 || !sustained)
                 {
+                    var reason = !confirmed ? AtlasTacticalReason.NoContact :
+                        arrived.Count < 2 ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.ConfirmSight;
                     foreach (var unit in selected)
                         if (front.Posts.TryGetValue(unit.Id, out var post))
-                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble,
-                                confirmed ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.NoContact,
-                                post, target, mine, c.Center(post)));
+                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble, reason, post,
+                                target, mine, c.Center(post)));
                     // Stage a sizeable reserve along the scout's actual trail.
                     // The pair must reach its current posts before moving them.
-                    if (arrived.Count >= 2 && selected.Count > 4 && d.Contacts.Count == 0 &&
+                    if (arrived.Count >= 2 && selected.Count > 4 && !confirmed &&
                         front.Patrol.NextPost(c, front.Rally.Value, out var next))
                     {
                         front.Rally = next;
@@ -276,10 +334,15 @@ namespace RtsDemo.AI
                     return;
                 }
                 selected = arrived;
+                // 集结中心可能在两岸之间。找侧路须从确实有成员到达过的站位出发。
+                var origin = front.Rally.Value;
+                if (!front.Posts.ContainsValue(origin) ||
+                    !selected.Exists(unit => math.all(c.Cell(unit.Pose.Position) == origin)))
+                    origin = front.Posts[selected[0].Id];
                 front.Active = new AtlasWave
                 {
                     Number = ++front.Number, Started = c.Tick, LastProgress = c.Tick,
-                    Origin = front.Rally.Value, Goal = c.Cell(target.Position), Mine = mine
+                    Origin = origin, Goal = c.Cell(target.Position), Mine = mine
                 };
                 foreach (var unit in selected)
                 {
@@ -347,6 +410,7 @@ namespace RtsDemo.AI
                 !factories.Exists(x => math.cmax(math.abs(cell - c.Cell(x.Pose.Position))) <= 3);
             var next = new Dictionary<uint, int2>();
             var reserved = new HashSet<int2>(front.Reserve.Values);
+            var scout = d.Members.Find(x => x.Id == front.Scout);
             int strength = 0;
             foreach (var unit in d.Members)
                 if (unit.Definition.Identity.Role != TacticalRole.ReconSensor) strength++;
@@ -357,6 +421,11 @@ namespace RtsDemo.AI
             foreach (var unit in d.Members)
             {
                 if (!d.Available(unit)) continue;
+                if (front.Patrol != null && front.Patrol.ClearAhead(c, scout, unit, out var clear))
+                {
+                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.ClearingPassage, clear));
+                    continue;
+                }
                 int2 goal = c.Cell(unit.Pose.Position);
                 if (factories.Count > 0 || lanes.Count > 0)
                 {
@@ -391,7 +460,12 @@ namespace RtsDemo.AI
             foreach (var entry in next) front.Reserve.Add(entry.Key, entry.Value);
         }
 
-        static bool FindPost(DoctrineContext c, FriendlyUnit unit, AtlasFront front, out int2 post)
+        // 连续三秒连绕行的第一步都走不出去时，换一个近处的空位，下一轮再确认实际到位。
+        static bool BlockedAtPost(DoctrineContext c, FriendlyUnit unit) =>
+            c.Movement.TryGetValue(unit.Id, out var move) && move.WaitingAtRally != 0 &&
+            c.Tick - move.WaitingAtRally >= 3 * MatchState.TickRate;
+
+        static bool FindPost(DoctrineContext c, FriendlyUnit unit, AtlasFront front, int2 nearest, out int2 post)
         {
             var rally = front.Rally.Value;
             post = default;
@@ -400,7 +474,7 @@ namespace RtsDemo.AI
             for (int x = -3; x <= 3; x++)
             {
                 int2 cell = rally + new int2(x, y);
-                float distance = x * x + y * y;
+                float distance = math.distancesq((float2)cell, nearest);
                 if (distance >= best || math.any(cell < 0) || math.any(cell >= c.Map.Value.Size) ||
                     !c.Observation.Influence.Explored(cell) || c.Observation.Influence.KnownDeposits.Contains(cell) ||
                     front.Posts.ContainsValue(cell) || front.Retreats.Exists(r => math.all(r.Post == cell)) ||

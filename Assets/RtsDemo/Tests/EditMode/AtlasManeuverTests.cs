@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
+using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
@@ -66,6 +67,8 @@ namespace RtsDemo.Tests
         public void AVisibleWeakeningOrAPushPastTheGuardPreventsPrematureWithdrawal(bool exposed)
         {
             using var game = Fjord(entrenched: exposed, exposed: exposed);
+            using var export = new AtlasEncounterExport(exposed ? "107-weakened" : "107-progress");
+            export.Sample(game.Manager, game.Match);
             var team = new Dictionary<uint, AtlasTacticalDecision>();
             var losses = new HashSet<int>();
             var earliest = new Dictionary<float2, float>();
@@ -74,6 +77,7 @@ namespace RtsDemo.Tests
             while (game.State.Tick < 4400 && !game.State.Finished)
             {
                 game.StepAiFull();
+                export.Sample(game.Manager, game.Match);
                 foreach (var observed in Trace<AtlasTacticalObservation>(game))
                 {
                     if (observed.History || !observed.Mask.HasFlag(IntelMask.Optical)) continue;
@@ -115,15 +119,22 @@ namespace RtsDemo.Tests
         {
             using var clear = Fjord(sideGuard: false);
             using var guarded = Fjord(sideGuard: true);
+            using var openLog = new AtlasEncounterExport("107-clear");
+            using var guardLog = new AtlasEncounterExport("107-blocked");
+            openLog.Sample(clear.Manager, clear.Match);
+            guardLog.Sample(guarded.Manager, guarded.Match);
             uint scouting = 0, detected = 0, rejected = 0, crossed = 0, others = 0;
             int checks = 0;
             while (guarded.State.Tick < 6900 && !clear.State.Finished && !guarded.State.Finished)
             {
                 clear.StepAiFull();
                 guarded.StepAiFull();
+                openLog.Sample(clear.Manager, clear.Match);
+                guardLog.Sample(guarded.Manager, guarded.Match);
                 uint tick = guarded.State.Tick;
                 var orders = Trace<AtlasTacticalDecision>(guarded);
-                if (orders.Length == 0) continue;
+                var clearOrders = Trace<AtlasTacticalDecision>(clear);
+                if (orders.Length == 0 && clearOrders.Length == 0) continue;
                 var observations = Trace<AtlasTacticalObservation>(guarded);
                 if (detected == 0 && observations.Any(o => !o.History && o.Position.x == 250 && o.Position.y < 40))
                 {
@@ -135,7 +146,7 @@ namespace RtsDemo.Tests
                     CollectionAssert.AreEqual(Trace<AtlasTacticalObservation>(clear), observations, $"第 {tick} 刻的本队观测");
                     CollectionAssert.AreEqual(Trace<AtlasTacticalOption>(clear), Trace<AtlasTacticalOption>(guarded),
                         $"第 {tick} 刻的全部候选、资格和次序");
-                    CollectionAssert.AreEqual(Trace<AtlasTacticalDecision>(clear), orders, $"第 {tick} 刻的选项和实际指令");
+                    CollectionAssert.AreEqual(clearOrders, orders, $"第 {tick} 刻的选项和实际指令");
                     checks++;
                 }
                 foreach (var d in orders)
@@ -153,7 +164,7 @@ namespace RtsDemo.Tests
                     }
                     if (d.Task == AtlasTacticalTask.Flank) crossed++;
                 }
-                if (Trace<AtlasTacticalDecision>(clear).Any(d => d.Task == AtlasTacticalTask.Flank)) others++;
+                if (clearOrders.Any(d => d.Task == AtlasTacticalTask.Flank)) others++;
                 if (rejected > 0 && tick > rejected + 450 && others > 0) break;
             }
             TestContext.WriteLine($"首次出发 {scouting}，发现风险 {detected}，放弃路线 {rejected}，" +
@@ -298,6 +309,8 @@ namespace RtsDemo.Tests
             }
             Guard(game, 12, 282, 130);
             Guard(game, 13, 170, 198);
+            using var export = new AtlasEncounterExport("107-stalled");
+            export.Sample(game.Manager, game.Match);
             uint started = 0, recalled = 0, lastApproach = 0;
             float closest = float.PositiveInfinity;
             var returns = new HashSet<uint>();
@@ -305,6 +318,7 @@ namespace RtsDemo.Tests
             while (game.State.Tick < 3800 && !game.State.Finished)
             {
                 game.StepAiFull();
+                export.Sample(game.Manager, game.Match);
                 foreach (var death in Trace<BattlefieldLoss>(game))
                 {
                     if (death.SimId is 2 or 3) losses++;
@@ -342,6 +356,119 @@ namespace RtsDemo.Tests
             Assert.That(losses, Is.Zero);
             Assert.That(recalled, Is.GreaterThan(lastApproach + 10 * MatchState.TickRate));
             Assert.That(returns, Is.EquivalentTo(new uint[] { 2, 3 }));
+        }
+
+        [Test]
+        public void AnOngoingFlankDoesNotKeepSendingEngineersIntoTheFailedPush()
+        {
+            using var game = Fjord();
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(game.Manager, game.Match);
+            using var workers = game.Manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity),
+                typeof(UnitPose), typeof(UnitSeatTeam), typeof(Health));
+            uint paused = 0;
+            var exposed = new HashSet<uint>();
+            var mine = new int2(24, 55);
+            var site = ((float2)mine + .5f) * game.Map.CellSize;
+            var before = new HashSet<uint>();
+            while (!game.State.Finished && game.State.Tick < 7200)
+            {
+                game.StepAiFull();
+                ledger.Observe(game.Manager, game.Match);
+                var tick = game.State.Tick;
+                if (tick % 15 != 1) continue;
+                var decisions = Trace<AtlasTacticalDecision>(game);
+                if (paused == 0 && decisions.Any(d => d.Task == AtlasTacticalTask.ScoutRoute))
+                {
+                    paused = tick;
+                    Assert.That(ledger.Seats[0].Mines.Count(m => m.IncomeTick != 0), Is.GreaterThanOrEqualTo(2));
+                }
+                using var roster = workers.ToEntityArray(Unity.Collections.Allocator.Temp);
+                foreach (var u in roster)
+                {
+                    var manager = game.Manager;
+                    if (manager.GetComponentData<UnitSeatTeam>(u).SeatIndex != 0 ||
+                        manager.GetComponentData<UnitIdentity>(u).UnitId != 106 ||
+                        manager.GetComponentData<Health>(u).Current <= 0) continue;
+                    uint id = manager.GetComponentData<SimId>(u).Value;
+                    if (paused == 0) before.Add(id);
+                    else if (!before.Contains(id) && math.distance(manager.GetComponentData<UnitPose>(u).Position, site) <
+                        6 * game.Map.CellSize && exposed.Add(id))
+                        TestContext.WriteLine($"替补工程兵 {id} 在第 {tick} 刻再次进入刚刚受挫的矿区。");
+                }
+            }
+            Assert.That(paused, Is.Positive);
+            var safe = ledger.Seats[0].Mines.Where(m => m.AcceptedTick > paused && m.IncomeTick != 0 &&
+                math.distance(m.Site, site) > 6 * game.Map.CellSize).ToArray();
+            TestContext.WriteLine($"主力在第 {paused} 刻开始重新侦察，另外 {safe.Length} 处矿点新接单并投产。");
+            Assert.That(safe, Is.Not.Empty);
+            Assert.That(exposed, Is.Empty);
+            var reports = game.Events.Where(e => e.SeatIndex == 0 &&
+                e.EventKind == AiEventKind.MineExpansionDeferred && e.HasMine && math.all(e.Mine == mine)).ToArray();
+            Assert.That(reports, Has.Length.EqualTo(1));
+            Assert.That(reports[0].Tick, Is.InRange(paused, paused + MatchState.TickRate));
+            Assert.That(reports[0].ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
+        }
+
+        [Test]
+        public void ACoastalRallyUsesARealDepartureWhenTheSearchCentreIsBehindTheDefence()
+        {
+            var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, 42);
+            using var game = new CombatTestWorld(config.BuildMap(), new MatchSetup
+            {
+                Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 30, 13, 101, 111, 111, 113),
+                    CombatTestWorld.Funded(4, 3, 12, 101, 111, 118, 118, 118, 118)
+                }
+            });
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Place(game.Units[3], 26.4f, 33.6f);
+            Guard(game, 4, 14, 50);
+            Guard(game, 5, 22, 50);
+            for (int i = 6; i < 10; i++) Guard(game, i, 18 + 2 * (i - 6), 56);
+            int wave = 0;
+            uint probing = 0;
+            float2 start = default;
+            var returned = new HashSet<int>();
+            while (game.State.Tick < 11000 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (d.Task == AtlasTacticalTask.Advance && d.Choice.Wave > wave)
+                    {
+                        wave = d.Choice.Wave;
+                        TestContext.WriteLine($"第 {d.Tick} 刻，第 {wave} 轮从 {d.Position} 出发到 {d.Goal}。");
+                    }
+                    if (d.Task == AtlasTacticalTask.Regroup && returned.Add(d.Choice.Wave))
+                        TestContext.WriteLine($"第 {d.Tick} 刻，成员 {d.Actor} 在 {d.Position} 因 {d.Reason} 撤回。");
+                    if (d.Actor != 4 || d.Task != AtlasTacticalTask.ScoutRoute &&
+                        d.Reason is not (AtlasTacticalReason.RouteBlocked or AtlasTacticalReason.RouteRisk)) continue;
+                    if (probing == 0)
+                    {
+                        probing = game.State.Tick;
+                        start = d.Position;
+                        var options = Trace<AtlasTacticalOption>(game).Where(x => x.Task == AtlasTacticalTask.ScoutRoute).ToArray();
+                        TestContext.WriteLine($"第 {d.Tick} 刻，侦察车考察 " + string.Join("、", options.Select(x =>
+                            $"{x.Goal}（{x.Reason}）")) + "。");
+                        Assert.That(options.Length, Is.EqualTo(2));
+                        Assert.That(options.Any(x => x.Eligible), Is.True, "海岸附近还有可重新探查的通路。");
+                        Assert.That(d.Task, Is.EqualTo(AtlasTacticalTask.ScoutRoute));
+                        Assert.That(d.Written, Is.True);
+                        Assert.That(d.Choice.Eligible, Is.True);
+                    }
+                    if (d.Task == AtlasTacticalTask.ScoutRoute && math.distance(d.Position, start) >= 4 * game.Map.CellSize)
+                    {
+                        TestContext.WriteLine($"第 {probing} 刻从 {start} 重新出发，第 {d.Tick} 刻到达 {d.Position}。");
+                        Assert.That(wave, Is.GreaterThanOrEqualTo(2));
+                        return;
+                    }
+                }
+            }
+            Assert.Fail($"两轮受挫后侦察车未出动，最后一轮 {wave}，开始探路 {probing}。");
         }
 
         [Test]

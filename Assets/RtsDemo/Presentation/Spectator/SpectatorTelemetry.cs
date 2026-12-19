@@ -573,6 +573,7 @@ namespace RtsDemo.Presentation
             AiEventKind.ObjectiveAssigned => "Movement order",
             AiEventKind.MineAwaitingFunds => "Mine needs resources",
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
+            AiEventKind.MineExpansionDeferred => "Expansion paused near repelled attack",
             AiEventKind.GeneratorAwaitingEnergy => "Need energy to rebuild",
             AiEventKind.FactoryAwaitingFunds => "Factory needs resources",
             AiEventKind.FactoryRebuildAwaitingFunds => "Need resources to rebuild factory",
@@ -621,6 +622,10 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.Incompatible => "Cannot engage",
                 AtlasTacticalReason.TooLate => "Cannot arrive in time",
                 AtlasTacticalReason.Covered => "Defenders in place",
+                AtlasTacticalReason.ClearingPassage => "Make room for patrol",
+                AtlasTacticalReason.WatchMine => "Guard a known mining site",
+                AtlasTacticalReason.OtherFront => "Different front, rally separately",
+                AtlasTacticalReason.ConfirmSight => "Confirm distant sighting before advance",
                 AtlasTacticalReason.NoThreat => "No threat",
                 AtlasTacticalReason.Released => "Defense complete",
                 _ => ""

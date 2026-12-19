@@ -7,7 +7,7 @@ namespace RtsDemo.AI
 {
     public enum AtlasTacticalTask : byte
     {
-        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank
+        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank, Patrol
     }
 
     public enum AtlasTacticalReason : byte
@@ -15,7 +15,7 @@ namespace RtsDemo.AI
         None, HomeThreat, MineThreat, Search, OpticalContact, AnonymousSignal, LastSeen, NoContact,
         WaitingForForce, WaitingForArrival, Ready, LostContact, InsufficientSupport, Repelled, Stalled,
         RouteUnconfirmed, RouteBlocked, RouteRisk, RouteConfirmed, Unreachable, Incompatible, TooLate,
-        Covered, NoThreat, Released
+        Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight
     }
 
     // Signals and historical observations deliberately carry no entity key.

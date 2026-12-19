@@ -49,6 +49,7 @@ namespace RtsDemo.AI
         internal AiObjectiveKind Objective;
         internal AtlasTacticalTask Task;
         internal AtlasTacticalReason Reason;
+        internal uint WaitingAtRally;
         internal int2? Mine;
         internal int Route, Wave;
         internal bool Detour, ToDeposit;
@@ -769,12 +770,27 @@ namespace RtsDemo.AI
                 float d=math.distance(pos,actor.Pose.Position);
                 if(d>range) continue;
                 if(terrainOnly ? !UnitPlacement.At(ref c.Map.Value,product,pos).Allowed : !c.Free(product,pos)) continue;
+                // An exit can admit a delivery yet leave it trapped by buildings and cliffs.
+                // Prefer any open exit. Keep a legal, temporarily enclosed one as a fallback.
+                if (c.AtlasOpening == AtlasOpeningVersion.Encounters && actor.Definition.Identity.IsUniversalFactory &&
+                    product.Identity.Domain == CombatDomain.Land && !product.Identity.IsStructure &&
+                    !OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;
                 if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;
                 if(d>=best) continue;
                 best=d; position=pos;
             }
             return best<float.MaxValue;
+        }
+
+        static bool OpenExit(DoctrineContext c, UnitDefinitionBlob product, int2 cell)
+        {
+            int offset = c.Profiles[product.Identity.CatalogIndex].Offset;
+            var edges = c.Terrain[offset + cell.y * c.Map.Value.Size.x + cell.x];
+            for (int direction = 0; direction < 4; direction++)
+                if (edges.CanCross(direction) && !c.Structures.Contains(cell + TraversalCell.Direction(direction)))
+                    return true;
+            return false;
         }
 
         internal static int Utility(StrategicPlan p,UnitDefinitionBlob def, int? roleWeight = null)

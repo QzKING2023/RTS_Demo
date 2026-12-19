@@ -10,6 +10,7 @@ namespace RtsDemo.AI
     internal sealed partial class AtlasTacticalMemory
     {
         internal AtlasTacticalObservation? LastSeen;
+        internal int DeferredMineWave;
         readonly List<IntelEcho> previous = new();
         uint previousTick;
 

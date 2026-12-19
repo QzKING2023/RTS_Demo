@@ -102,7 +102,7 @@ namespace RtsDemo.AI
             foreach (var t in d.Contacts)
             {
                 if ((t.Mask & IntelMask.Optical) == 0 || t.Health <= 0 || math.lengthsq(t.Velocity) > .0001f ||
-                    math.distancesq((float2)c.Cell(t.Position), wave.Goal) > 25 ||
+                    !wave.Covers(c.Cell(t.Position)) ||
                     !c.Catalog.Value.TryGetById(t.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
                 float strength = t.Health / enemy.Combat.MaxHealth;
                 if (defence.TryGetValue(t.Position, out float atStart))

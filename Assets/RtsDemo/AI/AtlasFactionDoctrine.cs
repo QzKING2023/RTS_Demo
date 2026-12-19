@@ -170,6 +170,26 @@ namespace RtsDemo.AI
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
 
+        // When income is established, a change of route applies to a
+        // discretionary expansion as well. Only the site of our own failed
+        // push is used. No enemy position is extrapolated from that report.
+        static bool SafeToExpand(DoctrineContext c, float2 site)
+        {
+            var memory = c.Observation.Influence.Tactics;
+            if (memory.Assault.Paused is not { } wave || c.Budget.Generation.x <= 0 || c.Planned(107) < 2)
+                return true;
+            int2 cell = c.Cell(site);
+            if ((!wave.Mine.HasValue || math.any(wave.Mine.Value != cell)) &&
+                math.distancesq((float2)cell, memory.Assault.Contact) > 25) return true;
+            if (memory.DeferredMineWave != wave.Number)
+            {
+                memory.DeferredMineWave = wave.Number;
+                c.Commands.Emit(AiEventKind.MineExpansionDeferred, pos: site,
+                    task: new AtlasTacticalOption { HasMine = true, Mine = cell, Wave = wave.Number });
+            }
+            return false;
+        }
+
         static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
         {
             if(Active(c,u,out _)) return;
@@ -198,7 +218,8 @@ namespace RtsDemo.AI
             else
             {
                 bool core = u.Definition.Identity.IsCommandCore;
-                bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach);
+                bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach,
+                    c.AtlasOpening == AtlasOpeningVersion.Encounters ? SafeToExpand : null);
                 if (c.AtlasSearchEnabled && !core && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
                     !p.Recovery && c.Wrecks.Count == 0)
                 {

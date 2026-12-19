@@ -20,7 +20,7 @@ namespace RtsDemo.AI
                 AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
                 AiEventKind.GeneratorAwaitingEnergy or AiEventKind.FactoryRebuildAwaitingFunds or
                 AiEventKind.FactoryRebuildAwaitingPower or AiEventKind.FactoryRebuildAwaitingSite or
-                AiEventKind.FactoryRebuildAwaitingBuilder or AiEventKind.TacticalAssignment;
+                AiEventKind.FactoryRebuildAwaitingBuilder or AiEventKind.TacticalAssignment or AiEventKind.MineExpansionDeferred;
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
                 MatchTimeSeconds=c.Tick/(double)MatchState.TickRate,SeatIndex=c.Seat.SeatIndex,TeamIndex=c.Seat.TeamIndex,
                 Faction=c.Seat.Faction,EventKind=kind,ActorSimId=actor,OrderId=order,UnitId=def.Identity.UnitId,
@@ -67,7 +67,8 @@ namespace RtsDemo.AI
                     c.Movement[actor.Id]=progress;
                 }
                 else if (reassigned) c.Movement[actor.Id] = progress;
-                if (route && (progress.Detour || c.AtlasSearchEnabled && actor.Definition.Identity.UnitId == 106 &&
+                if (route && (progress.Detour || LeavingFactory(actor, goal) ||
+                    c.AtlasSearchEnabled && actor.Definition.Identity.UnitId == 106 &&
                     objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
                 {
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
@@ -85,6 +86,22 @@ namespace RtsDemo.AI
             Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective,destination:destination);
             return !unchanged;
         }
+        // A scout ordered back through its factory can slide between the core
+        // and its surrounding structures before the usual blockage check runs.
+        bool LeavingFactory(FriendlyUnit actor, int2 goal)
+        {
+            if (c.AtlasOpening != AtlasOpeningVersion.Encounters ||
+                actor.Definition.Identity.Role != TacticalRole.ReconSensor) return false;
+            var here = c.Cell(actor.Pose.Position);
+            foreach (var factory in c.Allies)
+            {
+                if (factory.Seat != actor.Seat || !factory.Definition.Identity.IsUniversalFactory) continue;
+                int2 delta = c.Cell(factory.Pose.Position) - here;
+                if (math.cmax(math.abs(delta)) <= 1 && math.dot((float2)delta, goal - here) > 0) return true;
+            }
+            return false;
+        }
+
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)
         {
