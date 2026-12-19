@@ -37,6 +37,7 @@ namespace RtsDemo.Presentation.UI
         private Button eventCatKeyBtn;
         private Button eventCatEconBtn;
         private Button eventCatTechBtn;
+        private Button eventCatTacticsBtn;
         private Button eventCatDoctrineBtn;
         private Button eventCatKoBtn;
 
@@ -47,6 +48,7 @@ namespace RtsDemo.Presentation.UI
         private VisualElement ledgerPane;
         private VisualElement ledgerTable;
         private VisualElement ledgerRowsHost;
+        private Label ledgerScope, exchangeScope;
         private VisualElement eventsPane;
         private Label eventFeedCountLabel;
         private ScrollView eventsScroll;
@@ -237,6 +239,7 @@ namespace RtsDemo.Presentation.UI
             eventCatKeyBtn = host.Q<Button>("event-cat-key");
             eventCatEconBtn = host.Q<Button>("event-cat-econ");
             eventCatTechBtn = host.Q<Button>("event-cat-tech");
+            eventCatTacticsBtn = host.Q<Button>("event-cat-tactics");
             eventCatDoctrineBtn = host.Q<Button>("event-cat-doctrine");
             eventCatKoBtn = host.Q<Button>("event-cat-ko");
 
@@ -247,6 +250,8 @@ namespace RtsDemo.Presentation.UI
             ledgerPane = host.Q<VisualElement>("drawer-ledger-pane");
             ledgerTable = host.Q<VisualElement>("ledger-table");
             ledgerRowsHost = host.Q<VisualElement>("ledger-rows-host");
+            ledgerScope = host.Q<Label>("ledger-scope");
+            exchangeScope = host.Q<Label>("ledger-grp-exchange");
             eventsPane = host.Q<VisualElement>("drawer-events-pane");
             eventFeedCountLabel = host.Q<Label>("event-feed-count");
             eventsScroll = host.Q<ScrollView>("doctrine-events-scroll");
@@ -381,6 +386,7 @@ namespace RtsDemo.Presentation.UI
             if (eventCatKeyBtn != null) eventCatKeyBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.All, true);
             if (eventCatEconBtn != null) eventCatEconBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.Economy, false);
             if (eventCatTechBtn != null) eventCatTechBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.Technology, false);
+            if (eventCatTacticsBtn != null) eventCatTacticsBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.Objectives, false);
             if (eventCatDoctrineBtn != null) eventCatDoctrineBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.FactionMechanics, false);
             if (eventCatKoBtn != null) eventCatKoBtn.clicked += () => SetEventFilters(filterFaction, filterSeat, DoctrineEventFilterCategory.Elimination, false);
 
@@ -429,6 +435,7 @@ namespace RtsDemo.Presentation.UI
             ToggleClass(eventCatKeyBtn, "hud-btn--active", keyMilestonesOnly);
             ToggleClass(eventCatEconBtn, "hud-btn--active", !keyMilestonesOnly && filterCategory == DoctrineEventFilterCategory.Economy);
             ToggleClass(eventCatTechBtn, "hud-btn--active", !keyMilestonesOnly && filterCategory == DoctrineEventFilterCategory.Technology);
+            ToggleClass(eventCatTacticsBtn, "hud-btn--active", !keyMilestonesOnly && filterCategory == DoctrineEventFilterCategory.Objectives);
             ToggleClass(eventCatDoctrineBtn, "hud-btn--active", !keyMilestonesOnly && filterCategory == DoctrineEventFilterCategory.FactionMechanics);
             ToggleClass(eventCatKoBtn, "hud-btn--active", !keyMilestonesOnly && filterCategory == DoctrineEventFilterCategory.Elimination);
         }
@@ -453,6 +460,9 @@ namespace RtsDemo.Presentation.UI
         private void BindLedger(SpectatorTelemetrySnapshot data)
         {
             var category = state?.LedgerCategory ?? LedgerCategoryView.All;
+            bool teamView = data.ObserverTeam >= 0;
+            ledgerScope.text = teamView ? "TEAM REPORT" : "8 SEATS · PHYSICAL TRUTH";
+            exchangeScope.text = teamView ? "CONFIRMED ONLY · UNSEEN HITS UNKNOWN" : "COMBAT EXCHANGE";
             bool expandedExchange = category == LedgerCategoryView.CombatExchange;
             bool expandedEconomy = category == LedgerCategoryView.MassAndEnergy;
             int visibleBravoCount = 0;
@@ -594,6 +604,8 @@ namespace RtsDemo.Presentation.UI
 
             var row = new VisualElement { name = FormattableString.Invariant($"doctrine-event-row-{evt.Sequence}") };
             row.AddToClassList("event-row");
+            if (evt.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+                row.AddToClassList("event-row--tactical");
             if (hasLocation) row.AddToClassList("event-row--locatable");
             if (milestone) row.AddToClassList("event-row--milestone");
             if (highlightedEventSequence.HasValue && highlightedEventSequence.Value == evt.Sequence)
@@ -604,7 +616,7 @@ namespace RtsDemo.Presentation.UI
             seatBar.AddToClassList($"seat-color-{evt.SeatIndex % TotalSeats}");
             row.Add(seatBar);
 
-            var timeLabel = new Label(SpectatorFormatters.FormatClock(evt.MatchTimeSeconds)) { pickingMode = PickingMode.Ignore };
+            var timeLabel = new Label(SpectatorFormatters.EventClock(evt)) { pickingMode = PickingMode.Ignore };
             timeLabel.AddToClassList("event-time");
             timeLabel.AddToClassList("tabular-num");
             if (monoFont.HasValue) timeLabel.style.unityFontDefinition = monoFont.Value;
@@ -678,6 +690,8 @@ namespace RtsDemo.Presentation.UI
 
         private static string FormatEventDetail(in AiDoctrineEvent evt)
         {
+            if (evt.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+                return SpectatorFormatters.TacticalDetail(evt);
             var parts = new List<string>(4);
             var fields = evt.ValidFields;
             if ((fields & AiEventFields.Tier) != 0) parts.Add(SpectatorFormatters.FormatTier(evt.TechTier));

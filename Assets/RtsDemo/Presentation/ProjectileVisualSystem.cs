@@ -153,9 +153,11 @@ namespace RtsDemo.Presentation
             foreach (var batch in batches) batch.Count = 0;
             if (camera == null || SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) && zoom.World25DAlpha <= 0) return;
             var shots = EntityManager.GetBuffer<Projectile>(match,true);
-            if (shots.Length == 0) return;
             uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
+            var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
+            int traces = team >= 0 && view != null ? view.TeamTracers.Count : 0;
+            if (shots.Length == 0 && traces == 0) return;
             var map = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
             if (team >= 0 && (indexedTick != tick || indexedTeam != team))
             {
@@ -181,25 +183,38 @@ namespace RtsDemo.Presentation
                 }
             }
             int bodies = 0;
-            var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
-            foreach (var shot in shots)
+            for (int i = 0; i < traces + shots.Length; i++)
             {
-                if (shot.SourceId != 0 && view != null && !view.CanShowShot(shot.ShotId)) continue;
+                bool trace = i < traces;
+                var shot = trace ? view.TeamTracers[i].Round : shots[i - traces];
+                if (trace)
+                {
+                    if (shot.Team != team) continue;
+                }
+                else
+                {
+                    if (shot.Team == team && (view != null || shot.AnonymousAim)) continue;
+                    if (shot.SourceId != 0 && view != null && !view.CanShowShot(shot.ShotId)) continue;
+                }
+                // A source-less local effect in a standalone renderer has no combat
+                // observation to follow. Live rounds, traces and incoming effects do.
+                bool checkSight = team >= 0 && (trace || shot.Team != team || shot.SourceId != 0);
                 var faction = factions[shot.SourceSeat];
                 if (faction == Faction.Lattice) continue;
                 uint ticks = tick - shot.LaunchTick;
                 float t = ticks / (float)MatchState.TickRate;
                 if (t >= shot.Lifetime) continue;
                 float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
-                float3 origin = view?.Origin(shot) ?? shot.Origin;
-                if (ticks == 0 || view != null && view.StartsAtEmitter(shot)) pos = origin;
-                bool enemy = team >= 0 && shot.Team != team;
-                bool model = view != null && view.HasModelEffect(shot.ShotId);
+                float3 origin = trace ? view.Origin(shot.SourceId, shot.LaunchTick, shot.Origin)
+                    : view?.Origin(shot) ?? shot.Origin;
+                if (ticks == 0 || !trace && view != null && view.StartsAtEmitter(shot)) pos = origin;
+                bool model = trace ? view.TeamTracers[i].Model : view != null && view.HasModelEffect(shot.ShotId);
                 if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
-                    (!enemy || Visible(ref map.Value,origin)))
+                    (!checkSight || Visible(ref map.Value,origin)))
                     Add(Flash,origin,Quaternion.identity,model);
-                if (!InView(pos) || enemy && !Visible(ref map.Value,pos)) continue;
-                view?.MarkVisible(shot.ShotId, origin);
+                // A team sees its own muzzle flash, but no tracer outside its optical coverage.
+                if (!InView(pos) || checkSight && !Visible(ref map.Value,pos)) continue;
+                if (!trace) view?.MarkVisible(shot.ShotId, origin);
                 float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
                 int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
                 Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?

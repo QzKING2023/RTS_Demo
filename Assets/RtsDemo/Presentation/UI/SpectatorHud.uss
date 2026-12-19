@@ -1292,7 +1292,7 @@
 }
 
 .event-time {
-    width: 46px;
+    width: 60px;
     flex-shrink: 0;
     font-size: 11px;
     color: var(--palette-ui-text-muted);
@@ -1356,6 +1356,18 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.event-row--tactical {
+    height: auto;
+    min-height: 23px;
+}
+
+.event-row--tactical .event-detail {
+    white-space: normal;
+    -unity-text-align: middle-left;
+    padding-top: 2px;
+    padding-bottom: 2px;
 }
 
 .event-jump-tag {

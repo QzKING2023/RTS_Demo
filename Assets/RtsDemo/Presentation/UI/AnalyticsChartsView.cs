@@ -480,6 +480,9 @@ namespace RtsDemo.Presentation.UI
                     $"{prefix}  FRAME {sample.FrameMs:0.0} ms ({budgetState}) · ECS {sample.SimEcsMs:0.0} ms · UNITS {sample.ActiveMobileUnits} · PROJ {sample.PeakInFlightProjectiles}");
             }
 
+            if (activeBuffer.ObserverTeam >= 0 && activeGroup == TelemetryChartGroup.CombatExchange &&
+                activeSubMetric != TelemetryChartSubMetric.Tertiary)
+                prefix += " · CONFIRMED ONLY";
             if (activeViewMode == TelemetrySeriesViewMode.TeamAggregate)
             {
                 int team = activeBuffer.ObserverTeam;

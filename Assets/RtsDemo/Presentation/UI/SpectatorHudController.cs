@@ -932,7 +932,7 @@ namespace RtsDemo.Presentation.UI
             activePlayback = playback;
             if (Root != null) Root.style.display = playback.CleanView ? DisplayStyle.None : DisplayStyle.Flex;
             if (diagnosticsOpen && playback.ObserverTeamIndex >= 0) SetDiagnostics(false);
-            if (complete != null && !complete.Finished && displayedTeam != playback.ObserverTeamIndex)
+            if (complete != null && displayedTeam != ReportTeam(complete))
                 ApplySnapshot(complete);
 
             ToggleClass(speed05Btn, "hud-btn--active", !playback.IsPaused && Mathf.Approximately(playback.Speed, 0.5f));
@@ -972,11 +972,16 @@ namespace RtsDemo.Presentation.UI
             if (element.style.width != width) element.style.width = width;
         }
 
+        // Only a standalone final archive opens as a complete report. A match still
+        // on screen uses the same perspective for the field, feed and history.
+        private int ReportTeam(SpectatorTelemetrySnapshot data) =>
+            data.Finished && data.Match == Entity.Null ? -1 : activePlayback.ObserverTeamIndex;
+
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
             if (Root == null || data == null) return;
             complete = data;
-            int team = data.Finished ? -1 : activePlayback.ObserverTeamIndex;
+            int team = ReportTeam(data);
             var tab = ActiveAnalyticsTab;
             if (team >= 0) data = teamView.Read(data, team);
             if (displayedTeam != team)

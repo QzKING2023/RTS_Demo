@@ -59,5 +59,11 @@ namespace RtsDemo.Simulation
         public float2 AimPosition;
         public float3 Origin, Velocity;
         public float Gravity, Lifetime, Damage, SplashRadius;
+
+        // The physical round can keep flying past the intended point. Only an
+        // optically identified shot may use this time for a team-view tracer.
+        static float Overrun(float gravity) => gravity > 0 ? 1f : 1f / MatchState.TickRate;
+        public static float FlightLifetime(float aimDuration, float gravity) => aimDuration + Overrun(gravity);
+        public readonly float AimDuration => Lifetime - Overrun(Gravity);
     }
 }

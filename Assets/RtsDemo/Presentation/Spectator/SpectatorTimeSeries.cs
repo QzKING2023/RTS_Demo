@@ -19,6 +19,7 @@ namespace RtsDemo.Presentation
         public byte SeatIndex, TeamIndex;
         public Faction Faction;
         public bool Enabled, Eliminated, UsesEnergy;
+        public double ConfirmedDamageDealt, ConfirmedMassKilled;
         public float MassInflowRate, EnergyGenerationRate, MotherMassStored;
         public double CumulativeMassReclaimed, CumulativeDamageDealt, CumulativeMassKilled, CumulativeMassLost;
         public int ActiveMobileUnits, ActiveLandUnits, ActiveSeaSurfaceUnits, ActiveSubmergedUnits, ActiveAirUnits;
@@ -52,6 +53,8 @@ namespace RtsDemo.Presentation
             CumulativeDamageDealt = seat.Ledger.TotalDamageDealt;
             CumulativeMassKilled = seat.Ledger.MassKilled;
             CumulativeMassLost = seat.Ledger.MassLost;
+            ConfirmedDamageDealt = seat.Ledger.ConfirmedDamageDealt;
+            ConfirmedMassKilled = seat.Ledger.ConfirmedMassKilled;
         }
     }
 
