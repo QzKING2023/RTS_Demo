@@ -1,6 +1,6 @@
 # Atlas 实现计划书
 
-**设计者已确认本计划、[规格拆分方向](atlas-specs/README.md)和 AI 开发顺序。** 首个可视观战版的[原图开矿与恢复收入](atlas-specs/first-mine.md)和[第二处矿和连续增援](atlas-specs/second-mine.md)均已通过验收。[矿区遭遇和换路反攻](atlas-specs/mine-encounters.md)已完成本地验证，待审阅。三阵营普通 AI 均通过验收后再开发高级 AI，当前暂不训练或接入 Transformer。
+**设计者已确认本计划、[规格拆分方向](atlas-specs/README.md)和 AI 开发顺序。** 首个可视观战版的[原图开矿与恢复收入](atlas-specs/first-mine.md)和[第二处矿和连续增援](atlas-specs/second-mine.md)均已通过验收。[矿区遭遇和换路反攻](atlas-specs/mine-encounters.md)已通过设计者验收。三阵营普通 AI 均通过验收后再开发高级 AI，当前暂不训练或接入 Transformer。
 
 阿特拉斯重工（Atlas）｜基础规则、阵营实现与第一版完整对战 AI
 
@@ -260,4 +260,4 @@
 | 什么算第一版 AI 通过 | 规则 AI 独立完赛，给出逐席恢复、协作和公平证据。时长只作观察，8 场用于功能验收 | 不用脚本指定胜负，不能据此宣称已经平衡或证明模型优于规则 |
 | 何时接入 Transformer | 三阵营全部完成、规则 AI 的实战表现通过验收后，再启动训练和接入 | 保留旧的第一笔订单配对实验。当前版本不制作训练数据集，不训练或加载权重 |
 
-**[原图开矿与恢复收入](atlas-specs/first-mine.md)和[第二处矿和连续增援](atlas-specs/second-mine.md)均已通过设计者验收。** 以第二份验收提交 `8fbfb38` 和交接提交 `6715c02` 为基线，[第三份规格](atlas-specs/mine-encounters.md)已在本地 `codex/102-integration` 的 `b131697` 完成复验。实战验证矿区攻防，受控战局验证折返保矿和换路反攻。前两份规格的回归与[迷雾对照](atlas-specs/mine-encounters-verification.md)均已复查。等设计者审阅后，再按[交付顺序](atlas-specs/README.md#spectator)验证单挑决胜和重开。
+**[原图开矿与恢复收入](atlas-specs/first-mine.md)和[第二处矿和连续增援](atlas-specs/second-mine.md)均已通过设计者验收。** 以第二份验收提交 `8fbfb38` 和交接提交 `6715c02` 为基线，[第三份规格「矿区遭遇和换路反攻」](atlas-specs/mine-encounters.md)已通过设计者验收。受测代码为 `b131697`，验收提交为 `5442190`。实战验证矿区攻防，受控战局验证折返保矿和换路反攻。前两份规格的回归与[迷雾对照](atlas-specs/mine-encounters-verification.md)均已复查。下一份规格从本地 `codex/ai-verification-trial` 继续，按[交付顺序](atlas-specs/README.md#spectator)验证单挑决胜和重开。

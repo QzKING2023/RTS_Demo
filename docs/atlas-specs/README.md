@@ -2,15 +2,15 @@
 
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [开矿验收记录](first-mine.md) · [连续增援与出资明细](second-mine.md) · [矿区交战与换路战例](mine-encounters.md) · [训练启动条件](#training)
 
-**先做四份规格，交付一场能重开的 Windows 1v1。** 之后再用三份规格完成多人对局和观战版验收。正式 Atlas 继续沿用计划书的七步顺序，暂分为十七份。[原图开矿](first-mine.md)和[第二处矿和连续增援](second-mine.md)均已通过设计者验收。[矿区遭遇和换路反攻](mine-encounters.md)已完成本地复验，待设计者审阅。其余规格按实测结果调整，暂不提前建票。
+**先做四份规格，交付一场能重开的 Windows 1v1。** 之后再用三份规格完成多人对局和观战版验收。正式 Atlas 继续沿用计划书的七步顺序，暂分为十七份。[原图开矿](first-mine.md)和[第二处矿和连续增援](second-mine.md)均已通过设计者验收。[矿区遭遇和换路反攻](mine-encounters.md)已通过设计者验收。其余规格按实测结果调整，暂不提前建票。
 
-设计者已确认总计划、拆分方向和 AI 开发顺序。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不开展 Transformer 训练与接入。[首份开矿规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92)的验收提交是 `a43f0f6`。[第二份规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)的验收提交是本地 `codex/97-integration` 的 `8fbfb38`。[第三份规格 #102](https://github.com/QzKING2023/RTS_Demo/issues/102)从文档交接提交 `6715c02` 开始，受测代码是本地 `codex/102-integration` 的 `b131697`。见[完整验证记录](mine-encounters-verification.md)。
+设计者已确认总计划、拆分方向和 AI 开发顺序。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不开展 Transformer 训练与接入。[首份开矿规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92)的验收提交是 `a43f0f6`。[第二份规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)的验收提交是本地 `codex/97-integration` 的 `8fbfb38`。[第三份规格 #102](https://github.com/QzKING2023/RTS_Demo/issues/102)从文档交接提交 `6715c02` 开始，受测代码是本地 `codex/102-integration` 的 `b131697`，验收提交为 `5442190`。见[完整验证记录](mine-encounters-verification.md)。
 
 <a id="workflow"></a>
 
 ## 一次实现一份规格
 
-**从下一份规格开始试行[工时记录与分层验证](../agents/ai-verification.md)。** 在细化规格前先记录开始时间，并用上次已验收的游戏代码复现典型战局。第三份规格仍待设计者审阅。通过后，第四份「单挑决胜和重开」先观察天狼星峡湾的完整对局，分别估算自然决胜和 Windows 结算、重开的工作量。
+**从下一份规格开始试行[工时记录与分层验证](../agents/ai-verification.md)。** 在细化规格前先记录开始时间，并用上次已验收的游戏代码复现典型战局。第四份规格「单挑决胜和重开」从本地 `codex/ai-verification-trial` 继续。先观察天狼星峡湾的完整对局，分别估算自然决胜和 Windows 结算、重开的工作量。
 
 一份规格只承诺一个观战者能核实的结果。以原图开矿为例，20 个出生席位都要从第一处矿获得收入。找矿、赶到工地、留够费用、受阻后恢复都为这个结果服务。第二处矿和持续增援有自己的成败判据，单独验收。
 

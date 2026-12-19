@@ -2,7 +2,7 @@
 
 [路线图](../../ROADMAP.md#从这里继续) · [规格拆分](README.md#spectator) · [GitHub 父规格 #102](https://github.com/QzKING2023/RTS_Demo/issues/102) · [验证、反例与审查](mine-encounters-verification.md)
 
-**本地工程完成，待设计者审阅。** 从 `codex/97-integration` 的交接提交 `6715c02` 开始，上一份验收版本为 `8fbfb38`。本次受测代码为 `codex/102-integration` 的 `b131697`。普通观战和固定批量入口默认启用 `Encounters`。原型的单位、地图、经济与胜负条件不变。
+**2026 年 12 月 19 日，设计者确认「矿区遭遇和换路反攻」通过验收。** 验收提交为 `5442190`。 从 `codex/97-integration` 的交接提交 `6715c02` 开始，上一份验收版本为 `8fbfb38`。本次受测代码为 `codex/102-integration` 的 `b131697`。普通观战和固定批量入口默认启用 `Encounters`。原型的单位、地图、经济与胜负条件不变。
 
 **建议先看三段。** 本机打开 `Builds/Archive/Atlas-102/atlas-review.html`，用章节定位模拟刻。第一段双方从普通开局自行发展。后两段在天狼星峡湾原图预置双方起始兵力和敌军站位，普通 AI 自己决定侦察、出兵和调动。每秒 30 刻。
 
@@ -48,4 +48,4 @@ Unity EditMode 1,496 项、PlayMode 138 项全部通过，零跳过。上一份�
 
 - 当前版本保留前两份规格的全部回归。故障时先安排开矿、供电、回收和重建。正面受挫且收入已有保障时，会暂缓派工程兵进入交战区，可能推迟下一处矿投产。仍在途中的工程兵也可能阵亡。
 - [验收依据](mine-encounters-verification.md)列出战术条件、故障恢复时刻、集成中失败的配置、修复与重验。离线证据包在本机 `Builds/Archive/Atlas-102/Atlas-102-evidence.zip`。
-- 本次没有推送代码或合入 `main`。待设计者确认后，再从本地集成结果开始第四份[单挑决胜和重开](README.md#spectator)，验证完整 1v1 自然决胜、Windows 独立包结算和重开。三个阵营的普通 AI 均通过验收后再开发高级 AI。当前不训练或接入 Transformer。
+- 本次没有推送代码或合入 `main`。下一次从包含[试行工具](../agents/ai-verification.md)的本地 `codex/ai-verification-trial` 分支启动第四份规格[单挑决胜和重开](README.md#spectator)，验证完整 1v1 自然决胜、Windows 独立包结算和重开。三个阵营的普通 AI 均通过验收后再开发高级 AI。当前不训练或接入 Transformer。

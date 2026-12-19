@@ -4,6 +4,10 @@
 
 ---
 
+## 12 月 19 日的项目交接
+
+- 设计者确认[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)通过验收。验收提交为 `5442190`，受测代码为 `b131697`。第四份规格「单挑决胜和重开」从本地 `codex/ai-verification-trial` 继续，保留[工时与分层验证试行工具](../agents/ai-verification.md)。
+
 ## 12 月 18 日的项目交接
 
 - [第 3 批水面舰艇与潜艇](../replays/atlas/batch3/README.md)八款及同屏已通过。[第 4 批巨像（122）](../replays/atlas/batch4/README.md)已交付 v03-p02，待设计者验收。Atlas 共有 32 款建筑与 38 款机动单位通过建模验收。
