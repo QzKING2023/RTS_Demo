@@ -115,6 +115,9 @@ namespace RtsDemo.AI
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
         internal AtlasFirstOrders FirstOrders;
+        public AtlasOpeningVersion AtlasOpening { get; internal set; }
+        public bool AtlasSearchEnabled => AtlasOpening is AtlasOpeningVersion.SearchOnly or AtlasOpeningVersion.Spectator;
+        public bool AtlasBudgetEnabled => AtlasOpening is AtlasOpeningVersion.BudgetOnly or AtlasOpeningVersion.Spectator;
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;

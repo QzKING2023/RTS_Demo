@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -78,6 +79,7 @@ namespace RtsDemo.Presentation
         public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
         public string ScenarioName => Scenario?.Name ?? "Ordinary";
+        public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Spectator;
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
 
@@ -158,6 +160,11 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
+            if (AtlasOpening > AtlasOpeningVersion.Spectator)
+            {
+                error = "Unsupported Atlas opening version.";
+                return false;
+            }
             if (!Elevations.Validate(out error)) return false;
             if (Scenario != null && SeatsPerTeam != 4)
             {
@@ -190,18 +197,29 @@ namespace RtsDemo.Presentation
             return error == null;
         }
 
+#if UNITY_EDITOR
+        public MapBlueprint TestMapOverride { get; set; }
+#endif
+
         public MatchLaunchConfig Clone()
         {
             var clone = new MatchLaunchConfig
             {
+                AtlasOpening = AtlasOpening,
                 SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario, Elevations = Elevations
             };
+#if UNITY_EDITOR
+            clone.TestMapOverride = TestMapOverride;
+#endif
             Array.Copy(Seats, clone.Seats, SeatCount);
             return clone;
         }
 
         public MapBlueprint BuildMap()
         {
+#if UNITY_EDITOR
+            if (TestMapOverride != null) return TestMapOverride;
+#endif
             if (MapPresetSpec.TryGetCompetitiveDefinition(MapPreset, out var competitive))
                 return competitive.BuildBlueprint(Elevations);
 

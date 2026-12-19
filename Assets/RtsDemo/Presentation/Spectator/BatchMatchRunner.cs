@@ -230,6 +230,8 @@ namespace RtsDemo.Presentation
             var preset = MapPresetSpec.For(config.MapPreset);
             return new BatchMatchRecord
             {
+                AtlasOpening = manager.HasComponent<AtlasOpeningPolicy>(match)
+                    ? manager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.LegacyC0,
                 Ordinal = Completed, Scenario = config.ScenarioName, SeatsPerTeam = config.SeatsPerTeam,
                 MapPreset = config.MapPreset, MapId = preset.DisplayName,
                 LaunchSeed = config.Seed, EffectiveMapSeed = config.Seed ^ preset.SeedSalt, WinningTeam = state.WinningTeam,

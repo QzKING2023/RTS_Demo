@@ -75,6 +75,7 @@ namespace RtsDemo.Tests
                 if (ordinal == 1 && maps == BatchMapStrategy.CyclePresets) expected.MapPreset = MapPreset.SplitBasin;
                 var record = records[ordinal];
                 Assert.That(record.Scenario, Is.EqualTo("Ordinary"));
+                Assert.That(record.AtlasOpening, Is.EqualTo(AtlasOpeningVersion.Spectator));
                 Assert.That(record.SeatsPerTeam, Is.EqualTo(size));
                 Assert.That(record.LaunchSeed, Is.EqualTo(expected.Seed));
                 Assert.That(record.MapPreset, Is.EqualTo(expected.MapPreset));
@@ -102,7 +103,8 @@ namespace RtsDemo.Tests
             foreach (var file in new[] { "matches.csv", "summary.csv" })
             {
                 var rows = File.ReadAllLines(Path.Combine(directory, file));
-                Assert.That(rows[0], Does.EndWith(",Scenario"));
+                Assert.That(rows[0], Does.EndWith(",AtlasOpening,Scenario"));
+                Assert.That(rows.Skip(1), Is.All.EndsWith(",LegacyC0,Scale4v4"));
                 Assert.That(rows.Skip(1), Is.All.EndsWith(",Scale4v4"));
             }
         }

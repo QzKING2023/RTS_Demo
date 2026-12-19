@@ -10,6 +10,13 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
+    public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas }
+
+    public struct AtlasOpeningPolicy : IComponentData
+    {
+        public AtlasOpeningVersion Version;
+    }
+
     public struct StrategicAiSeed : IComponentData { public uint Value; }
     public static class StrategicAi
     {
@@ -73,6 +80,8 @@ namespace RtsDemo.AI
             var catalog=SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             uint seed=SystemAPI.GetSingleton<StrategicAiSeed>().Value;
             if(routes==null || routeMap!=map) { routes=new TerrainRoutes(map); routeMap=map; }
+            var opening = FirstOrders == null && EntityManager.HasComponent<AtlasOpeningPolicy>(match)
+                ? EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.LegacyC0;
             bool captured=false;
             bool large=EntityManager.HasComponent<LargeMatchMacroConfig>(match);
             var macro=large ? EntityManager.GetComponentData<LargeMatchMacroConfig>(match) : default;
@@ -110,6 +119,7 @@ namespace RtsDemo.AI
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
                 c.FirstOrders = FirstOrders;
+                if (!large && seat.Faction == Faction.Atlas) c.AtlasOpening = opening;
                 if (!captured)
                 {
                     decisionOrders.Reset();
