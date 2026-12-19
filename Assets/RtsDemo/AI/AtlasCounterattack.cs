@@ -90,7 +90,8 @@ namespace RtsDemo.AI
             if (turned.Contains(scout.Id) && near && c.Observation.Influence.Visible(check, c.Tick))
                 confirmed = true;
 
-            AtlasTacticalObservation target = default;
+            // 沿用本队情报次序。侦察车先核对整队能打到的所有目标，不能看见一个就停止。
+            var targets = new List<AtlasTacticalObservation>();
             if (confirmed)
                 foreach (var observation in d.Contacts)
                 {
@@ -106,11 +107,9 @@ namespace RtsDemo.AI
                         if (LandCombatSystem.IsCandidate(unit.Definition, enemy,
                             math.distancesq(c.Center(goal), observation.Position), observation.Mask)) count++;
                     }
-                    if (count < 2) continue;
-                    target = observation;
-                    break;
+                    if (count >= 2) targets.Add(observation);
                 }
-            bool visible = target.Mask != IntelMask.None;
+            bool visible = targets.Count > 0;
             AtlasTacticalOption chosen = default;
             foreach (var option in routes)
             {
@@ -121,10 +120,14 @@ namespace RtsDemo.AI
                 var reason = !option.Open ? AtlasTacticalReason.RouteBlocked :
                     !safe ? AtlasTacticalReason.RouteRisk : ready ? AtlasTacticalReason.RouteConfirmed :
                     c.Tick == failed.Ended ? failed.EndReason : AtlasTacticalReason.RouteUnconfirmed;
-                var order = d.Offer(scout, AtlasTacticalTask.ScoutRoute, reason, goal,
-                    ready ? target : default, failed.Mine, eligible: safe, route: option.Number, wave: failed.Number,
-                    travelSeconds: math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed);
-                if (option == route) chosen = order;
+                float seconds = math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed;
+                for (int i = 0; i < (ready && visible ? targets.Count : 1); i++)
+                {
+                    var order = d.Offer(scout, AtlasTacticalTask.ScoutRoute, reason, goal,
+                        ready && visible ? targets[i] : default, failed.Mine, eligible: safe,
+                        route: option.Number, wave: failed.Number, travelSeconds: seconds);
+                    if (option == route && i == 0) chosen = order;
+                }
             }
             if (!d.Assign(scout, chosen))
             {
@@ -143,15 +146,35 @@ namespace RtsDemo.AI
                 return false;
             }
             engaged |= visible;
+            var choices = new List<(FriendlyUnit Unit, AtlasTacticalOption Choice)>();
             foreach (var u in available)
             {
                 int2 cell = c.Cell(u.Pose.Position);
                 if (turned.Contains(u.Id) && math.distance((float2)cell, check) <= 2) through.Add(u.Id);
-                bool direct = through.Contains(u.Id) && visible;
-                int2 goal = direct ? DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position)) : Leg(u, best, cell);
-                d.Assign(u, d.Offer(u, AtlasTacticalTask.Flank, AtlasTacticalReason.RouteConfirmed,
-                    goal, direct ? target : default, AtlasVanguard.NearbyMine(c, c.Center(goal)), route: best.Number, wave: wave));
+                AtlasTacticalOption choice = default;
+                if (through.Contains(u.Id))
+                    foreach (var target in targets)
+                    {
+                        var goal = DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position));
+                        c.Catalog.Value.TryGetById(target.UnitId, out var enemy);
+                        bool canFight = LandCombatSystem.IsCandidate(u.Definition, enemy,
+                            math.distancesq(c.Center(goal), target.Position), target.Mask);
+                        var reason = canFight ? AtlasTacticalReason.RouteConfirmed :
+                            LandCombatSystem.IsCandidate(u.Definition, enemy, 0, target.Mask)
+                                ? AtlasTacticalReason.Unreachable : AtlasTacticalReason.Incompatible;
+                        var option = d.Offer(u, AtlasTacticalTask.Flank, reason, goal, target,
+                            AtlasVanguard.NearbyMine(c, c.Center(goal)), eligible: canFight, route: best.Number, wave: wave);
+                        if (!choice.Eligible && option.Eligible) choice = option;
+                    }
+                if (!choice.Eligible)
+                {
+                    var goal = Leg(u, best, cell);
+                    choice = d.Offer(u, AtlasTacticalTask.Flank, AtlasTacticalReason.RouteConfirmed,
+                        goal, mine: AtlasVanguard.NearbyMine(c, c.Center(goal)), route: best.Number, wave: wave);
+                }
+                choices.Add((u, choice));
             }
+            foreach (var entry in choices) d.Assign(entry.Unit, entry.Choice);
             return true;
         }
 

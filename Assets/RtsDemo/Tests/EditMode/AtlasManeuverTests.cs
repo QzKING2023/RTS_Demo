@@ -179,6 +179,47 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void AFlankingColumnListsBothReachableVisibleTargetsBeforeSelectingOne()
+        {
+            using var game = Fjord(reserve: new ushort[] { 109 });
+            game.Place(game.Units[11], 306, 174);
+            uint deployed = 0;
+            while (game.State.Tick < 8000 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                var decisions = Trace<AtlasTacticalDecision>(game);
+                if (decisions.Length == 0) continue;
+                if (deployed == 0)
+                {
+                    if (!decisions.Any(d => d.Task == AtlasTacticalTask.ScoutRoute && d.Choice.Observation.UnitId == 101)) continue;
+                    // 侦察车已能目视第一座目标，再在一旁布置另一座可攻击建筑。
+                    game.Place(game.Units[11], 286, 130);
+                    deployed = game.State.Tick;
+                    continue;
+                }
+                var attacks = decisions.Where(o => o.Task == AtlasTacticalTask.Flank &&
+                    o.Choice.Observation.Mask.HasFlag(IntelMask.Optical)).ToArray();
+                if (attacks.Length == 0) continue;
+                var expected = Trace<AtlasTacticalObservation>(game).Where(o => !o.History &&
+                    o.Mask.HasFlag(IntelMask.Optical) && o.UnitId is 101 or 109).ToArray();
+                Assert.That(expected.Length, Is.EqualTo(2));
+                var options = Trace<AtlasTacticalOption>(game);
+                foreach (var order in attacks)
+                {
+                    var candidates = options.Where(o => o.Actor == order.Actor && o.Task == AtlasTacticalTask.Flank &&
+                        o.Wave == order.Choice.Wave && o.Route == order.Choice.Route && o.Eligible).ToArray();
+                    Assert.That(candidates.Select(o => o.Observation), Is.EqualTo(expected));
+                    Assert.That(order.Choice, Is.EqualTo(candidates[0]));
+                    Assert.That(order.Command.HasGoal, Is.True);
+                }
+                TestContext.WriteLine($"第 {deployed} 刻布置第二个目标，第 {game.State.Tick} 刻收到反攻命令，候选为 " +
+                    string.Join("、", expected.Select(o => o.Position)) + "。");
+                return;
+            }
+            Assert.Fail($"第二个目标在第 {deployed} 刻布置，未发现同时可以进攻的两个目标。");
+        }
+
+        [Test]
         public void AConfirmedRouteCannotPassThroughANewlySeenBuildingEvenAtItsDestination(
             [Values] bool atDestination)
         {
