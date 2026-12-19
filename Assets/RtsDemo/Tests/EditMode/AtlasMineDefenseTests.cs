@@ -11,20 +11,20 @@ namespace RtsDemo.Tests
 {
     public class AtlasMineDefenseTests
     {
-        static CombatTestWorld Fjord(ushort[] mobile, ushort raider = 111)
+        static CombatTestWorld Fjord(ushort[] mobile, ushort raider = 111, ushort front = 0)
         {
             var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Encounters);
             var home = new ushort[] { 101, 106, 107, 108 }.Concat(mobile).ToArray();
             var game = new CombatTestWorld(config.BuildMap(), new MatchSetup { Seats = new[]
             {
                 CombatTestWorld.Funded(0, 13, 27, home),
-                CombatTestWorld.Funded(4, 70, 32, 101, raider)
+                CombatTestWorld.Funded(4, 70, 32, front != 0 ? new ushort[] { 101, raider, front } : new ushort[] { 101, raider })
             }});
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = config.AtlasOpening });
             AtlasEncounterExport.Attach(game.Manager, game.Match);
             game.Place(game.Units[2], 74, 110);
-            for (int i = game.Units.Length - 2; i < game.Units.Length; i++)
+            for (int i = home.Length; i < game.Units.Length; i++)
                 StationEnemy(game, i, game.Pose(i).Position);
             return game;
         }
@@ -66,6 +66,7 @@ namespace RtsDemo.Tests
             Assert.That(decisions.Select(x => x.Actor), Is.EquivalentTo(new uint[] { 5, 6, 7 }));
             Assert.That(decisions.Count(x => x.Task == AtlasTacticalTask.Defend), Is.EqualTo(1));
             var guard = decisions.Single(x => x.Task == AtlasTacticalTask.Defend);
+            Assert.That(decisions.Single(d => d.Actor == 6).Command.GoalCell, Is.Not.EqualTo(new int2(20, 27)));
             Assert.That(guard.Actor, Is.EqualTo(5u));
             Assert.That(guard.Reason, Is.EqualTo(AtlasTacticalReason.MineThreat));
             Assert.That(guard.Choice.HasMine, Is.True);
@@ -188,6 +189,126 @@ namespace RtsDemo.Tests
             Assert.That(mine.Income.Last().Tick, Is.EqualTo(game.State.Tick));
             Assert.That(after.Sum(x => x.Mass), Is.Positive);
             Assert.That(seat.CombatDeliveries.Any(x => x.DeliveryTick > released), Is.True);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ReserveOrAttackingGroupSendsOneVehicleAndLeavesOthersOnTheFront(bool nearFront)
+        {
+            using var game = Fjord(new ushort[] { 111, 111, 111, 113 }, 113, front: nearFront ? (ushort)118 : (ushort)111);
+            var site = new float2(46, 130);
+            game.Place(game.Units[2], site.x, site.y);
+            game.Place(game.Units[7], 54, 126);
+            StationEnemy(game, 10, new float2(54, nearFront ? 166 : 182));
+            const uint extractor = 3, raider = 10;
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            var seat = observer.Seats[0];
+            using var export = new AtlasEncounterExport(nearFront ? "105-tank" : "105-reserve");
+            export.Sample(game.Manager, game.Match);
+            var departed = new Dictionary<uint, AtlasTacticalDecision>();
+            var latest = new Dictionary<uint, AtlasTacticalDecision>();
+            var fired = new Dictionary<uint, ProjectileEvidence>();
+            AtlasTacticalDecision recall = default, resumed = default;
+            uint raid = 0, arrived = 0, lost = 0, released = 0;
+            float damage = 0, suffered = 0;
+            bool advance = false;
+            while (!game.State.Finished && game.State.Tick < 1800)
+            {
+                if (raid == 0 && game.State.Tick % 15 == 14 && departed.Keys.Count(x => x is 5 or 6 or 7) == 3 &&
+                    departed.Where(x => x.Key is 5 or 6 or 7).All(x =>
+                        math.distance(game.Pose((int)x.Key - 1).Position, x.Value.Position) > 4 &&
+                        (!nearFront || math.distance(game.Pose((int)x.Key - 1).Position, site) > 12.5f)))
+                {
+                    raid = game.State.Tick + 1;
+                    StationEnemy(game, 9, new float2(46, 128));
+                    TestContext.WriteLine($"第 {raid} 刻，在采矿机以南 2 个世界单位处布置敌方侦察车。");
+                }
+                game.StepAiFull();
+                observer.Observe(game.Manager, game.Match);
+                export.Sample(game.Manager, game.Match);
+                uint tick = game.State.Tick;
+                var tasks = Rows<AtlasTacticalDecision>(game);
+                foreach (var order in tasks)
+                {
+                    bool changed = !latest.TryGetValue(order.Actor, out var old) || order.Task != old.Task;
+                    if (changed && (order.Actor <= 8 || order.Task is AtlasTacticalTask.Defend or AtlasTacticalTask.Advance))
+                        TestContext.WriteLine($"第 {tick} 刻，成员 {order.Actor} 位于 {order.Position}，" +
+                            $"执行 {order.Task}，原因 {order.Reason}，指令 {order.Command.GoalCell}。");
+                    if (raid == 0)
+                    {
+                        if (order.Task == AtlasTacticalTask.Advance && order.Choice.Wave > 0)
+                            departed.TryAdd(order.Actor, order);
+                    }
+                    else if (order.Reason == AtlasTacticalReason.MineThreat && recall.Tick == 0)
+                    {
+                        recall = order;
+                        var seen = order.Choice.Observation;
+                        TestContext.WriteLine($"第 {seen.ObservedTick} 刻，{seen.Mask} 发现 {seen.Position}。" +
+                            $"成员 {order.Actor} 从 {old.Task} 改为 {order.Task}，预计 {order.Choice.TravelSeconds:F2} 秒抵达射程。");
+                        advance = tasks.Count(x => x.Task == AtlasTacticalTask.Advance && x.Choice.Wave == old.Choice.Wave) >= 2;
+                        Assert.That(tasks.Count(x => x.Task == AtlasTacticalTask.Defend), Is.EqualTo(1));
+                        Assert.That(order.Previous, Is.EqualTo(old.Command));
+                    }
+                    if (order.Actor == recall.Actor && lost > 0 && resumed.Tick == 0 &&
+                        (!nearFront && order.Task != AtlasTacticalTask.Defend ||
+                            order.Task is AtlasTacticalTask.Assemble or AtlasTacticalTask.Advance)) resumed = order;
+                    latest[order.Actor] = order;
+                }
+                if (raid == 0) continue;
+                if (recall.Actor is >= 5 and <= 7 && arrived == 0 && math.distance(site, game.Pose((int)recall.Actor - 1).Position) <= 12)
+                {
+                    arrived = tick;
+                    TestContext.WriteLine($"第 {tick} 刻，成员 {recall.Actor} 已返回 {game.Pose((int)recall.Actor - 1).Position}。");
+                }
+                foreach (var shot in Rows<ProjectileEvidence>(game))
+                {
+                    if (shot.Kind == ProjectileEvent.Launch && shot.Source == recall.Actor && shot.Target == raider)
+                        fired.Add(shot.Shot, shot);
+                    if (shot.Kind != ProjectileEvent.Hit) continue;
+                    if (shot.Source == raider && shot.Target == extractor) suffered += shot.Damage;
+                    if (shot.Target != raider) continue;
+                    TestContext.WriteLine($"第 {tick} 刻，成员 {shot.Source} 的炮弹 {shot.Shot} 从 {shot.Origin} 发射，" +
+                        $"命中入侵者，造成 {shot.Damage} 点伤害。");
+                    if (fired.TryGetValue(shot.Shot, out var launch) && arrived != 0 && launch.Tick >= arrived)
+                        damage += shot.Damage;
+                }
+                if (Rows<BattlefieldLoss>(game).Any(x => x.SimId == raider)) lost = tick;
+                if (Rows<AtlasTacticalOption>(game).Any(x => x.Actor == recall.Actor &&
+                    x.Reason == AtlasTacticalReason.Released && !x.Eligible)) released = tick;
+                if (lost > 0 && resumed.Tick > 0 && tick > resumed.Tick + 90 &&
+                    seat.CombatDeliveries.Any(x => x.DeliveryTick > resumed.Tick)) break;
+            }
+            var mine = seat.Mines.Single(m => m.SimId == extractor);
+            TestContext.WriteLine($"采矿从第 {mine.IncomeTick} 刻开始，采矿机受伤 {suffered}，回防坦克到场后造成 {damage} 点伤害。" +
+                $"第 {lost} 刻来袭者阵亡，第 {released} 刻解除防守。");
+            Assert.That(raid, Is.Positive);
+            if (!nearFront)
+            {
+                Assert.That(departed.ContainsKey(recall.Actor), Is.False);
+                Assert.That(fired.Count, Is.Positive);
+                Assert.That(suffered, Is.Positive);
+                Assert.That(lost, Is.GreaterThan(recall.Tick));
+                Assert.That(resumed.Tick, Is.GreaterThan(lost));
+                Assert.That(mine.Income.Last().Tick, Is.EqualTo(game.State.Tick));
+                return;
+            }
+            Assert.That(recall.Actor, Is.InRange(5u, 7u));
+            var start = departed[recall.Actor];
+            Assert.That(mine.IncomeTick, Is.InRange(1u, start.Tick));
+            Assert.That(math.distance(start.Position, recall.Position), Is.GreaterThan(4));
+            Assert.That(math.distance(recall.Position, site), Is.GreaterThan(math.distance(start.Position, site)));
+            Assert.That(recall.Choice.Mine, Is.EqualTo(mine.Cell));
+            Assert.That(recall.Choice.Observation.Mask.HasFlag(IntelMask.Optical), Is.True);
+            Assert.That(recall.Written && advance, Is.True);
+            Assert.That(arrived, Is.GreaterThan(recall.Tick));
+            Assert.That(damage, Is.Positive);
+            Assert.That(suffered, Is.Positive);
+            Assert.That(lost, Is.GreaterThan(arrived));
+            Assert.That(released, Is.InRange(lost + 1, lost + 60));
+            Assert.That(resumed.Tick, Is.GreaterThanOrEqualTo(released));
+            Assert.That(mine.Income.Last().Tick, Is.EqualTo(game.State.Tick));
+            Assert.That(seat.CombatDeliveries.Any(x => x.DeliveryTick > resumed.Tick), Is.True);
         }
     }
 }

@@ -10,6 +10,7 @@ namespace RtsDemo.AI
     {
         internal readonly HashSet<int2> GuardedTargets = new();
         internal AtlasInterception Interception;
+        internal Dictionary<uint, int2> MineGuards = new(), PreviousGuards = new();
     }
 
     internal static class AtlasDefense
@@ -17,7 +18,10 @@ namespace RtsDemo.AI
         internal static void Assign(AtlasDispatch d)
         {
             var c = d.Context;
-            d.Memory.GuardedTargets.Clear();
+            var memory = d.Memory;
+            memory.GuardedTargets.Clear();
+            (memory.MineGuards, memory.PreviousGuards) = (memory.PreviousGuards, memory.MineGuards);
+            memory.MineGuards.Clear();
             foreach (var mine in c.Allies)
             {
                 var cell = c.Cell(mine.Pose.Position);
@@ -34,6 +38,13 @@ namespace RtsDemo.AI
                     GuardMine(d, mine, target, enemy);
                 }
             }
+
+            // 记录解除防守的原因，保留本轮指挥权给侦察和主力。
+            foreach (var member in d.Members)
+                if (memory.PreviousGuards.TryGetValue(member.Id, out var prior) &&
+                    (!memory.MineGuards.TryGetValue(member.Id, out var current) || math.any(current != prior)))
+                    d.Offer(member, AtlasTacticalTask.Defend, AtlasTacticalReason.Released,
+                        c.Cell(member.Pose.Position), mine: prior, eligible: false);
 
             foreach (var target in d.Contacts)
             {
@@ -108,7 +119,7 @@ namespace RtsDemo.AI
                 guard = unit;
                 chosen = option;
             }
-            if (chosen.Eligible) d.Assign(guard, chosen);
+            if (chosen.Eligible && d.Assign(guard, chosen)) d.Memory.MineGuards.Add(guard.Id, cell);
         }
     }
 }
