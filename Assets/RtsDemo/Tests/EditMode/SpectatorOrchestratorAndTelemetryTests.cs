@@ -19,6 +19,7 @@ namespace RtsDemo.Tests
         [TestCase(AiEventKind.MineAwaitingFunds, "Mine needs resources")]
         [TestCase(AiEventKind.MineBudgetDeferred, "Saving for a mine")]
         [TestCase(AiEventKind.GeneratorAwaitingEnergy, "Need energy to rebuild")]
+        [TestCase(AiEventKind.FactoryAwaitingFunds, "Factory needs resources")]
         public void WaitingReasonsAreReadableInBothTheFeedAndTheEventList(AiEventKind kind, string label)
         {
             var entry = new AiDoctrineEvent { Faction = Faction.Atlas, EventKind = kind };

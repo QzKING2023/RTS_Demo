@@ -533,6 +533,7 @@ namespace RtsDemo.Presentation
             AiEventKind.MineAwaitingFunds => "Mine needs resources",
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
             AiEventKind.GeneratorAwaitingEnergy => "Need energy to rebuild",
+            AiEventKind.FactoryAwaitingFunds => "Factory needs resources",
             _ => kind.ToString()
         };
 

@@ -23,10 +23,12 @@ namespace RtsDemo.Tests
             using (var game = new SpectatorEntryFixture(config))
             {
                 live.Attach(game.Manager, game.Match);
+                using var activity = new AtlasFactoryActivity(game.Manager, game.Match);
                 while (game.State.Tick < limit && !game.State.Finished)
                 {
                     game.Step();
                     live.Observe(game.Manager, game.Match);
+                    activity.Observe();
                     expected.Add(TickDigest.Capture(game.Manager, game.Match));
                 }
                 end = game.State;
@@ -34,6 +36,7 @@ namespace RtsDemo.Tests
                 {
                     var evidence = new AtlasReinforcementEvidence(live.Seats[index], beforeDamage: false);
                     evidence.Write(config, -1, end);
+                    activity.Write(config, -1, index);
                     evidence.CheckSettlement();
                 }
             }
