@@ -15,6 +15,7 @@ namespace RtsDemo.AI
             Friendly = new int[lastSeen.Length];
             Threat = new int[lastSeen.Length];
         }
+        internal bool AwaitingMineFunds;
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
         internal bool Explored(int2 cell) => lastSeen[Index(cell)] != 0;
         public int Index(int2 cell) => cell.y * size.x + cell.x;
