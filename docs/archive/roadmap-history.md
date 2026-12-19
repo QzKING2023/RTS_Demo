@@ -11,6 +11,7 @@
 - [Atlas 实现计划书](../atlas-implementation-plan.md)提交审阅。12 月 27 日仍为首个可视观战版目标，正式规则与毕业设计模型实验另行验收。
 - 设计者随后确认计划。三阵营全部完成且规则 AI 通过实战验收后，再启动 Transformer 训练和接入。以本地基线 `f3efc36` 整理了[规格拆分建议](../atlas-specs/README.md)与[首份开矿草案](../atlas-specs/first-mine.md)，待核对范围和依赖。
 - 设计者确认[普通 AI、高级 AI 与四种打法](../ai/playstyles.md)的方向。建议先让三个阵营的普通 AI 通过实战验收，再用均衡打法验证高级 AI。当前观战版范围与 Transformer 训练条件不变。
+- 设计者确认[原图开矿与恢复收入](../atlas-specs/first-mine.md)验收通过，以 `codex/92-integration` 的 `a43f0f6` 继续。[第二处矿和连续增援](../atlas-specs/second-mine.md)本地代码 `2b7cd74` 已完成复验，40 次受控观察全部达标，首份规格 200 行逐席账目与验收记录一致。待设计者审阅，尚未启动下一份规格。
 
 ## 一、三维建模批次验收归档（2026-12-15 ～ 2026-12-17）
 

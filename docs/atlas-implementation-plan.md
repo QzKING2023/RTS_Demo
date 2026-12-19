@@ -1,6 +1,6 @@
 # Atlas 实现计划书
 
-**设计者已确认本计划、[规格拆分方向](atlas-specs/README.md)和 AI 开发顺序。** 首个可视观战版的[原图开矿与恢复收入](atlas-specs/first-mine.md)已通过验收。接下来检查第二处矿的收入能否支持连续增援。三阵营普通 AI 均通过验收后再开发高级 AI，当前暂不训练或接入 Transformer。
+**设计者已确认本计划、[规格拆分方向](atlas-specs/README.md)和 AI 开发顺序。** 首个可视观战版的[原图开矿与恢复收入](atlas-specs/first-mine.md)已通过验收。[第二处矿和连续增援](atlas-specs/second-mine.md)已完成本地复验，待设计者审阅。三阵营普通 AI 均通过验收后再开发高级 AI，当前暂不训练或接入 Transformer。
 
 阿特拉斯重工（Atlas）｜基础规则、阵营实现与第一版完整对战 AI
 
@@ -260,4 +260,4 @@
 | 什么算第一版 AI 通过 | 规则 AI 独立完赛，给出逐席恢复、协作和公平证据。时长只作观察，8 场用于功能验收 | 不用脚本指定胜负，不能据此宣称已经平衡或证明模型优于规则 |
 | 何时接入 Transformer | 三阵营全部完成、规则 AI 的实战表现通过验收后，再启动训练和接入 | 保留旧的第一笔订单配对实验。当前版本不制作训练数据集，不训练或加载权重 |
 
-**[第一份规格](atlas-specs/first-mine.md)已经通过验收。** 从本地 `codex/92-integration` 的 `a43f0f6` 继续[第二处矿和连续增援（规格 #97）](https://github.com/QzKING2023/RTS_Demo/issues/97)。保留开局回归，分别验证实际出兵、增援费用和受损后的恢复。后续按[观战版交付顺序](atlas-specs/README.md#spectator)逐份审阅。
+**[第一份规格](atlas-specs/first-mine.md)已经通过验收。** 以本地 `codex/92-integration` 的 `a43f0f6` 为基线，[第二处矿和连续增援（规格 #97）](atlas-specs/second-mine.md)已在 `codex/97-integration` 复验，含首份规格的全部回归。下一步是设计者审阅本轮的交付、出资和恢复记录。通过后再按[观战版交付顺序](atlas-specs/README.md#spectator)展开矿区遭遇和换路反攻。

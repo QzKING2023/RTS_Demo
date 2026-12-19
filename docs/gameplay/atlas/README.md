@@ -2,7 +2,7 @@
 
 [首版路线图](../../../ROADMAP.md#从这里继续) · [阵营交付清单](../README.md#每个阵营的交付清单) · [02A 全局框架汇总](../framework.md) · [阿特拉斯阵营基础](../atlas.md)
 
-**2026 年 12 月 18 日 · [Atlas 实现计划书](../../atlas-implementation-plan.md)已确认。** 十二个分册给出玩法设计与首轮参数。工程范围见[规格拆分建议](../../atlas-specs/README.md)，首份从[原图开矿](../../atlas-specs/first-mine.md)开始。
+**2026 年 12 月 18 日 · [Atlas 实现计划书](../../atlas-implementation-plan.md)已确认。** 十二个分册给出玩法设计与首轮参数。工程范围见[规格拆分](../../atlas-specs/README.md)。[原图开矿](../../atlas-specs/first-mine.md)已通过验收，[第二处矿和连续增援](../../atlas-specs/second-mine.md)待审阅。
 
 **2026-12-17 · [第 2 批空军建模（16 款）](../../replays/atlas/batch2/README.md)已全部验收**：T3 重型对地攻击炮艇（140）的两座六联装火箭巢造型已定稿并预留 `12` 个发射挂点；现阶段[空军参数表](air.md#16-款产品)仍按双管机炮核算其基础火力，火箭巢的独立瞄准与伤害规则留待后续平衡迭代。
 

@@ -6,10 +6,10 @@
 
 ## 从这里继续
 
-**2026 年 12 月 18 日 · [Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。** 这一版由规则 AI 负责整场对局。阿特拉斯重工、晶格网络、融聚母群全部完成，且三阵营规则 AI 的实战表现通过验收后，再启动 Transformer 训练与接入。保留开发基线 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
+**2026 年 12 月 18 日 · 首个可视观战版正在开发 Atlas 普通 AI。** [实现计划](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。先完成阿特拉斯重工、晶格网络与融聚母群的普通 AI，三个阵营均通过实战验收后再开发高级 AI。暂不训练或接入 Transformer。保留本地 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
 
 - **[首份开矿规格](docs/atlas-specs/first-mine.md)已通过设计者验收。** 本地 `codex/92-integration` 的 `a43f0f6` 是新开发基线。四张原图的受控开局和实战各观察 40 次，全部在 60 秒内取得采矿收入。最近施工站位受阻、工程兵阵亡和唯一采矿机被毁后均能恢复收入。
-- **[第二处矿和连续增援（规格 #97）](https://github.com/QzKING2023/RTS_Demo/issues/97)正在本地开发。** 从已验收的开局追到第二处矿投产、两轮作战单位交付和实际付款，另查断电和唯一母厂被毁后的恢复。集成分支为 `codex/97-integration`。
+- **[第二处矿和连续增援](docs/atlas-specs/second-mine.md)已完成本地复验，等设计者审阅。** 集成分支 `codex/97-integration` 的代码提交为 `2b7cd74`。四张原图共 20 个出生位置，两个种子合计 40 次，每次都在队伍首次受到干扰前让两处矿同时产出，交付两轮作战单位，并核实新矿收入用于生产。资源和施工条件允许时，断电后能继续交付原订单，唯一的通用母厂（108）被毁后能重建并重新出兵。下一份“矿区遭遇和换路反攻”尚未启动。
 
 - **旧版开局对照。** [四张地图](docs/maps/competitive-map-pack.md)的 8 场 Atlas 对局均未决。首次看到出生矿时，[22 个席位把余款投给了坦克，另 18 个席位已经付不起采矿机](docs/atlas-implementation-plan.md#opening)。仅在临时副本把每席一处矿移近后，8 场有 7 场自然结束。新版继续使用原图。
 - **玩法设计已确认，正式规则待实现。** [全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。Atlas 从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号。晶格网络与融聚母群的兵种、补充规则和视觉规范见[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
@@ -46,7 +46,7 @@
 | 里程碑节点 | 当前状态 | 验收时须交付的核心证据 |
 | --- | --- | --- |
 | **G0　选题与研究范围** | [技术范围已确认](docs/ai/02-first-experiment.md)，[正式题名与校方日程待定](docs/capstone.md) | 明确暂拟与正式论文题名状态、模型决策权限边界、核心实验问题、仿真规则版本与基线对照方法（校方流程单独记录，技术原型先行）。 |
-| **首个可视观战版** | [目标 12 月 27 日交付](#首个可视观战版)，地图已接入，普通对局未通过 | 单阵营规则 AI 在 1v1 至 4v4 四张对应规模地图上自主完赛，留存 Windows 独立构建包、逐图完赛记录与关键交战画面。 |
+| **首个可视观战版** | [目标 12 月 27 日交付](#首个可视观战版)，[原图开矿已验收，连续增援待审阅](docs/atlas-specs/second-mine.md)，Windows 逐图完赛待验收 | 单阵营规则 AI 在 1v1 至 4v4 四张对应规模地图上自主完赛，留存 Windows 独立构建包、逐图完赛记录与关键交战画面。 |
 | **G1　原型可行性** | [第一笔订单配对可复现](docs/ai/03a/README.md)，训练待三阵营及规则 AI 通过验收 | 用 C0 仿真采样并训练轻量级 Transformer，在 Unity 内加载模型权重。与同一局面、同一权限下的规则策略对照，核实模型改变了实际受理的订单，记录后续战果。 |
 | **G2　中期检查版** | 待原型可行性验证 | 演示一场可完整复现的 Atlas 1v1 对局，展示模型策略与规则策略的行为对照、初步训练指标以及一次关键生产或升阶决策的实战后果。 |
 | **G3　毕业设计交付版** | 待 Atlas 训练与实战验证 | 阶段 03B（Atlas 训练与实战验证）验收通过。归档可运行构建包、训练源码、Atlas 模型权重、选择生产兵种与升级工厂的典型判例、独立测试集结果、完整复现步骤、实验分析及[毕业论文支撑材料](docs/capstone.md#实验与交付材料)。 |
