@@ -625,6 +625,75 @@ namespace RtsDemo.Tests
             Assert.That(reports[0].ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeferringAnExposedMineStillAllowsEmergencyRebuilding(bool loseFactory)
+        {
+            using var game = Fjord();
+            var manager = game.Manager;
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(manager, game.Match);
+            var seat = ledger.Seats[0];
+            void Step()
+            {
+                game.StepAiFull();
+                ledger.Observe(manager, game.Match);
+            }
+            while (!game.State.Finished && game.State.Tick < 7200 &&
+                !game.Events.Any(e => e.SeatIndex == 0 && e.EventKind == AiEventKind.MineExpansionDeferred)) Step();
+            var pause = game.Events.Single(e => e.SeatIndex == 0 && e.EventKind == AiEventKind.MineExpansionDeferred);
+            Assert.That(pause.Tick, Is.EqualTo(game.State.Tick));
+            Assert.That(seat.SecondIncomeTick, Is.Positive);
+
+            // 只模拟战损。保留原先的侦察、库存、生产订单和建设者位置。
+            int product = loseFactory ? 108 : 107;
+            using var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(Health), typeof(UnitSeatTeam));
+            using (var units = query.ToEntityArray(Unity.Collections.Allocator.Temp))
+            {
+                var lost = units.ToArray().Where(u => manager.GetComponentData<UnitSeatTeam>(u).SeatIndex == 0 &&
+                    manager.GetComponentData<UnitIdentity>(u).UnitId == product &&
+                    manager.GetComponentData<Health>(u).Current > 0).ToArray();
+                if (loseFactory) Assert.That(lost, Has.Length.EqualTo(1));
+                else Assert.That(lost.Length, Is.GreaterThanOrEqualTo(2));
+                foreach (var unit in lost) manager.SetComponentData(unit, new Health());
+            }
+            Step();
+            var loss = game.State.Tick;
+            for (int i = 0; i < 30; i++) Step();
+            if (!loseFactory)
+            {
+                // 战损时库存不足，先核对回收指令，实际开工必须等资金和施工者就绪。
+                Assert.That(game.Events.Any(e => e.SeatIndex == 0 && e.Tick >= loss &&
+                    e.EventKind == AiEventKind.MineIncomeInterrupted), Is.True);
+                Assert.That(game.Events.Any(e => e.SeatIndex == 0 && e.Tick >= loss &&
+                    e.EventKind == AiEventKind.MineAwaitingFunds), Is.True);
+                Assert.That(game.Events.Any(e => e.SeatIndex == 0 && e.Tick >= loss &&
+                    e.EventKind == AiEventKind.ReclaimAssigned), Is.True);
+                while (!game.State.Finished && game.State.Tick < 7200 && !game.Events.Any(e =>
+                    e.SeatIndex == 0 && e.EventKind == AiEventKind.ConstructionOrdered &&
+                    e.UnitId == product && e.Tick >= loss)) Step();
+                Assert.That(seat.Ticks.Any(t => t.Tick >= loss && t.Reclaimed > 0), Is.True);
+            }
+            var build = game.Events.First(e => e.SeatIndex == 0 && e.EventKind == AiEventKind.ConstructionOrdered &&
+                e.UnitId == product && e.Tick >= loss);
+            if (loseFactory) Assert.That(build.Tick, Is.InRange(loss, loss + 30));
+            WorkOrder Order() => Trace<WorkOrder>(game).Single(o => o.Id == build.OrderId);
+            while (!game.State.Finished && game.State.Tick < build.Tick + 450 && Order().Status != WorkStatus.Complete)
+                Step();
+            Assert.That(Order().Status, Is.EqualTo(WorkStatus.Complete));
+            Step();
+            if (!loseFactory)
+            {
+                var mine = seat.Mines.Single(m => m.OrderId == build.OrderId);
+                Assert.That(mine.IncomeTick, Is.EqualTo(game.State.Tick));
+                Assert.That(game.Events.Any(e => e.SeatIndex == 0 && e.EventKind == AiEventKind.MineIncomeRestored &&
+                    e.Tick == mine.IncomeTick), Is.True);
+            }
+            string name = loseFactory ? "通用母厂" : "采矿机";
+            TestContext.WriteLine($"第 {pause.Tick} 刻暂缓开矿，第 {loss} 刻失去{name}，第 {build.Tick} 刻重建，" +
+                $"第 {game.State.Tick - 1} 刻完工。");
+        }
+
         [Test]
         public void ACoastalRallyUsesARealDepartureWhenTheSearchCentreIsBehindTheDefence()
         {
