@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
@@ -42,31 +40,36 @@ namespace RtsDemo.Tests
             }
 
             var replay = new AtlasSettlementObserver();
-            var actual = new List<TickDigest>();
-            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-            try
-            {
-                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
-                using var batch = BatchMatchRunner.Start(request, path);
-                batch.MatchStarted += replay.Attach;
-                batch.TickCompleted += replay.Observe;
-                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
-                batch.Advance(limit);
-                Assert.That(batch.Error, Is.Null);
-                Assert.That(batch.Status, Is.EqualTo(end.Finished ? BatchRunStatus.Completed : BatchRunStatus.Running));
-                Assert.That(batch.FirstOrders, Is.Null);
-            }
-            finally { if (File.Exists(path)) File.Delete(path); }
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, limit, replay, end.Finished);
 
             Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+            CollectionAssert.AreEqual(live.RejectedCommands, replay.RejectedCommands);
             foreach (byte index in config.GetAiControlledSeatIndices())
                 CheckEvidence(live.Seats[index], replay.Seats[index]);
+        }
+
+        internal static void CheckDecisions(AtlasSeatTimeline live, AtlasSeatTimeline replay)
+        {
+            Assert.That(replay.Decisions.Count, Is.EqualTo(live.Decisions.Count));
+            for (int i = 0; i < live.Decisions.Count; i++)
+            {
+                var a = live.Decisions[i];
+                var b = replay.Decisions[i];
+                string label = $"Seat {a.Decision.Seat} tick {a.Decision.Tick} factory {a.Decision.Factory}";
+                Assert.That(b.Decision, Is.EqualTo(a.Decision), label);
+                CollectionAssert.AreEqual(a.Candidates, b.Candidates, label);
+                CollectionAssert.AreEqual(a.Excluded, b.Excluded, label);
+                Assert.That(b.Receipt, Is.EqualTo(a.Receipt), label);
+                Assert.That(b.Outcome?.Order.Id, Is.EqualTo(a.Outcome?.Order.Id), label);
+            }
         }
 
         // The simulation digest deliberately omits the opt-in settlement buffers.
         static void CheckEvidence(AtlasSeatTimeline live, AtlasSeatTimeline replay)
         {
             var seat = $"Seat {live.End.SeatIndex}";
+            CheckDecisions(live, replay);
+            Assert.That(live.Decisions.Count(d => d.Outcome != null), Is.EqualTo(live.Orders.Count), seat);
             Assert.That((replay.FirstHit, replay.FirstDamage, replay.FirstLoss, replay.FirstShieldHit, replay.EliminationTick),
                 Is.EqualTo((live.FirstHit, live.FirstDamage, live.FirstLoss, live.FirstShieldHit, live.EliminationTick)), seat);
             Assert.That(replay.Ticks, Is.EqualTo(live.Ticks), seat);

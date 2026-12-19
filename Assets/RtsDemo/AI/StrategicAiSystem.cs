@@ -82,6 +82,11 @@ namespace RtsDemo.AI
         {
             using var stageScope = StageDiagnostics.Measure(Stage.StrategicAI);
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
+            if (EntityManager.HasBuffer<AtlasFactoryDecision>(match))
+            {
+                EntityManager.GetBuffer<AtlasFactoryDecision>(match).Clear();
+                EntityManager.GetBuffer<AtlasFactoryOption>(match).Clear();
+            }
             var state=EntityManager.GetComponentData<MatchState>(match);
             if(state.Finished) return;
             if(match!=lastMatch)

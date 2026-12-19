@@ -89,6 +89,32 @@ namespace RtsDemo.AI
             product.Combat.MassCost <= Available.x && product.Combat.EnergyCost > Available.y &&
             product.Combat.EnergyCost <= c.Observation.Economy.EnergyStored;
 
+        // A second crew competes for the last battery charge just like a factory.
+        // Only protect a reachable plant. Mining can still supply missing mass.
+        uint protectedGenerator;
+        bool ProtectPendingGenerator(ushort generatorId)
+        {
+            var economy = c.Observation.Economy;
+            if (Generation.y > 0 || !PowerPending || economy.EnergyStalled ||
+                Upkeep == 0 && Available.x >= 0 && Available.y > .01f ||
+                !c.Catalog.Value.TryGetById(generatorId, out var plant)) return false;
+            float least = float.PositiveInfinity;
+            foreach (var order in work.Values)
+            {
+                if (order.Kind != WorkKind.Construction || order.UnitId != generatorId || order.Id == 0 ||
+                    order.Progress >= 1 || Rate(order, true).y <= 0) continue;
+                var due = Remaining(order, plant);
+                if (due.y > economy.EnergyStored + .00003f || Generation.x == 0 && due.x > economy.MassStored + .00003f ||
+                    due.y > least || due.y == least && order.Id >= protectedGenerator) continue;
+                protectedGenerator = order.Id;
+                least = due.y;
+            }
+            if (protectedGenerator == 0) return false;
+            SetConsumers(true);
+            ChangeWork(true);
+            return true;
+        }
+
         bool WaitingForGeneratorEnergy(ushort generatorId, out UnitDefinitionBlob plant)
         {
             plant = default;
@@ -107,7 +133,8 @@ namespace RtsDemo.AI
         // reservation. An invalid site must not keep a line paused indefinitely.
         internal void ResumeWork(StrategicPlan plan)
         {
-            if (c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
+            if (protectedGenerator != 0 ||
+                c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
             if (!plan.Recovery && math.any(Paused > 0) && !(Generation.x == 0 && IncomePending && Available.x < 0))
                 ChangeWork(false);
         }
@@ -126,6 +153,7 @@ namespace RtsDemo.AI
                     c.Commands.Emit(AiEventKind.GeneratorAwaitingEnergy, def:plant);
                 influence.AwaitingGeneratorEnergy = stranded;
                 if (stranded) return;
+                if (ProtectPendingGenerator(generatorId)) return;
             }
             if (economy.EnergyStalled && ActiveDemand.y > supply)
             {
@@ -170,7 +198,9 @@ namespace RtsDemo.AI
             foreach (int index in c.Orders.Active)
             {
                 var order = orders[index];
-                if (order.SeatIndex != c.Seat.SeatIndex || order.Status != (pause ? WorkStatus.Active : WorkStatus.Paused) ||
+                bool protecting = order.Id != 0 && order.Id == protectedGenerator;
+                bool suspend = pause && !protecting;
+                if (order.SeatIndex != c.Seat.SeatIndex || order.Status != (suspend ? WorkStatus.Active : WorkStatus.Paused) ||
                     !builders.Exists(b => work.TryGetValue(b.Id, out var assigned) && assigned.Id == order.Id) ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 float2 remaining = Remaining(order, product);
@@ -185,12 +215,12 @@ namespace RtsDemo.AI
                         c.Observation.Economy.EnergyStored <= remaining.y * (1 - surplus / draw) + .01f)) continue;
                 }
                 else if (generatorId != 0) continue;
-                order.Status = pause ? WorkStatus.Paused : WorkStatus.Active;
+                order.Status = suspend ? WorkStatus.Paused : WorkStatus.Active;
                 orders[index] = order;
                 foreach (var actor in builders)
                     if (work.TryGetValue(actor.Id, out var prior) && prior.Id == order.Id) work[actor.Id] = order;
-                Paused += pause ? remaining : -remaining;
-                c.Commands.Emit(pause ? AiEventKind.DemandPaused : AiEventKind.DemandResumed, order: order.Id);
+                Paused += suspend ? remaining : -remaining;
+                c.Commands.Emit(suspend ? AiEventKind.DemandPaused : AiEventKind.DemandResumed, order: order.Id);
             }
         }
     }

@@ -6,15 +6,6 @@ namespace RtsDemo.AI
 {
     internal static class DepositPlanning
     {
-        internal static bool Occupied(DoctrineContext c, WorkOrder order)
-        {
-            // Only allied and optically identified structures enter this index. An anonymous
-            // contact or a passing unit never forfeits the resources already invested.
-            return order.Kind == WorkKind.Construction && c.Catalog.Value.TryGetById(order.UnitId, out var product) &&
-                product.Economy.ExtractionRate > 0 && (c.Structures.Contains(c.Cell(order.Position)) ||
-                !c.Free(product, order.Position, structuresOnly:true));
-        }
-
         // A builder needs a route to a working position, not to the extractor's footprint.
         internal static bool Select(DoctrineContext c, FriendlyUnit builder, ushort extractor, bool mobile,
             out int2 deposit, out int2? approach, System.Func<DoctrineContext, float2, bool> anchored = null)

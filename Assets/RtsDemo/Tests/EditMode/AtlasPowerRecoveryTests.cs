@@ -33,6 +33,7 @@ namespace RtsDemo.Tests
             }, 32, 12, deposits: new[] { new int2(3, 5), new int2(5, 3) });
             readonly AtlasSettlementObserver observer = new();
             public readonly Decisions Decisions = new();
+            public uint FirstGenerator, SecondGenerator, Engineer;
             public AtlasSeatTimeline Seat => observer.Seats[0];
             public FactoryOrderOutcome Tank => Seat.Orders[0];
             public uint Tick => Game.State.Tick;
@@ -77,9 +78,9 @@ namespace RtsDemo.Tests
                 Build(107, new float2(14, 22));
                 Build(107, new float2(22, 14));
                 var factory = Build(108, new float2(30, 22));
-                var first = Build(109, new float2(22, 30));
-                Build(106, new float2(18, 18));
-                var second = Build(109, new float2(26, 26));
+                FirstGenerator = Build(109, new float2(22, 30));
+                Engineer = Build(106, new float2(18, 18));
+                SecondGenerator = Build(109, new float2(26, 26));
                 Assert.That(Seat.SecondIncomeTick, Is.Positive);
                 Assert.That(Seat.End.MassStored, Is.EqualTo(108).Within(.01));
                 Assert.That(Seat.End.EnergyStored, Is.EqualTo(72).Within(.01));
@@ -95,11 +96,26 @@ namespace RtsDemo.Tests
                 Assert.That(Seat.End.EnergyStallTicks, Is.Zero);
 
                 // All subsequent orders come from the ordinary Atlas AI.
-                if (surviving < 2) Game.Manager.SetComponentData(Game.Find(second), new Health());
-                if (surviving < 1) Game.Manager.SetComponentData(Game.Find(first), new Health());
+                LoseGenerators(surviving);
                 Game.Ai.Registry.Register(Decisions);
                 TestContext.WriteLine(FormattableString.Invariant(
                     $"version={version} plants={surviving} tick={Tick} stored={Seat.End.MassStored:R}/{Seat.End.EnergyStored:R} factory={factory} order={Tank.Order.Id} accepted={Tank.AcceptedTick} paid={Tank.Order.InvestedMass:R}/{Tank.Order.InvestedEnergy:R}"));
+            }
+
+            public void LoseGenerators(int surviving)
+            {
+                if (surviving < 2) Game.Manager.SetComponentData(Game.Find(SecondGenerator), new Health());
+                if (surviving < 1) Game.Manager.SetComponentData(Game.Find(FirstGenerator), new Health());
+            }
+
+            public int StartGenerator(uint builder, float2 site)
+            {
+                int index = Game.Orders.Length;
+                uint id = (uint)index + 1;
+                Game.Orders.Add(new WorkOrder { Id = id, ProducerId = builder, Kind = WorkKind.Construction,
+                    UnitId = 109, Position = site });
+                Game.Manager.SetComponentData(Game.Find(builder), new WorkAssignment { OrderId = id });
+                return index;
             }
 
             public WorkOrder ReachStall()
@@ -201,6 +217,11 @@ namespace RtsDemo.Tests
             Assert.That(s.Tank.Order.Status, Is.EqualTo(WorkStatus.Paused));
             var pause = s.Game.Events.Single(e => e.EventKind == AiEventKind.DemandPaused && e.OrderId == paid.Id);
             Assert.That(pause.Tick, Is.EqualTo(stalled + 1));
+            var rescue = s.Seat.Decisions.Single(d => d.Decision.Tick == pause.Tick);
+            Assert.That(rescue.Decision.Task, Is.EqualTo(AtlasFactoryTask.PowerRecovery));
+            Assert.That(rescue.Decision.CurrentOrder, Is.EqualTo(paid.Id));
+            Assert.That(rescue.Candidates, Is.Empty);
+            Assert.That(rescue.Receipt.HasValue, Is.False);
 
             uint restored = 0;
             for (int i = 0; i < 1500 && s.Tank.DeliveryTick == 0; i++)
@@ -223,6 +244,81 @@ namespace RtsDemo.Tests
             TestContext.WriteLine($"pause={pause.Tick} restored={restored} resumed={resume.Tick} supply={s.Seat.End.EnergyGeneration}");
             s.CheckNewGenerators();
             s.CheckDelivery();
+        }
+
+        [Test]
+        public void LosingAllPowerFinishesOneAffordableGeneratorBeforeResumingOtherPaidWork()
+        {
+            using var s = new Scenario();
+            s.Begin(2, 105);
+            // The engineer's older order will need 110 energy, the core's 100, the tank's 80.
+            int other = s.StartGenerator(s.Engineer, new float2(14, 18));
+            int nearest = s.StartGenerator(s.Game.Manager.GetComponentData<SimId>(s.Game.Units[0]).Value, new float2(22, 26));
+            for (int i = 0; i < 15; i++) s.Step(false);
+            var paid = s.Tank.Order;
+            var construction = s.Game.Orders[other];
+            Assert.That(s.Seat.End.EnergyStored, Is.EqualTo(110).Within(.01));
+            Assert.That(s.Game.Orders[nearest].InvestedEnergy, Is.EqualTo(20).Within(.001));
+            Assert.That(construction.InvestedEnergy, Is.EqualTo(10).Within(.001));
+            s.LoseGenerators(0);
+
+            for (int i = 0; i < 75; i++)
+            {
+                s.Step();
+                Assert.That(s.Tank.Order.Status, Is.EqualTo(WorkStatus.Paused));
+                Assert.That(s.Tank.Order.InvestedMass, Is.EqualTo(paid.InvestedMass));
+                Assert.That(s.Tank.Order.InvestedEnergy, Is.EqualTo(paid.InvestedEnergy));
+                Assert.That(s.Game.Orders[other].InvestedEnergy, Is.EqualTo(construction.InvestedEnergy));
+            }
+            Assert.That(s.Game.Orders[nearest].Status, Is.EqualTo(WorkStatus.Complete));
+            for (int i = 0; i < 1800 && s.Tank.DeliveryTick == 0; i++) s.Step();
+            Assert.That(s.Game.Orders[other].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(s.Seat.End.EnergyStallTicks, Is.Zero);
+            s.CheckDelivery();
+        }
+
+        [Test]
+        public void AGeneratorRunningLowOnMassKeepsItsBudgetUntilItFinishes()
+        {
+            var seat = CombatTestWorld.Funded(0, 5, 5, 101, 107, 108, 109);
+            seat.StartingMass = 44;
+            using var game = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 5) },
+                32, 12, deposits: new[] { new int2(3, 5) });
+            game.Place(game.Units[1], 14, 22);
+            game.Place(game.Units[2], 30, 22);
+            game.Place(game.Units[3], 22, 30);
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            game.Orders.Add(new WorkOrder { Id = 1, ProducerId = 1, Kind = WorkKind.Construction,
+                UnitId = 109, Position = new float2(22, 26) });
+            StreamingEconomyTests.Assign(game, 0, 1);
+            game.Manager.GetBuffer<FactoryRetoolCommand>(game.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 3, NewOrderId = 2, TargetUnitId = 111, ExitPosition = new float2(38, 22)
+            });
+            void Step(bool ai)
+            {
+                if (ai) game.StepAiFull();
+                else game.StepFull();
+                observer.Observe(game.Manager, game.Match);
+            }
+            for (int i = 0; i < 15; i++) Step(false);
+            var tank = observer.Seats[0].Orders.Single();
+            var paid = tank.Order;
+            Assert.That(paid.InvestedMass, Is.Positive);
+            Assert.That(game.Economy[0].EnergyStored, Is.GreaterThan(240));
+            Assert.That(game.Economy[0].MassStored, Is.InRange(30f, 35f));
+            game.Kill(3);
+            for (int i = 0; i < 75; i++) Step(true);
+            Assert.That(game.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(tank.Order.InvestedMass, Is.EqualTo(paid.InvestedMass));
+            Assert.That(tank.Order.InvestedEnergy, Is.EqualTo(paid.InvestedEnergy));
+            for (int i = 0; i < 600 && tank.DeliveryTick == 0; i++) Step(true);
+            Assert.That(tank.DeliveryTick, Is.GreaterThan(90));
+            Assert.That(tank.Payments.Sum(p => p.Mass), Is.EqualTo(35).Within(.001));
+            Assert.That(tank.Payments.Sum(p => p.Energy), Is.EqualTo(120).Within(.001));
         }
 
         [Test]

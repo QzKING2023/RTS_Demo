@@ -108,6 +108,11 @@ namespace RtsDemo.AI
         {
             var proposal = Quote(actor, actor.Definition, kind, upgrade: tier + 1);
             if (tier == TechTier.Experimental || !CanFund(proposal)) return false;
+            return PrefersUpgrade(plan, actor, tier, proposal);
+        }
+
+        internal bool PrefersUpgrade(StrategicPlan plan, FriendlyUnit actor, TechTier tier, in WorkQuote proposal)
+        {
             if (plan.TargetTier > tier) return true;
             if (NeedsRecovery) return false;
 

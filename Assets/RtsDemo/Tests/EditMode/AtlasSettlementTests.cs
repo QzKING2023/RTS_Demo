@@ -20,6 +20,7 @@ namespace RtsDemo.Tests
         {
             var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
             var expected = new List<TickDigest>();
+            bool finished;
             using (var game = new SpectatorEntryFixture(config))
             {
                 while (!game.State.Finished && game.State.Tick < 5400)
@@ -27,23 +28,11 @@ namespace RtsDemo.Tests
                     game.Step();
                     expected.Add(TickDigest.Capture(game.Manager, game.Match));
                 }
+                finished = game.State.Finished;
             }
 
             var observer = new AtlasSettlementObserver();
-            var actual = new List<TickDigest>();
-            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
-            try
-            {
-                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
-                using var batch = BatchMatchRunner.Start(request, path);
-                batch.MatchStarted += observer.Attach;
-                batch.TickCompleted += observer.Observe;
-                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
-                batch.Advance(5400);
-                Assert.That(batch.Error, Is.Null);
-                Assert.That(batch.FirstOrders, Is.Null);
-            }
-            finally { if (File.Exists(path)) File.Delete(path); }
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, 5400, observer, finished);
 
             Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
             foreach (var index in config.GetAiControlledSeatIndices())
@@ -130,6 +119,56 @@ namespace RtsDemo.Tests
             orders.ElementAt(0).InvestedEnergy += extraEnergy;
             Assert.Throws<InvalidOperationException>(() => observer.Observe(game.Manager, game.Match));
             Assert.That(observer.Seats[0].CombatDeliveries, Is.Empty);
+        }
+
+        [TestCase(WorkStatus.Canceled, nameof(ProductionDelivery))]
+        [TestCase(WorkStatus.Canceled, nameof(WorkOrder.InvestedMass))]
+        [TestCase(WorkStatus.Canceled, nameof(WorkOrder.InvestedEnergy))]
+        [TestCase(WorkStatus.Canceled, nameof(WorkOrder.Status))]
+        [TestCase(WorkStatus.Complete, nameof(WorkOrder.InvestedMass))]
+        [TestCase(WorkStatus.Complete, nameof(WorkOrder.InvestedEnergy))]
+        [TestCase(WorkStatus.Complete, nameof(WorkOrder.Status))]
+        public void AFinalFactoryOrderCannotBeChangedOrDeliveredLater(WorkStatus final, string field)
+        {
+            using var game = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 3, 3, 101, 108, 111),
+                CombatTestWorld.Funded(4, 14, 3) }, configure: unit => unit.Combat.MoveSpeed = 0);
+            game.Place(game.Units[0], 6, 14);
+            game.Place(game.Units[1], 14, 14);
+            game.Place(game.Units[2], 10, 10);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            for (int tick = 1; tick <= 95; tick++)
+            {
+                if (tick == 1 || final == WorkStatus.Canceled && tick == 16)
+                    game.Manager.GetBuffer<FactoryRetoolCommand>(game.Match).Add(new FactoryRetoolCommand
+                    {
+                        FactorySimId = 2, NewOrderId = (uint)tick, TargetUnitId = 111,
+                        ExitPosition = tick == 1 ? new float2(18, 14) : new float2(22, 14)
+                    });
+                game.StepEconomy();
+                observer.Observe(game.Manager, game.Match);
+            }
+            var original = observer.Seats[0].Orders[0];
+            Assert.That(original.Order.Status, Is.EqualTo(final));
+            Assert.That(original.DeliveryTick, Is.EqualTo(final == WorkStatus.Canceled ? 0 : 90));
+            game.StepEconomy();
+            var orders = game.Orders;
+            switch (field)
+            {
+                case nameof(ProductionDelivery):
+                    // First delivery claimed for the canceled order, matching both
+                    // owner and model, with an entity never seen in a delivery.
+                    game.Manager.GetBuffer<ProductionDelivery>(game.Match).Add(new ProductionDelivery
+                    {
+                        OrderId = 1, Unit = game.Units[2],
+                        SimId = game.Manager.GetComponentData<SimId>(game.Units[2]).Value
+                    });
+                    break;
+                case nameof(WorkOrder.InvestedMass): orders.ElementAt(0).InvestedMass++; break;
+                case nameof(WorkOrder.InvestedEnergy): orders.ElementAt(0).InvestedEnergy++; break;
+                case nameof(WorkOrder.Status): orders.ElementAt(0).Status = WorkStatus.Active; break;
+            }
+            Assert.Throws<InvalidOperationException>(() => observer.Observe(game.Manager, game.Match));
         }
 
         [Test]
@@ -324,6 +363,8 @@ namespace RtsDemo.Tests
             var policy = game.Manager.GetComponentData<AtlasOpeningPolicy>(game.Match);
             Assert.That(policy.Version, Is.EqualTo(config.AtlasOpening));
             Assert.That(game.Manager.HasBuffer<FactoryRetoolReceipt>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<AtlasFactoryDecision>(game.Match), Is.False);
+            Assert.That(game.Manager.HasBuffer<AtlasFactoryOption>(game.Match), Is.False);
             Assert.That(game.Manager.HasBuffer<ProductionDelivery>(game.Match), Is.False);
             Assert.That(game.Manager.HasBuffer<DepositSettlement>(game.Match), Is.False);
             var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
