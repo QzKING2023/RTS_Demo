@@ -199,8 +199,11 @@ namespace RtsDemo.AI
                     if (!needsHelp) why = AtlasTacticalReason.Covered;
                     else if (!CanHold(unit)) why = AtlasTacticalReason.InsufficientSupport;
                 }
+                // 赶往射程内时先绕开己方建筑和排队的单位，避免等到卡住一轮才绕行。
+                var waypoint = why == AtlasTacticalReason.MineThreat && seconds > 0
+                    ? DoctrinePlanning.Waypoint(c, unit, goal) : goal;
                 var option = d.Offer(unit, AtlasTacticalTask.Defend, why,
-                    goal, target, cell, math.any(c.Cell(unit.Pose.Position) != goal) ? c.Center(goal) : null,
+                    waypoint, target, cell, math.any(c.Cell(unit.Pose.Position) != waypoint) ? c.Center(waypoint) : null,
                     eligible: why == AtlasTacticalReason.MineThreat, travelSeconds: seconds);
                 if (!option.Eligible) continue;
                 selected.Add((unit, option));
