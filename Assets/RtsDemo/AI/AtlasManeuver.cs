@@ -136,20 +136,26 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             float cell = c.Map.Value.CellSize;
-            if (wave.Progress < cell || !d.Contacts.Exists(t => (t.Mask & IntelMask.Optical) != 0 &&
+            if (!d.Contacts.Exists(t => (t.Mask & IntelMask.Optical) != 0 && t.Health > 0 &&
                 math.distancesq((float2)c.Cell(t.Position), wave.Goal) <= 4 && !d.Memory.GuardedTargets.Contains(c.Cell(t.Position))) ||
                 !d.Members.Exists(u => d.Available(u) && u.Definition.Identity.Role == TacticalRole.ReconSensor))
             {
+                stationary.Clear();
                 stillSince = c.Tick;
                 return false;
             }
-            // 整队仍有指令，且正受同一处目视目标阻挡。长途绕行时即使暂时远离目标也不算被困。
+            // 从真正接到推进命令开始计时。即使一步也走不出去，仍能判断出发处受阻。
+            // 绕行时只要整队还有人在移动，或在原目标附近确认了收益，就重新观察。
             int committed = 0;
             foreach (var unit in d.Members)
             {
                 if (!wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id) || !d.Available(unit)) continue;
                 if (!c.Movement.TryGetValue(unit.Id, out var move) || move.Task != AtlasTacticalTask.Advance ||
-                    move.Wave != wave.Number) continue;
+                    move.Wave != wave.Number || !c.Manager.GetComponentData<LandOrder>(unit.Entity).HasGoal)
+                {
+                    stationary.Remove(unit.Id);
+                    continue;
+                }
                 committed++;
                 if (!stationary.TryGetValue(unit.Id, out var at) ||
                     math.distancesq(at, unit.Pose.Position) >= cell * cell)
@@ -158,7 +164,8 @@ namespace RtsDemo.AI
                     stillSince = c.Tick;
                 }
             }
-            return committed >= 2 && c.Tick - math.max(wave.LastProgress, stillSince) >= 15 * MatchState.TickRate;
+            if (committed < 2) stillSince = c.Tick;
+            return c.Tick - math.max(wave.LastProgress, stillSince) >= 15 * MatchState.TickRate;
         }
     }
 
@@ -185,7 +192,7 @@ namespace RtsDemo.AI
                     review.Counter = null;
                     return;
                 }
-                review.Counter ??= new AtlasCounterattack(d, wave, scout, review.Contact);
+                review.Counter ??= new AtlasCounterattack(d, wave, review.Contact);
                 if (!review.Counter.Assign(d, scout))
                 {
                     review.Counter = null;

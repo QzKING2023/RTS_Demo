@@ -20,7 +20,8 @@ namespace RtsDemo.AI
                 AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
                 AiEventKind.GeneratorAwaitingEnergy or AiEventKind.FactoryRebuildAwaitingFunds or
                 AiEventKind.FactoryRebuildAwaitingPower or AiEventKind.FactoryRebuildAwaitingSite or
-                AiEventKind.FactoryRebuildAwaitingBuilder or AiEventKind.TacticalAssignment or AiEventKind.MineExpansionDeferred;
+                AiEventKind.FactoryRebuildAwaitingBuilder or AiEventKind.TacticalAssignment or AiEventKind.RouteAssessment or
+                AiEventKind.MineExpansionDeferred;
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
                 MatchTimeSeconds=c.Tick/(double)MatchState.TickRate,SeatIndex=c.Seat.SeatIndex,TeamIndex=c.Seat.TeamIndex,
                 Faction=c.Seat.Faction,EventKind=kind,ActorSimId=actor,OrderId=order,UnitId=def.Identity.UnitId,

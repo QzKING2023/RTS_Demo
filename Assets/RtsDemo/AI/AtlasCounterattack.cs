@@ -8,7 +8,11 @@ namespace RtsDemo.AI
 {
     internal sealed class AtlasCounterattack
     {
-        readonly AtlasFlankRoute[] routes;
+        readonly AtlasFlankRoute[] routes = new AtlasFlankRoute[2];
+        readonly (AtlasTacticalReason Reason, int2 Check)[] reported = new (AtlasTacticalReason, int2)[2];
+        readonly HashSet<int2> structures = new();
+        readonly int2 gate, search;
+        int profile = -1;
         readonly AtlasWave failed;
         readonly HashSet<uint> turned = new(), through = new();
         AtlasFlankRoute route;
@@ -16,14 +20,27 @@ namespace RtsDemo.AI
         bool confirmed, engaged;
         int wave;
 
-        internal AtlasCounterattack(AtlasDispatch d, AtlasWave failed, FriendlyUnit scout, int2 gate)
+        internal AtlasCounterattack(AtlasDispatch d, AtlasWave failed, int2 gate)
         {
             this.failed = failed;
-            routes = new[]
+            this.gate = gate;
+            search = d.Context.Observation.Search;
+        }
+
+        // 只比较本席获知的建筑格，搜索终点沿用本轮最初记录。无关地点施工不应撤销现场确认。
+        void RecheckPaths(DoctrineContext c, FriendlyUnit scout)
+        {
+            int offset = c.Profiles[scout.Definition.Identity.CatalogIndex].Offset;
+            if (profile == offset && structures.SetEquals(c.Structures)) return;
+            profile = offset;
+            structures.Clear();
+            structures.UnionWith(c.Structures);
+            for (int i = 0; i < routes.Length; i++)
             {
-                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 1),
-                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 2)
-            };
+                var old = routes[i];
+                var next = new AtlasFlankRoute(c, scout, failed.Origin, gate, search, old?.Number ?? i + 1);
+                if (old == null || !old.SamePath(next)) routes[i] = next;
+            }
         }
 
         // 同一轮里被回防抽走的人不能再领撤回命令，幸存者各自返回出发站位。
@@ -49,6 +66,7 @@ namespace RtsDemo.AI
             var c = d.Context;
             var front = d.Memory.Front;
             var here = c.Cell(scout.Pose.Position);
+            RecheckPaths(c, scout);
             foreach (var option in routes) option.Assess(d, scout);
             System.Array.Sort(routes, (a, b) => Rank(a).CompareTo(Rank(b)));
             (bool, int, int, int) Rank(AtlasFlankRoute r) => (!r.Open, r.Risk, r.Path.Count, r.Number);
@@ -56,7 +74,8 @@ namespace RtsDemo.AI
             var best = routes[0];
             if (route != best || observer != scout.Id)
             {
-                Recall(d, observer != scout.Id ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.RouteRisk);
+                Recall(d, observer != scout.Id ? AtlasTacticalReason.InsufficientSupport :
+                    route != routes[0] && route != routes[1] ? AtlasTacticalReason.RouteBlocked : AtlasTacticalReason.RouteRisk);
                 route = best;
                 observer = scout.Id;
             }
@@ -72,7 +91,8 @@ namespace RtsDemo.AI
             if (turned.Contains(scout.Id) && near && c.Observation.Influence.Visible(check, c.Tick))
                 confirmed = true;
 
-            AtlasTacticalObservation target = default;
+            // 沿用本队情报次序。侦察车先核对整队能打到的所有目标，不能看见一个就停止。
+            var targets = new List<AtlasTacticalObservation>();
             if (confirmed)
                 foreach (var observation in d.Contacts)
                 {
@@ -88,11 +108,9 @@ namespace RtsDemo.AI
                         if (LandCombatSystem.IsCandidate(unit.Definition, enemy,
                             math.distancesq(c.Center(goal), observation.Position), observation.Mask)) count++;
                     }
-                    if (count < 2) continue;
-                    target = observation;
-                    break;
+                    if (count >= 2) targets.Add(observation);
                 }
-            bool visible = target.Mask != IntelMask.None;
+            bool visible = targets.Count > 0;
             AtlasTacticalOption chosen = default;
             foreach (var option in routes)
             {
@@ -100,18 +118,25 @@ namespace RtsDemo.AI
                 var goal = !option.Open ? option.Check : !ready ? Leg(scout, option, here) :
                     visible ? here : option.Search;
                 bool safe = option.Open && option.Risk < 2;
-                var reason = !option.Open ? AtlasTacticalReason.RouteBlocked :
+                var assessment = !option.Open ? AtlasTacticalReason.RouteBlocked :
                     !safe ? AtlasTacticalReason.RouteRisk : ready ? AtlasTacticalReason.RouteConfirmed :
-                    c.Tick == failed.Ended ? failed.EndReason : AtlasTacticalReason.RouteUnconfirmed;
-                var order = d.Offer(scout, AtlasTacticalTask.ScoutRoute, reason, goal,
-                    ready ? target : default, failed.Mine, eligible: safe, route: option.Number, wave: failed.Number,
-                    travelSeconds: math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed);
-                if (option == route) chosen = order;
+                    AtlasTacticalReason.RouteUnconfirmed;
+                ReportRoute(c, option, assessment);
+                var reason = safe && c.Tick == failed.Ended ? failed.EndReason : assessment;
+                float seconds = math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed;
+                for (int i = 0; i < (ready && visible ? targets.Count : 1); i++)
+                {
+                    var order = d.Offer(scout, AtlasTacticalTask.ScoutRoute, reason, goal,
+                        ready && visible ? targets[i] : default, failed.Mine, eligible: safe,
+                        route: option.Number, wave: failed.Number, travelSeconds: seconds);
+                    if (option == route && i == 0) chosen = order;
+                }
             }
             if (!d.Assign(scout, chosen))
             {
                 Recall(d, chosen.Reason);
-                d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here, wave: failed.Number));
+                d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here,
+                    route: chosen.Route, wave: failed.Number));
                 return true;
             }
 
@@ -125,16 +150,49 @@ namespace RtsDemo.AI
                 return false;
             }
             engaged |= visible;
+            var choices = new List<(FriendlyUnit Unit, AtlasTacticalOption Choice)>();
             foreach (var u in available)
             {
                 int2 cell = c.Cell(u.Pose.Position);
                 if (turned.Contains(u.Id) && math.distance((float2)cell, check) <= 2) through.Add(u.Id);
-                bool direct = through.Contains(u.Id) && visible;
-                int2 goal = direct ? DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position)) : Leg(u, best, cell);
-                d.Assign(u, d.Offer(u, AtlasTacticalTask.Flank, AtlasTacticalReason.RouteConfirmed,
-                    goal, direct ? target : default, AtlasVanguard.NearbyMine(c, c.Center(goal)), route: best.Number, wave: wave));
+                AtlasTacticalOption choice = default;
+                if (through.Contains(u.Id))
+                    foreach (var target in targets)
+                    {
+                        var goal = DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position));
+                        c.Catalog.Value.TryGetById(target.UnitId, out var enemy);
+                        bool canFight = LandCombatSystem.IsCandidate(u.Definition, enemy,
+                            math.distancesq(c.Center(goal), target.Position), target.Mask);
+                        var reason = canFight ? AtlasTacticalReason.RouteConfirmed :
+                            LandCombatSystem.IsCandidate(u.Definition, enemy, 0, target.Mask)
+                                ? AtlasTacticalReason.Unreachable : AtlasTacticalReason.Incompatible;
+                        var option = d.Offer(u, AtlasTacticalTask.Flank, reason, goal, target,
+                            AtlasVanguard.NearbyMine(c, c.Center(goal)), eligible: canFight, route: best.Number, wave: wave);
+                        if (!choice.Eligible && option.Eligible) choice = option;
+                    }
+                if (!choice.Eligible)
+                {
+                    var goal = Leg(u, best, cell);
+                    choice = d.Offer(u, AtlasTacticalTask.Flank, AtlasTacticalReason.RouteConfirmed,
+                        goal, mine: AtlasVanguard.NearbyMine(c, c.Center(goal)), route: best.Number, wave: wave);
+                }
+                choices.Add((u, choice));
             }
+            foreach (var entry in choices) d.Assign(entry.Unit, entry.Choice);
             return true;
+        }
+
+        void ReportRoute(DoctrineContext c, AtlasFlankRoute option, AtlasTacticalReason reason)
+        {
+            ref var last = ref reported[option.Number - 1];
+            if (last.Reason == reason && math.all(last.Check == option.Check)) return;
+            last = (reason, option.Check);
+            // 路线是否可行不代表已经派兵。只在状态或检查地点改变时写一次。
+            c.Commands.Emit(AiEventKind.RouteAssessment, pos: c.Center(option.Check),
+                task: new AtlasTacticalOption
+                {
+                    Task = AtlasTacticalTask.ScoutRoute, Route = option.Number, Wave = failed.Number, Reason = reason
+                });
         }
 
         int2 Leg(FriendlyUnit unit, AtlasFlankRoute option, int2 cell)

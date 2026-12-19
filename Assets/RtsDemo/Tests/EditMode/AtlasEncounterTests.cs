@@ -190,6 +190,14 @@ namespace RtsDemo.Tests
                 Assert.That(scout.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
                 Assert.That(scout.Choice.Observation, Is.EqualTo(last));
                 Assert.That(scout.Goal, Is.EqualTo(new int2(22, 5)));
+                var report = game.Events.Last(e => e.EventKind == AiEventKind.TacticalAssignment &&
+                    e.Reason == AtlasTacticalReason.LastSeen);
+                Assert.That(report.TargetCell, Is.EqualTo(scout.Goal));
+                var feed = new SpectatorAnalyticsState();
+                feed.AppendEvent(report);
+                Assert.That(feed.TryGetFocusTarget(report.Sequence, out var focus), Is.True);
+                Assert.That(focus, Is.EqualTo(new UnityEngine.Vector2(89.5f, 22)),
+                    "镜头应定位到最后一次探测的旧坐标，保留侦察车另行选择的可达地格。");
                 Assert.That(game.Manager.GetComponentData<WeaponState>(tank).TargetId, Is.Zero);
                 Assert.That(Trace<Projectile>(game).Any(x => x.SourceId == 2 && x.LaunchTick > 30), Is.False);
             }

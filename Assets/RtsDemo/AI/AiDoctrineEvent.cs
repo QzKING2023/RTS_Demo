@@ -12,7 +12,7 @@ namespace RtsDemo.AI
         MotherMassDegeneration, SeatEliminated, ReclaimSpike, ExperimentalCompleted, MineBudgetDeferred, DepositDiscovered, BuilderArrived,
         MineIncomeStarted, MineIncomeInterrupted, MineIncomeRestored, MineAwaitingFunds, EmergencyPowerThenRetryMine,
         GeneratorAwaitingEnergy, FactoryAwaitingFunds, FactoryRebuildAwaitingFunds, FactoryRebuildAwaitingPower,
-        FactoryRebuildAwaitingSite, FactoryRebuildAwaitingBuilder, TacticalAssignment, MineExpansionDeferred }
+        FactoryRebuildAwaitingSite, FactoryRebuildAwaitingBuilder, TacticalAssignment, MineExpansionDeferred, RouteAssessment }
     [System.Flags] public enum AiEventFields : byte
     {
         Actor=1, Product=2, Location=4, Order=8, Module=16, Tier=32, Objective=64, PrivatePlan=128

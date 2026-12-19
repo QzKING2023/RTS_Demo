@@ -7,12 +7,11 @@ namespace RtsDemo.AI
     // 每席复用搜索空间。沿共享通行图寻找保卫矿区的站位，估计这条路上首次进入射程的时间。
     internal sealed class AtlasInterception
     {
-        readonly int[] parent, queue;
+        readonly AtlasRouteSearch search;
 
         internal AtlasInterception(int area)
         {
-            parent = new int[area];
-            queue = new int[area];
+            search = new AtlasRouteSearch(area);
         }
 
         internal bool Approach(DoctrineContext c, FriendlyUnit unit, int2 mine, float2 target, float reach, float deadline,
@@ -37,13 +36,12 @@ namespace RtsDemo.AI
             // 优先在矿区近旁拦截。若岸线或断崖挡住近路，仍可从能开火的一侧支援。
             float radius = 2.5f * c.Map.Value.CellSize;
             var center = c.Center(mine);
-            System.Array.Fill(parent, -1);
-            parent[source] = source;
-            queue[0] = source;
-            int first = -1, best = -1, tail = 1;
-            for (int head = 0; head < tail; head++)
+            search.Begin(width, source);
+            var parent = search.Parent;
+            int first = -1, best = -1;
+            for (int head = 0; head < search.Count; head++)
             {
-                int current = queue[head];
+                int current = search.Queue[head];
                 var cell = Cell(current);
                 if (InRange(current) && (current == source || !c.Observation.Influence.KnownDeposits.Contains(cell) &&
                     c.Free(def, Point(current), ignoreActor: unit.Id)))
@@ -56,16 +54,7 @@ namespace RtsDemo.AI
                     }
                 }
                 var edges = current == source ? departure : c.Terrain[profile + current];
-                for (int i = 0; i < 4; i++)
-                {
-                    if (!edges.CanCross(i)) continue;
-                    var next = cell + TraversalCell.Direction(i);
-                    int index = Index(next);
-                    if (parent[index] != -1 ||
-                        def.Identity.Domain != CombatDomain.Air && c.Structures.Contains(next)) continue;
-                    parent[index] = current;
-                    queue[tail++] = index;
-                }
+                search.Expand(current, edges, def.Identity.Domain == CombatDomain.Air ? null : c.Structures);
             }
             if (first < 0) return false;
             if (best < 0) best = first;

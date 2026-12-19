@@ -128,6 +128,7 @@ namespace RtsDemo.AI
                 if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
             }
             var lossRules = new FactoryLossRules();
+            var targetingRules = new ContactTargetingRules();
             bool sampled = false;
             for(int i=0;i<seats.Length;i++)
             {
@@ -148,6 +149,7 @@ namespace RtsDemo.AI
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
                 if (atlas == AtlasOpeningVersion.Encounters)
                 {
+                    targetingRules.AnonymousTieSeats |= (byte)bit;
                     if (!sampled)
                     {
                         CaptureSignals(map);
@@ -205,6 +207,10 @@ namespace RtsDemo.AI
                 EntityManager.SetComponentData(match, lossRules);
             else if (lossRules.CancelProductionSeats != 0)
                 EntityManager.AddComponentData(match, lossRules);
+            if (EntityManager.HasComponent<ContactTargetingRules>(match))
+                EntityManager.SetComponentData(match, targetingRules);
+            else if (targetingRules.AnonymousTieSeats != 0)
+                EntityManager.AddComponentData(match, targetingRules);
         }
         // A signal can disappear and return between two strategic decisions.
         // Read only the sensor feed here, never the target's pose or identity.

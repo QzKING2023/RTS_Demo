@@ -73,7 +73,9 @@ namespace RtsDemo.Presentation
                 var evt = entries[index].Event;
                 if ((evt.ValidFields & AiEventFields.Location) != 0)
                 {
-                    worldPos = new Vector2(evt.Position.x, evt.Position.y);
+                    // 失联后侦察车可能只能到对岸。镜头回看原始观测，命令仍保留可达的目的地。
+                    var point = evt.HistoricalIntel ? evt.IntelPosition : evt.Position;
+                    worldPos = new Vector2(point.x, point.y);
                     return true;
                 }
             }
@@ -92,7 +94,7 @@ namespace RtsDemo.Presentation
         {
             AiEventKind.TierRequested or AiEventKind.FactoryRetooled or AiEventKind.ExperimentalCompleted
                 => DoctrineEventFilterCategory.Technology,
-            AiEventKind.ObjectiveAssigned or AiEventKind.ExitRelocated or AiEventKind.TacticalAssignment
+            AiEventKind.ObjectiveAssigned or AiEventKind.ExitRelocated or AiEventKind.TacticalAssignment or AiEventKind.RouteAssessment
                 => DoctrineEventFilterCategory.Objectives,
             AiEventKind.SubCoreDeployed or AiEventKind.LatticeDisconnected or AiEventKind.MotherMassFission
                 or AiEventKind.MotherMassDegeneration or AiEventKind.RecoveryEntered or AiEventKind.RecoveryExited

@@ -94,6 +94,52 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TheTacticsDrawerShowsBothRouteAssessmentsOnlyToTheirTeamAndTheObserver()
+        {
+            Start((0, 113), (1, 113));
+            // 固定一对双方战报，只核对面板过滤、地点和措辞。路线选择另由原图仿真验证。
+            var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
+            for (byte team = 0; team < 2; team++)
+            for (int route = 1; route <= 2; route++)
+                events.Add(new AiDoctrineEvent
+                {
+                    Sequence = (uint)events.Length + 1, Tick = 1, MatchTimeSeconds = 1d / 30,
+                    SeatIndex = (byte)(team * 4), TeamIndex = team, Faction = Faction.Atlas,
+                    EventKind = AiEventKind.RouteAssessment, Task = AtlasTacticalTask.ScoutRoute,
+                    Route = route, Wave = 2, TargetCell = new int2(10 + team * 40, route * 10),
+                    Position = new float2(42 + team * 160, route * 40 + 2),
+                    Reason = route == 1 ? AtlasTacticalReason.RouteBlocked : AtlasTacticalReason.RouteRisk,
+                    ValidFields = AiEventFields.Location | AiEventFields.PrivatePlan
+                });
+            game.Step();
+            yield return null;
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+            hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
+            foreach (int team in new[] { 0, 1, -1 })
+            {
+                hud.SetObserverTeam(team);
+                yield return null;
+                var reports = hud.AnalyticsState.FilterEvents(category: DoctrineEventFilterCategory.Objectives)
+                    .Select(entry => entry.Event).Where(e => e.EventKind == AiEventKind.RouteAssessment).ToArray();
+                Assert.That(reports.Length, Is.EqualTo(team < 0 ? 4 : 2));
+                foreach (var e in reports)
+                {
+                    if (team >= 0) Assert.That(e.TeamIndex, Is.EqualTo(team));
+                    Assert.That(e.Route, Is.InRange(1, 2));
+                    Assert.That(hud.AnalyticsState.TryGetFocusTarget(e.Sequence, out var point), Is.True);
+                    Assert.That(point, Is.EqualTo(new Vector2(42 + e.TeamIndex * 160, e.Route * 40 + 2)));
+                    var row = hud.Root.Q($"doctrine-event-row-{e.Sequence}");
+                    Assert.That(row.Q<Label>(className: "event-kind-pill").text, Is.EqualTo("Route assessment"));
+                    var detail = row.Q<Label>(className: "event-detail");
+                    Assert.That(detail.text, Does.Contain($"Route {e.Route}").And.Contain("Wave 2")
+                        .And.Contain(e.Route == 1 ? "Route blocked" : "Route too risky").And.Not.Contain("Unit"));
+                    Assert.That(detail.isElided, Is.False);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ATeamCanReadAndLocateItsOwnScoutPlanButNeverTheOpposingPlan()
         {
             Start((0, 113), (1, 113));
@@ -185,6 +231,58 @@ namespace RtsDemo.Tests.PlayMode
             zoom.SetView(SpectatorView.Tactical, new Vector2(90, 95));
             hud.SetObserverTeam(0);
             return (shooter, defender, scout);
+        }
+
+        [UnityTest]
+        public IEnumerator ATeamSeesTheSameMuzzleAndDirectionAfterSkippingTheLaunchOfAnEqualRangeShot()
+        {
+            Matrix4x4? previous = null;
+            foreach (bool swap in new[] { false, true })
+            {
+                Start((0, 111), (0, 113), (1, 111), (1, 111));
+                var m = game.Manager;
+                var control = m.GetBuffer<AiControlledSeat>(game.Match);
+                for (int i = control.Length - 1; i >= 0; i--)
+                    if (control[i].SeatIndex == 4) control.RemoveAt(i);
+                var tank = Unit(0, 111);
+                Place(tank, new float2(90, 90));
+                Place(Unit(0, 113), new float2(90, 80));
+                Guard(Unit(4, 101));
+                Entity[] targets;
+                using (var query = m.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(Health)))
+                using (var entities = query.ToEntityArray(Allocator.Temp))
+                    targets = entities.ToArray().Where(e => m.GetComponentData<UnitIdentity>(e).UnitId == 111 &&
+                        m.GetComponentData<UnitSeatTeam>(e).SeatIndex == 4).OrderBy(e => m.GetComponentData<SimId>(e).Value).ToArray();
+                Place(targets[swap ? 1 : 0], new float2(88, 104));
+                Place(targets[swap ? 0 : 1], new float2(92, 104));
+                foreach (var target in targets) Guard(target);
+                game.View.GetComponent<StrategicZoomController>().SetView(SpectatorView.Tactical, new Vector2(90, 95));
+                hud.SetObserverTeam(0);
+                yield return null;
+                game.Step();
+                var shot = m.GetBuffer<Projectile>(game.Match, true).AsNativeArray().ToArray().Single();
+                Assert.That(shot.AnonymousAim, Is.True);
+                Assert.That(shot.AimPosition, Is.EqualTo(new float2(88, 104)));
+                foreach (var target in targets)
+                    Assert.That(m.GetComponentData<TeamIntel>(target).Team0.Mask, Is.EqualTo(IntelMask.Radar));
+                game.Step(); // 倍速时，两刻仿真之间不绘制画面。
+                yield return null;
+                var effects = game.Spectator.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>();
+                Assert.That(effects.TracerCount, Is.EqualTo(1));
+                var frame = effects.BodyMatrix(0, 0);
+                var tip = game.Model(tank).EffectOrigin.position;
+                Assert.That(Vector3.Distance(frame.MultiplyPoint3x4(Vector3.zero), tip), Is.LessThan(.001f));
+                yield return null;
+                Assert.That(effects.BodyMatrix(0, 0), Is.EqualTo(frame));
+                game.Step();
+                yield return null;
+                var next = effects.BodyMatrix(0, 0);
+                Assert.That(next, Is.Not.EqualTo(frame));
+                var direction = math.normalize(new float2(next.m02, next.m22));
+                Assert.That(math.dot(direction, math.normalize(shot.Velocity.xz)), Is.GreaterThan(.9999f));
+                if (previous.HasValue) Assert.That(next, Is.EqualTo(previous.Value));
+                previous = next;
+            }
         }
 
         [UnityTest]

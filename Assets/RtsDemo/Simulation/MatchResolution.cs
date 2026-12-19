@@ -11,11 +11,25 @@ namespace RtsDemo.Simulation
         public float Time, Damage;
         public uint Shot;
         public int Victim, ShotSlot;
-        public bool Shield;
+        public float3 Point;
+        public ProjectileImpact Collision;
+        public bool Splash;
+        public bool Shield => Collision == ProjectileImpact.Shield;
         public byte SourceSeat, SourceTeam;
-        public Impact(float time,Projectile shot,int victim,int shotSlot,bool shield = false)
-        { Time = time; Damage = shot.Damage; Shot = shot.ShotId; Victim = victim; ShotSlot = shotSlot; Shield = shield;
-          SourceSeat = shot.SourceId == 0 ? byte.MaxValue : shot.SourceSeat; SourceTeam = shot.Team; }
+        public Impact(float time, Projectile shot, int victim, int shotSlot, float3 point,
+            ProjectileImpact collision, bool splash = false)
+        {
+            Time = time;
+            Damage = shot.Damage;
+            Shot = shot.ShotId;
+            Victim = victim;
+            ShotSlot = shotSlot;
+            Point = point;
+            Collision = collision;
+            Splash = splash;
+            SourceSeat = shot.SourceId == 0 ? byte.MaxValue : shot.SourceSeat;
+            SourceTeam = shot.Team;
+        }
         public int CompareTo(Impact other)
         {
             int order = Time.CompareTo(other.Time);
@@ -33,15 +47,28 @@ namespace RtsDemo.Simulation
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
             ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy,
             DynamicBuffer<SeatLedger> ledger, ref MatchState match,
-            DynamicBuffer<Projectile> shots, DynamicBuffer<ProjectileEvidence> trace)
+            DynamicBuffer<Projectile> shots, DynamicBuffer<ProjectileEvidence> trace, DynamicBuffer<ProjectileEnd> ends)
         {
             ResolveDeaths(bodies, seats, ledger, ref match);
             impacts.AsArray().Sort();
             for (int i = 0; i < impacts.Length && !match.Finished; i++)
             {
                 var impact = impacts[i];
+                if (shotResults[impact.ShotSlot] == 2) continue;
+                // 只有判定护盾是否真的截获之后，才知道本发炮弹是否飞到了这个终点。
+                if (impact.Victim < 0)
+                {
+                    ProjectileEnd.Record(ends, match.Tick, shots[impact.ShotSlot], impact);
+                    continue;
+                }
                 var b = bodies[impact.Victim];
-                if (b.Hp <= 0 || shotResults[impact.ShotSlot] == 2) continue;
+                if (b.Hp <= 0)
+                {
+                    // 同刻已被先到的炮弹击毁，仍挡住了本发弹体。溅射没有第二个落点。
+                    if (ends.IsCreated && impact.Collision == ProjectileImpact.Body && !impact.Splash)
+                        ProjectileEnd.Record(ends, match.Tick, shots[impact.ShotSlot], impact, b);
+                    continue;
+                }
                 var source = new UnitSeatTeam { SeatIndex = impact.SourceSeat, TeamIndex = impact.SourceTeam };
                 if (impact.Shield)
                 {
@@ -50,7 +77,7 @@ namespace RtsDemo.Simulation
                     Absorb(b,impact.Damage,match.Tick,shields,economies,hasEconomy,source,ledger);
                     if (trace.IsCreated)
                         ProjectileEvidence.Record(trace, ProjectileEvent.Intercepted, match.Tick,
-                            shots[impact.ShotSlot], b, shield.Current - shields[b.Entity].Current);
+                            shots[impact.ShotSlot], b, shield.Current - shields[b.Entity].Current, impact);
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
@@ -58,7 +85,7 @@ namespace RtsDemo.Simulation
                 Damage(ref b, impact.Damage, source, ledger);
                 if (trace.IsCreated)
                     ProjectileEvidence.Record(trace, ProjectileEvent.Hit, match.Tick,
-                        shots[impact.ShotSlot], b, previous - math.max(0, b.Hp));
+                        shots[impact.ShotSlot], b, previous - math.max(0, b.Hp), impact);
                 bodies[impact.Victim] = b;
                 if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
                     ResolveDeaths(bodies, seats, ledger, ref match);
