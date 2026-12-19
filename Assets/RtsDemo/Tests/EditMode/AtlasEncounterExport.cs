@@ -19,10 +19,14 @@ namespace RtsDemo.Tests
         int emitted;
         bool wroteMap;
 
-        public AtlasEncounterExport(string name)
+        public bool Enabled => directory != null;
+
+        public AtlasEncounterExport(string name, bool duel = false)
         {
             var root = Environment.GetEnvironmentVariable("RTS_ATLAS_REPLAY_DIR");
             if (string.IsNullOrWhiteSpace(root)) return;
+            // The original replay reader treats every child as a full encounter.
+            if (duel) root = new DirectoryInfo(root).FullName.TrimEnd(Path.DirectorySeparatorChar) + "-duels";
             directory = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
         }
 
@@ -39,8 +43,9 @@ namespace RtsDemo.Tests
             foreach (var file in tables.Values) file.Dispose();
         }
 
-        void Row(string name, string columns, FormattableString value)
+        public void Row(string name, string columns, FormattableString value)
         {
+            if (!Enabled) return;
             if (!tables.TryGetValue(name, out var file))
             {
                 file = new StreamWriter(File.Open(Path.Combine(directory, name + ".csv"), FileMode.CreateNew));
@@ -90,6 +95,20 @@ namespace RtsDemo.Tests
             }
         }
 
+        public void Combat(EntityManager manager, Entity match, uint t)
+        {
+            const string shots = "tick,seat,kind,shot,id,target,x,y,tx,ty,contact,damage,destroyed,impact,px,py,height,splash";
+            foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true))
+                Row("shots", shots,
+                    $"{s.Tick},{s.Seat},{s.Kind},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},{s.Damage:R},{s.Destroyed},{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},{s.Splash}");
+            foreach (var s in manager.GetBuffer<ProjectileEnd>(match, true))
+                Row("shots", shots,
+                    $"{s.Tick},{s.Seat},{s.Impact},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},0,False,{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},False");
+            if (manager.HasBuffer<BattlefieldLoss>(match))
+                foreach (var l in manager.GetBuffer<BattlefieldLoss>(match, true))
+                    Row("losses", "tick,seat,id,x,y,mass", $"{t},{l.Seat},{l.SimId},{l.Position.x:R},{l.Position.y:R},{l.Mass:R}");
+        }
+
         public void Sample(EntityManager manager, Entity match)
         {
             if (directory == null) return;
@@ -105,16 +124,7 @@ namespace RtsDemo.Tests
             foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
                 Row("orders", "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy",
                     $"{t},{d.Seat},{d.Choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)}");
-            const string shots = "tick,seat,kind,shot,id,target,x,y,tx,ty,contact,damage,destroyed,impact,px,py,height,splash";
-            foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true))
-                Row("shots", shots,
-                    $"{s.Tick},{s.Seat},{s.Kind},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},{s.Damage:R},{s.Destroyed},{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},{s.Splash}");
-            foreach (var s in manager.GetBuffer<ProjectileEnd>(match, true))
-                Row("shots", shots,
-                    $"{s.Tick},{s.Seat},{s.Impact},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},0,False,{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},False");
-            if (manager.HasBuffer<BattlefieldLoss>(match))
-                foreach (var l in manager.GetBuffer<BattlefieldLoss>(match, true))
-                    Row("losses", "tick,seat,id,x,y,mass", $"{t},{l.Seat},{l.SimId},{l.Position.x:R},{l.Position.y:R},{l.Mass:R}");
+            Combat(manager, match, t);
             if (manager.HasBuffer<AiDoctrineEvent>(match))
             {
                 var events = manager.GetBuffer<AiDoctrineEvent>(match, true);

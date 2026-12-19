@@ -29,16 +29,42 @@ namespace RtsDemo.Tests
                 var match = game.Match;
                 live.Attach(manager, match);
                 AtlasEncounterExport.Attach(manager, match);
+                using var activity = new AtlasFactoryActivity(manager, match);
+                using var export = new AtlasEncounterExport($"duel-{seed}", duel: true);
+                var battle = new AtlasDuelEvidence(export, config, Limit);
+                battle.Sample(manager, match);
                 expected.Add(TickDigest.CaptureBattle(manager, match));
                 while (!game.State.Finished && game.State.Tick < Limit)
                 {
                     game.Step();
                     live.Observe(manager, match);
+                    activity.Observe();
+                    battle.Sample(manager, match);
                     expected.Add(TickDigest.CaptureBattle(manager, match));
                 }
                 end = game.State;
                 TestContext.WriteLine($"duel,{seed},{config.MapPreset},{config.AtlasOpening},{MatchLaunchConfig.AtlasDuelRevision},{end.Tick},{end.Finished},{end.WinningTeam}");
-                if (end.Finished) game.AssertAssassination();
+                foreach (var index in config.GetAiControlledSeatIndices())
+                {
+                    var seat = live.Seats[index];
+                    activity.Write(config, -1, index);
+                    battle.Write(config, end, seat, activity.LongestUnexplained(index));
+                }
+                if (end.Finished)
+                {
+                    game.AssertAssassination();
+                    battle.CheckElimination(end, live);
+                    foreach (var index in config.GetAiControlledSeatIndices())
+                    {
+                        var seat = live.Seats[index];
+                        string label = $"seed={seed} seat={index}";
+                        Assert.That(seat.FirstIncomeTick, Is.InRange(1u, 1800u), label);
+                        Assert.That(seat.CombatDeliveries, Is.Not.Empty, label);
+                        Assert.That(seat.FirstDamage, Is.Positive, label);
+                        Assert.That(seat.FirstLoss, Is.Positive, label);
+                        Assert.That(activity.LongestUnexplained(index), Is.LessThan(450u), label);
+                    }
+                }
             }
             var replay = new AtlasSettlementObserver();
             var actual = AtlasOpeningFixture.ObserveFixedBatch(config, Limit, replay, end.Finished,
