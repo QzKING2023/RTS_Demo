@@ -12,20 +12,23 @@ namespace RtsDemo.AI
         uint NextId() => c.Orders.NextId(c);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
             float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null,
-            float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active)
+            float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active,
+            AtlasTacticalOption task = default)
         {
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
             bool privatePlan = c.AtlasReinforcementsEnabled && kind is
                 AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
                 AiEventKind.GeneratorAwaitingEnergy or AiEventKind.FactoryRebuildAwaitingFunds or
                 AiEventKind.FactoryRebuildAwaitingPower or AiEventKind.FactoryRebuildAwaitingSite or
-                AiEventKind.FactoryRebuildAwaitingBuilder;
+                AiEventKind.FactoryRebuildAwaitingBuilder or AiEventKind.TacticalAssignment;
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
                 MatchTimeSeconds=c.Tick/(double)MatchState.TickRate,SeatIndex=c.Seat.SeatIndex,TeamIndex=c.Seat.TeamIndex,
                 Faction=c.Seat.Faction,EventKind=kind,ActorSimId=actor,OrderId=order,UnitId=def.Identity.UnitId,
                 Role=def.Identity.Role,Domains=def.Identity.UnitId==0?0:(CombatDomainMask)(1<<(int)def.Identity.Domain),
                 TechTier=tier==0?def.Identity.Tier:tier,FactoryModule=module,Position=pos.GetValueOrDefault(),
                 TargetCell=c.Cell(pos.GetValueOrDefault()),Objective=objective.GetValueOrDefault(),
+                Task=task.Task, Reason=task.Reason, ObservedTick=task.Observation.ObservedTick,
+                IntelMask=task.Observation.Mask,
                 ValidFields=(privatePlan?AiEventFields.PrivatePlan:0)|(actor==0?0:AiEventFields.Actor)|(order==0?0:AiEventFields.Order)|
                 (pos.HasValue?AiEventFields.Location:0)|(module==0?0:AiEventFields.Module)|
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|

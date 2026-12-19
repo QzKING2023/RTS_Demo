@@ -1,5 +1,6 @@
 using RtsDemo.Core;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -11,7 +12,7 @@ namespace RtsDemo.AI
         MotherMassDegeneration, SeatEliminated, ReclaimSpike, ExperimentalCompleted, MineBudgetDeferred, DepositDiscovered, BuilderArrived,
         MineIncomeStarted, MineIncomeInterrupted, MineIncomeRestored, MineAwaitingFunds, EmergencyPowerThenRetryMine,
         GeneratorAwaitingEnergy, FactoryAwaitingFunds, FactoryRebuildAwaitingFunds, FactoryRebuildAwaitingPower,
-        FactoryRebuildAwaitingSite, FactoryRebuildAwaitingBuilder }
+        FactoryRebuildAwaitingSite, FactoryRebuildAwaitingBuilder, TacticalAssignment }
     [System.Flags] public enum AiEventFields : byte
     {
         Actor=1, Product=2, Location=4, Order=8, Module=16, Tier=32, Objective=64, PrivatePlan=128
@@ -32,6 +33,10 @@ namespace RtsDemo.AI
         public int2 TargetCell;
         public float2 Position;
         public AiObjectiveKind Objective;
+        public AtlasTacticalTask Task;
+        public AtlasTacticalReason Reason;
+        public IntelMask IntelMask;
+        public uint ObservedTick;
         public AiEventFields ValidFields;
     }
 }
