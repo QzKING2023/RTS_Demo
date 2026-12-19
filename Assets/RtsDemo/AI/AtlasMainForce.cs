@@ -23,6 +23,51 @@ namespace RtsDemo.AI
         // 仅保留上次目视或静止回波的地格。两次在同一带发现敌情不等于认出了同一个敌人。
         internal readonly List<int2> RecentSites = new();
         internal bool Returning => Retreats.Count != 0;
+
+        // 先看侦察车是否真的从有采矿收入的基地出发。单独一处远方观测
+        // 不能证明后续部队有路可走。侦察车更换时，已走过的路仍然有效。
+        internal bool PreferForwardExit(float income) => scoutedFromBase || Patrol == null && income > 0;
+        bool scoutedFromBase;
+        int2? forward;
+
+        internal void RecordApproach(AtlasDispatch d)
+        {
+            var c = d.Context;
+            if (d.Memory.Assault.Paused != null)
+            {
+                forward = null;
+                return;
+            }
+            if (!scoutedFromBase && Scout != 0 && d.Contacts.Count == 0 && c.Observation.Economy.MassGeneration > 0)
+            {
+                var scout = d.Members.Find(u => u.Id == Scout);
+                scoutedFromBase = scout.Definition.Identity.Domain == CombatDomain.Land &&
+                    c.Allies.Exists(u => u.Seat == scout.Seat && u.Definition.Identity.IsUniversalFactory &&
+                        math.distance(u.Pose.Position, scout.Pose.Position) <=
+                            u.Definition.Economy.WorkRange + c.Map.Value.CellSize);
+            }
+            if (!scoutedFromBase) return;
+            foreach (var unit in d.Members)
+            {
+                if (unit.Definition.Identity.Domain != CombatDomain.Land ||
+                    !c.Movement.TryGetValue(unit.Id, out var order) ||
+                    order.Task is not (AtlasTacticalTask.Scout or AtlasTacticalTask.Patrol or AtlasTacticalTask.Advance))
+                    continue;
+                var here = c.Cell(unit.Pose.Position);
+                if (!c.Observation.Influence.Explored(here)) continue;
+                float remaining = math.distance((float2)c.Observation.Search, forward ?? c.Observation.Home);
+                if (math.distance((float2)c.Observation.Search, here) + 1 <= remaining) forward = here;
+            }
+        }
+
+        // 只移动下一队的集结地。到候选位置仍需逐车核实地形、占位与实际到达。
+        internal void MoveRallyForward(int2 search)
+        {
+            if (Active != null || Rally is not { } current || forward is not { } ahead ||
+                math.distance((float2)search, ahead) + 4 > math.distance((float2)search, current)) return;
+            Rally = ahead;
+            Posts.Clear();
+        }
     }
 
     internal sealed class AtlasRetreat
@@ -150,6 +195,7 @@ namespace RtsDemo.AI
             Regroup(d);
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
+            d.Memory.Front.RecordApproach(d);
             Deploy(d, fighters);
             var seen = d.Memory.Front.RecentSites;
             seen.Clear();
@@ -256,6 +302,7 @@ namespace RtsDemo.AI
                     front.Patrol.NextPost(c, front.Rally.Value, out var forward))
                     front.Rally = forward;
             }
+            front.MoveRallyForward(c.Observation.Search);
             // Do not extend the departure deadline each time another vehicle rolls off the line.
             selected.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
             (bool, float, uint) Rank(FriendlyUnit unit) => (!front.Posts.ContainsKey(unit.Id),
@@ -364,8 +411,20 @@ namespace RtsDemo.AI
             {
                 var unit = team[i];
                 var goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(target.Position));
+                // 正在目视的静止建筑或核心已在射程内，原地开火，避免所有战车挤进同一格。
+                // 失去目视仍走整队撤回逻辑。真正开火与命中由武器系统决定。
+                float2? destination = null;
+                if (c.Catalog.Value.TryGetById(target.UnitId, out var def) &&
+                    (def.Identity.IsCommandCore || def.Identity.IsStructure) &&
+                    math.lengthsq(target.Velocity) < .0001f &&
+                    LandCombatSystem.IsCandidate(unit.Definition, def, math.distancesq(unit.Pose.Position,
+                        target.Position), target.Mask))
+                {
+                    goal = c.Cell(unit.Pose.Position);
+                    destination = unit.Pose.Position;
+                }
                 chosen[i] = d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.Ready, goal,
-                    target, mine, wave: wave);
+                    target, mine, destination, wave: wave);
             }
             // Recheck alternatives against the actual departing group. A unit
             // still assembling cannot provide support to a different target.
@@ -405,6 +464,7 @@ namespace RtsDemo.AI
                 for (int y = -2; y <= 2; y++)
                 for (int x = -2; x <= 2; x++) lanes.Add(here + new int2(x, y));
             }
+            AtlasMineWatch.CoverIncome(d, lanes, factories);
             bool Clear(int2 cell) => !lanes.Contains(cell) && !front.Posts.ContainsValue(cell) &&
                 !c.Observation.Influence.KnownDeposits.Contains(cell) && !front.Retreats.Exists(r => math.all(r.Post == cell)) &&
                 !factories.Exists(x => math.cmax(math.abs(cell - c.Cell(x.Pose.Position))) <= 3);

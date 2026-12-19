@@ -785,6 +785,69 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void APatrolFromAWorkingBaseSupportsTheFirstPairBeyondTheExit()
+        {
+            using var game = Fjord(new ushort[] { 101, 107, 108, 113, 111, 111 }, new ushort[] { 101 });
+            game.Place(game.Units[1], 74, 110);
+            game.Place(game.Units[2], 54, 118);
+            game.Place(game.Units[3], 54, 122);
+            var home = game.Pose(0).Position;
+            var owners = new HashSet<uint>();
+            var visited = new HashSet<int2>();
+            float cell = game.Map.CellSize;
+            for (int i = 0; i < 1500 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                if (Trace<AtlasTacticalObservation>(game).Any(x => !x.History)) break;
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (d.Actor == 4) visited.Add((int2)math.floor(d.Position / cell));
+                    if (d.Actor is not (5 or 6) || d.Task != AtlasTacticalTask.Assemble) continue;
+                    if (math.distance(home, d.Position) <= 10 * cell ||
+                        !visited.Any(v => math.distance((float2)v, d.Position / cell) < 4)) continue;
+                    if (owners.Add(d.Actor))
+                        TestContext.WriteLine($"第 {d.Tick} 刻，成员 {d.Actor} 在已侦察的通路上集结，位置 {d.Position}。");
+                }
+                if (owners.Count >= 2) break;
+            }
+            Assert.That(owners, Is.EquivalentTo(new uint[] { 5, 6 }));
+        }
+
+        [Test]
+        public void AStationaryCoreUnderObservationCanBeEngagedOutsideItsCell()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101 });
+            game.Place(game.Units[3], 54, 126);
+            Guard(game, 4, new float2(54, 182));
+            var stopped = new HashSet<uint>();
+            var fired = new HashSet<uint>();
+            for (int i = 0; i < 1800 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (d.Actor is not (2 or 3)) continue;
+                    stopped.Remove(d.Actor);
+                    if (d.Task != AtlasTacticalTask.Advance || !d.Command.HasDestination ||
+                        !d.Choice.Observation.Mask.HasFlag(IntelMask.Optical) || d.Choice.Observation.History ||
+                        d.Choice.Observation.UnitId != 101 ||
+                        math.distance(d.Command.Destination, d.Position) > .01f) continue;
+                    Assert.That(d.Goal, Is.Not.EqualTo(new int2(13, 45)));
+                    stopped.Add(d.Actor);
+                }
+                foreach (var shot in Trace<ProjectileEvidence>(game))
+                {
+                    if (shot.Kind == ProjectileEvent.Launch && stopped.Contains(shot.Source)) fired.Add(shot.Shot);
+                    if (shot.Kind != ProjectileEvent.Hit || shot.Target != 5 || shot.Damage <= 0 ||
+                        !fired.Contains(shot.Shot)) continue;
+                    TestContext.WriteLine($"第 {game.State.Tick} 刻，成员 {shot.Source} 在射程内停车后发射的炮弹命中，扣血 {shot.Damage}。");
+                    return;
+                }
+            }
+            Assert.Fail("没有在目视确认且已进入射程后停车开火并打中对方核心。");
+        }
+
+        [Test]
         public void AReadyReserveUsesTheObservedScoutTrailToStageBeyondTheFactory()
         {
             var force = new List<ushort> { 101, 113 };

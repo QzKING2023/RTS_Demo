@@ -43,6 +43,37 @@ namespace RtsDemo.Tests
         static T[] Rows<T>(CombatTestWorld game) where T : unmanaged, IBufferElementData =>
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReserveCoversOnlyWorkingMineWhenThePatrolIsLost(bool lost)
+        {
+            using var game = Fjord(new ushort[] { 111, 113 });
+            game.Manager.AddBuffer<DepositSettlement>(game.Match);
+            game.Place(game.Units[3], 54, 86);
+            game.Place(game.Units[4], 54, 122);
+            game.Place(game.Units[5], 54, 146);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            Assert.That(Rows<DepositSettlement>(game).Single(x => x.SimId == 3).Mass, Is.Positive);
+            if (lost) game.Kill(5);
+            game.StepAiFull();
+            game.StepAiFull();
+            var order = Rows<AtlasTacticalDecision>(game).Single(x => x.Actor == 5);
+            var mine = new int2(18, 27);
+            TestContext.WriteLine($"侦察车阵亡 {lost}，第 {game.State.Tick} 刻坦克在 {order.Position} 收到" +
+                $"{order.Task}，原因 {order.Reason}，计划 {order.Goal}，实际行军到 {order.Command.GoalCell}。");
+            Assert.That(order.Task, Is.EqualTo(AtlasTacticalTask.Hold));
+            Assert.That(order.Reason == AtlasTacticalReason.WatchMine, Is.EqualTo(lost));
+            if (!lost) return;
+            Assert.That(order.Choice.HasMine, Is.True);
+            Assert.That(order.Choice.Mine, Is.EqualTo(mine));
+            Assert.That(order.Goal, Is.Not.EqualTo(mine));
+            Assert.That(math.distance((float2)order.Goal, mine), Is.LessThan(3));
+            Assert.That(order.Command.HasGoal, Is.True);
+            float start = math.distance(order.Position, game.Pose(2).Position);
+            for (int i = 0; i < 60; i++) game.StepAiFull();
+            Assert.That(math.distance(game.Pose(4).Position, game.Pose(2).Position), Is.LessThan(start));
+        }
+
         [Test]
         public void GuardInRangeCoversWorkingMineWithoutPullingTheOtherVehicles()
         {

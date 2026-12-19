@@ -773,8 +773,17 @@ namespace RtsDemo.AI
                 // An exit can admit a delivery yet leave it trapped by buildings and cliffs.
                 // Prefer any open exit. Keep a legal, temporarily enclosed one as a fallback.
                 if (c.AtlasOpening == AtlasOpeningVersion.Encounters && actor.Definition.Identity.IsUniversalFactory &&
-                    product.Identity.Domain == CombatDomain.Land && !product.Identity.IsStructure &&
-                    !OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;
+                    product.Identity.Domain == CombatDomain.Land && !product.Identity.IsStructure)
+                {
+                    if (!OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;
+                    else if (SeatBudget.IsCombat(product) &&
+                        c.Observation.Influence.Tactics?.Front.PreferForwardExit(c.Observation.Economy.MassGeneration) == true)
+                    {
+                        // 首次外出和沿途增援尽量不绕母厂。差值仍在工作距离内，封闭出口始终排在最后。
+                        var search = c.Center(c.Observation.Search);
+                        d = math.distance(pos, search) - math.distance(actor.Pose.Position, search);
+                    }
+                }
                 if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;
                 if(d>=best) continue;
