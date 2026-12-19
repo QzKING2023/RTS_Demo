@@ -49,6 +49,8 @@ namespace RtsDemo.AI
         internal AiObjectiveKind Objective;
         internal AtlasTacticalTask Task;
         internal AtlasTacticalReason Reason;
+        internal int2? Mine;
+        internal int Route, Wave;
         internal bool Detour, ToDeposit;
     }
 
