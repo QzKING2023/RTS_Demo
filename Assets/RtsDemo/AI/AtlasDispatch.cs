@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    // The influence map belongs to one match and one seat. Its tactical history
+    // survives a new DoctrineContext, never a new match.
+    internal sealed partial class AtlasTacticalMemory
+    {
+        internal AtlasTacticalObservation? LastSeen;
+    }
+
+    internal sealed class AtlasDispatch
+    {
+        internal readonly DoctrineContext Context;
+        internal readonly StrategicPlan Plan;
+        internal readonly AtlasTacticalMemory Memory;
+        internal readonly List<FriendlyUnit> Members = new();
+        internal readonly List<AtlasTacticalObservation> Contacts = new();
+        readonly HashSet<uint> available = new();
+        readonly bool tracing;
+        int ordinal;
+
+        AtlasDispatch(DoctrineContext c, StrategicPlan plan)
+        {
+            Context = c;
+            tracing = c.Manager.HasBuffer<AtlasTacticalDecision>(c.Match);
+            Plan = plan;
+            Memory = c.Observation.Influence.Tactics ??= new AtlasTacticalMemory();
+            foreach (var unit in c.Allies)
+            {
+                if (unit.Seat != c.Seat.SeatIndex || unit.Definition.Combat.MoveSpeed <= 0 ||
+                    unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition)) continue;
+                Members.Add(unit);
+                available.Add(unit.Id);
+            }
+            foreach (var contact in c.Observation.Contacts)
+            {
+                var observed = new AtlasTacticalObservation
+                {
+                    Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = c.Tick - 1,
+                    Mask = contact.Echo.Mask, Position = contact.Echo.Position, Velocity = contact.Echo.Velocity
+                };
+                if ((observed.Mask & IntelMask.Optical) != 0)
+                {
+                    observed.UnitId = c.Catalog.Value.GetByIndex(contact.CatalogIndex).Identity.UnitId;
+                    observed.Health = contact.Health;
+                    observed.Elevation = contact.Elevation;
+                }
+                Contacts.Add(observed);
+                if (tracing) c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match).Add(observed);
+            }
+        }
+
+        internal static void Run(DoctrineContext c, StrategicPlan plan)
+        {
+            var d = new AtlasDispatch(c, plan);
+            AtlasDefense.Assign(d);
+            AtlasVanguard.Assign(d);
+            AtlasMainForce.Assign(d);
+            foreach (var unit in d.Members)
+                if (d.Available(unit))
+                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.NoContact,
+                        c.Cell(unit.Pose.Position)));
+        }
+
+        internal bool Available(FriendlyUnit unit) => unit.Seat == Context.Seat.SeatIndex && available.Contains(unit.Id);
+
+        internal AtlasTacticalOption Offer(FriendlyUnit unit, AtlasTacticalTask task, AtlasTacticalReason reason,
+            int2 goal, AtlasTacticalObservation observation = default, int2? mine = null, float2? destination = null,
+            bool eligible = true, int route = 0, int wave = 0, float travelSeconds = 0)
+        {
+            var option = new AtlasTacticalOption
+            {
+                Seat = Context.Seat.SeatIndex, Tick = Context.Tick, Actor = unit.Id, Ordinal = ordinal++,
+                Task = task, Reason = reason, Goal = goal, Observation = observation,
+                HasMine = mine.HasValue, Mine = mine.GetValueOrDefault(), Eligible = eligible && Available(unit),
+                HasDestination = destination.HasValue, Destination = destination.GetValueOrDefault(),
+                Route = route, Wave = wave, TravelSeconds = travelSeconds
+            };
+            if (tracing) Context.Manager.GetBuffer<AtlasTacticalOption>(Context.Match).Add(option);
+            return option;
+        }
+
+        internal bool Assign(FriendlyUnit unit, AtlasTacticalOption choice)
+        {
+            var c = Context;
+            if (!choice.Eligible || choice.Seat != c.Seat.SeatIndex || choice.Tick != c.Tick ||
+                choice.Actor != unit.Id || unit.Seat != choice.Seat || !available.Remove(unit.Id)) return false;
+            var objective = choice.Task switch
+            {
+                AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup => AiObjectiveKind.Defend,
+                AtlasTacticalTask.Advance or AtlasTacticalTask.Flank => AiObjectiveKind.Assault,
+                AtlasTacticalTask.Assemble => AiObjectiveKind.Contest,
+                _ => AiObjectiveKind.Scout
+            };
+            var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
+            bool written = c.Commands.MoveIfChanged(unit, choice.Goal, objective,
+                choice.HasDestination ? choice.Destination : null);
+            if (tracing)
+                c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
+                {
+                    Seat = choice.Seat, Tick = choice.Tick, Actor = unit.Id, Position = unit.Pose.Position,
+                    Choice = choice, Written = written, Previous = previous,
+                    Command = c.Manager.GetComponentData<LandOrder>(unit.Entity)
+                });
+            c.Movement.TryGetValue(unit.Id, out var progress);
+            if (progress.Task != choice.Task || progress.Reason != choice.Reason)
+            {
+                c.Commands.Emit(AiEventKind.TacticalAssignment, unit.Id, pos: c.Center(choice.Goal),
+                    objective: objective, task: choice);
+                progress.Task = choice.Task;
+                progress.Reason = choice.Reason;
+                c.Movement[unit.Id] = progress;
+            }
+            return true;
+        }
+    }
+}

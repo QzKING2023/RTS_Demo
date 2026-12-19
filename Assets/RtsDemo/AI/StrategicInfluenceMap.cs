@@ -18,6 +18,7 @@ namespace RtsDemo.AI
         internal bool AwaitingMineFunds, AwaitingGeneratorEnergy;
         internal bool HadFactory;
         internal AiEventKind? FactoryRebuildWait;
+        internal AtlasTacticalMemory Tactics;
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
         internal bool Explored(int2 cell) => lastSeen[Index(cell)] != 0;
         public int Index(int2 cell) => cell.y * size.x + cell.x;

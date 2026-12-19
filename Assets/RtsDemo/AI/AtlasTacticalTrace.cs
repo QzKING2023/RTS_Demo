@@ -69,5 +69,13 @@ namespace RtsDemo.AI
             manager.AddBuffer<AtlasTacticalOption>(match);
             manager.AddBuffer<AtlasTacticalDecision>(match);
         }
+
+        internal static void Clear(EntityManager manager, Entity match)
+        {
+            if (!manager.HasBuffer<AtlasTacticalDecision>(match)) return;
+            manager.GetBuffer<AtlasTacticalObservation>(match).Clear();
+            manager.GetBuffer<AtlasTacticalOption>(match).Clear();
+            manager.GetBuffer<AtlasTacticalDecision>(match).Clear();
+        }
     }
 }
