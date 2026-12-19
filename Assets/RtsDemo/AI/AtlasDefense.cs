@@ -76,7 +76,7 @@ namespace RtsDemo.AI
             var c = d.Context;
             var memory = d.Memory;
             var exposed = new HashSet<uint>();
-            var threats = new List<(FriendlyUnit mine, UnitDefinitionBlob enemy, float deadline, int index)>();
+            var threats = new List<(FriendlyUnit mine, UnitDefinitionBlob enemy, float deadline, int index, float2 aim)>();
             for (int i = 0; i < d.Contacts.Count; i++)
             {
                 var target = d.Contacts[i];
@@ -86,27 +86,30 @@ namespace RtsDemo.AI
                 // 一名敌人可能覆盖多处矿点，只以最早可能被摧毁的采矿机为防守目标。
                 // 只用当前目视和公开武器参数，按敌军已经装填估计。
                 float deadline = float.PositiveInfinity;
+                float2 aim = default;
                 FriendlyUnit victim = default;
                 foreach (var mine in mines)
                 {
-                    float distanceSq = math.distancesq(mine.Pose.Position, target.Position);
-                    if (!LandCombatSystem.IsCandidate(enemy, mine.Definition, distanceSq, target.Mask)) continue;
+                    if (!LandCombatSystem.IsCandidate(enemy, mine.Definition, 0, target.Mask) ||
+                        !Threatens(mine.Pose.Position, target, enemy.Weapon.Range, out float approach)) continue;
+                    var point = target.Position + target.Velocity * approach;
                     exposed.Add(mine.Id);
                     var weapon = enemy.Weapon;
                     float shots = math.ceil(mine.Health / weapon.Damage);
-                    float seconds = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
-                    if (weapon.Speed > 0) seconds += math.sqrt(distanceSq) / weapon.Speed;
+                    float seconds = approach + (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
+                    if (weapon.Speed > 0) seconds += math.distance(mine.Pose.Position, point) / weapon.Speed;
                     if (seconds >= deadline) continue;
                     deadline = seconds;
                     victim = mine;
+                    aim = point;
                 }
                 if (victim.Id == 0) continue;
                 memory.GuardedTargets.Add(c.Cell(target.Position));
-                threats.Add((victim, enemy, deadline, i));
+                threats.Add((victim, enemy, deadline, i, aim));
             }
             threats.Sort((a, b) => (a.deadline, a.index).CompareTo((b.deadline, b.index)));
-            foreach (var (mine, enemy, deadline, index) in threats)
-                GuardMine(d, mine, d.Contacts[index], enemy, deadline);
+            foreach (var (mine, enemy, deadline, index, aim) in threats)
+                GuardMine(d, mine, d.Contacts[index], enemy, deadline, aim);
 
             foreach (var mine in mines)
             {
@@ -123,7 +126,7 @@ namespace RtsDemo.AI
                 if (hurt != 0 && c.Tick - hurt < MatchState.TickRate)
                 {
                     // 射手未知时只调五秒内能回查现场的侦察车。
-                    GuardMine(d, mine, default, default, 5);
+                    GuardMine(d, mine, default, default, 5, mine.Pose.Position);
                     continue;
                 }
                 foreach (var member in d.Members)
@@ -133,14 +136,28 @@ namespace RtsDemo.AI
             }
         }
 
+        // 在本轮目视速度不变的假设下，最多前推两秒。敌人离开视野后不再外推。
+        static bool Threatens(float2 mine, AtlasTacticalObservation target, float range, out float seconds)
+        {
+            seconds = 0;
+            float2 offset = target.Position - mine;
+            float outside = math.lengthsq(offset) - range * range;
+            if (outside <= 0) return true;
+            float closing = -math.dot(offset, target.Velocity);
+            if (closing <= 0) return false;
+            float discriminant = closing * closing - math.lengthsq(target.Velocity) * outside;
+            if (discriminant < 0) return false;
+            seconds = outside / (closing + math.sqrt(discriminant));
+            return seconds <= 2;
+        }
+
         static void GuardMine(AtlasDispatch d, FriendlyUnit mine, AtlasTacticalObservation target,
-            UnitDefinitionBlob enemy, float deadline)
+            UnitDefinitionBlob enemy, float deadline, float2 destination)
         {
             var c = d.Context;
             var cell = c.Cell(mine.Pose.Position);
             var route = d.Memory.Interception ??= new AtlasInterception(c.Map.Value.Cells.Length);
             bool confirmed = (target.Mask & IntelMask.Optical) != 0;
-            var destination = confirmed ? target.Position : mine.Pose.Position;
             var candidates = new List<(FriendlyUnit unit, int2 goal, float seconds, AtlasTacticalReason reason)>();
             foreach (var unit in d.Members)
             {
@@ -151,7 +168,7 @@ namespace RtsDemo.AI
                     : unit.Definition.Identity.Role == TacticalRole.ReconSensor;
                 float reach = confirmed ? unit.Definition.Weapon.Range : unit.Definition.Combat.OpticalRange;
                 var reason = !compatible ? AtlasTacticalReason.Incompatible
-                    : !route.Approach(c, unit, cell, destination, reach, out goal, out seconds)
+                    : !route.Approach(c, unit, cell, destination, reach, deadline, out goal, out seconds)
                     ? AtlasTacticalReason.Unreachable
                     : seconds > deadline ? AtlasTacticalReason.TooLate : AtlasTacticalReason.MineThreat;
                 candidates.Add((unit, goal, seconds, reason));

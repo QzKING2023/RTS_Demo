@@ -439,5 +439,54 @@ namespace RtsDemo.Tests
             Assert.That(guards[1].Choice.TravelSeconds, Is.Positive);
             Assert.That(guards[0].Goal, Is.Not.EqualTo(guards[1].Goal));
         }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MovingTowardTheExtractorGivesWarningBeforeTheFirstShot(bool approaching)
+        {
+            using var game = Fjord(new ushort[] { 111 });
+            game.Place(game.Units[1], 98, 110);
+            game.Place(game.Units[4], 86, 126);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            game.Place(game.Units[6], 94, 110);
+            game.Manager.SetComponentData(game.Units[6], new LandOrder
+            {
+                HasGoal = true, GoalCell = new int2(approaching ? 18 : 25, 27)
+            });
+            game.StepAiFull();
+            game.StepAiFull();
+            var seen = Rows<AtlasTacticalObservation>(game).Single();
+            var decision = Rows<AtlasTacticalDecision>(game).Single();
+            Assert.That(seen.Mask.HasFlag(IntelMask.Optical), Is.True);
+            Assert.That(math.distance(seen.Position, game.Pose(2).Position), Is.GreaterThan(16));
+            TestContext.WriteLine($"第 {seen.ObservedTick} 刻，来敌位于 {seen.Position}，速度 {seen.Velocity}。" +
+                $"第 {decision.Tick} 刻，坦克执行 {decision.Task}，预计 {decision.Choice.TravelSeconds:F2} 秒抵达射程。");
+            TestContext.WriteLine(string.Join("，", Rows<AtlasTacticalOption>(game)
+                .Where(x => x.Task == AtlasTacticalTask.Defend)
+                .Select(x => $"成员 {x.Actor} {x.Reason}，预计 {x.TravelSeconds:F2} 秒，前往 {x.Goal}")));
+            Assert.That(seen.Velocity.x < 0, Is.EqualTo(approaching));
+            Assert.That(decision.Reason == AtlasTacticalReason.MineThreat, Is.EqualTo(approaching));
+        }
+
+        [TestCase(114, AtlasTacticalReason.Unreachable)]
+        [TestCase(111, AtlasTacticalReason.TooLate)]
+        [TestCase(116, AtlasTacticalReason.Incompatible)]
+        public void NoResponseWhenTheOnlyMemberCannotInterceptAnInlandRaid(int unit, AtlasTacticalReason why)
+        {
+            using var game = Fjord(new ushort[] { (ushort)unit });
+            game.Place(game.Units[2], 46, 34);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            StationEnemy(game, 6, new float2(54, 34));
+            game.StepAiFull();
+            game.StepAiFull();
+            var choice = Rows<AtlasTacticalOption>(game).Single(x => x.Task == AtlasTacticalTask.Defend);
+            var actual = Rows<AtlasTacticalDecision>(game).Single();
+            TestContext.WriteLine($"第 {choice.Tick} 刻，成员 {choice.Actor} 位于 {actual.Position}，" +
+                $"防守排除原因 {choice.Reason}，预计 {choice.TravelSeconds:F2} 秒，最终执行 {actual.Task}。");
+            Assert.That(choice.Reason, Is.EqualTo(why));
+            Assert.That(choice.Eligible, Is.False);
+            Assert.That(choice.Mine, Is.EqualTo(new int2(11, 8)));
+            Assert.That(actual.Task, Is.EqualTo(AtlasTacticalTask.Hold));
+        }
     }
 }

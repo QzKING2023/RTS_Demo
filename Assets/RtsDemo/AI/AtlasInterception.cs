@@ -15,7 +15,7 @@ namespace RtsDemo.AI
             queue = new int[area];
         }
 
-        internal bool Approach(DoctrineContext c, FriendlyUnit unit, int2 mine, float2 target, float reach,
+        internal bool Approach(DoctrineContext c, FriendlyUnit unit, int2 mine, float2 target, float reach, float deadline,
             out int2 goal, out float seconds)
         {
             int width = c.Map.Value.Size.x;
@@ -40,7 +40,7 @@ namespace RtsDemo.AI
             System.Array.Fill(parent, -1);
             parent[source] = source;
             queue[0] = source;
-            int best = -1, tail = 1;
+            int first = -1, best = -1, tail = 1;
             for (int head = 0; head < tail; head++)
             {
                 int current = queue[head];
@@ -48,7 +48,7 @@ namespace RtsDemo.AI
                 if (InRange(current) && (current == source || !c.Observation.Influence.KnownDeposits.Contains(cell) &&
                     c.Free(def, Point(current), ignoreActor: unit.Id)))
                 {
-                    if (best < 0) best = current;
+                    if (first < 0) first = current;
                     if (math.distancesq(Point(current), center) <= radius * radius)
                     {
                         best = current;
@@ -67,17 +67,29 @@ namespace RtsDemo.AI
                     queue[tail++] = index;
                 }
             }
-            if (best < 0) return false;
-            goal = Cell(best);
-            if (InRange(source)) return true;
-            float length = 0;
-            for (int i = best; i != source; i = parent[i])
+            if (first < 0) return false;
+            if (best < 0) best = first;
+            seconds = TravelTime(best);
+            // 朝矿心行军可能绕过更早能开火的位置。来不及时改去最先能拦截的地方。
+            if (seconds > deadline && first != best)
             {
-                if (InRange(i)) length = 0;
-                length += math.distance(Point(parent[i]), Point(i));
+                best = first;
+                seconds = TravelTime(first);
             }
-            seconds = length / def.Combat.MoveSpeed;
+            goal = Cell(best);
             return true;
+
+            float TravelTime(int end)
+            {
+                if (InRange(source)) return 0;
+                float length = 0;
+                for (int i = end; i != source; i = parent[i])
+                {
+                    if (InRange(i)) length = 0;
+                    length += math.distance(Point(parent[i]), Point(i));
+                }
+                return length / def.Combat.MoveSpeed;
+            }
         }
     }
 }
