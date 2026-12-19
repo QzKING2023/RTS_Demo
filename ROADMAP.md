@@ -9,8 +9,8 @@
 **2026 年 12 月 19 日 · 首个可视观战版正在开发 Atlas 普通 AI。** [实现计划](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。先完成阿特拉斯重工、晶格网络与融聚母群的普通 AI，三个阵营均通过实战验收后再开发高级 AI。暂不训练或接入 Transformer。保留本地 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
 
 - **[首份开矿规格](docs/atlas-specs/first-mine.md)已通过设计者验收。** 验收提交为本地 `codex/92-integration` 的 `a43f0f6`。四张原图的受控开局和实战各观察 40 次，全部在 60 秒内取得采矿收入。最近施工站位受阻、工程兵阵亡和唯一采矿机被毁后均能恢复收入。
-- **[第二处矿和连续增援](docs/atlas-specs/second-mine.md)已通过设计者验收。** 本地 `codex/97-integration` 的 `8fbfb38` 是新的开发基线，受测代码提交为 `2b7cd74`。四张原图共 20 个出生位置，两个种子合计 40 次，每次都在队伍首次受到干扰前让两处矿同时产出，交付两轮作战单位，并核实新矿收入用于生产。资源和施工条件允许时，断电后能继续交付原订单，唯一的通用母厂（108）被毁后能重建并重新出兵。
-- **正在实现[矿区遭遇和换路反攻](https://github.com/QzKING2023/RTS_Demo/issues/102)。** 本地 `codex/102-integration` 从验收交接提交 `6715c02` 开始。用天狼星峡湾 1v1 核对侦察、集结、交火、撤回守矿和受挫后的侧路反攻。对照失联后的指令与队伍画面，保留前两份规格的全部回归。单挑决胜与 Windows 重开留给下一份规格。
+- **[第二处矿和连续增援](docs/atlas-specs/second-mine.md)已通过设计者验收。** 本地 `codex/97-integration` 的 `8fbfb38` 是第二份规格的验收提交，受测代码提交为 `2b7cd74`。四张原图共 20 个出生位置，两个种子合计 40 次，每次都在队伍首次受到干扰前让两处矿同时产出，交付两轮作战单位，并核实新矿收入用于生产。资源和施工条件允许时，断电后能继续交付原订单，唯一的通用母厂（108）被毁后能重建并重新出兵。
+- **[矿区遭遇和换路反攻](docs/atlas-specs/mine-encounters.md)已完成本地集成与复验，待设计者审阅。** 本地 `codex/102-integration` 从 `6715c02` 开始，受测代码为 `b131697`。天狼星峡湾 1v1 的两局普通开局复现了同一段矿区攻防。远处折返保矿和西北受挫后改走东南通道由受控战局验证。见[战争迷雾对照、经济回归与审查记录](docs/atlas-specs/mine-encounters-verification.md)。待审阅通过后再启动第四份规格，验证 1v1 自然决胜及 Windows 独立包结算和重开。
 
 - **旧版开局对照。** [四张地图](docs/maps/competitive-map-pack.md)的 8 场 Atlas 对局均未决。首次看到出生矿时，[22 个席位把余款投给了坦克，另 18 个席位已经付不起采矿机](docs/atlas-implementation-plan.md#opening)。仅在临时副本把每席一处矿移近后，8 场有 7 场自然结束。新版继续使用原图。
 - **玩法设计已确认，正式规则待实现。** [全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。Atlas 从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号。晶格网络与融聚母群的兵种、补充规则和视觉规范见[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
