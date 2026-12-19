@@ -30,6 +30,38 @@ namespace RtsDemo.Tests
             return game;
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnonymousAimIsTheHorizontalEchoAtLaunchOnly(bool optical)
+        {
+            using var game = Duel();
+            var m = game.Manager;
+            if (!optical)
+            {
+                // Keep the stock tank and add a separate radar observer beyond its optical range.
+                game.Place(game.Units[1], 28, 18);
+                game.Place(game.Units[0], 19, 18);
+                foreach (int i in new[] { 0, 1 })
+                {
+                    var p = game.Pose(i).Position;
+                    m.SetComponentData(game.Units[i], new LandOrder
+                    {
+                        HasGoal = true, GoalCell = (int2)math.floor(p / 4), HasDestination = true, Destination = p
+                    });
+                }
+            }
+            while (game.State.NextShotId == 0 && game.State.Tick < 30) game.Step();
+            var echo = m.GetComponentData<TeamIntel>(game.Units[3]).Team0;
+            Assert.That((echo.Mask & IntelMask.Optical) != 0, Is.EqualTo(optical));
+            if (!optical) Assert.That(echo.Mask, Is.EqualTo(IntelMask.Radar));
+            var shot = m.GetBuffer<Projectile>(game.Match, true).AsNativeArray().ToArray().Single();
+            Assert.That(shot.AnonymousAim, Is.EqualTo(!optical));
+            Assert.That(shot.AimPosition, Is.EqualTo(optical ? default : echo.Position));
+            game.Place(game.Units[3], 46, 19);
+            game.Step();
+            Assert.That(m.GetBuffer<Projectile>(game.Match, true)[0].AimPosition, Is.EqualTo(shot.AimPosition));
+        }
+
         [Test]
         public void ShieldCollapseDoesNotCountTheBlockedProjectileAsAHullHit()
         {

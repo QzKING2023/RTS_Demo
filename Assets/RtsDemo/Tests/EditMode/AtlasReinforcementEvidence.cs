@@ -48,6 +48,11 @@ namespace RtsDemo.Tests
                 row.Ticks.Sum(t => t.MassSpent), Is.EqualTo(e.MassStored).Within(.05));
             Assert.That(start.OpeningEnergy + e.TotalEnergyGenerated - e.TotalEnergyOverflowLoss -
                 row.Ticks.Sum(t => t.EnergySpent), Is.EqualTo(e.EnergyStored).Within(.25));
+            CheckPayments();
+        }
+
+        public void CheckPayments()
+        {
             foreach (var order in row.Orders)
             {
                 Assert.That(order.TransferredMass + order.Payments.Sum(p => (double)p.Mass),
