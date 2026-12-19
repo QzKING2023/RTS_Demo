@@ -62,6 +62,8 @@ namespace RtsDemo.Presentation
             match = MatchSpawner.Start(manager, setup);
             if (config.Scenario != null && config.Scenario.Apply(manager, match)) return;
             StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
+            if (config.Scenario == null)
+                manager.AddComponentData(match, new AtlasOpeningPolicy { Version = config.AtlasOpening });
         }
 
         private static void Release(Object asset)
