@@ -6,6 +6,8 @@
 
 ## 从这里继续
 
+**工程流程试行。** 本地 `codex/ai-verification-trial` 基于第三份规格的交接提交 `5442190`，新增[分层验证、对局对照与工时记录](docs/agents/ai-verification.md)。仅修改测试和工具，游戏行为不变。两场历史故障已用于试验。下一次从试行分支继续，先完成第三份规格的设计审阅。通过后再启动「单挑决胜和重开」，用整份规格的实际用时评估流程收益。
+
 **2026 年 12 月 19 日 · 首个可视观战版正在开发 Atlas 普通 AI。** [实现计划](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。先完成阿特拉斯重工、晶格网络与融聚母群的普通 AI，三个阵营均通过实战验收后再开发高级 AI。暂不训练或接入 Transformer。保留本地 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
 
 - **[首份开矿规格](docs/atlas-specs/first-mine.md)已通过设计者验收。** 验收提交为本地 `codex/92-integration` 的 `a43f0f6`。四张原图的受控开局和实战各观察 40 次，全部在 60 秒内取得采矿收入。最近施工站位受阻、工程兵阵亡和唯一采矿机被毁后均能恢复收入。

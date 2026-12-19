@@ -34,6 +34,7 @@ For gameplay design, balancing, implementation, and handoffs, follow [design col
 
 ### Engineering workflow
 
+- **AI 规格试行约定**。开始、拆分、实现和交接 AI 规格时，按[规格工时与对局排查](docs/agents/ai-verification.md)记录耗时与范围。先对照验收版本，再修改行为。同一问题连续三次修复无效时重新定位。先做快速验证和关键对局回归，最终保留完整验收。时间检查点用于调整工作顺序，不自动停工。
 - Use `/grill-with-docs` → `/to-spec` → `/to-tickets` for substantial multi-session engineering work.
 - Prefer one `/implement-spec` invocation per approved spec. Reserve standalone `/implement` for isolated tasks, targeted fixes, and exceptional follow-up work.
 - Design independently verifiable vertical slices and record blocking dependencies with native GitHub issue links. Establish shared contracts before dependent parallel work.
