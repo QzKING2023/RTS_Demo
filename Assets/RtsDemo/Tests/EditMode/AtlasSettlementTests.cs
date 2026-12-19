@@ -104,6 +104,34 @@ namespace RtsDemo.Tests
             Assert.That(seat.CombatDeliveries, Is.Empty);
         }
 
+        [TestCase(35, 0)]
+        [TestCase(0, 120)]
+        public void ASecondChargeOnADeliveredOrderInvalidatesTheEvidence(int extraMass, int extraEnergy)
+        {
+            using var game = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 3, 3, 101, 108),
+                CombatTestWorld.Funded(4, 14, 3) }, configure: unit => unit.Combat.MoveSpeed = 0);
+            game.Place(game.Units[1], 14, 14);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            game.Manager.GetBuffer<FactoryRetoolCommand>(game.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, NewOrderId = 1, TargetUnitId = 111, ExitPosition = new float2(18, 14)
+            });
+            for (int i = 0; i < 89; i++)
+            {
+                game.StepEconomy();
+                observer.Observe(game.Manager, game.Match);
+            }
+            game.StepEconomy();
+            Assert.That(game.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            // Corrupt the receipt after the last settlement, before the observer reads it.
+            var orders = game.Orders;
+            orders.ElementAt(0).InvestedMass += extraMass;
+            orders.ElementAt(0).InvestedEnergy += extraEnergy;
+            Assert.Throws<InvalidOperationException>(() => observer.Observe(game.Manager, game.Match));
+            Assert.That(observer.Seats[0].CombatDeliveries, Is.Empty);
+        }
+
         [Test]
         public void FactoryPaymentRequiresAcceptanceAndAnIndependentCombatDelivery()
         {
