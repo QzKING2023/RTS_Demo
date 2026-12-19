@@ -89,6 +89,9 @@ namespace RtsDemo.Tests
                     if (action.EventKind == AiEventKind.BuilderArrived && arrived == 0) arrived = action.Tick;
                     if (action.EventKind == AiEventKind.ConstructionOrdered && action.OrderId == r.Order) issued = action.Tick;
                 }
+                if (config.AtlasOpening == AtlasOpeningVersion.Spectator && r.Accepted != 0)
+                    Assert.That(discovery > 0 && discovery <= arrived && arrived <= issued && issued <= r.Accepted,
+                        Is.True, $"Seat {seat.SeatIndex} site={r.Site} discovery={discovery} arrived={arrived} issued={issued} accepted={r.Accepted}");
                 var pending = string.Join("+", manager.GetBuffer<WorkOrder>(match, true).AsNativeArray().ToArray()
                     .Where(o => o.SeatIndex == seat.SeatIndex && o.Status is WorkStatus.Active or WorkStatus.Paused)
                     .Select(o => $"{o.UnitId}/{o.Id}/{o.Status}"));
