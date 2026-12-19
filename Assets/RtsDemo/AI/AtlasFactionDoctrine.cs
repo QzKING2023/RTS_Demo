@@ -68,7 +68,10 @@ namespace RtsDemo.AI
             internal override void Prepare()
             {
                 base.Prepare();
-                if (c.AtlasReinforcementsEnabled && Producers > 0) c.Observation.Influence.HadFactory = true;
+                // A factory can be built and destroyed between two observations.
+                // Its owner's completed construction order survives both events.
+                if (c.AtlasReinforcementsEnabled && !c.Observation.Influence.HadFactory)
+                    c.Observation.Influence.HadFactory = Producers > 0 || CompletedFactory();
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
                 {
                     var factory = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == queued.FactorySimId);
@@ -83,6 +86,14 @@ namespace RtsDemo.AI
                     Reserve(Quote(factory, product));
                     c.ReserveSite(product, queued.ExitPosition, queued.NewOrderId);
                 }
+            }
+
+            bool CompletedFactory()
+            {
+                foreach (var order in c.Manager.GetBuffer<WorkOrder>(c.Match, true))
+                    if (order.SeatIndex == c.Seat.SeatIndex && order.Kind == WorkKind.Construction &&
+                        order.UnitId == 108 && order.Status == WorkStatus.Complete) return true;
+                return false;
             }
 
             internal void ReportFactoryWait(bool restoringPower)

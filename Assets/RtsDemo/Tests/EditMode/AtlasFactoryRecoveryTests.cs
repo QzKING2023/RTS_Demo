@@ -365,6 +365,34 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void AFactoryCompletedAndLostBetweenDecisionsStillReportsItsRebuildDelay()
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 109, 109, 109, 109);
+            seat.StartingMass = 35;
+            using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) },
+                40, 15, deposits: new[] { new int2(2, 5) });
+            world.Place(world.Units[2], 10, 22);
+            world.EnableAi(42, 0);
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            for (int i = 0; i < 90; i++) world.StepAiFull();
+            var built = world.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 108);
+            Assert.That(built.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(world.Events.Any(e => e.EventKind == AiEventKind.FactoryRebuildAwaitingFunds), Is.False);
+            Assert.That(world.Economy[0].MassStored + 3 * world.Economy[0].MassGeneration, Is.LessThan(35));
+            world.Manager.SetComponentData(OnlyFactory(world.Manager), new Health());
+            uint loss = world.State.Tick + 1;
+            for (int i = 0; i < 30; i++) world.StepAiFull();
+            var waits = world.Events.Where(e => e.EventKind == AiEventKind.FactoryRebuildAwaitingFunds).ToArray();
+            Assert.That(waits, Has.Length.EqualTo(1));
+            Assert.That(waits[0].Tick, Is.InRange(loss, loss + 29));
+            Assert.That(waits[0].ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
+            for (int i = 0; i < 300; i++) world.StepAiFull();
+            var replacement = world.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 108 && o.Id != built.Id);
+            Assert.That(replacement.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(replacement.InvestedMass, Is.EqualTo(35).Within(.001));
+        }
+
+        [Test]
         public void MiningRestoresTheRebuildBudgetAndTheBuilderStartsWithoutAnotherPrompt()
         {
             using var world = ProductionLine(mass: 0);
