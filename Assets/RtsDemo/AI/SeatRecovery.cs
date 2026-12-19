@@ -81,10 +81,33 @@ namespace RtsDemo.AI
             product.Combat.MassCost > Available.x && product.Combat.MassCost <= FundingLimit.x &&
             product.Combat.EnergyCost <= FundingLimit.y;
 
+        // Reserve the last battery charge for a real replacement order. Once it
+        // finishes, its own output can fund the remaining work on the paused line.
+        bool CanRestorePower(WorkKind kind, UnitDefinitionBlob product) =>
+            c.AtlasReinforcementsEnabled && kind == WorkKind.Construction &&
+            product.Economy.EnergyGeneration > 0 && Generation.y == 0 && !PowerPending &&
+            product.Combat.MassCost <= Available.x && product.Combat.EnergyCost > Available.y &&
+            product.Combat.EnergyCost <= c.Observation.Economy.EnergyStored;
+
+        bool WaitingForGeneratorEnergy(ushort generatorId, out UnitDefinitionBlob plant)
+        {
+            plant = default;
+            var economy = c.Observation.Economy;
+            if (Generator || !c.Catalog.Value.TryGetById(generatorId, out plant) ||
+                economy.EnergyStored >= plant.Combat.EnergyCost || !economy.EnergyStalled && ActiveDemand.y > 0)
+                return false;
+            float needed = plant.Combat.EnergyCost;
+            foreach (var order in work.Values)
+                if (order.Kind == WorkKind.Construction && order.UnitId == generatorId)
+                    needed = math.min(needed, Remaining(order, plant).y);
+            return economy.EnergyStored < needed;
+        }
+
         // Check after the doctrine has renewed (or dropped) a travelling builder's
         // reservation. An invalid site must not keep a line paused indefinitely.
         internal void ResumeWork(StrategicPlan plan)
         {
+            if (c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
             if (!plan.Recovery && math.any(Paused > 0) && !(Generation.x == 0 && IncomePending && Available.x < 0))
                 ChangeWork(false);
         }
@@ -93,6 +116,17 @@ namespace RtsDemo.AI
         {
             var economy = c.Observation.Economy;
             float supply = Generation.y;
+            if (c.AtlasReinforcementsEnabled)
+            {
+                // A queued generator produces nothing. With no source to recharge it,
+                // hiding the last load would clear the stall and slow down the next review.
+                bool stranded = WaitingForGeneratorEnergy(generatorId, out var plant);
+                var influence = c.Observation.Influence;
+                if (stranded && !influence.AwaitingGeneratorEnergy)
+                    c.Commands.Emit(AiEventKind.GeneratorAwaitingEnergy, def:plant);
+                influence.AwaitingGeneratorEnergy = stranded;
+                if (stranded) return;
+            }
             if (economy.EnergyStalled && ActiveDemand.y > supply)
             {
                 SetConsumers(true);
