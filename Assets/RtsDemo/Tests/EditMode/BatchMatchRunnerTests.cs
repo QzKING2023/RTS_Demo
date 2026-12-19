@@ -75,7 +75,7 @@ namespace RtsDemo.Tests
                 if (ordinal == 1 && maps == BatchMapStrategy.CyclePresets) expected.MapPreset = MapPreset.SplitBasin;
                 var record = records[ordinal];
                 Assert.That(record.Scenario, Is.EqualTo("Ordinary"));
-                Assert.That(record.AtlasOpening, Is.EqualTo(AtlasOpeningVersion.Reinforcements));
+                Assert.That(record.AtlasOpening, Is.EqualTo(AtlasOpeningVersion.Encounters));
                 Assert.That(record.SeatsPerTeam, Is.EqualTo(size));
                 Assert.That(record.LaunchSeed, Is.EqualTo(expected.Seed));
                 Assert.That(record.MapPreset, Is.EqualTo(expected.MapPreset));
