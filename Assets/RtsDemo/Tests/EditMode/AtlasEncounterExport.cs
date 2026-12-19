@@ -30,6 +30,7 @@ namespace RtsDemo.Tests
         {
             AtlasTacticalTrace.Attach(manager, match);
             if (!manager.HasBuffer<ProjectileEvidence>(match)) manager.AddBuffer<ProjectileEvidence>(match);
+            if (!manager.HasBuffer<ProjectileEnd>(match)) manager.AddBuffer<ProjectileEnd>(match);
             if (!manager.HasBuffer<BattlefieldLoss>(match)) manager.AddBuffer<BattlefieldLoss>(match);
         }
 
@@ -104,9 +105,13 @@ namespace RtsDemo.Tests
             foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
                 Row("orders", "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy",
                     $"{t},{d.Seat},{d.Choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)}");
+            const string shots = "tick,seat,kind,shot,id,target,x,y,tx,ty,contact,damage,destroyed,impact,px,py,height,splash";
             foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true))
-                Row("shots", "tick,seat,kind,shot,id,target,x,y,tx,ty,contact,damage,destroyed",
-                    $"{t},{s.Seat},{s.Kind},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},{s.Damage:R},{s.Destroyed}");
+                Row("shots", shots,
+                    $"{s.Tick},{s.Seat},{s.Kind},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},{s.Damage:R},{s.Destroyed},{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},{s.Splash}");
+            foreach (var s in manager.GetBuffer<ProjectileEnd>(match, true))
+                Row("shots", shots,
+                    $"{s.Tick},{s.Seat},{s.Impact},{s.Shot},{s.Source},{s.Target},{s.Origin.x:R},{s.Origin.y:R},{s.Position.x:R},{s.Position.y:R},{(byte)s.Contact},0,False,{s.Impact},{s.Point.x:R},{s.Point.z:R},{s.Point.y:R},False");
             if (manager.HasBuffer<BattlefieldLoss>(match))
                 foreach (var l in manager.GetBuffer<BattlefieldLoss>(match, true))
                     Row("losses", "tick,seat,id,x,y,mass", $"{t},{l.Seat},{l.SimId},{l.Position.x:R},{l.Position.y:R},{l.Mass:R}");

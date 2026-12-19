@@ -70,6 +70,7 @@ namespace RtsDemo.Tests
             digest.Buffer<AtlasTacticalOption>(manager, match, Category.Orders);
             digest.Buffer<AtlasTacticalDecision>(manager, match, Category.Orders);
             digest.Buffer<ProjectileEvidence>(manager, match, Category.Combat);
+            digest.Buffer<ProjectileEnd>(manager, match, Category.Combat);
             digest.Buffer<BattlefieldLoss>(manager, match, Category.Combat);
             return digest;
         }

@@ -63,6 +63,94 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ASecondRoundStoppedByAnAlreadyLethalHitDoesNotClaimMoreDamage()
+        {
+            using var game = Duel();
+            var m = game.Manager;
+            m.AddBuffer<ProjectileEvidence>(game.Match);
+            m.AddBuffer<ProjectileEnd>(game.Match);
+            var shots = m.GetBuffer<Projectile>(game.Match);
+            foreach (uint id in new uint[] { 102, 101 })
+                shots.Add(new Projectile
+                {
+                    ShotId = id, SourceId = 2, LaunchTick = 1, Origin = new float3(40, 4.6f, 18),
+                    Velocity = new float3(240, 0, 0), Lifetime = 1, Damage = 150
+                });
+            game.Step();
+            var first = m.GetBuffer<ProjectileEvidence>(game.Match, true).AsNativeArray().ToArray().Single(e => e.Shot >= 101);
+            Assert.That((first.Shot, first.Kind, first.Destroyed, first.Damage), Is.EqualTo((101u, ProjectileEvent.Hit, true, 140f)));
+            var second = m.GetBuffer<ProjectileEnd>(game.Match, true).AsNativeArray().ToArray().Single();
+            Assert.That((second.Shot, second.Impact, second.Point), Is.EqualTo((102u, ProjectileImpact.Body, first.Point)));
+            Assert.That((second.Target, second.Position), Is.EqualTo((first.Target, first.Position)));
+            Assert.That(m.GetBuffer<SeatLedger>(game.Match)[0].TotalDamageDealt, Is.EqualTo(140));
+        }
+
+        [Test]
+        public void TerrainExpiryAndMapExitAreDistinctFromDamageAndShareTheShotNumber()
+        {
+            using var game = Duel();
+            var m = game.Manager;
+            m.AddBuffer<ProjectileEvidence>(game.Match);
+            m.AddBuffer<ProjectileEnd>(game.Match);
+            var shots = m.GetBuffer<Projectile>(game.Match);
+            void Fire(uint id, float3 origin, float3 velocity, float lifetime = 1, float radius = 0) =>
+                shots.Add(new Projectile
+                {
+                    ShotId = id, SourceId = 2, LaunchTick = 1, Origin = origin, Velocity = velocity,
+                    Lifetime = lifetime, Damage = 10, SplashRadius = radius
+                });
+            Fire(101, new float3(20, 5, 12), new float3(60, -60, 0));
+            Fire(102, new float3(41, 5, 18), new float3(60, -60, 0), radius: 3);
+            Fire(103, new float3(28, 10, 24), new float3(30, 0, 0), 1f / 60);
+            Fire(104, new float3(87.5f, 10, 24), new float3(30, 0, 0));
+            game.Step();
+            var ends = m.GetBuffer<ProjectileEnd>(game.Match, true).AsNativeArray().ToArray().OrderBy(e => e.Shot).ToArray();
+            Assert.That(ends.Select(e => (e.Shot, e.Impact)), Is.EqualTo(new[]
+            {
+                (101u, ProjectileImpact.Terrain), (102u, ProjectileImpact.Terrain),
+                (103u, ProjectileImpact.Expired), (104u, ProjectileImpact.OutOfBounds)
+            }));
+            Assert.That(ends.All(e => e.Source == 2 && e.Seat == 0 && e.Tick == 1), Is.True);
+            Assert.That(ends.Select(e => e.Point), Is.EqualTo(new[]
+            {
+                new float3(21, 4, 12), new float3(42, 4, 18), new float3(28.5f, 10, 24), new float3(88.5f, 10, 24)
+            }));
+            var damage = m.GetBuffer<ProjectileEvidence>(game.Match, true).AsNativeArray().ToArray().Single(e => e.Shot >= 101);
+            Assert.That((damage.Shot, damage.Point, damage.Impact, damage.Splash, damage.Damage),
+                Is.EqualTo((102u, ends[1].Point, ProjectileImpact.Terrain, true, 10f)));
+            Assert.That(damage.Position, Is.EqualTo(game.Pose(3).Position));
+            game.Step();
+            Assert.That(m.GetBuffer<ProjectileEnd>(game.Match).Length, Is.Zero);
+        }
+
+        [Test]
+        public void ShieldAndSplashRecordTheRealEntryPointSeparatelyFromEachVictim()
+        {
+            using var game = EnergyShieldTests.ShieldWorld();
+            game.Manager.AddBuffer<ProjectileEvidence>(game.Match);
+            EnergyShieldTests.Shoot(game, 2, 10);
+            EnergyShieldTests.Shoot(game, 1, 50);
+            game.StepEconomy();
+            var rows = game.Manager.GetBuffer<ProjectileEvidence>(game.Match, true).AsNativeArray().ToArray();
+            var shield = rows.Single(r => r.Shot == 1);
+            Assert.That(shield.Impact, Is.EqualTo(ProjectileImpact.Shield));
+            Assert.That(shield.Position, Is.EqualTo(game.Pose(1).Position));
+            // The generator is one unit off the line of fire, on a radius-eight dome.
+            Assert.That(math.distance(shield.Point, new float3(22, 4, 15)), Is.EqualTo(8).Within(.001f));
+            Assert.That(shield.Point.x, Is.LessThan(15));
+            Assert.That(shield.Point.yz, Is.EqualTo(new float2(4.8f, 14)));
+            var direct = rows.Single(r => r.Shot == 2 && !r.Splash);
+            var splash = rows.Single(r => r.Shot == 2 && r.Splash);
+            Assert.That(direct.Impact, Is.EqualTo(ProjectileImpact.Body));
+            Assert.That(direct.Position, Is.EqualTo(game.Pose(0).Position));
+            Assert.That(direct.Point.x, Is.EqualTo(20.7f).Within(.001f));
+            Assert.That(direct.Point.yz, Is.EqualTo(shield.Point.yz));
+            Assert.That(splash.Impact, Is.EqualTo(ProjectileImpact.Body));
+            Assert.That(splash.Point, Is.EqualTo(direct.Point));
+            Assert.That(splash.Position, Is.EqualTo(shield.Position));
+        }
+
+        [Test]
         public void ShieldCollapseDoesNotCountTheBlockedProjectileAsAHullHit()
         {
             using var game = EnergyShieldTests.ShieldWorld();

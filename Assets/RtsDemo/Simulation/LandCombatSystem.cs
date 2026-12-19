@@ -329,6 +329,7 @@ namespace RtsDemo.Simulation
             using var resizedMothers=new NativeList<int>(Allocator.Temp);
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
             if (SystemAPI.TryGetSingletonBuffer<ProjectileEvidence>(out var projectiles)) projectiles.Clear();
+            if (SystemAPI.TryGetSingletonBuffer<ProjectileEnd>(out var ends)) ends.Clear();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
             bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
             var lances = SystemAPI.GetSingletonBuffer<LaserLance>();
@@ -400,7 +401,8 @@ namespace RtsDemo.Simulation
             {
                 using var stream=new NativeStream(shots.Length,Allocator.TempJob);
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
-                    Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Results=shotResults.AsArray(), Hits=stream.AsWriter() };
+                    Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Results=shotResults.AsArray(),
+                    RecordEnds=ends.IsCreated, Hits=stream.AsWriter() };
                 if (shots.Length<32) flight.Run(shots.Length);
                 else StageDiagnostics.RunParallel(flight, shots.Length,16);
                 var reader=stream.AsReader();
@@ -412,7 +414,7 @@ namespace RtsDemo.Simulation
                 }
             }
             MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match,
-                shots, projectiles);
+                shots, projectiles, ends);
             for (int i = shots.Length-1; i >= 0; i--)
                 if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
             if (SystemAPI.TryGetSingletonBuffer<LatticeLink>(out var linksBuffer))
@@ -936,22 +938,30 @@ namespace RtsDemo.Simulation
             [ReadOnly] public ComponentLookup<EnergyShield> Shields;
             public uint Tick;
             [WriteOnly] public NativeArray<byte> Results;
+            public bool RecordEnds;
             public NativeStream.Writer Hits;
             public void Execute(int i)
             {
                 using var jobScope = StageDiagnostics.ExecuteJob();
                 Hits.BeginForEachIndex(i);
-                Results[i]=(byte)(Fly(ref Map.Value,Shots[i].Team==0?Team1:Team0,Bodies,ShieldBodies,ref Hits,Shots[i],i,Tick,Shields)?1:0);
+                Results[i]=(byte)(Fly(ref Map.Value,Shots[i].Team==0?Team1:Team0,Bodies,ShieldBodies,
+                    ref Hits,Shots[i],i,Tick,Shields,RecordEnds)?1:0);
                 Hits.EndForEachIndex();
             }
         }
 
         private static bool Fly(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,NativeArray<int> shieldBodies,
-            ref NativeStream.Writer impacts,Projectile shot,int slot,uint tick,ComponentLookup<EnergyShield> shields)
+            ref NativeStream.Writer impacts,Projectile shot,int slot,uint tick,ComponentLookup<EnergyShield> shields,
+            bool recordEnds)
         {
             float age = (tick-shot.LaunchTick)/(float)MatchState.TickRate;
             float dt = math.min(1f/MatchState.TickRate,shot.Lifetime-age);
-            if (dt <= 0) return true;
+            if (dt <= 0)
+            {
+                if (recordEnds) impacts.Write(new Impact(0, shot, -1, slot,
+                    Ballistics.Position(shot.Origin, shot.Velocity, shot.Gravity, shot.Lifetime), ProjectileImpact.Expired));
+                return true;
+            }
             float3 start = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,age);
             float3 v = shot.Velocity - new float3(0,shot.Gravity*age,0);
             float3 end = Ballistics.Position(start,v,shot.Gravity,dt);
@@ -978,19 +988,27 @@ namespace RtsDemo.Simulation
                 var center = new float3(body.Pose.Position.x,body.BottomY,body.Pose.Position.y);
                 if (Ballistics.DomeEntry(start,v,shot.Gravity,dt,center,shield.Radius,out float t) &&
                     (t < hit || (t == hit && victim >= 0)) && t < shield.PoweredSeconds)
-                    impacts.Write(new Impact(t,shot,index,slot,true));
+                    impacts.Write(new Impact(t, shot, index, slot,
+                        Ballistics.Position(start, v, shot.Gravity, t), ProjectileImpact.Shield));
             }
             if (victim < 0 && !terrain)
-                return age+dt >= shot.Lifetime || !MapQuery.TryGetSurfaceHeight(ref map,end.xz,out _);
+            {
+                bool expired = age + dt >= shot.Lifetime;
+                if (!expired && MapQuery.TryGetSurfaceHeight(ref map, end.xz, out _)) return false;
+                if (recordEnds) impacts.Write(new Impact(dt, shot, -1, slot, end,
+                    expired ? ProjectileImpact.Expired : ProjectileImpact.OutOfBounds));
+                return true;
+            }
             var point = Ballistics.Position(start,v,shot.Gravity,hit);
-            if (victim >= 0) impacts.Write(new Impact(hit,shot,victim,slot));
+            var collision = victim >= 0 ? ProjectileImpact.Body : ProjectileImpact.Terrain;
+            if (victim >= 0 || recordEnds) impacts.Write(new Impact(hit, shot, victim, slot, point, collision));
             if (shot.SplashRadius > 0)
             {
                 candidates = grid.Query(point.xz-shot.SplashRadius,point.xz+shot.SplashRadius);
                 while (candidates.Next(out int j))
                     if (j != victim && Matches(shot.TargetDomains,bodies[j].Def.Identity.Domain) && bodies[j].Owner.TeamIndex != shot.Team &&
                         math.distance(point,bodies[j].Center) <= shot.SplashRadius)
-                        impacts.Write(new Impact(hit,shot,j,slot));
+                        impacts.Write(new Impact(hit, shot, j, slot, point, collision, splash: true));
             }
             return true;
         }
