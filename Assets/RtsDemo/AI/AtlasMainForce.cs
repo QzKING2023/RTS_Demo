@@ -14,7 +14,7 @@ namespace RtsDemo.AI
     internal sealed class AtlasFront
     {
         internal uint Scout;
-        internal readonly Dictionary<uint, int2> Posts = new();
+        internal readonly Dictionary<uint, int2> Posts = new(), Reserve = new();
         internal int2? Rally;
         internal int Number;
         internal AtlasWave Active, Last;
@@ -65,10 +65,16 @@ namespace RtsDemo.AI
 
         internal static void Assign(AtlasDispatch d)
         {
-            var c = d.Context;
-            var front = d.Memory.Front;
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
+            Deploy(d, fighters);
+            ClearExits(d);
+        }
+
+        static void Deploy(AtlasDispatch d, List<FriendlyUnit> fighters)
+        {
+            var c = d.Context;
+            var front = d.Memory.Front;
             if (fighters.Count == 0) return;
 
             AtlasTacticalObservation target = default;
@@ -100,44 +106,62 @@ namespace RtsDemo.AI
                 Regroup(d, fighters);
                 return;
             }
+            bool confirmed = selected.Count >= 2;
+            if (!confirmed)
+                selected = fighters.FindAll(x => (x.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0 &&
+                    x.Definition.Identity.Domain == CombatDomain.Land);
             if (selected.Count < 2 || front.Scout == 0)
             {
-                var reason = fighters.Count < 2 ? AtlasTacticalReason.WaitingForForce :
-                    front.Scout == 0 ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.NoContact;
-                foreach (var unit in fighters)
-                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, reason, c.Cell(unit.Pose.Position)));
                 front.Active = null;
                 return;
             }
 
+            var scout = d.Members.Find(x => x.Id == front.Scout);
+            var approach = c.Cell(scout.Pose.Position);
+            if (front.Rally == null)
+            {
+                // Assemble on explored ground on the home side of the patrol. No enemy
+                // identity or location is inferred from a scout's search destination.
+                int2 home = c.Observation.Home;
+                float2 toward = (float2)(approach - home);
+                if (!confirmed && math.length(toward) < 8) return;
+                float steps = math.clamp(math.length(toward) - 4, 0, 7);
+                front.Rally = home + (int2)math.round(math.normalizesafe(toward) * steps);
+            }
             // Do not extend the departure deadline each time another vehicle rolls off the line.
-            if (front.Posts.Count >= 2) selected.RemoveAll(unit => !front.Posts.ContainsKey(unit.Id));
-            var mine = AtlasVanguard.NearbyMine(c, target.Position);
+            selected.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
+            (bool, float, uint) Rank(FriendlyUnit unit) => (!front.Posts.ContainsKey(unit.Id),
+                math.distancesq(c.Center(front.Rally.Value), unit.Pose.Position), unit.Id);
+            if (selected.Count > 4) selected.RemoveRange(4, selected.Count - 4);
+            var mine = AtlasVanguard.NearbyMine(c, confirmed ? target.Position : scout.Pose.Position);
             if (front.Active == null)
             {
-                var scout = d.Members.Find(x => x.Id == front.Scout);
-                var approach = c.Cell(scout.Pose.Position);
-                front.Rally ??= approach + (int2)math.round(
-                    math.normalizesafe((float2)(c.Observation.Home - approach)) * 4);
-                bool ready = true;
+                var arrived = new List<FriendlyUnit>();
+                var previous = front.Posts;
+                var retained = new Dictionary<uint, int2>();
+                foreach (var member in selected)
+                    if (previous.TryGetValue(member.Id, out var held)) retained.Add(member.Id, held);
+                front.Posts.Clear();
+                foreach (var p in retained) front.Posts.Add(p.Key, p.Value);
                 foreach (var unit in selected)
                 {
                     if (!front.Posts.TryGetValue(unit.Id, out var post))
                     {
-                        ready = false;
                         if (!FindPost(c, unit, front, out post)) continue;
                         front.Posts[unit.Id] = post;
                     }
-                    if (math.any(c.Cell(unit.Pose.Position) != post)) ready = false;
+                    else if (math.all(c.Cell(unit.Pose.Position) == post)) arrived.Add(unit);
                 }
-                if (!ready)
+                if (arrived.Count < 2 || !confirmed)
                 {
                     foreach (var unit in selected)
                         if (front.Posts.TryGetValue(unit.Id, out var post))
-                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble, AtlasTacticalReason.WaitingForArrival,
+                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble,
+                                confirmed ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.NoContact,
                                 post, target, mine, c.Center(post)));
                     return;
                 }
+                selected = arrived;
                 front.Active = new AtlasWave
                 {
                     Number = ++front.Number, Started = c.Tick,
@@ -152,6 +176,56 @@ namespace RtsDemo.AI
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.Ready, goal,
                     target, mine, wave: front.Active.Number));
             }
+        }
+
+        // Leave the delivery area free even when the observers have not identified a target yet.
+        static void ClearExits(AtlasDispatch d)
+        {
+            var c = d.Context;
+            var front = d.Memory.Front;
+            var factories = c.Allies.FindAll(x => x.Seat == c.Seat.SeatIndex && x.Definition.Identity.IsUniversalFactory);
+            bool Clear(int2 cell) => !factories.Exists(x => math.cmax(math.abs(cell - c.Cell(x.Pose.Position))) <= 3);
+            var next = new Dictionary<uint, int2>();
+            int strength = 0;
+            foreach (var unit in d.Members)
+                if (unit.Definition.Identity.Role != TacticalRole.ReconSensor) strength++;
+            var reason = strength < 2 ? AtlasTacticalReason.WaitingForForce :
+                front.Scout == 0 ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.NoContact;
+            foreach (var unit in d.Members)
+            {
+                if (!d.Available(unit)) continue;
+                int2 goal = c.Cell(unit.Pose.Position);
+                if (factories.Count > 0)
+                {
+                    int2 origin = goal;
+                    if (front.Reserve.TryGetValue(unit.Id, out var held) && Clear(held) &&
+                        !c.Observation.Influence.KnownDeposits.Contains(held) && !front.Posts.ContainsValue(held))
+                        goal = held;
+                    else if (!Clear(goal))
+                    {
+                        float best = float.PositiveInfinity;
+                        for (int radius = 4; radius <= 10 && !math.isfinite(best); radius++)
+                        for (int y = -radius; y <= radius; y++)
+                        for (int x = -radius; x <= radius; x++)
+                        {
+                            if (math.max(math.abs(x), math.abs(y)) != radius) continue;
+                            var cell = origin + new int2(x, y);
+                            float distance = math.distancesq(c.Center(cell), unit.Pose.Position);
+                            if (distance >= best || math.any(cell < 0) || math.any(cell >= c.Map.Value.Size) || !Clear(cell) ||
+                                front.Posts.ContainsValue(cell) || front.Reserve.ContainsValue(cell) ||
+                                next.ContainsValue(cell) || c.Observation.Influence.KnownDeposits.Contains(cell) ||
+                                math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell) ||
+                                !c.Free(unit.Definition, c.Center(cell), ignoreActor:unit.Id)) continue;
+                            goal = cell;
+                            best = distance;
+                        }
+                    }
+                }
+                next[unit.Id] = goal;
+                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, reason, goal));
+            }
+            front.Reserve.Clear();
+            foreach (var entry in next) front.Reserve.Add(entry.Key, entry.Value);
         }
 
         static bool FindPost(DoctrineContext c, FriendlyUnit unit, AtlasFront front, out int2 post)
