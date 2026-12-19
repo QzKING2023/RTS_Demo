@@ -116,8 +116,9 @@ namespace RtsDemo.AI
         internal DecisionOrders Orders;
         internal AtlasFirstOrders FirstOrders;
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
-        public bool AtlasSearchEnabled => AtlasOpening is AtlasOpeningVersion.SearchOnly or AtlasOpeningVersion.Spectator;
-        public bool AtlasBudgetEnabled => AtlasOpening is AtlasOpeningVersion.BudgetOnly or AtlasOpeningVersion.Spectator;
+        public bool AtlasSearchEnabled => AtlasOpening.SearchesDeposits();
+        public bool AtlasBudgetEnabled => AtlasOpening.ReservesMineFunds();
+        public bool AtlasReinforcementsEnabled => AtlasOpening == AtlasOpeningVersion.Reinforcements;
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;

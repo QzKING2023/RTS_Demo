@@ -6,6 +6,17 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
+    // Optional evidence cleared on each settlement. A new extractor has a construction
+    // order and no yield yet. Only the actual claimant earns mass on later ticks.
+    [InternalBufferCapacity(0)]
+    public struct DepositSettlement : IBufferElementData
+    {
+        public int2 Cell;
+        public uint SimId, CompletedOrderId;
+        public byte SeatIndex;
+        public float Mass;
+    }
+
     [InternalBufferCapacity(0)]
     public struct SeatEconomy : IBufferElementData
     {

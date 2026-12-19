@@ -8,6 +8,8 @@ using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -15,6 +17,32 @@ namespace RtsDemo.Tests
 {
     internal static class AtlasOpeningFixture
     {
+        public static void Isolate(EntityManager manager, Entity match, MatchLaunchConfig config, int team)
+        {
+            if (team == -1) return;
+            if (team is not (0 or 1)) throw new ArgumentOutOfRangeException(nameof(team));
+            var controlled = manager.GetBuffer<AiControlledSeat>(match);
+            for (int i = controlled.Length - 1; i >= 0; --i)
+                if (config.Seats[controlled[i].SeatIndex].TeamIndex != team) controlled.RemoveAt(i);
+
+            // Without a goal even an uncontrolled unit advances on hostile cores and fires.
+            using var map = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            var cellSize = map.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.CellSize;
+            using var query = manager.CreateEntityQuery(typeof(UnitSeatTeam), typeof(UnitPose));
+            using var units = query.ToEntityArray(Allocator.Temp);
+            foreach (var unit in units)
+            {
+                if (manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex == team) continue;
+                var position = manager.GetComponentData<UnitPose>(unit).Position;
+                manager.SetComponentData(unit, new LandOrder
+                {
+                    HasGoal = true, GoalCell = (int2)math.floor(position / cellSize),
+                    HasDestination = true, Destination = position
+                });
+                manager.SetComponentData(unit, new WeaponState { NextFireTick = uint.MaxValue });
+            }
+        }
+
         public static MatchLaunchConfig Config(int seatsPerTeam, uint seed, AtlasOpeningVersion version)
         {
             var preset = MapPresetSpec.RecommendedCompetitiveForSeats(seatsPerTeam);

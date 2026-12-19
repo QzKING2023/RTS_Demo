@@ -86,6 +86,18 @@ namespace RtsDemo.AI
         public TechTier ProductTier;
         internal Entity Unit;
 
+        // The accepted order already includes retool credit, before this tick's actual payment.
+        public static FactoryOrderOutcome FromReceipt(in FactoryRetoolReceipt receipt)
+        {
+            var result = new FactoryOrderOutcome
+            {
+                AcceptedTick = receipt.Tick, Order = receipt.Order,
+                TransferredMass = receipt.Order.InvestedMass, TransferredEnergy = receipt.Order.InvestedEnergy
+            };
+            result.Note(receipt.Tick, OrderEventKind.Accepted);
+            return result;
+        }
+
         internal void Note(uint tick, OrderEventKind kind)
         {
             if (Events.Count != 0 && LastEvent == kind) return;
@@ -93,7 +105,7 @@ namespace RtsDemo.AI
             Events.Add(new OrderEvent { Tick = tick, Kind = kind });
         }
 
-        internal void Settle(WorkOrder current, uint tick, DynamicBuffer<ProductionDelivery> deliveries,
+        public void Settle(WorkOrder current, uint tick, DynamicBuffer<ProductionDelivery> deliveries,
             in SeatEconomy economy)
         {
             bool advanced = current.Progress > Order.Progress;
@@ -286,13 +298,7 @@ namespace RtsDemo.AI
                 var created = receipt.Order;
                 if (receipt.Tick != tick || created.Id == 0 || created.SeatIndex != Seat ||
                     created.ProducerId != FactoryId) continue;
-                var accepted = new FactoryOrderOutcome
-                {
-                    AcceptedTick = tick, Order = created,
-                    TransferredMass = created.InvestedMass, TransferredEnergy = created.InvestedEnergy
-                };
-                accepted.Note(tick, OrderEventKind.Accepted);
-                Orders.Add(accepted);
+                Orders.Add(FactoryOrderOutcome.FromReceipt(receipt));
             }
             var orders = manager.GetBuffer<WorkOrder>(match, true);
             var deliveries = manager.GetBuffer<ProductionDelivery>(match, true);
