@@ -18,7 +18,8 @@ namespace RtsDemo.Tests
     internal static class AtlasOpeningFixture
     {
         public static List<TickDigest> ObserveFixedBatch(MatchLaunchConfig config, int limit,
-            AtlasSettlementObserver observer, bool finished)
+            AtlasSettlementObserver observer, bool finished, Action<EntityManager, Entity> attach = null,
+            Func<EntityManager, Entity, TickDigest> capture = null)
         {
             var actual = new List<TickDigest>();
             var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
@@ -27,8 +28,10 @@ namespace RtsDemo.Tests
                 var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
                 using var batch = BatchMatchRunner.Start(request, path);
                 batch.MatchStarted += observer.Attach;
+                if (attach != null) batch.MatchStarted += attach;
                 batch.TickCompleted += observer.Observe;
-                batch.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
+                capture ??= TickDigest.Capture;
+                batch.TickCompleted += (manager, match) => actual.Add(capture(manager, match));
                 batch.Advance(limit);
                 Assert.That(batch.Error, Is.Null);
                 Assert.That(batch.Status, Is.EqualTo(finished ? BatchRunStatus.Completed : BatchRunStatus.Running));

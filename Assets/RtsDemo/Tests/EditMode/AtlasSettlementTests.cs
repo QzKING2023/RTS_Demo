@@ -33,7 +33,8 @@ namespace RtsDemo.Tests
             }
 
             var observer = new AtlasSettlementObserver();
-            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, 5400, observer, finished);
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, 5400, observer, finished,
+                opening == AtlasOpeningVersion.Encounters ? AtlasEncounterExport.Attach : null);
 
             Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
             foreach (var index in config.GetAiControlledSeatIndices())

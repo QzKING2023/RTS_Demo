@@ -63,6 +63,17 @@ namespace RtsDemo.Tests
             return text.ToString();
         }
 
+        public static TickDigest CaptureBattle(EntityManager manager, Entity match)
+        {
+            var digest = Capture(manager, match);
+            digest.Buffer<AtlasTacticalObservation>(manager, match, Category.Intel);
+            digest.Buffer<AtlasTacticalOption>(manager, match, Category.Orders);
+            digest.Buffer<AtlasTacticalDecision>(manager, match, Category.Orders);
+            digest.Buffer<ProjectileEvidence>(manager, match, Category.Combat);
+            digest.Buffer<BattlefieldLoss>(manager, match, Category.Combat);
+            return digest;
+        }
+
         public static TickDigest Capture(EntityManager manager, Entity match)
         {
             var state = manager.GetComponentData<MatchState>(match);
