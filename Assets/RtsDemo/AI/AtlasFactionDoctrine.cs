@@ -143,6 +143,13 @@ namespace RtsDemo.AI
             {
                 bool core = u.Definition.Identity.IsCommandCore;
                 bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach);
+                if (c.AtlasSearchEnabled && !core && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
+                    !p.Recovery && c.Wrecks.Count == 0)
+                {
+                    DepositPlanning.Travel(c, u, 107, default, null);
+                    c.Commands.Move(u, c.Routes.ScoutNearHome(c, u), AiObjectiveKind.Scout);
+                    return;
+                }
                 var need = p.NextBuild(u, core, collect, collect && !core);
                 if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
                 deposit = target;
@@ -183,6 +190,8 @@ namespace RtsDemo.AI
                         c.Commands.Move(u,c.Cell(stance),AiObjectiveKind.Contest);
                     return;
                 }
+                if (id == 107 && c.AtlasSearchEnabled)
+                    c.Commands.Emit(AiEventKind.BuilderArrived, u.Id, def:def, pos:pos);
                 if (c.AtlasBudgetEnabled && id != 107 &&
                     !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def,
                         def.Identity.IsStructure ? WorkKind.Construction : WorkKind.Production)))
