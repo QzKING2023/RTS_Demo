@@ -569,5 +569,85 @@ namespace RtsDemo.Tests
                 return game;
             }
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ClearingTheFactoryExitCanPutAReinforcementOutsideTheDeadline(bool scout)
+        {
+            using var game = Fjord(scout ? new ushort[] { 113, 112, 111 } : new ushort[] { 111, 112, 116 });
+            game.Place(game.Units[4], 78, 102);
+            game.Place(game.Units[5], 62, 110);
+            game.Place(game.Units[6], scout ? 82 : 74, scout ? 130 : 114);
+            game.StepAiFull();
+            var first = Rows<AtlasTacticalDecision>(game).Single(x => x.Actor == 6);
+            Assert.That(first.Task, Is.EqualTo(AtlasTacticalTask.Hold));
+            Assert.That(first.Command.GoalCell, Is.Not.EqualTo(new int2(15, 27)));
+            while (game.State.Tick < 14) game.StepAiFull();
+            StationEnemy(game, 8, new float2(82, 110));
+            game.StepAiFull();
+            game.StepAiFull();
+            var choices = Rows<AtlasTacticalOption>(game).Where(x => x.Task == AtlasTacticalTask.Defend).ToArray();
+            var delayed = choices.Single(x => x.Actor == 6);
+            TestContext.WriteLine($"原母厂出口旁，第 1 刻成员 6 从 {first.Position} 让至 {first.Command.GoalCell}。" +
+                $"第 16 刻位于 {game.Pose(5).Position}，预计 {delayed.TravelSeconds:F2} 秒才进入射程。" +
+                string.Join("，", choices.Select(x => $"成员 {x.Actor} {x.Reason}")));
+            Assert.That(delayed.Reason, Is.EqualTo(AtlasTacticalReason.TooLate));
+            Assert.That(delayed.Eligible, Is.False);
+            Assert.That(choices.Single(x => x.Actor == 7).Reason,
+                Is.EqualTo(scout ? AtlasTacticalReason.TooLate : AtlasTacticalReason.Incompatible));
+            Assert.That(Rows<AtlasTacticalDecision>(game).Single(x => x.Task == AtlasTacticalTask.Defend).Actor, Is.EqualTo(5u));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OriginalFactoryExitDelaysTheInitialTanksAndLeavesOneToDefend(bool nearFront)
+        {
+            using var game = Fjord(new ushort[] { 111, 111, 111, 113 }, 113, front: nearFront ? (ushort)118 : (ushort)111);
+            game.Place(game.Units[2], 46, 130);
+            game.Place(game.Units[7], 54, 126);
+            StationEnemy(game, 10, new float2(54, nearFront ? 166 : 182));
+            using var export = new AtlasEncounterExport(nearFront ? "105-exit-near" : "105-exit-far");
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            export.Sample(game.Manager, game.Match);
+            AtlasTacticalDecision[] wave = null;
+            uint raid = 0, killed = 0, guard = 0;
+            while (!game.State.Finished && game.State.Tick < 1000)
+            {
+                if (raid == 0 && wave != null && game.State.Tick % 15 == 14 && game.State.Tick - wave[0].Tick > 40)
+                {
+                    raid = game.State.Tick + 1;
+                    StationEnemy(game, 9, new float2(46, 128));
+                }
+                game.StepAiFull();
+                observer.Observe(game.Manager, game.Match);
+                export.Sample(game.Manager, game.Match);
+                var tasks = Rows<AtlasTacticalDecision>(game);
+                var advancing = tasks.Where(x => x.Task == AtlasTacticalTask.Advance).ToArray();
+                if (wave == null && advancing.Length > 0)
+                {
+                    wave = advancing;
+                    TestContext.WriteLine($"第 {wave[0].Tick} 刻，首轮出发成员为 {string.Join("、", wave.Select(x => x.Actor))}。");
+                    Assert.That(wave.Length, Is.EqualTo(2));
+                    Assert.That(wave.Count(x => x.Actor is 5 or 6 or 7), Is.EqualTo(1));
+                }
+                if (raid != 0 && game.State.Tick == raid + 1)
+                {
+                    var recall = tasks.Single(x => x.Reason == AtlasTacticalReason.MineThreat);
+                    guard = recall.Actor;
+                    TestContext.WriteLine($"第 {recall.Tick} 刻，成员 {guard} 留守，另有 {advancing.Length} 名成员继续前进。");
+                    Assert.That(guard, Is.InRange(5u, 7u));
+                    Assert.That(advancing.Select(x => x.Actor), Is.EquivalentTo(wave.Select(x => x.Actor)));
+                    Assert.That(advancing.All(x => math.distance(x.Position, wave.Single(w => w.Actor == x.Actor).Position) > 4), Is.True);
+                }
+                if (Rows<BattlefieldLoss>(game).Any(x => x.SimId == 10)) killed = game.State.Tick;
+                if (killed > 0 && game.State.Tick > killed + 30) break;
+            }
+            TestContext.WriteLine($"第 {raid} 刻来敌，第 {killed} 刻来敌被击毁。");
+            Assert.That(raid, Is.Positive);
+            Assert.That(guard, Is.Positive);
+            Assert.That(killed, Is.GreaterThan(raid));
+            Assert.That(observer.Seats[0].Mines.Single(x => x.SimId == 3).Income.Last().Tick, Is.EqualTo(game.State.Tick));
+        }
     }
 }
