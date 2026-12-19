@@ -79,7 +79,7 @@ namespace RtsDemo.Presentation
         public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
         public string ScenarioName => Scenario?.Name ?? "Ordinary";
-        public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Spectator;
+        public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Reinforcements;
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
 
@@ -101,6 +101,7 @@ namespace RtsDemo.Presentation
         public static MatchLaunchConfig CreateScale4v4(MapPreset mapPreset = MapPreset.TwinStraits, uint seed = 42)
         {
             var config = CreateDefault(4, mapPreset, seed);
+            config.AtlasOpening = AtlasOpeningVersion.Spectator;
             config.Scenario = new ScenarioDeployment(ScenarioKind.Scale4v4, 0, Array.Empty<int>());
             return config;
         }

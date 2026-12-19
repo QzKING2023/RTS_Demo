@@ -1,12 +1,27 @@
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
+using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 
 namespace RtsDemo.Tests
 {
     public class AtlasReinforcementMatrixTests
     {
+        [Test]
+        public void OrdinaryEntriesDefaultToReinforcementsAndRespectAnExplicitOlderOpening()
+        {
+            var config = MatchLaunchConfig.CreateDefault(1);
+            foreach (var version in new[] { AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Spectator })
+            {
+                using var game = new SpectatorEntryFixture(config);
+                Assert.That(game.Manager.GetComponentData<AtlasOpeningPolicy>(game.Match).Version, Is.EqualTo(version));
+                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
+                Assert.That(request.ConfigFor(0).AtlasOpening, Is.EqualTo(version));
+                config.AtlasOpening = AtlasOpeningVersion.Spectator;
+            }
+        }
+
         [Test]
         public void EachSeatFundsCombatDeliveriesBeforeDamage(
             [Range(1, 4)] int size, [Values(42u, 20261218u)] uint seed, [Values(0, 1)] int team)
