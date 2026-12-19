@@ -9,6 +9,48 @@ namespace RtsDemo.Tests
     public class AtlasReinforcementProductionTests
     {
         [Test]
+        public void ANewlyOccupiedMineReleasesTravelFundsAndTheEngineerReturnsWhenItClears()
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111, 113);
+            seat.StartingMass = 35;
+            var target = new int2(3, 9);
+            using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
+                deposits: new[] { new int2(2, 5), target });
+            world.Place(world.Units[1], 14, 26);
+            world.Place(world.Units[2], 10, 22);
+            world.Place(world.Units[4], 10, 38);
+            world.EnableAi(42, 0);
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(world.Manager, world.Match);
+            var row = observer.Seats[0];
+            void Run(int ticks)
+            {
+                for (int i = 0; i < ticks; i++)
+                {
+                    world.StepAiFull();
+                    observer.Observe(world.Manager, world.Match);
+                }
+            }
+
+            Run(1);
+            Assert.That(world.Manager.GetComponentData<LandOrder>(world.Units[1]).HasDestination, Is.True);
+            Assert.That(row.Orders, Is.Empty);
+            Assert.That(world.Events.Any(e => e.EventKind == AiEventKind.FactoryAwaitingFunds), Is.True);
+            world.Place(world.Units[4], 14, 38);
+            Run(120);
+            var combat = row.CombatDeliveries.Single();
+            Assert.That(combat.AcceptedTick, Is.InRange(2u, 31u));
+            Assert.That(world.Orders.AsNativeArray().ToArray().Any(o => o.UnitId == 107), Is.False);
+
+            world.Place(world.Units[4], 10, 38);
+            Run(600);
+            Assert.That(row.SecondIncomeTick, Is.InRange(122u, 721u));
+            Assert.That(row.SecondMine.Cell, Is.EqualTo(target));
+            Assert.That(row.SecondMine.Mass, Is.Positive);
+        }
+
+        [Test]
         public void TheIdleCheckDetectsAFullyFundedLineEvenWhenItEventuallyRestarts()
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109);
