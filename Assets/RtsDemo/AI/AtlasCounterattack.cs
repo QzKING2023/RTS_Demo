@@ -1,0 +1,195 @@
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    internal sealed class AtlasCounterattack
+    {
+        readonly AtlasFlankRoute[] routes;
+        readonly AtlasWave failed;
+        readonly HashSet<uint> turned = new(), through = new();
+        AtlasFlankRoute route;
+        uint observer;
+        bool confirmed, engaged;
+        int wave;
+
+        internal AtlasCounterattack(AtlasDispatch d, AtlasWave failed, FriendlyUnit scout, int2 gate)
+        {
+            this.failed = failed;
+            routes = new[]
+            {
+                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 1),
+                new AtlasFlankRoute(d.Context, scout, failed.Origin, gate, 2)
+            };
+        }
+
+        // 同一轮里被回防抽走的人不能再领撤回命令，幸存者各自返回出发站位。
+        internal void Recall(AtlasDispatch d, AtlasTacticalReason reason)
+        {
+            var front = d.Memory.Front;
+            if (wave != 0)
+            {
+                var retreat = new AtlasWave { Number = wave, Ended = d.Context.Tick, EndReason = reason };
+                foreach (var u in d.Members)
+                    if (d.Available(u) && front.Posts.TryGetValue(u.Id, out var post))
+                        front.Retreats.Add(new AtlasRetreat { Wave = retreat, Actor = u.Id, Post = post });
+            }
+            front.Posts.Clear();
+            turned.Clear();
+            through.Clear();
+            confirmed = engaged = false;
+            wave = 0;
+        }
+
+        internal bool Assign(AtlasDispatch d, FriendlyUnit scout)
+        {
+            var c = d.Context;
+            var front = d.Memory.Front;
+            var here = c.Cell(scout.Pose.Position);
+            foreach (var option in routes) option.Assess(d, scout);
+            System.Array.Sort(routes, (a, b) => Rank(a).CompareTo(Rank(b)));
+            (bool, int, int, int) Rank(AtlasFlankRoute r) => (!r.Open, r.Risk, r.Path.Count, r.Number);
+
+            var best = routes[0];
+            if (route != best || observer != scout.Id)
+            {
+                Recall(d, observer != scout.Id ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.RouteRisk);
+                route = best;
+                observer = scout.Id;
+            }
+            var available = d.Members.FindAll(x => d.Available(x) &&
+                x.Definition.Identity.Domain == CombatDomain.Land && x.Definition.Identity.Role != TacticalRole.ReconSensor &&
+                (x.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0 &&
+                !front.Retreats.Exists(r => r.Actor == x.Id));
+            // 守矿先选人。调走或阵亡的成员立即腾出站位，不能在原轮途中自动归队。
+            foreach (uint id in new List<uint>(front.Posts.Keys))
+                if (!available.Exists(u => u.Id == id)) front.Posts.Remove(id);
+            var check = best.Check;
+            bool near = math.distance((float2)here, check) <= 1;
+            if (turned.Contains(scout.Id) && near && c.Observation.Influence.Visible(check, c.Tick))
+                confirmed = true;
+
+            AtlasTacticalObservation target = default;
+            if (confirmed)
+                foreach (var observation in d.Contacts)
+                {
+                    if ((observation.Mask & IntelMask.Optical) == 0 || observation.Health <= 0 ||
+                        d.Memory.GuardedTargets.Contains(c.Cell(observation.Position)) ||
+                        math.distance(scout.Pose.Position, observation.Position) > scout.Definition.Combat.OpticalRange ||
+                        !c.Catalog.Value.TryGetById(observation.UnitId, out var enemy)) continue;
+                    int count = 0;
+                    foreach (var unit in available)
+                    {
+                        if (wave != 0 && !front.Posts.ContainsKey(unit.Id)) continue;
+                        var goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(observation.Position));
+                        if (LandCombatSystem.IsCandidate(unit.Definition, enemy,
+                            math.distancesq(c.Center(goal), observation.Position), observation.Mask)) count++;
+                    }
+                    if (count < 2) continue;
+                    target = observation;
+                    break;
+                }
+            bool visible = target.Mask != IntelMask.None;
+            AtlasTacticalOption chosen = default;
+            foreach (var option in routes)
+            {
+                bool ready = option == route && confirmed;
+                var goal = !option.Open ? option.Check : !ready ? Leg(scout, option, here) :
+                    visible ? here : option.Search;
+                bool safe = option.Open && option.Risk < 2;
+                var reason = !option.Open ? AtlasTacticalReason.RouteBlocked :
+                    !safe ? AtlasTacticalReason.RouteRisk : ready ? AtlasTacticalReason.RouteConfirmed :
+                    c.Tick == failed.Ended ? failed.EndReason : AtlasTacticalReason.RouteUnconfirmed;
+                var order = d.Offer(scout, AtlasTacticalTask.ScoutRoute, reason, goal,
+                    ready ? target : default, failed.Mine, eligible: safe, route: option.Number, wave: failed.Number,
+                    travelSeconds: math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed);
+                if (option == route) chosen = order;
+            }
+            if (!d.Assign(scout, chosen))
+            {
+                Recall(d, chosen.Reason);
+                d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here, wave: failed.Number));
+                return true;
+            }
+
+            if (wave == 0) Assemble(d, available);
+            if (wave == 0) return true;
+
+            available.RemoveAll(u => !front.Posts.ContainsKey(u.Id));
+            if (available.Count < 2 || !visible && (engaged || math.all(here == best.Search)))
+            {
+                Recall(d, available.Count < 2 ? AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.LostContact);
+                return false;
+            }
+            engaged |= visible;
+            foreach (var u in available)
+            {
+                int2 cell = c.Cell(u.Pose.Position);
+                if (turned.Contains(u.Id) && math.distance((float2)cell, check) <= 2) through.Add(u.Id);
+                bool direct = through.Contains(u.Id) && visible;
+                int2 goal = direct ? DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position)) : Leg(u, best, cell);
+                d.Assign(u, d.Offer(u, AtlasTacticalTask.Flank, AtlasTacticalReason.RouteConfirmed,
+                    goal, direct ? target : default, AtlasVanguard.NearbyMine(c, c.Center(goal)), route: best.Number, wave: wave));
+            }
+            return true;
+        }
+
+        int2 Leg(FriendlyUnit unit, AtlasFlankRoute option, int2 cell)
+        {
+            if (route == option && math.distance((float2)cell, option.Turn) <= 2) turned.Add(unit.Id);
+            return route == option && turned.Contains(unit.Id) ? option.Check : option.Turn;
+        }
+
+        void Assemble(AtlasDispatch d, List<FriendlyUnit> team)
+        {
+            var c = d.Context;
+            var front = d.Memory.Front;
+            var posts = front.Posts;
+            int2 rally = route.Path[6];
+            team.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
+            (bool, float, uint) Rank(FriendlyUnit u) => (!posts.ContainsKey(u.Id),
+                math.distancesq(u.Pose.Position, c.Center(rally)), u.Id);
+            var ready = new Dictionary<uint, int2>();
+            foreach (var u in team)
+            {
+                if (posts.TryGetValue(u.Id, out var post))
+                {
+                    if (math.all(c.Cell(u.Pose.Position) == post)) ready.Add(u.Id, post);
+                    continue;
+                }
+                if (posts.Count >= 4 || math.any(DoctrinePlanning.ReachableGoal(c, u, route.Check) != route.Check))
+                    continue;
+
+                for (int radius = 0; radius <= 4 && !posts.ContainsKey(u.Id); radius++)
+                for (int y = -radius; y <= radius && !posts.ContainsKey(u.Id); y++)
+                for (int x = -radius; x <= radius; x++)
+                {
+                    var p = rally + new int2(x, y);
+                    if (math.max(math.abs(x), math.abs(y)) != radius || math.any(p < 0) ||
+                        math.any(p >= c.Map.Value.Size) || posts.ContainsValue(p) ||
+                        front.Retreats.Exists(r => math.all(r.Post == p)) ||
+                        !c.Observation.Influence.Explored(p) || c.Observation.Influence.KnownDeposits.Contains(p) ||
+                        !c.Free(u.Definition, c.Center(p), ignoreActor: u.Id) ||
+                        math.any(DoctrinePlanning.ReachableGoal(c, u, p) != p)) continue;
+                    posts.Add(u.Id, p);
+                    break;
+                }
+            }
+            if (confirmed && ready.Count >= 2)
+            {
+                wave = ++front.Number;
+                posts.Clear();
+                foreach (var pair in ready) posts.Add(pair.Key, pair.Value);
+                return;
+            }
+            foreach (var u in team)
+                if (posts.TryGetValue(u.Id, out var post))
+                    d.Assign(u, d.Offer(u, AtlasTacticalTask.Assemble,
+                        confirmed ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.RouteUnconfirmed,
+                        post, destination: c.Center(post), route: route.Number));
+        }
+    }
+}

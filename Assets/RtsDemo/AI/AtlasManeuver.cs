@@ -1,12 +1,198 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
+    internal sealed partial class AtlasTacticalMemory
+    {
+        internal readonly AtlasAssaultReview Assault = new();
+    }
+
+    // 只记本席成员到达的阵线和现场确认的收益，不保留敌方实体。
+    internal sealed class AtlasAssaultReview
+    {
+        internal AtlasWave Paused;
+        internal int2 Contact;
+        internal AtlasCounterattack Counter;
+        int following, reviewed;
+        float? approach;
+        int lossesBeforeContact;
+        bool gained, mine;
+        uint stillSince;
+        readonly Dictionary<uint, float2> stationary = new();
+        Dictionary<float2, float> defence = new(), visible = new();
+        (int2 gate, float2 direction, uint tick)? previous;
+
+        internal void Observe(AtlasDispatch d)
+        {
+            var front = d.Memory.Front;
+            var c = d.Context;
+            float cell = c.Map.Value.CellSize;
+            if (front.Active is { } wave)
+            {
+                if (following != wave.Number)
+                {
+                    following = wave.Number;
+                    stationary.Clear();
+                    defence.Clear();
+                    approach = null;
+                    gained = false;
+                    mine = OwnsMine(c, wave);
+                    stillSince = c.Tick;
+                }
+                if (wave.Engaged && !approach.HasValue)
+                {
+                    // 只从真正接敌时开始计量突破幅度，长途赶往阵地不算战果。
+                    approach = wave.Progress;
+                    lossesBeforeContact = wave.Lost;
+                    Contact = LeadingCell(d, wave);
+                }
+                if (Progress(d, wave))
+                {
+                    gained = true;
+                    stillSince = c.Tick;
+                }
+                if (!Stranded(d, wave)) return;
+                Contact = LeadingCell(d, wave);
+                AtlasMainForce.Recall(d, AtlasTacticalReason.Stalled);
+                Paused = wave;
+                previous = null;
+                reviewed = wave.Number;
+                return;
+            }
+
+            if (front.Last is not { } ended || reviewed == ended.Number) return;
+            reviewed = ended.Number;
+            if (following != ended.Number || !approach.HasValue || ended.Progress < cell) return;
+            if (gained || Progress(d, ended) || ended.Progress - approach.Value >= 2 * cell)
+            {
+                previous = null;
+                return;
+            }
+            if (ended.Lost <= lossesBeforeContact || ended.EndReason != AtlasTacticalReason.InsufficientSupport) return;
+            float2 direction = math.normalizesafe((float2)(ended.Goal - ended.Origin));
+            if (previous is { } last && c.Tick - last.tick <= 90 * MatchState.TickRate &&
+                math.distancesq((float2)last.gate, Contact) <= 25 && math.dot(last.direction, direction) >= .5f)
+            {
+                ended.EndReason = AtlasTacticalReason.Repelled;
+                Paused = ended;
+                previous = null;
+                return;
+            }
+            previous = (Contact, direction, c.Tick);
+        }
+
+        static bool OwnsMine(DoctrineContext c, AtlasWave wave) =>
+            wave.Mine is { } cell && c.Observation.Economy.MassGeneration > 0 &&
+            c.Allies.Exists(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0 &&
+                math.all(c.Cell(u.Pose.Position) == cell));
+
+        bool Progress(AtlasDispatch d, AtlasWave wave)
+        {
+            var c = d.Context;
+            bool working = OwnsMine(c, wave);
+            bool gain = working && !mine;
+            mine = working;
+            // 只比较连续目视、仍在原处驻守的防线。移动、回波或消失都中断比较，
+            // 不能凭守军数量变少推断击毁，也不把观测到的损伤归功于某位射手。
+            visible.Clear();
+            foreach (var t in d.Contacts)
+            {
+                if ((t.Mask & IntelMask.Optical) == 0 || t.Health <= 0 || math.lengthsq(t.Velocity) > .0001f ||
+                    math.distancesq((float2)c.Cell(t.Position), wave.Goal) > 25 ||
+                    !c.Catalog.Value.TryGetById(t.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                float strength = t.Health / enemy.Combat.MaxHealth;
+                if (defence.TryGetValue(t.Position, out float atStart))
+                {
+                    if (atStart - strength >= 1f / 3) gain = true;
+                    else strength = math.max(atStart, strength);
+                }
+                visible[t.Position] = strength;
+            }
+            (visible, defence) = (defence, visible);
+            return gain;
+        }
+
+        static int2 LeadingCell(AtlasDispatch d, AtlasWave wave)
+        {
+            var c = d.Context;
+            int2 result = wave.Goal;
+            float distance = float.PositiveInfinity;
+            foreach (var unit in d.Members)
+            {
+                if (!d.Available(unit) || !wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id)) continue;
+                float near = math.distancesq(unit.Pose.Position, c.Center(wave.Goal));
+                if (near >= distance) continue;
+                distance = near;
+                result = c.Cell(unit.Pose.Position);
+            }
+            return result;
+        }
+
+        bool Stranded(AtlasDispatch d, AtlasWave wave)
+        {
+            var c = d.Context;
+            float cell = c.Map.Value.CellSize;
+            if (wave.Progress < cell || !d.Contacts.Exists(t => (t.Mask & IntelMask.Optical) != 0 &&
+                math.distancesq((float2)c.Cell(t.Position), wave.Goal) <= 4 && !d.Memory.GuardedTargets.Contains(c.Cell(t.Position))) ||
+                !d.Members.Exists(u => d.Available(u) && u.Definition.Identity.Role == TacticalRole.ReconSensor))
+            {
+                stillSince = c.Tick;
+                return false;
+            }
+            // 整队仍有指令，且正受同一处目视目标阻挡。长途绕行时即使暂时远离目标也不算被困。
+            int committed = 0;
+            foreach (var unit in d.Members)
+            {
+                if (!wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id) || !d.Available(unit)) continue;
+                if (!c.Movement.TryGetValue(unit.Id, out var move) || move.Task != AtlasTacticalTask.Advance ||
+                    move.Wave != wave.Number) continue;
+                committed++;
+                if (!stationary.TryGetValue(unit.Id, out var at) ||
+                    math.distancesq(at, unit.Pose.Position) >= cell * cell)
+                {
+                    stationary[unit.Id] = unit.Pose.Position;
+                    stillSince = c.Tick;
+                }
+            }
+            return committed >= 2 && c.Tick - math.max(wave.LastProgress, stillSince) >= 15 * MatchState.TickRate;
+        }
+    }
+
     internal static class AtlasManeuver
     {
         internal static void Assign(AtlasDispatch d)
         {
+            AtlasMainForce.Observe(d);
+            var review = d.Memory.Assault;
+            review.Observe(d);
+            if (review.Paused is { } wave)
+            {
+                FriendlyUnit scout = default;
+                foreach (var member in d.Members)
+                {
+                    if (!d.Available(member) || member.Definition.Identity.Role != TacticalRole.ReconSensor) continue;
+                    if (scout.Id == 0 && member.Definition.Identity.Domain == CombatDomain.Land) scout = member;
+                    else d.Assign(member, d.Offer(member, AtlasTacticalTask.Hold, AtlasTacticalReason.Covered,
+                        d.Context.Cell(member.Pose.Position)));
+                }
+                if (scout.Id == 0)
+                {
+                    review.Counter?.Recall(d, AtlasTacticalReason.InsufficientSupport);
+                    review.Counter = null;
+                    return;
+                }
+                review.Counter ??= new AtlasCounterattack(d, wave, scout, review.Contact);
+                if (!review.Counter.Assign(d, scout))
+                {
+                    review.Counter = null;
+                    review.Paused = null;
+                }
+                return;
+            }
             // A lost contact is a fixed place to revisit. It cannot justify a
             // new attack order for the main force or a claim of enemy losses.
             if (d.Contacts.Count != 0 || d.Memory.LastSeen is not { } last) return;
