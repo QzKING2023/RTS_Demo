@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
 using UnityEditor;
@@ -10,8 +12,63 @@ namespace RtsDemo.Tests
 {
     public class AtlasDuelTests
     {
+        const int Limit = 120 * 60 * MatchState.TickRate;
+
+        [Test, Timeout(1800000)]
+        public void BothEntriesAgreeThroughElimination([Values(17u, 73u, 42u, 20261218u)] uint seed)
+        {
+            var config = MatchLaunchConfig.CreateAtlasDuel(seed);
+            var catalog = Catalog;
+            Assert.That(catalog, Is.Not.Null);
+            var expected = new List<TickDigest>();
+            var live = new AtlasSettlementObserver();
+            MatchState end;
+            using (var game = new SpectatorEntryFixture(config, catalog))
+            {
+                var manager = game.Manager;
+                var match = game.Match;
+                live.Attach(manager, match);
+                AtlasEncounterExport.Attach(manager, match);
+                expected.Add(TickDigest.CaptureBattle(manager, match));
+                while (!game.State.Finished && game.State.Tick < Limit)
+                {
+                    game.Step();
+                    live.Observe(manager, match);
+                    expected.Add(TickDigest.CaptureBattle(manager, match));
+                }
+                end = game.State;
+                TestContext.WriteLine($"duel,{seed},{config.MapPreset},{config.AtlasOpening},{MatchLaunchConfig.AtlasDuelRevision},{end.Tick},{end.Finished},{end.WinningTeam}");
+                if (end.Finished) game.AssertAssassination();
+            }
+            var replay = new AtlasSettlementObserver();
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, Limit, replay, end.Finished,
+                AtlasEncounterExport.Attach, TickDigest.CaptureBattle, catalog, includeOpening: true);
+            Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+            Assert.That(actual.Count, Is.EqualTo(end.Tick + 1));
+            TestContext.WriteLine($"duelReplay,{seed},0,{end.Tick},{actual.Count}");
+            Assert.That(end.Finished, Is.True, $"种子 {seed} 到第 {end.Tick} 刻仍未决。");
+            CollectionAssert.AreEqual(live.RejectedCommands, replay.RejectedCommands);
+            foreach (var index in config.GetAiControlledSeatIndices())
+                AtlasReinforcementParityTests.CheckEvidence(live.Seats[index], replay.Seats[index]);
+        }
+
         static UnitCatalogAsset Catalog =>
             AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+
+        [Test]
+        public void OpeningTickIsCountedAndAnUnfinishedBatchIsStillRunning()
+        {
+            var config = MatchLaunchConfig.CreateAtlasDuel(42);
+            using var game = new SpectatorEntryFixture(config, Catalog);
+            new AtlasSettlementObserver().Attach(game.Manager, game.Match);
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            var expected = new List<TickDigest> { TickDigest.CaptureBattle(game.Manager, game.Match) };
+            game.Step();
+            expected.Add(TickDigest.CaptureBattle(game.Manager, game.Match));
+            var actual = AtlasOpeningFixture.ObserveFixedBatch(config, 1, new AtlasSettlementObserver(),
+                false, AtlasEncounterExport.Attach, TickDigest.CaptureBattle, Catalog, includeOpening: true);
+            Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+        }
 
         [Test]
         public void OrdinaryDuelUsesTheOriginalFjordDeployment()

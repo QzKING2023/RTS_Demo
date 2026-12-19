@@ -19,18 +19,21 @@ namespace RtsDemo.Tests
     {
         public static List<TickDigest> ObserveFixedBatch(MatchLaunchConfig config, int limit,
             AtlasSettlementObserver observer, bool finished, Action<EntityManager, Entity> attach = null,
-            Func<EntityManager, Entity, TickDigest> capture = null)
+            Func<EntityManager, Entity, TickDigest> capture = null, UnitCatalogAsset catalog = null,
+            bool includeOpening = false)
         {
             var actual = new List<TickDigest>();
             var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
             try
             {
                 var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
-                using var batch = BatchMatchRunner.Start(request, path);
+                using var batch = BatchMatchRunner.Start(request, path, catalog);
                 batch.MatchStarted += observer.Attach;
                 if (attach != null) batch.MatchStarted += attach;
                 batch.TickCompleted += observer.Observe;
                 capture ??= TickDigest.Capture;
+                if (includeOpening)
+                    batch.MatchStarted += (manager, match) => actual.Add(capture(manager, match));
                 batch.TickCompleted += (manager, match) => actual.Add(capture(manager, match));
                 batch.Advance(limit);
                 Assert.That(batch.Error, Is.Null);
