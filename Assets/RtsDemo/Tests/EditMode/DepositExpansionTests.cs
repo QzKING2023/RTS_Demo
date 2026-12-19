@@ -26,6 +26,84 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void AtlasSearchChangesStanceWhenTheClosestOneIsBlocked()
+        {
+            var mine = new int2(3, 7);
+            var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7) },
+                40, 16, deposits: new[] { mine });
+            w.Place(w.Units[1], 30, 30);
+            w.Place(w.Units[2], 14, 34);
+            w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+            w.StepAiFull();
+            var closest = w.Manager.GetComponentData<LandOrder>(w.Units[1]).Destination;
+            Assert.That(closest, Is.EqualTo(Center(new int2(5, 7))));
+            w.Place(w.Units[3], closest.x, closest.y);
+            for (int tick = 0; tick < 600 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);
+            var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
+            Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(order.ProducerId, Is.EqualTo(2));
+            Assert.That(order.Position, Is.EqualTo(Center(mine)));
+        }
+
+        [Test]
+        public void AtlasSearchKeepsApproachingALostContactWithoutReadingHiddenOccupation()
+        {
+            var mine = new int2(3, 7);
+            CombatTestWorld Scenario(bool occupied)
+            {
+                var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
+                var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7, 101, 107) },
+                    40, 16, deposits: new[] { mine });
+                w.Place(w.Units[1], 30, 30);
+                w.Place(w.Units[2], 14, 34);
+                w.EnableAi(42, 0);
+                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+                w.StepAiFull();
+                w.Place(w.Units[2], 38, 26);
+                if (occupied) w.Place(w.Units.Last(), 14, 30);
+                w.StepFull(14);
+                w.Ai.Update();
+                return w;
+            }
+            using var clear = Scenario(false);
+            using var blocked = Scenario(true);
+            CollectionAssert.AreEqual(clear.Events, blocked.Events);
+            var route = clear.Events.Last(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned);
+            Assert.That(route.Objective, Is.EqualTo(AiObjectiveKind.Contest));
+            Assert.That(math.distance(route.Position, Center(mine)), Is.InRange(2f, 8f));
+        }
+
+        [Test]
+        public void AtlasSearchFindsAnUnknownDepositAndStartsConstructionWithFunding()
+        {
+            var mine = new int2(3, 7);
+            var seat = CombatTestWorld.Funded(0, 8, 7, 101, 106, 109, 109, 109);
+            seat.StartingMass = seat.MassStorageCap = 2100;
+            seat.StartingEnergy = seat.EnergyStorageCap = 7200;
+            using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7) },
+                40, 16, deposits: new[] { mine });
+            w.EnableAi(42, 0);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.SearchOnly });
+            for (int tick = 0; tick < 1200 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
+            var timeline = w.Events.Where(e => math.all(e.Position == Center(mine))).ToArray();
+            var discovered = timeline.Single(e => e.EventKind == AiEventKind.DepositDiscovered);
+            var arrived = timeline.First(e => e.EventKind == AiEventKind.BuilderArrived);
+            var issued = timeline.First(e => e.EventKind == AiEventKind.ConstructionOrdered);
+            Assert.That(discovered.Tick, Is.GreaterThan(1));
+            Assert.That(discovered.Sequence, Is.LessThan(arrived.Sequence));
+            Assert.That(arrived.Sequence, Is.LessThan(issued.Sequence));
+            Assert.That(issued.ActorSimId, Is.EqualTo(arrived.ActorSimId));
+            Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);
+            var order = w.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 107);
+            Assert.That(order.Position, Is.EqualTo(Center(mine)));
+            Assert.That(order.ProducerId, Is.EqualTo(2));
+            Assert.That(order.InvestedMass, Is.Positive);
+        }
+
+        [Test]
         public void ABlockedFootprintEndsTravelWithoutStoppingProductionAndCanBecomeAvailableAgain()
         {
             var mine = new int2(3, 12);

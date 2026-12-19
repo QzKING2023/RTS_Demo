@@ -54,7 +54,8 @@ namespace RtsDemo.AI
                     c.Movement[actor.Id]=progress;
                 }
                 else if (reassigned) c.Movement[actor.Id] = progress;
-                if (route && progress.Detour)
+                if (route && (progress.Detour || c.AtlasSearchEnabled && actor.Definition.Identity.UnitId == 106 &&
+                    objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
                 {
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
                     if(!math.all(waypoint==goal))

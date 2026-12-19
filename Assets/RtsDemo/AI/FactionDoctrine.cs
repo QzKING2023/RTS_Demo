@@ -555,6 +555,41 @@ namespace RtsDemo.AI
             return goal;
         }
 
+        internal int2 ScoutNearHome(DoctrineContext c, FriendlyUnit actor)
+        {
+            var home = c.Observation.Home;
+            var origin = c.Cell(actor.Pose.Position);
+            var start = Resolve(c, actor, origin);
+            if (!Inside(start)) return origin;
+            var regions = profiles[c.Profiles[actor.Definition.Identity.CatalogIndex].Offset];
+            int region = regions[Index(start)];
+            if (region == 0) return origin;
+
+            // Check the approach to the middle first, then sweep gaps near home.
+            int stride = 1 + (int)math.ceil(2 * actor.Definition.Combat.OpticalRange / map.Value.CellSize);
+            var delta = map.Value.Size / 2 - home;
+            var forward = math.abs(delta.x) >= math.abs(delta.y)
+                ? new int2((int)math.sign(delta.x), 0) : new int2(0, (int)math.sign(delta.y));
+            var first = home + stride * forward;
+            var influence = c.Observation.Influence;
+            if (Inside(first) && regions[Index(first)] == region && !influence.Explored(first) &&
+                c.Free(actor.Definition, c.Center(first), ignoreActor:actor.Id)) return first;
+
+            float best = float.PositiveInfinity;
+            var goal = origin;
+            for (int i = 0; i < regions.Length; i++)
+            {
+                if (regions[i] != region) continue;
+                var cell = Cell(i);
+                if (influence.Explored(cell)) continue;
+                float score = math.distancesq((float2)cell, home) + math.distancesq((float2)cell, origin);
+                if (score >= best || !c.Free(actor.Definition, c.Center(cell), ignoreActor:actor.Id)) continue;
+                goal = cell;
+                best = score;
+            }
+            return goal;
+        }
+
         internal int2 Explore(DoctrineContext c, FriendlyUnit actor, int2 target)
         {
             var goal = Resolve(c, actor, target);

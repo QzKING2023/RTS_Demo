@@ -348,11 +348,20 @@ namespace RtsDemo.AI
             for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
             {
                 var p=c.Map.Value.MassDeposits[i];
-                if(!influence.Visible(p,c.Tick) || c.Structures.Contains(p)) continue;
+                if (!influence.Visible(p, c.Tick)) continue;
+                if (c.AtlasSearchEnabled && influence.KnownDeposits.Add(p))
+                    c.Commands.Emit(AiEventKind.DepositDiscovered, pos:c.Center(p));
+                if (c.Structures.Contains(p)) continue;
                 if (!c.Large && (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) ||
                     terrain < ElevationTier.Plains)) continue;
                 o.Deposits.Add(p);
             }
+            // Remember locations only. Recheck occupancy through this decision's visible footprints.
+            if (c.AtlasSearchEnabled)
+                foreach (var known in influence.KnownDeposits)
+                    if (!influence.Visible(known, c.Tick) && !c.Structures.Contains(known) &&
+                        MapQuery.TryGetElevationTier(ref c.Map.Value, known, out var tier) && tier >= ElevationTier.Plains)
+                        o.Deposits.Add(known);
             o.Deposits.Sort((a,b)=> (math.distancesq((float2)a,o.Home),a.y,a.x).CompareTo((math.distancesq((float2)b,o.Home),b.y,b.x)));
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];
             foreach (var wreck in wreckSnapshot)
