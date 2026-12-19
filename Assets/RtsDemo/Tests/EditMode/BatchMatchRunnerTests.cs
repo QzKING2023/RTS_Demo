@@ -51,13 +51,20 @@ namespace RtsDemo.Tests
         }
 
         [Timeout(360000)]
-        [TestCase(1, MapPreset.TwinStraits, BatchSeedStrategy.Incrementing, BatchMapStrategy.CyclePresets)]
-        [TestCase(2, MapPreset.SplitBasin, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed)]
-        [TestCase(3, MapPreset.HighCliffs, BatchSeedStrategy.Incrementing, BatchMapStrategy.Fixed)]
-        [TestCase(4, MapPreset.TwinStraits, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed)]
-        public void BatchPersistsEachAssassinationResult(int size, MapPreset map, BatchSeedStrategy seeds, BatchMapStrategy maps)
+        [TestCase(1, MapPreset.TwinStraits, BatchSeedStrategy.Incrementing, BatchMapStrategy.CyclePresets, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(2, MapPreset.SplitBasin, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(3, MapPreset.HighCliffs, BatchSeedStrategy.Incrementing, BatchMapStrategy.Fixed, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(4, MapPreset.TwinStraits, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(1, MapPreset.TwinStraits, BatchSeedStrategy.Incrementing, BatchMapStrategy.CyclePresets, AtlasOpeningVersion.Encounters)]
+        [TestCase(2, MapPreset.SplitBasin, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed, AtlasOpeningVersion.Encounters)]
+        [TestCase(3, MapPreset.HighCliffs, BatchSeedStrategy.Incrementing, BatchMapStrategy.Fixed, AtlasOpeningVersion.Encounters)]
+        [TestCase(4, MapPreset.TwinStraits, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed, AtlasOpeningVersion.Encounters)]
+        public void BatchPersistsEachAssassinationResult(int size, MapPreset map, BatchSeedStrategy seeds,
+            BatchMapStrategy maps, AtlasOpeningVersion opening)
         {
             var config = MatchLaunchConfig.CreateDefault(size, map, 42);
+            if (opening == AtlasOpeningVersion.Reinforcements) config.AtlasOpening = opening;
+            Assert.That(config.AtlasOpening, Is.EqualTo(opening));
             config.SetSeatFaction(4, Faction.Lattice);
             config.SetSeatTeam(0, 1);
             config.SetSeatTeam(4, 0);
@@ -75,7 +82,7 @@ namespace RtsDemo.Tests
                 if (ordinal == 1 && maps == BatchMapStrategy.CyclePresets) expected.MapPreset = MapPreset.SplitBasin;
                 var record = records[ordinal];
                 Assert.That(record.Scenario, Is.EqualTo("Ordinary"));
-                Assert.That(record.AtlasOpening, Is.EqualTo(AtlasOpeningVersion.Encounters));
+                Assert.That(record.AtlasOpening, Is.EqualTo(opening));
                 Assert.That(record.SeatsPerTeam, Is.EqualTo(size));
                 Assert.That(record.LaunchSeed, Is.EqualTo(expected.Seed));
                 Assert.That(record.MapPreset, Is.EqualTo(expected.MapPreset));
