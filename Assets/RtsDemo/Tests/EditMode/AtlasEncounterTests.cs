@@ -87,6 +87,12 @@ namespace RtsDemo.Tests
                 {
                     Assert.That(row.Choice, Is.EqualTo(options[row.Choice.Ordinal]));
                     Assert.That(row.Choice.Eligible, Is.True);
+                    var note = game.Events.Single(e => e.EventKind == AiEventKind.TacticalAssignment && e.ActorSimId == row.Actor);
+                    var report = row.Choice.Observation;
+                    Assert.That((note.IntelMask, note.ObservedTick, note.IntelPosition, note.HistoricalIntel),
+                        Is.EqualTo((report.Mask, report.ObservedTick, report.Position, report.History)));
+                    Assert.That((note.HasMine, note.Mine, note.Route, note.Wave),
+                        Is.EqualTo((row.Choice.HasMine, row.Choice.Mine, row.Choice.Route, row.Choice.Wave)));
                     Assert.That(row.Command, Is.EqualTo(game.Manager.GetComponentData<LandOrder>(game.Find(row.Actor))));
                     Assert.That(row.Written, Is.EqualTo(turn == 0));
                     Assert.That(row.Previous.HasGoal, Is.EqualTo(turn != 0));

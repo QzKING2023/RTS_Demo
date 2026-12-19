@@ -116,8 +116,8 @@ namespace RtsDemo.Tests
                 while (emitted < events.Length)
                 {
                     var e = events[emitted++];
-                    Row("events", "tick,seat,event,id,x,y,unit,order,task,reason,observed,mask,fields",
-                        $"{e.Tick},{e.SeatIndex},{e.EventKind},{e.ActorSimId},{e.Position.x:R},{e.Position.y:R},{e.UnitId},{e.OrderId},{e.Task},{e.Reason},{e.ObservedTick},{(byte)e.IntelMask},{(byte)e.ValidFields}");
+                    Row("events", "tick,seat,event,id,x,y,unit,order,task,reason,observed,mask,fields,mine,mx,my,route,wave,ix,iy,history",
+                        $"{e.Tick},{e.SeatIndex},{e.EventKind},{e.ActorSimId},{e.Position.x:R},{e.Position.y:R},{e.UnitId},{e.OrderId},{e.Task},{e.Reason},{e.ObservedTick},{(byte)e.IntelMask},{(byte)e.ValidFields},{e.HasMine},{e.Mine.x},{e.Mine.y},{e.Route},{e.Wave},{e.IntelPosition.x:R},{e.IntelPosition.y:R},{e.HistoricalIntel}");
                 }
             }
             if (manager.HasBuffer<DepositSettlement>(match))
