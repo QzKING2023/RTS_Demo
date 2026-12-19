@@ -9,8 +9,13 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
+    [TestFixture(AtlasOpeningVersion.Reinforcements)]
+    [TestFixture(AtlasOpeningVersion.Encounters)]
     public class AtlasReinforcementProductionTests
     {
+        readonly AtlasOpeningVersion opening;
+        public AtlasReinforcementProductionTests(AtlasOpeningVersion opening) => this.opening = opening;
+
         static string OptionName(AtlasFactoryOption option) => option.Action switch
         {
             AtlasFactoryAction.Wait => "主动等待",
@@ -36,7 +41,7 @@ namespace RtsDemo.Tests
             game.Place(game.Units[1], 62, 18);
             game.Place(game.Units[2], 70, 18);
             game.EnableAi(42, 0);
-            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(game.Manager, game.Match);
             var site = new float2(66, 18);
@@ -71,7 +76,7 @@ namespace RtsDemo.Tests
             game.Manager.SetComponentData(game.Units.Last(), new TeamIntel
                 { Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = game.Pose(game.Units.Length - 1).Position } });
             game.EnableAi(42, 0);
-            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(game.Manager, game.Match);
             for (int i = 0; i < 180; i++)
@@ -103,7 +108,7 @@ namespace RtsDemo.Tests
             using var game = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 4, 4, 101, 108, 106, 109),
                 CombatTestWorld.Funded(4, 28, 4) }, 32, 10);
             game.EnableAi(42, 0);
-            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
             game.Orders.Add(new WorkOrder { Id = 1, ProducerId = 2, Kind = WorkKind.FactoryUpgrade,
                 UnitId = 108, UpgradeTier = TechTier.T2 });
             game.Manager.SetComponentData(game.Units[1], new UniversalFactoryState { BaseTier = TechTier.T1, ActiveOrderId = 1 });
@@ -126,7 +131,7 @@ namespace RtsDemo.Tests
                 40, 15, deposits: new[] { new int2(2, 5) });
             world.Place(world.Units[2], 10, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             world.Ai.Update();
@@ -187,7 +192,7 @@ namespace RtsDemo.Tests
                 deposits: new[] { new int2(2, 5) });
             world.Place(world.Units[2], 10, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             world.Manager.AddBuffer<AtlasFactoryDecision>(world.Match);
             world.Manager.AddBuffer<AtlasFactoryOption>(world.Match);
             world.Ai.Update();
@@ -230,7 +235,7 @@ namespace RtsDemo.Tests
             world.Place(world.Units[2], 38, 26);
             if (occupied) world.Place(world.Units[3], 38, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             world.StepAiFull();
 
             var events = world.Events;
@@ -255,7 +260,7 @@ namespace RtsDemo.Tests
             world.Place(world.Units[2], 10, 22);
             world.Place(world.Units[4], 10, 38);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             var row = observer.Seats[0];
@@ -292,7 +297,7 @@ namespace RtsDemo.Tests
             using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
                 deposits: new[] { new int2(2, 5) });
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             using var activity = new AtlasFactoryActivity(world.Manager, world.Match);
             for (int i = 0; i < 450; i++)
             {
@@ -316,7 +321,7 @@ namespace RtsDemo.Tests
                 deposits: new[] { new int2(2, 5) });
             world.Place(world.Units[2], 10, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             var row = observer.Seats[0];
@@ -350,7 +355,7 @@ namespace RtsDemo.Tests
             using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
                 deposits: new[] { new int2(2, 5) });
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             for (int i = 0; i < 120; i++)

@@ -8,8 +8,13 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
+    [TestFixture(AtlasOpeningVersion.Reinforcements)]
+    [TestFixture(AtlasOpeningVersion.Encounters)]
     public class AtlasReinforcementIntelTests
     {
+        readonly AtlasOpeningVersion opening;
+        public AtlasReinforcementIntelTests(AtlasOpeningVersion opening) => this.opening = opening;
+
         public enum PrivateFact { UnexploredDeposit, LostOccupation, TeammateExit }
 
         [Test]
@@ -47,7 +52,7 @@ namespace RtsDemo.Tests
                     { ActiveOrderId = 1, BaseTier = TechTier.T1, ActiveModule = FactoryModuleKind.Land });
                 StreamingEconomyTests.Assign(game, 7, 1);
                 game.EnableAi(42, 0);
-                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
                 var observer = new AtlasSettlementObserver();
                 observer.Attach(game.Manager, game.Match);
                 for (int tick = 1; tick <= 16; tick++)
@@ -99,7 +104,7 @@ namespace RtsDemo.Tests
                     BaseTier = TechTier.T1, ActiveModule = FactoryModuleKind.Land, ActiveOrderId = 1
                 });
                 world.EnableAi(42, 0);
-                world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+                world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
                 var observer = new DepositExpansionTests.MineObserver();
                 world.Ai.Registry.Register(observer);
                 world.Ai.Update();

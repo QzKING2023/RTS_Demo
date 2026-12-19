@@ -16,9 +16,10 @@ namespace RtsDemo.Tests
     public class AtlasSettlementTests
     {
         [Test, Timeout(300000)]
-        public void OriginalSiriusMatchHasTheSameTimelineWithAndWithoutSettlementEvidence()
+        public void OriginalSiriusMatchHasTheSameTimelineWithAndWithoutSettlementEvidence(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(1, 42, opening);
             var expected = new List<TickDigest>();
             bool finished;
             using (var game = new SpectatorEntryFixture(config))
@@ -318,10 +319,11 @@ namespace RtsDemo.Tests
             Assert.That(game.Economy[1].TotalMassGenerated, Is.Zero);
         }
 
-        [TestCase(0), TestCase(1)]
-        public void ControlledOpeningLeavesOpponentsAtTheirOriginalPositions(int team)
+        [Test]
+        public void ControlledOpeningLeavesOpponentsAtTheirOriginalPositions([Values(0, 1)] int team,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(1, 42, opening);
             using var game = new SpectatorEntryFixture(config);
             var manager = game.Manager;
             using var query = manager.CreateEntityQuery(typeof(UnitSeatTeam), typeof(UnitPose));
@@ -355,9 +357,10 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void BothOrdinaryEntriesPreserveTheOpeningAndRejectReservedVersions()
+        public void BothOrdinaryEntriesPreserveTheOpeningAndRejectReservedVersions(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(1, 42, opening);
             Assert.That(config.Validate(out var error), Is.True, error);
             using var game = new SpectatorEntryFixture(config);
             var policy = game.Manager.GetComponentData<AtlasOpeningPolicy>(game.Match);

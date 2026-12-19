@@ -67,8 +67,7 @@ namespace RtsDemo.Tests
                 return unit;
             }
 
-            public void Begin(int surviving, int chargingTicks = 0,
-                AtlasOpeningVersion version = AtlasOpeningVersion.Reinforcements)
+            public void Begin(AtlasOpeningVersion version, int surviving, int chargingTicks = 0)
             {
                 // Disable automatic marching during the controlled opening. AI decisions start after the loss.
                 Game.EnableAi(42, 0);
@@ -194,10 +193,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void WithBothGeneratorsTheTankFinishesOnSchedule()
+        public void WithBothGeneratorsTheTankFinishesOnSchedule(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(2);
+            s.Begin(opening, 2);
             for (int i = 0; i < 75; i++) s.Step();
             Assert.That(s.Seat.End.EnergyStallTicks, Is.Zero);
             Assert.That(s.Tank.DeliveryTick, Is.EqualTo(s.Tank.AcceptedTick + 89));
@@ -205,10 +205,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AfterLosingOneGeneratorTheFactoryFinishesTheSameTankOncePowerReturns()
+        public void AfterLosingOneGeneratorTheFactoryFinishesTheSameTankOncePowerReturns(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(1);
+            s.Begin(opening, 1);
             var paid = s.ReachStall();
             uint stalled = s.Tick;
             Assert.That(s.Seat.End.EnergyGeneration, Is.EqualTo(12));
@@ -247,10 +248,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LosingAllPowerFinishesOneAffordableGeneratorBeforeResumingOtherPaidWork()
+        public void LosingAllPowerFinishesOneAffordableGeneratorBeforeResumingOtherPaidWork(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(2, 105);
+            s.Begin(opening, 2, 105);
             // The engineer's older order will need 110 energy, the core's 100, the tank's 80.
             int other = s.StartGenerator(s.Engineer, new float2(14, 18));
             int nearest = s.StartGenerator(s.Game.Manager.GetComponentData<SimId>(s.Game.Units[0]).Value, new float2(22, 26));
@@ -278,7 +280,8 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AGeneratorRunningLowOnMassKeepsItsBudgetUntilItFinishes()
+        public void AGeneratorRunningLowOnMassKeepsItsBudgetUntilItFinishes(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             var seat = CombatTestWorld.Funded(0, 5, 5, 101, 107, 108, 109);
             seat.StartingMass = 44;
@@ -288,7 +291,7 @@ namespace RtsDemo.Tests
             game.Place(game.Units[2], 30, 22);
             game.Place(game.Units[3], 22, 30);
             game.EnableAi(42, 0);
-            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
             var observer = new AtlasSettlementObserver();
             observer.Attach(game.Manager, game.Match);
             game.Orders.Add(new WorkOrder { Id = 1, ProducerId = 1, Kind = WorkKind.Construction,
@@ -322,10 +325,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void StoredEnergyCanRebuildTheFirstGeneratorBeforeTheTankConsumesItsBudget()
+        public void StoredEnergyCanRebuildTheFirstGeneratorBeforeTheTankConsumesItsBudget(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(0, 3 * MatchState.TickRate);
+            s.Begin(opening, 0, 3 * MatchState.TickRate);
             uint loss = s.Tick;
             Assert.That(s.Seat.End.EnergyStored, Is.EqualTo(136).Within(.01));
             for (int i = 0; i < 30; i++) s.Step();
@@ -350,7 +354,7 @@ namespace RtsDemo.Tests
         public void EarlierOpeningsKeepTheirExistingOrderOfPayment(AtlasOpeningVersion version)
         {
             using var s = new Scenario();
-            s.Begin(0, 3 * MatchState.TickRate, version);
+            s.Begin(version, 0, 3 * MatchState.TickRate);
             for (int i = 0; i < 105; i++) s.Step();
             Assert.That(s.Tank.DeliveryTick, Is.EqualTo(s.Tank.AcceptedTick + 89));
             Assert.That(s.Seat.End.EnergyStored, Is.EqualTo(36).Within(.01));
@@ -359,10 +363,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void NotEnoughChargeToRebuildStillFinishesAnAffordableTankAndReportsTheShortfall()
+        public void NotEnoughChargeToRebuildStillFinishesAnAffordableTankAndReportsTheShortfall(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(0, 2 * MatchState.TickRate);
+            s.Begin(opening, 0, 2 * MatchState.TickRate);
             Assert.That(s.Seat.End.EnergyStored, Is.EqualTo(112).Within(.01));
             for (int i = 0; i < 105; i++) s.Step();
             Assert.That(s.Tank.DeliveryTick, Is.EqualTo(s.Tank.AcceptedTick + 89));
@@ -376,10 +381,11 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LosingEveryGeneratorWithoutEnergyToRebuildKeepsTheOriginalLoadStalled()
+        public void LosingEveryGeneratorWithoutEnergyToRebuildKeepsTheOriginalLoadStalled(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var s = new Scenario();
-            s.Begin(0);
+            s.Begin(opening, 0);
             var paid = s.ReachStall();
             uint stalled = s.Tick;
             for (int i = 0; i < 150; i++) s.Step();
