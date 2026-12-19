@@ -2,7 +2,7 @@
 
 Unity 6.7 LTS（`6000.7.0f1`，URP）的即时战略观战项目。
 
-**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。请先看[规格拆分建议](docs/atlas-specs/README.md)和[第一份开矿规格草案](docs/atlas-specs/first-mine.md)。当前版本由规则 AI 决策。等三阵营全部完成且规则 AI 表现通过验收后，再训练和接入 Transformer。四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
+**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。[第一份开矿规格与逐席账目](docs/atlas-specs/first-mine.md)待审阅。三阵营普通 AI 全部通过验收后再开发高级 AI。当前版本由规则 AI 决策。等三阵营全部完成且规则 AI 表现通过验收后，再训练和接入 Transformer。四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
 
 | 要查的内容 | 入口 |
 | --- | --- |

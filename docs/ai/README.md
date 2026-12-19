@@ -4,13 +4,13 @@
 
 **2026 年 12 月 18 日 · [完整对战 AI 方案](../atlas-implementation-plan.md#ai)已确认。** 本版全程使用规则 AI。先完成阿特拉斯重工、晶格网络与融聚母群，逐阵营验证实战能力。三阵营全部完成且规则 AI 验收通过后，再启动 Transformer 训练和接入。见[训练启动条件与检查建议](../atlas-specs/README.md#training)。
 
-[普通 AI、高级 AI 与四种打法](playstyles.md)的设计方向已确认。建议在[三阵营普通 AI 通过对战验收后](playstyles.md#timing)启动高级 AI，先用均衡打法检验推演的收益，再扩展快攻、防守和高科技打法。当前开矿规格与 Transformer 训练条件不变。
+[普通 AI、高级 AI 与四种打法](playstyles.md)的设计方向已确认。在[三阵营普通 AI 通过对战验收后](playstyles.md#timing)启动高级 AI，先用均衡打法检验推演的收益，再扩展快攻、防守和高科技打法。当前开矿规格与 Transformer 训练条件不变。
 
 [第一笔生产订单配对实验方案](02-first-experiment.md)已确认。[阶段 03A 首批基础设施](03a/README.md)连同 [C0 最小原型](../../prototype/ai-02/README.md)已保留在本地基线中，工程复验通过，待设计者审阅。普通 1v1 中，生产 T1 轻型坦克（111）与将通用母厂（108）升至 T2 均可在观战和批量入口逐刻对照。尚未训练和接入权重，原型可行性节点（G1）尚未通过。
 
 ## 新会话入口
 
-> 继续对战 AI 工作时，先读[路线图交接](../../ROADMAP.md#从这里继续)、[拆分建议](../atlas-specs/README.md)和当前父规格。当前的[第一份草案](../atlas-specs/first-mine.md)针对开局无采矿收入。只有复核旧实验时，才按需查阅阶段 03A 的首批工程记录。
+> 继续对战 AI 工作时，先读[路线图交接](../../ROADMAP.md#从这里继续)、[规格拆分](../atlas-specs/README.md)和当前父规格。当前的[第一份规格](../atlas-specs/first-mine.md)针对开局无采矿收入。只有复核旧实验时，才按需查阅阶段 03A 的首批工程记录。
 >
 > - **观战版。** [逐席记录](../atlas-implementation-plan.md#opening)显示，开矿之前坦克就可能占尽预算。先查侦察、施工站位、费用预留和断矿重建，再按[验收清单](../atlas-implementation-plan.md#acceptance)完成 1v1 至 4v4。
 > - **毕业设计。** 保留已完成的订单实验与待审证据。当前不做训练采样、离线训练或 Unity 权重接入。原型可行性节点（G1）仍需真实模型的实战证据。

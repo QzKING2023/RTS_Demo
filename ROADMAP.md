@@ -6,11 +6,11 @@
 
 ## 从这里继续
 
-**2026 年 12 月 18 日 · [Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。** 这一版由规则 AI 负责整场对局。阿特拉斯重工、晶格网络、融聚母群全部完成，且三阵营规则 AI 的实战表现通过验收后，再启动 Transformer 训练与接入。项目根目录使用 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
+**2026 年 12 月 18 日 · [Atlas 实现计划书](docs/atlas-implementation-plan.md)已确认。** 这一版由规则 AI 负责整场对局。阿特拉斯重工、晶格网络、融聚母群全部完成，且三阵营规则 AI 的实战表现通过验收后，再启动 Transformer 训练与接入。保留开发基线 `codex/atlas-baseline`，`main` 保持原提交。见[基线及对照记录](docs/archive/atlas-baseline-2026-12-18/README.md)和[历次交接](docs/archive/roadmap-history.md)。
 
-- **接下来审阅[规格拆分建议](docs/atlas-specs/README.md)和[第一份规格草案](docs/atlas-specs/first-mine.md)。** 建议一次 `/implement-spec` 完成一份规格。首份先让 AI 在原图自主开矿，并在受阻后恢复收入。确认测试入口和子票依赖后，再在 GitHub 登记这一份。
+- **[首份开矿规格](docs/atlas-specs/first-mine.md)待设计者审阅。** 在四张原图的受控开局和实战中，各有 40 次席位观察，全部在 60 秒内取得采矿收入。候选版本在本地 `codex/92-integration`。审阅通过后再启动第二处矿和连续增援。
 
-- **开局问题已复现。** [四张地图](docs/maps/competitive-map-pack.md)的 8 场 Atlas 对局均未决。首次看到出生矿时，[22 个席位把余款投给了坦克，另 18 个席位已经付不起采矿机](docs/atlas-implementation-plan.md#opening)。仅在临时副本把每席一处矿移近后，8 场有 7 场自然结束。保留原图，先解决收入，再验证天狼星峡湾 1v1 和多人对局。
+- **旧版开局对照。** [四张地图](docs/maps/competitive-map-pack.md)的 8 场 Atlas 对局均未决。首次看到出生矿时，[22 个席位把余款投给了坦克，另 18 个席位已经付不起采矿机](docs/atlas-implementation-plan.md#opening)。仅在临时副本把每席一处矿移近后，8 场有 7 场自然结束。新版继续使用原图。
 - **玩法设计已确认，正式规则待实现。** [全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。Atlas 从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号。晶格网络与融聚母群的兵种、补充规则和视觉规范见[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
 - **建模与玩法分开确认。** Atlas 建筑 32 款全部通过建模验收，机动单位 39 款全部制作，38 款通过。[第 3 批八艘舰艇](docs/replays/atlas/batch3/README.md)已完成同屏复核。[第 4 批巨像（122）](docs/atlas-modeling.md#新会话入口)的 `v03-p02` 待审。另有[地面五款玩法提案](docs/gameplay/atlas/land.md#第-1-批五款造型与玩法提案)、T3 重型对地攻击炮艇（140）的火箭巢射击规则和[六段真人盲评](docs/replays/comparison/README.md)待复核。
 
@@ -74,7 +74,7 @@
 
 ## 对战 AI 的交付范围
 
-- **普通 AI 与高级 AI 的设计方向已确认。** 首轮交付普通 AI，以均衡打法作为长期对照。按[启动时点建议](docs/ai/playstyles.md#timing)，先让三阵营普通 AI 通过阶段 03C（三阵营玩法适配）验收，再用均衡打法验证高级 AI，随后增加快攻、防守和高科技打法。Transformer 仍按[既有条件](docs/atlas-specs/README.md#training)另行启动。
+- **普通 AI 与高级 AI 的设计方向已确认。** 首轮交付普通 AI，以均衡打法作为长期对照。按[已确认的开发顺序](docs/ai/playstyles.md#timing)，先让三阵营普通 AI 通过阶段 03C（三阵营玩法适配）验收，再用均衡打法验证高级 AI，随后增加快攻、防守和高科技打法。Transformer 仍按[既有条件](docs/atlas-specs/README.md#training)另行启动。
 - **本版由规则 AI 决策。** 按[策略权限与候选动作约定](docs/adr/0024-policy-authority-and-candidate-actions.md)，上层统筹侦察、攻防与兵力需求，下层只凭本队情报列出合法行动。紧急抢修先处理，预算风险影响优先级。由规则 AI 选定行动，再由确定性仿真校验和结算。记录当时所见、可选行动、实际受理的指令及后果。以下模型权限用于以后两项交付。
 - **毕业设计交付版（G3）范围**：仅要求阿特拉斯重工（Atlas）专用的轻量级 Transformer 模型与训练权重。每当单座通用母厂（108）处于空闲状态时，模型在当前已装挂件解锁的常规军团兵种中选择具体生产单位、将母厂原地升一阶，或主动等待至下一决策时刻再评估；工程兵补充、更换生产挂件、生产中转产以及多座母厂之间的跨厂排产协调均由规则 AI 负责（详见[两项交付的决策边界](docs/ai/01-decision-boundaries.md#两项交付)）。
 - **作品集展示版（G4）范围**：阿特拉斯重工（Atlas）、晶格网络（Lattice）、融聚母群（Amalgam）三大阵营均须配备可用训练权重并留存模型改变实际下达指令的实战证据。除常规造兵与升阶决策外，模型还须分别覆盖[三组阵营特色投资取舍](docs/ai/01-decision-boundaries.md#三阵营的投资取舍)——Atlas 通用母厂保留当前在制订单或中途转产、Lattice 优先铺设晶格中继桩延伸子网或投资折跃坞口扩充产线、Amalgam 母体核心立即割肉分裂暴兵或积蓄物质保住高阶形态（Atlas 核心基地永久专精改造与建筑起飞转移仍归规则 AI 负责；跨阵营网络参数共享方式与权重文件组织在训练阶段敲定）。
