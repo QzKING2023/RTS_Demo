@@ -604,7 +604,7 @@ namespace RtsDemo.Presentation.UI
 
             var row = new VisualElement { name = FormattableString.Invariant($"doctrine-event-row-{evt.Sequence}") };
             row.AddToClassList("event-row");
-            if (evt.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+            if (SpectatorFormatters.IsTactical(evt.EventKind))
                 row.AddToClassList("event-row--tactical");
             if (hasLocation) row.AddToClassList("event-row--locatable");
             if (milestone) row.AddToClassList("event-row--milestone");
@@ -690,7 +690,7 @@ namespace RtsDemo.Presentation.UI
 
         private static string FormatEventDetail(in AiDoctrineEvent evt)
         {
-            if (evt.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+            if (SpectatorFormatters.IsTactical(evt.EventKind))
                 return SpectatorFormatters.TacticalDetail(evt);
             var parts = new List<string>(4);
             var fields = evt.ValidFields;

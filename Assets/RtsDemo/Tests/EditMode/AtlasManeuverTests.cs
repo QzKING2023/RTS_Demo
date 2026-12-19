@@ -176,6 +176,24 @@ namespace RtsDemo.Tests
             Assert.That(rejected, Is.GreaterThanOrEqualTo(detected));
             Assert.That(crossed, Is.Zero);
             Assert.That(others, Is.Positive);
+            var assessments = guarded.Events.Where(e => e.EventKind == AiEventKind.RouteAssessment).ToArray();
+            var initial = assessments.Where(e => e.Tick == scouting).ToArray();
+            Assert.That(initial.Select(e => e.Route), Is.EquivalentTo(new[] { 1, 2 }));
+            Assert.That(initial.Select(e => e.Reason), Is.EquivalentTo(new[]
+                { AtlasTacticalReason.RouteBlocked, AtlasTacticalReason.RouteUnconfirmed }));
+            Assert.That(assessments.All(e => e.ValidFields.HasFlag(AiEventFields.PrivatePlan) &&
+                e.ValidFields.HasFlag(AiEventFields.Location) && !e.ValidFields.HasFlag(AiEventFields.Actor)), Is.True);
+            var risk = assessments.Single(e => e.Tick == rejected && e.Reason == AtlasTacticalReason.RouteRisk);
+            Assert.That(risk.Route, Is.EqualTo(initial.Single(e => e.Reason == AtlasTacticalReason.RouteUnconfirmed).Route));
+            var hold = guarded.Events.Single(e => e.Tick == rejected && e.EventKind == AiEventKind.TacticalAssignment &&
+                e.Task == AtlasTacticalTask.Hold && e.Reason == AtlasTacticalReason.RouteRisk);
+            Assert.That(hold.Route, Is.EqualTo(risk.Route));
+            Assert.That(assessments.Count(e => e.Reason == AtlasTacticalReason.RouteRisk), Is.EqualTo(1));
+            Assert.That(clear.Events.Count(e => e.EventKind == AiEventKind.RouteAssessment && e.Route == risk.Route &&
+                e.Reason == AtlasTacticalReason.RouteConfirmed), Is.EqualTo(1));
+            Assert.That(new DoctrineEventEntry(risk).Category, Is.EqualTo(DoctrineEventFilterCategory.Objectives));
+            Assert.That(SpectatorFormatters.FormatDoctrineSummary(risk),
+                Does.Contain("Route assessment").And.Contain($"Route {risk.Route}").And.Contain("Route too risky"));
         }
 
         [Test]

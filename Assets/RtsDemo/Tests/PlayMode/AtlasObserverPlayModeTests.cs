@@ -94,6 +94,52 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TheTacticsDrawerShowsBothRouteAssessmentsOnlyToTheirTeamAndTheObserver()
+        {
+            Start((0, 113), (1, 113));
+            // 固定一对双方战报，只核对面板过滤、地点和措辞。路线选择另由原图仿真验证。
+            var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
+            for (byte team = 0; team < 2; team++)
+            for (int route = 1; route <= 2; route++)
+                events.Add(new AiDoctrineEvent
+                {
+                    Sequence = (uint)events.Length + 1, Tick = 1, MatchTimeSeconds = 1d / 30,
+                    SeatIndex = (byte)(team * 4), TeamIndex = team, Faction = Faction.Atlas,
+                    EventKind = AiEventKind.RouteAssessment, Task = AtlasTacticalTask.ScoutRoute,
+                    Route = route, Wave = 2, TargetCell = new int2(10 + team * 40, route * 10),
+                    Position = new float2(42 + team * 160, route * 40 + 2),
+                    Reason = route == 1 ? AtlasTacticalReason.RouteBlocked : AtlasTacticalReason.RouteRisk,
+                    ValidFields = AiEventFields.Location | AiEventFields.PrivatePlan
+                });
+            game.Step();
+            yield return null;
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+            hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
+            foreach (int team in new[] { 0, 1, -1 })
+            {
+                hud.SetObserverTeam(team);
+                yield return null;
+                var reports = hud.AnalyticsState.FilterEvents(category: DoctrineEventFilterCategory.Objectives)
+                    .Select(entry => entry.Event).Where(e => e.EventKind == AiEventKind.RouteAssessment).ToArray();
+                Assert.That(reports.Length, Is.EqualTo(team < 0 ? 4 : 2));
+                foreach (var e in reports)
+                {
+                    if (team >= 0) Assert.That(e.TeamIndex, Is.EqualTo(team));
+                    Assert.That(e.Route, Is.InRange(1, 2));
+                    Assert.That(hud.AnalyticsState.TryGetFocusTarget(e.Sequence, out var point), Is.True);
+                    Assert.That(point, Is.EqualTo(new Vector2(42 + e.TeamIndex * 160, e.Route * 40 + 2)));
+                    var row = hud.Root.Q($"doctrine-event-row-{e.Sequence}");
+                    Assert.That(row.Q<Label>(className: "event-kind-pill").text, Is.EqualTo("Route assessment"));
+                    var detail = row.Q<Label>(className: "event-detail");
+                    Assert.That(detail.text, Does.Contain($"Route {e.Route}").And.Contain("Wave 2")
+                        .And.Contain(e.Route == 1 ? "Route blocked" : "Route too risky").And.Not.Contain("Unit"));
+                    Assert.That(detail.isElided, Is.False);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ATeamCanReadAndLocateItsOwnScoutPlanButNeverTheOpposingPlan()
         {
             Start((0, 113), (1, 113));

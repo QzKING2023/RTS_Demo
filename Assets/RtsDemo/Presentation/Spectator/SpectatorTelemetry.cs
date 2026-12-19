@@ -162,7 +162,8 @@ namespace RtsDemo.Presentation
                 if (evt.TeamIndex != team) continue;
                 // The team can see why a line is waiting. Only the complete replay
                 // keeps the proposed product, exit and actor of an unsubmitted plan.
-                if ((evt.ValidFields & AiEventFields.PrivatePlan) != 0 && evt.EventKind != AiEventKind.TacticalAssignment)
+                if ((evt.ValidFields & AiEventFields.PrivatePlan) != 0 &&
+                    evt.EventKind is not (AiEventKind.TacticalAssignment or AiEventKind.RouteAssessment))
                     evt = new AiDoctrineEvent
                     {
                         Sequence = evt.Sequence, Tick = evt.Tick, MatchTimeSeconds = evt.MatchTimeSeconds,
@@ -570,6 +571,7 @@ namespace RtsDemo.Presentation
         static string FeedLabel(AiEventKind kind) => kind switch
         {
             AiEventKind.TacticalAssignment => "Tactical plan",
+            AiEventKind.RouteAssessment => "Route assessment",
             AiEventKind.ObjectiveAssigned => "Movement order",
             AiEventKind.MineAwaitingFunds => "Mine needs resources",
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
@@ -583,9 +585,11 @@ namespace RtsDemo.Presentation
             _ => kind.ToString()
         };
 
+        internal static bool IsTactical(AiEventKind kind) =>
+            kind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned or AiEventKind.RouteAssessment;
+
         internal static string EventClock(in AiDoctrineEvent entry) =>
-            entry.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned
-                ? PreciseClock(entry.MatchTimeSeconds) : FormatClock(entry.MatchTimeSeconds);
+            IsTactical(entry.EventKind) ? PreciseClock(entry.MatchTimeSeconds) : FormatClock(entry.MatchTimeSeconds);
 
         // An observation and a later change of orders can fall in the same second.
         static string PreciseClock(double seconds)
@@ -630,6 +634,8 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.Released => "Defense complete",
                 _ => ""
             };
+            if (entry.EventKind == AiEventKind.RouteAssessment)
+                return FormattableString.Invariant($"Route {entry.Route} · {reason} · Check ({entry.TargetCell.x}, {entry.TargetCell.y}) · Wave {entry.Wave}");
             string detail = reason.Length == 0 ? task : $"{task} · {reason}";
             if ((entry.ValidFields & AiEventFields.Actor) != 0)
                 detail = FormattableString.Invariant($"Unit {entry.ActorSimId} · {detail}");
@@ -655,7 +661,7 @@ namespace RtsDemo.Presentation
         {
             string summary = FormattableString.Invariant(
                 $"{EventClock(entry)}  S{entry.SeatIndex + 1}  {entry.Faction}  {FeedLabel(entry.EventKind)}");
-            if (entry.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+            if (IsTactical(entry.EventKind))
                 return $"{summary}  {TacticalDetail(entry)}";
             var fields = entry.ValidFields;
             if ((fields & AiEventFields.Tier) != 0) summary += "  " + FormatTier(entry.TechTier);

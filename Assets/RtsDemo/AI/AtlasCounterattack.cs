@@ -9,6 +9,7 @@ namespace RtsDemo.AI
     internal sealed class AtlasCounterattack
     {
         readonly AtlasFlankRoute[] routes = new AtlasFlankRoute[2];
+        readonly (AtlasTacticalReason Reason, int2 Check)[] reported = new (AtlasTacticalReason, int2)[2];
         readonly HashSet<int2> structures = new();
         readonly int2 gate, search;
         int profile = -1;
@@ -117,9 +118,11 @@ namespace RtsDemo.AI
                 var goal = !option.Open ? option.Check : !ready ? Leg(scout, option, here) :
                     visible ? here : option.Search;
                 bool safe = option.Open && option.Risk < 2;
-                var reason = !option.Open ? AtlasTacticalReason.RouteBlocked :
+                var assessment = !option.Open ? AtlasTacticalReason.RouteBlocked :
                     !safe ? AtlasTacticalReason.RouteRisk : ready ? AtlasTacticalReason.RouteConfirmed :
-                    c.Tick == failed.Ended ? failed.EndReason : AtlasTacticalReason.RouteUnconfirmed;
+                    AtlasTacticalReason.RouteUnconfirmed;
+                ReportRoute(c, option, assessment);
+                var reason = safe && c.Tick == failed.Ended ? failed.EndReason : assessment;
                 float seconds = math.max(0, option.Path.Count - 1) * c.Map.Value.CellSize / scout.Definition.Combat.MoveSpeed;
                 for (int i = 0; i < (ready && visible ? targets.Count : 1); i++)
                 {
@@ -132,7 +135,8 @@ namespace RtsDemo.AI
             if (!d.Assign(scout, chosen))
             {
                 Recall(d, chosen.Reason);
-                d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here, wave: failed.Number));
+                d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here,
+                    route: chosen.Route, wave: failed.Number));
                 return true;
             }
 
@@ -176,6 +180,19 @@ namespace RtsDemo.AI
             }
             foreach (var entry in choices) d.Assign(entry.Unit, entry.Choice);
             return true;
+        }
+
+        void ReportRoute(DoctrineContext c, AtlasFlankRoute option, AtlasTacticalReason reason)
+        {
+            ref var last = ref reported[option.Number - 1];
+            if (last.Reason == reason && math.all(last.Check == option.Check)) return;
+            last = (reason, option.Check);
+            // 路线是否可行不代表已经派兵。只在状态或检查地点改变时写一次。
+            c.Commands.Emit(AiEventKind.RouteAssessment, pos: c.Center(option.Check),
+                task: new AtlasTacticalOption
+                {
+                    Task = AtlasTacticalTask.ScoutRoute, Route = option.Number, Wave = failed.Number, Reason = reason
+                });
         }
 
         int2 Leg(FriendlyUnit unit, AtlasFlankRoute option, int2 cell)
