@@ -34,6 +34,34 @@ namespace RtsDemo.AI
                 return true;
             }
 
+            internal override bool CanFund(in WorkQuote quote) =>
+                base.CanFund(quote) && (quote.Order.Kind != WorkKind.Repair &&
+                    quote.Order.Kind != WorkKind.FactoryUpgrade &&
+                    !(quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107) ||
+                    ProtectIncome(quote));
+
+            // Re-evaluate the gap each decision. Travel and accepted work both enter
+            // Committed, so once either starts there is no second hold.
+            internal bool ProtectIncome(in WorkQuote quote)
+            {
+                if (!c.AtlasBudgetEnabled || Generation.x > 0) return true;
+                var economy = c.Observation.Economy;
+                var stored = new float2(economy.MassStored, economy.EnergyStored);
+                float2 required = Required(quote);
+                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107)
+                    return math.all(required <= stored + .00003f);
+                if (IncomePending) return math.all(required <= stored + .00003f);
+                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 109 &&
+                    !Generator && !PowerPending) return true;
+
+                if (c.Catalog.Value.TryGetById(107, out var mine))
+                    required += new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
+                if (!Worker && !(quote.Order.Kind == WorkKind.Production && quote.Product.Identity.UnitId == 106) &&
+                    c.Catalog.Value.TryGetById(106, out var engineer))
+                    required += new float2(engineer.Combat.MassCost, engineer.Combat.EnergyCost);
+                return math.all(required <= stored + .00003f);
+            }
+
             internal override void Prepare()
             {
                 base.Prepare();
@@ -164,6 +192,13 @@ namespace RtsDemo.AI
                 }
                 if (id == 107 && c.AtlasSearchEnabled)
                     c.Commands.Emit(AiEventKind.BuilderArrived, u.Id, def:def, pos:pos);
+                if (c.AtlasBudgetEnabled && id != 107 &&
+                    !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def,
+                        def.Identity.IsStructure ? WorkKind.Construction : WorkKind.Production)))
+                {
+                    c.Commands.Emit(AiEventKind.MineBudgetDeferred, u.Id, def:def);
+                    return;
+                }
                 c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend);
                 float draw=def.Combat.EnergyCost*u.Definition.Economy.BuildPower/def.Combat.BuildTime;
                 if(c.Large) draw*=c.Macro.BuildPowerMultiplier;
@@ -300,6 +335,7 @@ namespace RtsDemo.AI
             }
             int best=int.MinValue;
             UnitDefinitionBlob product=default;
+            bool deferred=false;
             float2 exit=default;
             for(int i=0;i<c.Catalog.Value.Count;i++)
             {
@@ -314,11 +350,19 @@ namespace RtsDemo.AI
                 if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
                 int utility=Utility(p,def);
-                if(utility<minimumUtility) continue;
-                if(utility<=best || !Site(c,u,def,out var pos)) continue;
-                best=utility; product=def; exit=pos;
+                if(utility==int.MinValue || utility<minimumUtility) continue;
+                bool wait = c.AtlasBudgetEnabled && !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def));
+                // Rank funded production first. If every option risks the mine, wait and log the best candidate.
+                if (best != int.MinValue && (wait != deferred ? wait : utility <= best)) continue;
+                if (!Site(c,u,def,out var pos)) continue;
+                best=utility; product=def; exit=pos; deferred=wait;
             }
             if(product.Identity.UnitId==0) return;
+            if (deferred)
+            {
+                c.Commands.Emit(AiEventKind.MineBudgetDeferred, u.Id, def:product);
+                return;
+            }
             var module=UniversalFactoryMath.ModuleForDomain(product.Identity.Domain);
             if(active && (module==state.ActiveModule || order.Progress>.8f)) return;
             c.Commands.Retool(u,product,exit);
