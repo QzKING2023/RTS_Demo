@@ -344,5 +344,100 @@ namespace RtsDemo.Tests
                 return game;
             }
         }
+
+        public enum KnownDanger { None, Engineer, AntiAir, Signal, East, North }
+
+        [TestCase(KnownDanger.None, 0)]
+        [TestCase(KnownDanger.Engineer, 0)]
+        [TestCase(KnownDanger.AntiAir, 0)]
+        [TestCase(KnownDanger.Signal, 0)]
+        [TestCase(KnownDanger.East, 5)]
+        [TestCase(KnownDanger.North, 6)]
+        public void OnlyRecognizedAttacksChooseAnInterceptorOnTheThreatenedSide(KnownDanger danger, int actor)
+        {
+            ushort opponent = danger switch
+            {
+                KnownDanger.Engineer => 106, KnownDanger.AntiAir => 116, _ => 111
+            };
+            using var game = Fjord(new ushort[] { 111, 111 }, opponent);
+            game.Place(game.Units[4], 98, 110);
+            game.Place(game.Units[5], 74, 134);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            if (danger != KnownDanger.None)
+            {
+                var position = danger switch
+                {
+                    KnownDanger.Signal => new float2(74, 123),
+                    KnownDanger.North => new float2(74, 118),
+                    _ => new float2(82, 110)
+                };
+                StationEnemy(game, 7, position);
+            }
+            game.StepAiFull();
+            game.StepAiFull();
+            var seen = Rows<AtlasTacticalObservation>(game).SingleOrDefault();
+            var candidates = Rows<AtlasTacticalOption>(game).Where(x => x.Task == AtlasTacticalTask.Defend).ToArray();
+            var guards = Rows<AtlasTacticalDecision>(game).Where(x => x.Task == AtlasTacticalTask.Defend).ToArray();
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，{seen.Mask} {seen.Position}。" +
+                string.Join("，", candidates.Select(x => $"成员 {x.Actor} {x.Reason}，预计 {x.TravelSeconds:F2} 秒")));
+            if (danger == KnownDanger.Signal) Assert.That(seen.Mask, Is.EqualTo(IntelMask.Radar));
+            else if (danger == KnownDanger.None) Assert.That(seen.Mask, Is.EqualTo(IntelMask.None));
+            else Assert.That(seen.Mask.HasFlag(IntelMask.Optical), Is.True);
+            if (actor == 0)
+            {
+                Assert.That(guards, Is.Empty);
+                Assert.That(candidates.Any(x => x.Reason == AtlasTacticalReason.NoThreat && !x.Eligible), Is.True);
+            }
+            else
+            {
+                Assert.That(guards.Single().Actor, Is.EqualTo(actor));
+                Assert.That(guards[0].Choice.Observation, Is.EqualTo(seen));
+                Assert.That(candidates.Single(x => x.Actor != actor).Reason, Is.EqualTo(AtlasTacticalReason.TooLate));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OneGunnerCoveringTwoMinesNeverCallsTwoDifferentGuards(bool operating)
+        {
+            using var game = Fjord(new ushort[] { 107, 111, 111 }, 115);
+            game.Manager.AddBuffer<DepositSettlement>(game.Match);
+            game.Place(game.Units[4], operating ? 46 : 42, 130);
+            game.Place(game.Units[5], 54, 132);
+            game.Place(game.Units[6], 62, 126);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            var income = Rows<DepositSettlement>(game).Where(x => x.SeatIndex == 0 && x.Mass > 0).ToArray();
+            Assert.That(income.Length, Is.EqualTo(operating ? 2 : 1));
+            StationEnemy(game, 8, new float2(55.5f, 127.5f));
+            game.StepAiFull();
+            game.StepAiFull();
+            var guards = Rows<AtlasTacticalDecision>(game).Where(x => x.Task == AtlasTacticalTask.Defend).ToArray();
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，在采矿点 {income.Length} 处。" +
+                string.Join("，", guards.Select(x => $"成员 {x.Actor} 守卫 {x.Choice.Mine}")));
+            Assert.That(guards.Length, Is.EqualTo(1));
+            Assert.That(guards[0].Choice.Mine, Is.EqualTo(operating ? new int2(11, 32) : new int2(18, 27)));
+            Assert.That(guards[0].Reason, Is.EqualTo(AtlasTacticalReason.MineThreat));
+        }
+
+        [Test]
+        public void AScoutAloneCannotCoverATankRaidAndReceivesOnlyOneReinforcement()
+        {
+            using var game = Fjord(new ushort[] { 113, 112, 111 }, 111);
+            game.Place(game.Units[4], 78, 102);
+            game.Place(game.Units[5], 62, 110);
+            game.Place(game.Units[6], 82, 130);
+            for (int i = 0; i < 14; i++) game.StepAiFull();
+            StationEnemy(game, 8, new float2(82, 110));
+            game.StepAiFull();
+            game.StepAiFull();
+            var guards = Rows<AtlasTacticalDecision>(game).Where(x => x.Reason == AtlasTacticalReason.MineThreat).ToArray();
+            TestContext.WriteLine(string.Join("，", Rows<AtlasTacticalOption>(game)
+                .Where(x => x.Task == AtlasTacticalTask.Defend)
+                .Select(x => $"成员 {x.Actor} {x.Reason}，预计 {x.TravelSeconds:F2} 秒")));
+            CollectionAssert.AreEqual(new uint[] { 5, 6 }, guards.Select(x => x.Actor));
+            Assert.That(guards[0].Choice.TravelSeconds, Is.Zero);
+            Assert.That(guards[1].Choice.TravelSeconds, Is.Positive);
+            Assert.That(guards[0].Goal, Is.Not.EqualTo(guards[1].Goal));
+        }
     }
 }

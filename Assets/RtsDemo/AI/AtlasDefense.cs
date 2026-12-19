@@ -23,33 +23,11 @@ namespace RtsDemo.AI
             memory.GuardedTargets.Clear();
             (memory.MineGuards, memory.PreviousGuards) = (memory.PreviousGuards, memory.MineGuards);
             memory.MineGuards.Clear();
-            foreach (var mine in c.Allies)
+            if (c.Observation.Economy.MassGeneration > 0)
             {
-                var cell = c.Cell(mine.Pose.Position);
-                if (mine.Seat != c.Seat.SeatIndex || mine.Definition.Economy.ExtractionRate <= 0 ||
-                    c.Observation.Economy.MassGeneration <= 0 || !c.Observation.Influence.KnownDeposits.Contains(cell))
-                    continue;
-                memory.MineHealth.TryGetValue(cell, out var prior);
-                uint hurt = prior.id == mine.Id ? prior.hurt : 0;
-                bool seen = false;
-                foreach (var target in d.Contacts)
-                {
-                    if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
-                        !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) ||
-                        !LandCombatSystem.IsCandidate(enemy, mine.Definition,
-                            math.distancesq(target.Position, mine.Pose.Position), target.Mask)) continue;
-                    seen = true;
-                    memory.GuardedTargets.Add(c.Cell(target.Position));
-                    GuardMine(d, mine, target, enemy);
-                }
-
-                // 失去目视时不把交火末尾的受损算作另一名袭击者。
-                // 此后新发生的伤害只能说明本席采矿机受损，不能推断射手位置或身份。
-                if (seen) hurt = 0;
-                else if (prior.id == mine.Id && !prior.seen && mine.Health < prior.hp) hurt = c.Tick;
-                memory.MineHealth[cell] = (mine.Id, mine.Health, hurt, seen);
-                if (!seen && hurt != 0 && c.Tick - hurt < MatchState.TickRate)
-                    GuardMine(d, mine, default, default);
+                var mines = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0 &&
+                    c.Observation.Influence.KnownDeposits.Contains(c.Cell(u.Pose.Position)));
+                if (mines.Count > 0) ProtectMines(d, mines);
             }
 
             // 记录解除防守的原因，保留本轮指挥权给侦察和主力。
@@ -93,22 +71,76 @@ namespace RtsDemo.AI
             }
         }
 
-        static void GuardMine(AtlasDispatch d, FriendlyUnit mine, AtlasTacticalObservation target, UnitDefinitionBlob enemy)
+        static void ProtectMines(AtlasDispatch d, List<FriendlyUnit> mines)
+        {
+            var c = d.Context;
+            var memory = d.Memory;
+            var exposed = new HashSet<uint>();
+            var threats = new List<(FriendlyUnit mine, UnitDefinitionBlob enemy, float deadline, int index)>();
+            for (int i = 0; i < d.Contacts.Count; i++)
+            {
+                var target = d.Contacts[i];
+                if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
+                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+
+                // 一名敌人可能覆盖多处矿点，只以最早可能被摧毁的采矿机为防守目标。
+                // 只用当前目视和公开武器参数，按敌军已经装填估计。
+                float deadline = float.PositiveInfinity;
+                FriendlyUnit victim = default;
+                foreach (var mine in mines)
+                {
+                    float distanceSq = math.distancesq(mine.Pose.Position, target.Position);
+                    if (!LandCombatSystem.IsCandidate(enemy, mine.Definition, distanceSq, target.Mask)) continue;
+                    exposed.Add(mine.Id);
+                    var weapon = enemy.Weapon;
+                    float shots = math.ceil(mine.Health / weapon.Damage);
+                    float seconds = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
+                    if (weapon.Speed > 0) seconds += math.sqrt(distanceSq) / weapon.Speed;
+                    if (seconds >= deadline) continue;
+                    deadline = seconds;
+                    victim = mine;
+                }
+                if (victim.Id == 0) continue;
+                memory.GuardedTargets.Add(c.Cell(target.Position));
+                threats.Add((victim, enemy, deadline, i));
+            }
+            threats.Sort((a, b) => (a.deadline, a.index).CompareTo((b.deadline, b.index)));
+            foreach (var (mine, enemy, deadline, index) in threats)
+                GuardMine(d, mine, d.Contacts[index], enemy, deadline);
+
+            foreach (var mine in mines)
+            {
+                var cell = c.Cell(mine.Pose.Position);
+                bool seen = exposed.Contains(mine.Id);
+                memory.MineHealth.TryGetValue(cell, out var prior);
+                uint hurt = prior.id == mine.Id ? prior.hurt : 0;
+                // 失去目视时不把交火末尾的受损算作另一名袭击者。
+                // 此后新发生的伤害只能说明本席采矿机受损，不能推断射手位置或身份。
+                if (seen) hurt = 0;
+                else if (prior.id == mine.Id && !prior.seen && mine.Health < prior.hp) hurt = c.Tick;
+                memory.MineHealth[cell] = (mine.Id, mine.Health, hurt, seen);
+                if (seen) continue;
+                if (hurt != 0 && c.Tick - hurt < MatchState.TickRate)
+                {
+                    // 射手未知时只调五秒内能回查现场的侦察车。
+                    GuardMine(d, mine, default, default, 5);
+                    continue;
+                }
+                foreach (var member in d.Members)
+                    if (d.Available(member) && !memory.PreviousGuards.ContainsKey(member.Id))
+                        d.Offer(member, AtlasTacticalTask.Defend, AtlasTacticalReason.NoThreat,
+                            c.Cell(member.Pose.Position), mine: cell, eligible: false);
+            }
+        }
+
+        static void GuardMine(AtlasDispatch d, FriendlyUnit mine, AtlasTacticalObservation target,
+            UnitDefinitionBlob enemy, float deadline)
         {
             var c = d.Context;
             var cell = c.Cell(mine.Pose.Position);
             var route = d.Memory.Interception ??= new AtlasInterception(c.Map.Value.Cells.Length);
             bool confirmed = (target.Mask & IntelMask.Optical) != 0;
             var destination = confirmed ? target.Position : mine.Pose.Position;
-            // 射手未知时只调附近的侦察车，按五秒内能复查现场筛选。目视后按公开武器参数估算。
-            float deadline = 5;
-            if (confirmed)
-            {
-                var weapon = enemy.Weapon;
-                float shots = math.ceil(mine.Health / weapon.Damage);
-                deadline = (shots - 1) * weapon.ReloadTicks / MatchState.TickRate;
-                if (weapon.Speed > 0) deadline += math.distance(mine.Pose.Position, target.Position) / weapon.Speed;
-            }
             var candidates = new List<(FriendlyUnit unit, int2 goal, float seconds, AtlasTacticalReason reason)>();
             foreach (var unit in d.Members)
             {
@@ -124,23 +156,41 @@ namespace RtsDemo.AI
                     : seconds > deadline ? AtlasTacticalReason.TooLate : AtlasTacticalReason.MineThreat;
                 candidates.Add((unit, goal, seconds, reason));
             }
-            candidates.Sort((a, b) =>
-                (a.reason != AtlasTacticalReason.MineThreat, a.seconds, a.unit.Definition.Identity.Role == TacticalRole.ReconSensor, a.unit.Id)
-                .CompareTo((b.reason != AtlasTacticalReason.MineThreat, b.seconds, b.unit.Definition.Identity.Role == TacticalRole.ReconSensor, b.unit.Id)));
+            (bool, float, bool, bool, uint) Rank(FriendlyUnit unit, float seconds, AtlasTacticalReason reason)
+            {
+                bool retained = d.Memory.PreviousGuards.TryGetValue(unit.Id, out var previous) && math.all(previous == cell);
+                return (reason != AtlasTacticalReason.MineThreat, seconds, !retained,
+                    unit.Definition.Identity.Role == TacticalRole.ReconSensor, unit.Id);
+            }
+            candidates.Sort((a, b) => Rank(a.unit, a.seconds, a.reason).CompareTo(Rank(b.unit, b.seconds, b.reason)));
 
-            FriendlyUnit guard = default;
-            AtlasTacticalOption chosen = default;
+            // 先让最近的人拦截。若现场守军单独对射会先被击毁，再从能及时赶到的成员中补一名。
+            // 这里只估算正面对射的轮次，实际瞄准、遮挡和命中由战斗系统判定。
+            bool CanHold(FriendlyUnit unit)
+            {
+                var weapon = unit.Definition.Weapon;
+                return !confirmed || math.ceil(target.Health / weapon.Damage) * weapon.ReloadTicks <=
+                    math.ceil(unit.Health / enemy.Weapon.Damage) * enemy.Weapon.ReloadTicks;
+            }
+            var selected = new List<(FriendlyUnit unit, AtlasTacticalOption choice)>(2);
+            bool needsHelp = false;
             foreach (var (unit, goal, seconds, reason) in candidates)
             {
-                bool covered = chosen.Eligible && reason == AtlasTacticalReason.MineThreat;
-                var option = d.Offer(unit, AtlasTacticalTask.Defend, covered ? AtlasTacticalReason.Covered : reason,
+                var why = reason;
+                if (why == AtlasTacticalReason.MineThreat && selected.Count > 0)
+                {
+                    if (!needsHelp) why = AtlasTacticalReason.Covered;
+                    else if (!CanHold(unit)) why = AtlasTacticalReason.InsufficientSupport;
+                }
+                var option = d.Offer(unit, AtlasTacticalTask.Defend, why,
                     goal, target, cell, math.any(c.Cell(unit.Pose.Position) != goal) ? c.Center(goal) : null,
-                    eligible: !covered && reason == AtlasTacticalReason.MineThreat, travelSeconds: seconds);
+                    eligible: why == AtlasTacticalReason.MineThreat, travelSeconds: seconds);
                 if (!option.Eligible) continue;
-                guard = unit;
-                chosen = option;
+                selected.Add((unit, option));
+                needsHelp = seconds == 0 && !CanHold(unit);
             }
-            if (chosen.Eligible && d.Assign(guard, chosen)) d.Memory.MineGuards.Add(guard.Id, cell);
+            foreach (var (unit, choice) in selected)
+                if (d.Assign(unit, choice)) d.Memory.MineGuards.Add(unit.Id, cell);
         }
     }
 }
