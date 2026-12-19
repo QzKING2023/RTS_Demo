@@ -516,13 +516,21 @@ namespace RtsDemo.Presentation
             AiEventKind.ReclaimSpike => "Reclaim spike",
             AiEventKind.ExperimentalCompleted => "Experimental completed",
             AiEventKind.SeatEliminated => "Seat eliminated",
+            _ => FeedLabel(kind)
+        };
+
+        static string FeedLabel(AiEventKind kind) => kind switch
+        {
+            AiEventKind.MineAwaitingFunds => "Mine needs resources",
+            AiEventKind.MineBudgetDeferred => "Saving for a mine",
+            AiEventKind.GeneratorAwaitingEnergy => "Need energy to rebuild",
             _ => kind.ToString()
         };
 
         public static string FormatDoctrineSummary(in AiDoctrineEvent entry)
         {
             string summary = FormattableString.Invariant(
-                $"{FormatClock(entry.MatchTimeSeconds)}  S{entry.SeatIndex + 1}  {entry.Faction}  {entry.EventKind}");
+                $"{FormatClock(entry.MatchTimeSeconds)}  S{entry.SeatIndex + 1}  {entry.Faction}  {FeedLabel(entry.EventKind)}");
             var fields = entry.ValidFields;
             if ((fields & AiEventFields.Tier) != 0) summary += "  " + FormatTier(entry.TechTier);
             if ((fields & AiEventFields.Module) != 0) summary += "  " + entry.FactoryModule;

@@ -16,6 +16,16 @@ namespace RtsDemo.Tests
 {
     public class SpectatorOrchestratorAndTelemetryTests
     {
+        [TestCase(AiEventKind.MineAwaitingFunds, "Mine needs resources")]
+        [TestCase(AiEventKind.MineBudgetDeferred, "Saving for a mine")]
+        [TestCase(AiEventKind.GeneratorAwaitingEnergy, "Need energy to rebuild")]
+        public void WaitingReasonsAreReadableInBothTheFeedAndTheEventList(AiEventKind kind, string label)
+        {
+            var entry = new AiDoctrineEvent { Faction = Faction.Atlas, EventKind = kind };
+            Assert.That(SpectatorFormatters.FormatDoctrineEventLabel(kind), Is.EqualTo(label));
+            Assert.That(SpectatorFormatters.FormatDoctrineSummary(entry), Does.EndWith(label));
+        }
+
         [Test]
         public void FundedConstructionReportsNegativeSeatAndTeamFlux()
         {
