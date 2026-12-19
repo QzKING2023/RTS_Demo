@@ -1,6 +1,6 @@
 # Atlas 普通 AI · 在四张原图上自主开矿并恢复收入
 
-[父规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92) 记录完整验收条件。开发基线为 `codex/atlas-baseline` 的 `1d39068`，候选版本在本地 `codex/92-integration`。请先审阅本份结果，再决定是否进入[第二处矿和连续增援](README.md#spectator)。
+**设计者已确认本份通过验收。** [父规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92) 记录完整验收条件。开发起点为 `codex/atlas-baseline` 的 `1d39068`，通过验收的版本为本地 `codex/92-integration` 的 `a43f0f6`（含下列验证记录）。[第二处矿和连续增援](README.md#spectator)从这个提交继续，保留本页的开局回归和逐席账目。
 
 ## 四张原图的首笔采矿收入
 
