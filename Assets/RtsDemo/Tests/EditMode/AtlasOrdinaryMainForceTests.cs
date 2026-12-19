@@ -26,6 +26,8 @@ namespace RtsDemo.Tests
             var orders = new List<AtlasTacticalDecision>();
             var contacts = new List<AtlasTacticalObservation>();
             var shots = new List<ProjectileEvidence>();
+            var latest = new Dictionary<uint, AtlasTacticalDecision>();
+            var atLaunch = new Dictionary<uint, AtlasTacticalDecision>();
             var losses = new List<(uint tick, BattlefieldLoss loss)>();
             while (game.State.Tick < 14400 && !game.State.Finished)
             {
@@ -34,9 +36,18 @@ namespace RtsDemo.Tests
                 activity.Observe();
                 foreach (var row in manager.GetBuffer<ProductionDelivery>(match, true))
                     roles[row.SimId] = manager.GetComponentData<UnitIdentity>(row.Unit).Role;
-                foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true)) orders.Add(d);
+                foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
+                {
+                    orders.Add(d);
+                    latest[d.Actor] = d;
+                }
                 foreach (var c in manager.GetBuffer<AtlasTacticalObservation>(match, true)) contacts.Add(c);
-                foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true)) shots.Add(s);
+                foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true))
+                {
+                    shots.Add(s);
+                    if (s.Kind == ProjectileEvent.Launch && latest.TryGetValue(s.Source, out var order))
+                        atLaunch.Add(s.Shot, order);
+                }
                 foreach (var l in manager.GetBuffer<BattlefieldLoss>(match, true)) losses.Add((game.State.Tick, l));
             }
 
@@ -60,9 +71,19 @@ namespace RtsDemo.Tests
                 foreach (var group in decisions.GroupBy(d => d.Task))
                     TestContext.WriteLine($"{group.Key} 从第 {group.First().Tick} 刻到第 {group.Last().Tick} 刻，" +
                         $"涉及 {group.Select(x => x.Actor).Distinct().Count()} 名成员。");
-                foreach (var d in decisions.Where(d => d.Tick % 900 == 1).GroupBy(d => d.Tick))
-                    TestContext.WriteLine($"第 {d.Key} 刻，" + string.Join("，", d.Take(5).Select(x =>
-                        $"{x.Actor} {x.Task} {x.Reason} 从 {x.Position} 去 {x.Goal} 实际命令 {x.Command.GoalCell}")));
+                var scouts = timeline.Orders.Where(x => x.Order.UnitId == 113 && x.DeliveryTick > 0).ToArray();
+                int scoutLosses = losses.Count(x => x.loss.Seat == seat && scouts.Any(s => s.UnitSimId == x.loss.SimId));
+                TestContext.WriteLine($"T1 地面侦察车（113）累计交付 {scouts.Length} 辆，阵亡 {scoutLosses} 辆。");
+                foreach (var wave in decisions.Where(d => d.Task == AtlasTacticalTask.Advance).GroupBy(d => d.Choice.Wave))
+                {
+                    var team = wave.Select(d => d.Actor).Distinct().ToArray();
+                    var end = decisions.FirstOrDefault(d => d.Choice.Wave == wave.Key && d.Task == AtlasTacticalTask.Regroup);
+                    TestContext.WriteLine($"第 {wave.Key} 轮从第 {wave.First().Tick} 刻到第 {wave.Last().Tick} 刻，" +
+                        $"出击成员为 {string.Join("、", team)}，最后位置 {wave.Last().Position}，目标 {wave.Last().Goal}，" +
+                        $"撤回原因 {end.Reason}。");
+                }
+                foreach (var loss in losses.Where(x => x.loss.Seat == seat).Take(15))
+                    TestContext.WriteLine($"第 {loss.tick} 刻，成员 {loss.loss.SimId} 在 {loss.loss.Position} 阵亡。");
             }
 
             foreach (byte seat in config.GetAiControlledSeatIndices())
@@ -71,6 +92,21 @@ namespace RtsDemo.Tests
                 var scout = decisions.First(d => d.Task == AtlasTacticalTask.Scout &&
                     roles[d.Actor] == TacticalRole.ReconSensor);
                 Assert.That(decisions.Any(d => d.Actor == scout.Actor && math.distance(d.Position, scout.Position) >= 8 * cell), Is.True);
+                foreach (var patrol in decisions.Where(d => roles[d.Actor] == TacticalRole.ReconSensor).GroupBy(d => d.Actor))
+                {
+                    AtlasTacticalDecision from = default;
+                    foreach (var d in patrol)
+                    {
+                        if (d.Task != AtlasTacticalTask.Scout ||
+                            math.distance(d.Position, ((float2)d.Goal + .5f) * cell) <= cell)
+                            from = default;
+                        else if (from.Tick == 0 || math.any(from.Goal != d.Goal) || math.distance(from.Position, d.Position) >= cell)
+                            from = d;
+                        else Assert.That(d.Tick - from.Tick, Is.LessThan(450u),
+                            $"席位 {seat} 的侦察车 {d.Actor} 从第 {from.Tick} 刻起被堵在 {from.Position}，" +
+                            $"仍要前往 {d.Goal}，实际命令却是 {d.Command.GoalCell}。");
+                    }
+                }
                 var first = decisions.FirstOrDefault(d => d.Task == AtlasTacticalTask.Advance);
                 Assert.That(first.Tick, Is.Positive, $"席位 {seat} 缺少成队出击");
                 var together = decisions.Where(d => d.Task == AtlasTacticalTask.Advance &&
@@ -89,14 +125,16 @@ namespace RtsDemo.Tests
                         $"实际位置为 {d.Position}，随后第 {first.Choice.Wave} 轮前进，计划到 {d.Goal}，命令到 {d.Command.GoalCell}。");
                 }
                 var advances = decisions.Where(d => d.Task == AtlasTacticalTask.Advance)
-                    .GroupBy(d => d.Actor).ToDictionary(g => g.Key, g => g.First());
+                    .GroupBy(d => (d.Actor, d.Choice.Wave)).ToDictionary(g => g.Key, g => g.First());
                 var launches = shots.Where(s => s.Seat == seat && s.Kind == ProjectileEvent.Launch &&
-                    advances.TryGetValue(s.Source, out var start) && start.Tick < s.Tick &&
+                    atLaunch.TryGetValue(s.Shot, out var onDuty) && onDuty.Task == AtlasTacticalTask.Advance &&
+                    advances.TryGetValue((s.Source, onDuty.Choice.Wave), out var start) && start.Tick < s.Tick &&
                     math.distance(start.Position, s.Origin) > cell).ToDictionary(s => s.Shot);
-                var hit = shots.FirstOrDefault(s => s.Kind == ProjectileEvent.Hit && s.Damage > 0 &&
-                    launches.ContainsKey(s.Shot));
+                var hit = shots.FirstOrDefault(s => s.Seat == seat && s.Kind == ProjectileEvent.Hit && s.Damage > 0 &&
+                    launches.TryGetValue(s.Shot, out var launch) && launch.Source == s.Source);
                 Assert.That(hit.Damage, Is.Positive, $"席位 {seat} 未见推进成员命中");
-                TestContext.WriteLine($"成员 {hit.Source} 在第 {launches[hit.Shot].Tick} 刻发射炮弹 {hit.Shot}，" +
+                TestContext.WriteLine($"第 {atLaunch[hit.Shot].Choice.Wave} 轮，成员 {hit.Source} " +
+                    $"在第 {launches[hit.Shot].Tick} 刻发射炮弹 {hit.Shot}，" +
                     $"第 {hit.Tick} 刻在 {hit.Position} 命中 {hit.Target}，实际扣血 {hit.Damage}。");
                 Assert.That(ledger.Seats[seat].CombatDeliveries.Count, Is.GreaterThan(2));
                 Assert.That(activity.LongestUnexplained(seat), Is.LessThan(450u));

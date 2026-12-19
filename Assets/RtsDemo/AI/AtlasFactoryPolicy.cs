@@ -195,6 +195,12 @@ namespace RtsDemo.AI
             bool covered = role == TacticalRole.ReconSensor &&
                 c.Observation.RoleCounts[(int)role] + budget.PendingRoles[(int)role] > 0;
             option.Utility = SeatBudget.IsCombat(product) ? Utility(plan, product, covered ? 1 : null) : 0;
+            // Only one patrol is dispatched. A low role weight alone still wins
+            // against a large fielded army. Keep a spare as a fundable fallback
+            // after actual fire support, including across factories in this pass.
+            if (c.AtlasOpening == AtlasOpeningVersion.Encounters && covered &&
+                (budget.PendingRoles[(int)role] > 0 || HasPatrol()))
+                option.Utility = math.min(1, option.Utility);
             if (option.Action == AtlasFactoryAction.ChangeProduct && (order.Progress >= .5f ||
                 !plan.Needs.Confirmed(role) || state.ActiveModule == option.Module ||
                 state.LastHotSwapTick != 0 && c.Tick - state.LastHotSwapTick < 3 * MatchState.TickRate))
@@ -202,6 +208,17 @@ namespace RtsDemo.AI
             if (option.Utility > 0 && (option.Risk & AtlasFactoryRisk.BlockedExit) == 0)
                 option.Preference = option.Risk == AtlasFactoryRisk.None
                     ? AtlasFactoryPreference.Reinforce : AtlasFactoryPreference.Deferred;
+        }
+
+        bool HasPatrol()
+        {
+            // Production runs before dispatch. A scout last assigned to guard
+            // duty may still be unavailable. A new delivery is available now.
+            foreach (var unit in c.Allies)
+                if (unit.Seat == c.Seat.SeatIndex && unit.Definition.Identity.Role == TacticalRole.ReconSensor &&
+                    (!c.Movement.TryGetValue(unit.Id, out var order) || order.Task != AtlasTacticalTask.Defend))
+                    return true;
+            return false;
         }
 
         void Submit(FriendlyUnit actor, AtlasFactoryOption choice)

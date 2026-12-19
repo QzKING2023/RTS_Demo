@@ -58,10 +58,13 @@ namespace RtsDemo.Tests
         public void ScoutFindsMineAndTwoTanksRallyBeforeAdvancingAndHittingItsGuard()
         {
             using var game = MineApproach();
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(game.Manager, game.Match);
             using var export = new AtlasEncounterExport("104-rally");
             export.Sample(game.Manager, game.Match);
             var mine = new int2(13, 45);
             var first = new List<AtlasTacticalDecision>();
+            var reserve = new List<AtlasTacticalDecision>();
             var previous = new Dictionary<uint, AtlasTacticalDecision>();
             var shots = new List<ProjectileEvidence>();
             var latest = new Dictionary<uint, AtlasTacticalDecision>();
@@ -69,6 +72,7 @@ namespace RtsDemo.Tests
             for (int i = 0; i < 1800 && !game.State.Finished; i++)
             {
                 game.StepAiFull();
+                ledger.Observe(game.Manager, game.Match);
                 export.Sample(game.Manager, game.Match);
                 foreach (var contact in Trace<AtlasTacticalObservation>(game))
                 {
@@ -86,6 +90,7 @@ namespace RtsDemo.Tests
                             $"原因 {d.Reason}，计划到 {d.Goal}，命令到 {d.Command.GoalCell}，轮次 {d.Choice.Wave}。");
                     if (d.Task == AtlasTacticalTask.Advance && (first.Count == 0 || first[0].Tick == d.Tick))
                         first.Add(d);
+                    if (first.Count > 0 && d.Tick == first[0].Tick && d.Task == AtlasTacticalTask.Hold) reserve.Add(d);
                     latest[d.Actor] = d;
                     if (first.Count == 0) previous[d.Actor] = d;
                 }
@@ -112,6 +117,13 @@ namespace RtsDemo.Tests
             Assert.That(first.Select(d => d.Choice.Wave).Distinct().Count(), Is.EqualTo(1));
             Assert.That(first[0].Choice.Wave, Is.Positive);
             Assert.That(first[0].Tick, Is.GreaterThanOrEqualTo(discovery.Tick));
+            var waiting = previous.Values.Where(d => d.Task == AtlasTacticalTask.Assemble &&
+                d.Reason == AtlasTacticalReason.WaitingForArrival).ToArray();
+            Assert.That(waiting.Count(d => math.all((int2)math.floor(d.Position / game.Map.CellSize) == d.Goal)),
+                Is.EqualTo(1), "前一次决策只有一人就位，仍需等候其他成员");
+            Assert.That(reserve, Is.Not.Empty);
+            Assert.That(reserve.All(d => d.Reason == AtlasTacticalReason.Covered), Is.True,
+                "其他成员应能解释为什么已经发现目标却仍留在后方");
             Assert.That(previous[2].Goal, Is.Not.EqualTo(previous[3].Goal));
             foreach (var d in first)
             {
@@ -295,13 +307,143 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void TwoFactoriesKeepOneScoutAvailableAndPrioritizeCombatReinforcements([Values(true, false)] bool fielded)
+        {
+            var force = new List<ushort> { 101, 106, 108, 108, 109 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 10));
+            force.AddRange(Enumerable.Repeat((ushort)112, 6));
+            if (fielded) force.Add(113);
+            using var game = Fjord(force.ToArray(), new ushort[] { 101 });
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(game.Manager, game.Match);
+            game.StepAiFull();
+            ledger.Observe(game.Manager, game.Match);
+            var factories = ledger.Seats[0].Decisions;
+            Assert.That(factories.Count, Is.EqualTo(2));
+            foreach (var factory in factories)
+            {
+                var scout = factory.Candidates.Single(x => x.Product == 113);
+                var tank = factory.Candidates.Single(x => x.Product == 111);
+                var raider = factory.Candidates.Single(x => x.Product == 112);
+                TestContext.WriteLine($"通用母厂 {factory.Decision.Factory}，原有侦察车 {(fielded ? 1 : 0)} 辆，" +
+                    $"T1 地面侦察车（113）、T1 轻型坦克（111）、T1 轮式突袭车（112）的效用分别为 " +
+                    $"{scout.Utility}、{tank.Utility}、{raider.Utility}，实际订单编号为 {factory.Outcome?.Order.Id}。");
+                Assert.That(factory.Outcome, Is.Not.Null);
+                Assert.That(scout.Preference, Is.EqualTo(AtlasFactoryPreference.Reinforce));
+                Assert.That(scout.Risk | tank.Risk | raider.Risk, Is.EqualTo(AtlasFactoryRisk.None));
+            }
+            var products = factories.Select(x => x.Outcome.Order.UnitId).ToArray();
+            Assert.That(products.Count(x => x == 113), Is.EqualTo(fielded ? 0 : 1));
+            Assert.That(products.Count(x => x is 111 or 112), Is.EqualTo(fielded ? 2 : 1));
+        }
+
+        [Test]
+        public void EvenAPairSeeingTheEnemyWaitsForReconnaissance()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111 }, new ushort[] { 101, 102 });
+            game.Place(game.Units[1], 54, 170);
+            game.Place(game.Units[2], 50, 170);
+            Guard(game, 4, new float2(54, 178));
+            for (int i = 0; i < 16; i++) game.StepAiFull();
+
+            var contact = Trace<AtlasTacticalObservation>(game).Single(x => !x.History);
+            Assert.That(contact.Mask.HasFlag(IntelMask.Optical), Is.True);
+            var decisions = Trace<AtlasTacticalDecision>(game);
+            CollectionAssert.AreEquivalent(new uint[] { 2, 3 }, decisions.Select(x => x.Actor));
+            foreach (var order in decisions)
+            {
+                Assert.That(order.Task, Is.EqualTo(AtlasTacticalTask.Hold));
+                Assert.That(order.Reason, Is.EqualTo(AtlasTacticalReason.InsufficientSupport));
+                Assert.That(order.Command.GoalCell, Is.Not.EqualTo(new int2(13, 44)));
+            }
+        }
+
+        [Test]
+        public void TheSamePairRecordsBothVisibleAttackOptionsAndSelectsOnlyOne()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101, 111, 111 });
+            game.Place(game.Units[3], 54, 126);
+            Guard(game, 5, new float2(54, 182));
+            Guard(game, 6, new float2(58, 182));
+            for (int i = 0; i < 1500 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game).Where(x => x.Task == AtlasTacticalTask.Advance).ToArray();
+                if (orders.Length == 0) continue;
+                var contacts = Trace<AtlasTacticalObservation>(game).Where(x =>
+                    !x.History && x.Mask.HasFlag(IntelMask.Optical)).ToArray();
+                Assert.That(contacts.Length, Is.EqualTo(2));
+                var choices = Trace<AtlasTacticalOption>(game);
+                Assert.That(orders.Length, Is.GreaterThanOrEqualTo(2));
+                Assert.That(orders.Select(x => x.Goal).Distinct().Count(), Is.EqualTo(1));
+                foreach (var order in orders)
+                {
+                    var options = choices.Where(x => x.Actor == order.Actor && x.Task == AtlasTacticalTask.Advance &&
+                        x.Eligible && x.Wave == order.Choice.Wave).ToArray();
+                    TestContext.WriteLine($"第 {order.Tick} 刻，成员 {order.Actor} 可以向 " +
+                        string.Join("、", options.Select(x => x.Goal.ToString())) + $" 推进，选择 {order.Goal}。");
+                    CollectionAssert.AreEquivalent(contacts, options.Select(x => x.Observation));
+                    Assert.That(order.Choice, Is.EqualTo(options[0]));
+                }
+                return;
+            }
+            Assert.Fail("两处目标始终未触发可核实的集结出击。");
+        }
+
+        [Test]
+        public void NearbyObservationOutranksAnAnonymousSignalOnTheSamePatrol()
+        {
+            using var game = Fjord(new ushort[] { 101, 113 }, new ushort[] { 101, 111, 111 });
+            game.Place(game.Units[1], 54, 146);
+            Guard(game, 3, new float2(50, 170));
+            Guard(game, 4, new float2(58, 162));
+            for (int i = 0; i < 16; i++) game.StepAiFull();
+            var decision = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 2);
+            var options = Trace<AtlasTacticalOption>(game).Where(x => x.Actor == 2 && x.Eligible).ToArray();
+            foreach (var option in options)
+                TestContext.WriteLine($"第 {option.Tick} 刻，候选顺序 {option.Ordinal}，" +
+                    $"观察位置 {option.Observation.Position}，理由 {option.Reason}。");
+            Assert.That(options.Any(x => x.Reason == AtlasTacticalReason.AnonymousSignal), Is.True);
+            Assert.That(decision.Reason, Is.EqualTo(AtlasTacticalReason.OpticalContact));
+            Assert.That(decision.Choice, Is.EqualTo(options[0]));
+        }
+
+        [Test]
+        public void SeparatedScoutAndHomeViewsStillProvideReachableRallyPosts()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101, 111 });
+            game.Place(game.Units[3], 54, 186);
+            Guard(game, 5, new float2(54, 202));
+            var posts = new Dictionary<uint, int2>();
+            for (int i = 0; i < 16; i++)
+            {
+                game.StepAiFull();
+                foreach (var order in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (order.Task == AtlasTacticalTask.Assemble) posts[order.Actor] = order.Goal;
+                    TestContext.WriteLine($"第 {order.Tick} 刻，成员 {order.Actor} 位于 {order.Position}，" +
+                        $"任务 {order.Task}，目标 {order.Goal}。");
+                }
+            }
+            Assert.That(Trace<AtlasTacticalObservation>(game).Any(x =>
+                !x.History && x.Mask.HasFlag(IntelMask.Optical)), Is.True);
+            Assert.That(posts.Keys, Is.EquivalentTo(new uint[] { 2, 3 }));
+            Assert.That(posts.Values.Distinct().Count(), Is.EqualTo(2));
+        }
+
+        [Test]
         public void IsolatedTankCanReturnFireButDoesNotAdvanceAlone()
         {
             using var game = Fjord(new ushort[] { 101, 111 }, new ushort[] { 101, 111 });
             game.Place(game.Units[1], 54, 170);
             Guard(game, 3, new float2(54, 178));
-            for (int i = 0; i < 16; i++) game.StepAiFull();
-
+            bool fired = false;
+            for (int i = 0; i < 16; i++)
+            {
+                game.StepAiFull();
+                fired |= Trace<ProjectileEvidence>(game).Any(x => x.Source == 2 && x.Kind == ProjectileEvent.Launch);
+            }
+            Assert.That(fired, Is.True);
             var contact = Trace<AtlasTacticalObservation>(game).Single(x => !x.History);
             var order = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 2);
             TestContext.WriteLine($"第 {order.Tick} 刻，坦克位置 {order.Position}，{contact.Mask} 下见敌于 {contact.Position}，" +

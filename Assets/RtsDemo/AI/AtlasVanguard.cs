@@ -17,16 +17,17 @@ namespace RtsDemo.AI
             float sight = scout.Definition.Combat.OpticalRange;
             foreach (var target in d.Contacts)
             {
-                if (d.Memory.GuardedTargets.Contains(c.Cell(target.Position))) continue;
-                if ((target.Mask & IntelMask.Optical) != 0)
-                {
-                    if (math.distance(scout.Pose.Position, target.Position) > sight) continue;
-                    // Keep the observation post instead of driving into the unit just spotted.
-                    var watch = d.Offer(scout, AtlasTacticalTask.Investigate, AtlasTacticalReason.OpticalContact,
-                        c.Cell(scout.Pose.Position), target, NearbyMine(c, target.Position));
-                    if (!choice.Eligible || choice.Reason != AtlasTacticalReason.OpticalContact) choice = watch;
+                if ((target.Mask & IntelMask.Optical) == 0 || d.Memory.GuardedTargets.Contains(c.Cell(target.Position)) ||
+                    math.distance(scout.Pose.Position, target.Position) > sight) continue;
+                // A local observation post outranks a new anonymous signal.
+                var watch = d.Offer(scout, AtlasTacticalTask.Investigate, AtlasTacticalReason.OpticalContact,
+                    c.Cell(scout.Pose.Position), target, NearbyMine(c, target.Position));
+                if (!choice.Eligible) choice = watch;
+            }
+            foreach (var target in d.Contacts)
+            {
+                if ((target.Mask & IntelMask.Optical) != 0 || d.Memory.GuardedTargets.Contains(c.Cell(target.Position)))
                     continue;
-                }
                 var goal = DoctrinePlanning.ReachableGoal(c, scout, c.Cell(target.Position));
                 bool reachable = math.distance(c.Center(goal), target.Position) <= sight &&
                     ((target.Mask & IntelMask.Radar) != 0 || scout.Definition.Combat.SonarRange > 0);
