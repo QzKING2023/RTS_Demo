@@ -180,6 +180,73 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void LosingThePartnerBreaksTheWaveAndTheFactoryPaysForReplacements()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113 }, new ushort[] { 101, 111, 111, 111, 111 });
+            game.Place(game.Units[3], 54, 126);
+            Guard(game, 5, new float2(54, 182));
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(game.Manager, game.Match);
+            using var export = new AtlasEncounterExport("104-replacements");
+            export.Sample(game.Manager, game.Match);
+
+            uint departure = 0, lost = 0, survivor = 0;
+            int wave = 0;
+            var response = default(AtlasTacticalDecision);
+            while (game.State.Tick < 3000 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                ledger.Observe(game.Manager, game.Match);
+                export.Sample(game.Manager, game.Match);
+                foreach (var loss in Trace<BattlefieldLoss>(game))
+                {
+                    if (loss.SimId is not (2 or 3) || lost > 0) continue;
+                    lost = game.State.Tick;
+                    survivor = loss.SimId == 2 ? 3u : 2u;
+                    TestContext.WriteLine($"第 {lost} 刻，出击成员 {loss.SimId} 在 {loss.Position} 阵亡。");
+                }
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (departure == 0 && d.Actor == 2 && d.Task == AtlasTacticalTask.Advance)
+                    {
+                        departure = d.Tick;
+                        wave = d.Choice.Wave;
+                    }
+                    if (d.Actor == survivor && response.Tick == 0 && d.Tick > lost)
+                    {
+                        response = d;
+                        TestContext.WriteLine($"第 {d.Tick} 刻，幸存成员 {survivor} 位于 {d.Position}，" +
+                            $"任务 {d.Task}，原因 {d.Reason}，第 {d.Choice.Wave} 轮，目的地 {d.Command.GoalCell}。");
+                    }
+                }
+                if (departure > 0 && game.State.Tick == departure + 70)
+                {
+                    // The opposing reserve closes around the leading tank. No damage
+                    // or casualty is scripted. Keep the original mine guard in sight.
+                    var ahead = game.Pose(1).Position.y > game.Pose(2).Position.y ? game.Pose(1) : game.Pose(2);
+                    for (int i = 6; i <= 8; i++)
+                        Guard(game, i, ahead.Position + new float2((i - 7) * 3, 6));
+                }
+            }
+
+            var paid = ledger.Seats[0].CombatDeliveries.FirstOrDefault(o => o.AcceptedTick > lost &&
+                o.Payments.Any(p => p.Mass > 0 && p.Energy > 0) && o.Order.UnitId is 111 or 112);
+            if (paid != null)
+                TestContext.WriteLine($"母厂 {paid.Order.ProducerId} 于第 {paid.AcceptedTick} 刻接收订单 {paid.Order.Id}，" +
+                    $"实际支付 {paid.Order.InvestedMass} 物质和 {paid.Order.InvestedEnergy} 能量，" +
+                    $"第 {paid.DeliveryTick} 刻交付作战成员 {paid.UnitSimId}。");
+            Assert.That(departure, Is.Positive);
+            Assert.That(lost, Is.GreaterThan(departure));
+            Assert.That(response.Tick, Is.InRange(lost + 1, lost + 15));
+            Assert.That(response.Task, Is.EqualTo(AtlasTacticalTask.Regroup));
+            Assert.That(response.Reason, Is.EqualTo(AtlasTacticalReason.InsufficientSupport));
+            Assert.That(response.Choice.Wave, Is.EqualTo(wave));
+            Assert.That(paid, Is.Not.Null);
+            Assert.That(paid.DeliveryTick, Is.GreaterThan(paid.AcceptedTick));
+            Assert.That(paid.UnitSimId, Is.GreaterThan(4u));
+        }
+
+        [Test]
         public void IsolatedTankCanReturnFireButDoesNotAdvanceAlone()
         {
             using var game = Fjord(new ushort[] { 101, 111 }, new ushort[] { 101, 111 });

@@ -25,7 +25,12 @@ namespace RtsDemo.AI
     {
         internal int Number;
         internal readonly List<uint> Actors = new();
-        internal uint Started, Ended;
+        internal uint Started, Ended, LastProgress, Observed;
+        internal int Lost, Withdrawn;
+        internal float Progress;
+        internal bool Engaged;
+        internal readonly Dictionary<uint, float> StartDistance = new();
+        internal readonly HashSet<uint> Removed = new();
         internal int2 Origin, Goal;
         internal int2? Mine;
         internal AtlasTacticalReason EndReason;
@@ -33,6 +38,45 @@ namespace RtsDemo.AI
 
     internal static class AtlasMainForce
     {
+        // Sample the original participants, never the entire reserve. A unit
+        // recalled by the defence cannot later become a casualty of this wave.
+        internal static void Observe(AtlasDispatch d)
+        {
+            var c = d.Context;
+            if (d.Memory.Front.Active is not { } wave || wave.Observed == c.Tick) return;
+            wave.Observed = c.Tick;
+            foreach (uint id in wave.Actors)
+            {
+                if (wave.Removed.Contains(id)) continue;
+                var member = d.Members.Find(x => x.Id == id);
+                if (member.Id == 0 || !d.Available(member))
+                {
+                    wave.Removed.Add(id);
+                    if (member.Id == 0) wave.Lost++;
+                    else wave.Withdrawn++;
+                    continue;
+                }
+                float approach = wave.StartDistance[id] - math.distance(member.Pose.Position, c.Center(wave.Goal));
+                if (approach > wave.Progress)
+                {
+                    if (math.floor(approach / c.Map.Value.CellSize) > math.floor(wave.Progress / c.Map.Value.CellSize))
+                        wave.LastProgress = c.Tick;
+                    wave.Progress = approach;
+                }
+                if (wave.Engaged) continue;
+                foreach (var contact in d.Contacts)
+                {
+                    if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
+                        !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
+                    if (!LandCombatSystem.IsCandidate(member.Definition, enemy,
+                        math.distancesq(member.Pose.Position, contact.Position), contact.Mask)) continue;
+                    wave.Engaged = true;
+                    break;
+                }
+            }
+            if (wave.Actors.Count - wave.Removed.Count < 2) Recall(d, AtlasTacticalReason.InsufficientSupport);
+        }
+
         internal static void Recall(AtlasDispatch d, AtlasTacticalReason reason)
         {
             var front = d.Memory.Front;
@@ -52,7 +96,8 @@ namespace RtsDemo.AI
             bool arrived = true;
             foreach (var unit in fighters)
             {
-                if (!wave.Actors.Contains(unit.Id) || !front.Posts.TryGetValue(unit.Id, out var post)) continue;
+                if (!wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id) ||
+                    !front.Posts.TryGetValue(unit.Id, out var post)) continue;
                 if (math.any(c.Cell(unit.Pose.Position) != post)) arrived = false;
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Regroup, wave.EndReason, post,
                     mine: wave.Mine, destination: c.Center(post), wave: wave.Number));
@@ -65,6 +110,7 @@ namespace RtsDemo.AI
 
         internal static void Assign(AtlasDispatch d)
         {
+            Observe(d);
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
             Deploy(d, fighters);
@@ -75,6 +121,11 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             var front = d.Memory.Front;
+            if (front.Returning)
+            {
+                Regroup(d, fighters);
+                return;
+            }
             if (fighters.Count == 0) return;
 
             AtlasTacticalObservation target = default;
@@ -90,7 +141,9 @@ namespace RtsDemo.AI
                     var goal = DoctrinePlanning.ReachableGoal(c, unit, cell);
                     bool canFight = LandCombatSystem.IsCandidate(unit.Definition, enemy,
                         math.distancesq(c.Center(goal), contact.Position), contact.Mask);
-                    if (canFight && !d.Memory.GuardedTargets.Contains(cell)) capable.Add(unit);
+                    if (canFight && !d.Memory.GuardedTargets.Contains(cell) &&
+                        (front.Active == null || front.Active.Actors.Contains(unit.Id) &&
+                            !front.Active.Removed.Contains(unit.Id))) capable.Add(unit);
                     else d.Offer(unit, AtlasTacticalTask.Advance,
                         canFight ? AtlasTacticalReason.Covered : AtlasTacticalReason.Incompatible,
                         goal, contact, eligible: false);
@@ -100,7 +153,8 @@ namespace RtsDemo.AI
                 target = contact;
             }
 
-            if (front.Active != null && selected.Count == 0) Recall(d, AtlasTacticalReason.LostContact);
+            if (front.Active != null && (selected.Count == 0 || front.Scout == 0))
+                Recall(d, selected.Count == 0 ? AtlasTacticalReason.LostContact : AtlasTacticalReason.InsufficientSupport);
             if (front.Returning)
             {
                 Regroup(d, fighters);
@@ -110,11 +164,7 @@ namespace RtsDemo.AI
             if (!confirmed)
                 selected = fighters.FindAll(x => (x.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0 &&
                     x.Definition.Identity.Domain == CombatDomain.Land);
-            if (selected.Count < 2 || front.Scout == 0)
-            {
-                front.Active = null;
-                return;
-            }
+            if (selected.Count < 2 || front.Scout == 0) return;
 
             var scout = d.Members.Find(x => x.Id == front.Scout);
             var approach = c.Cell(scout.Pose.Position);
@@ -164,10 +214,15 @@ namespace RtsDemo.AI
                 selected = arrived;
                 front.Active = new AtlasWave
                 {
-                    Number = ++front.Number, Started = c.Tick,
+                    Number = ++front.Number, Started = c.Tick, LastProgress = c.Tick,
                     Origin = front.Rally.Value, Goal = c.Cell(target.Position), Mine = mine
                 };
-                foreach (var unit in selected) front.Active.Actors.Add(unit.Id);
+                foreach (var unit in selected)
+                {
+                    front.Active.Actors.Add(unit.Id);
+                    front.Active.StartDistance.Add(unit.Id, math.distance(unit.Pose.Position, c.Center(front.Active.Goal)));
+                }
+                Observe(d);
             }
             foreach (var unit in selected)
             {
