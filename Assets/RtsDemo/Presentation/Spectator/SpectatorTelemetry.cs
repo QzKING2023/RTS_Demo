@@ -88,6 +88,7 @@ namespace RtsDemo.Presentation
     {
         public SeatTelemetrySnapshot[] Seats { get; } = new SeatTelemetrySnapshot[MatchLaunchConfig.SeatCount];
         public List<DoctrineEventEntry> DoctrineEvents { get; } = new();
+        public int ObserverTeam { get; internal set; } = -1;
         public TelemetryTimeSeriesBuffer TimeSeries { get; set; }
         internal object DoctrineMatchToken;
         public TeamTelemetrySnapshot TeamAlpha, TeamBravo;
@@ -109,24 +110,27 @@ namespace RtsDemo.Presentation
     {
         readonly SeatTimeSeriesSample[] seats = new SeatTimeSeriesSample[MatchLaunchConfig.SeatCount];
         readonly SpectatorTelemetrySnapshot view = new();
+        readonly Dictionary<uint, uint> actors = new(), orders = new();
         int eventCursor;
         uint recorded;
         object matchToken;
         TelemetryTimeSeriesBuffer sourceSeries;
         public SpectatorAnalyticsState Analytics { get; } = new();
-        public int Team { get; private set; } = -1;
+        public int Team => view.ObserverTeam;
 
         public SpectatorTelemetrySnapshot Read(SpectatorTelemetrySnapshot source, int team)
         {
             if (team != Team || matchToken != source.DoctrineMatchToken || sourceSeries != source.TimeSeries ||
                 source.DoctrineEvents.Count < eventCursor || source.Tick < view.Tick)
             {
-                Team = team;
+                view.ObserverTeam = team;
                 matchToken = source.DoctrineMatchToken;
                 sourceSeries = source.TimeSeries;
                 view.DoctrineMatchToken = new object();
                 eventCursor = 0;
                 recorded = 0;
+                actors.Clear();
+                orders.Clear();
                 Analytics.Reset();
                 view.DoctrineEvents.Clear();
                 view.TimeSeries?.Reset();
@@ -139,37 +143,61 @@ namespace RtsDemo.Presentation
             view.Scenario = source.Scenario;
             view.MapPreset = source.MapPreset;
             view.Tick = source.Tick;
+            view.Finished = source.Finished;
             view.WinningTeam = source.WinningTeam;
             view.TeamAlpha = team == 0 ? source.TeamAlpha : default;
             view.TeamBravo = team == 1 ? source.TeamBravo : default;
             for (int i = 0; i < view.Seats.Length; i++)
-                view.Seats[i] = source.Seats[i].TeamIndex == team ? source.Seats[i] : default;
+            {
+                var seat = source.Seats[i].TeamIndex == team ? source.Seats[i] : default;
+                seat.Ledger = seat.Ledger.ObservedByTeam();
+                view.Seats[i] = seat;
+            }
             view.Performance = source.Performance;
             view.Performance.ActiveMobileUnits = view.TeamAlpha.ActiveMobileUnits + view.TeamBravo.ActiveMobileUnits;
             view.Performance.CurrentInFlightProjectiles = view.Performance.PeakInFlightProjectiles = 0;
             for (; eventCursor < source.DoctrineEvents.Count; eventCursor++)
             {
-                var entry = source.DoctrineEvents[eventCursor];
-                if (entry.Event.TeamIndex != team) continue;
+                var evt = source.DoctrineEvents[eventCursor].Event;
+                if (evt.TeamIndex != team) continue;
                 // The team can see why a line is waiting. Only the complete replay
                 // keeps the proposed product, exit and actor of an unsubmitted plan.
-                var evt = entry.Event;
-                if ((evt.ValidFields & AiEventFields.PrivatePlan) != 0)
-                    entry = new DoctrineEventEntry(new AiDoctrineEvent
+                if ((evt.ValidFields & AiEventFields.PrivatePlan) != 0 && evt.EventKind != AiEventKind.TacticalAssignment)
+                    evt = new AiDoctrineEvent
                     {
                         Sequence = evt.Sequence, Tick = evt.Tick, MatchTimeSeconds = evt.MatchTimeSeconds,
                         SeatIndex = evt.SeatIndex, TeamIndex = evt.TeamIndex, Faction = evt.Faction, EventKind = evt.EventKind
-                    });
-                Analytics.AppendEvent(entry.Event);
-                view.DoctrineEvents.Add(entry);
+                    };
+                if (source.Match != Entity.Null)
+                {
+                    // Live IDs advance even on hidden enemy actions. Give each team its
+                    // own links, disjoint from each other and the complete replay. An
+                    // imported feed without a live match keeps its supplied bookmarks.
+                    evt.Sequence = 0x80000000u | ((uint)view.DoctrineEvents.Count << 1) | (uint)team;
+                    evt.ActorSimId = LocalId(actors, evt.ActorSimId);
+                    evt.OrderId = LocalId(orders, evt.OrderId);
+                }
+                Analytics.AppendEvent(evt);
+                view.DoctrineEvents.Add(new DoctrineEventEntry(evt));
                 view.HasDoctrineEvent = true;
-                view.LatestDoctrineSequence = entry.Event.Sequence;
-                view.LatestDoctrineSummary = SpectatorFormatters.FormatDoctrineSummary(entry.Event);
+                view.LatestDoctrineSequence = evt.Sequence;
+                view.LatestDoctrineSummary = SpectatorFormatters.FormatDoctrineSummary(evt);
             }
             if (sourceSeries != null)
                 SyncHistory();
             else view.TimeSeries = null;
             return view;
+        }
+
+        static uint LocalId(Dictionary<uint, uint> ids, uint global)
+        {
+            if (global == 0) return 0;
+            if (!ids.TryGetValue(global, out uint id))
+            {
+                id = (uint)ids.Count + 1;
+                ids.Add(global, id);
+            }
+            return id;
         }
 
         void SyncHistory()
@@ -187,15 +215,26 @@ namespace RtsDemo.Presentation
             for (int i = sourceSeries.Count - (int)pending; i < sourceSeries.Count; i++)
             {
                 var sample = sourceSeries.GetSample(i);
-                if (Team == 0) sample.TeamBravo = default;
-                else sample.TeamAlpha = default;
-                sample.ActiveMobileUnits = sample.TeamAlpha.ActiveMobileUnits + sample.TeamBravo.ActiveMobileUnits;
-                sample.PeakInFlightProjectiles = sample.CumulativePeakProjectiles = 0;
+                // Rebuild both the historical lines and the hover values from the
+                // same seats, using only what was confirmed when the sample was taken.
+                var own = new TeamTimeSeriesSample { TeamIndex = (byte)Team };
                 for (int j = 0; j < seats.Length; j++)
                 {
                     var seat = sourceSeries.GetSeatSample(i, j);
-                    seats[j] = seat.TeamIndex == Team ? seat : default;
+                    if (!seat.Enabled || seat.TeamIndex != Team)
+                    {
+                        seats[j] = default;
+                        continue;
+                    }
+                    seat.CumulativeDamageDealt = seat.ConfirmedDamageDealt;
+                    seat.CumulativeMassKilled = seat.ConfirmedMassKilled;
+                    seats[j] = seat;
+                    own.Add(seat);
                 }
+                sample.TeamAlpha = Team == 0 ? own : default;
+                sample.TeamBravo = Team == 1 ? own : default;
+                sample.ActiveMobileUnits = own.ActiveMobileUnits;
+                sample.PeakInFlightProjectiles = sample.CumulativePeakProjectiles = 0;
                 view.TimeSeries.AppendSample(sample, seats);
             }
             recorded = sourceSeries.TotalSamplesRecorded;
@@ -530,6 +569,8 @@ namespace RtsDemo.Presentation
 
         static string FeedLabel(AiEventKind kind) => kind switch
         {
+            AiEventKind.TacticalAssignment => "Tactical plan",
+            AiEventKind.ObjectiveAssigned => "Movement order",
             AiEventKind.MineAwaitingFunds => "Mine needs resources",
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
             AiEventKind.GeneratorAwaitingEnergy => "Need energy to rebuild",
@@ -541,10 +582,76 @@ namespace RtsDemo.Presentation
             _ => kind.ToString()
         };
 
+        internal static string EventClock(in AiDoctrineEvent entry) =>
+            entry.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned
+                ? PreciseClock(entry.MatchTimeSeconds) : FormatClock(entry.MatchTimeSeconds);
+
+        // An observation and a later change of orders can fall in the same second.
+        static string PreciseClock(double seconds)
+        {
+            long hundredths = (long)Math.Round(Math.Max(0, seconds) * 100);
+            return FormattableString.Invariant($"{hundredths / 6000:00}:{hundredths / 100 % 60:00}.{hundredths % 100:00}");
+        }
+
+        internal static string TacticalDetail(in AiDoctrineEvent entry)
+        {
+            string task = entry.EventKind == AiEventKind.ObjectiveAssigned ? entry.Objective.ToString() :
+                entry.Task == AtlasTacticalTask.ScoutRoute ? "Scout route" : entry.Task.ToString();
+            string reason = entry.Reason switch
+            {
+                AtlasTacticalReason.HomeThreat => "Base threatened",
+                AtlasTacticalReason.MineThreat => "Mine threatened",
+                AtlasTacticalReason.Search => "Search area",
+                AtlasTacticalReason.OpticalContact => "Enemy in sight",
+                AtlasTacticalReason.AnonymousSignal => "Unidentified contact",
+                AtlasTacticalReason.LastSeen => "Check last position",
+                AtlasTacticalReason.NoContact => "No contact",
+                AtlasTacticalReason.WaitingForForce => "Awaiting reinforcements",
+                AtlasTacticalReason.WaitingForArrival => "Waiting for group",
+                AtlasTacticalReason.Ready => "Group ready",
+                AtlasTacticalReason.LostContact => "Contact lost",
+                AtlasTacticalReason.InsufficientSupport => "Need support",
+                AtlasTacticalReason.Repelled => "Attack repelled",
+                AtlasTacticalReason.Stalled => "Advance stalled",
+                AtlasTacticalReason.RouteUnconfirmed => "Route unverified",
+                AtlasTacticalReason.RouteBlocked => "Route blocked",
+                AtlasTacticalReason.RouteRisk => "Route too risky",
+                AtlasTacticalReason.RouteConfirmed => "Route verified",
+                AtlasTacticalReason.Unreachable => "No path",
+                AtlasTacticalReason.Incompatible => "Cannot engage",
+                AtlasTacticalReason.TooLate => "Cannot arrive in time",
+                AtlasTacticalReason.Covered => "Defenders in place",
+                AtlasTacticalReason.NoThreat => "No threat",
+                AtlasTacticalReason.Released => "Defense complete",
+                _ => ""
+            };
+            string detail = reason.Length == 0 ? task : $"{task} · {reason}";
+            if ((entry.ValidFields & AiEventFields.Actor) != 0)
+                detail = FormattableString.Invariant($"Unit {entry.ActorSimId} · {detail}");
+            if ((entry.ValidFields & AiEventFields.Location) != 0)
+                detail += FormattableString.Invariant($" · Goal ({entry.TargetCell.x}, {entry.TargetCell.y})");
+            if (entry.HasMine)
+                detail += FormattableString.Invariant($" · Mine ({entry.Mine.x}, {entry.Mine.y})");
+            if (entry.Route != 0) detail += FormattableString.Invariant($" · Route {entry.Route}");
+            if (entry.Wave != 0) detail += FormattableString.Invariant($" · Wave {entry.Wave}");
+            if (entry.IntelMask != IntelMask.None)
+            {
+                string sensor = (entry.IntelMask & IntelMask.Optical) != 0 ? "Visual" :
+                    (entry.IntelMask & IntelMask.Sonar) != 0 ? "Sonar" : "Radar";
+                if (entry.HistoricalIntel) sensor = "Last " + sensor;
+                string clock = PreciseClock(entry.ObservedTick / (double)MatchState.TickRate);
+                var p = entry.IntelPosition;
+                detail += FormattableString.Invariant($" · {sensor} {clock} · X {p.x:0.#} Z {p.y:0.#}");
+            }
+            return detail;
+        }
+
         public static string FormatDoctrineSummary(in AiDoctrineEvent entry)
         {
             string summary = FormattableString.Invariant(
-                $"{FormatClock(entry.MatchTimeSeconds)}  S{entry.SeatIndex + 1}  {entry.Faction}  {FeedLabel(entry.EventKind)}");
+                $"{EventClock(entry)}  S{entry.SeatIndex + 1}  {entry.Faction}  {FeedLabel(entry.EventKind)}");
+            if (entry.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned)
+                return $"{summary}  {TacticalDetail(entry)}";
             var fields = entry.ValidFields;
             if ((fields & AiEventFields.Tier) != 0) summary += "  " + FormatTier(entry.TechTier);
             if ((fields & AiEventFields.Module) != 0) summary += "  " + entry.FactoryModule;

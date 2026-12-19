@@ -148,6 +148,7 @@
                         <ui:Button name="event-cat-key" text="KEY" class="hud-btn hud-btn--small" />
                         <ui:Button name="event-cat-econ" text="ECON" class="hud-btn hud-btn--small" />
                         <ui:Button name="event-cat-tech" text="TECH" class="hud-btn hud-btn--small" />
+                        <ui:Button name="event-cat-tactics" text="TACTICS" class="hud-btn hud-btn--small" />
                         <ui:Button name="event-cat-doctrine" text="DOCTRINE" class="hud-btn hud-btn--small" />
                         <ui:Button name="event-cat-ko" text="KO" class="hud-btn hud-btn--small" />
                     </ui:VisualElement>
@@ -192,7 +193,7 @@
                     <ui:VisualElement name="drawer-ledger-pane" class="drawer-pane">
                         <ui:VisualElement name="ledger-table" class="ledger-table">
                             <ui:VisualElement name="ledger-group-header" class="ledger-group-header">
-                                <ui:Label text="8 SEATS · PHYSICAL TRUTH" class="ledger-group-cell ledger-col-seat" />
+                                <ui:Label name="ledger-scope" text="8 SEATS · PHYSICAL TRUTH" class="ledger-group-cell ledger-col-seat" />
                                 <ui:Label name="ledger-grp-exchange" text="COMBAT EXCHANGE" class="ledger-group-cell ledger-group-cell--exchange" />
                                 <ui:Label name="ledger-grp-economy" text="MASS &amp; ENERGY" class="ledger-group-cell ledger-group-cell--economy" />
                                 <ui:Label name="ledger-grp-forces" text="COMBAT DOMAINS &amp; EXP (B / L / K)" class="ledger-group-cell ledger-group-cell--forces" />

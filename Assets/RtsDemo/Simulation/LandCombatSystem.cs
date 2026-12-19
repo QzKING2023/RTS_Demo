@@ -384,7 +384,7 @@ namespace RtsDemo.Simulation
                             Team = b.Owner.TeamIndex, SourceSeat = b.Owner.SeatIndex, SourceId = b.Id, Origin = origin, Velocity = velocity,
                             TargetDomains = weapon.TargetDomains, Waterborne = weapon.Waterborne,
                             AnonymousAim = anonymous, AimPosition = anonymous ? contact.Position : default,
-                            Gravity = weapon.Gravity, Lifetime = weapon.Gravity > 0 ? duration + 1f : duration + 1f / MatchState.TickRate,
+                            Gravity = weapon.Gravity, Lifetime = Projectile.FlightLifetime(duration, weapon.Gravity),
                             Damage = weapon.Damage, SplashRadius = weapon.SplashRadius });
                         if (projectiles.IsCreated)
                             ProjectileEvidence.Record(projectiles, ProjectileEvent.Launch, match.Tick,

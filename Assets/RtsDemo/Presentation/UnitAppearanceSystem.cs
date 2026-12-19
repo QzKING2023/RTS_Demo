@@ -217,6 +217,8 @@ namespace RtsDemo.Presentation
 
         private Dictionary<uint, ShotView> allowed = new(), current = new();
         private uint observedTick;
+        private readonly List<(Projectile Round, bool Model)> teamTracers = new();
+        internal IReadOnlyList<(Projectile Round, bool Model)> TeamTracers => teamTracers;
 
         internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
 
@@ -279,8 +281,21 @@ namespace RtsDemo.Presentation
                 foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithEntityAccess())
                     sources.Add(id.ValueRO.Value, (entity, Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO)));
             }
+            if (observedTick != tick)
+            {
+                for (int i = teamTracers.Count - 1; i >= 0; i--)
+                {
+                    var tracer = teamTracers[i].Round;
+                    if ((tick - tracer.LaunchTick) / (float)MatchState.TickRate >= tracer.Lifetime)
+                        teamTracers.RemoveAt(i);
+                }
+            }
             foreach (var shot in rounds)
+            {
+                if (shot.LaunchTick == tick && observedTick != tick)
+                    RememberTeamTracer(shot);
                 Admit(shot.ShotId, shot.LaunchTick, shot.SourceId, (1 << shot.Team) | Teams(shot.SourceId));
+            }
             foreach (var shot in beams)
                 Admit(shot.ShotId, shot.Tick, shot.SourceId, Teams(shot.SourceId) & Teams(shot.HitId));
             (allowed, current) = (current, allowed);
@@ -297,6 +312,35 @@ namespace RtsDemo.Presentation
                 else return;
                 if (Observation.Allows(shot.Teams, team)) current[id] = shot;
             }
+        }
+
+        // Use only information available to the firing team at launch. Even an optical
+        // target can disappear in flight, so a hidden impact must not end this trace.
+        private void RememberTeamTracer(in Projectile shot)
+        {
+            float3 velocity;
+            float duration;
+            if (shot.AnonymousAim)
+            {
+                // Project the signal onto the muzzle plane. The physical round's pitch
+                // and travel time would both reveal the height of the hidden hull.
+                if (!sources.TryGetValue(shot.SourceId, out var source)) return;
+                var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
+                var id = EntityManager.GetComponentData<UnitIdentity>(source.Unit);
+                var weapon = catalog.Value.GetByIndex(id.CatalogIndex).Weapon;
+                float2 delta = shot.AimPosition - shot.Origin.xz;
+                if (!Ballistics.Solve(new float3(delta.x, 0, delta.y), weapon, out velocity, out duration)) return;
+            }
+            else
+            {
+                velocity = shot.Velocity;
+                duration = shot.AimDuration;
+            }
+            teamTracers.Add((new Projectile
+            {
+                Team = shot.Team, SourceSeat = shot.SourceSeat, SourceId = shot.SourceId, LaunchTick = shot.LaunchTick,
+                Origin = shot.Origin, Velocity = velocity, Gravity = shot.Gravity, Lifetime = duration
+            }, emitters.ContainsKey(shot.SourceId)));
         }
 
         protected override void OnUpdate()
@@ -358,6 +402,7 @@ namespace RtsDemo.Presentation
             definitions.Clear();
             emitters.Clear();
             observedTick = 0;
+            teamTracers.Clear();
             allowed.Clear();
             current.Clear();
             sources.Clear();
