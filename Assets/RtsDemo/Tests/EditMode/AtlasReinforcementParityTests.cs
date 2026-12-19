@@ -74,7 +74,7 @@ namespace RtsDemo.Tests
         }
 
         // The simulation digest deliberately omits the opt-in settlement buffers.
-        static void CheckEvidence(AtlasSeatTimeline live, AtlasSeatTimeline replay)
+        internal static void CheckEvidence(AtlasSeatTimeline live, AtlasSeatTimeline replay)
         {
             var seat = $"Seat {live.End.SeatIndex}";
             CheckDecisions(live, replay);
