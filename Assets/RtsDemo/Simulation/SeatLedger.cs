@@ -6,7 +6,14 @@ namespace RtsDemo.Simulation
 {
     public struct DomainForceCounters
     {
-        public int Built, Lost, Killed;
+        public int Built, Lost, Killed, ConfirmedKilled;
+
+        internal readonly DomainForceCounters ObservedByTeam()
+        {
+            var result = this;
+            result.Killed = ConfirmedKilled;
+            return result;
+        }
     }
 
     [InternalBufferCapacity(0)]
@@ -16,6 +23,24 @@ namespace RtsDemo.Simulation
         public double TotalDamageDealt, MassKilled, MassLost;
         public int Killed, Lost;
         public DomainForceCounters Land, SeaSurface, Submerged, Air, Experimental;
+        public double ConfirmedDamageDealt, ConfirmedMassKilled;
+        public int ConfirmedKilled;
+
+        // Copy at sampling time. A later sighting or change of perspective must
+        // never turn an unseen impact into a confirmed kill on an earlier curve.
+        public readonly SeatLedger ObservedByTeam()
+        {
+            var row = this;
+            row.TotalDamageDealt = ConfirmedDamageDealt;
+            row.MassKilled = ConfirmedMassKilled;
+            row.Killed = ConfirmedKilled;
+            row.Land = Land.ObservedByTeam();
+            row.SeaSurface = SeaSurface.ObservedByTeam();
+            row.Submerged = Submerged.ObservedByTeam();
+            row.Air = Air.ObservedByTeam();
+            row.Experimental = Experimental.ObservedByTeam();
+            return row;
+        }
 
         public readonly double? KillLossRatio => MassLost > 0 ? MassKilled / MassLost
             : MassKilled > 0 ? double.PositiveInfinity : (double?)null;
@@ -26,16 +51,20 @@ namespace RtsDemo.Simulation
         internal static void RecordBuilt(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitIdentity identity) =>
             RecordForce(ledger, seat, identity, new DomainForceCounters { Built = 1 });
 
-        internal static void RecordKill(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitDefinitionBlob victim) =>
-            RecordForce(ledger, seat, victim.Identity, new DomainForceCounters { Killed = 1 }, victim.Combat.MassCost);
+        internal static void RecordKill(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitDefinitionBlob victim, bool confirmed) =>
+            RecordForce(ledger, seat, victim.Identity,
+                new DomainForceCounters { Killed = 1, ConfirmedKilled = confirmed ? 1 : 0 }, victim.Combat.MassCost);
 
         internal static void RecordLoss(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitDefinitionBlob victim) =>
             RecordForce(ledger, seat, victim.Identity, new DomainForceCounters { Lost = 1 }, victim.Combat.MassCost);
 
-        internal static void RecordDamage(DynamicBuffer<SeatLedger> ledger, byte seat, float amount)
+        internal static void RecordDamage(DynamicBuffer<SeatLedger> ledger, byte seat, float amount, bool confirmed)
         {
             int slot = FindSeat(ledger, seat);
-            if (slot >= 0) ledger.ElementAt(slot).TotalDamageDealt += amount;
+            if (slot < 0) return;
+            ref var row = ref ledger.ElementAt(slot);
+            row.TotalDamageDealt += amount;
+            if (confirmed) row.ConfirmedDamageDealt += amount;
         }
 
         private static void RecordForce(DynamicBuffer<SeatLedger> ledger, byte seat, in UnitIdentity identity,
@@ -45,6 +74,8 @@ namespace RtsDemo.Simulation
             if (slot < 0) return;
             ref var row = ref ledger.ElementAt(slot);
             row.Killed += change.Killed;
+            row.ConfirmedKilled += change.ConfirmedKilled;
+            row.ConfirmedMassKilled += mass * change.ConfirmedKilled;
             row.Lost += change.Lost;
             row.MassKilled += mass * change.Killed;
             row.MassLost += mass * change.Lost;
@@ -63,6 +94,7 @@ namespace RtsDemo.Simulation
             counters.Built += change.Built;
             counters.Lost += change.Lost;
             counters.Killed += change.Killed;
+            counters.ConfirmedKilled += change.ConfirmedKilled;
         }
 
         private static int FindSeat(DynamicBuffer<SeatLedger> ledger, byte seat)

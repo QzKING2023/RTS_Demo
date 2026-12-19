@@ -79,7 +79,7 @@ namespace RtsDemo.Simulation
             }
             shields[body.Entity] = shield;
             if (source.TeamIndex != body.Owner.TeamIndex)
-                SeatLedger.RecordDamage(ledger, source.SeatIndex, absorbed);
+                SeatLedger.RecordDamage(ledger, source.SeatIndex, absorbed, SeenBy(body, source));
             for (int seat = 0; hasEconomy && seat < economies.Length; seat++)
             {
                 var economy = economies[seat];
@@ -90,6 +90,9 @@ namespace RtsDemo.Simulation
             }
         }
 
+        static bool SeenBy(in Body victim, UnitSeatTeam source) =>
+            (victim.Intel.ForTeam(source.TeamIndex).Mask & IntelMask.Optical) != 0;
+
         internal static void Damage(ref Body body, float damage, UnitSeatTeam source, DynamicBuffer<SeatLedger> ledger)
         {
             float previousHp = body.Hp;
@@ -98,8 +101,9 @@ namespace RtsDemo.Simulation
             else
                 body.Hp -= damage;
             if (previousHp <= 0 || source.TeamIndex == body.Owner.TeamIndex) return;
-            SeatLedger.RecordDamage(ledger, source.SeatIndex, math.min(previousHp, damage));
-            if (body.Hp <= 0) SeatLedger.RecordKill(ledger, source.SeatIndex, body.Def);
+            bool confirmed = SeenBy(body, source);
+            SeatLedger.RecordDamage(ledger, source.SeatIndex, math.min(previousHp, damage), confirmed);
+            if (body.Hp <= 0) SeatLedger.RecordKill(ledger, source.SeatIndex, body.Def, confirmed);
         }
 
         internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats,
