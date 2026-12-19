@@ -7,6 +7,14 @@ namespace RtsDemo.Simulation
 {
     public enum FactoryModuleKind : byte { None, Land, Air, Naval }
 
+    // Opt in per seat. Historical simulations retain unfinished production on factory loss.
+    public struct FactoryLossRules : IComponentData
+    {
+        public byte CancelProductionSeats;
+        internal readonly bool CancelsOnLoss(in WorkOrder order) => order.Kind == WorkKind.Production &&
+            (CancelProductionSeats & (1 << order.SeatIndex)) != 0;
+    }
+
     public struct UniversalFactoryState : IComponentData
     {
         public TechTier BaseTier;

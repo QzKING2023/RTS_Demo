@@ -117,6 +117,7 @@ namespace RtsDemo.AI
                 }
                 if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
             }
+            var lossRules = new FactoryLossRules();
             for(int i=0;i<seats.Length;i++)
             {
                 var seat=seats[i];
@@ -125,6 +126,8 @@ namespace RtsDemo.AI
                 if(!enabled || seat.LiveCores==0 || !Registry.TryGet(seat.Faction,out var doctrine)) continue;
                 var economy=economies[i];
                 int bit=1<<seat.SeatIndex;
+                var atlas = !large && seat.Faction == Faction.Atlas ? opening : AtlasOpeningVersion.LegacyC0;
+                if (atlas == AtlasOpeningVersion.Reinforcements) lossRules.CancelProductionSeats |= (byte)bit;
                 bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
@@ -136,7 +139,7 @@ namespace RtsDemo.AI
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
                 c.FirstOrders = FirstOrders;
-                if (!large && seat.Faction == Faction.Atlas) c.AtlasOpening = opening;
+                c.AtlasOpening = atlas;
                 if (!captured)
                 {
                     decisionOrders.Reset();
@@ -174,6 +177,11 @@ namespace RtsDemo.AI
                     observation.Budget?.ResumeWork(plan);
                 }
             }
+            // The simulation settles every tick, including those between decisions.
+            if (EntityManager.HasComponent<FactoryLossRules>(match))
+                EntityManager.SetComponentData(match, lossRules);
+            else if (lossRules.CancelProductionSeats != 0)
+                EntityManager.AddComponentData(match, lossRules);
         }
         struct UnitSnapshot
         {

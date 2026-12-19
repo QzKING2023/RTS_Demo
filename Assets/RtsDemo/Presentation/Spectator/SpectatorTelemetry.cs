@@ -534,6 +534,10 @@ namespace RtsDemo.Presentation
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
             AiEventKind.GeneratorAwaitingEnergy => "Need energy to rebuild",
             AiEventKind.FactoryAwaitingFunds => "Factory needs resources",
+            AiEventKind.FactoryRebuildAwaitingFunds => "Need resources to rebuild factory",
+            AiEventKind.FactoryRebuildAwaitingPower => "Need power to rebuild factory",
+            AiEventKind.FactoryRebuildAwaitingSite => "No open factory site in reach",
+            AiEventKind.FactoryRebuildAwaitingBuilder => "Waiting for a factory builder",
             _ => kind.ToString()
         };
 

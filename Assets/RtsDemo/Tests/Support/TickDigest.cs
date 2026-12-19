@@ -78,6 +78,8 @@ namespace RtsDemo.Tests
             // Buffer order is established by the simulation (seat, shot, order and event IDs).
             digest.Buffer<SeatState>(manager,match,Category.Seats);
             digest.Buffer<AiControlledSeat>(manager,match,Category.Seats);
+            if (manager.HasComponent<FactoryLossRules>(match))
+                digest.Append(Category.Seats, manager.GetComponentData<FactoryLossRules>(match));
             digest.Buffer<SeatEconomy>(manager,match,Category.Economy);
             digest.Buffer<WorkOrder>(manager,match,Category.Orders);
             digest.Buffer<FactoryRetoolCommand>(manager,match,Category.Orders);

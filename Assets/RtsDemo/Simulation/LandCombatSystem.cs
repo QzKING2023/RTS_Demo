@@ -457,6 +457,7 @@ namespace RtsDemo.Simulation
                 }
             }
             SystemAPI.SetSingleton(match);
+            SystemAPI.TryGetSingleton<FactoryLossRules>(out var lossRules);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();
             for (int i = 0; i < existingBodyCount; i++)
             {
@@ -478,7 +479,7 @@ namespace RtsDemo.Simulation
                         // A dead seat may never run another economy pass, including for paused upgrades.
                         var factory = SystemAPI.GetComponent<UniversalFactoryState>(b.Entity);
                         if (factory.ActiveOrderId != 0 && SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work))
-                            EconomySystem.CancelFactoryUpgrade(work, factory.ActiveOrderId, b.Id);
+                            EconomySystem.CancelFactoryWork(work, factory.ActiveOrderId, b.Id, lossRules);
                         ecb.RemoveComponent<UniversalFactoryState>(b.Entity);
                     }
                     if (SystemAPI.HasComponent<UniversalFactoryVisualLinks>(b.Entity))
