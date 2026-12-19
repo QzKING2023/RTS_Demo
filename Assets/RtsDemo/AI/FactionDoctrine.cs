@@ -118,7 +118,7 @@ namespace RtsDemo.AI
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
         public bool AtlasSearchEnabled => AtlasOpening.SearchesDeposits();
         public bool AtlasBudgetEnabled => AtlasOpening.ReservesMineFunds();
-        public bool AtlasReinforcementsEnabled => AtlasOpening == AtlasOpeningVersion.Reinforcements;
+        public bool AtlasReinforcementsEnabled => AtlasOpening.Reinforces();
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;

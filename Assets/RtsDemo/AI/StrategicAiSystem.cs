@@ -11,12 +11,15 @@ using Unity.Mathematics;
 namespace RtsDemo.AI
 {
     // Preserve the serialized versions, including the reserved value for the full Atlas rules.
-    public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas, Reinforcements }
+    public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas, Reinforcements, Encounters }
 
     public static class AtlasOpeningVersions
     {
+        public static bool Reinforces(this AtlasOpeningVersion version) =>
+            version is AtlasOpeningVersion.Reinforcements or AtlasOpeningVersion.Encounters;
+
         public static bool TracksMineIncome(this AtlasOpeningVersion version) =>
-            version is AtlasOpeningVersion.Spectator or AtlasOpeningVersion.Reinforcements;
+            version == AtlasOpeningVersion.Spectator || version.Reinforces();
 
         public static bool SearchesDeposits(this AtlasOpeningVersion version) =>
             version == AtlasOpeningVersion.SearchOnly || version.TracksMineIncome();
@@ -132,7 +135,7 @@ namespace RtsDemo.AI
                 var economy=economies[i];
                 int bit=1<<seat.SeatIndex;
                 var atlas = !large && seat.Faction == Faction.Atlas ? opening : AtlasOpeningVersion.LegacyC0;
-                if (atlas == AtlasOpeningVersion.Reinforcements) lossRules.CancelProductionSeats |= (byte)bit;
+                if (atlas.Reinforces()) lossRules.CancelProductionSeats |= (byte)bit;
                 bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;

@@ -79,7 +79,7 @@ namespace RtsDemo.Presentation
         public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
         public string ScenarioName => Scenario?.Name ?? "Ordinary";
-        public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Reinforcements;
+        public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Encounters;
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
 
