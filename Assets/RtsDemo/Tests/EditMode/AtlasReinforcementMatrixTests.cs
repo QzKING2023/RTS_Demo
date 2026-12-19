@@ -31,21 +31,29 @@ namespace RtsDemo.Tests
             AtlasOpeningFixture.Isolate(game.Manager, game.Match, config, team);
             var observer = new AtlasSettlementObserver();
             observer.Attach(game.Manager, game.Match);
+            using var activity = new AtlasFactoryActivity(game.Manager, game.Match);
             while (game.State.Tick < 5400 && !game.State.Finished)
             {
                 game.Step();
                 observer.Observe(game.Manager, game.Match);
+                activity.Observe();
             }
 
             var seats = config.GetAiControlledSeatIndices().Where(i => config.Seats[i].TeamIndex == team).ToArray();
             var observations = seats.Select(i => (seat: i, row: observer.Seats[i],
                 evidence: new AtlasReinforcementEvidence(observer.Seats[i], beforeDamage: true))).ToArray();
-            foreach (var sample in observations) sample.evidence.Write(config, team, game.State);
+            foreach (var sample in observations)
+            {
+                sample.evidence.Write(config, team, game.State);
+                activity.Write(config, team, sample.seat);
+            }
             Assert.That(observations.Length, Is.EqualTo(size));
             foreach (var (seat, row, evidence) in observations)
             {
                 string label = $"{config.MapPreset} seed={seed} seat={seat} through={evidence.Through}";
                 evidence.CheckSettlement();
+                Assert.That(activity.LongestUnexplained(seat), Is.LessThan(450u), label);
+                Assert.That(activity.Restarts(seat), Is.Positive, label);
                 Assert.That(row.FirstIncomeTick, Is.InRange(1u, 1800u), label);
                 Assert.That(row.SecondIncomeTick, Is.InRange(row.FirstIncomeTick + 1, evidence.Through), label);
                 Assert.That(row.SecondMine.Cell, Is.Not.EqualTo(row.FirstMine.Cell), label);

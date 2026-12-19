@@ -292,6 +292,7 @@ namespace RtsDemo.Tests
             var waiting = s.Game.Events.Single(e => e.EventKind == AiEventKind.GeneratorAwaitingEnergy);
             Assert.That(waiting.Tick, Is.EqualTo(stalled + 1));
             Assert.That(waiting.UnitId, Is.EqualTo(109));
+            Assert.That(waiting.ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
             var reviews = Enumerable.Range((int)stalled + 1, 150)
                 .Where(t => t == stalled + 1 || (t - 1) % 5 == 0).Select(t => (uint)t);
             CollectionAssert.AreEqual(reviews, s.Decisions.Stalled);
