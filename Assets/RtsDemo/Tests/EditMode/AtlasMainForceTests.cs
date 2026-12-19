@@ -247,6 +247,54 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void FactoryRestoresScoutingAfterTheOnlyScoutIsLostToEnemyFire()
+        {
+            using var game = Fjord(new ushort[] { 101, 106, 108, 109, 113 }, new ushort[] { 101, 111, 111, 111 });
+            game.Place(game.Units[4], 54, 146);
+            for (int i = 6; i <= 8; i++) Guard(game, i, new float2(54 + (i - 7) * 3, 154));
+            var ledger = new AtlasSettlementObserver();
+            ledger.Attach(game.Manager, game.Match);
+            using var export = new AtlasEncounterExport("104-scout-loss");
+            export.Sample(game.Manager, game.Match);
+            uint loss = 0;
+            FactoryOrderOutcome replacement = null;
+            var sortie = default(AtlasTacticalDecision);
+            var arrival = default(AtlasTacticalDecision);
+            for (int i = 0; i < 3000 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                ledger.Observe(game.Manager, game.Match);
+                export.Sample(game.Manager, game.Match);
+                foreach (var casualty in Trace<BattlefieldLoss>(game))
+                    if (casualty.SimId == 5) loss = game.State.Tick;
+                if (loss == 0) continue;
+                // The economic observer deliberately excludes reconnaissance from combat deliveries.
+                replacement ??= ledger.Seats[0].Orders.FirstOrDefault(o =>
+                    o.AcceptedTick > loss && o.Order.UnitId == 113 && o.DeliveryTick > 0);
+                if (replacement == null) continue;
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (d.Actor != replacement.UnitSimId) continue;
+                    if (sortie.Tick == 0 && d.Task is AtlasTacticalTask.Scout or AtlasTacticalTask.Investigate)
+                        sortie = d;
+                    if (sortie.Tick > 0 && math.distance(d.Position, sortie.Position) >= 16 &&
+                        d.Choice.Observation.Mask.HasFlag(IntelMask.Optical) && !d.Choice.Observation.History)
+                        arrival = d;
+                }
+                if (arrival.Tick > 0) break;
+            }
+            TestContext.WriteLine($"唯一的侦察车在第 {loss} 刻阵亡，补充订单在第 {replacement?.AcceptedTick} 刻受理，" +
+                $"第 {replacement?.DeliveryTick} 刻交付侦察车 {replacement?.UnitSimId}，" +
+                $"新车在第 {sortie.Tick} 刻从 {sortie.Position} 出发，第 {arrival.Tick} 刻抵达 {arrival.Position}。");
+            Assert.That(loss, Is.Positive);
+            Assert.That(replacement, Is.Not.Null);
+            Assert.That(replacement.Payments.Any(p => p.Mass > 0 && p.Energy > 0), Is.True);
+            Assert.That(replacement.Order.ProducerId, Is.EqualTo(3u));
+            Assert.That(sortie.Tick, Is.InRange(replacement.DeliveryTick + 1, replacement.DeliveryTick + 30));
+            Assert.That(arrival.Tick, Is.GreaterThan(sortie.Tick));
+        }
+
+        [Test]
         public void IsolatedTankCanReturnFireButDoesNotAdvanceAlone()
         {
             using var game = Fjord(new ushort[] { 101, 111 }, new ushort[] { 101, 111 });

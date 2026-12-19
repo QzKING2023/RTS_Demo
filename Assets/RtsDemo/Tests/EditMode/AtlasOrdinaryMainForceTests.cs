@@ -100,6 +100,18 @@ namespace RtsDemo.Tests
                     $"第 {hit.Tick} 刻在 {hit.Position} 命中 {hit.Target}，实际扣血 {hit.Damage}。");
                 Assert.That(ledger.Seats[seat].CombatDeliveries.Count, Is.GreaterThan(2));
                 Assert.That(activity.LongestUnexplained(seat), Is.LessThan(450u));
+                foreach (var member in decisions.GroupBy(d => d.Actor))
+                {
+                    uint waiting = 0;
+                    foreach (var d in member)
+                    {
+                        if (d.Task != AtlasTacticalTask.Regroup || math.distance(d.Position,
+                            ((float2)d.Goal + .5f) * cell) > cell * 1.5f) waiting = 0;
+                        else if (waiting == 0) waiting = d.Tick;
+                        else Assert.That(d.Tick - waiting, Is.LessThan(450u),
+                            $"席位 {seat} 的成员 {d.Actor} 从第 {waiting} 刻起已在重整位置附近，却一直无法结束重整。");
+                    }
+                }
             }
         }
     }

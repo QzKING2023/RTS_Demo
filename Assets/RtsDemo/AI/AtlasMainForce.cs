@@ -19,6 +19,7 @@ namespace RtsDemo.AI
         internal int Number;
         internal AtlasWave Active, Last;
         internal bool Returning;
+        internal readonly Dictionary<uint, uint> NearPost = new();
     }
 
     internal sealed class AtlasWave
@@ -86,6 +87,7 @@ namespace RtsDemo.AI
             front.Last = wave;
             front.Active = null;
             front.Returning = true;
+            front.NearPost.Clear();
         }
 
         static void Regroup(AtlasDispatch d, List<FriendlyUnit> fighters)
@@ -98,7 +100,23 @@ namespace RtsDemo.AI
             {
                 if (!wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id) ||
                     !front.Posts.TryGetValue(unit.Id, out var post)) continue;
-                if (math.any(c.Cell(unit.Pose.Position) != post)) arrived = false;
+                // A returning survivor may have to stop one cell short when the
+                // rest of the formation occupies the approach. Release it locally
+                // after three seconds in the regroup area. A new departure still
+                // requires exact, distinct posts and a fresh optical observation.
+                int2 here = c.Cell(unit.Pose.Position);
+                if (math.distance(unit.Pose.Position, c.Center(post)) <= 1.5f * c.Map.Value.CellSize)
+                    front.NearPost.TryAdd(unit.Id, c.Tick);
+                else front.NearPost.Remove(unit.Id);
+                if (c.Tick > wave.Ended && (math.all(here == post) ||
+                    front.NearPost.TryGetValue(unit.Id, out var near) && c.Tick - near >= 3 * MatchState.TickRate))
+                {
+                    front.Posts.Remove(unit.Id);
+                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.Released, here,
+                        mine: wave.Mine, wave: wave.Number));
+                    continue;
+                }
+                arrived = false;
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Regroup, wave.EndReason, post,
                     mine: wave.Mine, destination: c.Center(post), wave: wave.Number));
             }
