@@ -1,6 +1,8 @@
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using Unity.Mathematics;
 
@@ -8,6 +10,34 @@ namespace RtsDemo.Tests
 {
     public class AtlasReinforcementProductionTests
     {
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void OnlyALegalMineCanBeWaitingForFunds(bool occupied, bool cutOff)
+        {
+            var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 111);
+            seat.StartingMass = 34;
+            var site = new int2(9, 5);
+            using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
+                terrain: (x, _) => new MapCell(cutOff && x >= 5 && x <= 7 ? ElevationTier.Seabed : ElevationTier.Plains),
+                deposits: new[] { site });
+            world.Place(world.Units[1], 14, 26);
+            world.Place(world.Units[2], 38, 26);
+            if (occupied) world.Place(world.Units[3], 38, 22);
+            world.EnableAi(42, 0);
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.StepAiFull();
+
+            var events = world.Events;
+            Assert.That(events.Any(e => e.EventKind == AiEventKind.DepositDiscovered && e.TargetCell.Equals(site)), Is.True);
+            Assert.That(world.Orders.Length, Is.Zero);
+            Assert.That(world.Economy[0].MassStored, Is.EqualTo(34));
+            bool legal = !occupied && !cutOff;
+            Assert.That(events.Any(e => e.EventKind == AiEventKind.MineAwaitingFunds), Is.EqualTo(legal));
+            Assert.That(events.Any(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned &&
+                e.Objective == AiObjectiveKind.Scout), Is.EqualTo(!legal));
+        }
+
         [Test]
         public void ANewlyOccupiedMineReleasesTravelFundsAndTheEngineerReturnsWhenItClears()
         {

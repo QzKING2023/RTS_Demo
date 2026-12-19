@@ -13,6 +13,7 @@ namespace RtsDemo.AI
 
         internal sealed class Budget : SeatBudget
         {
+            internal bool UnfundedMine;
             internal Budget(DoctrineContext context) : base(context) { }
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
             protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
@@ -112,8 +113,9 @@ namespace RtsDemo.AI
             {
                 var observation = c.Observation;
                 var budget = (Budget)c.Budget;
-                bool waiting = plan.EstablishIncome && !c.Budget.IncomePending && observation.Deposits.Count > 0 &&
-                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction));
+                bool waiting = !budget.IncomePending && (c.AtlasReinforcementsEnabled ? budget.UnfundedMine :
+                    plan.EstablishIncome && observation.Deposits.Count > 0 &&
+                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction)));
                 if (waiting && !observation.Influence.AwaitingMineFunds)
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
@@ -175,6 +177,20 @@ namespace RtsDemo.AI
                         c.Commands.Move(u, near, AiObjectiveKind.Scout);
                         return;
                     }
+                }
+                // A reachable site may be worth waiting for, but only funded travel
+                // commits the site and its cost. Reclaim is still useful while waiting.
+                if (c.AtlasReinforcementsEnabled && need == BuildNeed.Income &&
+                    c.Catalog.Value.TryGetById(107, out var mine) && !c.Budget.CanFund(u, mine, WorkKind.Construction))
+                {
+                    ((Budget)c.Budget).UnfundedMine = true;
+                    if (core || c.Wrecks.Count == 0)
+                    {
+                        DepositPlanning.Travel(c, u, 107, default, null);
+                        if (!core) c.Commands.Move(u, c.Cell(u.Pose.Position), AiObjectiveKind.Defend);
+                        return;
+                    }
+                    need = BuildNeed.None;
                 }
                 if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
                 deposit = target;
