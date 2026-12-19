@@ -262,7 +262,9 @@ namespace RtsDemo.AI
             {
                 var identity=u.Definition.Identity;
                 alliedSeats.Add(u.Seat);
-                if (!Large && u.Definition.Economy.BuildPower > 0)
+                // Shared vision includes allied bodies, not their future construction sites or exits.
+                if (!Large && (!AtlasReinforcementsEnabled || u.Seat == Seat.SeatIndex) &&
+                    u.Definition.Economy.BuildPower > 0)
                 {
                     var assignment = Assignment(u);
                     if (assignment.OrderId != 0) Assigned.Add((u.Seat, assignment.OrderId));
@@ -299,7 +301,7 @@ namespace RtsDemo.AI
             {
                 int index=Orders.Active[indexedOrders++];
                 var o=orders[index];
-                if(o.Status>WorkStatus.Paused) continue;
+                if (o.Status > WorkStatus.Paused || AtlasReinforcementsEnabled && o.SeatIndex != Seat.SeatIndex) continue;
                 if (!Large && !Assigned.Contains((o.SeatIndex, o.Id))) continue;
                 activeOrders[o.Id]=index;
                 bool product = o.Kind == WorkKind.Construction || o.Kind == WorkKind.Production;
@@ -771,10 +773,10 @@ namespace RtsDemo.AI
             return best<float.MaxValue;
         }
 
-        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def)
+        internal static int Utility(StrategicPlan p,UnitDefinitionBlob def, int? roleWeight = null)
         {
             var id = def.Identity;
-            int weight = p.RoleWeights[(int)id.Role];
+            int weight = roleWeight ?? p.RoleWeights[(int)id.Role];
             int priority = p.Needs?.Priority(id.Role, weight) ?? weight;
             if (p.Needs != null && priority == 0) return int.MinValue;
             return 8 * priority + (int)id.Tier + ((((int)p.Domains & (1 << (int)id.Domain)) != 0) ? 4 : 0);

@@ -21,8 +21,9 @@ namespace RtsDemo.AI
         {
             deposit = default;
             approach = null;
-            if (c.Budget.IncomePending || !c.Catalog.Value.TryGetById(extractor, out var product) ||
-                !c.Budget.CanFund(builder, product, WorkKind.Construction)) return false;
+            if (c.Budget.IncomePending || !c.Catalog.Value.TryGetById(extractor, out var product)) return false;
+            // Only the older policies require funding before looking for a legal stance.
+            if (!c.AtlasReinforcementsEnabled && !c.Budget.CanFund(builder, product, WorkKind.Construction)) return false;
             foreach (var cell in c.Observation.Deposits)
             {
                 var site = c.Center(cell);

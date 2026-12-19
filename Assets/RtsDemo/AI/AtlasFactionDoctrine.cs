@@ -13,6 +13,7 @@ namespace RtsDemo.AI
 
         internal sealed class Budget : SeatBudget
         {
+            internal bool UnfundedMine;
             internal Budget(DoctrineContext context) : base(context) { }
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
             protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
@@ -112,8 +113,9 @@ namespace RtsDemo.AI
             {
                 var observation = c.Observation;
                 var budget = (Budget)c.Budget;
-                bool waiting = plan.EstablishIncome && !c.Budget.IncomePending && observation.Deposits.Count > 0 &&
-                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction));
+                bool waiting = !budget.IncomePending && (c.AtlasReinforcementsEnabled ? budget.UnfundedMine :
+                    plan.EstablishIncome && observation.Deposits.Count > 0 &&
+                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction)));
                 if (waiting && !observation.Influence.AwaitingMineFunds)
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
@@ -159,6 +161,37 @@ namespace RtsDemo.AI
                     return;
                 }
                 var need = p.NextBuild(u, core, collect, collect && !core);
+                if (c.AtlasReinforcementsEnabled && !core && p.Expand && c.Planned(107) == 1 &&
+                    !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
+                    need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
+                {
+                    // A scout may have found a distant deposit while the approaches to home
+                    // are still unexplored. Search the closer gap before committing to the trip.
+                    var near = c.Routes.ScoutNearHome(c, u);
+                    var home = c.Center(c.Observation.Home);
+                    if (math.any(near != c.Cell(u.Pose.Position)) && (!collect ||
+                        math.distance(home, c.Center(near)) + u.Definition.Combat.OpticalRange <
+                        math.distance(home, c.Center(target))))
+                    {
+                        DepositPlanning.Travel(c, u, 107, default, null);
+                        c.Commands.Move(u, near, AiObjectiveKind.Scout);
+                        return;
+                    }
+                }
+                // A reachable site may be worth waiting for, but only funded travel
+                // commits the site and its cost. Reclaim is still useful while waiting.
+                if (c.AtlasReinforcementsEnabled && need == BuildNeed.Income &&
+                    c.Catalog.Value.TryGetById(107, out var mine) && !c.Budget.CanFund(u, mine, WorkKind.Construction))
+                {
+                    ((Budget)c.Budget).UnfundedMine = true;
+                    if (core || c.Wrecks.Count == 0)
+                    {
+                        DepositPlanning.Travel(c, u, 107, default, null);
+                        if (!core) c.Commands.Move(u, c.Cell(u.Pose.Position), AiObjectiveKind.Defend);
+                        return;
+                    }
+                    need = BuildNeed.None;
+                }
                 if (DepositPlanning.Travel(c, u, 107, target, need == BuildNeed.Income ? approach : null)) return;
                 deposit = target;
                 id = need switch
@@ -328,6 +361,11 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
+            if (c.AtlasReinforcementsEnabled)
+            {
+                Reinforce(p, c, u, state, active, order);
+                return;
+            }
             if(c.Large ? targetTier > state.BaseTier :
                 !active && c.Budget.ShouldUpgrade(p, u, state.BaseTier, WorkKind.FactoryUpgrade))
             {
@@ -380,6 +418,53 @@ namespace RtsDemo.AI
             var module=UniversalFactoryMath.ModuleForDomain(product.Identity.Domain);
             if(active && (module==state.ActiveModule || order.Progress>.8f)) return;
             c.Commands.Retool(u,product,exit);
+        }
+
+        static void Reinforce(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor,
+            UniversalFactoryState state, bool active, WorkOrder order)
+        {
+            if (active && (order.Kind != WorkKind.Production || order.Status != WorkStatus.Active)) return;
+            var budget = (Budget)c.Budget;
+            var best = (funded: false, utility: 0);
+            UnitDefinitionBlob product = default;
+            float2 exit = default;
+            AiEventKind? wait = null;
+            for (int i = 0; i < c.Catalog.Value.Count; i++)
+            {
+                var candidate = c.Catalog.Value.GetByIndex(i);
+                var id = candidate.Identity;
+                if (id.Faction != Faction.Atlas || id.IsStructure || id.IsCommandCore || id.Tier > state.BaseTier ||
+                    !Site(c, actor, candidate, out var position)) continue;
+
+                // A scout already in the field or on order can investigate new echoes.
+                // Additional scouts compete with routine support, even in quiet sectors.
+                bool covered = id.Role == TacticalRole.ReconSensor &&
+                    c.Observation.RoleCounts[(int)id.Role] + budget.PendingRoles[(int)id.Role] > 0;
+                int utility = SeatBudget.IsCombat(candidate) ? Utility(plan, candidate, covered ? 1 : null) : 0;
+                if (active && (order.Progress >= .5f || !plan.Needs.Confirmed(id.Role) ||
+                    UniversalFactoryMath.ModuleMatchesDomain(state.ActiveModule, id.Domain) ||
+                    state.LastHotSwapTick != 0 && c.Tick - state.LastHotSwapTick < 3 * MatchState.TickRate))
+                    utility = 0;
+
+                // Keep the best legal alternative even when the policy chooses to wait.
+                // The core handles engineering support, so a worker has no combat priority.
+                var quote = budget.Quote(actor, candidate);
+                AiEventKind? reason = !budget.CanFund(quote) ? AiEventKind.FactoryAwaitingFunds :
+                    !budget.ProtectIncome(quote) ? AiEventKind.MineBudgetDeferred : null;
+                var rank = (funded: !reason.HasValue, utility);
+                if (utility <= 0 || rank.CompareTo(best) <= 0) continue;
+                best = rank;
+                product = candidate;
+                exit = position;
+                wait = reason;
+            }
+            if (!active && state.BaseTier < TechTier.Experimental &&
+                budget.ShouldUpgrade(plan, actor, state.BaseTier, WorkKind.FactoryUpgrade))
+                c.Commands.Retool(actor, default, actor.Pose.Position, state.BaseTier + 1);
+            else if (wait.HasValue)
+                c.Commands.Emit(wait.Value, actor.Id, def: product, pos: exit);
+            else if (best.utility > 0)
+                c.Commands.Retool(actor, product, exit);
         }
     }
 }

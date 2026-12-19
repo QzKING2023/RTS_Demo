@@ -15,13 +15,16 @@ namespace RtsDemo.AI
             float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active)
         {
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
+            bool privatePlan = c.AtlasReinforcementsEnabled && kind is
+                AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
+                AiEventKind.GeneratorAwaitingEnergy;
             events.Add(new AiDoctrineEvent { Sequence=(uint)events.Length+1, Tick=c.Tick,
                 MatchTimeSeconds=c.Tick/(double)MatchState.TickRate,SeatIndex=c.Seat.SeatIndex,TeamIndex=c.Seat.TeamIndex,
                 Faction=c.Seat.Faction,EventKind=kind,ActorSimId=actor,OrderId=order,UnitId=def.Identity.UnitId,
                 Role=def.Identity.Role,Domains=def.Identity.UnitId==0?0:(CombatDomainMask)(1<<(int)def.Identity.Domain),
                 TechTier=tier==0?def.Identity.Tier:tier,FactoryModule=module,Position=pos.GetValueOrDefault(),
                 TargetCell=c.Cell(pos.GetValueOrDefault()),Objective=objective.GetValueOrDefault(),
-                ValidFields=(actor==0?0:AiEventFields.Actor)|(order==0?0:AiEventFields.Order)|
+                ValidFields=(privatePlan?AiEventFields.PrivatePlan:0)|(actor==0?0:AiEventFields.Actor)|(order==0?0:AiEventFields.Order)|
                 (pos.HasValue?AiEventFields.Location:0)|(module==0?0:AiEventFields.Module)|
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|
                 (objective.HasValue?AiEventFields.Objective:0) });
@@ -92,7 +95,7 @@ namespace RtsDemo.AI
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
-            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: true);
+            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: !c.AtlasReinforcementsEnabled);
 
         internal void FirstOrder(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier)
             => SubmitRetool(actor, def, pos, tier, relocated: false, requireFunding: false);
