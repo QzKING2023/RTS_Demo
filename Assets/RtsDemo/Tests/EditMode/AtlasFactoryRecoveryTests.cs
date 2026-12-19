@@ -223,6 +223,68 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void OnlyAVisibleBuildingCanDisplaceARebuild(
+            [Values((ushort)108, (ushort)109)] ushort product, [Values] bool paid)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111, 113),
+                CombatTestWorld.Funded(1, 12, 5, 101, 109, 111), CombatTestWorld.Funded(4, 36, 4, 101, 109),
+                CombatTestWorld.Funded(5, 36, 10)
+            }, 40, 15, deposits: new[] { new int2(2, 5) });
+            game.Place(game.Units[2], 10, 22);
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.StepAiFull();
+            game.StepFull(14);
+            if (product == 108) game.Kill(3);
+            else for (int i = 4; i <= 7; ++i) game.Kill(i);
+            game.StepAiFull();
+            var rebuild = game.Orders.AsNativeArray().ToArray().Single(o => o.Kind == WorkKind.Construction && o.UnitId == product);
+            var site = rebuild.Position;
+            WorkOrder Current(uint id) => game.Orders.AsNativeArray().ToArray().Single(o => o.Id == id);
+            Assert.That(rebuild.InvestedMass, Is.Positive);
+
+            // The teammate's private order and a passing tank on the same spot
+            // cannot invalidate our work. Only the completed building can.
+            game.Place(game.Units[10], site.x + 8, site.y);
+            game.Orders.Add(new WorkOrder { SeatIndex = 1, Id = 40, ProducerId = 11, Kind = WorkKind.Construction,
+                UnitId = 109, Position = site, Status = WorkStatus.Paused });
+            StreamingEconomyTests.Assign(game, 10, 40);
+            game.StepFull(14);
+            game.Place(game.Units[12], site.x, site.y);
+            game.Ai.Update();
+            Assert.That(Current(rebuild.Id).Status, Is.EqualTo(WorkStatus.Active));
+            game.Place(game.Units[12], 54, 26);
+            game.Place(game.Units[14], site.x, site.y);
+            game.Manager.SetComponentData(game.Units[14], new TeamIntel
+                { Team0 = new IntelEcho { Mask = paid ? IntelMask.Radar : IntelMask.None, Position = site } });
+            game.Ai.Update();
+            Assert.That(Current(rebuild.Id).Status, Is.EqualTo(WorkStatus.Active));
+            game.Place(game.Units[14], 138, 18);
+            game.Place(game.Units[11], site.x, site.y);
+            if (paid)
+                for (int i = 0; i < 12 && Current(rebuild.Id).Progress < 1; i++) game.StepFull(15);
+            var blocked = Current(rebuild.Id);
+            Assert.That(blocked.Progress >= 1, Is.EqualTo(paid));
+            Assert.That(blocked.Status, Is.EqualTo(WorkStatus.Active));
+            uint noticed = game.State.Tick + 1;
+            for (int i = 0; i < 30; i++) game.StepAiFull();
+            Assert.That(Current(rebuild.Id).Status, Is.EqualTo(WorkStatus.Canceled));
+            Assert.That(Current(40).Status, Is.EqualTo(WorkStatus.Paused));
+            var next = game.Events.First(e => e.Tick >= noticed && e.UnitId == product && e.EventKind == AiEventKind.ConstructionOrdered);
+            Assert.That(next.Tick, Is.InRange(noticed, noticed + 29));
+            Assert.That(next.Position, Is.Not.EqualTo(site));
+            for (int i = 0; i < 180 && Current(next.OrderId).Status != WorkStatus.Complete; i++) game.StepAiFull();
+            var built = Current(next.OrderId);
+            Assert.That(built.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(built.InvestedMass, Is.EqualTo(35).Within(.001));
+            Assert.That(built.InvestedEnergy, Is.EqualTo(120).Within(.001));
+            Assert.That(Current(rebuild.Id).InvestedMass, Is.EqualTo(blocked.InvestedMass));
+            Assert.That(Current(rebuild.Id).InvestedEnergy, Is.EqualTo(blocked.InvestedEnergy));
+        }
+
+        [Test]
         public void WhenEveryLocalSiteIsOccupiedTheBuildersWaitForAnOpeningDespiteHavingFunds()
         {
             var seat = CombatTestWorld.Funded(0, 0, 0, 101, 106, 107, 108, 109, 109, 109, 109, 109, 109);

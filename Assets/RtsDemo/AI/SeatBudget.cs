@@ -108,6 +108,19 @@ namespace RtsDemo.AI
                 DoctrinePlanning.Site(c, actor, product, out _);
         }
 
+        bool OccupiedConstructionSite(WorkOrder order)
+        {
+            if (order.Kind != WorkKind.Construction || !c.Catalog.Value.TryGetById(order.UnitId, out var product))
+                return false;
+            // Extractors need the deposit itself. Elsewhere only overlapping
+            // footprints of allied or optically identified buildings count.
+            bool mine = product.Economy.ExtractionRate > 0;
+            if (mine && c.Structures.Contains(c.Cell(order.Position))) return true;
+            bool rebuild = c.AtlasReinforcementsEnabled &&
+                (product.Identity.IsUniversalFactory || product.Economy.EnergyGeneration > 0);
+            return (mine || rebuild) && !c.Free(product, order.Position, structuresOnly: true);
+        }
+
         void ReleaseInvalidWork()
         {
             var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
@@ -123,7 +136,7 @@ namespace RtsDemo.AI
                         math.distance(b.Pose.Position, target.Pose.Position) <= b.Definition.Economy.WorkRange))
                         continue;
                 }
-                else if (!DepositPlanning.Occupied(c, order)) continue;
+                else if (!OccupiedConstructionSite(order)) continue;
                 orders.ElementAt(index).Status = WorkStatus.Canceled;
             }
         }
