@@ -972,10 +972,10 @@ namespace RtsDemo.Presentation.UI
             if (element.style.width != width) element.style.width = width;
         }
 
-        // Only a standalone final archive opens as a complete report. A match still
-        // on screen uses the same perspective for the field, feed and history.
+        // Live team reports contain confirmed observations only. The post-match
+        // review always shows the authoritative ledger, including offline archives.
         private int ReportTeam(SpectatorTelemetrySnapshot data) =>
-            data.Finished && data.Match == Entity.Null ? -1 : activePlayback.ObserverTeamIndex;
+            data.Finished ? -1 : activePlayback.ObserverTeamIndex;
 
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {

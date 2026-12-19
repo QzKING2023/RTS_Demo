@@ -46,6 +46,75 @@ namespace RtsDemo.Tests
         static T[] Read<T>(CombatTestWorld game) where T : unmanaged, IBufferElementData =>
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TwoAnonymousSignalsKeepTheirOrderWhenTheHiddenTankChanges(bool swapEmitters)
+        {
+            // Both contacts are beyond the prototype's optical range. Only the
+            // physical gun should care about the height of the nearer vehicle.
+            using var first = Signals(111, false);
+            using var other = Signals(swapEmitters ? (ushort)111 : (ushort)102, swapEmitters);
+            var sightings = Read<AtlasTacticalObservation>(first);
+            Assert.That(sightings.Length, Is.EqualTo(2));
+            Assert.That(sightings.All(x => !x.History && x.Mask == IntelMask.Radar &&
+                x.Elevation == 0 && x.UnitId == 0 && x.Health == 0), Is.True);
+            var options = Read<AtlasTacticalOption>(first);
+            var checks = options.Where(o => o.Task == AtlasTacticalTask.Investigate && o.Eligible).ToArray();
+            Assert.That(checks.Select(o => o.Observation.Position).Distinct().Count(), Is.EqualTo(2));
+            CollectionAssert.AreEqual(sightings, Read<AtlasTacticalObservation>(other));
+            CollectionAssert.AreEqual(options, Read<AtlasTacticalOption>(other));
+            CollectionAssert.AreEqual(Read<AtlasTacticalDecision>(first), Read<AtlasTacticalDecision>(other));
+            CollectionAssert.AreEqual(first.Events, other.Events);
+            var left = Fire(first);
+            var right = Fire(other);
+            Assert.That(left.AimPosition, Is.EqualTo(new float2(72, 106)));
+            Assert.That(left.AimPosition, Is.EqualTo(right.AimPosition));
+            Assert.That(left.LaunchTick, Is.EqualTo(right.LaunchTick));
+            if (swapEmitters) Assert.That(left.Velocity, Is.EqualTo(right.Velocity));
+            if (!swapEmitters) Assert.That(left.Velocity.y, Is.Not.EqualTo(right.Velocity.y));
+            TestContext.WriteLine($"twoEchoes,{swapEmitters},{checks.Length},{left.LaunchTick},{right.LaunchTick},{left.Velocity.y:R},{right.Velocity.y:R}");
+
+            static CombatTestWorld Signals(ushort firstTank, bool swap)
+            {
+                var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Encounters);
+                var g = new CombatTestWorld(config.BuildMap(), new MatchSetup
+                {
+                    Seats = new[]
+                    {
+                        CombatTestWorld.Funded(0, 13, 27, 101, 111, 111, 113),
+                        CombatTestWorld.Funded(4, 70, 32, 101, firstTank, 111)
+                    }
+                });
+                g.EnableAi(42, 0);
+                g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = config.AtlasOpening });
+                AtlasEncounterExport.Attach(g.Manager, g.Match);
+                g.Place(g.Units[1], 60, 106);
+                g.Place(g.Units[2], 60, 114);
+                g.Place(g.Units[3], 46, 110);
+                foreach (int i in new[] { 4, 5, 6 }) ParkEnemy(g, i);
+                for (int i = 0; i < 14; i++) g.StepAiFull();
+                g.Place(g.Units[swap ? 6 : 5], 72, 106);
+                g.Place(g.Units[swap ? 5 : 6], 74, 114);
+                ParkEnemy(g, 5);
+                ParkEnemy(g, 6);
+                g.StepAiFull();
+                g.StepAiFull();
+                return g;
+            }
+
+            static Projectile Fire(CombatTestWorld g)
+            {
+                while (g.State.Tick < 29)
+                {
+                    foreach (var shot in Read<Projectile>(g))
+                        if (shot.SourceId == 2 && shot.AnonymousAim) return shot;
+                    g.StepAiFull();
+                }
+                Assert.Fail("No anonymous launch from the first tank.");
+                return default;
+            }
+        }
+
         [Test]
         public void ActualKillAndMissBeyondLastSightDoNotAffectDecisionsOrProduction()
         {
