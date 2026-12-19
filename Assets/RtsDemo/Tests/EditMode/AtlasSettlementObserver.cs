@@ -17,6 +17,7 @@ namespace RtsDemo.Tests
         public double OpeningMass, OpeningEnergy, Mined, Reclaimed, GeneratedEnergy;
         public double MassSpent, EnergySpent, MassOverflow, EnergyOverflow, MassRetoolLoss, EnergyRetoolLoss;
         public double MassStored, EnergyStored;
+        public float MassCap, EnergyCap;
         public bool EnergyStalled;
     }
 
@@ -129,7 +130,8 @@ namespace RtsDemo.Tests
                 EnergyOverflow = row.TotalEnergyOverflowLoss - End.TotalEnergyOverflowLoss,
                 MassRetoolLoss = row.TotalMassRetoolLoss - End.TotalMassRetoolLoss,
                 EnergyRetoolLoss = row.TotalEnergyRetoolLoss - End.TotalEnergyRetoolLoss,
-                MassStored = row.MassStored, EnergyStored = row.EnergyStored, EnergyStalled = settled && row.EnergyStalled
+                MassStored = row.MassStored, EnergyStored = row.EnergyStored, EnergyStalled = settled && row.EnergyStalled,
+                MassCap = row.MassStorageCap, EnergyCap = row.EnergyStorageCap
             });
             End = row;
             earning = null;
