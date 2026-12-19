@@ -179,7 +179,12 @@ namespace RtsDemo.AI
                     else d.Assign(member, d.Offer(member, AtlasTacticalTask.Hold, AtlasTacticalReason.Covered,
                         d.Context.Cell(member.Pose.Position)));
                 }
-                if (scout.Id == 0) return;
+                if (scout.Id == 0)
+                {
+                    review.Counter?.Recall(d, AtlasTacticalReason.InsufficientSupport);
+                    review.Counter = null;
+                    return;
+                }
                 review.Counter ??= new AtlasCounterattack(d, wave, scout, review.Contact);
                 if (!review.Counter.Assign(d, scout))
                 {

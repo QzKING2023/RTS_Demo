@@ -25,7 +25,7 @@ namespace RtsDemo.AI
             axis = math.normalizesafe(axis);
             float2 outward = new float2(-axis.y, axis.x) * (side == 1 ? 1 : -1);
             float radius = math.clamp(math.distance((float2)home, obstacle) - 2, 3, 10);
-            Turn = Check = home + (int2)math.round(axis * half + outward * 8);
+            Turn = Check = math.clamp(home + (int2)math.round(axis * half + outward * 8), int2.zero, c.Map.Value.Size - 1);
             if (half < 5) return;
 
             int width = c.Map.Value.Size.x;
@@ -65,7 +65,7 @@ namespace RtsDemo.AI
             Check = Path[math.max(turn, (Path.Count - 1) * 3 / 4)];
         }
 
-        internal void Assess(AtlasDispatch d)
+        internal void Assess(AtlasDispatch d, FriendlyUnit scout)
         {
             var c = d.Context;
             Risk = 0;
@@ -75,7 +75,8 @@ namespace RtsDemo.AI
                 float radius = 5 * c.Map.Value.CellSize;
                 if ((contact.Mask & IntelMask.Optical) != 0)
                 {
-                    if (!c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                    if (!c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) ||
+                        !LandCombatSystem.IsCandidate(enemy, scout.Definition, 0, contact.Mask)) continue;
                     radius = enemy.Weapon.Range + c.Map.Value.CellSize;
                 }
                 foreach (var point in Path)

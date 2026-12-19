@@ -12,17 +12,20 @@ namespace RtsDemo.Tests
 {
     public class AtlasManeuverTests
     {
-        static CombatTestWorld Fjord(bool entrenched = true, bool exposed = false)
+        static CombatTestWorld Fjord(bool entrenched = true, bool exposed = false, bool? sideGuard = null, bool aircraft = false)
         {
             var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Encounters);
+            ushort lead = exposed ? (ushort)111 : (ushort)118;
+            var enemies = entrenched ? new ushort[] { 101, lead, 118, 118, 118, 118, 113 }
+                : new ushort[] { 101, 111, 111, 111, 111, 111, 113 };
+            if (sideGuard.HasValue) enemies = enemies.Concat(new ushort[] { 111, 111 }).ToArray();
+            if (aircraft) enemies = enemies.Append((ushort)105).ToArray();
             var game = new CombatTestWorld(config.BuildMap(), new MatchSetup
             {
                 Seats = new[]
                 {
                     CombatTestWorld.Funded(0, 13, 27, 101, 111, 111, 113),
-                    CombatTestWorld.Funded(4, 70, 32, entrenched
-                        ? new ushort[] { 101, exposed ? (ushort)111 : (ushort)118, 118, 118, 118, 118, 113 }
-                        : new ushort[] { 101, 111, 111, 111, 111, 111, 113 })
+                    CombatTestWorld.Funded(4, 70, 32, enemies)
                 }
             });
             game.EnableAi(42, 0);
@@ -35,6 +38,12 @@ namespace RtsDemo.Tests
                 if (entrenched) Guard(game, i, 106, 212 + (i - 7) * 2);
                 else Guard(game, i, 98, 218 + (i - 7) * 4);
             Guard(game, 10, entrenched ? 110 : 102, entrenched ? 212 : 218);
+            if (sideGuard.HasValue)
+            {
+                Guard(game, 11, sideGuard.Value ? 250 : 306, sideGuard.Value ? 32 : 174);
+                Guard(game, 12, sideGuard.Value ? 250 : 306, sideGuard.Value ? 36 : 178);
+            }
+            if (aircraft) Guard(game, 11, 282, 78);
             return game;
         }
 
@@ -99,6 +108,169 @@ namespace RtsDemo.Tests
             if (exposed) Assert.That(weakened, Is.True);
             Assert.That(suspended, Is.Zero);
             Assert.That(continued, Is.Positive);
+        }
+
+        [Test]
+        public void HiddenGarrisonChangesNothingUntilTheScoutFindsTheRouteTooDangerous()
+        {
+            using var clear = Fjord(sideGuard: false);
+            using var guarded = Fjord(sideGuard: true);
+            uint scouting = 0, detected = 0, rejected = 0, crossed = 0, others = 0;
+            int checks = 0;
+            while (guarded.State.Tick < 6900 && !clear.State.Finished && !guarded.State.Finished)
+            {
+                clear.StepAiFull();
+                guarded.StepAiFull();
+                uint tick = guarded.State.Tick;
+                var orders = Trace<AtlasTacticalDecision>(guarded);
+                if (orders.Length == 0) continue;
+                var observations = Trace<AtlasTacticalObservation>(guarded);
+                if (detected == 0 && observations.Any(o => !o.History && o.Position.x == 250 && o.Position.y < 40))
+                {
+                    detected = tick;
+                    TestContext.WriteLine($"第 {tick} 刻，侦察车第一次探测到东南通道附近的信号。");
+                }
+                if (detected == 0)
+                {
+                    CollectionAssert.AreEqual(Trace<AtlasTacticalObservation>(clear), observations, $"第 {tick} 刻的本队观测");
+                    CollectionAssert.AreEqual(Trace<AtlasTacticalOption>(clear), Trace<AtlasTacticalOption>(guarded),
+                        $"第 {tick} 刻的全部候选、资格和次序");
+                    CollectionAssert.AreEqual(Trace<AtlasTacticalDecision>(clear), orders, $"第 {tick} 刻的选项和实际指令");
+                    checks++;
+                }
+                foreach (var d in orders)
+                {
+                    if (d.Task == AtlasTacticalTask.ScoutRoute && scouting == 0) scouting = tick;
+                    if (d.Reason == AtlasTacticalReason.RouteRisk && rejected == 0)
+                    {
+                        var routes = Trace<AtlasTacticalOption>(guarded).Where(a =>
+                            a.Actor == d.Actor && a.Task == AtlasTacticalTask.ScoutRoute).ToArray();
+                        Assert.That(routes.Any(a => a.Eligible), Is.False);
+                        Assert.That(routes.Any(a => a.Reason == AtlasTacticalReason.RouteBlocked), Is.True);
+                        Assert.That(routes.Any(a => a.Reason == AtlasTacticalReason.RouteRisk), Is.True);
+                        rejected = tick;
+                        TestContext.WriteLine($"第 {tick} 刻，侦察车发现侧路风险过高，另一端被阻挡，改为 {d.Task}。");
+                    }
+                    if (d.Task == AtlasTacticalTask.Flank) crossed++;
+                }
+                if (Trace<AtlasTacticalDecision>(clear).Any(d => d.Task == AtlasTacticalTask.Flank)) others++;
+                if (rejected > 0 && tick > rejected + 450 && others > 0) break;
+            }
+            TestContext.WriteLine($"首次出发 {scouting}，发现风险 {detected}，放弃路线 {rejected}，" +
+                $"探测前共核对 {checks} 次决策，有守军的一侧发出 {crossed} 条反攻命令，另一局有 {others} 次反攻派遣。");
+            Assert.That(scouting, Is.Positive);
+            Assert.That(detected, Is.GreaterThan(scouting));
+            Assert.That(rejected, Is.GreaterThanOrEqualTo(detected));
+            Assert.That(crossed, Is.Zero);
+            Assert.That(others, Is.Positive);
+        }
+
+        [Test]
+        public void APatrolLostDuringTheCrossingCallsItsOwnColumnBack()
+        {
+            using var game = Fjord(sideGuard: false);
+            var members = new HashSet<uint>();
+            var regrouping = new HashSet<uint>();
+            uint march = 0, lost = 0;
+            int wave = 0;
+            while (game.State.Tick < 6800 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                uint tick = game.State.Tick;
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    if (d.Task == AtlasTacticalTask.Flank)
+                    {
+                        if (march == 0) march = tick;
+                        wave = d.Choice.Wave;
+                        members.Add(d.Actor);
+                    }
+                    if (lost == 0 || !members.Contains(d.Actor)) continue;
+                    TestContext.WriteLine($"第 {tick} 刻，成员 {d.Actor} 改为 {d.Task}，原因 {d.Reason}。");
+                    if (d.Task == AtlasTacticalTask.Regroup && d.Choice.Wave == wave &&
+                        d.Reason == AtlasTacticalReason.InsufficientSupport) regrouping.Add(d.Actor);
+                }
+                if (march > 0 && tick == march + 150)
+                {
+                    // 只调入对手的伏兵。由原型武器自行转向、开火和结算。
+                    float2 p = game.Pose(3).Position;
+                    Guard(game, 11, p.x + 3, p.y + 2);
+                    Guard(game, 12, p.x - 3, p.y + 2);
+                }
+                if (Trace<BattlefieldLoss>(game).Any(e => e.SimId == 4)) lost = tick;
+                if (lost > 0 && tick >= lost + 15) break;
+            }
+            TestContext.WriteLine($"主力第 {march} 刻出发，侦察车第 {lost} 刻阵亡，" +
+                $"出发 {members.Count} 人，共 {regrouping.Count} 人接到原轮撤回命令。");
+            Assert.That(march, Is.Positive);
+            Assert.That(lost, Is.GreaterThan(march + 150));
+            Assert.That(members.Count, Is.GreaterThanOrEqualTo(2));
+            Assert.That(regrouping, Is.EquivalentTo(members));
+        }
+
+        [Test]
+        public void RepeatedSamplesAndOneBriefReappearanceDoNotMakeTwoLosses()
+        {
+            using var game = Fjord();
+            var first = new HashSet<uint>();
+            uint lost = 0, attack = 0, returned = 0;
+            int samples = 0;
+            while (game.State.Tick < 3900 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                uint tick = game.State.Tick;
+                foreach (var order in Trace<AtlasTacticalDecision>(game))
+                {
+                    Assert.That(order.Task, Is.Not.EqualTo(AtlasTacticalTask.ScoutRoute));
+                    Assert.That(order.Reason, Is.Not.EqualTo(AtlasTacticalReason.Repelled));
+                    if (order.Task == AtlasTacticalTask.Advance)
+                    {
+                        if (lost == 0)
+                        {
+                            first.Add(order.Actor);
+                            samples++;
+                        }
+                        else if (order.Choice.Wave == 2 && attack == 0) attack = tick;
+                    }
+                    if (order.Task == AtlasTacticalTask.Regroup && order.Reason == AtlasTacticalReason.LostContact &&
+                        order.Choice.Wave == 2 && returned == 0) returned = tick;
+                }
+                if (Trace<BattlefieldLoss>(game).Any(l => first.Contains(l.SimId))) lost = tick;
+                if (attack == tick)
+                {
+                    // 第二次刚动身，敌方已经撤出视野。这一轮没有损失。
+                    for (int i = 5; i <= 10; i++) Guard(game, i, 274 + (i - 5) * 4, 170);
+                }
+                if (returned != 0 && tick >= returned + 90) break;
+            }
+            TestContext.WriteLine($"第一轮共有 {samples} 条推进记录，只在第 {lost} 刻损失一名成员。" +
+                $"第二轮第 {attack} 刻出发，第 {returned} 刻因失联撤回。");
+            Assert.That(samples, Is.GreaterThan(2));
+            Assert.That(lost, Is.Positive);
+            Assert.That(attack, Is.GreaterThan(lost));
+            Assert.That(returned, Is.EqualTo(attack + 15));
+        }
+
+        [Test]
+        public void TheColumnIgnoresAnAircraftThatNeitherSideCanEngageOnThisRoute()
+        {
+            using var game = Fjord(aircraft: true);
+            uint sight = 0;
+            AtlasTacticalDecision attack = default;
+            while (game.State.Tick < 9500 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                if (sight == 0 && Trace<AtlasTacticalObservation>(game).Any(o =>
+                    !o.History && o.Mask.HasFlag(IntelMask.Optical) && o.UnitId == 105)) sight = game.State.Tick;
+                attack = Trace<AtlasTacticalDecision>(game).FirstOrDefault(d => d.Task == AtlasTacticalTask.Flank &&
+                    d.Choice.Observation.Mask.HasFlag(IntelMask.Optical));
+                if (attack.Tick != 0) break;
+            }
+            TestContext.WriteLine($"第 {sight} 刻目视到战斗机。第 {attack.Tick} 刻，成员 {attack.Actor} " +
+                $"收到对地任务，实际选择的目视目标位于 {attack.Choice.Observation.Position}。");
+            Assert.That(sight, Is.Positive);
+            Assert.That(attack.Tick, Is.GreaterThan(sight));
+            Assert.That(attack.Choice.Observation.UnitId, Is.EqualTo(101), "主力地面武器只能攻击已确认的兼容目标");
         }
 
         [Test]
@@ -182,6 +354,8 @@ namespace RtsDemo.Tests
             var orders = new Dictionary<uint, AtlasTacticalDecision>();
             var tracked = new Dictionary<uint, Entity>();
             var positions = new Dictionary<uint, float2>();
+            var posts = new Dictionary<uint, int2>();
+            var ready = new HashSet<int2>();
             var west = new Dictionary<uint, int>();
             var east = new Dictionary<uint, uint>();
             var fallen = new Dictionary<int, uint>();
@@ -189,6 +363,7 @@ namespace RtsDemo.Tests
             ProjectileEvidence hit = default;
             uint stopped = 0, patrol = 0, checkedAt = 0, departed = 0, scouted = 0;
             int route = 0;
+            int2 lastCheck = default;
             bool compared = false, retreated = false;
             export.Sample(game.Manager, game.Match);
             while (game.State.Tick < 12500 && !game.State.Finished)
@@ -230,10 +405,16 @@ namespace RtsDemo.Tests
                         }
                         if (order.Reason == AtlasTacticalReason.RouteConfirmed && checkedAt == 0)
                         {
+                            Assert.That(lastCheck, Is.Not.EqualTo(default(int2)));
+                            Assert.That(math.distance(order.Position, ((float2)lastCheck + .5f) * game.Map.CellSize),
+                                Is.LessThanOrEqualTo(2 * game.Map.CellSize), "侦察车必须亲自到达之前派遣的路段");
                             checkedAt = tick;
                             route = order.Choice.Route;
                         }
+                        lastCheck = order.Goal;
                     }
+                    if (order.Task == AtlasTacticalTask.Assemble && order.Choice.Route != 0)
+                        posts[order.Actor] = order.Goal;
                     if (stopped != 0 && departed == 0)
                         Assert.That(order.Task, Is.Not.EqualTo(AtlasTacticalTask.Advance), "侧路尚未探明，不能继续沿原路增兵");
                     if (order.Task == AtlasTacticalTask.Flank && departed == 0)
@@ -242,6 +423,12 @@ namespace RtsDemo.Tests
                         Assert.That(checkedAt, Is.Positive);
                         Assert.That(order.Choice.Route, Is.EqualTo(route));
                         Assert.That(order.Command.HasGoal, Is.True);
+                    }
+                    if (order.Task == AtlasTacticalTask.Flank && tick == departed)
+                    {
+                        Assert.That(posts.TryGetValue(order.Actor, out var post), Is.True);
+                        Assert.That((int2)math.floor(order.Position / game.Map.CellSize), Is.EqualTo(post));
+                        Assert.That(ready.Add(post), Is.True);
                     }
                     if (order.Task is AtlasTacticalTask.Advance or AtlasTacticalTask.ScoutRoute or AtlasTacticalTask.Flank)
                     {
@@ -292,9 +479,11 @@ namespace RtsDemo.Tests
             Assert.That(fallen.Count, Is.GreaterThanOrEqualTo(2), "先核实有两轮出击实际通过西北通道并损失成员");
             Assert.That(stopped, Is.GreaterThan(fallen.Values.OrderBy(x => x).Skip(1).First()));
             Assert.That(patrol, Is.GreaterThanOrEqualTo(stopped));
-            Assert.That(retreated && compared, Is.True);
+            Assert.That(retreated, Is.True);
+            Assert.That(compared, Is.True);
+            Assert.That(ready.Count, Is.GreaterThanOrEqualTo(2));
             Assert.That(scouted, Is.GreaterThan(patrol));
-            Assert.That(checkedAt, Is.GreaterThan(patrol));
+            Assert.That(checkedAt, Is.GreaterThan(scouted));
             Assert.That(departed, Is.GreaterThanOrEqualTo(checkedAt));
             Assert.That(east.Count, Is.GreaterThanOrEqualTo(2));
             Assert.That(east.Values.Min(), Is.GreaterThan(scouted));
