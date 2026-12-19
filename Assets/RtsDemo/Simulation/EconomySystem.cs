@@ -212,6 +212,7 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < reclaimedBySeat.Length; i++) reclaimedBySeat[i] = 0;
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
+            if (SystemAPI.TryGetSingletonBuffer<DepositSettlement>(out var deposits)) deposits.Clear();
             Entity deliveryLog = Entity.Null;
             if (SystemAPI.TryGetSingletonBuffer<ProductionDelivery>(out var deliveries))
             {
@@ -237,7 +238,16 @@ namespace RtsDemo.Simulation
                     if (!unit.Definition.Identity.IsSiphonCyst && profile.ExtractionRate > 0 &&
                         depositClaims.TryGetValue((int2)math.floor(unit.Pose.Position / map.CellSize), out int claimant) &&
                         claimant == j)
+                    {
                         seat.MassGeneration += profile.ExtractionRate * extraction;
+                        if (deposits.IsCreated)
+                            deposits.Add(new DepositSettlement
+                            {
+                                SeatIndex = seat.SeatIndex, SimId = unit.Id,
+                                Cell = (int2)math.floor(unit.Pose.Position / map.CellSize),
+                                Mass = profile.ExtractionRate * extraction * Step
+                            });
+                    }
                     if (!seat.UsesEnergy) continue;
 
                     seat.EnergyGeneration += profile.EnergyGeneration * generation;
@@ -254,7 +264,8 @@ namespace RtsDemo.Simulation
                 PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map, buildPower);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes, deliveryLog);
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes,
+                    deliveryLog, deposits);
                 economy[i] = seat;
             }
 
@@ -875,7 +886,7 @@ namespace RtsDemo.Simulation
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
             EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
             ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes,
-            Entity deliveryLog)
+            Entity deliveryLog, DynamicBuffer<DepositSettlement> deposits)
         {
             for (int i = 0; i < requests.Length; i++)
             {
@@ -922,6 +933,13 @@ namespace RtsDemo.Simulation
                 var owner = seats[seatSlot];
                 var spawned = SimulationUnitFactory.Create(commands, request.Definition, pose,
                     new UnitSeatTeam { SeatIndex = seat, TeamIndex = owner.TeamIndex }, ++match.NextSimId, cyst: cyst);
+                if (deposits.IsCreated && order.Kind == WorkKind.Construction &&
+                    request.Definition.Economy.ExtractionRate > 0 && !request.Definition.Identity.IsSiphonCyst)
+                    deposits.Add(new DepositSettlement
+                    {
+                        SeatIndex = seat, SimId = match.NextSimId, CompletedOrderId = order.Id,
+                        Cell = (int2)math.floor(pose.Position / map.CellSize)
+                    });
                 if (deliveryLog != Entity.Null && order.Kind == WorkKind.Production)
                     commands.AppendToBuffer(deliveryLog, new ProductionDelivery
                     {

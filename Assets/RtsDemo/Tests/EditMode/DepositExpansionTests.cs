@@ -29,14 +29,15 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasReportsInsufficientFundsWithoutStartingUnpaidConstruction()
+        public void AtlasReportsInsufficientFundsWithoutStartingUnpaidConstruction(
+            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109);
             seat.StartingMass = 34;
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 15,
                 deposits: new[] { new int2(3, 7) });
             w.EnableAi(42, 0);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Spectator });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             for (int i = 0; i < 150; i++) w.StepAiFull();
             Assert.That(w.Orders.Length, Is.Zero);
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(34));
@@ -135,7 +136,8 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasSearchKeepsApproachingALostContactWithoutReadingHiddenOccupation(
-            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             CombatTestWorld Scenario(bool occupied, out MineObserver observer)

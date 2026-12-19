@@ -160,7 +160,7 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
-            if (AtlasOpening > AtlasOpeningVersion.Spectator)
+            if (!AtlasOpening.IsSupported())
             {
                 error = "Unsupported Atlas opening version.";
                 return false;

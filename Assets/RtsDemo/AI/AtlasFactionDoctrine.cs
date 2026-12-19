@@ -108,7 +108,7 @@ namespace RtsDemo.AI
                     Dispatch(plan, c, unit);
                 }
             }
-            if (c.AtlasOpening == AtlasOpeningVersion.Spectator && c.Catalog.Value.TryGetById(107, out var mine))
+            if (c.AtlasOpening.TracksMineIncome() && c.Catalog.Value.TryGetById(107, out var mine))
             {
                 var observation = c.Observation;
                 var budget = (Budget)c.Budget;

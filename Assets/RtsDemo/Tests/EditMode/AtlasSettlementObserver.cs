@@ -1,0 +1,281 @@
+using System;
+using System.Collections.Generic;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    internal struct AtlasSettlementTick
+    {
+        public uint Tick;
+        public double OpeningMass, OpeningEnergy, Mined, Reclaimed, GeneratedEnergy;
+        public double MassSpent, EnergySpent, MassOverflow, EnergyOverflow, MassRetoolLoss, EnergyRetoolLoss;
+        public double MassStored, EnergyStored;
+        public bool EnergyStalled;
+    }
+
+    internal sealed class AtlasMineTimeline
+    {
+        public int2 Cell;
+        public float2 Site;
+        public uint OrderId, SimId, AcceptedTick, CompleteTick, IncomeTick;
+        public double Mass;
+        public readonly List<(uint Tick, double Mass)> Income = new();
+    }
+
+    internal sealed class AtlasSeatTimeline
+    {
+        public readonly List<AtlasSettlementTick> Ticks = new();
+        public readonly List<AtlasMineTimeline> Mines = new();
+        public readonly List<FactoryOrderOutcome> Orders = new(), CombatDeliveries = new();
+        public readonly HashSet<uint> ExitRelocations = new();
+        public AtlasMineTimeline FirstMine, SecondMine;
+        public uint FirstIncomeTick, SecondIncomeTick;
+        public uint FirstHit, FirstLoss, FirstDamage, FirstShieldHit, EliminationTick;
+        public SeatEconomy End;
+
+        readonly Dictionary<uint, AtlasMineTimeline> construction = new();
+        readonly Dictionary<uint, AtlasMineTimeline> extractors = new();
+        AtlasMineTimeline earning;
+        double extracted;
+
+        internal void TrackConstruction(uint tick, WorkOrder order, float cellSize)
+        {
+            if (!construction.TryGetValue(order.Id, out var mine))
+            {
+                mine = new AtlasMineTimeline
+                {
+                    AcceptedTick = tick, Site = order.Position, OrderId = order.Id,
+                    Cell = (int2)math.floor(order.Position / cellSize)
+                };
+                construction.Add(order.Id, mine);
+            }
+            if (order.Status == WorkStatus.Complete && mine.CompleteTick == 0) mine.CompleteTick = tick;
+        }
+
+        internal void AddExtractor(AtlasMineTimeline mine)
+        {
+            extractors.Add(mine.SimId, mine);
+            Mines.Add(mine);
+        }
+
+        internal void Record(uint tick, DepositSettlement entry)
+        {
+            if (entry.CompletedOrderId != 0)
+            {
+                var built = construction[entry.CompletedOrderId];
+                if (built.CompleteTick != tick || built.SimId != 0 || !built.Cell.Equals(entry.Cell) || entry.Mass != 0)
+                    throw new InvalidOperationException($"Seat {entry.SeatIndex} tick {tick}: invalid mine order {entry.CompletedOrderId}.");
+                built.SimId = entry.SimId;
+                AddExtractor(built);
+                return;
+            }
+
+            var mine = extractors[entry.SimId];
+            if (!mine.Cell.Equals(entry.Cell) || mine.CompleteTick >= tick || entry.Mass <= 0)
+                throw new InvalidOperationException($"Seat {entry.SeatIndex} tick {tick}: invalid extractor {entry.SimId}.");
+            if (mine.IncomeTick == 0) mine.IncomeTick = tick;
+            mine.Income.Add((tick, entry.Mass));
+            mine.Mass += entry.Mass;
+            extracted += entry.Mass;
+            if (FirstMine == null)
+            {
+                FirstMine = mine;
+                FirstIncomeTick = tick;
+            }
+            if (earning == null) earning = mine;
+            else if (SecondMine == null && !mine.Cell.Equals(earning.Cell))
+            {
+                // Rebuilding the original deposit can restore concurrent mining,
+                // but must not make the original deposit its own second source.
+                SecondMine = mine.Cell.Equals(FirstMine.Cell) ? earning : mine;
+                SecondIncomeTick = tick;
+            }
+        }
+
+        internal void Record(uint tick, SeatEconomy row, uint eliminated)
+        {
+            EliminationTick = eliminated;
+            if (FirstShieldHit == 0 && row.ShieldDamageIntercepted > 0) FirstShieldHit = tick;
+            // Combat eliminates a seat after this tick's settlement. Later economy
+            // passes skip it and leave the last tick's expenditure fields untouched.
+            bool settled = eliminated == 0 || tick <= eliminated;
+            double mined = row.TotalMassGenerated - End.TotalMassGenerated;
+            if (Math.Abs(mined - extracted) > .00001)
+                throw new InvalidOperationException($"Seat {row.SeatIndex} tick {tick}: deposits {extracted:R}, generated {mined:R}.");
+            Ticks.Add(new AtlasSettlementTick
+            {
+                Tick = tick, OpeningMass = End.MassStored, OpeningEnergy = End.EnergyStored, Mined = mined,
+                Reclaimed = row.TotalMassReclaimed - End.TotalMassReclaimed,
+                GeneratedEnergy = row.TotalEnergyGenerated - End.TotalEnergyGenerated,
+                MassSpent = settled ? row.MassSpent : 0, EnergySpent = settled ? row.EnergySpent : 0,
+                MassOverflow = row.TotalMassOverflowLoss - End.TotalMassOverflowLoss,
+                EnergyOverflow = row.TotalEnergyOverflowLoss - End.TotalEnergyOverflowLoss,
+                MassRetoolLoss = row.TotalMassRetoolLoss - End.TotalMassRetoolLoss,
+                EnergyRetoolLoss = row.TotalEnergyRetoolLoss - End.TotalEnergyRetoolLoss,
+                MassStored = row.MassStored, EnergyStored = row.EnergyStored, EnergyStalled = settled && row.EnergyStalled
+            });
+            End = row;
+            earning = null;
+            extracted = 0;
+        }
+    }
+
+    internal sealed class AtlasSettlementObserver
+    {
+        public readonly Dictionary<byte, AtlasSeatTimeline> Seats = new();
+        readonly HashSet<int2> deposits = new(), claimed = new();
+        readonly Dictionary<uint, FactoryOrderOutcome> factoryOrders = new();
+        readonly HashSet<uint> deliveredOrders = new(), spawned = new();
+        readonly Dictionary<Entity, float> health = new();
+        BlobAssetReference<UnitCatalogBlob> catalog;
+        World world;
+        Entity attached;
+        float cellSize;
+        uint lastTick;
+
+        public void Attach(EntityManager manager, Entity match)
+        {
+            if (world != null || manager.GetComponentData<MatchState>(match).Tick != 0)
+                throw new InvalidOperationException("Attach once at tick zero.");
+            world = manager.World;
+            attached = match;
+            manager.AddBuffer<DepositSettlement>(match);
+            manager.AddBuffer<FactoryRetoolReceipt>(match);
+            manager.AddBuffer<ProductionDelivery>(match);
+            foreach (var row in manager.GetBuffer<SeatEconomy>(match, true))
+                Seats.Add(row.SeatIndex, new AtlasSeatTimeline { End = row });
+            using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
+            cellSize = map.CellSize;
+            for (int i = 0; i < map.MassDeposits.Length; i++) deposits.Add(map.MassDeposits[i]);
+            using var units = manager.CreateEntityQuery(typeof(UnitSeatTeam), typeof(UnitIdentity), typeof(UnitPose));
+            using var initial = units.ToEntityArray(Allocator.Temp);
+            foreach (var unit in initial)
+            {
+                if (manager.GetComponentData<UnitIdentity>(unit).UnitId != 107) continue;
+                var site = manager.GetComponentData<UnitPose>(unit).Position;
+                Seats[manager.GetComponentData<UnitSeatTeam>(unit).SeatIndex].AddExtractor(new AtlasMineTimeline
+                {
+                    Site = site, Cell = (int2)math.floor(site / cellSize), SimId = manager.GetComponentData<SimId>(unit).Value
+                });
+            }
+            ObserveHealth(manager, 0);
+        }
+
+        public void Observe(EntityManager manager, Entity match)
+        {
+            uint tick = manager.GetComponentData<MatchState>(match).Tick;
+            if (manager.World != world || match != attached || tick != lastTick + 1)
+                throw new InvalidOperationException($"Expected tick {lastTick + 1} of the attached match, got {tick}.");
+            lastTick = tick;
+            foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
+                if (order.Kind == WorkKind.Construction && order.UnitId == 107)
+                    Seats[order.SeatIndex].TrackConstruction(tick, order, cellSize);
+            claimed.Clear();
+            foreach (var entry in manager.GetBuffer<DepositSettlement>(match, true))
+            {
+                if (entry.Mass > 0 && (!deposits.Contains(entry.Cell) || !claimed.Add(entry.Cell)))
+                    throw new InvalidOperationException($"Tick {tick}: invalid or duplicate deposit {entry.Cell}.");
+                Seats[entry.SeatIndex].Record(tick, entry);
+            }
+            var states = manager.GetBuffer<SeatState>(match, true);
+            var economies = manager.GetBuffer<SeatEconomy>(match, true);
+            for (int i = 0; i < states.Length; i++)
+            {
+                if (states[i].SeatIndex != economies[i].SeatIndex)
+                    throw new InvalidOperationException($"Tick {tick}: seat and economy disagree.");
+                Seats[states[i].SeatIndex].Record(tick, economies[i], states[i].EliminationTick);
+            }
+            ObserveFactories(manager, match, tick);
+            ObserveHealth(manager, tick);
+            foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
+            {
+                var seat = Seats[ledger.SeatIndex];
+                if (seat.FirstLoss == 0 && ledger.Lost > 0) seat.FirstLoss = tick;
+                if (seat.FirstDamage == 0 && ledger.TotalDamageDealt > 0) seat.FirstDamage = tick;
+            }
+        }
+
+        void ObserveHealth(EntityManager manager, uint tick)
+        {
+            using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<Health>(), ComponentType.ReadOnly<UnitSeatTeam>());
+            using var units = query.ToEntityArray(Allocator.Temp);
+            using var values = query.ToComponentDataArray<Health>(Allocator.Temp);
+            using var owners = query.ToComponentDataArray<UnitSeatTeam>(Allocator.Temp);
+            for (int i = 0; i < units.Length; i++)
+            {
+                var seat = Seats[owners[i].SeatIndex];
+                if (seat.FirstHit > 0) continue;
+                if (health.TryGetValue(units[i], out var before) && before > values[i].Current)
+                    seat.FirstHit = tick;
+                health[units[i]] = values[i].Current;
+            }
+        }
+
+        void ObserveFactories(EntityManager manager, Entity match, uint tick)
+        {
+            foreach (var receipt in manager.GetBuffer<FactoryRetoolReceipt>(match, true))
+            {
+                var order = receipt.Order;
+                if (receipt.Rejection != FactoryRetoolRejection.None || order.Id == 0) continue;
+                var command = receipt.Command;
+                if (receipt.Tick != tick || order.Id != command.NewOrderId || order.ProducerId != command.FactorySimId ||
+                    (order.Kind == WorkKind.Production ? order.UnitId != command.TargetUnitId :
+                        order.Kind != WorkKind.FactoryUpgrade || order.UpgradeTier != command.UpgradeBaseTier))
+                    throw new InvalidOperationException($"Tick {tick}: inconsistent receipt for order {order.Id}.");
+                var accepted = FactoryOrderOutcome.FromReceipt(receipt);
+                factoryOrders.Add(order.Id, accepted);
+                var seat = Seats[order.SeatIndex];
+                // A replacement can pay the remaining balance after an exit change.
+                // Compare with the still-active order before applying this tick's cancellations.
+                if (order.Kind == WorkKind.Production && seat.Orders.Exists(p =>
+                    p.Order.ProducerId == order.ProducerId && p.Order.Status == WorkStatus.Active &&
+                    p.Order.UnitId == order.UnitId && !p.Order.Position.Equals(order.Position)))
+                    seat.ExitRelocations.Add(order.Id);
+                seat.Orders.Add(accepted);
+            }
+
+            var deliveries = manager.GetBuffer<ProductionDelivery>(match, true);
+            foreach (var delivery in deliveries)
+            {
+                if (!deliveredOrders.Add(delivery.OrderId) || !spawned.Add(delivery.SimId) ||
+                    delivery.Unit == Entity.Null || manager.GetComponentData<SimId>(delivery.Unit).Value != delivery.SimId)
+                    throw new InvalidOperationException($"Tick {tick}: invalid delivery {delivery.OrderId}/{delivery.SimId}.");
+                // Core production has no factory receipt and cannot contribute a reinforcement.
+                if (!factoryOrders.TryGetValue(delivery.OrderId, out var accepted)) continue;
+                if (manager.GetComponentData<UnitSeatTeam>(delivery.Unit).SeatIndex != accepted.Order.SeatIndex ||
+                    manager.GetComponentData<UnitIdentity>(delivery.Unit).UnitId != accepted.Order.UnitId)
+                    throw new InvalidOperationException($"Tick {tick}: wrong owner or product for order {delivery.OrderId}.");
+            }
+            foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
+            {
+                if (!factoryOrders.TryGetValue(order.Id, out var result) || result.Order.Status > WorkStatus.Paused) continue;
+                var previous = result.Order;
+                if (previous.SeatIndex != order.SeatIndex || previous.ProducerId != order.ProducerId ||
+                    previous.UnitId != order.UnitId || previous.Kind != order.Kind ||
+                    order.InvestedMass < previous.InvestedMass || order.InvestedEnergy < previous.InvestedEnergy)
+                    throw new InvalidOperationException($"Tick {tick}: inconsistent factory order {order.Id}.");
+                var seat = Seats[order.SeatIndex];
+                result.Settle(order, tick, deliveries, seat.End);
+                if (order.Kind != WorkKind.Production) continue;
+                if ((order.Status == WorkStatus.Complete) != (result.DeliveryTick == tick))
+                    throw new InvalidOperationException($"Tick {tick}: completion and spawn disagree for order {order.Id}.");
+                if (result.DeliveryTick != tick || result.Payments.Count == 0 || seat.ExitRelocations.Contains(order.Id))
+                    continue;
+                if (catalog.Value.TryGetById(order.UnitId, out var product) && !product.Identity.IsStructure &&
+                    !product.Identity.IsCommandCore && product.Identity.Role != TacticalRole.ReconSensor &&
+                    product.Weapon.Mode != WeaponMode.None && product.Weapon.Damage > 0)
+                    seat.CombatDeliveries.Add(result);
+            }
+        }
+    }
+}

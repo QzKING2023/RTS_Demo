@@ -10,7 +10,24 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas }
+    // Preserve the serialized versions, including the reserved value for the full Atlas rules.
+    public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas, Reinforcements }
+
+    public static class AtlasOpeningVersions
+    {
+        public static bool TracksMineIncome(this AtlasOpeningVersion version) =>
+            version is AtlasOpeningVersion.Spectator or AtlasOpeningVersion.Reinforcements;
+
+        public static bool SearchesDeposits(this AtlasOpeningVersion version) =>
+            version == AtlasOpeningVersion.SearchOnly || version.TracksMineIncome();
+
+        public static bool ReservesMineFunds(this AtlasOpeningVersion version) =>
+            version == AtlasOpeningVersion.BudgetOnly || version.TracksMineIncome();
+
+        public static bool IsSupported(this AtlasOpeningVersion version) =>
+            version is AtlasOpeningVersion.LegacyC0 or AtlasOpeningVersion.SearchOnly or AtlasOpeningVersion.BudgetOnly ||
+            version.TracksMineIncome();
+    }
 
     public struct AtlasOpeningPolicy : IComponentData
     {
