@@ -75,7 +75,9 @@ namespace RtsDemo.Tests
         [TestCase(35, true, AtlasOpeningVersion.Spectator)]
         [TestCase(105, false, AtlasOpeningVersion.Spectator)]
         [TestCase(35, true, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(35, true, AtlasOpeningVersion.Encounters)]
         [TestCase(105, false, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(105, false, AtlasOpeningVersion.Encounters)]
         public void FirstGeneratorReportsOnlyWhenItUsesMineFunds(int mass, bool emergency, AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106);
@@ -94,8 +96,11 @@ namespace RtsDemo.Tests
         [TestCase(34, 120, false, AtlasOpeningVersion.BudgetOnly)]
         [TestCase(35, 120, true, AtlasOpeningVersion.BudgetOnly)]
         [TestCase(35, 119, false, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(35, 119, false, AtlasOpeningVersion.Encounters)]
         [TestCase(34, 120, false, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(34, 120, false, AtlasOpeningVersion.Encounters)]
         [TestCase(35, 120, true, AtlasOpeningVersion.Reinforcements)]
+        [TestCase(35, 120, true, AtlasOpeningVersion.Encounters)]
         public void MineNeedsBothStocksAtAcceptance(int mass, int energy, bool expected, AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 109);
@@ -111,7 +116,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AcceptedMineConsumesItsCostOnlyOnceAndReleasesTheReserve([Values(35, 70)] int mass,
-            [Values(AtlasOpeningVersion.BudgetOnly, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.BudgetOnly, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 108, 109, 109, 109, 109);
             seat.StartingMass = mass;

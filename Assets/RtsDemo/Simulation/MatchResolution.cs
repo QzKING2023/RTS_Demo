@@ -32,7 +32,8 @@ namespace RtsDemo.Simulation
         public static void Apply(NativeList<Body> bodies,NativeList<Impact> impacts,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
             ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy,
-            DynamicBuffer<SeatLedger> ledger, ref MatchState match)
+            DynamicBuffer<SeatLedger> ledger, ref MatchState match,
+            DynamicBuffer<Projectile> shots, DynamicBuffer<ProjectileEvidence> trace)
         {
             ResolveDeaths(bodies, seats, ledger, ref match);
             impacts.AsArray().Sort();
@@ -47,10 +48,17 @@ namespace RtsDemo.Simulation
                     var shield = shields[b.Entity];
                     if (shield.Current <= 0 || impact.Time >= shield.PoweredSeconds) continue;
                     Absorb(b,impact.Damage,match.Tick,shields,economies,hasEconomy,source,ledger);
+                    if (trace.IsCreated)
+                        ProjectileEvidence.Record(trace, ProjectileEvent.Intercepted, match.Tick,
+                            shots[impact.ShotSlot], b, shield.Current - shields[b.Entity].Current);
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
+                float previous = b.Hp;
                 Damage(ref b, impact.Damage, source, ledger);
+                if (trace.IsCreated)
+                    ProjectileEvidence.Record(trace, ProjectileEvent.Hit, match.Tick,
+                        shots[impact.ShotSlot], b, previous - math.max(0, b.Hp));
                 bodies[impact.Victim] = b;
                 if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
                     ResolveDeaths(bodies, seats, ledger, ref match);

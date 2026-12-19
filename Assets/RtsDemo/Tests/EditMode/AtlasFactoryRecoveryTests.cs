@@ -12,8 +12,7 @@ namespace RtsDemo.Tests
 {
     public class AtlasFactoryRecoveryTests
     {
-        static CombatTestWorld ProductionLine(float mass = 210, float energy = 720,
-            AtlasOpeningVersion version = AtlasOpeningVersion.Reinforcements)
+        static CombatTestWorld ProductionLine(AtlasOpeningVersion version, float mass = 210, float energy = 720)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 108, 109, 109, 109, 109, 111, 113);
             seat.StartingMass = mass;
@@ -31,6 +30,7 @@ namespace RtsDemo.Tests
         [TestCase(AtlasOpeningVersion.BudgetOnly, false)]
         [TestCase(AtlasOpeningVersion.Spectator, false)]
         [TestCase(AtlasOpeningVersion.Reinforcements, true)]
+        [TestCase(AtlasOpeningVersion.Encounters, true)]
         public void EarlierAndLargeMatchOpeningsKeepTheirOriginalWorkBuffer(AtlasOpeningVersion version, bool large)
         {
             using var world = ProductionLine(version: version);
@@ -45,9 +45,9 @@ namespace RtsDemo.Tests
             Assert.That(world.Events.Any(e => e.UnitId == 108 && e.ValidFields.HasFlag(AiEventFields.PrivatePlan)), Is.False);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void AHumanOrderIsUnaffectedEvenIfAnotherSeatUsesReinforcements(bool opposingAi)
+        [Test]
+        public void AHumanOrderIsUnaffectedEvenIfAnotherSeatUsesReinforcements([Values] bool opposingAi,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var world = new CombatTestWorld(new[]
             {
@@ -55,7 +55,7 @@ namespace RtsDemo.Tests
             }, 40, 15);
             world.Place(world.Units[1], 18, 22);
             if (opposingAi) world.EnableAi(42, 4);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
             {
                 FactorySimId = 2, NewOrderId = 1, TargetUnitId = 111, ExitPosition = new float2(22, 22)
@@ -74,11 +74,11 @@ namespace RtsDemo.Tests
             Assert.That(world.Orders.AsNativeArray().ToArray().Single(o => o.Id == 1), Is.EqualTo(pending));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ClearingABlockedExitCannotDeliverFromADeadFactory(bool clearBeforeSettlement)
+        [Test]
+        public void ClearingABlockedExitCannotDeliverFromADeadFactory([Values] bool clearBeforeSettlement,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            using var world = ProductionLine();
+            using var world = ProductionLine(opening);
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             void Step()
@@ -123,11 +123,11 @@ namespace RtsDemo.Tests
             });
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void AHitOnTheLastPaymentTickPreservesOnlyAnAlreadySpawnedUnit(bool blocked)
+        [Test]
+        public void AHitOnTheLastPaymentTickPreservesOnlyAnAlreadySpawnedUnit([Values] bool blocked,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            using var world = ProductionLine();
+            using var world = ProductionLine(opening);
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             void Step()
@@ -156,7 +156,8 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AHitAfterSettlementCancelsOnlyTheFactoryOrderWhileTheCoreTrainsAnEngineer()
+        public void AHitAfterSettlementCancelsOnlyTheFactoryOrderWhileTheCoreTrainsAnEngineer(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 107, 108, 109, 109, 109, 109, 111, 113);
             using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
@@ -164,7 +165,7 @@ namespace RtsDemo.Tests
             world.Place(world.Units[1], 10, 22);
             world.Place(world.Units[2], 22, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             world.Manager.AddBuffer<ProductionDelivery>(world.Match);
             for (int i = 0; i < 15; i++) world.StepAiFull();
             var orders = world.Orders.AsNativeArray().ToArray();
@@ -203,9 +204,10 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AnAvailableCoreCanStartRebuildingEvenWhenTheEngineerWasAlsoLost()
+        public void AnAvailableCoreCanStartRebuildingEvenWhenTheEngineerWasAlsoLost(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            using var world = ProductionLine();
+            using var world = ProductionLine(opening);
             for (int i = 0; i < 15; i++) world.StepAiFull();
             Assert.That(world.Orders.AsNativeArray().ToArray().Single(o => o.Kind == WorkKind.Production).InvestedMass, Is.Positive);
             world.Kill(1);
@@ -224,7 +226,8 @@ namespace RtsDemo.Tests
 
         [Test]
         public void OnlyAVisibleBuildingCanDisplaceARebuild(
-            [Values((ushort)108, (ushort)109)] ushort product, [Values] bool paid)
+            [Values((ushort)108, (ushort)109)] ushort product, [Values] bool paid,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             using var game = new CombatTestWorld(new[]
             {
@@ -234,7 +237,7 @@ namespace RtsDemo.Tests
             }, 40, 15, deposits: new[] { new int2(2, 5) });
             game.Place(game.Units[2], 10, 22);
             game.EnableAi(42, 0);
-            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = opening });
             game.StepAiFull();
             game.StepFull(14);
             if (product == 108) game.Kill(3);
@@ -285,7 +288,8 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void WhenEveryLocalSiteIsOccupiedTheBuildersWaitForAnOpeningDespiteHavingFunds()
+        public void WhenEveryLocalSiteIsOccupiedTheBuildersWaitForAnOpeningDespiteHavingFunds(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             var seat = CombatTestWorld.Funded(0, 0, 0, 101, 106, 107, 108, 109, 109, 109, 109, 109, 109);
             using var world = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 36, 4) }, 40, 15,
@@ -299,7 +303,7 @@ namespace RtsDemo.Tests
             };
             for (int i = 0; i < cells.Length; i++) world.Place(world.Units[i], cells[i].x * 4 + 2, cells[i].y * 4 + 2);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             for (int i = 0; i < 15; i++) world.StepAiFull();
             Assert.That(world.Orders.AsNativeArray().ToArray().Single(o => o.Kind == WorkKind.Production).InvestedMass, Is.Positive);
             world.Kill(3);
@@ -327,9 +331,10 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LosingAllGenerationAndTheOnlyFactoryWithoutEnoughChargeLeavesTheSeatWaiting()
+        public void LosingAllGenerationAndTheOnlyFactoryWithoutEnoughChargeLeavesTheSeatWaiting(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            using var world = ProductionLine(energy: 0);
+            using var world = ProductionLine(opening, energy: 0);
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             var seat = observer.Seats[0];
@@ -365,7 +370,8 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AFactoryCompletedAndLostBetweenDecisionsStillReportsItsRebuildDelay()
+        public void AFactoryCompletedAndLostBetweenDecisionsStillReportsItsRebuildDelay(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 107, 109, 109, 109, 109);
             seat.StartingMass = 35;
@@ -373,7 +379,7 @@ namespace RtsDemo.Tests
                 40, 15, deposits: new[] { new int2(2, 5) });
             world.Place(world.Units[2], 10, 22);
             world.EnableAi(42, 0);
-            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = opening });
             for (int i = 0; i < 90; i++) world.StepAiFull();
             var built = world.Orders.AsNativeArray().ToArray().Single(o => o.UnitId == 108);
             Assert.That(built.Status, Is.EqualTo(WorkStatus.Complete));
@@ -393,9 +399,10 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void MiningRestoresTheRebuildBudgetAndTheBuilderStartsWithoutAnotherPrompt()
+        public void MiningRestoresTheRebuildBudgetAndTheBuilderStartsWithoutAnotherPrompt(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            using var world = ProductionLine(mass: 0);
+            using var world = ProductionLine(opening, mass: 0);
             var observer = new AtlasSettlementObserver();
             observer.Attach(world.Manager, world.Match);
             var seat = observer.Seats[0];
@@ -449,9 +456,10 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LosingTheOnlyFactoryStopsItsOrderAndTheReplacementDeliversANewUnit()
+        public void LosingTheOnlyFactoryStopsItsOrderAndTheReplacementDeliversANewUnit(
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(1, 42, opening);
             using var game = new SpectatorEntryFixture(config);
             var manager = game.Manager;
             AtlasOpeningFixture.Isolate(manager, game.Match, config, 0);

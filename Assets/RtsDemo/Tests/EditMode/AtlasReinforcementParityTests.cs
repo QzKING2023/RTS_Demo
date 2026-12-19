@@ -11,10 +11,11 @@ namespace RtsDemo.Tests
     {
         [Test, Timeout(1200000)]
         public void OrdinaryBattleMatchesFixedBatchUntilLimitOrVictory(
-            [Values(1, 2, 3, 4)] int size, [Values(42u, 20261218u)] uint seed)
+            [Values(1, 2, 3, 4)] int size, [Values(42u, 20261218u)] uint seed,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
             const int limit = 180 * MatchState.TickRate;
-            var config = AtlasOpeningFixture.Config(size, seed, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(size, seed, opening);
             var live = new AtlasSettlementObserver();
             var expected = new List<TickDigest>();
             MatchState end;
@@ -36,6 +37,14 @@ namespace RtsDemo.Tests
                     evidence.Write(config, -1, end);
                     activity.Write(config, -1, index);
                     evidence.CheckSettlement();
+                    if (opening == AtlasOpeningVersion.Encounters)
+                    {
+                        string seat = $"{config.MapPreset} seed={seed} seat={index}";
+                        Assert.That(live.Seats[index].FirstIncomeTick, Is.InRange(1u, 1800u), seat);
+                        Assert.That(evidence.Second, Is.Not.Null, seat);
+                        Assert.That(evidence.Proof.Minimum, Is.GreaterThan(.1), seat);
+                        Assert.That(activity.LongestUnexplained(index), Is.LessThan(450u), seat);
+                    }
                 }
             }
 

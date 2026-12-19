@@ -25,9 +25,10 @@ namespace RtsDemo.Tests
 
         [Test]
         public void EachSeatFundsCombatDeliveriesBeforeDamage(
-            [Range(1, 4)] int size, [Values(42u, 20261218u)] uint seed, [Values(0, 1)] int team)
+            [Range(1, 4)] int size, [Values(42u, 20261218u)] uint seed, [Values(0, 1)] int team,
+            [Values(AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion opening)
         {
-            var config = AtlasOpeningFixture.Config(size, seed, AtlasOpeningVersion.Reinforcements);
+            var config = AtlasOpeningFixture.Config(size, seed, opening);
             using var game = new SpectatorEntryFixture(config);
             AtlasOpeningFixture.Isolate(game.Manager, game.Match, config, team);
             var observer = new AtlasSettlementObserver();

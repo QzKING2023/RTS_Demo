@@ -30,7 +30,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasReportsInsufficientFundsWithoutStartingUnpaidConstruction(
-            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109);
             seat.StartingMass = 34;
@@ -48,7 +48,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasRebuildsItsOnlyMineAndRecordsTheActualIncomeGap(
-            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 3, 5, 101, 106, 109, 109, 109);
@@ -74,7 +74,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasSearchChangesStanceWhenTheClosestOneIsBlocked(
-            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)]
             AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
@@ -138,7 +138,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasSearchKeepsApproachingALostContactWithoutReadingHiddenOccupation(
-            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)]
             AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
@@ -174,7 +174,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasSearchFindsAnUnknownDepositAndStartsConstructionWithFunding(
-            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
             var seat = CombatTestWorld.Funded(0, 8, 7, 101, 106, 109, 109, 109);
@@ -240,7 +240,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void OnlyOneEngineerTravelsToRebuildAndANewPlanSurvivesLossEnRoute([Values] bool loseBuilder,
-            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)]
             AtlasOpeningVersion version)
         {
             var lost = new int2(3, 9);
@@ -291,7 +291,7 @@ namespace RtsDemo.Tests
 
         [Test]
         public void AtlasExpandsOnReachableLandWhenTheNearerDepositIsAcrossWater(
-            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Reinforcements)] AtlasOpeningVersion version)
+            [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var home = new int2(2, 5);
             var island = new int2(7, 5);
@@ -303,7 +303,7 @@ namespace RtsDemo.Tests
                 deposits: new[] { home, island, inland });
             w.Place(w.Units[1], 6, 26);
             w.EnableAi(42, 0);
-            if (version == AtlasOpeningVersion.Reinforcements)
+            if (version.Reinforces())
                 w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepFull(15);
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));

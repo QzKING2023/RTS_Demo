@@ -4,7 +4,7 @@
 
 **先做四份规格，交付一场能重开的 Windows 1v1。** 之后再用三份规格完成多人对局和观战版验收。正式 Atlas 继续沿用计划书的七步顺序，暂分为十七份。[原图开矿](first-mine.md)和[第二处矿和连续增援](second-mine.md)均已通过设计者验收。其余规格按实测结果调整，暂不提前建票。
 
-设计者已确认总计划、拆分方向和 AI 开发顺序。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不开展 Transformer 训练与接入。[首份开矿规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92)的验收提交是 `a43f0f6`。[第二份规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)的验收提交是本地 `codex/97-integration` 的 `8fbfb38`。第三份“矿区遭遇和换路反攻”将从这份基线继续，尚未启动。
+设计者已确认总计划、拆分方向和 AI 开发顺序。先完成三个阵营的普通 AI，全部通过验收后再开发高级 AI。当前不开展 Transformer 训练与接入。[首份开矿规格 #92](https://github.com/QzKING2023/RTS_Demo/issues/92)的验收提交是 `a43f0f6`。[第二份规格 #97](https://github.com/QzKING2023/RTS_Demo/issues/97)的验收提交是本地 `codex/97-integration` 的 `8fbfb38`。[第三份规格 #102](https://github.com/QzKING2023/RTS_Demo/issues/102)从文档交接提交 `6715c02` 继续，正在本地 `codex/102-integration` 实现。
 
 <a id="workflow"></a>
 

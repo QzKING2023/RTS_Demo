@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    public class ProjectileEvidenceTests
+    {
+        static CombatTestWorld Duel()
+        {
+            var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 1, 1, 101, 111),
+                CombatTestWorld.Funded(4, 20, 1, 101, 111)
+            }, width: 22);
+            game.Place(game.Units[1], 36, 18);
+            game.Place(game.Units[3], 44, 18);
+            foreach (var unit in game.Units)
+            {
+                var p = game.Manager.GetComponentData<UnitPose>(unit).Position;
+                game.Manager.SetComponentData(unit, new LandOrder
+                {
+                    HasGoal = true, GoalCell = (int2)math.floor(p / 4), HasDestination = true, Destination = p
+                });
+            }
+            game.Manager.SetComponentData(game.Units[3], new WeaponState { NextFireTick = uint.MaxValue });
+            return game;
+        }
+
+        [Test]
+        public void ShieldCollapseDoesNotCountTheBlockedProjectileAsAHullHit()
+        {
+            using var game = EnergyShieldTests.ShieldWorld();
+            game.Manager.AddBuffer<ProjectileEvidence>(game.Match);
+            var shieldBody = game.Units[1];
+            float hp = game.Manager.GetComponentData<Health>(shieldBody).Current;
+            EnergyShieldTests.Shoot(game, 2, 10);
+            EnergyShieldTests.Shoot(game, 1, 50);
+            game.StepEconomy();
+            var events = game.Manager.GetBuffer<ProjectileEvidence>(game.Match, true).AsNativeArray().ToArray();
+            Assert.That(events.Select(e => (e.Shot, e.Kind, e.Damage)), Is.EqualTo(new[]
+            {
+                // Only the second round goes through, hitting the core and splashing the shield generator.
+                (1u, ProjectileEvent.Intercepted, 30f), (2u, ProjectileEvent.Hit, 10f), (2u, ProjectileEvent.Hit, 10f)
+            }));
+            Assert.That(events[0].Target, Is.EqualTo(game.Manager.GetComponentData<SimId>(game.Units[1]).Value));
+            Assert.That(events[1].Target, Is.EqualTo(game.Manager.GetComponentData<SimId>(game.Units[0]).Value));
+            Assert.That(events[2].Target, Is.EqualTo(events[0].Target));
+            Assert.That(game.Manager.GetComponentData<Health>(shieldBody).Current, Is.EqualTo(hp - 10));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheFinalShotMayMissAfterContactIsLostAndCannotRevealExtraDamage(bool moveTarget)
+        {
+            using var game = Duel();
+            var m = game.Manager;
+            m.AddBuffer<ProjectileEvidence>(game.Match);
+            m.SetComponentData(game.Units[3], new Health { Current = 12 });
+            while (game.State.NextShotId == 0 && game.State.Tick < 30) game.Step();
+            var launch = m.GetBuffer<ProjectileEvidence>(game.Match, true).AsNativeArray().ToArray().Single();
+            Assert.That(launch.Kind, Is.EqualTo(ProjectileEvent.Launch));
+            game.Place(game.Units[1], 10, 18);
+            if (moveTarget) game.Place(game.Units[3], 44, 28);
+            var events = new List<ProjectileEvidence>();
+            for (int i = 0; i < 30; i++)
+            {
+                game.Step();
+                foreach (var e in m.GetBuffer<ProjectileEvidence>(game.Match, true)) events.Add(e);
+                Assert.That(m.GetComponentData<WeaponState>(game.Units[1]).TargetId, Is.Zero);
+            }
+            Assert.That(m.GetBuffer<Projectile>(game.Match).Length, Is.Zero);
+            Assert.That(m.GetBuffer<SeatLedger>(game.Match)[0].TotalDamageDealt, Is.EqualTo(moveTarget ? 0 : 12));
+            Assert.That(events.Count, Is.EqualTo(moveTarget ? 0 : 1));
+            if (moveTarget) return;
+            var hit = events.Single();
+            Assert.That((hit.Shot, hit.Kind, hit.Contact, hit.Damage, hit.Destroyed),
+                Is.EqualTo((launch.Shot, ProjectileEvent.Hit, IntelMask.None, 12f, true)));
+        }
+
+        [Test]
+        public void EachRealShotAndSettledHitIsReportedOnceWithoutChangingCombat()
+        {
+            using var control = Duel();
+            using var observed = Duel();
+            var manager = observed.Manager;
+            manager.AddBuffer<ProjectileEvidence>(observed.Match);
+            var events = new List<ProjectileEvidence>();
+            var expected = new List<TickDigest>();
+            var actual = new List<TickDigest>();
+            for (int t = 1; t <= 60; t++)
+            {
+                control.Step();
+                observed.Step();
+                expected.Add(TickDigest.Capture(control.Manager, control.Match));
+                actual.Add(TickDigest.Capture(manager, observed.Match));
+                foreach (var e in manager.GetBuffer<ProjectileEvidence>(observed.Match, true))
+                {
+                    Assert.That(e.Tick, Is.EqualTo(t));
+                    events.Add(e);
+                }
+            }
+            Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+            Assert.That(manager.HasComponent<Wreckage>(observed.Units[3]), Is.True);
+            Assert.That(events.Select(e => e.Kind), Is.EqualTo(new[]
+            {
+                ProjectileEvent.Launch, ProjectileEvent.Hit, ProjectileEvent.Launch, ProjectileEvent.Hit
+            }));
+            var source = manager.GetComponentData<SimId>(observed.Units[1]).Value;
+            var target = manager.GetComponentData<SimId>(observed.Units[3]).Value;
+            foreach (var e in events)
+            {
+                Assert.That(e.Source, Is.EqualTo(source));
+                Assert.That(e.Seat, Is.Zero);
+                Assert.That(e.Target, Is.EqualTo(target));
+                Assert.That(e.Contact & IntelMask.Optical, Is.EqualTo(IntelMask.Optical));
+            }
+            Assert.That(events[1].Shot, Is.EqualTo(events[0].Shot));
+            Assert.That(events[3].Shot, Is.EqualTo(events[2].Shot).And.Not.EqualTo(events[0].Shot));
+            Assert.That(events.Select(e => e.Damage), Is.EqualTo(new[] { 0f, 70f, 0f, 70f }));
+            Assert.That(events.Select(e => e.Destroyed), Is.EqualTo(new[] { false, false, false, true }));
+        }
+    }
+}

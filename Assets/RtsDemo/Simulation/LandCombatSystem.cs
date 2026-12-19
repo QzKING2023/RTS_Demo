@@ -328,6 +328,7 @@ namespace RtsDemo.Simulation
             bool beamKilledAny=false, seatEliminated=false;
             using var resizedMothers=new NativeList<int>(Allocator.Temp);
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
+            if (SystemAPI.TryGetSingletonBuffer<ProjectileEvidence>(out var projectiles)) projectiles.Clear();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
             bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
             var lances = SystemAPI.GetSingletonBuffer<LaserLance>();
@@ -382,6 +383,9 @@ namespace RtsDemo.Simulation
                             TargetDomains = weapon.TargetDomains, Waterborne = weapon.Waterborne,
                             Gravity = weapon.Gravity, Lifetime = weapon.Gravity > 0 ? duration + 1f : duration + 1f / MatchState.TickRate,
                             Damage = weapon.Damage, SplashRadius = weapon.SplashRadius });
+                        if (projectiles.IsCreated)
+                            ProjectileEvidence.Record(projectiles, ProjectileEvent.Launch, match.Tick,
+                                shots[shots.Length - 1], bodies[target]);
                         b.Weapon.NextFireTick = match.Tick + (uint)weapon.ReloadTicks;
                     }
                 }
@@ -404,7 +408,8 @@ namespace RtsDemo.Simulation
                     reader.EndForEachIndex();
                 }
             }
-            MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match);
+            MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match,
+                shots, projectiles);
             for (int i = shots.Length-1; i >= 0; i--)
                 if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
             if (SystemAPI.TryGetSingletonBuffer<LatticeLink>(out var linksBuffer))
