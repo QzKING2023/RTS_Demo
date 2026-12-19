@@ -83,7 +83,7 @@ namespace RtsDemo.Tests
                 Invariant($"{e.TotalMassOverflowLoss:F6},{e.TotalEnergyOverflowLoss:F6},{e.TotalMassRetoolLoss:F6},{e.TotalEnergyRetoolLoss:F6},{e.MassStored:F6},{e.EnergyStored:F6}"));
             foreach (var order in row.CombatDeliveries)
             {
-                var paid = order.Payments.Where(t => t.Tick >= p.Start && t.Tick <= p.End).Sum(t => (double)t.Mass);
+                var paid = p.ChargeFor(order);
                 TestContext.WriteLine(Invariant($"combatDelivery,{key},{Round(order)},{order.TransferredMass:F6},{order.TransferredEnergy:F6},{paid:F6}"));
             }
         }
