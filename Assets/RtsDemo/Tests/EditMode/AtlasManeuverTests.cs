@@ -284,11 +284,10 @@ namespace RtsDemo.Tests
             Assert.That(attack.Choice.Observation.UnitId, Is.EqualTo(101), "主力地面武器只能攻击已确认的兼容目标");
         }
 
-        [Test]
-        public void SustainedPressureWithoutAdvanceBreaksOffEvenBeforeTheFirstCasualty()
+        static CombatTestWorld BlockedRamp()
         {
             var config = AtlasOpeningFixture.Config(1, 42, AtlasOpeningVersion.Encounters);
-            using var game = new CombatTestWorld(config.BuildMap(), new MatchSetup
+            var game = new CombatTestWorld(config.BuildMap(), new MatchSetup
             {
                 Seats = new[]
                 {
@@ -309,6 +308,63 @@ namespace RtsDemo.Tests
             }
             Guard(game, 12, 282, 130);
             Guard(game, 13, 170, 198);
+            return game;
+        }
+
+        [Test]
+        public void AColumnBlockedAtDepartureRegroupsAfterSustainedOrdersWithoutCoveringOneCell()
+        {
+            using var game = BlockedRamp();
+            uint started = 0;
+            int wave = 0, observations = 0;
+            var initial = new Dictionary<uint, float2>();
+            while (game.State.Tick < 3800 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                var pair = orders.Where(o => o.Actor is 2 or 3).ToArray();
+                if (started == 0)
+                {
+                    if (!pair.Any(o => o.Task == AtlasTacticalTask.Advance)) continue;
+                    started = game.State.Tick;
+                    wave = pair[0].Choice.Wave;
+                    Assert.That(pair.All(o => o.Written && o.Command.HasGoal && o.Task == AtlasTacticalTask.Advance), Is.True);
+                    // 原图故障对照。首个推进命令生效后，把同一批八座发电厂移到出发处。
+                    // 每辆车四周各有一道实体障碍，不改车辆命令、视野、武器或地形。
+                    int blocker = 4;
+                    foreach (var order in pair)
+                    {
+                        initial.Add(order.Actor, order.Position);
+                        foreach (var offset in new[] { new float2(1, 0), new float2(-1, 0), new float2(0, 1), new float2(0, -1) })
+                        {
+                            var point = order.Position + offset * 1.45f;
+                            game.Place(game.Units[blocker++], point.x, point.y);
+                        }
+                    }
+                }
+                Assert.That(pair, Has.Length.EqualTo(2));
+                Assert.That(pair.All(o => o.Choice.Wave == wave &&
+                    math.distance(o.Position, initial[o.Actor]) < game.Map.CellSize), Is.True);
+                if (pair.All(o => o.Task == AtlasTacticalTask.Regroup && o.Reason == AtlasTacticalReason.Stalled))
+                {
+                    TestContext.WriteLine($"第 {started} 刻出发，连续 {observations} 次看到两名成员受阻，第 {game.State.Tick} 刻重整。");
+                    Assert.That(observations, Is.GreaterThanOrEqualTo(30));
+                    Assert.That(game.State.Tick - started, Is.InRange(450u, 495u));
+                    return;
+                }
+                Assert.That(pair.All(o => o.Task == AtlasTacticalTask.Advance && o.Command.HasGoal &&
+                    o.Choice.Observation.Mask.HasFlag(IntelMask.Optical)), Is.True, $"第 {game.State.Tick} 刻");
+                observations++;
+                if (game.State.Tick - started > 495) break;
+            }
+            Assert.Fail($"第 {started} 刻开始推进，两名成员持续受阻 {observations} 次，仍未重整。");
+        }
+
+        [Test]
+        public void SustainedPressureWithoutAdvanceBreaksOffEvenBeforeTheFirstCasualty()
+        {
+            using var game = BlockedRamp();
             using var export = new AtlasEncounterExport("107-stalled");
             export.Sample(game.Manager, game.Match);
             uint started = 0, recalled = 0, lastApproach = 0;
