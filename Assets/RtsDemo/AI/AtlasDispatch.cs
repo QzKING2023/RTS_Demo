@@ -5,13 +5,6 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    // The influence map belongs to one match and one seat. Its tactical history
-    // survives a new DoctrineContext, never a new match.
-    internal sealed partial class AtlasTacticalMemory
-    {
-        internal AtlasTacticalObservation? LastSeen;
-    }
-
     internal sealed class AtlasDispatch
     {
         internal readonly DoctrineContext Context;
@@ -28,7 +21,7 @@ namespace RtsDemo.AI
             Context = c;
             tracing = c.Manager.HasBuffer<AtlasTacticalDecision>(c.Match);
             Plan = plan;
-            Memory = c.Observation.Influence.Tactics ??= new AtlasTacticalMemory();
+            Memory = c.Observation.Influence.Tactics;
             foreach (var unit in c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex || unit.Definition.Combat.MoveSpeed <= 0 ||
@@ -52,12 +45,20 @@ namespace RtsDemo.AI
                 Contacts.Add(observed);
                 if (tracing) c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match).Add(observed);
             }
+            if (Memory.LastSeen is { } history)
+            {
+                if (c.Observation.Influence.Visible(c.Cell(history.Position), c.Tick))
+                    Memory.LastSeen = null;
+                else if (tracing)
+                    c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match).Add(history);
+            }
         }
 
         internal static void Run(DoctrineContext c, StrategicPlan plan)
         {
             var d = new AtlasDispatch(c, plan);
             AtlasDefense.Assign(d);
+            AtlasManeuver.Assign(d);
             AtlasVanguard.Assign(d);
             AtlasMainForce.Assign(d);
             foreach (var unit in d.Members)

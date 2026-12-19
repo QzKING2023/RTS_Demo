@@ -97,6 +97,91 @@ namespace RtsDemo.Tests
             Assert.That(Trace<AtlasTacticalObservation>(game), Is.Empty);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LossBetweenDecisionsStopsNewLocksAndLeavesOnlyTheLastObservedPoint(bool reacquire)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 5, 101, 111, 113),
+                CombatTestWorld.Funded(4, 38, 5, 101, 102)
+            }, 42, 12);
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasTacticalTrace.Attach(game.Manager, game.Match);
+            game.Place(game.Units[1], 76, 22);
+            game.Place(game.Units[2], 64, 22);
+            var tank = game.Units[1];
+            var enemy = game.Units[4];
+            game.Manager.SetComponentData(enemy, new WeaponState { NextFireTick = uint.MaxValue });
+
+            // Only the scripted opponent is moved. The tank can fire at range 16,
+            // its optics reach 10 and the scout's radar reaches 26.
+            void TargetAt(float x)
+            {
+                game.Place(enemy, x, 22);
+                game.Manager.SetComponentData(enemy, new LandOrder
+                {
+                    HasGoal = true, GoalCell = new int2((int)(x / 4), 5), HasDestination = true,
+                    Destination = new float2(x, 22)
+                });
+            }
+            void Through(uint tick)
+            {
+                while (game.State.Tick < tick)
+                {
+                    game.Step();
+                    game.Ai.Update();
+                }
+            }
+            TargetAt(84);
+            Through(15);
+            var visual = Trace<AtlasTacticalObservation>(game).Single();
+            Assert.That(visual.Mask.HasFlag(IntelMask.Optical), Is.True);
+            Assert.That(visual.UnitId, Is.EqualTo(102));
+            Assert.That(visual.Health, Is.Positive);
+            TargetAt(89.5f);
+            Through(30);
+            var signal = Trace<AtlasTacticalObservation>(game).Single(x => !x.History);
+            Assert.That(signal.Mask, Is.EqualTo(IntelMask.Radar));
+            Assert.That((signal.UnitId, signal.Health, signal.Elevation), Is.EqualTo(((ushort)0, 0f, 0f)));
+            Assert.That(game.Manager.GetComponentData<WeaponState>(tank).TargetId, Is.EqualTo(5u));
+            var shot = Trace<Projectile>(game).Single(x => x.SourceId == 2 && x.LaunchTick > 15);
+            TargetAt(93);
+            Through(31);
+            Assert.That(math.distance(game.Pose(1).Position, game.Pose(4).Position), Is.LessThan(16));
+            Assert.That(game.Manager.GetComponentData<TeamIntel>(enemy).Team0.Mask, Is.EqualTo(IntelMask.None));
+            Assert.That(game.Manager.GetComponentData<WeaponState>(tank).TargetId, Is.Zero);
+            Assert.That(Trace<Projectile>(game).Any(x => x.ShotId == shot.ShotId), Is.True);
+            if (reacquire) TargetAt(90);
+            else TargetAt(126);
+            Through(45);
+            var observed = Trace<AtlasTacticalObservation>(game);
+            var last = observed.Single(x => x.History);
+            Assert.That(last.ObservedTick, Is.EqualTo(30u));
+            Assert.That(last.Position, Is.EqualTo(new float2(89.5f, 22)));
+            Assert.That(last.Velocity, Is.EqualTo(float2.zero));
+            Assert.That((last.UnitId, last.Health, last.Elevation), Is.EqualTo(((ushort)0, 0f, 0f)));
+            var scout = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 3);
+            if (reacquire)
+            {
+                var current = observed.Single(x => !x.History);
+                Assert.That(current.Mask, Is.EqualTo(IntelMask.Radar));
+                Assert.That((current.UnitId, current.Health, current.Elevation), Is.EqualTo(((ushort)0, 0f, 0f)));
+                Assert.That(current.Position, Is.EqualTo(new float2(90, 22)));
+                Assert.That(scout.Choice.Observation, Is.EqualTo(current));
+            }
+            else
+            {
+                Assert.That(observed.Length, Is.EqualTo(1));
+                Assert.That(scout.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
+                Assert.That(scout.Choice.Observation, Is.EqualTo(last));
+                Assert.That(scout.Goal, Is.EqualTo(new int2(22, 5)));
+                Assert.That(game.Manager.GetComponentData<WeaponState>(tank).TargetId, Is.Zero);
+                Assert.That(Trace<Projectile>(game).Any(x => x.SourceId == 2 && x.LaunchTick > 30), Is.False);
+            }
+        }
+
         [Test]
         public void OrdinaryMatchesUseEncountersWithoutChangingDedicatedScenarios()
         {
