@@ -432,6 +432,102 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ANewPairCanAssembleOnFreshSightWhileThePreviousWaveReturns()
+        {
+            using var game = Fjord(new ushort[] { 101, 111, 111, 113, 111, 111, 111, 111 }, new ushort[] { 101, 111 });
+            game.Place(game.Units[3], 54, 126);
+            Guard(game, 9, new float2(54, 182));
+            uint departure = 0, retreat = 0;
+            var first = new HashSet<uint>();
+            while (game.State.Tick < 1800 && !game.State.Finished)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                foreach (var order in orders)
+                {
+                    if (order.Task == AtlasTacticalTask.Advance && order.Choice.Wave == 1)
+                    {
+                        if (departure == 0) departure = order.Tick;
+                        first.Add(order.Actor);
+                    }
+                    if (order.Task == AtlasTacticalTask.Regroup && order.Choice.Wave == 1 && retreat == 0)
+                        retreat = order.Tick;
+                }
+                if (departure > 0 && game.State.Tick == departure + 210) Guard(game, 9, new float2(266, 130));
+                if (retreat == 0) continue;
+                if (game.State.Tick == retreat + 15) Guard(game, 9, new float2(54, 182));
+                if (!orders.Any(d => d.Task == AtlasTacticalTask.Regroup && d.Choice.Wave == 1) ||
+                    !Trace<AtlasTacticalObservation>(game).Any(a => !a.History && a.Mask.HasFlag(IntelMask.Optical))) continue;
+
+                var fresh = orders.Where(d => d.Task == AtlasTacticalTask.Assemble && !first.Contains(d.Actor)).ToArray();
+                TestContext.WriteLine($"首轮第 {departure} 刻出发，第 {retreat} 刻撤回。" +
+                    $"第 {game.State.Tick} 刻重新目视，仍在撤回的成员共 {orders.Count(d => d.Task == AtlasTacticalTask.Regroup)} 人，" +
+                    $"预备队有 {fresh.Length} 人收到集结命令。");
+                Assert.That(fresh.Length, Is.GreaterThanOrEqualTo(2));
+                Assert.That(fresh.Select(d => d.Goal).Distinct().Count(), Is.EqualTo(fresh.Length));
+                Assert.That(orders.Any(d => d.Task == AtlasTacticalTask.Advance), Is.False);
+                return;
+            }
+            Assert.Fail($"未能在首轮撤回途中恢复前线目视。出击时刻 {departure}，撤回时刻 {retreat}。");
+        }
+
+        [Test]
+        public void ALargerReserveStagesMoreThanTheOpeningGroupAndStillLeavesDefenders()
+        {
+            var force = new List<ushort> { 101, 113 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 12));
+            using var game = Fjord(force.ToArray(), new ushort[] { 101, 111 });
+            game.Place(game.Units[1], 54, 146);
+            game.StepAiFull();
+            var orders = Trace<AtlasTacticalDecision>(game);
+            var staging = orders.Where(x => x.Task == AtlasTacticalTask.Assemble).ToArray();
+            int holding = orders.Count(x => x.Task == AtlasTacticalTask.Hold);
+            TestContext.WriteLine($"在役的十二辆 T1 轻型坦克（111）中，有 {staging.Length} 辆领到集结位置，" +
+                $"另有 {holding} 辆留在后方。");
+            Assert.That(staging.Length, Is.GreaterThan(4));
+            Assert.That(staging.Select(d => d.Goal).Distinct().Count(), Is.EqualTo(staging.Length));
+            Assert.That(holding, Is.GreaterThanOrEqualTo(2));
+            Assert.That(orders.Any(x => x.Task == AtlasTacticalTask.Advance), Is.False);
+        }
+
+        [Test]
+        public void AReadyReserveUsesTheObservedScoutTrailToStageBeyondTheFactory()
+        {
+            var force = new List<ushort> { 101, 113 };
+            force.AddRange(Enumerable.Repeat((ushort)111, 12));
+            using var game = Fjord(force.ToArray(), new ushort[] { 101 });
+            var posts = new Dictionary<uint, int2>();
+            float explored = 0, reached = 0;
+            int2 home = (int2)math.floor(game.Pose(0).Position / game.Map.CellSize);
+            var beyond = new HashSet<uint>();
+            for (int i = 0; i < 1800 && !game.State.Finished; i++)
+            {
+                game.StepAiFull();
+                if (Trace<AtlasTacticalObservation>(game).Any(x => !x.History)) break;
+                foreach (var d in Trace<AtlasTacticalDecision>(game))
+                {
+                    int2 here = (int2)math.floor(d.Position / game.Map.CellSize);
+                    float distance = math.distance((float2)home, here);
+                    if (d.Actor == 2) explored = math.max(explored, distance);
+                    Assert.That(d.Task, Is.Not.EqualTo(AtlasTacticalTask.Advance));
+                    if (d.Task != AtlasTacticalTask.Assemble) continue;
+                    if (posts.TryGetValue(d.Actor, out var post) && math.all(post == here))
+                    {
+                        reached = math.max(reached, distance);
+                        if (distance > 10) beyond.Add(d.Actor);
+                    }
+                    posts[d.Actor] = d.Goal;
+                }
+                if (beyond.Count >= 2) break;
+            }
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，侦察车已走到离基地 {explored} 格处，" +
+                $"后方主力在已探索地带实际到达的最远集结位置距基地 {reached} 格。");
+            Assert.That(explored, Is.GreaterThan(16));
+            Assert.That(reached, Is.GreaterThan(10));
+            Assert.That(beyond.Count, Is.GreaterThanOrEqualTo(2));
+        }
+
+        [Test]
         public void IsolatedTankCanReturnFireButDoesNotAdvanceAlone()
         {
             using var game = Fjord(new ushort[] { 101, 111 }, new ushort[] { 101, 111 });

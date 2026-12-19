@@ -14,12 +14,20 @@ namespace RtsDemo.AI
     internal sealed class AtlasFront
     {
         internal uint Scout;
+        internal AtlasPatrol Patrol;
         internal readonly Dictionary<uint, int2> Posts = new(), Reserve = new();
         internal int2? Rally;
         internal int Number;
         internal AtlasWave Active, Last;
-        internal bool Returning;
-        internal readonly Dictionary<uint, uint> NearPost = new();
+        internal readonly List<AtlasRetreat> Retreats = new();
+        internal bool Returning => Retreats.Count != 0;
+    }
+
+    internal sealed class AtlasRetreat
+    {
+        internal AtlasWave Wave;
+        internal uint Actor, Nearby;
+        internal int2 Post;
     }
 
     internal sealed class AtlasWave
@@ -86,49 +94,54 @@ namespace RtsDemo.AI
             wave.EndReason = reason;
             front.Last = wave;
             front.Active = null;
-            front.Returning = true;
-            front.NearPost.Clear();
+            // Reserve only the returning members and their own posts. A fresh
+            // group can assemble while a survivor is still crossing the map.
+            foreach (uint id in wave.Actors)
+                if (!wave.Removed.Contains(id) && front.Posts.TryGetValue(id, out var post))
+                    front.Retreats.Add(new AtlasRetreat { Actor = id, Wave = wave, Post = post });
+            front.Rally = null;
+            front.Posts.Clear();
         }
 
-        static void Regroup(AtlasDispatch d, List<FriendlyUnit> fighters)
+        static void Regroup(AtlasDispatch d, AtlasWave recalled = null)
         {
             var c = d.Context;
-            var front = d.Memory.Front;
-            var wave = front.Last;
-            bool arrived = true;
-            foreach (var unit in fighters)
+            var returns = d.Memory.Front.Retreats;
+            for (int i = returns.Count - 1; i >= 0; i--)
             {
-                if (!wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id) ||
-                    !front.Posts.TryGetValue(unit.Id, out var post)) continue;
-                // A returning survivor may have to stop one cell short when the
-                // rest of the formation occupies the approach. Release it locally
-                // after three seconds in the regroup area. A new departure still
-                // requires exact, distinct posts and a fresh optical observation.
-                int2 here = c.Cell(unit.Pose.Position);
-                if (math.distance(unit.Pose.Position, c.Center(post)) <= 1.5f * c.Map.Value.CellSize)
-                    front.NearPost.TryAdd(unit.Id, c.Tick);
-                else front.NearPost.Remove(unit.Id);
-                if (c.Tick > wave.Ended && (math.all(here == post) ||
-                    front.NearPost.TryGetValue(unit.Id, out var near) && c.Tick - near >= 3 * MatchState.TickRate))
+                var retreat = returns[i];
+                var wave = retreat.Wave;
+                if (recalled != null && wave != recalled) continue;
+                var unit = d.Members.Find(x => x.Id == retreat.Actor);
+                if (!d.Available(unit))
                 {
-                    front.Posts.Remove(unit.Id);
+                    returns.RemoveAt(i);
+                    continue;
+                }
+                var post = retreat.Post;
+                // A survivor may have to stop one cell short on a crowded
+                // approach. A new departure still requires an exact post.
+                int2 here = c.Cell(unit.Pose.Position);
+                if (math.distance(unit.Pose.Position, c.Center(post)) > 1.5f * c.Map.Value.CellSize)
+                    retreat.Nearby = 0;
+                else if (retreat.Nearby == 0) retreat.Nearby = c.Tick;
+                if (c.Tick > wave.Ended && (math.all(here == post) ||
+                    retreat.Nearby != 0 && c.Tick - retreat.Nearby >= 3 * MatchState.TickRate))
+                {
+                    returns.RemoveAt(i);
                     d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.Released, here,
                         mine: wave.Mine, wave: wave.Number));
                     continue;
                 }
-                arrived = false;
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Regroup, wave.EndReason, post,
                     mine: wave.Mine, destination: c.Center(post), wave: wave.Number));
             }
-            if (!arrived) return;
-            front.Returning = false;
-            front.Rally = null;
-            front.Posts.Clear();
         }
 
         internal static void Assign(AtlasDispatch d)
         {
             Observe(d);
+            Regroup(d);
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
             Deploy(d, fighters);
@@ -139,11 +152,6 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             var front = d.Memory.Front;
-            if (front.Returning)
-            {
-                Regroup(d, fighters);
-                return;
-            }
             if (fighters.Count == 0) return;
 
             // Reinforcements stay in reserve until the next rally. Only the
@@ -188,10 +196,9 @@ namespace RtsDemo.AI
             }
 
             if (front.Active != null && (selected.Count == 0 || front.Scout == 0))
-                Recall(d, selected.Count == 0 ? AtlasTacticalReason.LostContact : AtlasTacticalReason.InsufficientSupport);
-            if (front.Returning)
             {
-                Regroup(d, fighters);
+                Recall(d, selected.Count == 0 ? AtlasTacticalReason.LostContact : AtlasTacticalReason.InsufficientSupport);
+                Regroup(d, front.Last);
                 return;
             }
             bool confirmed = selected.Count >= 2;
@@ -216,7 +223,11 @@ namespace RtsDemo.AI
             selected.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
             (bool, float, uint) Rank(FriendlyUnit unit) => (!front.Posts.ContainsKey(unit.Id),
                 math.distancesq(c.Center(front.Rally.Value), unit.Pose.Position), unit.Id);
-            if (selected.Count > 4) selected.RemoveRange(4, selected.Count - 4);
+            // A larger force can prepare a second line. Keep at least half of
+            // a sizeable reserve available for other fronts or a fresh wave.
+            int capacity = math.clamp(selected.Count / 2, 4, 12);
+            if (front.Active == null && selected.Count > capacity)
+                selected.RemoveRange(capacity, selected.Count - capacity);
             var mine = AtlasVanguard.NearbyMine(c, confirmed ? target.Position : scout.Pose.Position);
             if (front.Active == null)
             {
@@ -224,7 +235,8 @@ namespace RtsDemo.AI
                 var previous = front.Posts;
                 var retained = new Dictionary<uint, int2>();
                 foreach (var member in selected)
-                    if (previous.TryGetValue(member.Id, out var held)) retained.Add(member.Id, held);
+                    if (previous.TryGetValue(member.Id, out var held) && front.Patrol?.Passage.Contains(held) != true)
+                        retained.Add(member.Id, held);
                 front.Posts.Clear();
                 foreach (var p in retained) front.Posts.Add(p.Key, p.Value);
                 while (true)
@@ -253,6 +265,14 @@ namespace RtsDemo.AI
                             d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble,
                                 confirmed ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.NoContact,
                                 post, target, mine, c.Center(post)));
+                    // Stage a sizeable reserve along the scout's actual trail.
+                    // The pair must reach its current posts before moving them.
+                    if (arrived.Count >= 2 && selected.Count > 4 && d.Contacts.Count == 0 &&
+                        front.Patrol.NextPost(c, front.Rally.Value, out var next))
+                    {
+                        front.Rally = next;
+                        front.Posts.Clear();
+                    }
                     return;
                 }
                 selected = arrived;
@@ -313,7 +333,7 @@ namespace RtsDemo.AI
             var factories = c.Allies.FindAll(x => x.Seat == c.Seat.SeatIndex && x.Definition.Identity.IsUniversalFactory);
             // A terrain route can still start inside a ring of friendly vehicles.
             // Keep the immediate turns free when a moving member had to detour.
-            var lanes = new HashSet<int2>();
+            var lanes = front.Patrol == null ? new HashSet<int2>() : new HashSet<int2>(front.Patrol.Passage);
             foreach (var member in d.Members)
             {
                 if (d.Available(member) || !c.Movement.TryGetValue(member.Id, out var move) ||
@@ -323,7 +343,7 @@ namespace RtsDemo.AI
                 for (int x = -2; x <= 2; x++) lanes.Add(here + new int2(x, y));
             }
             bool Clear(int2 cell) => !lanes.Contains(cell) && !front.Posts.ContainsValue(cell) &&
-                !c.Observation.Influence.KnownDeposits.Contains(cell) &&
+                !c.Observation.Influence.KnownDeposits.Contains(cell) && !front.Retreats.Exists(r => math.all(r.Post == cell)) &&
                 !factories.Exists(x => math.cmax(math.abs(cell - c.Cell(x.Pose.Position))) <= 3);
             var next = new Dictionary<uint, int2>();
             var reserved = new HashSet<int2>(front.Reserve.Values);
@@ -383,7 +403,9 @@ namespace RtsDemo.AI
                 float distance = x * x + y * y;
                 if (distance >= best || math.any(cell < 0) || math.any(cell >= c.Map.Value.Size) ||
                     !c.Observation.Influence.Explored(cell) || c.Observation.Influence.KnownDeposits.Contains(cell) ||
-                    front.Posts.ContainsValue(cell) || math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell) ||
+                    front.Posts.ContainsValue(cell) || front.Retreats.Exists(r => math.all(r.Post == cell)) ||
+                    front.Patrol?.Passage.Contains(cell) == true ||
+                    math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell) ||
                     !c.Free(unit.Definition, c.Center(cell), ignoreActor:unit.Id)) continue;
                 post = cell;
                 best = distance;
