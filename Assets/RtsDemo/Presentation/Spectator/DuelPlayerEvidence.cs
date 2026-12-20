@@ -44,6 +44,10 @@ namespace RtsDemo.Presentation
         readonly WaitForEndOfFrame rendered = new();
         SpectatorHudController hud;
         StrategicZoomController camera;
+        Camera view;
+        PanelSettings panel;
+        RenderTexture display;
+        bool clearColor;
         UnitMotionSystem motion;
         DuelMatchRecord match;
         Exception observationError;
@@ -67,6 +71,12 @@ namespace RtsDemo.Presentation
                 object next;
                 try
                 {
+                    if (display && Application.isFocused)
+                    {
+                        view.targetTexture = null;
+                        try { Graphics.Blit(display, (RenderTexture)null); }
+                        finally { view.targetTexture = display; }
+                    }
                     if (observationError != null) throw observationError;
                     if (match != null && !match.Finished && match.Tick == DuelMatchRecord.Limit)
                     {
@@ -86,6 +96,14 @@ namespace RtsDemo.Presentation
                 yield return next;
             }
             if (motion != null) motion.Observed -= Observe;
+            if (display)
+            {
+                view.targetTexture = null;
+                panel.targetTexture = null;
+                panel.clearColor = clearColor;
+                display.Release();
+                UnityEngine.Object.Destroy(display);
+            }
             int exit = report.Status == "Completed" ? 0 : report.Status == "Unresolved" ? 3 : 2;
             try
             {
@@ -117,14 +135,30 @@ namespace RtsDemo.Presentation
             motion = game.ActiveWorld.GetExistingSystemManaged<UnitMotionSystem>();
             motion.Observed += Observe;
             StartRecording();
-            yield return rendered;
+            yield return null;
             hud = UnityEngine.Object.FindAnyObjectByType<SpectatorHudController>();
-            camera = Camera.main.GetComponent<StrategicZoomController>();
-            // Windows 在启动最初几帧可能还没有可读的交换链。第 0 刻已记录，等首幅战场实际呈现。
-            while (hud.Root == null || match.Tick < 15 || !SplashScreen.isFinished) yield return rendered;
-            yield return rendered;
+            view = Camera.main;
+            camera = view.GetComponent<StrategicZoomController>();
+            panel = hud.GetComponent<PanelRenderer>().panelSettings;
+            // Windows 隐藏窗口可能没有可读的后缓冲区。主相机和原观战面板仍在各自正常的渲染阶段绘制。
             report.Width = Screen.width;
             report.Height = Screen.height;
+            Require(!view.targetTexture && !panel.targetTexture, "主相机或观战面板已另有输出目标。");
+            clearColor = panel.clearColor;
+            display = new RenderTexture(report.Width, report.Height, 24, RenderTextureFormat.ARGB32);
+            Require(display.Create(), "无法创建实机画面。");
+            panel.clearColor = false;
+            panel.targetTexture = display;
+            view.targetTexture = display;
+            Debug.Log($"Atlas duel camera + panel {display.width}x{display.height} frame={Time.frameCount} tick={match.Tick}");
+            double deadline = Time.realtimeSinceStartupAsDouble + 30;
+            do
+            {
+                yield return rendered;
+                Require(Time.realtimeSinceStartupAsDouble < deadline,
+                    $"未能显示开局。frame={Time.frameCount} tick={match.Tick} hud={hud.Root != null}");
+            } while (hud.Root == null || match.Tick < 15);
+            yield return rendered;
             Capture("opening");
             Submit("pause-btn");
             uint paused = match.Tick;
@@ -226,7 +260,11 @@ namespace RtsDemo.Presentation
             {
                 uint before = match.Tick;
                 match.Observe();
-                if (before != match.Tick) lastProgress = Time.realtimeSinceStartupAsDouble;
+                if (before == match.Tick) return;
+                lastProgress = Time.realtimeSinceStartupAsDouble;
+                if (match.Tick is 1 or 15 or 60 || match.Tick % 3000 == 0)
+                    Debug.Log($"Atlas duel {match.Match} frame={Time.frameCount} tick={match.Tick} " +
+                        $"splashDone={SplashScreen.isFinished} hud={hud && hud.Root != null} display={display != null}");
             }
             catch (Exception e) { observationError ??= e; }
         }
@@ -332,7 +370,7 @@ namespace RtsDemo.Presentation
             try
             {
                 // 等 UI Toolkit 和战场都已渲染完毕，读取播放器本帧的显示缓冲区。
-                RenderTexture.active = null;
+                RenderTexture.active = display;
                 image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0, false);
                 var first = image.GetPixel(0, 0);
                 bool hasContent = false;
