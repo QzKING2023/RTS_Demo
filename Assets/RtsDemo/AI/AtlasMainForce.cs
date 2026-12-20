@@ -22,7 +22,24 @@ namespace RtsDemo.AI
         internal readonly List<AtlasRetreat> Retreats = new();
         // 仅保留上次目视或静止回波的地格。两次在同一带发现敌情不等于认出了同一个敌人。
         internal readonly List<int2> RecentSites = new();
+        internal readonly List<float2> VisibleFacilities = new();
         internal bool Returning => Retreats.Count != 0;
+
+        // 两次决策之间也可能短暂失去目视。只核对地点，不能用匿名回波接续观察。
+        internal void CheckSight(List<IntelEcho> signals)
+        {
+            for (int i = VisibleFacilities.Count - 1; i >= 0; i--)
+            {
+                bool visible = false;
+                foreach (var echo in signals)
+                    if ((echo.Mask & IntelMask.Optical) != 0 && math.all(echo.Position == VisibleFacilities[i]))
+                    {
+                        visible = true;
+                        break;
+                    }
+                if (!visible) VisibleFacilities.RemoveAt(i);
+            }
+        }
 
         // 先看侦察车是否真的从有采矿收入的基地出发。单独一处远方观测
         // 不能证明后续部队有路可走。侦察车更换时，已走过的路仍然有效。
@@ -35,6 +52,7 @@ namespace RtsDemo.AI
         int intercepted;
         internal bool Reassembling { get; private set; }
         internal int2? SupportedSearch { get; private set; }
+        internal int2? PreviousSearch;
 
         internal void Post(AtlasDispatch d, FriendlyUnit unit, AtlasTacticalOption order)
         {
@@ -169,11 +187,13 @@ namespace RtsDemo.AI
         internal readonly HashSet<uint> Removed = new();
         internal int2 Origin, Goal;
         internal int2? Mine;
+        internal float2? LocalFacility;
         internal AtlasTacticalReason EndReason;
 
         // 以发起本轮推进时的目标区域为准。其他战线的目视接触不能
         // 延长这一轮，也不能算作此处取得的进展。
-        internal bool Covers(int2 cell) => math.distancesq((float2)cell, Goal) <= 25;
+        internal bool Covers(int2 cell) => SameFront(cell, Goal);
+        internal static bool SameFront(int2 a, int2 b) => math.distancesq((float2)a, b) <= 25;
     }
 
     internal static class AtlasMainForce
@@ -278,11 +298,18 @@ namespace RtsDemo.AI
             d.Memory.Front.ReviewPosts(d, fighters);
             d.Memory.Front.RecordApproach(d);
             Deploy(d, fighters);
-            var seen = d.Memory.Front.RecentSites;
-            seen.Clear();
+            var front = d.Memory.Front;
+            front.RecentSites.Clear();
+            front.VisibleFacilities.Clear();
             foreach (var point in d.Contacts)
-                if ((point.Mask & IntelMask.Optical) != 0 ? point.Health > 0 : math.lengthsq(point.Velocity) <= .0001f)
-                    seen.Add(d.Context.Cell(point.Position));
+            {
+                bool optical = (point.Mask & IntelMask.Optical) != 0;
+                if (optical ? point.Health <= 0 : math.lengthsq(point.Velocity) > .0001f) continue;
+                front.RecentSites.Add(d.Context.Cell(point.Position));
+                if (d.Context.AlliedOperations && optical &&
+                    d.Context.Catalog.Value.TryGetById(point.UnitId, out var def) && StationaryFacility(point, def))
+                    front.VisibleFacilities.Add(point.Position);
+            }
             AtlasMineWatch.Assign(d);
             ClearExits(d);
         }
@@ -324,9 +351,11 @@ namespace RtsDemo.AI
                             DoctrinePlanning.ReachableGoal(c, capable[0], cell), contact, eligible: false);
                     continue;
                 }
-                // 就地作战只为当前目视的核心。附近的其他目标不能延续这次任务。
+                // 就地作战的核心或设施失去目视后，附近其他目标不能延续本轮进攻。
                 if (front.Active is { } current && (!current.Covers(cell) ||
-                    current.CoreInRange && (!enemy.Identity.IsCommandCore || math.any(current.Goal != cell))))
+                    current.CoreInRange && (!enemy.Identity.IsCommandCore || math.any(current.Goal != cell)) ||
+                    current.LocalFacility is { } site && (math.any(contact.Position != site) ||
+                        !front.VisibleFacilities.Contains(site) || !StationaryFacility(contact, enemy))))
                 {
                     foreach (var unit in capable)
                         d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.OtherFront,
@@ -481,6 +510,10 @@ namespace RtsDemo.AI
                     if (!coreInRange) return;
                 }
                 selected = arrived;
+                // 只在原本就能出发时比较两条战线。已在行军的队伍不改派，未到位的成员不算火力。
+                bool local = c.AlliedOperations && !coreInRange &&
+                    PreferLocalFacility(d, selected, alternatives, ref target);
+                if (local) mine = AtlasVanguard.NearbyMine(c, target.Position);
                 // 集结中心可能在两岸之间。找侧路须从确实有成员到达过的站位出发。
                 var origin = front.Rally.Value;
                 if (coreInRange) origin = c.Cell(selected[0].Pose.Position);
@@ -490,7 +523,8 @@ namespace RtsDemo.AI
                 front.Active = new AtlasWave
                 {
                     Number = ++front.Number, Started = c.Tick, LastProgress = c.Tick,
-                    Origin = origin, Goal = c.Cell(target.Position), Mine = mine, CoreInRange = coreInRange
+                    Origin = origin, Goal = c.Cell(target.Position), Mine = mine, CoreInRange = coreInRange,
+                    LocalFacility = local ? target.Position : null
                 };
                 foreach (var unit in selected)
                 {
@@ -500,6 +534,32 @@ namespace RtsDemo.AI
                 Observe(d);
             }
             Advance(d, selected, target, mine, alternatives);
+        }
+
+        static bool StationaryFacility(AtlasTacticalObservation contact, UnitDefinitionBlob enemy) =>
+            (enemy.Identity.IsCommandCore || enemy.Identity.IsStructure) && math.lengthsq(contact.Velocity) < .0001f;
+
+        static bool PreferLocalFacility(AtlasDispatch d, List<FriendlyUnit> team,
+            List<AtlasTacticalObservation> alternatives, ref AtlasTacticalObservation target)
+        {
+            var c = d.Context;
+            var visible = d.Memory.Front.VisibleFacilities;
+            if (visible.Count == 0) return false;
+            foreach (var member in team)
+                if (math.distance(member.Pose.Position, target.Position) <= member.Definition.Weapon.Range) return false;
+            for (int i = 0; i < alternatives.Count; i++)
+            {
+                var candidate = alternatives[i];
+                if (!visible.Contains(candidate.Position) || AtlasWave.SameFront(c.Cell(candidate.Position), c.Cell(target.Position)) ||
+                    !c.Catalog.Value.TryGetById(candidate.UnitId, out var enemy) || !StationaryFacility(candidate, enemy)) continue;
+                var pose = new UnitPose { Position = candidate.Position, Elevation = candidate.Elevation };
+                if (!team.TrueForAll(unit => LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value,
+                    unit.Definition, unit.Pose, enemy, pose, candidate.Mask))) continue;
+                alternatives[i] = target;
+                target = candidate;
+                return true;
+            }
+            return false;
         }
 
         static bool CanEngageHere(DoctrineContext c, FriendlyUnit scout, FriendlyUnit unit,
@@ -530,8 +590,7 @@ namespace RtsDemo.AI
                 // 失去目视仍走整队撤回逻辑。真正开火与命中由武器系统决定。
                 float2? destination = null;
                 if (c.Catalog.Value.TryGetById(target.UnitId, out var def) &&
-                    (def.Identity.IsCommandCore || def.Identity.IsStructure) &&
-                    math.lengthsq(target.Velocity) < .0001f &&
+                    StationaryFacility(target, def) &&
                     LandCombatSystem.IsCandidate(unit.Definition, def, math.distancesq(unit.Pose.Position,
                         target.Position), target.Mask))
                 {

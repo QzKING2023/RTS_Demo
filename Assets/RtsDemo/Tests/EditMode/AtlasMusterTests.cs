@@ -17,15 +17,16 @@ namespace RtsDemo.Tests
 
         // 侦察车从母厂附近出发，曾经抵达远方，随后在另一方向保持目视。
         // 只布置侦察和遭遇地点，集结阵地、出发成员和实际行进由普通仿真决定。
-        static CombatTestWorld Column(int tanks = 16)
+        static CombatTestWorld Column(int tanks = 16, bool twoFronts = false)
         {
             var roster = new ushort[] { 101, 107, 108, 113 }.Concat(Enumerable.Repeat((ushort)111, tanks)).ToArray();
             var seat = CombatTestWorld.Funded(0, 3, 12, roster);
             seat.StartingMass = 0;
             var game = new CombatTestWorld(new[]
             {
-                seat, CombatTestWorld.Funded(1, 3, 30, 101),
-                CombatTestWorld.Funded(4, 74, 30, 101), CombatTestWorld.Funded(5, 74, 4, 101, 109)
+                seat, twoFronts ? CombatTestWorld.Funded(1, 3, 30, 101, 113) : CombatTestWorld.Funded(1, 3, 30, 101),
+                twoFronts ? CombatTestWorld.Funded(4, 74, 30, 101, 109, 102) : CombatTestWorld.Funded(4, 74, 30, 101),
+                CombatTestWorld.Funded(5, 74, 4, 101, 109)
             }, 80, 36, deposits: new[] { new int2(2, 12) });
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
@@ -40,6 +41,82 @@ namespace RtsDemo.Tests
             for (int tick = 0; tick < 15; tick++) game.StepAiFull();
             game.Place(game.Units[3], 146, 102);
             return game;
+        }
+
+        public enum FrontlineSight { Continuous, FirstSight, Interrupted, OneInRange }
+
+        [Test]
+        public void AnAssembledPairEngagesASustainedFacilityInReachBeforeChangingFronts(
+            [Values] FrontlineSight sight)
+        {
+            using var game = Column(twoFronts: true);
+            while (game.State.Tick < 61) game.StepAiFull();
+            float cell = game.Map.CellSize;
+            var posts = Trace<AtlasTacticalDecision>(game).Where(d => d.Task == AtlasTacticalTask.Assemble).ToArray();
+            var first = posts.First();
+            var second = posts.First(d => d.Goal.x == first.Goal.x && math.abs(d.Goal.y - first.Goal.y) == 1);
+            var pair = new[] { first, second };
+            float2 Center(int2 post) => ((float2)post + .5f) * cell;
+            var local = Center(first.Goal) + new float2(sight == FrontlineSight.OneInRange ? 16 : 8, 0);
+            var distant = game.Pose(game.Units.Length - 1).Position;
+            var observer = game.Units[^6];
+            var generator = game.Units[^4];
+            game.Place(generator, local.x, local.y);
+            void Observe(float2 point)
+            {
+                game.Place(observer, point.x, point.y);
+                game.Manager.SetComponentData(observer, new LandOrder
+                {
+                    HasGoal = true, GoalCell = (int2)math.floor(point / cell), HasDestination = true, Destination = point
+                });
+            }
+            // 队友只负责观察前线的发电厂，另一处仍由本席侦察车监视。两车尚在赶路。
+            if (sight != FrontlineSight.FirstSight) Observe(local + new float2(17, 0));
+            while (game.State.Tick < 76) game.StepAiFull();
+            Assert.That(Trace<AtlasTacticalObservation>(game).Any(o => o.UnitId == 109 &&
+                math.all(o.Position == local)), Is.EqualTo(sight != FrontlineSight.FirstSight),
+                $"侦察车在 {game.Manager.GetComponentData<UnitPose>(observer).Position}，" +
+                $"发电厂在 {local}，观测为 {game.Manager.GetComponentData<TeamIntel>(generator).Team0.Mask}。");
+            Assert.That(Trace<AtlasTacticalDecision>(game).Any(d => d.Task == AtlasTacticalTask.Advance), Is.False);
+            if (sight == FrontlineSight.Interrupted)
+            {
+                Observe(new float2(18, 122));
+                game.StepAiFull();
+                game.StepAiFull();
+                Assert.That(game.Manager.GetComponentData<TeamIntel>(generator).Team0.Mask, Is.EqualTo(IntelMask.None));
+            }
+            Observe(local + new float2(17, 0));
+            while (game.State.Tick < 89) game.StepAiFull();
+            foreach (var member in pair)
+            {
+                var point = Center(member.Goal);
+                game.Place(game.Find(member.Actor), point.x, point.y);
+            }
+            game.StepAiFull();
+            game.StepAiFull();
+            var orders = Trace<AtlasTacticalDecision>(game).Where(d => d.Task == AtlasTacticalTask.Advance).ToArray();
+            Assert.That(orders.Select(d => d.Actor), Is.EquivalentTo(pair.Select(d => d.Actor)));
+            bool engage = sight == FrontlineSight.Continuous;
+            foreach (var member in orders)
+            {
+                var options = Trace<AtlasTacticalOption>(game).Where(o => o.Actor == member.Actor && o.Eligible &&
+                    o.Task == AtlasTacticalTask.Advance).ToArray();
+                Assert.That(options.Select(o => o.Observation.Position), Is.EquivalentTo(new[] { distant, local }));
+                TestContext.WriteLine($"第 {member.Tick} 刻，成员 {member.Actor} 在 {member.Position}，" +
+                    $"眼前的发电厂在 {local}，选择 {member.Choice.Observation.Position}，实际命令为 {member.Command.GoalCell}。");
+                Assert.That(member.Choice.Observation.Position, Is.EqualTo(engage ? local : distant));
+                if (engage) Assert.That(member.Command.GoalCell, Is.EqualTo((int2)math.floor(member.Position / cell)));
+            }
+            if (!engage) return;
+
+            // 发电厂消失后附近仍有另一名敌人，远方目标也还在，不能沿用本次出击。
+            game.Manager.SetComponentData(generator, new Health());
+            game.Place(game.Units[^3], local.x, local.y + cell);
+            while (game.State.Tick < 106) game.StepAiFull();
+            Assert.That(Trace<AtlasTacticalObservation>(game).Any(o => o.UnitId == 102), Is.True);
+            var returned = Trace<AtlasTacticalDecision>(game).Where(d => d.Choice.Wave == orders[0].Choice.Wave &&
+                d.Task == AtlasTacticalTask.Regroup && d.Reason == AtlasTacticalReason.LostContact);
+            Assert.That(returned.Select(d => d.Actor), Is.EquivalentTo(pair.Select(d => d.Actor)));
         }
 
         [Test]

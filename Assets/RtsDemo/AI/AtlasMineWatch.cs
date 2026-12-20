@@ -62,6 +62,15 @@ namespace RtsDemo.AI
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
                 c.AlliedOperations;
             if (reserves.Count < homeGuard + 2 && !needsPair) return;
+            var search = c.Observation.Search;
+            bool sameSearch = c.AlliedOperations && front.PreviousSearch is { } prior && math.all(prior == search);
+            front.PreviousSearch = null;
+            bool Continuing(FriendlyUnit unit) => sameSearch && c.Movement.TryGetValue(unit.Id, out var order) &&
+                order.Task == AtlasTacticalTask.Patrol && order.Reason == AtlasTacticalReason.Search;
+            int searching = 0;
+            if (sameSearch)
+                foreach (var unit in reserves)
+                    if (Continuing(unit)) searching++;
             var mines = new List<int2>(c.Observation.Influence.KnownDeposits);
             var home = c.Observation.Home;
             (float, int, int) Key(int2 site) => (-math.distancesq((float2)home, site), site.y, site.x);
@@ -78,15 +87,33 @@ namespace RtsDemo.AI
                      !order.Mine.HasValue || math.any(order.Mine.Value != mine),
                      math.distancesq(u.Pose.Position, site), u.Id);
                 reserves.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
-                if (!Post(reserves[0], out var left)) continue;
-                taken.Add(left);
-                if (!Post(reserves[1], out var right)) { taken.Remove(left); continue; }
-                taken.Add(right);
-                d.Assign(reserves[0], d.Offer(reserves[0], AtlasTacticalTask.Patrol,
-                    AtlasTacticalReason.WatchMine, left, mine: mine));
-                d.Assign(reserves[1], d.Offer(reserves[1], AtlasTacticalTask.Patrol,
-                    AtlasTacticalReason.WatchMine, right, mine: mine));
-                reserves.RemoveRange(0, 2);
+                // 查探地点未变且后备充足时，先用其他成员巡矿。替补凑不齐两个可达的站位，
+                // 或者需要缩减查探队时，仍允许按原来的距离顺序调人。
+                int first = 0, second = 1;
+                if (searching > 0 && reserves.Count >= homeGuard + searching + 2)
+                {
+                    while (Continuing(reserves[first])) first++;
+                    second = first + 1;
+                    while (Continuing(reserves[second])) second++;
+                }
+                if (!TryPostPair(first, second) && second != 1) TryPostPair(0, 1);
+
+                bool TryPostPair(int a, int b)
+                {
+                    var one = reserves[a];
+                    var two = reserves[b];
+                    if (!Post(one, out var left)) return false;
+                    taken.Add(left);
+                    if (!Post(two, out var right)) { taken.Remove(left); return false; }
+                    taken.Add(right);
+                    if (Continuing(one)) searching--;
+                    if (Continuing(two)) searching--;
+                    d.Assign(one, d.Offer(one, AtlasTacticalTask.Patrol, AtlasTacticalReason.WatchMine, left, mine: mine));
+                    d.Assign(two, d.Offer(two, AtlasTacticalTask.Patrol, AtlasTacticalReason.WatchMine, right, mine: mine));
+                    reserves.RemoveAt(b);
+                    reserves.RemoveAt(a);
+                    return true;
+                }
 
                 bool Post(FriendlyUnit unit, out int2 post)
                 {
@@ -117,9 +144,10 @@ namespace RtsDemo.AI
             if (needsPair && reserves.Count >= (c.Observation.Economy.MassGeneration > 0 ? 3 : 2))
                 observers = math.max(2, observers);
             if (observers <= 0) return;
-            var search = c.Observation.Search;
-            (bool, float, uint) Priority(FriendlyUnit u) =>
-                (!c.Movement.TryGetValue(u.Id, out var order) || order.Task != AtlasTacticalTask.Patrol,
+            if (c.AlliedOperations) front.PreviousSearch = search;
+            // 刚结束巡矿的成员可以填补空缺，不能仅因离查探地点更近就挤掉正在赶路的成员。
+            (bool, bool, float, uint) Priority(FriendlyUnit u) =>
+                (!Continuing(u), !c.Movement.TryGetValue(u.Id, out var order) || order.Task != AtlasTacticalTask.Patrol,
                     math.distancesq(u.Pose.Position, c.Center(search)), u.Id);
             reserves.Sort((a, b) => Priority(a).CompareTo(Priority(b)));
             for (int i = 0; i < observers; i++)

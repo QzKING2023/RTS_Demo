@@ -16,6 +16,7 @@ namespace RtsDemo.AI
 
         internal void Sample(byte seat, uint tick, List<IntelEcho> signals)
         {
+            Front.CheckSight(signals);
             // The velocity in a fresh echo describes the step just completed.
             // Check which old locations are still accounted for, without matching
             // identities. Coincident signals are deliberately indistinguishable.
