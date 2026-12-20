@@ -52,6 +52,7 @@ namespace RtsDemo.AI
             internal AtlasSupportEvent Accepted;
             internal Unity.Entities.Entity Unit;
             internal bool Left, Present;
+            internal int2? DefenceGoal;
         }
 
         sealed class Continuation
@@ -393,13 +394,22 @@ namespace RtsDemo.AI
             if (route != AtlasTacticalReason.Ready) return Withdraw(route);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
+            // 上轮确实在绕向防区内的目标时，短暂越界不能把目标改回刚离开的边缘。
+            // 只沿用这次承诺在持续目视期间的绕行，失联或进入射程时清除。
+            bool detour = member.DefenceGoal is { } previous && c.Movement.TryGetValue(unit.Id, out var move) &&
+                move.Detour && math.any(c.Manager.GetComponentData<LandOrder>(unit.Entity).GoalCell != previous);
+            member.DefenceGoal = null;
             // 到场后绕行时可能短暂越出边缘。接替任务去核实原防区，普通援军仍须从防区内回查。
             if (member.Present && target.History)
                 goal = row.Kind == AtlasSupportKind.Takeover
                     ? DoctrinePlanning.ReachableGoal(c, unit, c.Cell(target.Position))
                     : AtlasSupportRoutes.ObservationPost(c, unit, row.Site, target.Position, goal);
-            else if (AtSite(c, row) && math.distance(unit.Pose.Position, target.Position) > unit.Definition.Weapon.Range)
+            else if ((AtSite(c, row) || detour) &&
+                math.distance(unit.Pose.Position, target.Position) > unit.Definition.Weapon.Range)
+            {
                 goal = DoctrinePlanning.ReachableGoal(c, unit, request.Call.Goal);
+                if (row.Kind != AtlasSupportKind.Takeover) member.DefenceGoal = goal;
+            }
             var reason = target.History ? AtlasTacticalReason.LastSeen : AtlasTacticalReason.Ready;
             var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal,
                 target, destination: c.Center(goal), wave: row.RequestId, travelSeconds: seconds);

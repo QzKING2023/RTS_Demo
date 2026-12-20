@@ -334,6 +334,76 @@ namespace RtsDemo.Tests
             Assert.That((ending.RequestId, ending.Reason), Is.EqualTo((guard.RequestId, AtlasTacticalReason.LostContact)));
         }
 
+        [TestCase("onSite")]
+        [TestCase("arrived")]
+        [TestCase("noDetour")]
+        [TestCase("inRange")]
+        [TestCase("homeThreat")]
+        public void ADefenderKeepsItsVisibleAssignmentDuringAnActualDetourAroundAFactory(string scenario)
+        {
+            var seats = Seats();
+            seats[0] = CombatTestWorld.Funded(0, 3, 6, 101, 111, 112);
+            seats[1] = CombatTestWorld.Funded(1, 18, 6, 101, 108, 109);
+            using var g = Battle(seats: seats);
+            var site = new float2(74, 26);
+            var core = new int2(18, 6);
+            var edge = new int2(18, 3);
+            bool approaching = scenario == "arrived";
+            g.Place(g.Units[2], 74, approaching ? 10.1f : 14);
+            g.Place(g.Units[4], scenario == "noDetour" ? 54 : 74, 18);
+            g.Place(g.Units[5], scenario == "noDetour" ? 54 : 74, 22);
+            // 敌人离核心 29 个单位。即使站在防区最靠近敌人的一侧，仍在射程外。
+            See(g, 7, 103);
+            g.Ai.Update();
+            var events = Rows<AtlasSupportEvent>(g).ToList();
+            var call = events.Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That((call.Actor, call.Site, call.Kind), Is.EqualTo((3u, site, AtlasSupportKind.Core)));
+            Assert.That(events.Any(x => x.Phase == AtlasSupportPhase.OnSite), Is.EqualTo(!approaching));
+
+            bool detour = false, crossed = false;
+            for (int turn = 0; turn < 20; turn++)
+            {
+                g.Step(15);
+                // 对照组在路上没有遇阻，只在发出直行命令后短暂偏出边界。
+                if (scenario == "noDetour" && turn == 1) g.Place(g.Units[2], 77, 14);
+                var position = g.Pose(2).Position;
+                bool outside = math.distance(position, site) > 3 * g.Map.CellSize;
+                bool crossing = outside && (detour || scenario == "noDetour");
+                See(g, 7, crossing && scenario == "inRange" ? 86 : 103);
+                if (crossing && scenario == "homeThreat") See(g, 8, 22);
+                g.Ai.Update();
+                events.AddRange(Rows<AtlasSupportEvent>(g));
+                var order = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == call.Actor);
+                Assert.That(order.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[2])));
+                if (crossing && scenario == "homeThreat")
+                {
+                    Assert.That(events.Single(x => x.Phase == AtlasSupportPhase.Withdrawn).Reason,
+                        Is.EqualTo(AtlasTacticalReason.HomeThreat));
+                    Assert.That(order.Task, Is.Not.EqualTo(AtlasTacticalTask.Support));
+                    return;
+                }
+                Assert.That((order.Task, order.Reason, order.Choice.Wave), Is.EqualTo(
+                    (AtlasTacticalTask.Support, AtlasTacticalReason.Ready, call.RequestId)));
+                Assert.That(order.Choice.Observation.History, Is.False);
+                if (crossing && scenario is "inRange" or "noDetour")
+                {
+                    Assert.That(order.Goal, Is.EqualTo(edge));
+                    return;
+                }
+                if (crossing)
+                {
+                    crossed = true;
+                    Assert.That(order.Goal, Is.EqualTo(core), $"绕行至 {position} 时不能立刻折回边缘。");
+                    Assert.That(order.Command.GoalCell, Is.Not.EqualTo(edge));
+                }
+                if (order.Goal.Equals(core) && !order.Command.GoalCell.Equals(core)) detour = true;
+            }
+            Assert.That(crossed, Is.True);
+            Assert.That(events.Count(x => x.Phase == AtlasSupportPhase.Arrived), Is.EqualTo(approaching ? 1 : 0));
+            Assert.That(math.distance(g.Pose(2).Position, site), Is.LessThanOrEqualTo(g.Map.CellSize + .01f),
+                "绕开通用母厂后，应实际回到核心旁边守备。");
+        }
+
         [Test]
         public void RealHomeGuardStaysAtTheBaseAndLosingItRecallsTheLastFighter()
         {
