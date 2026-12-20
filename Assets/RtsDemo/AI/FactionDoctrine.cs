@@ -121,6 +121,8 @@ namespace RtsDemo.AI
         internal DecisionOrders Orders;
         internal AtlasFirstOrders FirstOrders;
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
+        internal AtlasSupport Support;
+        public bool AlliedOperations => Support != null;
         public bool AtlasSearchEnabled => AtlasOpening.SearchesDeposits();
         public bool AtlasBudgetEnabled => AtlasOpening.ReservesMineFunds();
         public bool AtlasReinforcementsEnabled => AtlasOpening.Reinforces();

@@ -601,6 +601,7 @@ namespace RtsDemo.Presentation
         {
             AiEventKind.TacticalAssignment => "Tactical plan",
             AiEventKind.RouteAssessment => "Route assessment",
+            AiEventKind.Support => "Allied support",
             AiEventKind.ObjectiveAssigned => "Movement order",
             AiEventKind.MineAwaitingFunds => "Mine needs resources",
             AiEventKind.MineBudgetDeferred => "Saving for a mine",
@@ -615,7 +616,7 @@ namespace RtsDemo.Presentation
         };
 
         internal static bool IsTactical(AiEventKind kind) =>
-            kind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned or AiEventKind.RouteAssessment;
+            kind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned or AiEventKind.RouteAssessment or AiEventKind.Support;
 
         internal static string EventClock(in AiDoctrineEvent entry) =>
             IsTactical(entry.EventKind) ? PreciseClock(entry.MatchTimeSeconds) : FormatClock(entry.MatchTimeSeconds);
@@ -635,6 +636,13 @@ namespace RtsDemo.Presentation
             {
                 AtlasTacticalReason.HomeThreat => "Base threatened",
                 AtlasTacticalReason.MineThreat => "Mine threatened",
+                AtlasTacticalReason.FactoryThreat => "Factory threatened",
+                AtlasTacticalReason.HomeGuard => "Guard base",
+                AtlasTacticalReason.Intercepted => "Unit lost",
+                AtlasTacticalReason.ResponderEliminated => "Responder eliminated",
+                AtlasTacticalReason.RequesterEliminated => "Requester eliminated",
+                AtlasTacticalReason.Expired => "Deadline passed",
+                AtlasTacticalReason.SiteLost => "Facility lost",
                 AtlasTacticalReason.Search => "Search area",
                 AtlasTacticalReason.OpticalContact => "Enemy in sight",
                 AtlasTacticalReason.AnonymousSignal => "Unidentified contact",
@@ -664,6 +672,7 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.Released => "Defense complete",
                 _ => ""
             };
+            if (entry.EventKind == AiEventKind.Support) return SupportDetail(entry, reason);
             if (entry.EventKind == AiEventKind.RouteAssessment)
                 return FormattableString.Invariant($"Route {entry.Route} · {reason} · Check ({entry.TargetCell.x}, {entry.TargetCell.y}) · Wave {entry.Wave}");
             string detail = reason.Length == 0 ? task : $"{task} · {reason}";
@@ -674,7 +683,8 @@ namespace RtsDemo.Presentation
             if (entry.HasMine)
                 detail += FormattableString.Invariant($" · Mine ({entry.Mine.x}, {entry.Mine.y})");
             if (entry.Route != 0) detail += FormattableString.Invariant($" · Route {entry.Route}");
-            if (entry.Wave != 0) detail += FormattableString.Invariant($" · Wave {entry.Wave}");
+            if (entry.Wave != 0) detail += entry.Task == AtlasTacticalTask.Support
+                ? FormattableString.Invariant($" · Request {entry.Wave}") : FormattableString.Invariant($" · Wave {entry.Wave}");
             if (entry.IntelMask != IntelMask.None)
             {
                 string sensor = (entry.IntelMask & IntelMask.Optical) != 0 ? "Visual" :
@@ -684,6 +694,38 @@ namespace RtsDemo.Presentation
                 var p = entry.IntelPosition;
                 detail += FormattableString.Invariant($" · {sensor} {clock} · X {p.x:0.#} Z {p.y:0.#}");
             }
+            return detail;
+        }
+
+        static string SupportDetail(in AiDoctrineEvent entry, string reason)
+        {
+            var phase = (AtlasSupportPhase)entry.Route;
+            var detail = FormattableString.Invariant($"Request {entry.Wave} · ");
+            if (phase == AtlasSupportPhase.Requested)
+            {
+                string site = entry.Reason switch
+                {
+                    AtlasTacticalReason.HomeThreat => "Core",
+                    AtlasTacticalReason.FactoryThreat => "Factory",
+                    AtlasTacticalReason.MineThreat => "Mine",
+                    _ => "Sector"
+                };
+                string role = entry.Role switch
+                {
+                    TacticalRole.AAInterceptor => "air defence",
+                    TacticalRole.AntiSub => "anti-sub",
+                    _ => "frontline"
+                };
+                string until = PreciseClock((entry.Tick + AtlasSupport.LifetimeTicks) / (double)MatchState.TickRate);
+                string seen = PreciseClock(entry.ObservedTick / (double)MatchState.TickRate);
+                return detail + FormattableString.Invariant(
+                    $"{site} ({entry.TargetCell.x}, {entry.TargetCell.y}) · Need 1 {role} unit until {until} · Visual {seen}");
+            }
+            detail += phase == AtlasSupportPhase.OnSite ? "On site" : phase.ToString();
+            if ((entry.ValidFields & AiEventFields.Actor) != 0)
+                detail += FormattableString.Invariant($" · Unit {entry.ActorSimId} · X {entry.Position.x:0.#} Z {entry.Position.y:0.#}");
+            if (phase is AtlasSupportPhase.Withdrawn or AtlasSupportPhase.Declined or AtlasSupportPhase.Released or AtlasSupportPhase.Closed)
+                detail += $" · {reason}";
             return detail;
         }
 

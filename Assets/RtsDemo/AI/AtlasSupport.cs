@@ -1,0 +1,387 @@
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
+    public sealed partial class AtlasSupport
+    {
+        public const int Version = 1;
+        public const uint LifetimeTicks = 45 * MatchState.TickRate;
+
+        internal AtlasSupport() { }
+
+        readonly List<AtlasDispatch> pending = new();
+        readonly List<Request> requests = new();
+        int nextId;
+
+        sealed class Request
+        {
+            internal AtlasSupportEvent Call;
+            internal AtlasTacticalObservation Threat;
+            internal uint SiteId;
+            internal readonly AtlasSupportRoutes Routes = new();
+            internal readonly Dictionary<byte, AtlasTacticalReason> Replies = new();
+            internal AtlasTacticalReason End;
+            internal readonly List<Commitment> Members = new();
+        }
+
+        sealed class Commitment
+        {
+            internal AtlasSupportEvent Accepted;
+            internal bool Left, Present;
+        }
+
+        internal void Publish(AtlasDispatch d)
+        {
+            pending.Add(d);
+            var c = d.Context;
+            // 即使队友已经出局，本席仍按多人作战规则重新分配任务。只停止发出无人能答的请求。
+            if (d.Contacts.Count == 0 || !c.Allies.Exists(u =>
+                u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore)) return;
+            var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex &&
+                (u.Definition.Identity.IsCommandCore || u.Definition.Identity.IsUniversalFactory ||
+                    u.Definition.Economy.ExtractionRate > 0));
+            foreach (var target in d.Contacts)
+            {
+                if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
+                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Damage <= 0)
+                    continue;
+
+                // 同一敌人只触发一处请求。先救已经在射程内的设施，再看五秒内可能遭遇攻击的地点。
+                FriendlyUnit site = default;
+                (bool Distant, AtlasSupportKind Kind, float Distance, uint Id) best = default;
+                foreach (var candidate in sites)
+                {
+                    if (!LandCombatSystem.IsCandidate(enemy, candidate.Definition, 0, target.Mask)) continue;
+                    float distance = math.distance(target.Position, candidate.Pose.Position);
+                    if (distance > enemy.Weapon.Range + 5 * enemy.Combat.MoveSpeed) continue;
+                    var kind = candidate.Definition.Identity.IsCommandCore ? AtlasSupportKind.Core :
+                        candidate.Definition.Identity.IsUniversalFactory ? AtlasSupportKind.Factory : AtlasSupportKind.Mine;
+                    var score = (distance > enemy.Weapon.Range, kind, distance, candidate.Id);
+                    if (site.Id != 0 && best.CompareTo(score) <= 0) continue;
+                    best = score;
+                    site = candidate;
+                }
+                if (site.Id == 0) continue;
+                var role = enemy.Identity.Domain switch
+                {
+                    CombatDomain.Air => TacticalRole.AAInterceptor,
+                    CombatDomain.Submerged => TacticalRole.AntiSub,
+                    _ => TacticalRole.DirectFrontline
+                };
+                var current = requests.Find(r => r.SiteId == site.Id);
+                if (current != null)
+                {
+                    if (current.Threat.Tick == c.Tick) continue;
+                    current.Threat = target;
+                    current.Call.ObservedTick = target.ObservedTick;
+                    current.Call.Site = current.Call.Position = site.Pose.Position;
+                    current.Call.PositionTick = c.Tick - 1;
+                    current.Call.Goal = c.Cell(site.Pose.Position);
+                    current.Call.Role = role;
+                    continue;
+                }
+                var call = new AtlasSupportEvent
+                {
+                    Team = c.Seat.TeamIndex, Requester = site.Seat, Seat = site.Seat, RequestId = ++nextId,
+                    Tick = c.Tick, OpenedTick = c.Tick, ObservedTick = target.ObservedTick, PositionTick = c.Tick - 1,
+                    ExpiresTick = c.Tick + LifetimeTicks, Needed = 1, Ordinal = -1,
+                    Kind = best.Kind, Phase = AtlasSupportPhase.Requested, Role = role,
+                    Reason = best.Kind switch
+                    {
+                        AtlasSupportKind.Mine => AtlasTacticalReason.MineThreat,
+                        AtlasSupportKind.Factory => AtlasTacticalReason.FactoryThreat,
+                        _ => AtlasTacticalReason.HomeThreat
+                    },
+                    Site = site.Pose.Position, Position = site.Pose.Position, Goal = c.Cell(site.Pose.Position)
+                };
+                requests.Add(new Request { Call = call, Threat = target, SiteId = site.Id });
+                Record(c, call, target);
+            }
+        }
+
+        bool AtRisk(AtlasDispatch d) => requests.Exists(r => r.Call.Requester == d.Context.Seat.SeatIndex &&
+            r.Call.Kind == AtlasSupportKind.Core && !r.Threat.History &&
+            r.Threat.Tick == d.Context.Tick && r.End == AtlasTacticalReason.None);
+
+        internal void Resolve()
+        {
+            if (pending.Count == 0) return;
+            var c = pending[0].Context;
+            int live = 0;
+            foreach (var seat in c.Manager.GetBuffer<SeatState>(c.Match, true))
+                if (seat.TeamIndex == c.Seat.TeamIndex && seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
+            bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
+
+            foreach (var request in requests)
+            {
+                var issuer = pending.Find(d => d.Context.Seat.SeatIndex == request.Call.Requester);
+                if (Eliminated(request.Call.Requester)) request.End = AtlasTacticalReason.RequesterEliminated;
+                else if (!c.Allies.Exists(u => u.Id == request.SiteId)) request.End = AtlasTacticalReason.SiteLost;
+                else if (request.Call.ExpiresTick <= c.Tick) request.End = AtlasTacticalReason.Expired;
+                else if (request.Threat.Tick != c.Tick)
+                {
+                    var previous = request.Threat;
+                    if (issuer != null && issuer.Context.Observation.Influence.Visible(c.Cell(previous.Position), c.Tick))
+                        request.End = AtlasTacticalReason.NoThreat;
+                    else if (c.Tick - previous.ObservedTick > 15 * MatchState.TickRate)
+                        request.End = AtlasTacticalReason.LostContact;
+                    else
+                    {
+                        // 失联后只回查本队已知地点。留存观察时刻和探测方式，不推算目标还在何处。
+                        request.Threat = new AtlasTacticalObservation
+                        {
+                            Seat = previous.Seat, Tick = c.Tick, ObservedTick = previous.ObservedTick, History = true,
+                            Position = previous.Position, Mask = previous.Mask
+                        };
+                    }
+                }
+            }
+
+            foreach (var d in pending)
+                if (requests.Exists(r => r.End == AtlasTacticalReason.None && r.Call.Requester != d.Context.Seat.SeatIndex))
+                    d.HomeGuard = Reserve(d);
+            foreach (var request in requests)
+            {
+                for (int i = request.Members.Count - 1; i >= 0; i--)
+                {
+                    var member = request.Members[i];
+                    var owner = pending.Find(d => d.Context.Seat.SeatIndex == member.Accepted.Seat);
+                    if (owner == null && !Eliminated(member.Accepted.Seat) && request.End == AtlasTacticalReason.None)
+                        continue;
+                    if (!Continue(c, owner, request, member, Eliminated(member.Accepted.Seat)))
+                        request.Members.RemoveAt(i);
+                }
+                if (request.End == AtlasTacticalReason.None) continue;
+                var end = request.Call;
+                end.Phase = AtlasSupportPhase.Closed;
+                end.Reason = request.End;
+                end.Tick = c.Tick;
+                Record(c, end, default);
+            }
+            requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
+            foreach (var d in pending)
+            {
+                foreach (var request in requests)
+                    if (request.Call.Requester != d.Context.Seat.SeatIndex &&
+                        request.Members.Count < request.Call.Needed) Assign(d, request);
+                // 拒绝求援本身不改变留在本席的单位的任务。
+                if (d.HomeGuard.Id != 0 && (d.RecalledHome || requests.Exists(r =>
+                    r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex))))
+                    KeepGuard(d);
+                AtlasDispatch.Complete(d);
+            }
+            pending.Clear();
+        }
+
+        // 给本席留下能够接战的守军。先留基地旁的人，已有本土任务不再参与抽调。
+        static FriendlyUnit Reserve(AtlasDispatch d)
+        {
+            var c = d.Context;
+            var home = c.Center(c.Observation.Home);
+            FriendlyUnit guard = default;
+            (bool, bool, bool, float, uint) Rank(FriendlyUnit unit) =>
+                ((unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) == 0,
+                    unit.Definition.Identity.Role == TacticalRole.ReconSensor,
+                    !c.Movement.TryGetValue(unit.Id, out var last) || last.Task == AtlasTacticalTask.Support,
+                    math.distancesq(unit.Pose.Position, home), unit.Id);
+            foreach (var unit in d.Members)
+                if (d.Available(unit) && (guard.Id == 0 || Rank(unit).CompareTo(Rank(guard)) < 0)) guard = unit;
+            return guard;
+        }
+
+        static void KeepGuard(AtlasDispatch d)
+        {
+            var c = d.Context;
+            var unit = d.HomeGuard;
+            var cell = c.Cell(unit.Pose.Position);
+            var home = c.Observation.Home;
+            if (math.distancesq((float2)cell, home) > 4)
+            {
+                // 只选择空闲且可达的位置，避开已知矿点。
+                float nearest = float.PositiveInfinity;
+                for (int y = -2; y <= 2; y++)
+                for (int x = -2; x <= 2; x++)
+                {
+                    var post = home + new int2(x, y);
+                    float distance = math.distancesq(unit.Pose.Position, c.Center(post));
+                    if (distance >= nearest || math.any(post < 0) || math.any(post >= c.Map.Value.Size) ||
+                        c.Observation.Influence.KnownDeposits.Contains(post) ||
+                        !c.Free(unit.Definition, c.Center(post), ignoreActor: unit.Id) ||
+                        math.any(DoctrinePlanning.ReachableGoal(c, unit, post) != post)) continue;
+                    cell = post;
+                    nearest = distance;
+                }
+            }
+            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.HomeGuard, cell));
+        }
+
+        static bool AtSite(DoctrineContext c, AtlasSupportEvent row) =>
+            math.distance(row.Position, row.Site) <= AtlasSupportRoutes.Radius * c.Map.Value.CellSize;
+
+        bool Continue(DoctrineContext shared, AtlasDispatch d, Request request, Commitment member, bool eliminated)
+        {
+            var c = d?.Context ?? shared;
+            var row = member.Accepted;
+            var unit = c.Allies.Find(u => u.Seat == row.Seat && u.Id == row.Actor);
+            row.Tick = c.Tick;
+            row.ObservedTick = request.Call.ObservedTick;
+            row.Site = request.Call.Site;
+            row.Role = request.Call.Role;
+            row.Ordinal = -1;
+            bool Withdraw(AtlasTacticalReason reason)
+            {
+                row.Phase = AtlasSupportPhase.Withdrawn;
+                row.Reason = reason;
+                Record(c, row, default);
+                return false;
+            }
+            if (eliminated) return Withdraw(AtlasTacticalReason.ResponderEliminated);
+            if (unit.Id == 0) return Withdraw(AtlasTacticalReason.Intercepted);
+            row.Position = unit.Pose.Position;
+            row.PositionTick = c.Tick - 1;
+            member.Accepted = row;
+            if (!member.Present)
+            {
+                bool there = AtSite(c, row);
+                if (!member.Left && (there || math.distance(row.Position, row.Origin) >= c.Map.Value.CellSize))
+                {
+                    member.Left = true;
+                    row.Phase = AtlasSupportPhase.Departed;
+                    Record(c, row, default);
+                }
+                if (there)
+                {
+                    member.Present = true;
+                    row.Phase = AtlasSupportPhase.Arrived;
+                    Record(c, row, default);
+                }
+            }
+            if (request.End != AtlasTacticalReason.None)
+            {
+                row.Phase = AtlasSupportPhase.Released;
+                row.Reason = request.End;
+                Record(c, row, default);
+                return false;
+            }
+            if (AtRisk(d) || !d.Available(unit)) return Withdraw(AtlasTacticalReason.HomeThreat);
+            if (unit.Id == d.HomeGuard.Id)
+            {
+                d.RecalledHome = true;
+                return Withdraw(AtlasTacticalReason.InsufficientSupport);
+            }
+            if (!request.Threat.History && c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy) &&
+                !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask))
+                return Withdraw(AtlasTacticalReason.Incompatible);
+            if (!request.Routes.Estimate(c, unit, row.Site, out var goal, out float seconds))
+                return Withdraw(AtlasTacticalReason.Unreachable);
+            if (c.Tick + math.ceil(seconds * MatchState.TickRate) >= row.ExpiresTick)
+                return Withdraw(AtlasTacticalReason.TooLate);
+            var target = request.Threat;
+            target.Seat = c.Seat.SeatIndex;
+            if (AtSite(c, row))
+            {
+                if (target.History) goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(target.Position));
+                else if (math.distance(unit.Pose.Position, target.Position) > unit.Definition.Weapon.Range)
+                    goal = DoctrinePlanning.ReachableGoal(c, unit, request.Call.Goal);
+            }
+            var reason = target.History ? AtlasTacticalReason.LastSeen : AtlasTacticalReason.Ready;
+            return d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Support, reason, goal,
+                target, destination: c.Center(goal), wave: row.RequestId, travelSeconds: seconds));
+        }
+
+        void Assign(AtlasDispatch d, Request request)
+        {
+            var c = d.Context;
+            var call = request.Call;
+            if (request.Threat.History || !c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy)) return;
+            var target = request.Threat;
+            target.Seat = c.Seat.SeatIndex;
+            call.Tick = c.Tick;
+            call.PositionTick = c.Tick - 1;
+            call.Seat = c.Seat.SeatIndex;
+            bool atRisk = AtRisk(d);
+            var candidates = d.Members.FindAll(d.Available);
+            call.Retained = d.HomeGuard.Id == 0 ? 0 : 1;
+            call.Available = atRisk ? 0 : candidates.Count - call.Retained;
+            var choices = new List<(FriendlyUnit Unit, AtlasTacticalOption Option)>();
+            var refusal = atRisk ? AtlasTacticalReason.HomeThreat : candidates.Count == 0 ?
+                AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.Incompatible;
+            foreach (var unit in candidates)
+            {
+                var goal = c.Cell(unit.Pose.Position);
+                float seconds = 0;
+                var reason = atRisk ? AtlasTacticalReason.HomeThreat
+                    : !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask)
+                    ? AtlasTacticalReason.Incompatible
+                    : unit.Id == d.HomeGuard.Id ? AtlasTacticalReason.HomeGuard
+                    : call.Available == 0 ? AtlasTacticalReason.InsufficientSupport
+                    : !request.Routes.Estimate(c, unit, call.Site, out goal, out seconds) ? AtlasTacticalReason.Unreachable
+                    : c.Tick + math.ceil(seconds * MatchState.TickRate) >= call.ExpiresTick ? AtlasTacticalReason.TooLate
+                    : AtlasTacticalReason.Ready;
+                var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal, target,
+                    destination: c.Center(goal), eligible: reason == AtlasTacticalReason.Ready, wave: call.RequestId,
+                    travelSeconds: seconds);
+                if (choice.Eligible) choices.Add((unit, choice));
+                else if (reason == AtlasTacticalReason.HomeGuard)
+                {
+                    if (call.Available == 0) refusal = AtlasTacticalReason.InsufficientSupport;
+                }
+                else if (refusal == AtlasTacticalReason.Incompatible || reason == AtlasTacticalReason.TooLate)
+                    refusal = reason;
+            }
+            if (choices.Count == 0)
+            {
+                if (!request.Replies.TryGetValue(call.Seat, out var previous) || previous != refusal)
+                {
+                    request.Replies[call.Seat] = call.Reason = refusal;
+                    call.Phase = AtlasSupportPhase.Declined;
+                    Record(c, call, request.Threat);
+                }
+                return;
+            }
+            choices.Sort((a, b) => (a.Option.TravelSeconds, a.Unit.Id).CompareTo((b.Option.TravelSeconds, b.Unit.Id)));
+            var (actor, option) = choices[0];
+            call.Actor = actor.Id;
+            call.Phase = AtlasSupportPhase.Accepted;
+            call.Reason = option.Reason;
+            call.Ordinal = option.Ordinal;
+            call.Goal = option.Goal;
+            call.Origin = call.Position = actor.Pose.Position;
+            call.TravelSeconds = option.TravelSeconds;
+            call.EstimatedTick = c.Tick + (uint)math.ceil(call.TravelSeconds * MatchState.TickRate);
+            if (!d.Assign(actor, option, call)) return;
+            request.Replies.Remove(call.Seat);
+            bool present = AtSite(c, call);
+            request.Members.Add(new Commitment { Accepted = call, Present = present });
+            if (present)
+            {
+                call.Phase = AtlasSupportPhase.OnSite;
+                Record(c, call, request.Threat);
+            }
+        }
+
+        internal static void Record(DoctrineContext c, AtlasSupportEvent row, AtlasTacticalObservation threat)
+        {
+            if (c.Manager.HasBuffer<AtlasSupportEvent>(c.Match))
+                c.Manager.GetBuffer<AtlasSupportEvent>(c.Match).Add(row);
+            // 请求方或响应方可能刚出局。沿原席位记录结束原因，不借另一席的命令接口发令。
+            var events = c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
+            events.Add(new AiDoctrineEvent
+            {
+                Sequence = (uint)events.Length + 1, Tick = row.Tick,
+                MatchTimeSeconds = row.Tick / (double)MatchState.TickRate, SeatIndex = row.Seat,
+                TeamIndex = row.Team, Faction = Faction.Atlas, EventKind = AiEventKind.Support,
+                ActorSimId = row.Actor, Position = row.Position, TargetCell = c.Cell(row.Site),
+                Task = AtlasTacticalTask.Support, Reason = row.Reason, Role = row.Role,
+                IntelMask = threat.Mask, IntelPosition = threat.Position, ObservedTick = row.ObservedTick,
+                HistoricalIntel = threat.History, Route = (int)row.Phase, Wave = row.RequestId,
+                ValidFields = AiEventFields.Location | (row.Actor == 0 ? 0 : AiEventFields.Actor)
+            });
+        }
+    }
+}

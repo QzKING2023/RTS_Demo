@@ -94,6 +94,67 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EachTeamCanLocateItsOwnRequestAndSeeWhoWasAlreadyThere()
+        {
+            var config = MatchLaunchConfig.CreateDefault(2, MapPreset.IsisCaldera, 17);
+            foreach (byte seat in config.GetAiControlledSeatIndices()) config.SetSeatFaction(seat, Faction.Atlas);
+            MatchSetup setup;
+            using (var query = game.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton)))
+                setup = config.BuildMatchSetup(config.BuildMap(), query.GetSingleton<UnitCatalogSingleton>().Catalog);
+            for (int i = 0; i < setup.Seats.Length; i++)
+                if (setup.Seats[i].SeatIndex is 0 or 4)
+                    setup.Seats[i].Loadout = setup.Seats[i].Loadout
+                        .Append(new StartingUnit { UnitId = 111, Count = 1 })
+                        .Append(new StartingUnit { UnitId = 112, Count = 1 }).ToArray();
+            game.Spectator.LaunchMatch(config, null, setup);
+            // 两队都目视到己方核心附近的敌人，友军突袭车已在当地。让双方在同一轮发起各自的第一次求援。
+            for (byte team = 0; team < 2; team++)
+            {
+                byte responder = (byte)(team * 4);
+                var core = Unit((byte)(responder + 1), 101);
+                var position = game.Manager.GetComponentData<UnitPose>(core).Position;
+                Place(Unit(responder, 112), position + new float2(-8, 0));
+                var echo = new IntelEcho { Mask = IntelMask.Optical, Position = position + new float2(4, 0) };
+                game.Manager.SetComponentData(Unit((byte)(4 - responder), 111),
+                    team == 0 ? new TeamIntel { Team0 = echo } : new TeamIntel { Team1 = echo });
+            }
+            game.Step();
+            yield return null;
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Count(e => e.Event.EventKind == AiEventKind.Support), Is.EqualTo(6));
+            hud.SetAnalyticsDrawerOpen(true);
+            hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+            hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
+            foreach (int team in new[] { 0, 1, 0, -1 })
+            {
+                hud.SetObserverTeam(team);
+                yield return null;
+                var reports = hud.AnalyticsState.FilterEvents(category: DoctrineEventFilterCategory.Objectives)
+                    .Select(entry => entry.Event).Where(e => e.Task == AtlasTacticalTask.Support).ToArray();
+                Assert.That(reports.Count(e => e.EventKind == AiEventKind.Support), Is.EqualTo(team < 0 ? 6 : 3));
+                Assert.That(reports.Count(e => e.EventKind == AiEventKind.TacticalAssignment), Is.EqualTo(team < 0 ? 2 : 1));
+                Assert.That(reports.Count(e => e.EventKind == AiEventKind.ObjectiveAssigned), Is.EqualTo(team < 0 ? 2 : 1));
+                foreach (var e in reports)
+                {
+                    if (team >= 0) Assert.That(e.TeamIndex, Is.EqualTo(team));
+                    Assert.That(hud.AnalyticsState.TryGetFocusTarget(e.Sequence, out var point), Is.True);
+                    Assert.That(point, Is.EqualTo(new Vector2(e.Position.x, e.Position.y)));
+                    var row = hud.Root.Q($"doctrine-event-row-{e.Sequence}");
+                    var detail = row.Q<Label>(className: "event-detail");
+                    Assert.That(detail.text, Does.Contain("Request 1").And.Not.Contain("Wave").And.Not.Contain("Route"));
+                    if (e.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned) continue;
+                    Assert.That(row.Q<Label>(className: "event-kind-pill").text, Is.EqualTo("Allied support"));
+                    var phase = (AtlasSupportPhase)e.Route;
+                    if (phase == AtlasSupportPhase.Requested)
+                        Assert.That(detail.text, Does.Contain("Core").And.Contain("until").And.Contain("Visual"));
+                    else
+                        Assert.That(detail.text, Does.Contain("Unit").And.Contain(
+                            phase == AtlasSupportPhase.Accepted ? "Accepted" : "On site"));
+                    Assert.That(detail.isElided, Is.False, detail.text);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TheTacticsDrawerShowsBothRouteAssessmentsOnlyToTheirTeamAndTheObserver()
         {
             Start((0, 113), (1, 113));

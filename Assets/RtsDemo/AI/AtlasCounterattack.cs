@@ -73,7 +73,7 @@ namespace RtsDemo.AI
             (bool, int, int, int) Rank(AtlasFlankRoute r) => (!r.Open, r.Risk, r.Path.Count, r.Number);
 
             var best = routes[0];
-            bool allied = AtlasManeuver.Allied(c);
+            bool allied = c.AlliedOperations;
             // 只有上一轮确实派出、还没查明路况就从本席在役名单消失的侦察车才算损失。
             // 回防、支援或仅因路线危险而待命都不能算作在路上阵亡。
             if (route == null || route.Number != best.Number || math.any(route.Check != best.Check))
