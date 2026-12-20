@@ -13,7 +13,7 @@ namespace RtsDemo.Tests
 {
     public class AtlasFrontsTests
     {
-        static CombatTestWorld Battle(bool withDeposit = false)
+        static CombatTestWorld Battle(bool withDeposit = false, bool detour = false)
         {
             var g = new CombatTestWorld(new[]
             {
@@ -23,7 +23,8 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
                 CombatTestWorld.Funded(5, 47, 12, 101),
                 CombatTestWorld.Funded(6, 47, 18, 101)
-            }, 52, 24, deposits: withDeposit ? new[] { new int2(18, 16) } : null);
+            }, 52, 24, (x, y) => new MapCell(detour && x == 29 && y == 8 ? ElevationTier.Seabed : ElevationTier.Plains),
+                deposits: withDeposit ? new[] { new int2(18, 16) } : null);
             g.EnableAi(73, 0, 1, 2);
             g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasTacticalTrace.Attach(g.Manager, g.Match);
@@ -763,6 +764,61 @@ namespace RtsDemo.Tests
             Assert.That(tasks.Any(x => x.ParentId == old.RequestId), Is.False);
             if (renewed) Assert.That(tasks.Single(x => x.Site.Equals(old.Site)).ParentId, Is.EqualTo(current.RequestId));
             else Assert.That(tasks.Single().Site, Is.EqualTo(new float2(74, 54)));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ACheckContinuesAroundTheObstacleAfterCrossingTheEdgeOfItsSector(bool onSite)
+        {
+            using var g = Battle(detour: true);
+            g.Ai.Update();
+            g.Kill(5);
+            g.Step(15);
+            g.Place(g.Units[2], 118, onSite ? 38 : 42);
+            g.Ai.Update();
+            var events = Rows<AtlasSupportEvent>(g).ToList();
+            var accepted = events.Single(e => e.Phase == AtlasSupportPhase.Accepted);
+            Assert.That((accepted.Actor, accepted.Kind, accepted.Role),
+                Is.EqualTo((3u, AtlasSupportKind.Takeover, TacticalRole.ReconSensor)));
+            Assert.That(events.Any(e => e.Phase == AtlasSupportPhase.OnSite), Is.EqualTo(onSite));
+            Assert.That(events.Any(e => e.Phase == AtlasSupportPhase.Arrived), Is.False);
+            var edge = new int2(29, 9);
+            var site = new int2(29, 6);
+            Assert.That(accepted.Goal, Is.EqualTo(edge));
+            AtlasTacticalDecision Decision() => Rows<AtlasTacticalDecision>(g).Single(d => d.Actor == accepted.Actor);
+            void Next()
+            {
+                g.Step(15);
+                g.Ai.Update();
+                events.AddRange(Rows<AtlasSupportEvent>(g));
+            }
+
+            if (!onSite)
+            {
+                Next();
+                Assert.That(math.distance(g.Pose(2).Position, accepted.Site), Is.GreaterThan(12));
+                Assert.That(events.Any(e => e.Phase == AtlasSupportPhase.Arrived), Is.False);
+                Assert.That(Decision().Choice.Goal, Is.EqualTo(edge));
+            }
+            Next();
+            Assert.That(math.distance(g.Pose(2).Position, accepted.Site), Is.EqualTo(12).Within(0.001f));
+            Assert.That(events.Count(e => e.Phase == AtlasSupportPhase.Arrived), Is.EqualTo(onSite ? 0 : 1));
+            Assert.That(Decision().Choice.Goal, Is.EqualTo(site));
+
+            // 正前方是深水，坦克沿边界横移半格后短暂离开防区，仍看不清原地点。
+            Next();
+            Assert.That(math.abs(g.Pose(2).Position.x - accepted.Site.x), Is.EqualTo(2).Within(0.001f));
+            Assert.That(math.distance(g.Pose(2).Position, accepted.Site), Is.GreaterThan(12));
+            var outside = Decision();
+            Assert.That((outside.Choice.Wave, outside.Reason), Is.EqualTo((accepted.RequestId, AtlasTacticalReason.LastSeen)));
+            Assert.That(outside.Choice.Goal, Is.EqualTo(site), "已到场的坦克绕行时应继续察看防区，不能折返边缘。");
+            Assert.That(g.Manager.GetComponentData<LandOrder>(g.Units[2]).GoalCell, Is.EqualTo(site));
+            for (int i = 0; i < 16 && !events.Any(e => e.Phase == AtlasSupportPhase.Closed); i++) Next();
+            Assert.That(events.Single(e => e.Phase == AtlasSupportPhase.Closed).Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
+            Assert.That(math.distance(g.Pose(2).Position, accepted.Site), Is.LessThanOrEqualTo(10));
+            Assert.That(events.Count(e => e.Phase == AtlasSupportPhase.Arrived), Is.EqualTo(onSite ? 0 : 1));
+            Assert.That(events.Count(e => e.Phase == AtlasSupportPhase.Released), Is.EqualTo(1));
+            Assert.That(Decision().Task, Is.Not.EqualTo(AtlasTacticalTask.Support));
         }
     }
 }

@@ -343,7 +343,9 @@ namespace RtsDemo.AI
                 return Withdraw(AtlasTacticalReason.TooLate);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
-            if (AtSite(c, row))
+            // 到场后为了看清原防区可能需要绕出边缘。普通求援回查的是失联敌人的位置，仍须留在防区。
+            bool checkingSector = row.Kind == AtlasSupportKind.Takeover && member.Present && target.History;
+            if (AtSite(c, row) || checkingSector)
             {
                 if (target.History) goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(target.Position));
                 else if (math.distance(unit.Pose.Position, target.Position) > unit.Definition.Weapon.Range)
