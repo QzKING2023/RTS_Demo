@@ -192,7 +192,11 @@ namespace RtsDemo.Tests
                 throw Error();
             if (e.Phase == AtlasSupportPhase.Updated)
             {
-                if (e.Seat != e.Requester || e.Actor != 0 || request.Needed == e.Needed ||
+                // 原请求随威胁人数调整。接替已失去视野的防区时，职责能在侦察和接战之间切换。
+                bool changed = e.Kind == AtlasSupportKind.Takeover
+                    ? request.Role != e.Role && request.Needed == e.Needed
+                    : request.Needed != e.Needed;
+                if (e.Seat != e.Requester || e.Actor != 0 || e.Ordinal != -1 || !changed ||
                     e.Tick >= e.ExpiresTick || AssignedTo(e) > e.Needed) throw Error();
                 open[key] = e;
                 return;
