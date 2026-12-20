@@ -1,11 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.Tests
@@ -76,7 +79,63 @@ namespace RtsDemo.Tests
             Assert.Throws<AssertionException>(() => Export(default, seat));
         }
 
-        static string[] Export(MatchState end, AtlasSeatTimeline seat)
+        [Test]
+        public void DuelKeepsAllAlternativesAndLinksTheChosenTargetToTheIssuedOrder()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 101, 106, 111, 113),
+                CombatTestWorld.Funded(4, 36, 6, 101, 111, 111)
+            }, 42, 18);
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Manager.SetComponentData(game.Units[5], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(26, 26) }
+            });
+            game.Manager.SetComponentData(game.Units[6], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(66, 26) }
+            });
+            game.StepAiFull();
+            var choices = game.Manager.GetBuffer<AtlasTacticalOption>(game.Match, true);
+            var orders = game.Manager.GetBuffer<AtlasTacticalDecision>(game.Match, true);
+            Assert.That(orders.Length, Is.EqualTo(2));
+            Assert.That(choices.Length, Is.GreaterThan(orders.Length));
+            void Sample(AtlasDuelEvidence battle, MatchLaunchConfig _) => battle.Sample(game.Manager, game.Match);
+            Export(Sample, folder =>
+            {
+                var alternatives = Rows("options");
+                var decisions = Rows("orders");
+                Assert.That(alternatives.Length, Is.EqualTo(choices.Length));
+                Assert.That(decisions.Length, Is.EqualTo(orders.Length));
+                var defend = decisions.Single(row => row["task"] == "Defend");
+                var selected = alternatives.Single(row => row["n"] == defend["n"]);
+                Assert.That(selected["id"], Is.EqualTo(defend["id"]));
+                Assert.That(selected["unit"], Is.EqualTo("111"));
+                Assert.That((selected["ix"], selected["iy"]), Is.EqualTo(("26", "26")));
+                Assert.That((defend["old"], defend["goal"], defend["gx"], defend["gy"]),
+                    Is.EqualTo(("False", "True", "6", "6")));
+                return true;
+
+                Dictionary<string, string>[] Rows(string name)
+                {
+                    var lines = File.ReadAllLines(Path.Combine(folder, name + ".csv"));
+                    var fields = lines[0].Split(',');
+                    return lines.Skip(1).Select(line => fields.Zip(line.Split(','), (k, v) => (k, v))
+                        .ToDictionary(pair => pair.k, pair => pair.v)).ToArray();
+                }
+            });
+            game.Manager.GetBuffer<AtlasTacticalOption>(game.Match).RemoveAt(orders[0].Choice.Ordinal);
+            Assert.Throws<AssertionException>(() => Export(Sample, _ => true));
+        }
+
+        static string[] Export(MatchState end, AtlasSeatTimeline seat) =>
+            Export((battle, config) => battle.Write(config, end, seat, 0),
+                folder => File.ReadAllLines(Path.Combine(folder, "work.csv")));
+
+        static T Export<T>(Action<AtlasDuelEvidence, MatchLaunchConfig> record, Func<string, T> read)
         {
             const string variable = "RTS_ATLAS_REPLAY_DIR";
             var previous = Environment.GetEnvironmentVariable(variable);
@@ -88,9 +147,9 @@ namespace RtsDemo.Tests
                 using (var export = new AtlasEncounterExport("sample", duel: true))
                 {
                     var config = MatchLaunchConfig.CreateAtlasDuel(1);
-                    new AtlasDuelEvidence(export, config, (int)end.Tick).Write(config, end, seat, 0);
+                    record(new AtlasDuelEvidence(export, config, (int)DuelMatchRecord.Limit), config);
                 }
-                return File.ReadAllLines(Path.Combine(directory, "sample", "work.csv"));
+                return read(Path.Combine(directory, "sample"));
             }
             finally
             {

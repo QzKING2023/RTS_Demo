@@ -60,6 +60,10 @@ namespace RtsDemo.Tests
                         export.Row("playerLedger", "seat,built,killed,lost,damage,mined,shots",
                             $"{row.SeatIndex},{row.UnitsBuilt},{row.Killed},{row.Lost},{row.TotalDamageDealt:R},{mined:R},{end.NextShotId}");
                     }
+                    // 把原始文件摘要留在同一场测试的 XML 里，未选中的候选也能发现缺行或改动。
+                    if (export.Enabled)
+                        foreach (var table in new[] { "units", "shots", "losses", "cores", "coreHits", "orders", "options" })
+                            TestContext.WriteLine($"duelFile,{seed},{table},{export.Digest(table)}");
                     foreach (var index in config.GetAiControlledSeatIndices())
                     {
                         var seat = live.Seats[index];
