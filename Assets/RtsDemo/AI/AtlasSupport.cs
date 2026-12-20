@@ -30,6 +30,7 @@ namespace RtsDemo.AI
             internal bool Approaching;
             internal int Attackers;
             internal int LostApproaches;
+            internal bool Defended;
             internal bool Resizing => !Threat.History && Call.Kind != AtlasSupportKind.Takeover && Attackers != Call.Needed;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
@@ -208,6 +209,8 @@ namespace RtsDemo.AI
                 end.Reason = request.End;
                 end.Tick = c.Tick;
                 Record(c, end, default);
+                if (end.Kind == AtlasSupportKind.Mine && end.Reason == AtlasTacticalReason.NoThreat && request.Defended)
+                    RememberDefendedMine(request.SiteId, end);
             }
             requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
             ReassignSectors(c, live);
@@ -314,6 +317,7 @@ namespace RtsDemo.AI
                 {
                     member.Present = true;
                     row.Phase = AtlasSupportPhase.Arrived;
+                    request.Defended = true;
                     Record(c, row, default);
                 }
             }
@@ -339,7 +343,9 @@ namespace RtsDemo.AI
                 return Withdraw(AtlasTacticalReason.TooLate);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
-            if (AtSite(c, row))
+            // 到场后为了看清原防区可能需要绕出边缘。普通求援回查的是失联敌人的位置，仍须留在防区。
+            bool checkingSector = row.Kind == AtlasSupportKind.Takeover && member.Present && target.History;
+            if (AtSite(c, row) || checkingSector)
             {
                 if (target.History) goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(target.Position));
                 else if (math.distance(unit.Pose.Position, target.Position) > unit.Definition.Weapon.Range)
@@ -536,6 +542,7 @@ namespace RtsDemo.AI
             if (present)
             {
                 call.Phase = AtlasSupportPhase.OnSite;
+                request.Defended = true;
                 Record(c, call, request.Threat);
             }
         }
