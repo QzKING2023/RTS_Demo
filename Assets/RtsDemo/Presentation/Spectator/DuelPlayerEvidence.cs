@@ -30,8 +30,8 @@ namespace RtsDemo.Presentation
         [Serializable]
         sealed class Observation
         {
-            public string Name, Match, View, Sha256;
-            public uint Tick;
+            public string Name, Match, View, Sha256, Clock;
+            public uint Tick, HudTick;
             public int Frame, CameraFrame, Team;
             public float Speed, X, Y;
             public bool Paused;
@@ -156,7 +156,7 @@ namespace RtsDemo.Presentation
             view = Camera.main;
             camera = view.GetComponent<StrategicZoomController>();
             panel = hud.GetComponent<PanelRenderer>().panelSettings;
-            // Windows 隐藏窗口可能没有可读的后缓冲区。主相机和原观战面板仍在各自正常的渲染阶段绘制。
+            // Windows 隐藏窗口可能没有可读的后缓冲区。主相机和原观战面板改用同一张原尺寸纹理。
             report.Width = Screen.width;
             report.Height = Screen.height;
             Require(!view.targetTexture && !panel.targetTexture, "主相机或观战面板已另有输出目标。");
@@ -207,6 +207,8 @@ namespace RtsDemo.Presentation
                     Submit("intel-bravo-btn");
                     Submit("view-near-btn");
                     Focus(match.Seats[1]);
+                    // 切换队伍和缩放后，先等 ECS 表现系统刷新单位，再让相机绘制。
+                    yield return rendered;
                     yield return rendered;
                     CheckTeam(1, SpectatorView.Near);
                     Capture("bravo");
@@ -224,6 +226,7 @@ namespace RtsDemo.Presentation
                 {
                     Submit("view-tactical-btn");
                     Focus(match.Seats[0].Health.Count > 1 ? match.Seats[0] : match.Seats[1]);
+                    yield return rendered;
                     yield return rendered;
                     if (!match.Finished) Capture("core");
                 }
@@ -287,9 +290,8 @@ namespace RtsDemo.Presentation
                 match.Observe();
                 if (before == match.Tick) return;
                 lastProgress = Time.realtimeSinceStartupAsDouble;
-                if (match.Tick is 1 or 15 or 60 || match.Tick % 3000 == 0)
-                    Debug.Log($"Atlas duel {match.Match} frame={Time.frameCount} tick={match.Tick} " +
-                        $"splashDone={SplashScreen.isFinished} hud={hud && hud.Root != null} display={display != null}");
+                if (match.Tick == 1 || match.Tick % 3000 == 0)
+                    Debug.Log($"Atlas duel {match.Match} frame={Time.frameCount} tick={match.Tick}");
             }
             catch (Exception e) { observationError ??= e; }
         }
@@ -382,6 +384,12 @@ namespace RtsDemo.Presentation
                 Require(Root.Q("victory-banner").resolvedStyle.display == DisplayStyle.None, "未决时出现结算页。");
             string file = $"{report.Matches.Count}-{name}.png";
             var frame = Mark(file);
+            // 观战界面的 Update 先于本帧模拟推进。保留两者原值，不补帧、不暂停对齐。
+            frame.HudTick = hud.LatestSnapshot.Tick;
+            frame.Clock = Label("match-clock");
+            Require(hud.LatestSnapshot.Match == game.ActiveMatch && frame.HudTick <= frame.Tick &&
+                    frame.Clock == SpectatorFormatters.FormatClock(hud.LatestSnapshot.MatchTimeSeconds),
+                "界面时间与实际采样不符。");
             if (name == "victory")
             {
                 frame.Title = Label("victory-title");
@@ -408,7 +416,8 @@ namespace RtsDemo.Presentation
                 Save(file, png);
                 using var sha = SHA256.Create();
                 frame.Sha256 = BitConverter.ToString(sha.ComputeHash(png)).Replace("-", "");
-                Debug.Log($"Atlas duel {report.Build} {match.Seed} {match.Match} tick={match.Tick} {file}");
+                Debug.Log($"Atlas duel {report.Build} {match.Seed} {match.Match} tick={match.Tick} {file} " +
+                    $"hudTick={frame.HudTick} clock={frame.Clock}");
             }
             finally
             {
