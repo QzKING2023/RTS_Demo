@@ -50,10 +50,40 @@ namespace RtsDemo.Tests
         [TestCase("-atlasDuel=17")]
         [TestCase("--atlasDuel 17")]
         [TestCase("-benchmark4v4 -atlasDuel 17")]
+        [TestCase("-atlasDuelEvidence relative")]
+        [TestCase("-atlasDuel 17 -atlasDuelEvidence")]
+        [TestCase("-atlasDuel 17 -atlasDuelEvidence relative")]
+        [TestCase("-atlasDuel 17 --atlasDuelEvidence relative")]
+        [TestCase("-atlasDuel 17 -atlasDuelEvidence=relative")]
+        [TestCase("-atlasDuel 17 -atlasDuelEvidence a -atlasDuelEvidence b")]
         public void InvalidDuelRequestCannotSilentlyStartAnotherMatch(string arguments)
         {
             var error = Assert.Throws<ArgumentException>(() => SpectatorBootstrap.ParseAtlasDuel(arguments.Split(' ')));
             Assert.That(error.Message, Does.Contain("-atlasDuel"));
+        }
+
+        [Test]
+        public void EvidenceRequiresAnExplicitDuelAndDoesNotOpenTheDirectoryWhileParsing()
+        {
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var request = new[] { "-atlasDuelEvidence", path };
+            Assert.Throws<ArgumentException>(() => SpectatorBootstrap.ParseAtlasDuel(request));
+            var duel = SpectatorBootstrap.ParseAtlasDuel("-atlasDuelEvidence", path, "-atlasDuel", "73");
+            Assert.That(duel.Seed, Is.EqualTo(73));
+            Assert.That(System.IO.Directory.Exists(path), Is.False);
+        }
+
+        [Test]
+        public void PlayerEvidenceRejectsAnExistingDirectoryAndNonRenderingModes()
+        {
+            var existing = System.IO.Path.GetTempPath();
+            var fresh = System.IO.Path.Combine(existing, Guid.NewGuid().ToString("N"));
+            Assert.Throws<ArgumentException>(() =>
+                SpectatorBootstrap.ParseAtlasDuel("-atlasDuel", "17", "-atlasDuelEvidence", existing));
+            foreach (var mode in new[] { "-nographics", "-batchmode" })
+                Assert.Throws<ArgumentException>(() =>
+                    SpectatorBootstrap.ParseAtlasDuel(mode, "-atlasDuel", "17", "-atlasDuelEvidence", fresh));
+            Assert.That(System.IO.Directory.Exists(fresh), Is.False);
         }
 
         [TestCase(AiEventKind.MineAwaitingFunds, "Mine needs resources")]

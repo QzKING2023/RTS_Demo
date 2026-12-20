@@ -54,6 +54,13 @@ namespace RtsDemo.Tests
                 {
                     game.AssertAssassination();
                     battle.CheckElimination(end, live);
+                    foreach (var row in manager.GetBuffer<SeatLedger>(match, true))
+                    {
+                        var built = row.Land.Built + row.SeaSurface.Built + row.Submerged.Built + row.Air.Built;
+                        var mined = live.Seats[row.SeatIndex].End.TotalMassGenerated;
+                        export.Row("playerLedger", "seat,built,killed,lost,damage,mined,shots",
+                            $"{row.SeatIndex},{built},{row.Killed},{row.Lost},{row.TotalDamageDealt:R},{mined:R},{end.NextShotId}");
+                    }
                     foreach (var index in config.GetAiControlledSeatIndices())
                     {
                         var seat = live.Seats[index];
@@ -80,6 +87,39 @@ namespace RtsDemo.Tests
 
         static UnitCatalogAsset Catalog =>
             AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+
+        [Test]
+        public void PlayerRecordReadsTheOriginalOpeningAndBothIncomesWithoutChangingAnyTick()
+        {
+            var config = MatchLaunchConfig.CreateAtlasDuel(17);
+            using var game = new SpectatorEntryFixture(config, Catalog);
+            using var baseline = new SpectatorEntryFixture(config, Catalog);
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            Assert.That(record.Coordinates, Is.EqualTo(821674728u));
+            Assert.That(record.Seats[0].X, Is.EqualTo(54));
+            Assert.That(record.Seats[1].X, Is.EqualTo(282));
+            var expected = new List<TickDigest>();
+            var actual = new List<TickDigest>();
+            for (int tick = 0; tick <= 600; tick++)
+            {
+                if (tick > 0)
+                {
+                    baseline.Step();
+                    game.Step();
+                }
+                record.Observe();
+                expected.Add(TickDigest.Capture(baseline.Manager, baseline.Match));
+                actual.Add(TickDigest.Capture(game.Manager, game.Match));
+            }
+            Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+            Assert.That(record.Seats[0].FirstIncome, Is.EqualTo(526));
+            Assert.That(record.Seats[1].FirstIncome, Is.EqualTo(436));
+            Assert.That(record.Finished, Is.False);
+            Assert.That(record.Winner, Is.EqualTo(-1));
+            game.Step();
+            game.Step();
+            Assert.Throws<System.InvalidOperationException>(() => record.Observe(), "不能跳过中间一刻。");
+        }
 
         [Test]
         public void OpeningTickIsCountedAndAnUnfinishedBatchIsStillRunning()
