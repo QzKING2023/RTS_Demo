@@ -365,5 +365,91 @@ namespace RtsDemo.Tests
             Assert.That(g.Events.Any(x => x.EventKind == AiEventKind.Support), Is.False);
             Assert.That(Rows<AtlasTacticalOption>(g).Any(x => x.Task == AtlasTacticalTask.Support), Is.False);
         }
+
+        [Test]
+        public void ALocalDefenderIsAlreadyOnSiteAndCannotCountAsAnArrival()
+        {
+            using var g = Battle();
+            g.Place(g.Units[2], 66, 26);
+            See(g);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g).Where(x => x.Actor == 3).ToList();
+            g.Step(15);
+            See(g);
+            g.Ai.Update();
+            rows.AddRange(Rows<AtlasSupportEvent>(g).Where(x => x.Actor == 3));
+            Assert.That(rows.Select(x => x.Phase), Is.EqualTo(new[] { AtlasSupportPhase.Accepted, AtlasSupportPhase.OnSite }));
+            Assert.That(rows[0].EstimatedTick, Is.EqualTo(rows[0].Tick));
+        }
+
+        [Test]
+        public void AVisibleBuildingClosingTheLastPassCancelsThePromise()
+        {
+            using var g = Battle(cutoff: 17);
+            See(g);
+            g.Ai.Update();
+            var accepted = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            g.Step(15);
+            See(g);
+            Assert.That(g.Catalog.TryGetById(109, out var building), Is.True);
+            g.Manager.SetComponentData(g.Units[6], building.Identity);
+            g.Manager.SetComponentData(g.Units[6], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(46, 70) }
+            });
+            g.Ai.Update();
+            var withdrawal = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Withdrawn);
+            Assert.That((withdrawal.RequestId, withdrawal.Actor, withdrawal.Reason),
+                Is.EqualTo((accepted.RequestId, accepted.Actor, AtlasTacticalReason.Unreachable)));
+            Assert.That(Rows<AtlasTacticalDecision>(g).Any(x => x.Task == AtlasTacticalTask.Support), Is.False);
+        }
+
+        [Test]
+        public void DetailedRecordsCannotChangeAnyTickOfTheUnrecordedTrip()
+        {
+            using var ordinary = Battle(trace: false);
+            using var traced = Battle();
+            for (int i = 0; i < 60; i++)
+            {
+                if (i % 15 == 0)
+                {
+                    See(ordinary);
+                    See(traced);
+                }
+                ordinary.StepAiFull();
+                traced.StepAiFull();
+                Assert.That(TickDigest.FirstDifference(
+                    new[] { TickDigest.Capture(ordinary.Manager, ordinary.Match) },
+                    new[] { TickDigest.Capture(traced.Manager, traced.Match) }), Is.Null);
+            }
+            Assert.That(ordinary.Events.Any(x => x.EventKind == AiEventKind.Support &&
+                x.Route == (int)AtlasSupportPhase.Departed), Is.True);
+        }
+
+        [Test]
+        public void RestartingInTheSameWorldDropsOldCommitmentsAndRestartsNumbering()
+        {
+            using var g = Battle();
+            See(g);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Phase == AtlasSupportPhase.Accepted), Is.True);
+            var manager = g.Manager;
+            foreach (var unit in g.Units) manager.DestroyEntity(unit);
+            manager.DestroyEntity(g.Match);
+            var match = MatchSpawner.Start(manager, new MatchSetup { Seats = Seats() });
+            StrategicAi.Attach(manager, match, 42, new byte[] { 0, 1 });
+            manager.AddComponentData(match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasTacticalTrace.Attach(manager, match);
+            g.Ai.Update();
+            Assert.That(manager.GetBuffer<AtlasSupportEvent>(match).Length, Is.Zero);
+            manager.SetComponentData(g.Find(6), new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
+            });
+            g.Ai.Update();
+            var first = manager.GetBuffer<AtlasSupportEvent>(match).AsNativeArray().ToArray()
+                .Single(x => x.Phase == AtlasSupportPhase.Requested);
+            Assert.That(first.RequestId, Is.EqualTo(1));
+        }
     }
 }
