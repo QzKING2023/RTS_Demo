@@ -21,6 +21,7 @@ namespace RtsDemo.AI
         internal AtlasTacticalMemory Tactics;
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
         internal bool Explored(int2 cell) => lastSeen[Index(cell)] != 0;
+        internal uint LastSeen(int2 cell) => lastSeen[Index(cell)];
         public int Index(int2 cell) => cell.y * size.x + cell.x;
         public void See(int2 cell, uint tick) => lastSeen[Index(cell)] = tick;
         public bool Visible(int2 cell, uint tick) => lastSeen[Index(cell)] == tick;
