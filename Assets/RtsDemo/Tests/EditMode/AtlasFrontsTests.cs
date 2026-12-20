@@ -134,5 +134,37 @@ namespace RtsDemo.Tests
             Assert.That(Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == accepted.Actor).Task,
                 Is.Not.EqualTo(AtlasTacticalTask.Support));
         }
+
+        [Test]
+        public void ACoreEmergencyRedirectsACommittedTankAndItsReleaseReopensTheMinePost()
+        {
+            using var g = Battle();
+            See(g, 7, 82, 66);
+            g.Ai.Update();
+            var original = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(original.Kind, Is.EqualTo(AtlasSupportKind.Mine));
+            g.Step(15);
+            See(g, 7, 82, 66);
+            See(g, 8, 126, 26);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g).Where(x => x.Actor == original.Actor).ToArray();
+            Assert.That(rows.Select(x => x.Phase), Is.EqualTo(new[] { AtlasSupportPhase.Withdrawn, AtlasSupportPhase.Accepted }));
+            Assert.That((rows[0].RequestId, rows[0].Reason), Is.EqualTo((original.RequestId, AtlasTacticalReason.OtherFront)));
+            Assert.That(rows[1].Kind, Is.EqualTo(AtlasSupportKind.Core));
+            var changed = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == original.Actor);
+            Assert.That(changed.Choice.Wave, Is.EqualTo(rows[1].RequestId));
+            Assert.That(changed.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[2])));
+            g.Kill(8);
+            g.Step(15);
+            See(g, 7, 82, 66);
+            g.Ai.Update();
+            var returned = Rows<AtlasSupportEvent>(g).Where(x => x.Actor == original.Actor).ToArray();
+            Assert.That(returned.Last().Phase, Is.EqualTo(AtlasSupportPhase.Accepted));
+            Assert.That(returned.Last().RequestId, Is.EqualTo(original.RequestId));
+            Assert.That(returned.Any(x => x.Phase == AtlasSupportPhase.Released &&
+                x.RequestId == rows[1].RequestId && x.Reason == AtlasTacticalReason.NoThreat), Is.True);
+            Assert.That(Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == original.Actor).Choice.Wave,
+                Is.EqualTo(original.RequestId));
+        }
     }
 }
