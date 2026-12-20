@@ -169,10 +169,9 @@ namespace RtsDemo.AI
                 foreach (var request in requests)
                     if (request.Call.Requester != d.Context.Seat.SeatIndex &&
                         request.Members.Count < request.Call.Needed) Assign(d, request);
-                if (d.HomeGuard.Id != 0 && requests.Exists(r =>
-                    r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex) ||
-                    r.Replies.TryGetValue(d.Context.Seat.SeatIndex, out var reply) &&
-                        reply == AtlasTacticalReason.InsufficientSupport))
+                // 拒绝求援本身不改变留在本席的单位的任务。
+                if (d.HomeGuard.Id != 0 && (d.RecalledHome || requests.Exists(r =>
+                    r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex))))
                     KeepGuard(d);
                 AtlasDispatch.Complete(d);
             }
@@ -270,7 +269,11 @@ namespace RtsDemo.AI
                 return false;
             }
             if (AtRisk(d) || !d.Available(unit)) return Withdraw(AtlasTacticalReason.HomeThreat);
-            if (unit.Id == d.HomeGuard.Id) return Withdraw(AtlasTacticalReason.InsufficientSupport);
+            if (unit.Id == d.HomeGuard.Id)
+            {
+                d.RecalledHome = true;
+                return Withdraw(AtlasTacticalReason.InsufficientSupport);
+            }
             if (!request.Threat.History && c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy) &&
                 !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask))
                 return Withdraw(AtlasTacticalReason.Incompatible);

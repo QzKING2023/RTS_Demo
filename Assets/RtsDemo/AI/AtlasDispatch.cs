@@ -11,6 +11,7 @@ namespace RtsDemo.AI
         internal readonly StrategicPlan Plan;
         internal readonly AtlasTacticalMemory Memory;
         internal FriendlyUnit HomeGuard;
+        internal bool RecalledHome;
         internal readonly List<FriendlyUnit> Members = new();
         internal readonly List<AtlasTacticalObservation> Contacts = new();
         readonly HashSet<uint> available = new();

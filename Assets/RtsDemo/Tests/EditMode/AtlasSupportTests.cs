@@ -451,5 +451,25 @@ namespace RtsDemo.Tests
                 .Single(x => x.Phase == AtlasSupportPhase.Requested);
             Assert.That(first.RequestId, Is.EqualTo(1));
         }
+
+        [Test]
+        public void ADeclinedCallDoesNotTieUpTheOnlyCombatant()
+        {
+            using var asked = Battle();
+            using var silent = Battle();
+            silent.Manager.GetBuffer<AiControlledSeat>(silent.Match).RemoveAt(1);
+            foreach (var g in new[] { asked, silent })
+            {
+                g.Kill(2);
+                g.Step(15);
+                See(g);
+                g.Ai.Update();
+            }
+            var refusal = Rows<AtlasSupportEvent>(asked).Single(x => x.Phase == AtlasSupportPhase.Declined);
+            Assert.That((refusal.Available, refusal.Reason), Is.EqualTo((0, AtlasTacticalReason.InsufficientSupport)));
+            var ordinary = Rows<AtlasTacticalDecision>(silent).Single(x => x.Actor == 2);
+            var after = Rows<AtlasTacticalDecision>(asked).Single(x => x.Actor == 2);
+            Assert.That((after.Task, after.Reason, after.Command), Is.EqualTo((ordinary.Task, ordinary.Reason, ordinary.Command)));
+        }
     }
 }
