@@ -17,9 +17,9 @@ namespace RtsDemo.Tests
 
         // 侦察车从母厂附近出发，曾经抵达远方，随后在另一方向保持目视。
         // 只布置侦察和遭遇地点，集结阵地、出发成员和实际行进由普通仿真决定。
-        static CombatTestWorld Column()
+        static CombatTestWorld Column(int tanks = 16)
         {
-            var roster = new ushort[] { 101, 107, 108, 113 }.Concat(Enumerable.Repeat((ushort)111, 16)).ToArray();
+            var roster = new ushort[] { 101, 107, 108, 113 }.Concat(Enumerable.Repeat((ushort)111, tanks)).ToArray();
             var seat = CombatTestWorld.Funded(0, 3, 12, roster);
             seat.StartingMass = 0;
             var game = new CombatTestWorld(new[]
@@ -75,6 +75,56 @@ namespace RtsDemo.Tests
                 return;
             }
             Assert.Fail("没有途中损失，仍未能在原定位置集结并出击。");
+        }
+
+        [Test]
+        public void AfterInterceptionsSparePairsJoinTheExistingSearchAndLeaveAGuard()
+        {
+            using var game = Column(44);
+            int lost = 0;
+            var moved = new HashSet<uint>();
+            var joined = new Dictionary<uint, float2>();
+            var previous = new Dictionary<uint, AtlasTacticalDecision>();
+            while (game.State.Tick < 1500)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                var patrol = orders.Where(o => o.Task == AtlasTacticalTask.Patrol &&
+                    o.Reason == AtlasTacticalReason.Search).ToArray();
+                if (lost < 6 && game.State.Tick >= 241 + lost * 60)
+                {
+                    var member = orders.Where(o => o.Task == AtlasTacticalTask.Assemble)
+                        .OrderByDescending(o => o.Position.x).First();
+                    game.Manager.SetComponentData(game.Find(member.Actor), new Health());
+                    lost++;
+                }
+                if (patrol.Length > 4)
+                {
+                    Assert.That(lost, Is.EqualTo(6));
+                    Assert.That(patrol.Length % 2, Is.Zero);
+                    Assert.That(orders.Count(o => o.Task == AtlasTacticalTask.Hold), Is.GreaterThanOrEqualTo(4));
+                    Assert.That(patrol.All(o => o.Choice.Observation.Mask == IntelMask.None && !o.Choice.HasMine), Is.True);
+                    if (joined.Count == 0)
+                    {
+                        var old = previous.Values.Where(o => o.Task == AtlasTacticalTask.Patrol &&
+                            o.Reason == AtlasTacticalReason.Search).ToArray();
+                        Assert.That(old, Has.Length.EqualTo(4));
+                        Assert.That(patrol.All(o => math.all(o.Goal == old[0].Goal)), Is.True);
+                        foreach (var member in patrol)
+                            if (previous.TryGetValue(member.Actor, out var prior) && prior.Task == AtlasTacticalTask.Hold)
+                                joined[member.Actor] = member.Position;
+                        TestContext.WriteLine($"第 {game.State.Tick} 刻，原有四人查探，另有 {joined.Count} 名后备成员前往 {old[0].Goal}。");
+                    }
+                    foreach (var member in patrol)
+                        if (joined.TryGetValue(member.Actor, out var start) &&
+                            math.distance(member.Position, start) >= game.Map.CellSize)
+                            moved.Add(member.Actor);
+                    if (moved.Count >= 2) return;
+                }
+                foreach (var order in orders) previous[order.Actor] = order;
+            }
+            Assert.Fail($"途中损失 {lost} 名成员，后备中只有 {moved.Count} 人实际前出接应。");
         }
 
         [Test]

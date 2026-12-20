@@ -34,6 +34,7 @@ namespace RtsDemo.AI
         uint waitingSince;
         int intercepted;
         internal bool Reassembling { get; private set; }
+        internal int2? SupportedSearch { get; private set; }
 
         internal void Post(AtlasDispatch d, FriendlyUnit unit, AtlasTacticalOption order)
         {
@@ -52,6 +53,7 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             if (!c.AlliedOperations) return;
+            if (SupportedSearch is { } area && math.any(area != c.Observation.Search)) SupportedSearch = null;
             if (Active != null || d.Memory.Assault.Paused != null || Rally == null ||
                 !System.Nullable.Equals(watched, Rally))
             {
@@ -95,6 +97,10 @@ namespace RtsDemo.AI
             forward = watched = null;
             Posts.Clear();
             Reassembling = true;
+            // 只接应已经出动的搜索队。本轮搜索结束后，后援随即交还本席。
+            if (fighters.Exists(unit => c.Movement.TryGetValue(unit.Id, out var order) &&
+                order.Task == AtlasTacticalTask.Patrol && order.Reason == AtlasTacticalReason.Search))
+                SupportedSearch = c.Observation.Search;
         }
 
         internal void ResetReview()
