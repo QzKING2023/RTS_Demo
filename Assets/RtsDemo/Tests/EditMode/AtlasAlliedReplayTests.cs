@@ -154,9 +154,64 @@ namespace RtsDemo.Tests
             Assert.That(expected.ReadLine(), Is.Null);
             Assert.That(batch.Status, Is.EqualTo(end.Finished ? BatchRunStatus.Completed : BatchRunStatus.Running));
             if (!end.Finished) return;
-            var result = batch.Ledger.Records.Single();
-            Assert.That((result.MapPreset, result.LaunchSeed, result.DurationTicks, result.WinningTeam),
-                Is.EqualTo((config.MapPreset, config.Seed, end.Tick, end.WinningTeam)));
+            var result = BatchMatchLedger.Load(Path.Combine(root, "batch.json")).Records.Single();
+            Assert.That((result.MapPreset, result.LaunchSeed, result.AtlasOpening, result.DurationTicks, result.WinningTeam),
+                Is.EqualTo((config.MapPreset, config.Seed, config.AtlasOpening, end.Tick, end.WinningTeam)));
+        }
+
+        [TestCase("unchanged")]
+        [TestCase("wrongWinner")]
+        [TestCase("earlyVictory")]
+        [TestCase("missingCoreLoss")]
+        public void EliminationNeedsTheLastCoreAndTheSurvivingTeam(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-end-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var game = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 3, 101), CombatTestWorld.Funded(1, 3, 12, 101),
+                    CombatTestWorld.Funded(4, 37, 3, 101), CombatTestWorld.Funded(5, 37, 12, 101)
+                }, 42, 18);
+                game.EnableAi(17, 0, 1, 4, 5);
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 10, files);
+                record.Sample(game.State);
+                game.Kill(2);
+                game.StepEconomy();
+                var state = game.State;
+                Assert.That(state.Finished, Is.False);
+                if (change == "earlyVictory")
+                {
+                    state.Finished = true;
+                    state.WinningTeam = 0;
+                    Assert.Throws<InvalidDataException>(() => record.Sample(state));
+                    return;
+                }
+                record.Sample(state);
+                game.Kill(3);
+                game.StepEconomy();
+                state = game.State;
+                Assert.That(state.Finished, Is.True);
+                Assert.That(state.WinningTeam, Is.Zero);
+                if (change == "missingCoreLoss") game.Manager.GetBuffer<BattlefieldLoss>(game.Match).Clear();
+                if (change == "wrongWinner") state.WinningTeam = 1;
+                if (change != "unchanged")
+                {
+                    Assert.Throws<InvalidDataException>(() => record.Sample(state));
+                    return;
+                }
+                record.Sample(state);
+                record.Finish(state);
+                files.Dispose();
+                var lines = File.ReadAllLines(Path.Combine(root, "candidate.csv"));
+                Assert.That(lines, Does.Contain("eliminated,1,4,0"));
+                Assert.That(lines, Does.Contain("eliminated,2,5,0"));
+                Assert.That(lines.Last(), Is.EqualTo("end,2,True,0"));
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         [Test]

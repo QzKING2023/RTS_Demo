@@ -20,12 +20,14 @@ namespace RtsDemo.Tests
             public uint FirstShot, LastShot, LastHit, FirstAttack, FirstSupport, Decision;
             public int Total, Advance, Hold, Assemble, Defend, Scout, Other;
 
+            public void Reset() => Total = Advance = Hold = Assemble = Defend = Scout = Other = 0;
+
             public void Assign(AtlasTacticalDecision d)
             {
                 if (d.Tick != Decision)
                 {
                     Decision = d.Tick;
-                    Total = Advance = Hold = Assemble = Defend = Scout = Other = 0;
+                    Reset();
                 }
                 Total++;
                 switch (d.Task)
@@ -167,14 +169,19 @@ namespace RtsDemo.Tests
                 candidate.WriteLine($"loss,{t},{l.Seat},{l.SimId}");
                 files.Row("losses", "tick,seat,id,x,y,mass", $"{t},{l.Seat},{l.SimId},{l.Position.x:R},{l.Position.y:R},{l.Mass:R}");
             }
+            int aliveTeams = 0;
             foreach (var seat in Rows<SeatState>())
             {
+                if (seat.LiveCores > 0) aliveTeams |= 1 << seat.TeamIndex;
                 if (t == 0 || t != seat.EliminationTick) continue;
                 if (seat.LiveCores != 0 || (coreLost & (1 << seat.SeatIndex)) == 0)
                     throw new InvalidDataException($"第 {t} 刻席位 {seat.SeatIndex} 出局，没有对应的最后一座核心战损。");
+                activityBySeat[seat.SeatIndex].Reset();
                 candidate.WriteLine($"eliminated,{t},{seat.SeatIndex},0");
             }
-            if (state.Finished && coreLost == 0) throw new InvalidDataException("正式结算刻没有指挥核心战损。");
+            if (state.Finished ? coreLost == 0 || state.WinningTeam is < 0 or > 1 || aliveTeams != 1 << state.WinningTeam
+                               : aliveTeams != 3 || state.WinningTeam != -1)
+                throw new InvalidDataException($"第 {t} 刻的两队核心存活情况与对局状态或胜方不符。");
             Facilities(state);
             if (t % 300 != 0 && !state.Finished && t != limit) return;
             foreach (var s in Rows<SeatLedger>())
