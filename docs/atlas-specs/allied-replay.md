@@ -40,6 +40,8 @@ python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 
 用 `routes.csv` 的原因列区分后车绕行（`DivertTraffic`）、后方接应（`ReinforceFront`）和搜索存活对手（`SearchSurvivors`）。按同一席位、成员、时刻和候选序号回查 `options.csv`。先比较计划目的地与实际指令，再从 `candidate.csv` 中核对这个人接下来走到了哪里。前锋和接应成员是否实际开火、打中谁，要查 `shots.csv`。
 
+从协作版本 5 起，以上行为也用于交火运河 3v3。查探队就地集火的原因是 `PatrolCore`。`options.csv` 保留可瞄准的候选，`routes.csv` 末尾的 `focus,fx,fy` 是实际集火标志与目标坐标，`oldFocus,ofx,ofy` 是改派前的值。查 `intel.csv` 的目视记录，再按弹号核对发射、护盾拦截和核心扣血。只看到原地停留不能推断已经开火。
+
 用 `summary.csv` 的出局时刻与随后各席的搜索任务对照。查探地点只表示部队准备去那里查看。另查本队当时的 `intel.csv`，才能判断是否已经目视确认了对手。
 
 ## 查清一次停产或等待

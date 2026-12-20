@@ -1,30 +1,42 @@
-# 在 Windows 上复核天狼星峡湾单挑
+# 在 Windows 上复核 Atlas 普通对局和原配置重开
 
-**默认只核对已存报告。** 独立包普通观战不会自动退出，不得用来做无人值守验证。仅在设计者本次明确要求 Windows 单挑实机复验、已按[统一时限](agents/spec-budget.md)登记 `duel` 且确认时限足够时，才运行指定种子的一次复验。
+**默认只核对已存报告。** [当前进度](atlas-specs/multiplayer-blockers.md)只包含局部行为和开局记录的短测。独立包普通观战不会自动退出。只有设计者明确指定一次 Windows 实机复验、已按[统一时限](agents/spec-budget.md)登记 `duel` 且估时足够，才按指定规模和种子执行。新版本没有多人实机通过记录。
+
+| 每队席位数 | 原图 | 参战席位 |
+| --- | --- | --- |
+| 1 | 天狼星峡湾 | 甲队 S1，乙队 S5 |
+| 2 | 伊西斯火山口湾 | 甲队 S1、S2，乙队 S5、S6 |
+| 3 | 交火运河 | 甲队 S1 至 S3，乙队 S5 至 S7 |
+| 4 | 西顿地峡 | 甲队 S1 至 S4，乙队 S5 至 S8 |
+
+各席均使用 Atlas 普通开局。正式种子为 17 和 73。启动脚本用 `-Scale` 指定每队席位数，传给独立包的多人参数是 `-atlasSeatsPerTeam`。规模省略时沿用天狼星峡湾单挑。
+
+## 固定候选包
+
+若本次专项确实需要一次构建，须在接单时一并登记 `build`。仅在定稿、工作区干净且时间足够时运行 `python -B -X utf8 scripts/spec_budget.py $spec run build -Candidate`。构建脚本会在 `Builds/Candidates/` 下新建目录，内含 `build.json` 和非开发版 `Windows/`。按全长提交号、构建标识和每个文件的相对路径与摘要核对。移动时保留完整目录，记录写在 `Windows/` 外。重新构建后即使提交相同，也不能沿用前一个包的场次。
 
 ## 复验
 
-下面的命令在仓库根目录用 PowerShell 7 执行。`$spec` 是已登记的规格，`$seed` 是本次指定的种子。假定 `D:\duel\build` 里有构建清单 `build.json` 和对应的非开发版 `Windows` 文件夹，后者含 `RTS_Demo_Data\revision.txt`。逐刻对照只读同一提交的已有记录，缺少时记为未核对。离线核验使用 Python 3.10 以上及 Pillow。
+在仓库根目录使用 PowerShell 7。`$spec` 为已登记的规格，`$scale` 和 `$seed` 为获准的一种规模和一个种子，`$build` 指向含 `build.json` 的目录，`$out` 指向新的记录目录。下列命令分时使用。离线核对只读已有结果，使用 Python 3.10 以上及 Pillow，所用时间也计入验证上限。
 
 ```powershell
-$build = 'D:\duel\build'
 $commit = (Get-Content -Raw "$build/build.json" | ConvertFrom-Json).commit
-$out = "D:\duel\player-$seed"
-python -B scripts/spec_budget.py $spec run duel -Player "$build/Windows/RTS_Demo.exe" -Seed $seed -Commit $commit -Output $out
+python -B -X utf8 scripts/spec_budget.py $spec run duel -Player "$build/Windows/RTS_Demo.exe" -Scale $scale -Seed $seed -Commit $commit -Output $out
 if ($LASTEXITCODE) { throw '独立包复验未完成。' }
-python -B -X utf8 scripts/windows_duel.py $out --seed $seed --commit $commit --build "$build/build.json"
+python -B -X utf8 scripts/windows_duel.py $out --scale $scale --seed $seed --commit $commit --build "$build/build.json"
 ```
 
 每次运行要指定新目录。启动脚本附加 `-atlasDuelEvidence <新绝对目录>`，在隐藏窗口中使用正常图形设备，记录两局后退出。验证逻辑从第 0 刻起只读比赛数据。它通过面板拾取和 UI Toolkit 提交事件操作按钮，切换队伍、缩放、暂停和倍速，在结算页更改后取消种子草稿，再用原配置重开。每局最多观察 216,000 刻。两局结束且自检通过时退出码为 0，异常为 2，达到上限仍未决为 3。
 
 ## 查看原图和账目
 
-- `request.json`、`result.json` 和 `player.log` 保留启动参数、程序文件摘要、进程和退出信息。对比两个随机种子的实机记录时，确认 `evidence/report.json` 的构建标识 `Build` 一致。
-- `evidence/1-*.png` 和 `2-*.png` 分别是首局和再战的原图。打开 `opening`、`mining`、`battle`、`core`、`victory` 可检查开局、双方采矿后、双方出现战损后、指挥核心受击后和结算的画面。隐藏窗口可能略过常规相机绘制，验证模式会向同一主相机提交 URP 渲染请求，由原观战面板绘制界面，最后读取同一张原尺寸纹理。
+- `request.json`、`result.json` 和 `player.log` 保留启动参数、文件摘要、进程和退出信息。候选包启动前和退出后均与原清单比对。`evidence/report.json` 的 `Build` 来自实机。旧版单挑记录可按原格式核对，不能计入新包验收。
+- `evidence/1-*.png` 和 `2-*.png` 分别是首局和再战的原图。打开 `opening`、`mining`、`battle`、`core`、`victory` 可检查开局、采矿进度、双方战损、指挥核心受击和结算画面。`FocusSeat` 为受击时镜头所对席位，从零起算。隐藏窗口可能略过常规相机绘制，验证模式会向同一主相机提交 URP 渲染请求，由原观战面板绘制界面，最后读取同一张原尺寸纹理。
 - `report.json` 中的 `Matches` 包含两局开局、地图坐标指纹、席位账目和核心生命变化。`Events` 按帧记录操作与截图。每张图的 `Tick` 是帧末模拟刻，`HudTick` 和 `Clock` 是界面采样刻和实际时钟。观战界面在当帧模拟推进之前取样，所以两者在运行中可能略有差别。结算时必须一致。
-- 离线脚本检查原图摘要和可读性、控件顺序与两局结果。传入 `--reference` 时，还会对比普通对局的采矿和战果，核对普通观战与固定批量的逐刻对照结果，以及同一份测试报告里七张战斗记录表的文件摘要。省略该参数仅核对独立包记录。反例测试在临时副本上运行，原件不变。
+- 多人对局按席位记录首次采矿、首分钟内首次观察到生命降低、首次造成伤害和首次损失。开局遭袭或未及时采矿要另查原因。直接阵亡可能没有受损采样，要结合 `FirstLoss`。出局当刻检查指挥核心的残骸，`WreckTick` 应等于 `Eliminated`。以后即使残骸被回收，也应保留这两个时刻。胜方允许有席位提前出局，败方最后一席出局应与正式结算在同一刻。
+- 传入 `--reference` 才核对同一提交的普通观战和固定批量结果。单挑沿用原记录目录与七张战斗表的文件摘要。多人指定[多人对照](atlas-specs/allied-replay.md)的 `records/` 目录，保留上级的 `run.json` 和 `allies.xml`。脚本核对两条编辑器入口的逐刻摘要，再与独立包逐席核对出生点、采矿、战损、交付、核心生命变化及整局发射数和胜负。缺少对照时只能说明独立包记录本身是否一致。重复开局不增加验收场次。
 
-## 从一次核心命中查回当时的选择
+## 从单挑中的一次核心命中查回当时的选择
 
 1. 从 `coreHits.csv` 取弹号，到 `shots.csv` 对照发射时瞄准的目标和碰撞时实际受伤的目标。按同一座核心、同一刻汇总实际伤害，与 `cores.csv` 和实机记录中的生命变化核对。再从 `units.csv` 查射手身份，从 `losses.csv` 确认最后一座核心被毁的时刻。结算时仍在飞行的炮弹没有命中记录。
 2. 按射手和席位，在 `orders.csv` 查发射当刻或此前最近一次任务。留意同一移动指令可能沿用到新任务，不能只查新写入的指令。该表保留决策前、后的真实移动指令。
