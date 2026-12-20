@@ -17,6 +17,7 @@ namespace RtsDemo.AI
         internal AtlasWave Paused;
         internal int2 Contact;
         internal AtlasCounterattack Counter;
+        internal (uint id, float2 position)? BlockedScout;
         int following, reviewed;
         float? approach;
         int lossesBeforeContact;
@@ -171,13 +172,40 @@ namespace RtsDemo.AI
 
     internal static class AtlasManeuver
     {
+        internal static bool Allied(DoctrineContext c)
+        {
+            foreach (var seat in c.Manager.GetBuffer<SeatState>(c.Match, true))
+                if (seat.TeamIndex == c.Seat.TeamIndex && seat.SeatIndex != c.Seat.SeatIndex) return true;
+            return false;
+        }
+
         internal static void Assign(AtlasDispatch d)
         {
             AtlasMainForce.Observe(d);
             var review = d.Memory.Assault;
             review.Observe(d);
+            if (review.BlockedScout is { } blocked)
+            {
+                var unit = d.Members.Find(u => u.Id == blocked.id);
+                if (unit.Id == 0 || math.distance(unit.Pose.Position, blocked.position) >= d.Context.Map.Value.CellSize)
+                    review.BlockedScout = null;
+                else if (d.Available(unit) && d.Members.Exists(u => u.Id != blocked.id && d.Available(u) &&
+                    u.Definition.Identity.Role == TacticalRole.ReconSensor))
+                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.Stalled,
+                        d.Context.Cell(unit.Pose.Position)));
+            }
             if (review.Paused is { } wave)
             {
+                // 飞机可以重新找目标，不能替地面部队确认侧路。先结束旧任务，
+                // 再让普通侦察和集结分别按本单位的通行条件决定目的地。
+                if (Allied(d.Context) && !d.Members.Exists(u => d.Available(u) &&
+                    u.Definition.Identity.Role == TacticalRole.ReconSensor && u.Definition.Identity.Domain == CombatDomain.Land))
+                {
+                    review.Counter?.Recall(d, AtlasTacticalReason.InsufficientSupport);
+                    review.Counter = null;
+                    review.Paused = null;
+                    return;
+                }
                 FriendlyUnit scout = default;
                 foreach (var member in d.Members)
                 {
