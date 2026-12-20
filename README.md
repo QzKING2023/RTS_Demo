@@ -2,7 +2,7 @@
 
 Unity 6.7 LTS（`6000.7.0f1`，URP）的即时战略观战项目。
 
-**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。[原图开矿与恢复收入](docs/atlas-specs/first-mine.md)、[第二处矿和连续增援](docs/atlas-specs/second-mine.md)、[矿区遭遇和换路反攻](docs/atlas-specs/mine-encounters.md)和[单挑决胜和重开](docs/atlas-specs/duel.md)均已通过设计者验收。下一份规格是「队友求援和多线调兵」。当前由普通规则 AI 决策。三个阵营的普通 AI 全部通过验收后再开发高级 AI。暂不训练或接入 Transformer。旧版在四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
+**当前交接**　[Atlas 实现计划书](docs/atlas-implementation-plan.md)和[规格拆分](docs/atlas-specs/README.md)已确认。[原图开矿与恢复收入](docs/atlas-specs/first-mine.md)、[第二处矿和连续增援](docs/atlas-specs/second-mine.md)、[矿区遭遇和换路反攻](docs/atlas-specs/mine-encounters.md)和[单挑决胜和重开](docs/atlas-specs/duel.md)均已通过设计者验收。[第五份规格「队友求援和多线调兵」](docs/atlas-specs/allies.md)已按设计者决定收尾，等待审阅。伊西斯火山口湾四场通过，交火运河两场僵持未决、两场未跑，完整验收仍有缺项。当前由普通规则 AI 决策。三个阵营的普通 AI 全部通过验收后再开发高级 AI。暂不训练或接入 Transformer。旧版在四张原图的开局实测见[基线记录](docs/archive/atlas-baseline-2026-12-18/README.md)。
 
 | 要查的内容 | 入口 |
 | --- | --- |

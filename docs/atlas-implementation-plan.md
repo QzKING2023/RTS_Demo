@@ -262,4 +262,6 @@
 
 **[原图开矿与恢复收入](atlas-specs/first-mine.md)和[第二处矿和连续增援](atlas-specs/second-mine.md)均已通过设计者验收。** 以第二份验收提交 `8fbfb38` 和交接提交 `6715c02` 为基线，[第三份规格「矿区遭遇和换路反攻」](atlas-specs/mine-encounters.md)已通过设计者验收。受测代码为 `b131697`，验收提交为 `5442190`。实战验证矿区攻防，受控战局验证折返保矿和换路反攻。前两份规格的回归与[迷雾对照](atlas-specs/mine-encounters-verification.md)均已复查。
 
-[第四份规格「单挑决胜和重开」](atlas-specs/duel.md)从 `3060f48` 启动，受测代码是本地 `codex/108-integration` 的 `7c05e68`。原版已有自然终局。调整的是前线成员目视确认核心后如何协同，以及观众如何核对结算并用原配置重开。天狼星峡湾的两次 Windows 启动和两次再战均由乙队在第 27,487 刻获胜。用时低于节奏观察范围，留作后续节奏评审。详见[攻防、回归和试行效果](atlas-specs/duel-verification.md)。设计者已确认验收提交 `d80cabe`。按[交付顺序](atlas-specs/README.md#spectator)，下一份规格是「队友求援和多线调兵」。
+[第四份规格「单挑决胜和重开」](atlas-specs/duel.md)从 `3060f48` 启动，受测代码是本地 `codex/108-integration` 的 `7c05e68`。原版已有自然终局。调整的是前线成员目视确认核心后如何协同，以及观众如何核对结算并用原配置重开。天狼星峡湾的两次 Windows 启动和两次再战均由乙队在第 27,487 刻获胜。用时低于节奏观察范围，留作后续节奏评审。详见[攻防、回归和试行效果](atlas-specs/duel-verification.md)。设计者已确认验收提交 `d80cabe`。
+
+[第五份规格「队友求援和多线调兵」](atlas-specs/allies.md)从前四份已验收的交接版本 `ea09595` 开始。受测代码是本地 `codex/113-integration` 的 `0342538`。伊西斯火山口湾 2v2 种子 17、73、42、20261218 均自然决胜且两种入口一致。交火运河 3v3 的种子 17、73 按设计者决定提前停止，均记为僵持未决。没有进行这两局的批量对照，定稿未跑另两个种子。见[逐席发展、作战与协作](atlas-specs/allies-verification.md)。本轮等待设计者审阅，仍按[既定顺序](atlas-specs/README.md#spectator)逐份验收。
