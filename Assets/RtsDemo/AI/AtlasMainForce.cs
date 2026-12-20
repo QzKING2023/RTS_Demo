@@ -29,12 +29,77 @@ namespace RtsDemo.AI
         internal bool PreferForwardExit(float income) => scoutedFromBase || Patrol == null && income > 0;
         bool scoutedFromBase;
         int2? forward;
+        readonly HashSet<uint> marching = new();
+        int2? watched;
+        uint waitingSince;
+        int intercepted;
+        internal bool Reassembling { get; private set; }
+
+        internal void Post(AtlasDispatch d, FriendlyUnit unit, AtlasTacticalOption order)
+        {
+            var c = d.Context;
+            if (!d.Assign(unit, order) || !c.AlliedOperations) return;
+            if (!System.Nullable.Equals(watched, Rally))
+            {
+                watched = Rally;
+                waitingSince = c.Tick;
+                intercepted = 0;
+            }
+            if (math.any(c.Cell(unit.Pose.Position) != order.Goal)) marching.Add(unit.Id);
+        }
+
+        internal void ReviewPosts(AtlasDispatch d, List<FriendlyUnit> fighters)
+        {
+            var c = d.Context;
+            if (!c.AlliedOperations) return;
+            if (Active != null || d.Memory.Assault.Paused != null || Rally == null)
+            {
+                watched = null;
+                marching.Clear();
+                Reassembling = false;
+                return;
+            }
+
+            // 只核对上轮实际接令、尚未到位的本席成员。回防或改派的成员仍在役。
+            foreach (var unit in d.Members) marching.Remove(unit.Id);
+            intercepted += marching.Count;
+            marching.Clear();
+            if (intercepted < 6 || c.Tick - waitingSince < 30 * MatchState.TickRate ||
+                Scout == 0 || fighters.Count < 2) return;
+
+            // 连续损失三对成员仍凑不齐两人时，在行军队伍中找彼此靠近的幸存者。
+            // 后续仍逐车挑选可达的空位。没有合适的同伴就按常规在基地前方集结。
+            var scout = d.Members.Find(u => u.Id == Scout);
+            int2? site = null;
+            float best = float.PositiveInfinity;
+            foreach (var unit in fighters)
+            {
+                if (!Posts.ContainsKey(unit.Id) || unit.Definition.Identity.Domain != CombatDomain.Land) continue;
+                var here = c.Cell(unit.Pose.Position);
+                float distance = math.distancesq(unit.Pose.Position, scout.Pose.Position);
+                if (distance >= best || !c.Observation.Influence.Explored(here) ||
+                    !fighters.Exists(other => other.Id != unit.Id && other.Definition.Identity.Domain == CombatDomain.Land &&
+                        math.distancesq((float2)c.Cell(other.Pose.Position), here) <= 9)) continue;
+                site = here;
+                best = distance;
+            }
+            Rally = site;
+            forward = watched = null;
+            Posts.Clear();
+            Reassembling = true;
+        }
+
+        internal void PairReady()
+        {
+            watched = null;
+            Reassembling = false;
+        }
 
         internal void RecordApproach(AtlasDispatch d)
         {
             var c = d.Context;
             if (Scout != 0) LastScoutTick = c.Tick;
-            if (d.Memory.Assault.Paused != null)
+            if (d.Memory.Assault.Paused != null || Reassembling)
             {
                 forward = null;
                 return;
@@ -196,6 +261,7 @@ namespace RtsDemo.AI
             Regroup(d);
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
+            d.Memory.Front.ReviewPosts(d, fighters);
             d.Memory.Front.RecordApproach(d);
             Deploy(d, fighters);
             var seen = d.Memory.Front.RecentSites;
@@ -287,7 +353,7 @@ namespace RtsDemo.AI
                 if (d.Memory.Assault.Paused == null && front.Active == null)
                     foreach (var unit in fighters)
                         if (front.Posts.TryGetValue(unit.Id, out var slot))
-                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble,
+                            front.Post(d, unit, d.Offer(unit, AtlasTacticalTask.Assemble,
                                 AtlasTacticalReason.InsufficientSupport, slot, destination: c.Center(slot)));
                 return;
             }
@@ -304,7 +370,7 @@ namespace RtsDemo.AI
                 front.Rally = home + (int2)math.round(math.normalizesafe(toward) * steps);
                 // 上一队没能接敌就失联时，预备队可以在仍在前出的侦察车后方集合。
                 // 只沿己方实际走过的路选位置，既不追踪敌人，也不把旧位置当作进攻命令。
-                if (selected.Count > 4 &&
+                if (!front.Reassembling && selected.Count > 4 &&
                     front.Last is { EndReason: AtlasTacticalReason.LostContact, Engaged: false, Lost: 0 } &&
                     front.Patrol.NextPost(c, front.Rally.Value, out var forward))
                     front.Rally = forward;
@@ -365,6 +431,7 @@ namespace RtsDemo.AI
                 }
                 // 经过先前查探的驻守地点可以在转为目视后立刻出发。突现的远方接触
                 // 需要再次确认，已经能直接交战则不必等下一次。匿名信号不能单独发起推进。
+                if (arrived.Count >= 2) front.PairReady();
                 bool sustained = confirmed && (front.RecentSites.Exists(site =>
                     math.cmax(math.abs(site - c.Cell(target.Position))) <= 1) ||
                     arrived.Exists(unit => math.distance(unit.Pose.Position, target.Position) <=
@@ -387,7 +454,7 @@ namespace RtsDemo.AI
                         {
                             var assemble = d.Offer(unit, AtlasTacticalTask.Assemble, reason, post,
                                 target, mine, c.Center(post));
-                            if (!coreInRange || !arrived.Exists(x => x.Id == unit.Id)) d.Assign(unit, assemble);
+                            if (!coreInRange || !arrived.Exists(x => x.Id == unit.Id)) front.Post(d, unit, assemble);
                         }
                     // Stage a sizeable reserve along the scout's actual trail.
                     // The pair must reach its current posts before moving them.

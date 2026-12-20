@@ -1,0 +1,143 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    public class AtlasMusterTests
+    {
+        static T[] Trace<T>(CombatTestWorld game) where T : unmanaged, IBufferElementData =>
+            game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
+
+        // 侦察车从母厂附近出发，曾经抵达远方，随后在另一方向保持目视。
+        // 只布置侦察和遭遇地点，集结阵地、出发成员和实际行进由普通仿真决定。
+        static CombatTestWorld Column()
+        {
+            var roster = new ushort[] { 101, 107, 108, 113 }.Concat(Enumerable.Repeat((ushort)111, 16)).ToArray();
+            var seat = CombatTestWorld.Funded(0, 3, 12, roster);
+            seat.StartingMass = 0;
+            var game = new CombatTestWorld(new[]
+            {
+                seat, CombatTestWorld.Funded(1, 3, 30, 101),
+                CombatTestWorld.Funded(4, 74, 30, 101), CombatTestWorld.Funded(5, 74, 4, 101, 109)
+            }, 80, 36, deposits: new[] { new int2(2, 12) });
+            game.EnableAi(42, 0);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Place(game.Units[1], 10, 50);
+            game.Place(game.Units[2], 14, 58);
+            game.Place(game.Units[3], 18, 58);
+            // 目标在侦察车的目视范围内，留在它的射程外，须由出击成员接战。
+            game.Place(game.Units[^1], 146, 119);
+            for (int tick = 0; tick < 31; tick++) game.StepAiFull();
+            game.Place(game.Units[3], 226, 50);
+            for (int tick = 0; tick < 15; tick++) game.StepAiFull();
+            game.Place(game.Units[3], 146, 102);
+            return game;
+        }
+
+        [Test]
+        public void AnIntactColumnCanStillMakeTheLongJourneyToItsPosts()
+        {
+            using var game = Column();
+            float cell = game.Map.CellSize;
+            var last = new Dictionary<uint, AtlasTacticalDecision>();
+            uint first = 0;
+            while (game.State.Tick < 2200)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                var team = orders.Where(d => d.Task == AtlasTacticalTask.Advance).ToArray();
+                foreach (var member in orders.Where(d => d.Task == AtlasTacticalTask.Assemble))
+                {
+                    if (first == 0) first = member.Tick;
+                    Assert.That(member.Goal.x * cell, Is.GreaterThan(200));
+                }
+                if (team.Length == 0)
+                {
+                    foreach (var order in orders) last[order.Actor] = order;
+                    continue;
+                }
+                Assert.That(team.Length, Is.GreaterThanOrEqualTo(2));
+                Assert.That(game.State.Tick - first, Is.GreaterThan(30 * MatchState.TickRate));
+                foreach (var member in team)
+                {
+                    Assert.That(last[member.Actor].Task, Is.EqualTo(AtlasTacticalTask.Assemble));
+                    Assert.That((int2)math.floor(member.Position / cell), Is.EqualTo(last[member.Actor].Goal));
+                }
+                TestContext.WriteLine($"第 {first} 刻开始长途集结，第 {game.State.Tick} 刻有 {team.Length} 人到位后出击。");
+                return;
+            }
+            Assert.Fail("没有途中损失，仍未能在原定位置集结并出击。");
+        }
+
+        [Test]
+        public void RepeatedLossesOnTheWayToAnOldPostLeadToANewRallyAndAConfirmedAttack()
+        {
+            using var game = Column();
+            float cell = game.Map.CellSize;
+            var last = new Dictionary<uint, AtlasTacticalDecision>();
+            var attack = new Dictionary<uint, float2>();
+            var rounds = new HashSet<uint>();
+            int lost = 0;
+            uint abandoned = 0, departed = 0;
+            while (game.State.Tick < 1750)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                var assembling = orders.Where(d => d.Task == AtlasTacticalTask.Assemble).ToArray();
+                if (assembling.Length >= 2 && abandoned == 0)
+                {
+                    bool forward = assembling.All(d => d.Goal.x * cell > 200);
+                    if (lost == 0) Assert.That(forward, Is.True, $"初次集结位置为 {assembling[0].Goal}。");
+                    if (!forward)
+                    {
+                        Assert.That(lost, Is.GreaterThanOrEqualTo(2));
+                        abandoned = game.State.Tick;
+                        TestContext.WriteLine($"第 {abandoned} 刻共损失 {lost} 名集结成员，改到 {assembling[0].Goal} 附近集合。");
+                    }
+                    else if (lost < 6 && game.State.Tick >= 241 + lost * 60)
+                    {
+                        var member = assembling.OrderByDescending(d => d.Position.x).First();
+                        Assert.That(member.Position.x, Is.LessThan(200));
+                        game.Manager.SetComponentData(game.Find(member.Actor), new Health());
+                        lost++;
+                    }
+                }
+                var team = orders.Where(d => d.Task == AtlasTacticalTask.Advance).ToArray();
+                if (team.Length > 0 && departed == 0)
+                {
+                    Assert.That(abandoned, Is.Positive);
+                    Assert.That(team.Length, Is.GreaterThanOrEqualTo(2));
+                    departed = game.State.Tick;
+                    foreach (var member in team)
+                    {
+                        Assert.That(last[member.Actor].Task, Is.EqualTo(AtlasTacticalTask.Assemble));
+                        Assert.That((int2)math.floor(member.Position / cell), Is.EqualTo(last[member.Actor].Goal));
+                        Assert.That(member.Choice.Observation.Mask.HasFlag(IntelMask.Optical), Is.True);
+                        Assert.That(member.Choice.Observation.History, Is.False);
+                        Assert.That(member.Command.HasGoal, Is.True);
+                        attack.Add(member.Actor, member.Position);
+                    }
+                }
+                foreach (var order in orders) last[order.Actor] = order;
+                foreach (var shot in Trace<ProjectileEvidence>(game))
+                {
+                    if (shot.Kind == ProjectileEvent.Launch && attack.TryGetValue(shot.Source, out var start) &&
+                        last[shot.Source].Task == AtlasTacticalTask.Advance &&
+                        math.distance(start, shot.Origin) > cell) rounds.Add(shot.Shot);
+                    if (shot.Kind != ProjectileEvent.Hit || !rounds.Contains(shot.Shot) || shot.Damage <= 0) continue;
+                    TestContext.WriteLine($"第 {departed} 刻有 {attack.Count} 人到位后出发，第 {game.State.Tick} 刻命中。");
+                    return;
+                }
+            }
+            Assert.Fail($"途中损失 {lost} 名成员，改换阵地于第 {abandoned} 刻，出击于第 {departed} 刻，未见命中。");
+        }
+    }
+}
