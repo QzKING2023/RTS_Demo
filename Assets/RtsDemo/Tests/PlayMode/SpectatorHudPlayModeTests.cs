@@ -9,6 +9,7 @@ using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Core;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -1099,6 +1100,148 @@ namespace RtsDemo.Tests.PlayMode
                 return block.GetVector("_SeatColor");
             }
         }
+
+        private static void Submit(SpectatorHudController hud, string name)
+        {
+            var button = hud.Root.Q<Button>(name);
+            Assert.That(button.enabledInHierarchy, Is.True, name);
+            Assert.That(button.panel.Pick(button.worldBound.center), Is.SameAs(button), name);
+            using var submit = NavigationSubmitEvent.GetPooled();
+            submit.target = button;
+            button.SendEvent(submit);
+        }
+
+        // 只在受控首局增派 T1 轻型坦克（111）并安排交火，重开后回到普通单挑。
+        private static void StartSkirmish(FixedEngagement game, MatchLaunchConfig config, int attackingTeam)
+        {
+            MatchSetup setup;
+            using (var catalogs = game.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton)))
+                setup = config.BuildMatchSetup(config.BuildMap(), catalogs.GetSingleton<UnitCatalogSingleton>().Catalog);
+            var line = new[]
+            {
+                new int2(-2, -1), new int2(-2, 0), new int2(-2, 1), new int2(0, 2),
+                new int2(2, 1), new int2(2, 0), new int2(2, -1), new int2(0, -2)
+            };
+            var formation = setup.Seats[attackingTeam].Loadout;
+            setup.Seats[attackingTeam].Loadout = formation.Append(new StartingUnit { UnitId = 111, Count = 8 }).ToArray();
+            game.Spectator.LaunchMatch(config, null, setup);
+            using var query = game.Manager.CreateEntityQuery(typeof(UnitIdentity));
+            using var units = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            int placed = 0;
+            foreach (var unit in units)
+            {
+                if (game.Manager.GetComponentData<UnitIdentity>(unit).UnitId != 111) continue;
+                var cell = setup.Seats[1 - attackingTeam].Anchor + line[placed++];
+                game.Place(unit, cell, cell);
+            }
+            Assert.That(placed, Is.EqualTo(line.Length));
+        }
+
+        private static void ResolveSkirmish(FixedEngagement game)
+        {
+            while (!game.Manager.GetComponentData<MatchState>(game.Match).Finished && game.Tick < 450)
+                game.Step();
+            Assert.That(game.Manager.GetComponentData<MatchState>(game.Match).Finished, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator RematchIgnoresCancelledSeedAndMapChanges()
+        {
+            using var game = new FixedEngagement();
+            var config = MatchLaunchConfig.CreateAtlasDuel(17);
+            StartSkirmish(game, config, 1);
+            var hud = CreateHudAtResolution(1920, 1080, game.View);
+            hud.SetBootstrap(game.Spectator);
+            yield return null;
+            ResolveSkirmish(game);
+            yield return null;
+            yield return null;
+            yield return null;
+            Assert.That(hud.LatestSnapshot.Finished, Is.True);
+            CaptureMarker("RTS_DUEL_CAPTURE", "victory.png");
+            Submit(hud, "victory-config-btn");
+            yield return null;
+            Submit(hud, "map-splitbasin-btn");
+            hud.Root.Q<TextField>("seed-field").value = "777";
+            Assert.That(hud.GetDraftConfig().Seed, Is.EqualTo(777));
+            Submit(hud, "modal-close-btn");
+            yield return null;
+            Assert.That(hud.IsMatchmakerOpen, Is.False);
+            var previous = game.Match;
+            Submit(hud, "victory-rematch-btn");
+            Assert.That(game.Match, Is.Not.EqualTo(previous));
+            var launched = game.Spectator.CurrentConfig;
+            Assert.That(launched.Seed, Is.EqualTo(17));
+            Assert.That(launched.MapPreset, Is.EqualTo(MapPreset.CanisFjord));
+            Assert.That(launched.AtlasOpening, Is.EqualTo(config.AtlasOpening));
+            Assert.That(launched.Scenario, Is.Null);
+            CollectionAssert.AreEqual(config.Seats, launched.Seats);
+        }
+
+        [UnityTest]
+        public IEnumerator PausedTeamRematchClearsReviewAndStartsMining()
+        {
+            using var game = new FixedEngagement();
+            using var input = new SpectatorInput();
+            StartSkirmish(game, MatchLaunchConfig.CreateAtlasDuel(73), 0);
+            var hud = CreateHudAtResolution(1280, 720, game.View);
+            hud.SetBootstrap(game.Spectator);
+            var camera = game.View.GetComponent<StrategicZoomController>();
+            yield return null;
+            yield return null;
+            Submit(hud, "intel-alpha-btn");
+            Submit(hud, "speed-4-btn");
+            for (int i = 0; i < MatchState.TickRate; i++) game.Step();
+            yield return null;
+            yield return null;
+            var own = camera.Projections.Single(p => game.Manager.GetComponentData<UnitIdentity>(p.Key).IsCommandCore &&
+                game.Manager.GetComponentData<UnitSeatTeam>(p.Key).SeatIndex == 0);
+            yield return input.Click(own.Value.DisplayCenter);
+            yield return input.Click(camera.Projections[own.Key].DisplayCenter);
+            Submit(hud, "view-near-btn");
+            Assert.That(camera.FollowedUnit, Is.EqualTo(own.Key));
+            Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
+            ResolveSkirmish(game);
+            yield return null;
+            yield return null;
+            yield return null;
+            CaptureMarker("RTS_DUEL_CAPTURE", "victory-720.png");
+            Submit(hud, "pause-btn");
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(hud.IsAnalyticsDrawerOpen, Is.True);
+            Assert.That(hud.LatestSnapshot.Seats[4].Ledger.Lost, Is.Positive);
+            Assert.That(hud.AnalyticsState.Entries, Is.Not.Empty);
+            Assert.That(camera.FollowedUnit, Is.EqualTo(own.Key));
+            var previous = game.Match;
+            // 新局交还给 Unity 的正常更新循环，不再手动推进。
+            game.Spectator.ActiveWorld.GetExistingSystemManaged<FixedStepSimulationSystemGroup>().Enabled = true;
+            Submit(hud, "victory-rematch-btn");
+            Assert.That(game.Spectator.PlaybackState.IsPaused, Is.False);
+            Assert.That(Time.timeScale, Is.EqualTo(4f));
+            Assert.That(game.Manager.Exists(previous), Is.False);
+            Assert.That(game.Manager.Exists(own.Key), Is.False);
+            Assert.That(camera.FollowedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(camera.SelectedUnit, Is.EqualTo(Entity.Null));
+            Assert.That(camera.CurrentView, Is.EqualTo(SpectatorView.FullMap));
+            Assert.That(game.Tick, Is.Zero);
+            Assert.That(hud.LatestSnapshot.Finished, Is.False);
+            Assert.That(hud.LatestSnapshot.ObserverTeam, Is.Zero);
+            Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
+            Assert.That(hud.LatestSnapshot.Seats[0].Economy.TotalMassGenerated, Is.Zero);
+            Assert.That(hud.IsAnalyticsDrawerOpen, Is.False);
+            Assert.That(hud.AnalyticsState.Entries, Is.Empty);
+            Assert.That(hud.TimeSeries.Count, Is.EqualTo(1));
+            Assert.That(hud.TimeSeries.GetSample(0).Tick, Is.Zero);
+            double deadline = Time.realtimeSinceStartupAsDouble + 45;
+            while (hud.LatestSnapshot.Seats[0].Economy.TotalMassGenerated <= 0 && game.Tick < 1800 &&
+                   Time.realtimeSinceStartupAsDouble < deadline)
+                yield return null;
+            Assert.That(game.Tick, Is.Positive);
+            Assert.That(hud.LatestSnapshot.Seats[0].Economy.TotalMassGenerated, Is.Positive);
+            Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.All(e => e.Event.TeamIndex == 0), Is.True);
+            Assert.That(hud.Root.Q("victory-banner").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+        }
 #endif
 
         [UnityTest]
@@ -1604,10 +1747,11 @@ namespace RtsDemo.Tests.PlayMode
             finally { Directory.Delete(directory, true); }
         }
 
-        private SpectatorHudController CreateHudAtResolution(int width, int height)
+        private SpectatorHudController CreateHudAtResolution(int width, int height, Camera battlefield = null)
         {
-            targetTexture = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
+            targetTexture = new RenderTexture(width, height, battlefield == null ? 0 : 24, RenderTextureFormat.ARGB32);
             targetTexture.Create();
+            if (battlefield != null) battlefield.targetTexture = targetTexture;
 
             clonedSettings = ScriptableObject.CreateInstance<PanelSettings>();
             clonedSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;

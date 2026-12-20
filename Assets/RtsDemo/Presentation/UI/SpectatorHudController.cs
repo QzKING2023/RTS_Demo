@@ -1556,21 +1556,28 @@ namespace RtsDemo.Presentation.UI
                 return false;
             }
 
-            var toLaunch = draftConfig.Clone();
+            LaunchConfiguredMatch(draftConfig);
+            return true;
+        }
+
+        private void LaunchRematch()
+        {
+            if (bootstrap == null || bootstrap.CurrentConfig == null) return;
+
+            // 保留观众选择的队伍和倍速，启动新局时恢复计时。
+            bootstrap.PlaybackState.IsPaused = false;
+            LaunchConfiguredMatch(bootstrap.CurrentConfig);
+        }
+
+        private void LaunchConfiguredMatch(MatchLaunchConfig config)
+        {
+            var toLaunch = config.Clone();
             activePlayback.MatchmakerOpen = false;
             ApplyPlaybackState(activePlayback);
 
             if (bootstrap != null && Application.isPlaying && bootstrap.isActiveAndEnabled)
                 bootstrap.LaunchMatch(toLaunch);
             MatchLaunchRequested?.Invoke(toLaunch);
-            return true;
-        }
-
-        private void LaunchRematch()
-        {
-            if (bootstrap != null && bootstrap.CurrentConfig != null)
-                draftConfig = bootstrap.CurrentConfig.Clone();
-            LaunchDraftMatch();
         }
 
         private void RefreshModalFromDraft()
