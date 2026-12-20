@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9-]+$')][string]$Folder,
       [switch]$Movie,[switch]$OnlyMovie,[int]$Width=2560,[int]$Height=1440)
 $ErrorActionPreference='Stop'
+& "$PSScriptRoot/../../../scripts/require-budget.ps1" 'art'
 $base=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../Builds/AtlasBatch4')).Path
 if (!(Test-Path -LiteralPath "$base/Integration/.atlas-122")) {throw 'Expected isolated review build'}
 $exe=(Resolve-Path -LiteralPath "$base/Evidence/RTS_Demo.exe").Path

@@ -32,15 +32,20 @@ Single-context layout (`GLOSSARY.md` at the repo root and ADRs in `docs/adr/`). 
 
 For gameplay design, balancing, implementation, and handoffs, follow [design collaboration](docs/agents/gameplay-design.md). The user owns creative direction and acceptance; develop the details independently and present a clear, readable proposal for review.
 
-### Engineering workflow
+### 所有规格的硬性时限
 
-- **AI 规格试行约定**。开始、拆分、实现和交接 AI 规格时，按[规格工时与对局排查](docs/agents/ai-verification.md)记录耗时与范围。先对照验收版本，再修改行为。同一问题连续三次修复无效时重新定位。先做快速验证和关键对局回归，最终保留完整验收。时间检查点用于调整工作顺序，不自动停工。
+- **接到实施任务即计时，最迟 3 小时停止实现，含验证和交接最迟 4 小时停止一切工作。** 对所有系统、阵营、工具、美术、单独修复和验收工作生效。先按[工时与验证规则](docs/agents/spec-budget.md)登记父规格和原始接单时间，恢复工作先查同一份记录。子票、并行任务、工作树、会话和重试共用截止时间。等候、构建、审查、修复、写材料都计时。不得改名、另起计时或留后台任务续做。
+- **开工前先看能否按时交付。** 只承诺一个能独立验收的结果。预计做不完就先缩小实施范围，保留原验收缺口并说明。实现到 2 小时 30 分钟停止扩展，3 小时前定稿。定稿后只验证和交接。到点未定稿、没有足够时间完成下一项或收到停止要求，立即停下并交接，禁止再修一轮或等一局打完。
+- **普通规格默认不启动 Unity。** 先看既有证据和最小反例。必要时只做一次直接相关的短测，首次失败且在定稿前修正后才能再试一次，每次最多 5 分钟。不得自动运行整套测试、跨图回归、旧版重演、长局、多种子、双入口、Windows 构建或实机、性能测试、截图录像或大规模归档。专项仅限设计者本次明确指定的内容，验证累计最多 50 分钟，预留 10 分钟交接。AI 排查见[对局说明](docs/agents/ai-verification.md)。
+- **所有耗时验证都从 [spec_budget.py](scripts/spec_budget.py) 启动。** 禁止直接调用 Unity、独立包、其他脚本、旧工作树或外部工具绕过。审查只读差异，修复后只复验受影响项。证据足够立即结束。失败、未决、未测各自列明，不得算通过。旧规格、历史复现命令、技能默认流程及下文验收要求均不得扩大本次执行范围或延长时限。
+
+### Engineering workflow
 - Use `/grill-with-docs` → `/to-spec` → `/to-tickets` for substantial multi-session engineering work.
 - Prefer one `/implement-spec` invocation per approved spec. Reserve standalone `/implement` for isolated tasks, targeted fixes, and exceptional follow-up work.
 - Design independently verifiable vertical slices and record blocking dependencies with native GitHub issue links. Establish shared contracts before dependent parallel work.
 - Give concurrent implementers independent Git worktrees.
 - Before planning, launching, or resuming performance tests, follow the [benchmark budget check](docs/benchmark.md#benchmark-budget-check).
-- Review the integration branch against both project standards and the spec. Repeat affected verification after review fixes.
+- 在同一时限内，按项目规范和本次规格审查集成分支。
 - Do not push code or merge into `main` without authorization.
 
 ### Visual & UI direction

@@ -2,9 +2,9 @@
 
 ## Benchmark budget check
 
-Start here when writing a spec, reviewing a test plan, running a benchmark or resuming an interrupted run. Run one benchmark at a time on the reference machine.
+**先遵守[全项目时限](agents/spec-budget.md)。** 普通规格不跑性能测试。只有设计者本次明确指定的性能专项才安排一次限时运行，不自动补测。旧文中的独立包参数只供识别历史样本，不得直接运行程序。构建、导入、测试和整理结果共用父规格预算。
 
-1. **Name the decision.** Choose the smallest [V2 profile](#v2-default-workflow) that answers it. Use regression for a routine change, targeted for a specific bottleneck and milestone for release acceptance. Treat a request for “complete verification” as milestone coverage. Reserve the [legacy research matrix](#legacy-research-matrix) for an explicit request for exhaustive coverage with a time budget.
+1. 写清要回答的性能问题，选择足够回答它的最小 [V2 配置](#v2-default-workflow)。笼统的“完整验证”不包含性能测试。
 2. **Preview the exact selection.** Keep the intended profile, filters, archive, output path and budget in the preview. For a report update, use `--report-only`. For a plan review, stop after `--dry-run`.
 
    ```powershell
@@ -12,34 +12,21 @@ Start here when writing a spec, reviewing a test plan, running a benchmark or re
    python -B scripts/benchmark.py --profile targeted --filter '^Lattice-' --budget-minutes 5 --dry-run
    ```
 
-3. **Report cost before launch.** State reused evidence, pending launches, estimated serial time, possible repeats and the hard stop. Count build and NUnit time separately. If the plan exceeds the agreed budget, narrow it to the highest-priority cases or present a revised plan for approval. Preserve required loads and windows. A run count limit alone cannot enforce elapsed time.
-4. **Keep one budget across retries.** Remove only `--dry-run` to execute the selected V2 command. Each invocation starts a fresh timer. On restart, subtract time already spent, preview with the remaining minutes and reuse matching evidence. When time runs out, retain partial reports and list missing or inconclusive cases. Never restart just to clear a missing-case count.
+3. 给出可复用的结果、待测场景、预计串行耗时和截止时间。包含启动、构建和收尾时间。无法容纳时不启动，保留未测项。
+4. 只有已登记 `benchmark` 专项并定稿后，才能用 `python -B scripts/spec_budget.py $spec run benchmark` 加预览过的参数执行，去掉 `--dry-run`。到时停止，不重新计时。缺项和无法判定的结果保留原状态。
 
 For the cost of skipping this check, see the [Spec A retrospective](performance-evidence.md#spec-a-retro).
 
 ## Standalone player reference
 
-The direct commands below bypass the V2 time budget. Use them for an isolated player or build check after accounting for its cost.
-
-Run from a clean checkout in PowerShell, on AC with the discrete GPU. Run only one player at a time.
+下列命令分别需要登记 `build` 和 `bench4v4`，只按明确要求选择，不能与 V2 专项叠加。
 
 ```powershell
-./scripts/build-windows.ps1
-./scripts/benchmark-4v4.ps1
+python -B scripts/spec_budget.py $spec run build
+python -B scripts/spec_budget.py $spec run bench4v4
 ```
 
-For a separate GC counter probe, run `./scripts/build-windows.ps1 -Development`.
-This passes `-developmentBuild` to WindowsStandaloneBuilder and stamps the
-revision in `Builds/Diagnostics`. Use that executable with `-diagnostics`
-and separate evidence paths. Keep Development samples out of formal timing
-and baseline comparisons. Verify the active byte or event counter in Resources.
-
-The launcher replaces evidence in `Builds/bench/{1600,1440}`. Preserve each directory before repeating. For a single run, choose unique paths for both outputs.
-
-```powershell
-& ./Builds/Windows/RTS_Demo.exe -screen-fullscreen 1 -screen-width 2560 -screen-height 1600 -benchmark4v4 -width 2560 -height 1600 -seed 42 -duration 60 -targetUnits 3000 -timeoutSeconds 600 -report Builds/run1/report.json -screenshotDir Builds/run1 | Out-Null
-$LASTEXITCODE
-```
+诊断构建使用 `run build -Development`，在 `Builds/Diagnostics` 记录版本。不同测量用途的记录分开保存，诊断构建不作正式性能结论。`bench4v4` 会替换 `Builds/bench/{1600,1440}` 内的输出，应先保护已有证据。
 
 The build script records HEAD in the player data directory. If unavailable, Revision is Unknown. The optional `-revision` argument overrides it for externally stamped builds. Identify artifacts with BuildGuid and RunId.
 
@@ -77,20 +64,13 @@ Add fields or serializable groups on partial BenchmarkReportData. Consumers shou
 
 Presentation includes the fixed-step sampling of visible unit motion and the frame update of the models. Sampling overlaps the fixed step. Do not add its time to the Tick duration.
 
-Repeat the same player invocation serially with the standalone switch `-diagnostics` and fresh output paths. Keep both reports. Compare frame and Tick means and P95 with the switch off and on at comparable actual load. Report the absolute delta in ms and 100 × (on − off) / off when the denominator is positive. Per-item worker probes can substantially change scheduling costs.
+读取同一场景下带与不带 `-diagnostics` 的已有报告，比较负载相当时每帧与每个模拟刻的均值及第 95 百分位。列出绝对差和相对变化。逐项记录本身可能改变并行任务的调度开销。
 
 Join each `Stages[].Samples` entry to `TickSamples` by Tick for simulation or to `FrameSamples` by Frame for presentation. A frame can contain zero or several Ticks. `Timing` covers all samples in the window, including intervals with no activity. The largest `Ms` in each series locates its peak. Read `StageAccounting` for nesting and `UnavailableMetrics` for measurement gaps. JobComplete measures elapsed time inside Complete including any work done on the caller. JobOnWorkers sums Execute wall time across workers, which may exceed the elapsed Tick. Presentation covers main-thread visual updates and HUD callbacks, excluding rendering on the GPU.
 
 ## Equal work (#23)
 
-Run the player once per speed with fresh output paths, in sequence. For example, from the project root in PowerShell
-
-```powershell
-foreach ($speed in 1,2,4) {
-    $dir = "$PWD/Builds/bench/equal-$speed"
-    & ./Builds/Windows/RTS_Demo.exe -benchmark4v4 -seed 42 -targetUnits 3600 -speed $speed -report "$dir/report.json" -screenshotDir "$dir/images" | Out-Null
-}
-```
+对照不同倍速时使用相同场景和工作量。只读取本次指定的样本，缺少的倍速不自动补测。
 
 Omit both `-speed` and `-duration` for the original 1× 60-second wall window. The two options are mutually exclusive. `WindowMode` is WallClock or EqualWork, independent of `Mode` (Timing or Diagnostics).
 
@@ -100,19 +80,17 @@ For equal work, match the first qualifying Tick, warm up 300 Ticks at 1×, then 
 
 Press **F3** during unrestricted spectator playback to start or stop capture. Switching to a team, starting a batch or launching another match clears the panel. Return to all-team vision and press F3 again to sample a fresh interval. The panel ignores pointer input. Tab and playback controls remain available.
 
-For matched Windows runs, use the same scenario, resolution, seed, speed and duration with distinct output paths. Run once without flags for timing, once with `-diagnostics` for collection only and once with `-diagnostics -panel` for collection plus display. F3 is disabled in benchmark mode. Compare the latter two for the incremental UI cost. Keep `PanelEnabled` distinct when grouping reports.
+同一负载下的 Windows 报告应使用相同场景、分辨率、种子、速度和时长。普通计时、仅带 `-diagnostics` 的采集和带 `-diagnostics -panel` 的采集显示分别统计。后两者用于判断面板开销，保留 `PanelEnabled` 的区别。性能模式中 F3 不生效。
 
 The panel refreshes once per real second. Speed is achieved / requested over the displayed interval (interactive) or elapsed window (benchmark). Other timings show the latest individual frame and fixed step. JobComplete includes helping and waiting. Rows overlap. GC is allocated bytes on the main thread. Flow counts are cumulative since capture started. Missing counters and intervals without steps show N/A.
 
-Benchmark screenshots freeze the measured window's final values. Match `FinalPanelText` to the last entries of `FrameSamples`, `TickSamples`, each stage's samples, `Resources.FrameSamples`, `Resources.TickBytes` and `Resources.Flow`. The surrounding HUD continues following the match. Run Unity with `-batchmode -projectPath <checkout> -runTests -testPlatform PlayMode -testFilter SpectatorHudPlayModeTests -testResults <xml>` for the live toggle, observer, restart and dual-resolution checks.
+对照性能截图、`FinalPanelText` 与末次采样，核对帧、模拟刻、阶段耗时和资源统计是否一致。实时观战仍按当时场面更新。涉及界面切换、视角、重开或分辨率时，仅按本次范围选取 `SpectatorHudPlayModeTests` 的相关用例。
 
 ## Serial matrix and version comparison (#26)
 
 ### V2 default workflow
 
-Use Python 3.10+ and the stamped Windows release build. Build separately with
-`./scripts/build-windows.ps1`. Close Unity, plug in the reference machine and
-leave the player visible. Only one timed player should run at a time.
+使用 Python 3.10 以上版本和标明提交的 Windows 正式构建。优先复用匹配的构建，同一时间只运行一个程序。
 The default is regression. Preview first. A preview launches no player or editor.
 
 ```powershell
@@ -163,23 +141,11 @@ run. Use --archive Builds/matrix/full to reuse complete matching previous
 triplets. A closeout combined with that archive requires --report-only.
 Review raw samples by following links in summary.md.
 
-One sample is the default. Regression, milestone and targeted runs can add
-two repeats after primary cases for near-threshold results or ≥5% degradation
-against a comparable --baseline results.json. For percentages near 100 the
-margin uses the allowed shortfall. Use --repeat on a targeted group to
-confirm a proposed improvement or investigate a spike. Partial triplets
-cannot pass. Smoke and closeout never add repeats. Additional seeds are for
-investigation only. Short player reports retain the raw Smoke marker and
-are interpreted only as the named duration in V2.
+默认每组只取一个样本。接近阈值或与基线存在差异不再自动触发两次复查。仅在设计者明确要求复查指定组时预先计入 `--repeat` 的全部成本。三次测量不全不能判定通过。短时结果只代表实际窗口。
 
 ### Legacy research matrix
 
-The positional `full` runner has no total time cap. Check the selected count with `--list` and estimate serial cost including repeats, startup, warmup and settlement. If the agreed budget requires a hard cutoff, use a bounded V2 profile.
-
-The positional smoke and full commands retain the original behavior,
-including automatic builds. The positional full command is for explicitly
-requested research only. It is outside the V2 time limits. Preview safely
-with `python -B scripts/benchmark.py full --list`.
+旧版位置参数 `smoke` 和 `full` 仅保留 `--list`、`--dry-run` 与 `--report-only`，不再自动构建或执行。下文介绍旧报告的含义。
 
 Each launch retains the command and exit in `<case>/<repeat>/run.json`,
 `report.json`, log and available screenshots. Open `summary.md` for raw links and

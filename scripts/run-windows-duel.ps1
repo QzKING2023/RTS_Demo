@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit
 )
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require-budget.ps1" 'duel'
 $exe = (Get-Item -LiteralPath $Player).FullName
 $root = Split-Path -Parent $exe
 $data = Join-Path $root 'RTS_Demo_Data'

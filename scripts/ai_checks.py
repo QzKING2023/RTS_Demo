@@ -1,4 +1,4 @@
-"""Atlas 开发期间的分层验证。每次运行独立留档，失败或缺项均返回非零。"""
+"""按已登记的规格时限运行选定测试。可直接使用 --dry-run 预览。"""
 import argparse
 from collections import Counter
 import csv
@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+
+import spec_budget
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,8 +166,7 @@ def stages(profile):
     return [(mode, mode, ()) for mode in ("EditMode", "PlayMode") if profile in ("full", mode)]
 
 
-def command(mode, names, prefix, editor):
-    timeout = 86400 if names == ALLIES else 1800 if names else 5400
+def command(mode, names, prefix, editor, timeout=spec_budget.SHORT_LIMIT):
     cmd = ["unity", "test", str(ROOT), "--mode", mode, "--non-interactive",
            "--report-format", "nunit", "--output", str(prefix.with_suffix(".xml")),
            "--timeout", str(timeout), "--format", "json"]
@@ -174,7 +175,7 @@ def command(mode, names, prefix, editor):
     if names:
         cmd.extend(["--filter", select(names)])
     cmd.extend(["--", "-logFile", str(prefix.with_suffix(".log"))])
-    if mode == "PlayMode":
+    if mode == "PlayMode" and not names:
         cmd.extend(["-rts03aConfig", str(ROOT / "docs/ai/03a/diagnostic.json"),
                     "-rts03aOutput", str(prefix.parent / "orders")])
     return cmd
@@ -185,7 +186,7 @@ def environment(profile, mode, folder):
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
                 "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT"):
         env.pop(key, None)
-    if mode == "PlayMode":
+    if mode == "PlayMode" and profile != "focus":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))
     elif profile in ("full", "EditMode"):
         env["RTS_ATLAS_REPLAY_DIR"] = str(folder / "records")
@@ -202,19 +203,18 @@ def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def checkpoint():
-    if log := os.getenv("RTS_AI_TRIAL_LOG"):
-        from ai_trial import show
-        try:
-            show(Path(log))
-        except (ValueError, KeyError, OSError) as exc:
-            print(f"无法读取计时记录，测试照常进行。{exc}", file=sys.stderr)
-
-
 def run(args):
     folder = (args.out or ROOT / "Builds" / "AI-checks" /
               (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + args.profile)).resolve()
     jobs = stages(args.profile)
+    tests = getattr(args, "test", None) or []
+    play = getattr(args, "play", False)
+    if args.profile == "focus":
+        if not 1 <= len(tests) <= 10 or any(not test.strip() for test in tests):
+            raise ValueError("用 --test 指定 1 至 10 项确切的测试名称。")
+        jobs = [("focus", "PlayMode" if play else "EditMode", tuple(tests))]
+    elif tests or play:
+        raise ValueError("--test 和 --play 仅供 focus 使用。")
     if args.profile != "allies" and getattr(args, "scale", None) is not None:
         raise ValueError("只有多人对局复盘能指定每队席位数。")
     if args.profile == "allies":
@@ -239,9 +239,11 @@ def run(args):
         if not (0 < args.ticks <= 36000 and 0 <= args.seed <= 4294967295):
             raise ValueError("请使用 1～36000 刻和有效的无符号 32 位种子。")
     if args.dry_run:
+        print("只预览筛选条件。实际超时取自规格的剩余时限。")
         for name, mode, names in jobs:
             print(*command(mode, names, folder / name, args.editor))
         return
+    deadline = spec_budget.require(args.profile)
     if (ROOT / "Temp/UnityLockfile").exists():
         raise ValueError("工程已被 Unity 占用，请在空闲的工作树运行。")
     meta = dict(started=stamp(), profile=args.profile, commit=git("rev-parse", "HEAD"),
@@ -258,9 +260,11 @@ def run(args):
             plan = [args.case, str(args.seed), str(args.ticks), args.baseline, args.candidate]
             (folder / "plan.txt").write_text("\n".join(plan), encoding="utf-8")
         for name, mode, names in jobs:
-            checkpoint()
             prefix = folder / name
-            cmd = command(mode, names, prefix, args.editor)
+            seconds = int(deadline - time.time())
+            if seconds <= 0:
+                raise TimeoutError("已到本次验证截止时间。")
+            cmd = command(mode, names, prefix, args.editor, seconds)
             stage = dict(name=name, started=stamp(), command=cmd)
             meta["stages"].append(stage)
             save()
@@ -301,12 +305,13 @@ def run(args):
     finally:
         meta["ended"] = stamp()
         save()
-        checkpoint()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["quick", "key", "full", "EditMode", "PlayMode", "probe", "allies"])
+    parser.add_argument("profile", choices=spec_budget.AI)
+    parser.add_argument("--test", action="append", help="精确用例名，省略 RtsDemo.Tests. 前缀，可重复")
+    parser.add_argument("--play", action="store_true", help="只运行指定的 PlayMode 用例")
     parser.add_argument("--scale", type=int, choices=tuple(ALLIED_MAPS), help="多人复盘必填，每队的 Atlas 席位数")
     parser.add_argument("--out", type=Path, help="新建报告目录，拒绝覆盖")
     parser.add_argument("--editor", default=os.getenv("UNITY_EDITOR_PATH"))

@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/../../../scripts/require-budget.ps1" 'art'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 Push-Location -LiteralPath $root
 try {

@@ -4,11 +4,11 @@
 
 ## 单独运行一场
 
-在仓库根目录执行。第一行运行正式场次，第二行只用短局检查采集与比对，第三行只打印参数。
+交火运河已停止，不能据此补跑。以下命令在仓库根目录只预览参数，不启动对局。确有新的明确专项时，先执行[工时检查](../agents/spec-budget.md)，只在指定范围内用 `run allies`。已有记录足够时直接读文件。
 
 ```powershell
-python scripts/ai_checks.py allies --scale 2 --seed 17
-python scripts/ai_checks.py allies --scale 3 --seed 73 --ticks 1200
+python scripts/ai_checks.py allies --scale 2 --seed 17 --dry-run
+python scripts/ai_checks.py allies --scale 3 --seed 73 --ticks 1200 --dry-run
 python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 ```
 

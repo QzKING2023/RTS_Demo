@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require-budget.ps1" 'bench4v4'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $exe = Join-Path $root 'Builds/Windows/RTS_Demo.exe'
 $failed = $false
@@ -13,7 +14,7 @@ foreach ($height in 1600,1440) {
         $p = Start-Process $exe -WorkingDirectory $root -ArgumentList $arguments -Wait -PassThru
         $r = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
         Write-Output ("2560x{0} passed={1} P95={2:N2}ms minUnits={3} peakProjectiles={4} drift={5:N2}s {6}" -f $height,$r.Passed,$r.Frames.P95Ms,$r.MinLiveMobileUnits,$r.PeakInFlightProjectiles,$r.ClockDriftSeconds,($r.FailureReasons -join ', '))
-        if ($p.ExitCode -ne 0 -or !$r.Passed) { $failed = $true }
-    } catch { Write-Warning $_; $failed = $true }
+        if ($p.ExitCode -ne 0 -or !$r.Passed) { $failed = $true; break }
+    } catch { Write-Warning $_; $failed = $true; break }
 }
 if ($failed) { exit 1 }

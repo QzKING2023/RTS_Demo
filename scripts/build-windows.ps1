@@ -1,5 +1,6 @@
 param([switch]$Development)
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require-budget.ps1" 'build'
 $folder = if ($Development) { 'Builds/Diagnostics' } else { 'Builds/Windows' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $editor = if ($env:UNITY_EDITOR_PATH) { $env:UNITY_EDITOR_PATH } else { 'D:\Unity\Engine\6000.7.0f1\Editor\Unity.exe' }

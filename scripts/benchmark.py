@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
 
+import spec_budget
+
 ROOT = Path(__file__).resolve().parents[1]
 PLAYER = ROOT / "Builds/Windows/RTS_Demo.exe"
 EDITOR = os.getenv("UNITY_EDITOR_PATH", r"D:\Unity\Engine\6000.7.0f1\Editor\Unity.exe")
@@ -604,7 +606,7 @@ def run_profile(args, parser):
         pending = pending[:args.limit]
     planned = sum(map(estimate, pending))
     print(f"V2 {level}: {len(pending)} pending, ~{planned} s, cap {minutes * 60:g} s")
-    if level not in ("smoke", "closeout") and args.limit is None:
+    if args.repeat and level not in ("smoke", "closeout") and args.limit is None:
         repeat_slots = sum(3 - len(data[c]) if data[c] else 2 for c in selected)
         print(f"Up to {repeat_slots} additional repeats subject to triggers and the same budget")
     for case in selected:
@@ -630,25 +632,22 @@ def run_profile(args, parser):
         record(case, directory, sample)
         print(sample["status"], sample.get("reason", ""), flush=True)
         save()
-        return True
+        return sample["status"] == "Valid"
 
     if args.report_only:
         blocked = save()
     else:
         try:
-            for case in pending:
-                if not execute(case):
-                    break
-            for case in selected:
+            completed = all(execute(case) for case in pending)
+            for case in selected if completed and args.repeat else ():
                 samples = data[case]
-                if not samples or len(samples) == 3 or samples[0]["status"] != "Valid":
+                if not samples or len(samples) == 3 or any(s["status"] != "Valid" for s in samples):
                     continue
-                if len(samples) == 2 or args.repeat or needs_repeat(case, samples[0], baseline.get(case.key, {})):
-                    if level in ("closeout", "smoke") or args.limit is not None or deadline - time.monotonic() < 2 * estimate(case) + 4:
-                        notes.append(f"Pending review, no extra runs: {case.key}")
-                        continue
-                    while len(samples) < 3 and execute(case) and samples[-1]["status"] == "Valid":
-                        pass
+                if level in ("closeout", "smoke") or args.limit is not None or deadline - time.monotonic() < 2 * estimate(case) + 4:
+                    notes.append(f"Pending review, no extra runs: {case.key}")
+                    continue
+                if not all(execute(case) for _ in range(3 - len(samples))):
+                    break
         finally:
             blocked = save()
     print(out / "summary.md")
@@ -675,6 +674,16 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if not (args.dry_run or args.list or args.report_only):
+        try:
+            deadline = spec_budget.require("benchmark")
+        except (OSError, ValueError, KeyError) as exc:
+            parser.error(str(exc))
+        if args.level:
+            parser.error("旧版矩阵仅供预览和读报告。实际运行请明确选择限时的 --profile。")
+        minutes = args.budget_minutes or MINUTES[args.profile or "regression"]
+        if minutes * 60 > deadline - time.time() + 2:
+            parser.error("计划超过已登记的专项时限。")
     if not args.level:
         return run_profile(args, parser)
     if args.profile or args.budget_minutes is not None or args.repeat or args.archive or args.seed != 42:
@@ -700,27 +709,6 @@ def main():
                 if i != len(data[case]) + 1:
                     parser.error(f"Gap in {case.key} before sample {i}")
                 data[case].append(sample)
-    if not args.report_only:
-        if not args.reuse and not data:
-            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            ROOT / "scripts/build-windows.ps1"], cwd=ROOT, check=True)
-        revision = (PLAYER.parent / "RTS_Demo_Data/revision.txt").read_text().strip()
-        if any(s.get("revision", revision) != revision for group in data.values() for s in group):
-            parser.error("Use a fresh output folder for this player revision")
-        done = 0
-        for case in selected:
-            if case.scenario == "Batch" and len(data[case]) < count and (args.limit is None or done < args.limit):
-                head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-                if head != revision:
-                    parser.error("Editor HEAD does not match the player revision")
-            while len(data[case]) < count and (args.limit is None or done < args.limit):
-                i = len(data[case]) + 1
-                print(case.key, i, flush=True)
-                sample = launch(case, out / case.key / str(i), revision)
-                data[case].append(sample)
-                print(sample["status"], sample.get("reason", ""), flush=True)
-                done += 1
-                summary(out, args.level, data, baseline, checks)
     blocked = summary(out, args.level, data, baseline, checks)
     print(out / "summary.md")
     return int(blocked)

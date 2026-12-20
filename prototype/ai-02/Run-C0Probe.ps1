@@ -2,6 +2,7 @@
 param([string]$EditorPath = $env:UNITY_EDITOR_PATH)
 
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/../../scripts/require-budget.ps1" 'prototype'
 $revision = '93ffd10363b91220ed38d0a447586bf5acef9598'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $root = Join-Path ([IO.Path]::GetTempPath()) ('RTS-AI02-' + [guid]::NewGuid().ToString('N'))

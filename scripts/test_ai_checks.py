@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -128,6 +129,7 @@ class TrialTest(unittest.TestCase):
         args = type("Args", (), dict(profile="key", out=self.root / "key", dry_run=False, editor=None,
                                      case=None, seed=None, ticks=None, baseline=None, candidate=None))
         with (patch.object(checks, "ROOT", self.root), patch.object(checks, "git", return_value="test"),
+              patch.object(checks.spec_budget, "require", return_value=time.time() + 300),
               patch.object(checks, "subprocess") as process):
             process.run.return_value.returncode = 8
             with self.assertRaises(FileNotFoundError):
@@ -153,11 +155,27 @@ class TrialTest(unittest.TestCase):
                 self.assertNotIn("--filter", cmd)
                 self.assertEqual("-rts03aConfig" in cmd, mode == "PlayMode")
 
-    def test_invalid_trial_log_never_disables_tests(self):
-        with (patch.dict(os.environ, {"RTS_AI_TRIAL_LOG": str(self.root / "missing")}),
-              contextlib.redirect_stderr(io.StringIO()) as err):
-            checks.checkpoint()
-            self.assertIn("无法读取计时记录", err.getvalue())
+    def test_missing_budget_cannot_launch_unity_or_create_evidence(self):
+        args = type("Args", (), dict(profile="quick", out=self.root / "quick", dry_run=False, editor=None,
+                                     case=None, seed=None, ticks=None, baseline=None, candidate=None))
+        with (patch.dict(os.environ, {}, clear=True), patch.object(checks, "subprocess") as process,
+              self.assertRaisesRegex(ValueError, "spec_budget")):
+            checks.run(args)
+        process.run.assert_not_called()
+        self.assertFalse(args.out.exists())
+
+    def test_focus_is_exact_and_does_not_collect_history(self):
+        args = type("Args", (), dict(profile="focus", out=self.root / "focused", dry_run=True, editor=None,
+                                     case=None, seed=None, ticks=None, baseline=None, candidate=None, play=True))
+        with self.assertRaisesRegex(ValueError, "确切"):
+            checks.run(args)
+        args.test = ["Example.A(1)"]
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            checks.run(args)
+        self.assertIn(checks.select(args.test), log.getvalue())
+        self.assertNotIn("-rts03aConfig", log.getvalue())
+        self.assertNotIn("RTS_C0_MATCH", checks.environment("focus", "PlayMode", self.root))
+        self.assertFalse(args.out.exists())
 
     def test_three_misses_are_per_fault_and_reset_after_review(self):
         log = self.root / "test.jsonl"

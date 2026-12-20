@@ -276,8 +276,21 @@ class BudgetTests(unittest.TestCase):
                 with patch("sys.argv", args + ["--dry-run"]):
                     self.assertEqual(b.main(), 0)
                     self.assertFalse(out.exists())
-                with patch("sys.argv", args), patch.object(b.subprocess, "run") as git:
+                with (patch("sys.argv", args), patch.object(b.subprocess, "run") as git,
+                      patch.object(b.spec_budget, "require", return_value=b.time.time() + 60)):
                     git.return_value.returncode = 0
                     self.assertEqual(b.main(), 1)
                     self.assertIn("Budget deferred", (out / "summary.md").read_text(encoding="utf8"))
                 launch.assert_not_called()
+                # 接近阈值只供判断，不再自动启动另外两次测量。
+                case = b.Case("March", target=6000)
+                launch.return_value = dict(status="Valid", revision="a" * 40, host="machine",
+                                           values=dict(FrameP95=16.5))
+                with (patch("sys.argv", args[:-2] + ["--budget-minutes", "10"]),
+                      patch.object(b.subprocess, "run") as git,
+                      patch.object(b.spec_budget, "require", return_value=b.time.time() + 601),
+                      patch.object(b, "profile_cases", return_value=[case]),
+                      patch.object(b, "summary", return_value=False)):
+                    git.return_value.returncode = 0
+                    self.assertEqual(b.main(), 0)
+                launch.assert_called_once()

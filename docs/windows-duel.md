@@ -1,24 +1,18 @@
 # 在 Windows 上复核天狼星峡湾单挑
 
-普通观战时，在独立包所在目录运行 `.\RTS_Demo.exe -atlasDuel 17` 或 `.\RTS_Demo.exe -atlasDuel 73`。程序不会代操作观战控件、写取证文件或在决胜后自动退出。
+**默认只核对已存报告。** 独立包普通观战不会自动退出，不得用来做无人值守验证。仅在设计者本次明确要求 Windows 单挑实机复验、已按[统一时限](agents/spec-budget.md)登记 `duel` 且确认时限足够时，才运行指定种子的一次复验。
 
 ## 复验
 
-下面的命令在仓库根目录用 PowerShell 7 执行。假定 `D:\duel\build` 里有构建清单 `build.json` 和对应非开发版 `Windows` 文件夹，后者含 `RTS_Demo_Data\revision.txt`。在同一提交上运行 `python scripts/ai_checks.py EditMode --out D:\duel\tests` 可得到普通与固定批量的逐刻对照。这部分用 Unity 编辑器，运行独立包和复核已存记录则无须安装编辑器。离线核验使用 Python 3.10 以上及 Pillow。
+下面的命令在仓库根目录用 PowerShell 7 执行。`$spec` 是已登记的规格，`$seed` 是本次指定的种子。假定 `D:\duel\build` 里有构建清单 `build.json` 和对应的非开发版 `Windows` 文件夹，后者含 `RTS_Demo_Data\revision.txt`。逐刻对照只读同一提交的已有记录，缺少时记为未核对。离线核验使用 Python 3.10 以上及 Pillow。
 
 ```powershell
 $build = 'D:\duel\build'
 $commit = (Get-Content -Raw "$build/build.json" | ConvertFrom-Json).commit
-foreach ($seed in 17, 73) {
-    $out = "D:\duel\player-$seed"
-    ./scripts/run-windows-duel.ps1 -Player "$build/Windows/RTS_Demo.exe" -Seed $seed -Commit $commit -Output $out
-    $params = @($out, '--seed', $seed, '--commit', $commit, '--build', "$build/build.json",
-                '--reference', "D:\duel\tests\records-duels\duel-$seed")
-    python -B -X utf8 scripts/windows_duel.py @params
-    if ($LASTEXITCODE) { throw '独立包核验失败。' }
-    python -B -X utf8 scripts/test_windows_duel.py @params
-    if ($LASTEXITCODE) { throw '拒绝错误记录的测试失败。' }
-}
+$out = "D:\duel\player-$seed"
+python -B scripts/spec_budget.py $spec run duel -Player "$build/Windows/RTS_Demo.exe" -Seed $seed -Commit $commit -Output $out
+if ($LASTEXITCODE) { throw '独立包复验未完成。' }
+python -B -X utf8 scripts/windows_duel.py $out --seed $seed --commit $commit --build "$build/build.json"
 ```
 
 每次运行要指定新目录。启动脚本附加 `-atlasDuelEvidence <新绝对目录>`，在隐藏窗口中使用正常图形设备，记录两局后退出。验证逻辑从第 0 刻起只读比赛数据。它通过面板拾取和 UI Toolkit 提交事件操作按钮，切换队伍、缩放、暂停和倍速，在结算页更改后取消种子草稿，再用原配置重开。每局最多观察 216,000 刻。两局结束且自检通过时退出码为 0，异常为 2，达到上限仍未决为 3。

@@ -1,4 +1,4 @@
-"""一份规格一份记录。按实际经过时间检查进度，并记录同一故障的修复尝试。"""
+"""只读旧试行记录。新规格统一从 scripts/spec_budget.py 开始。"""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -8,12 +8,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 STEPS = ("start", "integrated", "tested", "finish")
-CHECKS = (
-    "核对共用接口和首个可观察行为。",
-    "检查集成程度和重复故障。",
-    "重估剩余工时，说明偏差和下一次验证。",
-    "检查重复试验、尚未缩小的故障和额外材料制作。",
-)
 
 
 def summarize(rows, now):
@@ -31,7 +25,7 @@ def summarize(rows, now):
             streak[key] = 0
     return dict(minutes=round(elapsed / 60, 1), stages=windows, alerts=alerts,
                 pending=[k for k, v in streak.items() if v >= 3],
-                checkpoint=min(int(elapsed // 3600), len(CHECKS)))
+                checkpoint=min(int(elapsed // 3600), 4))
 
 
 def record(path, event, note, fault, now):
@@ -58,24 +52,18 @@ def record(path, event, note, fault, now):
     return summarize(rows, now)
 
 
-def show(log, event="status", note="", fault=""):
-    result = record(log, event, note, fault, datetime.now(timezone.utc).timestamp())
-    print(f"累计 {result['minutes']} 分钟。已完成的各段用时（分钟）{result['stages']}。"
+def show(log):
+    result = record(log, "status", "", "", datetime.now(timezone.utc).timestamp())
+    print(f"旧试行记录累计 {result['minutes']} 分钟。已完成的各段用时（分钟）{result['stages']}。"
           f"连续三次未解决的情况累计 {len(result['alerts'])} 次。")
-    if result["checkpoint"] and event != "finish":
-        print(CHECKS[result["checkpoint"] - 1])
-    for key in result["pending"]:
-        print(f"「{key}」已连续三次未解决。重新核对旧版、首次异常和最小复现场景，写入 recheck。")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="集成负责人维护的本地记录文件")
-    parser.add_argument("event", choices=(*STEPS, "status", "note", "miss", "recheck", "fixed"))
-    parser.add_argument("note", nargs="?", default="")
-    parser.add_argument("--fault", default="")
+    parser.add_argument("log", type=Path, help="旧试行记录文件")
+    parser.add_argument("event", choices=["status"])
     args = parser.parse_args()
     try:
-        show(args.log, args.event, args.note, args.fault)
+        show(args.log)
     except (ValueError, KeyError, OSError) as exc:
         sys.exit(str(exc))

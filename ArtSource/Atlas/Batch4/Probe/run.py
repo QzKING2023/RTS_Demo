@@ -152,6 +152,9 @@ if __name__ == "__main__":
     if args.page:
         publish(args.page)
     else:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import spec_budget
+        spec_budget.require("clearance")
         if not __debug__:
             sys.exit("Run without -O so scene checks are enabled")
         run(args)

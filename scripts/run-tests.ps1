@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/require-budget.ps1" 'suite'
 $PSNativeCommandUseErrorActionPreference = $false
 $repo = Split-Path -Parent $PSScriptRoot
 $temp = Join-Path $repo 'Temp'
