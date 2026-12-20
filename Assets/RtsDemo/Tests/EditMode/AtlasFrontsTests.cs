@@ -508,5 +508,148 @@ namespace RtsDemo.Tests
                 AtlasSupportPhase.Departed, AtlasSupportPhase.Arrived, AtlasSupportPhase.Released }));
             Assert.That(math.distance(trip[2].Position, mine.Site), Is.LessThanOrEqualTo(12));
         }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void OnlyAnOpenCoreRequestCanLinkToTheTakeoverWhileTheLastSightingIsBeingChecked(
+            bool lostForTooLong, bool currentAirThreat)
+        {
+            using var g = Reinforcements();
+            See(g, 8, 138, 26);
+            g.Ai.Update();
+            var original = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Requested);
+            Assert.That((original.Kind, original.Role), Is.EqualTo((AtlasSupportKind.Core, TacticalRole.DirectFrontline)));
+
+            g.Step(15);
+            g.Manager.SetComponentData(g.Units[8], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(142, 26) }
+            });
+            if (currentAirThreat) See(g, 9, 126, 26);
+            if (lostForTooLong)
+            {
+                var state = g.State;
+                state.Tick = 15 * MatchState.TickRate;
+                g.Manager.SetComponentData(g.Match, state);
+            }
+            g.Ai.Update();
+            var prior = Rows<AtlasSupportEvent>(g);
+            int expected;
+            if (lostForTooLong)
+            {
+                var end = prior.Single(x => x.Phase == AtlasSupportPhase.Closed);
+                Assert.That((end.RequestId, end.Reason), Is.EqualTo((original.RequestId, AtlasTacticalReason.LostContact)));
+                expected = 0;
+            }
+            else
+            {
+                var check = Rows<AtlasTacticalDecision>(g).Single(x =>
+                    x.Task == AtlasTacticalTask.Support && x.Choice.Wave == original.RequestId);
+                Assert.That(check.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
+                Assert.That(check.Choice.Observation.UnitId, Is.Zero);
+                expected = currentAirThreat
+                    ? prior.Single(x => x.Phase == AtlasSupportPhase.Requested && x.Role == TacticalRole.AAInterceptor).RequestId
+                    : original.RequestId;
+            }
+
+            g.Kill(5);
+            g.Step(15);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g);
+            var takeover = rows.Single(x => x.Phase == AtlasSupportPhase.Requested && x.Kind == AtlasSupportKind.Takeover);
+            Assert.That(takeover.ParentId, Is.EqualTo(expected), "尚在回查最后目视地点的核心请求也应当保留来源。");
+            Assert.That((takeover.Site, takeover.PreviousOwner), Is.EqualTo((original.Site, original.Requester)));
+            Assert.That(takeover.RequestId, Is.Not.EqualTo(original.RequestId));
+            Assert.That(rows.Where(x => x.Kind == AtlasSupportKind.Takeover).All(x => x.ParentId == expected), Is.True);
+            if (!lostForTooLong)
+            {
+                var closed = rows.Single(x => x.RequestId == original.RequestId && x.Phase == AtlasSupportPhase.Closed);
+                Assert.That((closed.Role, closed.Reason), Is.EqualTo((original.Role, AtlasTacticalReason.RequesterEliminated)));
+            }
+            var announcement = g.Events.Single(x => x.EventKind == AiEventKind.Support && x.Wave == takeover.RequestId &&
+                x.Route == (int)AtlasSupportPhase.Requested);
+            Assert.That(announcement.Support.ParentId, Is.EqualTo(expected));
+            Assert.That(announcement.IntelMask, Is.EqualTo(IntelMask.None));
+            Assert.That(announcement.IntelPosition, Is.EqualTo(original.Site));
+            Assert.That(announcement.HistoricalIntel, Is.True);
+        }
+
+        [Test]
+        public void AChangeInTakeoverDutyIsAnnouncedBeforeTheNewAssignmentWithoutRenewingTheCall()
+        {
+            using var g = Reinforcements(second: 105);
+            See(g, 7, 126, 26);
+            g.Ai.Update();
+            var previous = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Requested);
+            g.Kill(5);
+            g.Step(15);
+            g.Ai.Update();
+            var first = Rows<AtlasSupportEvent>(g);
+            var call = first.Single(x => x.Phase == AtlasSupportPhase.Requested && x.Kind == AtlasSupportKind.Takeover);
+            Assert.That((call.ParentId, call.Role), Is.EqualTo((previous.RequestId, TacticalRole.ReconSensor)));
+            Assert.That(first.Any(x => x.Phase == AtlasSupportPhase.Updated), Is.False);
+            var scout = first.Single(x => x.RequestId == call.RequestId && x.Phase == AtlasSupportPhase.Accepted);
+
+            void CheckChange(TacticalRole role, bool visible)
+            {
+                var changes = Rows<AtlasSupportEvent>(g).Where(x => x.RequestId == call.RequestId).ToArray();
+                Assert.That(changes.Count(x => x.Phase == AtlasSupportPhase.Updated), Is.EqualTo(1),
+                    "接替任务改变职责时，本队应当收到一次公开变更。");
+                var change = changes.First();
+                Assert.That((change.Phase, change.Kind, change.Role, change.Tick),
+                    Is.EqualTo((AtlasSupportPhase.Updated, call.Kind, role, g.State.Tick + 1)));
+                Assert.That((change.Requester, change.Seat, change.PreviousOwner, change.ParentId, change.Site),
+                    Is.EqualTo((call.Requester, call.Requester, previous.Requester, previous.RequestId, previous.Site)));
+                Assert.That((change.Needed, change.OpenedTick, change.ExpiresTick, change.Actor, change.Ordinal),
+                    Is.EqualTo((call.Needed, call.OpenedTick, call.ExpiresTick, 0u, -1)));
+                var evt = g.Events.Single(e => e.Tick == change.Tick && e.EventKind == AiEventKind.Support &&
+                    e.Wave == call.RequestId && e.Route == (int)AtlasSupportPhase.Updated);
+                Assert.That((evt.TeamIndex, evt.SeatIndex, evt.Role, evt.Support.ParentId, evt.Support.ExpiresTick),
+                    Is.EqualTo((call.Team, call.Requester, role, previous.RequestId, call.ExpiresTick)));
+                Assert.That(evt.HistoricalIntel, Is.EqualTo(!visible));
+                Assert.That(evt.IntelMask, Is.EqualTo(visible ? IntelMask.Optical : IntelMask.None));
+                Assert.That(evt.ObservedTick, Is.EqualTo(visible ? g.State.Tick : call.PositionTick));
+                Assert.That(evt.IntelPosition, Is.EqualTo(visible ? new float2(126, 26) : call.Site));
+                Assert.That(SpectatorFormatters.FormatDoctrineSummary(evt),
+                    Does.Contain("Updated").And.Contain(visible ? "Visual" : "Known sector"));
+            }
+
+            g.Step(15);
+            See(g, 7, 126, 26);
+            g.Ai.Update();
+            CheckChange(TacticalRole.DirectFrontline, true);
+            var frontline = Rows<AtlasSupportEvent>(g).Single(x => x.RequestId == call.RequestId &&
+                x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(frontline.Actor, Is.Not.EqualTo(scout.Actor));
+            Assert.That(frontline.Role, Is.EqualTo(TacticalRole.DirectFrontline));
+            g.Step(15);
+            See(g, 7, 127, 26);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Phase == AtlasSupportPhase.Updated), Is.False);
+            g.Step(15);
+            See(g, 9, 126, 26);
+            g.Ai.Update();
+            CheckChange(TacticalRole.AAInterceptor, true);
+
+            // 只剩回波时，检查上轮的友军防区，不公布匿名信号背后的兵种或真实坐标。
+            g.Step(15);
+            g.Manager.SetComponentData(g.Units[9], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(142, 26) }
+            });
+            g.Ai.Update();
+            CheckChange(TacticalRole.ReconSensor, false);
+            var state = g.State;
+            state.Tick = call.ExpiresTick - 1;
+            g.Manager.SetComponentData(g.Match, state);
+            See(g, 7, 126, 26);
+            g.Ai.Update();
+            var end = Rows<AtlasSupportEvent>(g).Where(x => x.RequestId == call.RequestId).ToArray();
+            Assert.That(end.Any(x => x.Phase == AtlasSupportPhase.Updated), Is.False);
+            Assert.That(end.Single(x => x.Phase == AtlasSupportPhase.Closed).Reason, Is.EqualTo(AtlasTacticalReason.Expired));
+            Assert.That(g.Events.Single(x => x.EventKind == AiEventKind.Support && x.Wave == call.RequestId &&
+                x.Route == (int)AtlasSupportPhase.Requested).Role, Is.EqualTo(TacticalRole.ReconSensor));
+        }
     }
 }
