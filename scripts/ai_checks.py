@@ -1,6 +1,7 @@
 """Atlas 开发期间的分层验证。每次运行独立留档，失败或缺项均返回非零。"""
 import argparse
 from collections import Counter
+import csv
 from datetime import datetime, timezone
 import json
 import os
@@ -13,6 +14,10 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
+ALLIES = ("AtlasAlliedReplayTests.CompareBothEntries",)
+ALLIED_MAPS = {2: "IsisCaldera", 3: "CrossfireCanal"}
+ALLIED_SEEDS = (17, 73, 42, 20261218)
+ALLIED_LIMIT = 216000
 QUICK = (
     "AtlasMainForceTests.APatrolFromAWorkingBaseSupportsTheFirstPairBeyondTheExit",
     "AtlasMainForceTests.AStationaryCoreUnderObservationCanBeEngagedOutsideItsCell",
@@ -42,6 +47,85 @@ def select(names):
     return "^(?:" + "|".join(re.escape("RtsDemo.Tests." + name) for name in names) + ")$"
 
 
+def allied_result(folder, plan):
+    """状态和正式胜负分开核对，未决也留下完整记录。"""
+    with (folder / "result.csv").open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if len(rows) != 1 or None in rows[0] or None in rows[0].values():
+        raise ValueError("多人对局结果缺行、重复或不完整。")
+    row = rows[0]
+    if any(row[key] != str(value) for key, value in plan.items()) or row["opening"] != "Encounters":
+        raise ValueError("多人对局的地图、队伍、种子、策略或时限与指定场次不符。")
+    tick, winner, limit = int(row["tick"]), int(row["winner"]), plan["limit"]
+    finished = row["finished"] == "True"
+    expected = "diagnostic" if limit < ALLIED_LIMIT else "official" if finished else "unresolved"
+    if (row["finished"] not in ("True", "False") or not 1 <= tick <= limit or
+            int(row["compared"]) != tick + 1 or row["status"] != expected or
+            (finished and winner not in (0, 1)) or (not finished and (tick != limit or winner != -1))):
+        raise ValueError("正式胜负、未决时限或逐刻核对数量不符。")
+    return dict(status=expected, tick=tick, compared=tick + 1, version=int(row["version"]),
+                finished=finished, winner=winner if finished else None)
+
+
+def allied_digests(folder, last):
+    header = "Tick,Match,Space,Seats,Units,Movement,Intel,Economy,Orders,Faction,Combat,Events"
+    pattern = re.compile(r"\d+(?:,[A-F0-9]{16}){11}\n")
+    with (folder / "ordinary.csv").open(encoding="utf-8-sig") as live, (folder / "batch.csv").open(encoding="utf-8-sig") as batch:
+        if any(stream.readline().strip() != header for stream in (live, batch)):
+            raise ValueError("两条入口的逐刻摘要缺少规定的列。")
+        for tick in range(last + 1):
+            left, right = live.readline(), batch.readline()
+            if left != right or not left.startswith(f"{tick},") or not pattern.fullmatch(left):
+                raise ValueError(f"第 {tick} 刻的两条入口记录缺失、次序错误或不一致。")
+        if live.readline() or batch.readline():
+            raise ValueError("结算或诊断截止后仍有逐刻记录。")
+
+
+def allied_seats(folder, plan, result):
+    """核对普通对局的逐席记录和固定批量入口写入磁盘的正式结算。"""
+    seats = {4 * team + n: team for team in (0, 1) for n in range(plan["scale"])}
+    last, finished, winner = result["tick"], result["finished"], result["winner"]
+
+    def index(rows, key):
+        by_seat = {int(row[key]): row for row in rows}
+        if len(rows) != len(seats) or by_seat.keys() != seats.keys():
+            raise ValueError("对局记录缺少指定的席位或含重复席位。")
+        return by_seat
+
+    with (folder / "summary.csv").open(encoding="utf-8-sig", newline="") as stream:
+        summary = index(list(csv.DictReader(stream)), "seat")
+    with (folder / "watch.csv").open(encoding="utf-8-sig", newline="") as stream:
+        terminal = index([row for row in csv.DictReader(stream) if int(row["tick"]) == last], "seat")
+    eliminated = {}
+    for seat, team in seats.items():
+        row = summary[seat]
+        expected = dict(map=plan["map"], seed=plan["seed"], limit=plan["limit"], team=team,
+                        tick=last, finished=finished, winner=winner if finished else -1)
+        at = eliminated[seat] = int(row["eliminated"])
+        if (any(row[key] != str(value) for key, value in expected.items()) or not 0 <= at <= last or
+                (float(terminal[seat]["aliveCoreHp"]) > 0) != (at == 0)):
+            raise ValueError(f"普通对局席位 {seat} 的场次、结算或核心状态不符。")
+    alive = {team for seat, team in seats.items() if not eliminated[seat]}
+    ledger = folder / "batch.json"
+    if not finished:
+        if ledger.exists() or alive != {0, 1}:
+            raise ValueError("对局仍在进行时出现正式结算或已有一队失去所有核心。")
+        return
+    if alive != {winner} or max(at for seat, at in eliminated.items() if seats[seat] != winner) != last:
+        raise ValueError("正式胜方或败方最后一座核心的摧毁时间与结算不符。")
+    records = json.loads(ledger.read_text(encoding="utf-8-sig"))["Records"]
+    match = dict(LaunchSeed=plan["seed"], SeatsPerTeam=plan["scale"], WinningTeam=winner, DurationTicks=last)
+    if len(records) != 1 or any(records[0][key] != value for key, value in match.items()):
+        raise ValueError("固定批量入口的正式结算与普通对局不符。")
+    batch = index(records[0]["Seats"], "SeatIndex")
+    for seat, team in seats.items():
+        at, end = eliminated[seat], terminal[seat]
+        expected = dict(TeamIndex=team, Faction=0, Won=team == winner, Eliminated=bool(at), EliminationTick=at,
+                        LiveCoresRemaining=int(not at), UnitsBuilt=int(end["built"]), UnitsLost=int(end["lost"]))
+        if any(batch[seat][key] != value for key, value in expected.items()):
+            raise ValueError(f"席位 {seat} 的固定批量结算和普通入口的战损、生产或出局记录不符。")
+
+
 def read_report(path, names=(), mode="EditMode"):
     root = ET.parse(path).getroot()
     cases = list(root.iter("test-case"))
@@ -69,6 +153,8 @@ def read_report(path, names=(), mode="EditMode"):
 
 
 def stages(profile):
+    if profile == "allies":
+        return [("allies", "EditMode", ALLIES)]
     if profile == "quick":
         return [("quick", "EditMode", QUICK)]
     if profile == "key":
@@ -79,9 +165,10 @@ def stages(profile):
 
 
 def command(mode, names, prefix, editor):
+    timeout = 86400 if names == ALLIES else 1800 if names else 5400
     cmd = ["unity", "test", str(ROOT), "--mode", mode, "--non-interactive",
            "--report-format", "nunit", "--output", str(prefix.with_suffix(".xml")),
-           "--timeout", "5400" if not names else "1800", "--format", "json"]
+           "--timeout", str(timeout), "--format", "json"]
     if editor:
         cmd.extend(["--editor-path", editor])
     if names:
@@ -96,7 +183,7 @@ def command(mode, names, prefix, editor):
 def environment(profile, mode, folder):
     env = os.environ.copy()
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
-                "RTS_ATLAS_PROBE"):
+                "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT"):
         env.pop(key, None)
     if mode == "PlayMode":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))
@@ -128,9 +215,21 @@ def run(args):
     folder = (args.out or ROOT / "Builds" / "AI-checks" /
               (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + args.profile)).resolve()
     jobs = stages(args.profile)
-    if args.profile != "probe" and any(getattr(args, key) is not None for key in
-                                       ("case", "seed", "ticks", "baseline", "candidate")):
-        raise ValueError("地图、种子、时限和策略仅用于 probe，不能改写固定回归配置")
+    if args.profile != "allies" and getattr(args, "scale", None) is not None:
+        raise ValueError("只有多人对局复盘能指定每队席位数。")
+    if args.profile == "allies":
+        if (args.scale not in ALLIED_MAPS or args.seed not in ALLIED_SEEDS or
+                any(getattr(args, key, None) is not None for key in ("case", "candidate", "baseline"))):
+            raise ValueError("多人对局需固定原图、普通策略、每队 2 或 3 席，以及种子 17、73、42 或 20261218。")
+        limit = ALLIED_LIMIT if args.ticks is None else args.ticks
+        if not 1 <= limit <= ALLIED_LIMIT:
+            raise ValueError("多人对局的观察范围为 1～216000 刻。")
+        plan = dict(map=ALLIED_MAPS[args.scale], scale=args.scale, seed=args.seed, limit=limit)
+        purpose = "正式验证" if limit == ALLIED_LIMIT else "诊断"
+        print(f"{purpose} {plan['map']} {args.scale}v{args.scale}，种子 {args.seed}，上限 {limit} 刻。", flush=True)
+    elif args.profile != "probe" and any(getattr(args, key) is not None for key in
+                                         ("case", "seed", "ticks", "baseline", "candidate")):
+        raise ValueError("请使用 probe 或 allies 指定单局参数，不能改写固定回归配置。")
     if args.profile == "probe":
         args.case = args.case or "basin"
         args.seed = 42 if args.seed is None else args.seed
@@ -167,13 +266,32 @@ def run(args):
             save()
             print("开始", name, flush=True)
             then = time.monotonic()
+            env = environment(args.profile, mode, folder)
+            if args.profile == "allies":
+                meta["allies"] = dict(plan, status="running")
+                env.update(RTS_ALLIES_OUT=str(folder / "records"), RTS_ALLIES_SCALE=str(args.scale),
+                           RTS_ALLIES_SEED=str(args.seed), RTS_ALLIES_LIMIT=str(limit))
+                save()
             with prefix.with_suffix(".runner.log").open("wb") as log:
-                rc = subprocess.run(cmd, cwd=ROOT, env=environment(args.profile, mode, folder),
+                rc = subprocess.run(cmd, cwd=ROOT, env=env,
                                     stdout=log, stderr=subprocess.STDOUT).returncode
             stage.update(exit=rc, seconds=round(time.monotonic() - then, 2))
+            if args.profile == "allies":
+                records = folder / "records"
+                meta["allies"]["status"] = "error"
+                if (records / "error.txt").exists() or not (records / "result.csv").exists():
+                    raise ValueError(f"多人对局未能生成有效结果。请检查 {records} 与 {prefix}.xml。")
+                result = allied_result(records, plan)
+                allied_digests(records, result["tick"])
+                allied_seats(records, plan, result)
+                if result["status"] == "unresolved":
+                    meta["allies"].update(result)
+                    raise ValueError(f"第 {limit} 刻仍未决，两条入口均已核对。")
             stage.update(read_report(prefix.with_suffix(".xml"), names, mode))
             if rc:
                 raise ValueError(f"Unity 退出码 {rc}，详见 {prefix}.runner.log")
+            if args.profile == "allies":
+                meta["allies"].update(result)
             print(f"{name} 通过 {stage['tests']} 项，用时 {stage['seconds']} 秒。", flush=True)
         if args.profile == "probe":
             from ai_probe import compare
@@ -188,7 +306,8 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["quick", "key", "full", "EditMode", "PlayMode", "probe"])
+    parser.add_argument("profile", choices=["quick", "key", "full", "EditMode", "PlayMode", "probe", "allies"])
+    parser.add_argument("--scale", type=int, choices=tuple(ALLIED_MAPS), help="多人复盘必填，每队的 Atlas 席位数")
     parser.add_argument("--out", type=Path, help="新建报告目录，拒绝覆盖")
     parser.add_argument("--editor", default=os.getenv("UNITY_EDITOR_PATH"))
     parser.add_argument("--dry-run", action="store_true")

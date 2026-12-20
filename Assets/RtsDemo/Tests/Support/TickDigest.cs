@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using RtsDemo.AI;
 using RtsDemo.Map;
@@ -49,33 +50,102 @@ namespace RtsDemo.Tests
             return null;
         }
 
-        internal static string Csv(IEnumerable<TickDigest> ticks)
+        public static string CsvHeader { get; } = "Tick," + string.Join(",", Enum.GetNames(typeof(Category)), 0, (int)Category.Count);
+
+        public string CsvRow()
         {
-            var text = new StringBuilder("Tick");
-            for (int i = 0; i < (int)Category.Count; i++) text.Append(',').Append((Category)i);
-            text.Append('\n');
-            foreach (var row in ticks)
-            {
-                text.Append(row.tick);
-                foreach (ulong value in row.hashes) text.Append(',').Append(value.ToString("X16"));
-                text.Append('\n');
-            }
+            var text = new StringBuilder(200);
+            text.Append(tick);
+            foreach (ulong value in hashes) text.Append(',').Append(value.ToString("X16"));
             return text.ToString();
         }
 
-        public static TickDigest CaptureBattle(EntityManager manager, Entity match)
+        internal static string Csv(IEnumerable<TickDigest> ticks)
         {
-            var digest = Capture(manager, match);
+            var text = new StringBuilder(CsvHeader).Append('\n');
+            foreach (var row in ticks) text.Append(row.CsvRow()).Append('\n');
+            return text.ToString();
+        }
+
+        // 同一局逐刻读取。另一个 CaptureBattle 重载仍支持在任意时刻独立获取完整快照。
+        public sealed class BattleHistory
+        {
+            World world;
+            Entity entity;
+            uint nextTick, version;
+            byte[] saved = Array.Empty<byte>();
+            int count, length;
+
+            internal void Record(EntityManager manager, Entity match, TickDigest digest)
+            {
+                world ??= manager.World;
+                if (nextTick == 0) entity = match;
+                if (world != manager.World || entity != match || digest.tick != nextTick)
+                    throw new InvalidOperationException($"必须从同一局的第零刻连续记录，期望第 {nextTick} 刻，实际为第 {digest.tick} 刻。");
+                var handle = manager.GetBufferTypeHandle<AiDoctrineEvent>(true);
+                uint current = manager.GetChunk(match).GetChangeVersion(ref handle);
+                var rows = manager.GetBuffer<AiDoctrineEvent>(match, true);
+                digest.Append(Category.Events, rows.Length);
+                if (current != version || count != rows.Length)
+                {
+                    // 只有两个写入点，都只在末尾追加。写入时检查同一缓冲的旧前缀。
+                    // 字节比较仅检查本地数据是否被改写，两个世界之间仍按每个公开字段比较。
+                    var bytes = MemoryMarshal.AsBytes(rows.AsNativeArray().AsReadOnlySpan());
+                    if (bytes.Length < length || !bytes.Slice(0, length).SequenceEqual(saved.AsSpan(0, length)))
+                        throw new InvalidOperationException($"第 {digest.tick} 刻先前的观战事件被删除、改写或调换顺序。");
+                    for (int i = count; i < rows.Length; i++)
+                    {
+                        var row = rows[i];
+                        if (row.Sequence != i + 1 || row.Tick != digest.tick)
+                            throw new InvalidOperationException($"第 {digest.tick} 刻观战事件 {i + 1} 的序号或时刻错误。");
+                        digest.Append(Category.Events, row);
+                    }
+                    if (saved.Length < bytes.Length) Array.Resize(ref saved, Math.Max(bytes.Length, saved.Length * 2));
+                    bytes.Slice(length).CopyTo(saved.AsSpan(length));
+                    count = rows.Length;
+                    length = bytes.Length;
+                    version = current;
+                }
+                nextTick++;
+            }
+        }
+
+        public static TickDigest CaptureBattle(EntityManager manager, Entity match) => CaptureBattle(manager, match, null);
+
+        public static TickDigest CaptureBattle(EntityManager manager, Entity match, BattleHistory history)
+        {
+            var digest = Capture(manager, match, history);
             digest.Buffer<AtlasTacticalObservation>(manager, match, Category.Intel);
             digest.Buffer<AtlasTacticalOption>(manager, match, Category.Orders);
             digest.Buffer<AtlasTacticalDecision>(manager, match, Category.Orders);
+            digest.Buffer<AtlasSupportEvent>(manager, match, Category.Events);
+            digest.Buffer<DepositSettlement>(manager, match, Category.Economy);
+            digest.Buffer<AtlasFactoryDecision>(manager, match, Category.Orders);
+            digest.Buffer<AtlasFactoryOption>(manager, match, Category.Orders);
+            digest.Buffer<FactoryRetoolReceipt>(manager, match, Category.Orders);
+            // 实体句柄随世界不同。核对交付的订单、编号、科技阶梯及实体实际对应的模拟编号。
+            if (manager.HasBuffer<ProductionDelivery>(match))
+            {
+                var deliveries = manager.GetBuffer<ProductionDelivery>(match, true);
+                digest.Append(Category.Orders, deliveries.Length);
+                foreach (var row in deliveries)
+                {
+                    digest.Append(Category.Orders, row.OrderId);
+                    digest.Append(Category.Orders, row.SimId);
+                    digest.Append(Category.Orders, row.Tier);
+                    digest.Component<SimId>(manager, row.Unit, Category.Orders);
+                }
+            }
+            else digest.Append(Category.Orders, -1);
             digest.Buffer<ProjectileEvidence>(manager, match, Category.Combat);
             digest.Buffer<ProjectileEnd>(manager, match, Category.Combat);
             digest.Buffer<BattlefieldLoss>(manager, match, Category.Combat);
             return digest;
         }
 
-        public static TickDigest Capture(EntityManager manager, Entity match)
+        public static TickDigest Capture(EntityManager manager, Entity match) => Capture(manager, match, null);
+
+        static TickDigest Capture(EntityManager manager, Entity match, BattleHistory history)
         {
             var state = manager.GetComponentData<MatchState>(match);
             var digest = new TickDigest(state.Tick);
@@ -104,7 +174,8 @@ namespace RtsDemo.Tests
             digest.Buffer<LaserLance>(manager,match,Category.Combat);
             digest.Buffer<SeatLedger>(manager,match,Category.Combat);
             digest.Buffer<DoctrineOutcome>(manager,match,Category.Events);
-            digest.Buffer<AiDoctrineEvent>(manager,match,Category.Events);
+            if (history == null) digest.Buffer<AiDoctrineEvent>(manager,match,Category.Events);
+            else history.Record(manager, match, digest);
 
             using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<SimId>());
             using var roots = query.ToEntityArray(Allocator.Temp);
@@ -213,6 +284,13 @@ namespace RtsDemo.Tests
                     throw new InvalidOperationException($"Unstable simulation identity: {type}");
                 else if (!type.IsPrimitive && !type.IsEnum)
                 {
+                    // 支援摘要通过只读属性公开。只在支援事件读取，沿用其他历史事件的原有摘要。
+                    if (type == typeof(AiDoctrineEvent))
+                    {
+                        var kind = Expression.Field(value, nameof(AiDoctrineEvent.EventKind));
+                        hash = Expression.Condition(Expression.Equal(kind, Expression.Constant(AiEventKind.Support)),
+                            Visit(hash, Expression.Property(value, nameof(AiDoctrineEvent.Support))), hash);
+                    }
                     foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
                     {
                         if (type == typeof(UniversalFactoryState) && field.Name == nameof(UniversalFactoryState.RetoolFlashTicks))

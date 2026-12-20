@@ -40,7 +40,7 @@ namespace RtsDemo.Tests
                 PreviousProgress = order.Progress;
             }
 
-            public void ObserveIdle(uint tick, SeatEconomy seat, float2 committed, float2 minimumCost)
+            public (string Reason, float2 Funds) ObserveIdle(uint tick, SeatEconomy seat, float2 committed, float2 minimumCost)
             {
                 if (Idle.Length == 0) Idle.Start = tick;
                 // Credit the full three seconds of generation even when upkeep uses part
@@ -48,11 +48,13 @@ namespace RtsDemo.Tests
                 var funds = new float2(seat.MassStored, seat.EnergyStored) +
                     3 * new float2(seat.MassGeneration, seat.EnergyGeneration) + .001f;
                 uint before = Idle.Other;
-                if (seat.EnergyStalled || funds.y < minimumCost.y) Idle.LowEnergy++;
-                else if (funds.x < minimumCost.x) Idle.LowMass++;
-                else if (math.any(funds - committed < minimumCost)) Idle.Committed++;
+                string reason;
+                if (seat.EnergyStalled || funds.y < minimumCost.y) { Idle.LowEnergy++; reason = "LowEnergy"; }
+                else if (funds.x < minimumCost.x) { Idle.LowMass++; reason = "LowMass"; }
+                else if (math.any(funds - committed < minimumCost)) { Idle.Committed++; reason = "Committed"; }
                 else
                 {
+                    reason = "Unexplained";
                     Idle.Other++;
                     if (++Unexplained > LongestUnexplained)
                     {
@@ -62,6 +64,7 @@ namespace RtsDemo.Tests
                 }
                 if (before == Idle.Other) Unexplained = 0;
                 if (Idle.Length > Longest.Length) Longest = Idle;
+                return (reason, funds);
             }
         }
 
@@ -76,6 +79,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, WorkOrder> work = new();
         readonly Dictionary<uint, Line> lines = new();
         uint lastTick;
+        internal event Action<uint, byte, uint, string, float2, float2, float2> IdleTick;
 
         public AtlasFactoryActivity(EntityManager manager, Entity match)
         {
@@ -144,7 +148,11 @@ namespace RtsDemo.Tests
                     // The order occupied the factory during this settlement.
                     line.PreviousOrder = 0;
                 }
-                else line.ObserveIdle(tick, economy[line.Seat], commitments[line.Seat], minimumCost);
+                else
+                {
+                    var idle = line.ObserveIdle(tick, economy[line.Seat], commitments[line.Seat], minimumCost);
+                    IdleTick?.Invoke(tick, line.Seat, id, idle.Reason, idle.Funds, commitments[line.Seat], minimumCost);
+                }
             }
         }
 
