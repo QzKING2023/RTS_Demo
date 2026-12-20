@@ -24,14 +24,16 @@ namespace RtsDemo.AI
 
         internal void Observe(DoctrineContext c, List<FriendlyUnit> team, int number, float2 sighting)
         {
-            if (wave != number || math.any(target != c.Cell(sighting)) ||
+            // 同一轮推进中，目视目标移到相邻格时保留后车的等待时间和绕行路线。
+            var next = c.Cell(sighting);
+            if (wave != number || math.cmax(math.abs(target - next)) > 1 ||
                 actor != 0 && !team.Exists(u => u.Id == actor))
             {
                 wave = number;
-                target = c.Cell(sighting);
                 stopped.Clear();
                 Release();
             }
+            target = next;
             leadingDistance = float.PositiveInfinity;
             var objective = c.Center(target);
             foreach (var unit in team)

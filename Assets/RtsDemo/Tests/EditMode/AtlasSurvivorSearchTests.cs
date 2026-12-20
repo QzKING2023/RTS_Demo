@@ -143,6 +143,23 @@ namespace RtsDemo.Tests
                 Assert.That(order.Written, Is.True);
                 Assert.That(order.Command.GoalCell, Is.Not.EqualTo(old.Goal));
             }
+
+            // 固定两车的位置，让第二席连续两次未能离开原地。第三次选点不能又回到第一处。
+            var reserve = next.Single(row => row.Seat == 1);
+            var goals = new int2[3];
+            goals[0] = reserve.Goal;
+            for (int i = 1; i < goals.Length; i++)
+            {
+                for (int ticks = 0; ticks < 3 * MatchState.TickRate; ticks += 15)
+                {
+                    g.Manager.SetComponentData(g.Units[1], default(LandOrder));
+                    g.Manager.SetComponentData(g.Units[3], default(LandOrder));
+                    reserve = Decide(g).Single(row => row.Seat == 1);
+                }
+                Assert.That(reserve.Reason, Is.EqualTo(AtlasTacticalReason.SearchSurvivors));
+                goals[i] = reserve.Goal;
+            }
+            Assert.That(goals, Is.Unique);
         }
     }
 }

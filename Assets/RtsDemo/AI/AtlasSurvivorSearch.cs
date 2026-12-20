@@ -14,6 +14,9 @@ namespace RtsDemo.AI
     internal sealed class AtlasSurvivorSearch
     {
         readonly AtlasRouteSearch paths;
+        // 每三秒才会判定一次受阻。只记最近四处，十二秒后允许原来的侦察者再试。
+        readonly (uint actor, int2 cell, uint tick)[] blocked = new (uint, int2, uint)[4];
+        int cursor;
         int2 goal, lastCell;
         int live, route;
         uint actor, started, moved, assigned;
@@ -51,43 +54,59 @@ namespace RtsDemo.AI
                 lastCell = here;
                 moved = c.Tick;
             }
-            bool stalled = c.Tick - moved >= 3 * MatchState.TickRate;
             var structures = unit.Definition.Identity.Domain == CombatDomain.Air ? null : c.Structures;
-            if (continuing && !stalled && math.any(here != goal) && seen.LastSeen(goal) < started &&
-                structures?.Contains(goal) != true) return true;
+            if (continuing && math.any(here != goal) && seen.LastSeen(goal) < started &&
+                structures?.Contains(goal) != true)
+            {
+                if (c.Tick - moved < 3 * MatchState.TickRate) return true;
+                blocked[cursor] = (actor, goal, c.Tick);
+                cursor = (cursor + 1) % blocked.Length;
+            }
 
-            // 按存活席位的顺序分带。先查本区未知地格，再接着查其他区域。
-            // 都走过时才复查至少十五秒没有目视的地方。同等条件选路程最短的地格。
+            // 未探索的地格时刻为零，优先查本区。都走过时先查最久没看过的地方，
+            // 目视时刻相同再按分区和路程选择。
             int count = math.countbits((uint)d.LiveAllyMask);
             int rank = math.countbits((uint)(d.LiveAllyMask & ((1 << c.Seat.SeatIndex) - 1)));
             int axis = c.Map.Value.Symmetry == MapSymmetry.MirrorZ ? 0 : 1;
             var size = c.Map.Value.Size;
             int offset = c.Profiles[unit.Definition.Identity.CatalogIndex].Offset;
             paths.Begin(size.x, seen.Index(here));
-            (bool known, int band, uint tick) best = (true, int.MaxValue, uint.MaxValue);
+            (uint tick, int band) best = (uint.MaxValue, int.MaxValue);
             int2 next = here;
             for (int head = 0; head < paths.Count; head++)
             {
                 int index = paths.Queue[head];
                 paths.Expand(index, c.Terrain[offset + index], structures);
                 var cell = new int2(index % size.x, index / size.x);
-                if (head == 0 || stalled && math.all(cell == goal)) continue;
+                if (head == 0) continue;
                 uint tick = seen.LastSeen(cell);
                 if (tick != 0 && c.Tick - tick < 15 * MatchState.TickRate) continue;
                 int band = (cell[axis] * count / size[axis] - rank + count) % count;
-                var score = (tick != 0, band, tick);
-                if (score.CompareTo(best) >= 0) continue;
+                var score = (tick, band);
+                if (score.CompareTo(best) >= 0 || RecentlyBlocked(unit.Id, cell, c.Tick)) continue;
                 best = score;
                 next = cell;
                 if (band == 0 && tick == 0) break;
             }
-            if (math.all(next == here)) return false;
+            if (math.all(next == here))
+            {
+                actor = 0;
+                return false;
+            }
             goal = next;
             actor = unit.Id;
             live = d.LiveAllyMask;
             started = moved = c.Tick;
             route++;
             return true;
+        }
+
+        bool RecentlyBlocked(uint id, int2 cell, uint tick)
+        {
+            foreach (var entry in blocked)
+                if (entry.actor == id && tick - entry.tick < 12 * MatchState.TickRate &&
+                    math.all(entry.cell == cell)) return true;
+            return false;
         }
     }
 }
