@@ -64,7 +64,8 @@ namespace RtsDemo.Tests
                 options.WriteLine(Invariant($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
             }
             var calls = Rows<AtlasSupportEvent>();
-            foreach (var e in calls) Support(tick, e);
+            foreach (var e in calls)
+                if (e.Reason != AtlasTacticalReason.MatchFinished) Support(tick, e);
             var feed = Rows<AiDoctrineEvent>();
             movement.Clear();
             int count = 0;
@@ -227,7 +228,14 @@ namespace RtsDemo.Tests
             // 先核对决策前一刻实际位置。成员阵亡或整席出局后只能沿用上次已知位置。
             bool missing = e.Phase == AtlasSupportPhase.Withdrawn && e.Reason is
                 AtlasTacticalReason.Intercepted or AtlasTacticalReason.ResponderEliminated;
-            if (!missing && (e.PositionTick + 1 != tick || e.PositionTick != member.PositionTick ||
+            if (e.Reason == AtlasTacticalReason.MatchFinished)
+            {
+                var entity = roster[e.Actor].Entity;
+                bool present = manager.HasComponent<Health>(entity) && manager.HasComponent<UnitPose>(entity);
+                if (e.PositionTick != (present ? tick : member.Ordered - 1) ||
+                    !e.Position.Equals(present ? member.Position : duty[e.Actor].Position)) throw Error();
+            }
+            else if (!missing && (e.PositionTick + 1 != tick || e.PositionTick != member.PositionTick ||
                 !e.Position.Equals(member.Position))) throw Error();
             switch (e.Phase)
             {

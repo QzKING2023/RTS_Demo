@@ -398,6 +398,93 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
+        [TestCase("victory")]
+        [TestCase("defeat")]
+        [TestCase("noMember")]
+        [TestCase("missingEnd")]
+        [TestCase("earlyStop")]
+        [TestCase("sameTurn")]
+        public void OnlyAnOfficialResultClosesOutstandingSupportAfterTheLastVolley(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-final-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                bool staffed = change != "noMember";
+                using var game = new CombatTestWorld(new[]
+                {
+                    staffed ? CombatTestWorld.Funded(0, 3, 6, 101, 111, 111) : CombatTestWorld.Funded(0, 3, 6, 101, 111),
+                    CombatTestWorld.Funded(1, 18, 6, 101),
+                    CombatTestWorld.Funded(4, 37, 6, 101, 111),
+                    CombatTestWorld.Funded(5, 37, 12, 101)
+                }, 42, 18);
+                game.EnableAi(17, 0, 1);
+                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+                game.Manager.SetComponentData(game.Units[^2], new TeamIntel
+                {
+                    Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
+                });
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 2, files);
+                AtlasSupportEvent[] Calls() => game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).AsNativeArray().ToArray();
+                record.Sample(game.State);
+                if (change != "sameTurn")
+                {
+                    game.StepAiFull();
+                    Assert.That(Calls().Any(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(staffed));
+                    record.Sample(game.State);
+                }
+                if (change != "earlyStop")
+                {
+                    game.Kill(change == "defeat" ? 0 : game.Units.Length - 3);
+                    game.Kill(change == "defeat" ? 3 : game.Units.Length - 1);
+                }
+                game.StepAiFull();
+                var state = game.State;
+                Assert.That(state.Finished, Is.EqualTo(change != "earlyStop"));
+                if (change == "earlyStop")
+                {
+                    Assert.That(Calls(), Is.Empty);
+                    record.Sample(state);
+                    record.Finish(state);
+                    return;
+                }
+                if (change == "missingEnd")
+                {
+                    game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).Clear();
+                    var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
+                    for (int i = events.Length - 1; i >= 0; i--)
+                        if (events[i].Tick == state.Tick && events[i].EventKind == AiEventKind.Support) events.RemoveAt(i);
+                    Assert.Throws<InvalidDataException>(() => { record.Sample(state); record.Finish(state); });
+                    return;
+                }
+                var end = Calls().Where(e => e.Phase is AtlasSupportPhase.Released or AtlasSupportPhase.Closed).ToArray();
+                Assert.That(end.Select(e => e.Phase), Is.EqualTo(staffed
+                    ? new[] { AtlasSupportPhase.Released, AtlasSupportPhase.Closed }
+                    : new[] { AtlasSupportPhase.Closed }), "正式判胜后仍有未结束的请求。");
+                Assert.That(end.All(e => e.Tick == state.Tick && e.RequestId == 1 &&
+                    e.Reason == AtlasTacticalReason.MatchFinished), Is.True);
+                if (change == "sameTurn")
+                    game.Manager.GetBuffer<ProjectileEvidence>(game.Match).Add(new ProjectileEvidence
+                    {
+                        Kind = ProjectileEvent.Launch, Tick = state.Tick, Seat = 0, Source = end[0].Actor, Shot = 900001, Target = 6
+                    });
+                else Assert.That(game.Events.Any(e => e.Tick == state.Tick &&
+                    e.EventKind is AiEventKind.ObjectiveAssigned or AiEventKind.TacticalAssignment), Is.False);
+                var final = game.Events.Last(e => e.EventKind == AiEventKind.Support);
+                Assert.That(SpectatorFormatters.FormatDoctrineSummary(final), Does.Contain("Match finished"));
+                record.Sample(state);
+                record.Finish(state);
+                files.Dispose();
+                Assert.That(File.ReadAllLines(Path.Combine(root, "support.csv")).Last(), Does.Contain(",Closed,MatchFinished,"));
+                if (change == "sameTurn")
+                    Assert.That(File.ReadAllLines(Path.Combine(root, "shots.csv")).Any(s => s.Contains(",900001,") &&
+                        s.EndsWith(",Support,1,1")), Is.True, "终局当刻的发射仍属于解除前的任务。");
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [TestCase("missing")]
         [TestCase("choice")]
         [TestCase("command")]

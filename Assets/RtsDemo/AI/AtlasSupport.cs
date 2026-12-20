@@ -42,6 +42,7 @@ namespace RtsDemo.AI
         sealed class Commitment
         {
             internal AtlasSupportEvent Accepted;
+            internal Unity.Entities.Entity Unit;
             internal bool Left, Present;
         }
 
@@ -215,11 +216,7 @@ namespace RtsDemo.AI
                     if (request.Resizing) Resize(c, request);
                     continue;
                 }
-                var end = request.Call;
-                end.Phase = AtlasSupportPhase.Closed;
-                end.Reason = request.End;
-                end.Tick = c.Tick;
-                Record(c, end, default);
+                var end = Close(c, request, request.End);
                 if (end.Kind == AtlasSupportKind.Mine && end.Reason == AtlasTacticalReason.NoThreat && request.Defended)
                     RememberDefendedMine(request.SiteId, end);
             }
@@ -236,6 +233,40 @@ namespace RtsDemo.AI
                 AtlasDispatch.Complete(d);
             }
             pending.Clear();
+        }
+
+        static AtlasSupportEvent Close(DoctrineContext c, Request request, AtlasTacticalReason reason)
+        {
+            var end = request.Call;
+            end.Phase = AtlasSupportPhase.Closed;
+            end.Reason = reason;
+            end.Tick = c.Tick;
+            Record(c, end, default);
+            return end;
+        }
+
+        internal void Finish(DoctrineContext c)
+        {
+            foreach (var request in requests)
+            {
+                foreach (var member in request.Members)
+                {
+                    var row = member.Accepted;
+                    row.Tick = c.Tick;
+                    row.Ordinal = -1;
+                    row.Phase = AtlasSupportPhase.Released;
+                    row.Reason = AtlasTacticalReason.MatchFinished;
+                    // 仍在场的成员用终局位置。已阵亡或随席位出局的成员只保留最后一次决策时的坐标。
+                    if (c.Manager.HasComponent<Health>(member.Unit) && c.Manager.HasComponent<UnitPose>(member.Unit))
+                    {
+                        row.Position = c.Manager.GetComponentData<UnitPose>(member.Unit).Position;
+                        row.PositionTick = c.Tick;
+                    }
+                    Record(c, row, default);
+                }
+                Close(c, request, AtlasTacticalReason.MatchFinished);
+            }
+            requests.Clear();
         }
 
         bool KeepsGuard(AtlasDispatch d) => d.HomeGuard.Id != 0 && (d.RecalledHome ||
@@ -552,7 +583,7 @@ namespace RtsDemo.AI
             reply.Accepted = true;
             request.Replies.Remove(call.Seat);
             bool present = AtSite(c, call);
-            request.Members.Add(new Commitment { Accepted = call, Present = present });
+            request.Members.Add(new Commitment { Accepted = call, Unit = actor.Entity, Present = present });
             if (present)
             {
                 call.Phase = AtlasSupportPhase.OnSite;
