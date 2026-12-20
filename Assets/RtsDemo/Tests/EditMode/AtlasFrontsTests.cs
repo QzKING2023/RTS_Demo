@@ -324,5 +324,123 @@ namespace RtsDemo.Tests
             g.Ai.Update();
             Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Kind == AtlasSupportKind.Takeover), Is.False);
         }
+
+        [TestCase(0, 4f, 3u, 8f)]
+        [TestCase(11, 4f, 4u, 11f)]
+        [TestCase(0, 6f, 4u, 44f / 6f)]
+        [TestCase(24, 6f, 0u, 0f)]
+        public void ArrivalAndActualFireFollowThePassableRouteAndSpeed(int cutoff, float speed,
+            uint chosen, float seconds)
+        {
+            using var g = Reinforcements(cutoff, speed);
+            g.Manager.AddBuffer<ProjectileEvidence>(g.Match);
+            // 坦克与目标直线相距 44，突袭车稍远。封住南侧通道后，前者要先向北绕行五格。
+            g.Place(g.Units[3], 34, 46);
+            g.Place(g.Units[7], 78, 26);
+            for (int i = 0; i < g.Units.Length; i++)
+            {
+                g.Manager.SetComponentData(g.Units[i], new WeaponState { NextFireTick = uint.MaxValue });
+                if (i >= 6)
+                    g.Manager.SetComponentData(g.Units[i], new LandOrder
+                    {
+                        HasGoal = true, GoalCell = (int2)math.floor(g.Pose(i).Position / g.Map.CellSize)
+                    });
+            }
+            See(g, 7, 78, 26);
+            g.Ai.Update();
+            var reply = Rows<AtlasSupportEvent>(g).Single(x => x.Seat == 0);
+            var options = Rows<AtlasTacticalOption>(g).Where(x =>
+                x.Seat == 0 && x.Task == AtlasTacticalTask.Support && x.Actor != 2).ToArray();
+            Assert.That(options.Length, Is.EqualTo(2));
+            Assert.That(reply.Actor, Is.EqualTo(chosen));
+            if (chosen == 0)
+            {
+                Assert.That(reply.Reason, Is.EqualTo(AtlasTacticalReason.Unreachable));
+                Assert.That(options.All(x => !x.Eligible && x.Reason == AtlasTacticalReason.Unreachable), Is.True);
+                return;
+            }
+            Assert.That(reply.TravelSeconds, Is.EqualTo(seconds).Within(.01f));
+            Assert.That(reply.EstimatedTick, Is.EqualTo(reply.Tick + (uint)math.ceil(seconds * MatchState.TickRate)));
+            Assert.That(options.Single(x => x.Actor == chosen).Ordinal, Is.EqualTo(reply.Ordinal));
+            uint departed = 0, arrived = 0;
+            var actor = g.Find(chosen);
+            for (int i = 0; i < 900; i++)
+            {
+                foreach (var row in Rows<AtlasSupportEvent>(g).Where(x => x.Actor == chosen))
+                {
+                    if (row.Phase == AtlasSupportPhase.Departed) departed = row.Tick;
+                    if (row.Phase != AtlasSupportPhase.Arrived) continue;
+                    Assert.That(row.Position, Is.EqualTo(g.Pose((int)chosen - 1).Position));
+                    Assert.That(math.distance(row.Position, row.Site), Is.LessThanOrEqualTo(12));
+                    arrived = row.Tick;
+                    g.Manager.SetComponentData(actor, new WeaponState());
+                }
+                foreach (var order in Rows<AtlasTacticalDecision>(g).Where(x => x.Actor == chosen))
+                {
+                    Assert.That((order.Task, order.Choice.Wave), Is.EqualTo((AtlasTacticalTask.Support, reply.RequestId)));
+                    Assert.That(order.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(actor)));
+                }
+                g.Step();
+                if (Rows<ProjectileEvidence>(g).Any(x => x.Kind == ProjectileEvent.Launch && x.Source == chosen))
+                {
+                    Assert.That(departed, Is.GreaterThan(reply.Tick));
+                    Assert.That(arrived, Is.GreaterThan(departed));
+                    return;
+                }
+                g.Ai.Update();
+            }
+            Assert.Fail($"受派成员 {chosen} 出发于第 {departed} 刻，抵达于第 {arrived} 刻，未能开火。");
+        }
+        [Test]
+        public void IdenticalPublicFrontsAndVisibleContactsIgnorePrivateOrdersAndHiddenOpponents()
+        {
+            using var plain = Battle();
+            using var altered = Battle();
+            foreach (var g in new[] { plain, altered })
+            {
+                bool variant = g == altered;
+                See(g, 7, 82, 66);
+                See(g, 8, 126, 26);
+                g.Orders.Add(new WorkOrder
+                {
+                    Id = 90, SeatIndex = 1, Kind = WorkKind.Construction, ProducerId = 4, Status = WorkStatus.Active,
+                    Position = variant ? new float2(46, 26) : new float2(74, 34),
+                    UnitId = variant ? (ushort)109 : (ushort)108
+                });
+                StreamingEconomyTests.Assign(g, 3, 90);
+                if (variant)
+                {
+                    g.Economy.ElementAt(1).MassStored = 0;
+                    g.Economy.ElementAt(2).EnergyStored = 0;
+                    // 迷雾中的敌方建筑实际占住支援路线，当前本队看不见它。
+                    Assert.That(g.Catalog.TryGetById(109, out var building), Is.True);
+                    g.Manager.SetComponentData(g.Units[10], building.Identity);
+                    g.Place(g.Units[10], 54, 26);
+                }
+                g.Ai.Update();
+            }
+            CollectionAssert.AreEqual(Rows<AtlasSupportEvent>(plain), Rows<AtlasSupportEvent>(altered));
+            CollectionAssert.AreEqual(Rows<AtlasTacticalOption>(plain).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalOption>(altered).Where(x => x.Seat == 0));
+            CollectionAssert.AreEqual(Rows<AtlasTacticalDecision>(plain).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalDecision>(altered).Where(x => x.Seat == 0));
+            string[] Feed(CombatTestWorld g) => g.Events.Where(x => x.EventKind == AiEventKind.Support)
+                .Select(x => SpectatorFormatters.FormatDoctrineSummary(x)).ToArray();
+            CollectionAssert.AreEqual(Feed(plain), Feed(altered));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AVisibleSafeSectorOrAnAnnouncementWithoutPriorKnowledgeCannotStartATrip(bool priorObservation)
+        {
+            using var g = Battle();
+            if (priorObservation) g.Ai.Update();
+            g.Kill(5);
+            g.Step(15);
+            if (priorObservation) g.Place(g.Units[2], 118, 30);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Kind == AtlasSupportKind.Takeover), Is.False);
+            Assert.That(Rows<AtlasTacticalDecision>(g).Any(x => x.Task == AtlasTacticalTask.Support), Is.False);
+        }
     }
 }
