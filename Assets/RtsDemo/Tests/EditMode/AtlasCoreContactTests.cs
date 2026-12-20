@@ -55,6 +55,81 @@ namespace RtsDemo.Tests
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
         [Test]
+        public void CanalPatrolFiresAtNearbyEngineer() => CheckCanalPatrol(Engineer);
+
+        [Test]
+        public void CanalPatrolFiresAtShieldGeneratorWithoutEngineer() => CheckCanalPatrol(Generator);
+
+        [Test]
+        public void CanalPatrolHitsExposedCore() => CheckCanalPatrol(Commander);
+
+        // 受控场景按出生顺序分配的实例号。
+        const uint Commander = 1, Generator = 2, Engineer = 3, Shooter = 6;
+
+        static void CheckCanalPatrol(uint target)
+        {
+            // 只复原交火运河的局部站位。远处留出集结队和守家成员，使前车能分到查探任务。
+            var roster = new ushort[] { 101, 113 }.Concat(Enumerable.Repeat((ushort)102, 16)).ToArray();
+            using var game = new CombatTestWorld(CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3)
+                .BuildBlueprint(), new MatchSetup { Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 15, 73, 101, 110, 106),
+                    CombatTestWorld.Funded(6, 108, 73, roster)
+                } });
+            game.EnableAi(73, 6);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Step(14);
+            Station(game, 0, new float2(62, 294));
+            Station(game, 1, target != Commander ? new float2(66, 298) : new float2(46, 278));
+            Station(game, 2, target == Engineer ? new float2(62, 302) : new float2(46, 286));
+            var point = new float2(63.3471832f, 302.087769f);
+            Station(game, 5, point);
+            Station(game, 6, new float2(62, 306.9f));
+            game.Manager.SetComponentData(game.Units[5], new WeaponState { NextFireTick = 20 });
+            game.Manager.SetComponentData(game.Units[6], new WeaponState { NextFireTick = 200 });
+            game.Step();
+            var sight = game.Manager.GetComponentData<TeamIntel>(game.Units[0]).Team1;
+            Assert.That(game.Catalog.TryGetById(102, out var tank), Is.True);
+            Assert.That(game.Catalog.TryGetById(101, out var core), Is.True);
+            Assert.That(LandCombatSystem.CanAimAtVisibleTarget(ref game.Map, tank, game.Pose(5),
+                core, game.Pose(0), sight.Mask), Is.True);
+            game.Manager.SetComponentData(game.Units[5], new LandOrder
+            {
+                HasGoal = true, GoalCell = new int2(15, 75),
+                HasDestination = true, Destination = new float2(62, 302)
+            });
+            game.StepAiFull();
+            var order = Trace<AtlasTacticalDecision>(game).Single(d => d.Actor == Shooter);
+            Assert.That(order.Previous.GoalCell, Is.EqualTo(new int2(15, 75)));
+            Assert.That(game.Manager.GetComponentData<EndgameCoreFocus>(game.Match).BySeat[6], Is.Zero);
+            TestContext.WriteLine($"预期目标 {target}，任务 {order.Task}，原因 {order.Reason}，目的格 {order.Goal}。");
+
+            // 保存实际命令后固定两车，单独验证弹道，避免行进、转向和后续调度改变距离排序。
+            Station(game, 5, point);
+            Station(game, 6, new float2(62, 306.9f));
+            ProjectileEvidence launch = default, impact = default;
+            while (game.State.Tick < 120 && impact.Shot == 0)
+            {
+                game.StepEconomy();
+                foreach (var e in Trace<ProjectileEvidence>(game).Where(e => e.Source == Shooter))
+                {
+                    if (launch.Shot == 0 && e.Kind == ProjectileEvent.Launch) launch = e;
+                    if (e.Shot == launch.Shot && e.Kind != ProjectileEvent.Launch) impact = e;
+                }
+            }
+            TestContext.WriteLine($"第 {launch.Tick} 刻瞄准 {launch.Target}，第 {impact.Tick} 刻碰撞 {impact.Impact}，对象 {impact.Target}。");
+            Assert.That(launch.Target, Is.EqualTo(target));
+            Assert.That(impact.Kind, Is.EqualTo(target == Commander ? ProjectileEvent.Hit : ProjectileEvent.Intercepted));
+            Assert.That(impact.Target, Is.EqualTo(target == Commander ? Commander : Generator));
+            Assert.That(impact.Damage, Is.Positive);
+            Assert.That(order.Task, Is.EqualTo(AtlasTacticalTask.Patrol));
+            Assert.That(order.Reason, Is.EqualTo(AtlasTacticalReason.Search));
+            Assert.That(order.Written, Is.True);
+            Assert.That(order.Command.GoalCell, Is.EqualTo(new int2(15, 16)));
+        }
+
+        [Test]
         public void TwoSupportedShootersCanEngageAVisibleCoreBeforeReachingTheirRallyPosts()
         {
             using var game = Frontline();
