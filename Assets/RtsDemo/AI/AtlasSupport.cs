@@ -57,11 +57,16 @@ namespace RtsDemo.AI
         internal void Publish(AtlasDispatch d)
         {
             pending.Add(d);
-            var c = d.Context;
             // 即使队友已经出局，本席仍按多人作战规则重新分配任务。只停止发出无人能答的请求。
             foreach (var unit in d.Members) if (!d.Available(unit)) d.Defenders++;
+            ObserveSites(d, 1 << d.Context.Seat.SeatIndex, true);
+        }
+
+        void ObserveSites(AtlasDispatch d, int owners, bool publish)
+        {
+            var c = d.Context;
             if (d.Contacts.Count == 0) return;
-            bool canAsk = c.Allies.Exists(u => u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore);
+            bool canAsk = publish && c.Allies.Exists(u => u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore);
             // 同队各席都能看见友军设施。先按同一规则确认当下最受威胁的一处，只有它的主人发请求。
             var sites = c.Allies.FindAll(u => u.Definition.Identity.IsCommandCore ||
                 u.Definition.Identity.IsUniversalFactory || u.Definition.Economy.ExtractionRate > 0);
@@ -87,7 +92,7 @@ namespace RtsDemo.AI
                     best = score;
                     site = candidate;
                 }
-                if (!canAsk || site.Id == 0 || site.Seat != c.Seat.SeatIndex) continue;
+                if (site.Id == 0 || (owners & (1 << site.Seat)) == 0) continue;
                 var role = DefenceRole(enemy.Identity.Domain);
                 var current = requests.Find(r => r.SiteId == site.Id && r.Call.Role == role);
                 if (current != null)
@@ -108,6 +113,7 @@ namespace RtsDemo.AI
                     current.Call.Role = role;
                     continue;
                 }
+                if (!canAsk) continue;
                 var call = new AtlasSupportEvent
                 {
                     Team = c.Seat.TeamIndex, Requester = site.Seat, PreviousOwner = site.Seat, Seat = site.Seat, RequestId = ++nextId,
@@ -127,6 +133,7 @@ namespace RtsDemo.AI
                     Call = call, Threat = target, SiteId = site.Id, Approaching = best.Distant, Attackers = 1
                 });
             }
+            if (!publish) return;
             // 同一设施、同类职责只发一项请求。先数完整轮的目视威胁，再公布人数。
             foreach (var request in requests)
             {
@@ -153,9 +160,13 @@ namespace RtsDemo.AI
                 if (seat.TeamIndex == c.Seat.TeamIndex && seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
             bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
 
+            // 停供可能让一席提前决策。用同一份队伍目视复核其他席位已公开的请求，
+            // 不替尚未到决策轮次的队友求援或调兵。
+            int waiting = live;
+            foreach (var d in pending) waiting &= ~(1 << d.Context.Seat.SeatIndex);
+            if (waiting != 0 && requests.Count != 0) ObserveSites(pending[0], waiting, false);
             foreach (var request in requests)
             {
-                var issuer = pending.Find(d => d.Context.Seat.SeatIndex == request.Call.Requester);
                 if (Eliminated(request.Call.Requester)) request.End = AtlasTacticalReason.RequesterEliminated;
                 else if (request.Call.Kind == AtlasSupportKind.Takeover)
                 {
@@ -169,7 +180,7 @@ namespace RtsDemo.AI
                 else if (request.Threat.Tick != c.Tick)
                 {
                     var previous = request.Threat;
-                    if (issuer != null && issuer.Context.Observation.Influence.Visible(c.Cell(previous.Position), c.Tick))
+                    if (c.Observation.Influence.Visible(c.Cell(previous.Position), c.Tick))
                         request.End = AtlasTacticalReason.NoThreat;
                     else if (c.Tick - previous.ObservedTick > 15 * MatchState.TickRate)
                         request.End = AtlasTacticalReason.LostContact;

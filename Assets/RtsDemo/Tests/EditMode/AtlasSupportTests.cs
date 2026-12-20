@@ -221,6 +221,39 @@ namespace RtsDemo.Tests
             Assert.That(end.Reason, Is.EqualTo(AtlasTacticalReason.SiteLost));
         }
 
+        [TestCase(IntelMask.Optical, AtlasTacticalReason.Ready)]
+        [TestCase(IntelMask.Radar, AtlasTacticalReason.LastSeen)]
+        public void EarlyDecisionAfterPowerLossChecksTeamSightWithoutCommandingRequester(
+            IntelMask signal, AtlasTacticalReason expected)
+        {
+            using var alone = Battle();
+            using var together = Battle();
+            foreach (var g in new[] { alone, together })
+            {
+                See(g, x: 94);
+                g.Ai.Update();
+                var promise = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+                g.Step(5);
+                g.Economy.ElementAt(0).EnergyStalled = true;
+                g.Economy.ElementAt(1).EnergyStalled = g == together;
+                See(g, x: 90, mask: signal);
+                g.Ai.Update();
+                var check = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == promise.Actor);
+                Assert.That((check.Tick, check.Task, check.Reason, check.Choice.Wave), Is.EqualTo(
+                    (6u, AtlasTacticalTask.Support, expected, promise.RequestId)));
+                var target = check.Choice.Observation;
+                bool optical = signal == IntelMask.Optical;
+                Assert.That((target.History, target.ObservedTick, target.Position), Is.EqualTo(
+                    (!optical, optical ? 5u : 0u, new float2(optical ? 90 : 94, 26))));
+                Assert.That(Rows<AtlasSupportEvent>(g), Is.Empty);
+            }
+            Assert.That(alone.Events.Any(x => x.Tick == 6 && x.SeatIndex == 1), Is.False);
+            CollectionAssert.AreEqual(Rows<AtlasTacticalOption>(together).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalOption>(alone).Where(x => x.Seat == 0));
+            CollectionAssert.AreEqual(Rows<AtlasTacticalDecision>(together).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalDecision>(alone).Where(x => x.Seat == 0));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void VanishedEnemyLeavesOnlyAnObservedPlaceUntilReacquiredOrAbandoned(bool reacquire)
