@@ -53,7 +53,12 @@ namespace RtsDemo.AI
             var reserves = d.Members.FindAll(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor);
             const int homeGuard = 4;
-            if (reserves.Count < homeGuard + 2) return;
+            // 多人作战时若专职侦察单位全部阵亡，受挫后留下的车辆也能结伴查探。
+            // 仍保留正在执行的防守、支援，以及唯一收入来源旁的守军。
+            bool needsPair = reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&
+                !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
+                AtlasManeuver.Allied(c);
+            if (reserves.Count < homeGuard + 2 && !needsPair) return;
             var mines = new List<int2>(c.Observation.Influence.KnownDeposits);
             var home = c.Observation.Home;
             (float, int, int) Key(int2 site) => (-math.distancesq((float2)home, site), site.y, site.x);
@@ -106,6 +111,8 @@ namespace RtsDemo.AI
             // An unexplored area warrants at most two pairs. Keep larger
             // groups available for the next confirmed sighting and rally.
             int observers = math.min(4, (reserves.Count - homeGuard) / 2 * 2);
+            if (needsPair && reserves.Count >= (c.Observation.Economy.MassGeneration > 0 ? 3 : 2))
+                observers = math.max(2, observers);
             if (observers <= 0) return;
             var search = c.Observation.Search;
             (bool, float, uint) Priority(FriendlyUnit u) =>
