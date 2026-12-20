@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -88,3 +87,4 @@ namespace RtsDemo.AI
                 (-count, point.Health, point.Position.y, point.Position.x);
         }
     }
+}
