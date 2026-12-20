@@ -299,6 +299,7 @@ namespace RtsDemo.Tests
         [TestCase("wrongOwner")]
         [TestCase("wrongAvailable")]
         [TestCase("wrongRetained")]
+        [TestCase("wrongDeclinedRetained")]
         [TestCase("wrongHud")]
         [TestCase("summaryDigest")]
         [TestCase("overstaffed")]
@@ -335,17 +336,19 @@ namespace RtsDemo.Tests
                 game.StepAiFull();
                 var rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
                 Assert.That(rows.AsNativeArray().ToArray().Count(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(2));
-                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable")
+                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable" or "wrongDeclinedRetained")
                 {
                     for (int i = 0; i < rows.Length; i++)
                     {
                         var e = rows[i];
                         if (change == "overstaffed") e.Needed = 1;
                         if (change == "wrongRetained" && e.Phase == AtlasSupportPhase.Accepted) e.Retained++;
+                        if (change == "wrongDeclinedRetained" && e.Phase == AtlasSupportPhase.Declined) e.Retained++;
                         if (change == "wrongAvailable" && e.Phase == AtlasSupportPhase.Accepted) e.Available++;
                         rows[i] = e;
                     }
-                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    var failure = Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    if (change == "wrongDeclinedRetained") Assert.That(failure.Message, Does.Contain("留守人数"));
                     return;
                 }
                 if (change is "wrongHud" or "summaryDigest")

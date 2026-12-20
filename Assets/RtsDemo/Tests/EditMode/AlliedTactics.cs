@@ -151,12 +151,11 @@ namespace RtsDemo.Tests
             }
             if (available != e.Available)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 可选人数与候选不符。");
-            if (e.Phase != AtlasSupportPhase.Accepted) return;
             int retained = 0;
             foreach (var d in Rows<AtlasTacticalDecision>())
                 if (d.Seat == e.Seat && (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard))
                     retained++;
-            if (retained == 0 || retained != e.Retained)
+            if (retained != e.Retained || e.Phase == AtlasSupportPhase.Accepted && retained == 0)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 留守人数与实际任务不符。");
         }
 

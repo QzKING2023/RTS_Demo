@@ -538,6 +538,9 @@ namespace RtsDemo.Tests
             }
             var refusal = Rows<AtlasSupportEvent>(asked).Single(x => x.Phase == AtlasSupportPhase.Declined);
             Assert.That((refusal.Available, refusal.Reason), Is.EqualTo((0, AtlasTacticalReason.InsufficientSupport)));
+            Assert.That(refusal.Retained, Is.Zero, "拒绝本身没有指派留守成员。");
+            Assert.That(asked.Events.Single(e => e.EventKind == AiEventKind.Support &&
+                e.Route == (int)AtlasSupportPhase.Declined).Support.Retained, Is.Zero);
             var ordinary = Rows<AtlasTacticalDecision>(silent).Single(x => x.Actor == 2);
             var after = Rows<AtlasTacticalDecision>(asked).Single(x => x.Actor == 2);
             Assert.That((after.Task, after.Reason, after.Command), Is.EqualTo((ordinary.Task, ordinary.Reason, ordinary.Command)));

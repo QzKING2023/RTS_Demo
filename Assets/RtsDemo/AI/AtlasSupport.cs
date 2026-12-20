@@ -232,13 +232,14 @@ namespace RtsDemo.AI
             foreach (var d in pending)
             {
                 // 拒绝求援本身不改变留在本席的单位的任务。
-                if (d.HomeGuard.Id != 0 && (d.RecalledHome || requests.Exists(r =>
-                    r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex))))
-                    KeepGuard(d);
+                if (KeepsGuard(d)) KeepGuard(d);
                 AtlasDispatch.Complete(d);
             }
             pending.Clear();
         }
+
+        bool KeepsGuard(AtlasDispatch d) => d.HomeGuard.Id != 0 && (d.RecalledHome ||
+            requests.Exists(r => r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex)));
 
         // 给本席留下能够接战的守军。先留基地旁的人，已有本土任务不再参与抽调。
         static FriendlyUnit Reserve(AtlasDispatch d)
@@ -471,6 +472,8 @@ namespace RtsDemo.AI
                 if (request.Replies.TryGetValue(call.Seat, out var previous) && previous == reason) continue;
                 request.Replies[call.Seat] = call.Reason = reason;
                 call.Phase = AtlasSupportPhase.Declined;
+                // 同轮还可能答应了其他请求，按最终指派核对是否确实留人。
+                if (KeepsGuard(reply.Owner)) call.Retained++;
                 Record(reply.Owner.Context, call, request.Threat);
             }
         }
@@ -488,7 +491,7 @@ namespace RtsDemo.AI
             bool atRisk = d.HomeAtRisk;
             if (d.HomeGuard.Id == 0) d.HomeGuard = Reserve(d);
             var candidates = d.Members.FindAll(d.Available);
-            call.Retained = d.Defenders + (d.HomeGuard.Id == 0 ? 0 : 1);
+            call.Retained = d.Defenders;
             var reply = new Reply { Owner = d, Request = request };
             var refusal = atRisk ? AtlasTacticalReason.HomeThreat : candidates.Count == 0 ?
                 AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.Incompatible;
@@ -538,6 +541,7 @@ namespace RtsDemo.AI
             var option = offer.Option;
             call.Actor = actor.Id;
             call.Phase = AtlasSupportPhase.Accepted;
+            if (d.HomeGuard.Id != 0) call.Retained++;
             call.Reason = option.Reason;
             call.Ordinal = option.Ordinal;
             call.Goal = option.Goal;
