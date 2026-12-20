@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -140,6 +141,56 @@ namespace RtsDemo.Tests
             }
         }
 
+        // 批量入口不保留第二份整局事件。只暂存最近三秒的命令，首次分歧时立即写出并继续观察三秒。
+        sealed class CommandWindow
+        {
+            const uint Span = 3 * MatchState.TickRate;
+            readonly Queue<AiDoctrineEvent> recent = new();
+            int emitted;
+            StreamWriter after;
+            internal string Error { get; private set; }
+            internal uint Until { get; private set; }
+
+            static bool Command(AiEventKind kind) => kind is AiEventKind.ConstructionOrdered or
+                AiEventKind.ProductionOrdered or AiEventKind.RepairOrdered or AiEventKind.ReclaimAssigned or
+                AiEventKind.TierRequested or AiEventKind.FactoryRetooled or AiEventKind.DemandPaused or
+                AiEventKind.DemandResumed or AiEventKind.ObjectiveAssigned or AiEventKind.ExitRelocated;
+
+            internal void Observe(EntityManager manager, Entity match, uint tick)
+            {
+                var feed = manager.GetBuffer<AiDoctrineEvent>(match, true);
+                while (recent.Count != 0 && recent.Peek().Tick + Span < tick) recent.Dequeue();
+                while (emitted < feed.Length)
+                {
+                    var e = feed[emitted++];
+                    if (!Command(e.EventKind)) continue;
+                    if (after == null) recent.Enqueue(e);
+                    else after.WriteLine(AlliedReplay.ActionRow(e));
+                }
+            }
+
+            internal void Save(string root, AlliedReplayFiles files, uint tick, string wanted, string actual)
+            {
+                Error = $"两条入口首次在第 {tick} 刻不一致。普通入口 {wanted ?? "缺少记录"}。批量入口 {actual}。";
+                Until = tick + Span;
+                var difference = files.Table("firstDifference", "entry," + TickDigest.CsvHeader);
+                difference.WriteLine("ordinary," + (wanted ?? tick.ToString()));
+                difference.WriteLine("batch," + actual);
+                after = files.Table("batchCommands", AlliedReplay.ActionFields);
+                foreach (var e in recent) after.WriteLine(AlliedReplay.ActionRow(e));
+                recent.Clear();
+                var ordinary = files.Table("ordinaryCommands", AlliedReplay.ActionFields);
+                foreach (var line in File.ReadLines(Path.Combine(root, "actions.csv")).Skip(1))
+                {
+                    var fields = line.Split(new[] { ',' }, 5);
+                    uint at = uint.Parse(fields[0]);
+                    if (at > Until) break;
+                    if (at + Span >= tick && Command(Enum.Parse<AiEventKind>(fields[3]))) ordinary.WriteLine(line);
+                }
+                files.Flush();
+            }
+        }
+
         static void CompareFixedBatch(string root, MatchLaunchConfig config, UnitCatalogAsset catalog, int limit, MatchState end)
         {
             using var expected = File.OpenText(Path.Combine(root, "ordinary.csv"));
@@ -147,6 +198,7 @@ namespace RtsDemo.Tests
             var actual = files.Table("batch", TickDigest.CsvHeader);
             Assert.That(expected.ReadLine(), Is.EqualTo(TickDigest.CsvHeader));
             var history = new TickDigest.BattleHistory();
+            var window = new CommandWindow();
             uint count = 0;
             void Compare(EntityManager manager, Entity match)
             {
@@ -154,8 +206,9 @@ namespace RtsDemo.Tests
                 actual.WriteLine(row);
                 if (count % 300 == 0) actual.Flush();
                 var wanted = expected.ReadLine();
-                if (row != wanted)
-                    Assert.Fail($"两条入口首次在第 {count} 刻不一致。普通入口 {wanted ?? "缺少记录"}。批量入口 {row}。");
+                window.Observe(manager, match, count);
+                if (row != wanted && window.Error == null) window.Save(root, files, count, wanted, row);
+                if (window.Error != null && count >= window.Until) throw new InvalidDataException(window.Error);
                 count++;
             }
 
@@ -166,6 +219,7 @@ namespace RtsDemo.Tests
             batch.MatchStarted += Compare;
             batch.TickCompleted += Compare;
             batch.Advance(limit);
+            if (window.Error != null) throw new InvalidDataException(window.Error, batch.Error);
             if (batch.Error != null) throw new InvalidDataException("固定批量入口核对失败。", batch.Error);
             Assert.That(batch.FirstOrders, Is.Null);
             Assert.That(count, Is.EqualTo(end.Tick + 1));
@@ -175,6 +229,37 @@ namespace RtsDemo.Tests
             var result = BatchMatchLedger.Load(Path.Combine(root, "batch.json")).Records.Single();
             Assert.That((result.MapPreset, result.LaunchSeed, result.AtlasOpening, result.DurationTicks, result.WinningTeam),
                 Is.EqualTo((config.MapPreset, config.Seed, config.AtlasOpening, end.Tick, end.WinningTeam)));
+        }
+
+        [Test]
+        public void FirstDisagreementKeepsCommandsOnBothSidesOfTheTick()
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-mismatch-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+                var config = AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters);
+                var end = Ordinary(root, config, catalog, 150);
+                var path = Path.Combine(root, "ordinary.csv");
+                var rows = File.ReadAllLines(path);
+                // 只破坏已保存的两行摘要。应报第一处差异，仍能看到两端在前后实际提交的命令。
+                rows[47] += "X";
+                rows[52] += "Y";
+                File.WriteAllLines(path, rows);
+                Assert.Throws<InvalidDataException>(() => CompareFixedBatch(root, config, catalog, 150, end));
+                var difference = File.ReadAllLines(Path.Combine(root, "firstDifference.csv"));
+                Assert.That(difference, Has.Length.EqualTo(3));
+                Assert.That(difference[1], Is.EqualTo("ordinary," + rows[47]));
+                Assert.That(difference[2], Is.EqualTo("batch," + rows[47].TrimEnd('X')));
+                string[] Commands(string entry) => File.ReadAllLines(Path.Combine(root, entry + "Commands.csv"));
+                var before = Commands("ordinary");
+                CollectionAssert.AreEqual(before, Commands("batch"));
+                Assert.That(before.Any(s => s.StartsWith("1,") && s.Contains(",ConstructionOrdered,")), Is.True);
+                Assert.That(before.Any(s => s.StartsWith("91,") && s.Contains(",ProductionOrdered,")), Is.True);
+                Assert.That(File.Exists(Path.Combine(root, "result.csv")), Is.False);
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         [TestCase("unchanged")]

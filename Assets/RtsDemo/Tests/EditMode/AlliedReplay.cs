@@ -48,6 +48,11 @@ namespace RtsDemo.Tests
     // 所有原始战果仅用于离线复盘。采样发生在一刻结算完毕之后，记录只写入文件。
     internal sealed partial class AlliedReplay : IDisposable
     {
+        internal const string ActionFields = "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy";
+
+        internal static string ActionRow(AiDoctrineEvent e) =>
+            Invariant($"{e.Tick},{e.SeatIndex},{e.TeamIndex},{e.EventKind},{e.ActorSimId},{e.UnitId},{e.OrderId},{e.Position.x:R},{e.Position.y:R},{e.Task},{e.Reason},{e.Wave},{e.Route},{e.TargetCell.x},{e.TargetCell.y}");
+
         readonly EntityManager manager;
         readonly Entity match;
         readonly MatchLaunchConfig config;
@@ -73,7 +78,7 @@ namespace RtsDemo.Tests
             settlement.Attach(manager, match);
             AtlasEncounterExport.Attach(manager, match);
             candidate = files.Table("candidate", null);
-            actions = files.Table("actions", "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy");
+            actions = files.Table("actions", ActionFields);
             candidate.WriteLine(Invariant($"config,{config.MapPreset},{config.Seed},{limit},{size:R},{config.AtlasOpening}"));
             foreach (var seat in config.Seats)
                 if (seat.Enabled) candidate.WriteLine($"seat,{seat.SeatIndex},{seat.TeamIndex},{seat.Faction}");
@@ -131,7 +136,7 @@ namespace RtsDemo.Tests
             {
                 var e = events[emitted++];
                 if (e.EventKind != AiEventKind.TacticalAssignment)
-                    actions.WriteLine(Invariant($"{e.Tick},{e.SeatIndex},{e.TeamIndex},{e.EventKind},{e.ActorSimId},{e.UnitId},{e.OrderId},{e.Position.x:R},{e.Position.y:R},{e.Task},{e.Reason},{e.Wave},{e.Route},{e.TargetCell.x},{e.TargetCell.y}"));
+                    actions.WriteLine(ActionRow(e));
             }
         }
 
