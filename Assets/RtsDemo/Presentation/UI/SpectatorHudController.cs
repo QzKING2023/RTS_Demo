@@ -1052,11 +1052,9 @@ namespace RtsDemo.Presentation.UI
             int activeTeamSeats = Math.Max(data.TeamAlpha.Seats, data.TeamBravo.Seats);
             int displayScale = activeTeamSeats > 0 ? activeTeamSeats : (draftConfig?.SeatsPerTeam ?? 4);
             var mapSpec = MapPresetSpec.For(data.MapPreset);
+            string format = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
             if (metaMapLabel != null)
-            {
-                string label = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
-                SetText(metaMapLabel, $"{label} · {mapSpec.DisplayName}");
-            }
+                SetText(metaMapLabel, $"{format} · {mapSpec.DisplayName}");
             if (metaSeedLabel != null)
                 SetText(metaSeedLabel, FormattableString.Invariant($"SEED {data.Seed}"));
 
@@ -1122,7 +1120,6 @@ namespace RtsDemo.Presentation.UI
                 ToggleClass(victoryBanner, "victory-banner--visible", data.HasWinner);
                 ToggleClass(diagnostics, "diagnostics--postmatch", data.HasWinner);
                 SetText(victoryTitle, SpectatorFormatters.FormatVictory(data));
-                string format = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
                 SetText(victorySettings, data.HasWinner
                     ? FormattableString.Invariant($"{format} · {mapSpec.DisplayName} · SEED {data.Seed} · ASSASSINATION")
                     : string.Empty);

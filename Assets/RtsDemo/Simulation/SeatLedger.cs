@@ -26,6 +26,9 @@ namespace RtsDemo.Simulation
         public double ConfirmedDamageDealt, ConfirmedMassKilled;
         public int ConfirmedKilled;
 
+        // 实验级单位也计入所属作战域。
+        public readonly int UnitsBuilt => Land.Built + SeaSurface.Built + Submerged.Built + Air.Built;
+
         // Copy at sampling time. A later sighting or change of perspective must
         // never turn an unseen impact into a confirmed kill on an earlier curve.
         public readonly SeatLedger ObservedByTeam()

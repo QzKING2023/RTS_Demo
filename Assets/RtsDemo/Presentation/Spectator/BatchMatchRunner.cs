@@ -219,7 +219,7 @@ namespace RtsDemo.Presentation
                     SpawnAnchorX = start.Anchor.x, SpawnAnchorZ = start.Anchor.y,
                     Won = seat.TeamIndex == state.WinningTeam, Eliminated = seat.LiveCores == 0,
                     EliminationTick = seat.EliminationTick, LiveCoresRemaining = seat.LiveCores,
-                    UnitsBuilt = ledger.Land.Built + ledger.SeaSurface.Built + ledger.Submerged.Built + ledger.Air.Built,
+                    UnitsBuilt = ledger.UnitsBuilt,
                     UnitsLost = ledger.Lost, UnitsKilled = ledger.Killed, TotalDamageDealt = ledger.TotalDamageDealt,
                     MassKilled = ledger.MassKilled, MassLost = ledger.MassLost, TotalMassAcquired = eco.TotalMassAcquired,
                     TotalMassReclaimed = eco.TotalMassReclaimed, TotalMassLoss = eco.TotalMassRetoolAndOverflowLoss,

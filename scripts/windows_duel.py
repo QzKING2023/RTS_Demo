@@ -1,7 +1,9 @@
 """离线核验 Windows 单挑和同进程再战。需 Python 3.10 以上和 Pillow。"""
 import argparse
+from collections import defaultdict, deque
 import csv
 import hashlib
+from itertools import groupby, zip_longest
 import json
 import math
 from pathlib import Path, PureWindowsPath
@@ -151,11 +153,130 @@ def check_controls(report):
             restart['Speed'] == 4 and restart['View'] == 'FullMap', '重开时没有恢复原设置或清空旧时间。')
 
 
-def compare_reference(directory, match, commit):
-    def rows(key):
-        with (directory / f'{key}.csv').open(encoding='utf-8-sig', newline='') as stream:
-            return list(csv.DictReader(stream))
+def records(directory, key):
+    with (directory / f'{key}.csv').open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            if None in row or None in row.values():
+                raise ValueError(f'{key}.csv 的列数有误。')
+            yield row
 
+
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            sha.update(block)
+    return sha.hexdigest().upper()
+
+
+def check_core_hits(directory, match, units):
+    seats = {str(seat['Id']): seat for seat in match['Seats']}
+    changes = {}
+    for core, seat in seats.items():
+        unit = units[core]
+        require(unit['core'] == 'True' and int(unit['seat']) == seat['Index'] and
+                int(unit['unit']) == seat['Unit'] and unit['tick'] == '0', '指挥核心的归属不符。')
+        for old, new in zip(seat['Health'], seat['Health'][1:]):
+            if old['Health'] != new['Health']:
+                changes[core, new['Tick']] = old['Health'] - new['Health']
+
+    # 一发炮弹可能偏离发射目标，也可能在终局时仍在飞行。只从实际受伤记录提取核心命中。
+    launches, collisions = {}, []
+    for event in records(directory, 'shots'):
+        shot, tick = event['shot'], int(event['tick'])
+        require(0 < tick <= match['Tick'], f'弹号 {shot} 的记录超出对局时间。')
+        if event['kind'] == 'Launch':
+            shooter = units[event['id']]
+            require(shot == str(len(launches) + 1) and shooter['seat'] == event['seat'] and
+                    int(shooter['tick']) <= tick and event['target'] in units,
+                    f'弹号 {shot} 的发射记录或射手有误。')
+            launches[shot] = event
+            continue
+        start = launches.get(shot)
+        require(start and int(start['tick']) <= tick and
+                all(start[k] == event[k] for k in ('seat', 'id', 'x', 'y')), f'弹号 {shot} 与发射记录不符。')
+        if event['kind'] == 'Hit' and event['target'] in seats:
+            require(float(event['damage']) > 0 and event['destroyed'] in ('True', 'False') and
+                    (event['impact'] == 'Body' or (event['splash'] == 'True' and event['impact'] == 'Terrain')) and
+                    all(math.isfinite(float(event[k])) for k in ('px', 'py', 'height')),
+                    f'弹号 {shot} 的核心碰撞记录无效。')
+            collisions.append((start, event))
+    require(len(launches) == match['Shots'], '普通对局与实机的发射数不符。')
+
+    hits = list(records(directory, 'coreHits'))
+    require(len(hits) == len(collisions) > 0, '核心命中明细和实际碰撞次数不同。')
+    damage, destroyed = defaultdict(float), set()
+    for h, (launch, hit) in zip(hits, collisions):
+        core, tick = hit['target'], int(hit['tick'])
+        require((h['shot'], h['seat'], h['shooter'], h['unitId'], h['launchTick'], h['aim'],
+                 h['hitTick'], h['core'], h['amount'], h['destroyed']) ==
+                (hit['shot'], hit['seat'], hit['id'], units[hit['id']]['unit'], launch['tick'], launch['target'],
+                 hit['tick'], core, hit['damage'], hit['destroyed']), f"弹号 {hit['shot']} 的发射、命中或伤害不符。")
+        require(core not in destroyed, '已出局的指挥核心再次受伤。')
+        damage[core, tick] += float(hit['damage'])
+        if hit['destroyed'] == 'True':
+            require(tick == seats[core]['Eliminated'] == match['Tick'], '核心被毁与淘汰时间不同。')
+            destroyed.add(core)
+    require(damage.keys() == changes.keys() and
+            all(math.isclose(damage[k], v, abs_tol=1e-4) for k, v in changes.items()),
+            '逐刻核心实伤与实机生命变化不符。')
+    loser = match['Seats'][1-match['Winner']]
+    require(destroyed == {str(loser['Id'])} and
+            [(int(r['id']), int(r['seat']), int(r['tick'])) for r in records(directory, 'losses')
+             if r['id'] in seats] == [(loser['Id'], loser['Index'], match['Tick'])], '最后一座核心被毁的记录不符。')
+    return hits
+
+
+def check_tactics(directory, match, units, hits):
+    # 指令和候选都按刻写出，序号按席位重新开始。只保留本刻的选择与每名成员最近的任务。
+    orders = groupby(records(directory, 'orders'), lambda row: int(row['tick']))
+    options = groupby(records(directory, 'options'), lambda row: int(row['tick']))
+    fields = 'task reason route wave observed mask history ix iy vx vy unit hp height'.split()
+    pending = deque(sorted(hits, key=lambda h: int(h['launchTick'])))
+    latest = {}
+
+    def check_launches(before):
+        while pending and int(pending[0]['launchTick']) < before:
+            hit = pending.popleft()
+            task = latest.get((hit['seat'], hit['shooter']))
+            require(task and task['tick'] == hit['orderTick'] and
+                    all(task[k] == hit[k] for k in ('task', 'reason', 'wave')),
+                    f"弹号 {hit['shot']} 的发射任务与当时最近一次决策不符。")
+
+    previous = 0
+    for decisions, candidates in zip_longest(orders, options):
+        require(decisions and candidates and decisions[0] == candidates[0], '任务和候选的决策刻不同。')
+        tick, rows = decisions
+        require(previous < tick <= match['Tick'], '战术决策缺失或乱序。')
+        check_launches(tick)
+        previous = tick
+        chosen = {}
+        for row in rows:
+            actor = row['seat'], row['id']
+            unit = units[row['id']]
+            require(actor not in chosen and unit['seat'] == row['seat'] and int(unit['tick']) <= tick,
+                    f'第 {tick} 刻有重复决策或成员归属不符。')
+            old = tuple(row[k] for k in ('old', 'ox', 'oy', 'oldPrecise', 'odx', 'ody'))
+            new = tuple(row[k] for k in ('goal', 'gx', 'gy', 'precise', 'dx', 'dy'))
+            require(row['goal'] == 'True' and row['written'] == str(old != new), f'第 {tick} 刻的实际指令不符。')
+            latest[actor] = chosen[actor] = row
+        ordinal = defaultdict(int)
+        for option in candidates[1]:
+            seat = option['seat']
+            if option['n'] != str(ordinal[seat]):
+                raise ValueError(f'第 {tick} 刻席位 {seat} 的候选序号不连续。')
+            ordinal[seat] += 1
+            actor = seat, option['id']
+            decision = chosen.get(actor)
+            if decision and option['n'] == decision['n']:
+                require(option['eligible'] == 'True' and all(option[k] == decision[k] for k in fields),
+                        f'第 {tick} 刻所选候选动作与决策或目标情报不同。')
+                del chosen[actor]
+        require(not chosen, f'第 {tick} 刻无法查回实际选择。')
+    check_launches(match['Tick'] + 1)
+
+
+def compare_reference(directory, match, commit):
     root = directory.parent.parent
     if (root / 'run.json').is_file():
         run = read(root / 'run.json')
@@ -164,11 +285,13 @@ def compare_reference(directory, match, commit):
         require((root / 'commit.txt').read_text(encoding='utf-8-sig').strip() == commit, '普通对局提交不符。')
     seed, tick = match['Seed'], match['Tick']
     name = f'RtsDemo.Tests.AtlasDuelTests.BothEntriesAgreeThroughElimination({seed})'
-    require(any(test.get('result') == 'Passed' and test.get('fullname') == name and
-                f'duelReplay,{seed},0,{tick},{tick+1}' in test.findtext('output', '').splitlines()
-                for xml in root.glob('*.xml') for test in ET.parse(xml).iter('test-case')),
-            '缺少通过的普通观战与固定批量逐刻对照。')
-    config, summary, ledger, cores = map(rows, ('config', 'summary', 'playerLedger', 'cores'))
+    outputs = [test.findtext('output', '').splitlines()
+               for xml in root.glob('*.xml') for test in ET.parse(xml).iter('test-case')
+               if test.get('result') == 'Passed' and test.get('fullname') == name]
+    replay = f'duelReplay,{seed},0,{tick},{tick+1}'
+    require(any(replay in output for output in outputs), '缺少通过的普通观战与固定批量逐刻对照。')
+    config, summary, ledger, cores = (list(records(directory, key))
+                                     for key in ('config', 'summary', 'playerLedger', 'cores'))
     require(all([row['seat'] for row in table] == ['0', '4'] for table in (config, summary, ledger)),
             '普通对局缺少双方席位。')
     for seat, cfg, stats, totals in zip(match['Seats'], config, summary, ledger):
@@ -188,10 +311,15 @@ def compare_reference(directory, match, commit):
         history = [{'Tick': int(c['tick']), 'Health': float(c['hp'])} for c in cores
                    if c['seat'] == cfg['seat'] and int(c['id']) == seat['Id']]
         require(history == seat['Health'], '实机与普通对局的逐次核心损伤不同。')
-    hits = rows('coreHits')
-    require(any(int(h['hitTick']) == match['Tick'] and h['destroyed'] == 'True' and
-                int(h['core']) == match['Seats'][1-match['Winner']]['Id'] for h in hits),
-            '普通对局缺少终局核心被毁的命中记录。')
+    units = {r['id']: r for r in records(directory, 'units')}
+    hits = check_core_hits(directory, match, units)
+    check_tactics(directory, match, units, hits)
+    # 对照这一场测试留下的原始摘要，未选中的候选和没有造成伤害的弹道也必须完整。
+    expected = {replay}
+    for key in ('units', 'shots', 'losses', 'cores', 'coreHits', 'orders', 'options'):
+        checksum = digest(directory / f'{key}.csv')
+        expected.add(f'duelFile,{seed},{key},{checksum}')
+    require(any(expected.issubset(output) for output in outputs), '战斗记录与本场逐刻对照的原表摘要不同。')
 
 
 def verify(args):
@@ -258,5 +386,5 @@ if __name__ == '__main__':
             print('普通观战与固定批量验收的记录已对照。')
         else:
             print('未提供普通对局记录，仅核对 Windows 实机。')
-    except (ValueError, OSError, KeyError, TypeError, IndexError, SyntaxError) as error:
+    except (ValueError, OSError, KeyError, TypeError, IndexError, SyntaxError, csv.Error) as error:
         sys.exit(f'核对失败。{error}')

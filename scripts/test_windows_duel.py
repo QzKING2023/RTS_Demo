@@ -1,5 +1,7 @@
 """用一份真实实机记录的临时副本逐项检验拒绝条件。保留原件不变。"""
+from contextlib import contextmanager
 from copy import deepcopy
+import csv
 from pathlib import Path
 import hashlib
 import json
@@ -8,7 +10,92 @@ import tempfile
 
 from PIL import Image
 
-from windows_duel import arguments, verify
+from windows_duel import arguments, records, verify
+
+
+def copy_reference(args, tmp):
+    source = args.reference
+    root = Path(tmp) / 'tests'
+    args.reference = root / 'records-duels' / source.name
+    args.reference.mkdir(parents=True)
+    original = source.parent.parent
+    for path in (*original.glob('*.xml'), original / 'commit.txt', original / 'run.json'):
+        if path.is_file():
+            shutil.copyfile(path, root / path.name)
+    for path in source.glob('*.csv'):
+        shutil.copyfile(path, args.reference / path.name)
+    return source
+
+
+def damage_reference(folder, original, reject):
+    for key in ('orders', 'options', 'shots', 'coreHits', 'units', 'losses', 'cores'):
+        path = folder / f'{key}.csv'
+        path.unlink()
+        reject(f'缺少 {path.name}')
+        shutil.copyfile(original / path.name, path)
+
+    # 大表逐行读到要修改的记录，其余原样复制。
+    @contextmanager
+    def change(key, predicate=lambda r: True, **updates):
+        path = folder / f'{key}.csv'
+        with (original / path.name).open(encoding='utf-8-sig', newline='') as source, \
+                path.open('w', encoding='utf-8', newline='') as target:
+            reader = csv.DictReader(source)
+            writer = csv.DictWriter(target, reader.fieldnames)
+            writer.writeheader()
+            for row in reader:
+                if predicate(row):
+                    if all(row[k] == v for k, v in updates.items()):
+                        raise AssertionError(f'{key} 的反例没有改变记录。')
+                    row.update(updates)
+                    writer.writerow(row)
+                    shutil.copyfileobj(source, target)
+                    break
+                writer.writerow(row)
+            else:
+                raise AssertionError(f'{key} 中缺少反例所需记录。')
+        try:
+            yield
+        finally:
+            shutil.copyfile(original / path.name, path)
+
+    path = folder / 'coreHits.csv'
+    lines = path.read_bytes().splitlines(keepends=True)
+    assert len(lines) > 2
+    path.write_bytes(lines[0] + lines[-1])
+    reject('只剩最后一发核心命中')
+    shutil.copyfile(original / path.name, path)
+    first = next(records(original, 'coreHits'))
+    with change('coreHits', amount='1'):
+        reject('核心实伤有误')
+        with change('shots', lambda r: r['shot'] == first['shot'] and r['kind'] == 'Hit', damage='1'):
+            reject('弹道和命中都改成同一伤害但核心生命变化对不上')
+    with change('coreHits', lambda r: r['aim'] != r['core'], aim=first['core']):
+        reject('偏离目标却记为直接瞄准核心')
+    # 同一射手确实领过这个任务，但在发射前已经改派。
+    previous = next(r for r in records(original, 'orders') if r['id'] == first['shooter']
+                    and int(r['tick']) < int(first['orderTick']))
+    with change('coreHits', orderTick=previous['tick'], task=previous['task'],
+                reason=previous['reason'], wave=previous['wave']):
+        reject('沿用过期的发射任务')
+    with change('shots', lambda r: r['shot'] == first['shot'] and r['kind'] == 'Launch', target='0'):
+        reject('发射时原目标有误')
+    with change('shots', lambda r: r['shot'] == first['shot'] and r['kind'] == 'Hit', damage='1'):
+        reject('实际碰撞伤害有误')
+    with change('cores', lambda r: r['tick'] != '0', hp='1'):
+        reject('第一次核心损伤有误')
+    with change('orders', n='-1'):
+        reject('选择序号不存在')
+    with change('orders', written='False'):
+        reject('新指令被记为沿用旧指令')
+    with change('options', ix='-1'):
+        reject('目标位置被修改')
+    with change('options', eligible='False'):
+        reject('选择不可用的动作')
+    with change('options', lambda r: r['eligible'] == 'False', seconds='12.5'):
+        reject('未选中的候选动作被修改')
+    with change('losses', lambda r: r['id'] in ('1', '2'), tick='0'):
+        reject('核心出局刻有误')
 
 
 def main():
@@ -19,6 +106,7 @@ def main():
         duplicate = Path(tmp) / 'run'
         shutil.copytree(args.directory, duplicate)
         args.directory = duplicate
+        source = copy_reference(args, tmp) if args.reference else None
         verify(args)
         evidence = duplicate / 'evidence'
         path = evidence / 'report.json'
@@ -33,6 +121,9 @@ def main():
                 print(f'已拒绝{name}。{error}')
             else:
                 raise AssertionError(f'错误通过了{name}')
+
+        if source:
+            damage_reference(args.reference, source, reject)
 
         for label, change in [
             ('未决', lambda x: x.update(Status='Unresolved')),

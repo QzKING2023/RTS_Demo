@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using RtsDemo.AI;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -41,6 +42,16 @@ namespace RtsDemo.Tests
         public void Dispose()
         {
             foreach (var file in tables.Values) file.Dispose();
+        }
+
+        public string Digest(string name)
+        {
+            var file = tables[name];
+            file.Flush();
+            var stream = file.BaseStream;
+            stream.Position = 0;
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
         }
 
         public void Row(string name, string columns, FormattableString value)
@@ -109,6 +120,22 @@ namespace RtsDemo.Tests
                     Row("losses", "tick,seat,id,x,y,mass", $"{t},{l.Seat},{l.SimId},{l.Position.x:R},{l.Position.y:R},{l.Mass:R}");
         }
 
+        public void Tactics(EntityManager manager, Entity match, uint t, bool duel)
+        {
+            foreach (var o in manager.GetBuffer<AtlasTacticalOption>(match, true))
+                Row("options", "tick,seat,n,id,task,reason,eligible,route,wave,seconds,mine,mx,my,gx,gy,precise,dx,dy," + Intel,
+                    $"{t},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Route},{o.Wave},{o.TravelSeconds:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{Observation(o.Observation)}");
+            const string commands = "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy";
+            foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
+            {
+                // 绕路时实际命令可能只到中间路点。候选目标按序号回查，不能拿实际指令覆盖。
+                var choice = d.Choice;
+                string detail = duel ? Invariant($",{d.Task},{d.Reason},{choice.Route},{choice.Wave},{Observation(choice.Observation)}") : "";
+                Row("orders", duel ? commands + ",task,reason,route,wave," + Intel : commands,
+                    $"{t},{d.Seat},{choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)}{detail}");
+            }
+        }
+
         public void Sample(EntityManager manager, Entity match)
         {
             if (directory == null) return;
@@ -118,12 +145,7 @@ namespace RtsDemo.Tests
             uint t = state.Tick;
             foreach (var a in manager.GetBuffer<AtlasTacticalObservation>(match, true))
                 Row("contacts", "tick,seat," + Intel, $"{t},{a.Seat},{Observation(a)}");
-            foreach (var o in manager.GetBuffer<AtlasTacticalOption>(match, true))
-                Row("options", "tick,seat,n,id,task,reason,eligible,route,wave,seconds,mine,mx,my,gx,gy,precise,dx,dy," + Intel,
-                    $"{t},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Route},{o.Wave},{o.TravelSeconds:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{Observation(o.Observation)}");
-            foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
-                Row("orders", "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy",
-                    $"{t},{d.Seat},{d.Choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)}");
+            Tactics(manager, match, t, duel: false);
             Combat(manager, match, t);
             if (manager.HasBuffer<AiDoctrineEvent>(match))
             {

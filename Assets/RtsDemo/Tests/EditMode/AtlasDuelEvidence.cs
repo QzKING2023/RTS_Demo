@@ -19,6 +19,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<byte, IntelMask> signals = new();
         readonly Dictionary<byte, float> health = new();
         readonly Dictionary<byte, (float Generation, bool Stalled)> power = new();
+        readonly Dictionary<(byte Seat, int Ordinal), AtlasTacticalOption> options = new();
         readonly Dictionary<uint, AtlasTacticalDecision> duty = new();
         readonly Dictionary<uint, (ProjectileEvidence Launch, AtlasTacticalDecision Duty)> shots = new();
         uint nextId, lostCore, lostTick;
@@ -62,14 +63,15 @@ namespace RtsDemo.Tests
             foreach (var loss in manager.GetBuffer<BattlefieldLoss>(match, true))
                 if (cores[loss.Seat].Id == loss.SimId)
                     (lostCore, lostTick) = (loss.SimId, t);
+            options.Clear();
+            foreach (var o in manager.GetBuffer<AtlasTacticalOption>(match, true))
+                options.Add((o.Seat, o.Ordinal), o);
             foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
             {
+                if (!options.TryGetValue((d.Seat, d.Choice.Ordinal), out var selected) || selected.Tick != t ||
+                    !selected.Eligible || selected.Actor != d.Actor || !selected.Equals(d.Choice))
+                    Assert.Fail($"第 {t} 刻席位 {d.Seat} 的成员 {d.Actor} 无法查回所选候选动作 {d.Choice.Ordinal}。");
                 duty[d.Actor] = d;
-                if (!export.Enabled) continue;
-                var o = d.Choice.Observation;
-                var c = d.Command;
-                export.Row("orders", "tick,seat,id,task,reason,wave,x,y,gx,gy,written,observed,mask,history,unit,ix,iy,n,route,precise,dx,dy",
-                    $"{t},{d.Seat},{d.Actor},{d.Task},{d.Reason},{d.Choice.Wave},{d.Position.x:R},{d.Position.y:R},{c.GoalCell.x},{c.GoalCell.y},{d.Written},{o.ObservedTick},{(byte)o.Mask},{o.History},{o.UnitId},{o.Position.x:R},{o.Position.y:R},{d.Choice.Ordinal},{d.Choice.Route},{c.HasDestination},{c.Destination.x:R},{c.Destination.y:R}");
             }
             foreach (var s in manager.GetBuffer<ProjectileEvidence>(match, true))
             {
@@ -110,10 +112,7 @@ namespace RtsDemo.Tests
                 if (a.UnitId == 101 && !a.History && (a.Mask & IntelMask.Optical) != 0)
                     export.Row("contacts", "tick,seat,observed,mask,unit,ix,iy,hp",
                         $"{t},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Health:R}");
-            foreach (var choice in manager.GetBuffer<AtlasTacticalOption>(match, true))
-                if (choice.Observation.UnitId == 101)
-                    export.Row("options", "tick,seat,id,n,task,reason,wave,eligible,observed,gx,gy",
-                        $"{t},{choice.Seat},{choice.Actor},{choice.Ordinal},{choice.Task},{choice.Reason},{choice.Wave},{choice.Eligible},{choice.Observation.ObservedTick},{choice.Goal.x},{choice.Goal.y}");
+            export.Tactics(manager, match, t, duel: true);
             foreach (var e in manager.GetBuffer<SeatEconomy>(match, true))
             {
                 var current = (e.EnergyGeneration, e.EnergyStalled);
