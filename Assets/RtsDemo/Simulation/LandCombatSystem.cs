@@ -798,9 +798,7 @@ namespace RtsDemo.Simulation
             int focusIndex, ContactTargetingRules rules, out float3 origin,out float3 velocity,out float time)
         {
             var weapon = b.Def.Weapon;
-            origin = b.Center;
-            if (!weapon.Waterborne) origin.y = b.BottomY + weapon.MuzzleHeight;
-            else if (b.Def.Identity.Domain == CombatDomain.SeaSurface) origin.y = map.WaterY;
+            origin = Muzzle(ref map, b.Def, b.Pose);
             velocity = default;
             time = 0;
             if (weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
@@ -872,15 +870,34 @@ namespace RtsDemo.Simulation
                 (contact & (IntelMask.Optical | (weapon.Waterborne ? IntelMask.Sonar : IntelMask.Radar))) != 0;
         }
 
-        private static bool TryAim(ref MapBlueprintBlob map, Body b, Body enemy, float distanceSq, float3 origin, out float3 v, out float t)
+        // 只用目视观测到的位置、高度和静态地形判断能否瞄准。实际选敌、开火与命中仍由仿真结算。
+        public static bool CanAimAtVisibleTarget(ref MapBlueprintBlob map, in UnitDefinitionBlob source,
+            in UnitPose pose, in UnitDefinitionBlob target, in UnitPose observed, IntelMask contact) =>
+            (contact & IntelMask.Optical) != 0 &&
+            TryAim(ref map, source, target, math.distancesq(pose.Position, observed.Position), contact,
+                Muzzle(ref map, source, pose), observed.Center, out _, out _);
+
+        static float3 Muzzle(ref MapBlueprintBlob map, in UnitDefinitionBlob unit, in UnitPose pose)
         {
-            var weapon = b.Def.Weapon;
+            var origin = pose.Center;
+            if (!unit.Weapon.Waterborne) origin.y = pose.BottomY(unit.Space) + unit.Weapon.MuzzleHeight;
+            else if (unit.Identity.Domain == CombatDomain.SeaSurface) origin.y = map.WaterY;
+            return origin;
+        }
+
+        private static bool TryAim(ref MapBlueprintBlob map, Body b, Body enemy, float distanceSq,
+            float3 origin, out float3 v, out float t) =>
+            TryAim(ref map, b.Def, enemy.Def, distanceSq, enemy.Intel.ForTeam(b.Owner.TeamIndex).Mask,
+                origin, enemy.Center, out v, out t);
+
+        static bool TryAim(ref MapBlueprintBlob map, in UnitDefinitionBlob source, in UnitDefinitionBlob target,
+            float distanceSq, IntelMask contact, float3 origin, float3 aim, out float3 v, out float t)
+        {
+            var weapon = source.Weapon;
             v = default;
             t = 0;
-            var contact = enemy.Intel.ForTeam(b.Owner.TeamIndex).Mask;
-            if (!IsCandidate(b.Def, enemy.Def, distanceSq, contact)) return false;
-            float3 aim = enemy.Center;
-            if (weapon.Waterborne && enemy.Def.Identity.Domain == CombatDomain.SeaSurface) aim.y = map.WaterY;
+            if (!IsCandidate(source, target, distanceSq, contact)) return false;
+            if (weapon.Waterborne && target.Identity.Domain == CombatDomain.SeaSurface) aim.y = map.WaterY;
             v = aim-origin;
             t = 1;
             bool beam = weapon.Mode == WeaponMode.Beam;
