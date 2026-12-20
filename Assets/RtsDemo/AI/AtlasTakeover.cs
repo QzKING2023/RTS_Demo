@@ -53,8 +53,8 @@ namespace RtsDemo.AI
             }
         }
 
-        static bool CanCheckSector(FriendlyUnit unit) => unit.Definition.Combat.OpticalRange > 0 &&
-            (unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0;
+        // 核实失去视野的防区时不指定敌人，能看清现场的空中成员也可以承担。
+        static bool CanCheckSector(FriendlyUnit unit) => unit.Definition.Combat.OpticalRange > 0;
 
         static void RecheckSector(AtlasDispatch observer, Request request)
         {
@@ -93,7 +93,7 @@ namespace RtsDemo.AI
             {
                 Seat = call.Seat, Tick = c.Tick, ObservedTick = call.PositionTick, Position = call.Site, History = true
             };
-            call.Role = TacticalRole.DirectFrontline;
+            call.Role = TacticalRole.ReconSensor;
             call.ObservedTick = call.PositionTick;
             call.Reason = AtlasTacticalReason.LastSeen;
         }

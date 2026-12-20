@@ -717,6 +717,7 @@ namespace RtsDemo.Presentation
                 {
                     TacticalRole.AAInterceptor => "air defence",
                     TacticalRole.AntiSub => "anti-sub",
+                    TacticalRole.ReconSensor => "recon",
                     _ => "frontline"
                 };
                 string until = PreciseClock(support.ExpiresTick / (double)MatchState.TickRate);

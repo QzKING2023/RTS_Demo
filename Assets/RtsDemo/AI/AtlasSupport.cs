@@ -29,6 +29,7 @@ namespace RtsDemo.AI
             internal (int, AtlasSupportKind) Priority => (Threat.History ? 2 : Approaching ? 1 : 0, Call.Kind);
             internal bool Approaching;
             internal int Attackers;
+            internal int LostApproaches;
             internal bool Resizing => !Threat.History && Call.Kind != AtlasSupportKind.Takeover && Attackers != Call.Needed;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
@@ -282,7 +283,15 @@ namespace RtsDemo.AI
                 return false;
             }
             if (eliminated) return Withdraw(AtlasTacticalReason.ResponderEliminated);
-            if (unit.Id == 0) return Withdraw(AtlasTacticalReason.Intercepted);
+            if (unit.Id == 0)
+            {
+                // 能确认本席成员的损失，不能由此推断袭击者的身份或位置。
+                // 对已失去的防区只允许补查一次。再度被截就停止，留给幸存席重新安排其他任务。
+                if (request.End == AtlasTacticalReason.None && request.Call.Kind == AtlasSupportKind.Takeover &&
+                    !member.Present && ++request.LostApproaches >= 2)
+                    request.End = AtlasTacticalReason.Repelled;
+                return Withdraw(AtlasTacticalReason.Intercepted);
+            }
             row.Position = unit.Pose.Position;
             row.PositionTick = c.Tick - 1;
             member.Accepted = row;
