@@ -6,7 +6,7 @@
 
 ## 12 月 20 日的项目交接
 
-- [单挑决胜和重开](../atlas-specs/duel.md)完成工程复验，设计者尚未验收。从 `3060f48` 出发，受测代码为本地 `codex/108-integration` 的 `7c05e68`。原图天狼星峡湾两次独立启动和各自的原配置再战均自然决胜。详见[证据与限制](../atlas-specs/duel-verification.md)和[首次完整试行](../agents/ai-verification.md#duel-trial)。
+- 设计者确认[单挑决胜和重开](../atlas-specs/duel.md)通过验收。验收提交为 `d80cabe`。从 `3060f48` 出发，受测代码为本地 `codex/108-integration` 的 `7c05e68`。原图天狼星峡湾两次独立启动和各自的原配置再战均自然决胜。详见[证据与限制](../atlas-specs/duel-verification.md)和[首次完整试行](../agents/ai-verification.md#duel-trial)。下一份规格「队友求援和多线调兵」继续试行，先观察伊西斯火山口湾 2v2 和交火运河 3v3 的完整对局。
 
 ## 12 月 19 日的项目交接
 

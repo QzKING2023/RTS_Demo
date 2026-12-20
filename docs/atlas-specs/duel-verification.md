@@ -2,7 +2,7 @@
 
 [观战与战例](duel.md) · [父规格 #108](https://github.com/QzKING2023/RTS_Demo/issues/108) · [Windows 复验命令](../windows-duel.md) · [试行评估](../agents/ai-verification.md#duel-trial)
 
-**已完成工程复验，待设计者审阅。** 本地分支为 `codex/108-integration`，受测代码为 `7c05e68`。完整回归一轮。EditMode 通过 1,544 项，PlayMode 通过 144 项，共 1,688 项。零失败、零跳过。两个种子各自从开局完整看到两次结算，以下记录区分实机、普通仿真和受控测试。
+**2026 年 12 月 20 日，设计者确认「单挑决胜和重开」通过验收。** 验收提交为本地 `codex/108-integration` 的 `d80cabe`，受测代码为 `7c05e68`。完整回归一轮。EditMode 通过 1,544 项，PlayMode 通过 144 项，共 1,688 项。零失败、零跳过。两个种子各自从开局完整看到两次结算，以下记录区分实机、普通仿真和受控测试。
 
 ## 证据从哪里看
 

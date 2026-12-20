@@ -2,7 +2,7 @@
 
 [返回开发路线图](../../ROADMAP.md) · [首版 PRD](../prd/first-release-ai-spectator.md) · [领域术语表](../../GLOSSARY.md) · [玩法设计协作规范](../agents/gameplay-design.md) · [逐题讨论历史归档（默认免读）](../archive/gameplay-q-history.md)
 
-**2026 年 12 月 19 日 · 三阵营设计和 [Atlas 实现计划书](../atlas-implementation-plan.md)已确认。** [规格拆分](../atlas-specs/README.md)已确认，[原图开矿](../atlas-specs/first-mine.md)、[第二处矿和连续增援](../atlas-specs/second-mine.md)与[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)均已通过验收。[原型实测](../archive/atlas-baseline-2026-12-18/README.md#experiment)保留作对照。正式规则待实装。
+**2026 年 12 月 20 日 · 三阵营设计和 [Atlas 实现计划书](../atlas-implementation-plan.md)已确认。** [规格拆分](../atlas-specs/README.md)已确认，[原图开矿与恢复收入](../atlas-specs/first-mine.md)、[第二处矿和连续增援](../atlas-specs/second-mine.md)、[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)和[单挑决胜和重开](../atlas-specs/duel.md)均已通过设计者验收。[原型实测](../archive/atlas-baseline-2026-12-18/README.md#experiment)保留作对照。正式规则待实装。
 
 [02A 全局玩法框架](framework.md)八大主题、[02B 阿特拉斯重工（Atlas）12 个专题](atlas/handoff.md)、[02C 晶格网络（Lattice）正式分册](lattice.md)（含[地形遮挡与离厂细则](lattice/micro-physics.md)及 [M5～M7 视觉造型规范](../lattice-visual-design.md)）以及 [02D 融聚母群（Amalgam）正式分册与三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）均已经设计者验收定稿。各项新增机制与首轮参考数值待按优先级拆票在 Unity 中实装并通过受控场景与实战对局验证；对战 AI 线的[第一笔生产订单配对实验方案](../ai/02-first-experiment.md)与 [C0 原型订单验证](../../prototype/ai-02/README.md)已独立跑通。
 
@@ -147,5 +147,5 @@
 - **02A 全局玩法框架已定稿**：[全局玩法框架汇总](framework.md)按八大主题锁定三阵营共同遵守的经济、网格、科技、职责、战斗、情报与斩首终局边界，供后续代码实装作为统一判准。
 - **阶段 02B 阿特拉斯重工。** 按[阵营交接表](atlas/handoff.md)核对玩法，按[已确认的顺序](../atlas-implementation-plan.md#delivery)逐批验证。原型对局、正式规则对局和[第一笔生产订单配对实验](../ai/README.md#ai-02-首个实验与可行性设计)分开记录。
 - **02C 晶格网络与 02D 融聚母群设计及视觉规范已整体验收**：[02C 晶格网络正式分册](lattice.md)（含[地形离厂细则](lattice/micro-physics.md)与 [M5～M7 视觉造型规范](../lattice-visual-design.md)）、[02D 融聚母群正式分册及三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)与 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）、[双阵营先导总案](lattice-amalgam-vision.md)与[双阵营完整谱系总表](lattice-amalgam-roster.md)均已封板，阶段 02 设计工作全面收官。
-- **进入实现。** Atlas 当前交接见[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)。共用规则调整随实际场景验证。晶格网络和融聚母群沿用[双阵营设计交接](lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
+- **进入实现。** Atlas 当前交接见[单挑决胜和重开](../atlas-specs/duel.md)，下一份规格是「队友求援和多线调兵」。共用规则调整随实际场景验证。晶格网络和融聚母群沿用[双阵营设计交接](lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)。
 - **后续顺序。** 规则 AI 与各阵营同步实现，建模和战场表现按现有编号与视觉规范推进。三阵营全部完成且规则 AI 的实战表现通过验收后，再按[研究安排](../../ROADMAP.md#研究与玩法线交接)恢复训练与接入。

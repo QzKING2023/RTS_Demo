@@ -1,6 +1,6 @@
 # 四张对战地图的尺度与验证范围
 
-**2026-12-19 · [原图开矿](../atlas-specs/first-mine.md)、[第二处矿和连续增援](../atlas-specs/second-mine.md)与[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)均已通过验收。地图视觉与逐图完赛仍待验收。** 每种规模各有一张固定蓝图。对战配置中调整每队人数会推荐对应地图。原有默认配置仍使用 Twin Straits，复查时务必核对地图、参赛席位和各席阵营。地图尺度、出生矿调整和完赛标准一起见 [Atlas 实现计划书](../atlas-implementation-plan.md)。
+**2026-12-20 · [原图开矿与恢复收入](../atlas-specs/first-mine.md)、[第二处矿和连续增援](../atlas-specs/second-mine.md)、[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)和[单挑决胜和重开](../atlas-specs/duel.md)均已通过设计者验收。天狼星峡湾 1v1 已自然完赛，其他三张原图的完赛与整套地图的视觉验收仍待完成。** 每种规模各有一张固定蓝图。对战配置中调整每队人数会推荐对应地图。原有默认配置仍使用 Twin Straits，复查时务必核对地图、参赛席位和各席阵营。地图尺度、出生矿调整和完赛标准一起见 [Atlas 实现计划书](../atlas-implementation-plan.md)。
 
 ## 地图和出生点
 
