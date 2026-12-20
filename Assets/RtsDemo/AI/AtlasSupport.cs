@@ -33,11 +33,19 @@ namespace RtsDemo.AI
             internal bool Defended;
             internal bool Resizing => !Threat.History && Call.Kind != AtlasSupportKind.Takeover && Attackers != Call.Needed;
             internal uint SiteId;
-            internal readonly AtlasSupportRoutes Routes = new();
+            readonly AtlasSupportRoutes routes = new();
             internal readonly Dictionary<byte, AtlasTacticalReason> Replies = new();
             internal AtlasTacticalReason End;
             internal readonly List<Commitment> Members = new();
+
+            internal AtlasTacticalReason CheckRoute(DoctrineContext c, FriendlyUnit unit, out int2 goal, out float seconds)
+            {
+                if (!routes.Estimate(c, unit, Call.Site, out goal, out seconds)) return AtlasTacticalReason.Unreachable;
+                return ArrivalTick(c, seconds) >= Call.ExpiresTick ? AtlasTacticalReason.TooLate : AtlasTacticalReason.Ready;
+            }
         }
+
+        static uint ArrivalTick(DoctrineContext c, float seconds) => c.Tick + (uint)math.ceil(seconds * MatchState.TickRate);
 
         sealed class Commitment
         {
@@ -381,10 +389,8 @@ namespace RtsDemo.AI
             if (!request.Threat.History && c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy) &&
                 !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask))
                 return Withdraw(AtlasTacticalReason.Incompatible);
-            if (!request.Routes.Estimate(c, unit, row.Site, out var goal, out float seconds))
-                return Withdraw(AtlasTacticalReason.Unreachable);
-            if (c.Tick + math.ceil(seconds * MatchState.TickRate) >= row.ExpiresTick)
-                return Withdraw(AtlasTacticalReason.TooLate);
+            var route = request.CheckRoute(c, unit, out var goal, out float seconds);
+            if (route != AtlasTacticalReason.Ready) return Withdraw(route);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
             // 到场后绕行时可能短暂越出边缘。接替任务去核实原防区，普通援军仍须从防区内回查。
@@ -539,9 +545,7 @@ namespace RtsDemo.AI
                         LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask))
                     ? AtlasTacticalReason.Incompatible
                     : unit.Id == d.HomeGuard.Id ? AtlasTacticalReason.HomeGuard
-                    : !request.Routes.Estimate(c, unit, call.Site, out goal, out seconds) ? AtlasTacticalReason.Unreachable
-                    : c.Tick + math.ceil(seconds * MatchState.TickRate) >= call.ExpiresTick ? AtlasTacticalReason.TooLate
-                    : AtlasTacticalReason.Ready;
+                    : request.CheckRoute(c, unit, out goal, out seconds);
                 var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal, target,
                     destination: c.Center(goal), eligible: reason == AtlasTacticalReason.Ready, wave: call.RequestId,
                     travelSeconds: seconds);
@@ -579,7 +583,7 @@ namespace RtsDemo.AI
             call.Goal = option.Goal;
             call.Origin = call.Position = actor.Pose.Position;
             call.TravelSeconds = option.TravelSeconds;
-            call.EstimatedTick = c.Tick + (uint)math.ceil(call.TravelSeconds * MatchState.TickRate);
+            call.EstimatedTick = ArrivalTick(c, call.TravelSeconds);
             if (!d.Assign(actor, option, call)) return;
             reply.Accepted = true;
             request.Replies.Remove(call.Seat);

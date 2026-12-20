@@ -9,19 +9,30 @@ namespace RtsDemo.AI
     public sealed partial class AtlasSupport
     {
         // 只保存上轮本队看过的友军防区和公开请求号。出局公告只提供存活变化。
-        readonly List<(byte Owner, float2 Site, uint Seen, int Parent, bool Mine, uint Until)> knownSectors = new();
-        readonly List<(uint Id, byte Owner, float2 Site, int Parent, uint Until)> recentMines = new();
+        struct Sector
+        {
+            internal byte Owner;
+            internal float2 Site;
+            internal int Parent;
+            internal uint Seen, MineId, Until;
+        }
+
+        readonly List<Sector> knownSectors = new();
+        readonly List<Sector> recentMines = new();
 
         // 只记最近一次有队友守住或失联后仍未确认安全的矿区。原请求已经结束，不带入当时的敌情。
         void RememberMine(uint id, AtlasSupportEvent end)
         {
-            int prior = recentMines.FindIndex(m => m.Id == id);
+            int prior = recentMines.FindIndex(m => m.MineId == id);
             if (prior >= 0)
             {
                 if (recentMines[prior].Parent > end.RequestId) return;
                 recentMines.RemoveAt(prior);
             }
-            recentMines.Add((id, end.Requester, end.Site, end.RequestId, end.ExpiresTick));
+            recentMines.Add(new Sector
+            {
+                MineId = id, Owner = end.Requester, Site = end.Site, Parent = end.RequestId, Until = end.ExpiresTick
+            });
         }
 
         void ReassignSectors(DoctrineContext c, int live)
@@ -43,7 +54,7 @@ namespace RtsDemo.AI
                     if (issuer == null || Rank(d).CompareTo(Rank(issuer)) < 0) issuer = d;
 
                 // 出局后只有曾经发现的矿点仍有开采价值。不能从地形数据补出未知矿点。
-                if (sector.Mine && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
+                if (sector.MineId != 0 && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
                     continue;
                 if (sector.Until != 0 && issuer.Context.Observation.Influence.Visible(c.Cell(sector.Site), c.Tick))
                     continue;
@@ -77,19 +88,24 @@ namespace RtsDemo.AI
                 // 原核心仍有公开请求在回查最后目视地点时，只沿用请求号，不把失联的敌人算作当前威胁。
                 previous ??= requests.Find(r => r.SiteId == unit.Id && r.Call.Kind == AtlasSupportKind.Core &&
                     r.Call.Site.Equals(unit.Pose.Position));
-                knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine, 0));
+                knownSectors.Add(new Sector
+                {
+                    Owner = unit.Seat, Site = unit.Pose.Position, Seen = c.Tick - 1,
+                    Parent = previous?.Call.RequestId ?? 0, MineId = mine ? unit.Id : 0
+                });
             }
             // 每轮核对原采矿机。原机被毁、替换或再次求援后，旧记录不再作为接替的依据。
             for (int i = recentMines.Count - 1; i >= 0; i--)
             {
                 var mine = recentMines[i];
-                if (c.Tick >= mine.Until || requests.Exists(r => r.SiteId == mine.Id && r.Call.RequestId > mine.Parent) ||
-                    !c.Allies.Exists(u => u.Id == mine.Id && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
+                if (c.Tick >= mine.Until || requests.Exists(r => r.SiteId == mine.MineId && r.Call.RequestId > mine.Parent) ||
+                    !c.Allies.Exists(u => u.Id == mine.MineId && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
                 {
                     recentMines.RemoveAt(i);
                     continue;
                 }
-                knownSectors.Add((mine.Owner, mine.Site, c.Tick - 1, mine.Parent, true, mine.Until));
+                mine.Seen = c.Tick - 1;
+                knownSectors.Add(mine);
             }
         }
 
