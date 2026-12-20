@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Presentation;
@@ -25,6 +24,9 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Delivery> deliveries = new();
         readonly List<Delivery> nearby = new();
         readonly Dictionary<uint, uint> lastIncome = new();
+        readonly Dictionary<uint, double> yieldByMine = new();
+        readonly float[] rateBySeat = new float[MatchLaunchConfig.SeatCount];
+        readonly double[] minedBySeat = new double[MatchLaunchConfig.SeatCount];
         readonly double[] massPaid = new double[MatchLaunchConfig.SeatCount];
         readonly double[] energyPaid = new double[MatchLaunchConfig.SeatCount];
         StreamWriter waits, delivered, account, payments, production;
@@ -47,9 +49,24 @@ namespace RtsDemo.Tests
         {
             uint tick = state.Tick;
             activity.Observe();
+            const float step = 1f / MatchState.TickRate;
+            Array.Clear(rateBySeat, 0, rateBySeat.Length);
             foreach (var m in Rows<DepositSettlement>())
             {
-                if (m.Mass > 0) lastIncome[m.SimId] = tick;
+                if (m.CompletedOrderId == 0)
+                {
+                    if (!roster.TryGetValue(m.SimId, out var unit) || unit.Seat != m.SeatIndex ||
+                        lastIncome.TryGetValue(m.SimId, out uint paid) && paid == tick)
+                        throw new InvalidDataException($"第 {tick} 刻采矿机 {m.SimId} 归属不符或重复结算。");
+                    float rate = catalog.Value.GetByIndex(unit.Type.CatalogIndex).Economy.ExtractionRate;
+                    float expected = rate * step;
+                    if (m.Mass != expected)
+                        throw new InvalidDataException($"第 {tick} 刻采矿机 {m.SimId} 产量 {m.Mass:R}，应为 {expected:R}。");
+                    lastIncome[m.SimId] = tick;
+                    yieldByMine.TryGetValue(m.SimId, out double prior);
+                    yieldByMine[m.SimId] = prior + expected;
+                    rateBySeat[m.SeatIndex] += rate;
+                }
                 files.Row("deposits", "tick,seat,id,mx,my,mass,order",
                     $"{tick},{m.SeatIndex},{m.SimId},{m.Cell.x},{m.Cell.y},{m.Mass:R},{m.CompletedOrderId}");
             }
@@ -58,6 +75,11 @@ namespace RtsDemo.Tests
                 var e = row.End;
                 var index = e.SeatIndex;
                 var t = row.Ticks[row.Ticks.Count - 1];
+                // 各矿分别按一刻记录产量，席位先合计产速再乘一刻。两次浮点运算的舍入顺序不同。
+                float credit = rateBySeat[index] * step;
+                minedBySeat[index] += credit;
+                if (t.Mined != credit || minedBySeat[index] != e.TotalMassGenerated)
+                    throw new InvalidDataException($"第 {tick} 刻席位 {index} 采矿入账 {t.Mined:R}，按合计产速应为 {credit:R}。");
                 massPaid[index] += t.MassSpent;
                 energyPaid[index] += t.EnergySpent;
                 account.WriteLine(Invariant($"{tick},{index},{t.OpeningMass:R},{t.OpeningEnergy:R},{t.Mined:R},{t.Reclaimed:R},{t.GeneratedEnergy:R},{t.MassSpent:R},{t.EnergySpent:R},{t.MassOverflow:R},{t.EnergyOverflow:R},{t.MassRetoolLoss:R},{t.EnergyRetoolLoss:R},{t.MassStored:R},{t.EnergyStored:R},{t.EnergyStalled},{t.MassCap:R},{t.EnergyCap:R},{e.MassStallTicks},{e.EnergyStallTicks}"));
@@ -126,9 +148,11 @@ namespace RtsDemo.Tests
             foreach (var row in settlement.Seats.Values)
             {
                 var index = row.End.SeatIndex;
-                Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(row.End.TotalMassGenerated).Within(.001));
+                Assert.That(minedBySeat[index], Is.EqualTo(row.End.TotalMassGenerated));
                 foreach (var m in row.Mines)
                 {
+                    yieldByMine.TryGetValue(m.SimId, out double expected);
+                    Assert.That(m.Mass, Is.EqualTo(expected), $"席位 {index} 采矿机 {m.SimId} 累计产量不符。");
                     lastIncome.TryGetValue(m.SimId, out uint last);
                     files.Row("income", "seat,id,mx,my,order,accepted,complete,first,last,mass",
                         $"{index},{m.SimId},{m.Cell.x},{m.Cell.y},{m.OrderId},{m.AcceptedTick},{m.CompleteTick},{m.IncomeTick},{last},{m.Mass:R}");

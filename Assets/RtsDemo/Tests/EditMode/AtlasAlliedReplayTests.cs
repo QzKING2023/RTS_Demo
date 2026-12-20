@@ -214,6 +214,63 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
+        [TestCase("threeMines")]
+        [TestCase("duplicate")]
+        [TestCase("wrongYield")]
+        [TestCase("wrongTotal")]
+        public void MiningReconcilesEachExtractorAndTheRateCreditedToTheSeat(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-mines-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                // 只在受控对局中放大单矿速率，让逐矿取整和合计后取整在 300 刻内拉开可见差距。
+                var mines = new[] { new int2(6, 6), new int2(8, 6), new int2(10, 6) };
+                using var game = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 3, 101, 107, 107, 107),
+                    CombatTestWorld.Funded(1, 3, 12, 101),
+                    CombatTestWorld.Funded(4, 37, 3, 101),
+                    CombatTestWorld.Funded(5, 37, 12, 101)
+                }, 42, 18, deposits: mines, configure: u => { if (u.UnitId == 107) u.Economy.ExtractionRate = 1024; });
+                game.EnableAi(17, 0, 1);
+                for (int i = 0; i < mines.Length; i++) game.Place(game.Units[i + 1], 4 * mines[i].x + 2, 26);
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 300, files);
+                record.Sample(game.State);
+                for (int tick = 1; tick <= 300; tick++)
+                {
+                    game.StepEconomy();
+                    var entries = game.Manager.GetBuffer<DepositSettlement>(game.Match);
+                    Assert.That(entries.Length, Is.EqualTo(3));
+                    if (change == "duplicate")
+                    {
+                        entries.Add(entries[0]);
+                        Assert.Throws<InvalidOperationException>(() => record.Sample(game.State));
+                        return;
+                    }
+                    if (change == "wrongYield") entries.ElementAt(0).Mass += 0.000004f;
+                    if (change == "wrongTotal") game.Economy.ElementAt(0).TotalMassGenerated += 0.0000001;
+                    if (change != "threeMines")
+                    {
+                        Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                        return;
+                    }
+                    record.Sample(game.State);
+                }
+                record.Finish(game.State);
+                files.Dispose();
+                var income = File.ReadAllLines(Path.Combine(root, "income.csv")).Skip(1).ToArray();
+                Assert.That(income, Has.Length.EqualTo(3));
+                foreach (var row in income)
+                    Assert.That(double.Parse(row.Split(',')[9], System.Globalization.CultureInfo.InvariantCulture),
+                        Is.EqualTo(300d * (1024 * (1f / 30))));
+                Assert.That(game.Economy[0].TotalMassGenerated, Is.EqualTo(300d * (3072 * (1f / 30))));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [Test]
         public void AFactoryWithoutAnyDecisionKeepsEveryUnexplainedIdleTick()
         {
