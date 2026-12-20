@@ -31,6 +31,28 @@ namespace RtsDemo.AI
         int Index(int2 cell) => cell.y * width + cell.x;
         int2 Cell(int index) => new(index % width, index / width);
 
+        // 普通守军从防区内回查上次目视处。只看固定障碍，短暂绕过同伴不改变目的地。
+        internal static int2 ObservationPost(DoctrineContext c, FriendlyUnit unit, float2 site, float2 lastSeen,
+            int2 fallback)
+        {
+            var origin = c.Cell(site);
+            float best = float.PositiveInfinity;
+            for (int y = -Radius; y <= Radius; y++)
+            for (int x = -Radius; x <= Radius; x++)
+            {
+                var cell = origin + new int2(x, y);
+                if (math.any(cell < 0) || math.any(cell >= c.Map.Value.Size)) continue;
+                var center = c.Center(cell);
+                float distance = math.distancesq(center, lastSeen);
+                if (distance >= best || math.distance(center, site) > Radius * c.Map.Value.CellSize ||
+                    !c.Free(unit.Definition, center, structuresOnly: true) ||
+                    math.any(DoctrinePlanning.ReachableGoal(c, unit, cell) != cell)) continue;
+                fallback = cell;
+                best = distance;
+            }
+            return fallback;
+        }
+
         internal bool Estimate(DoctrineContext c, FriendlyUnit unit, float2 center, out int2 goal, out float seconds)
         {
             var position = unit.Pose.Position;

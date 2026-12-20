@@ -300,6 +300,41 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void DefenderChecksLastSightFromInsideTheSiteEvenAfterAShortDetour()
+        {
+            using var g = Battle();
+            // 西缘接令，敌人最后在东缘以外出现。之后只剩匿名回波。
+            g.Place(g.Units[2], 62, 26);
+            See(g, x: 94);
+            g.Ai.Update();
+            var guard = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.OnSite);
+            int2? goal = null;
+            foreach (float y in new[] { 26f, 28f, 26f })
+            {
+                g.Step(15);
+                g.Place(g.Units[2], 62, y);
+                See(g, x: 110, mask: IntelMask.Radar);
+                g.Ai.Update();
+                var order = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == guard.Actor);
+                Assert.That((order.Task, order.Reason, order.Choice.Wave), Is.EqualTo(
+                    (AtlasTacticalTask.Support, AtlasTacticalReason.LastSeen, guard.RequestId)));
+                Assert.That(order.Choice.Observation.Position, Is.EqualTo(new float2(94, 26)));
+                var post = ((float2)order.Goal + .5f) * g.Map.CellSize;
+                Assert.That(math.distance(post, guard.Site), Is.LessThanOrEqualTo(3 * g.Map.CellSize));
+                Assert.That(post.x, Is.GreaterThan(guard.Site.x));
+                goal ??= order.Goal;
+                Assert.That(order.Goal, Is.EqualTo(goal.Value), "绕行越过边界半格，不能立即改回原到场地点。");
+                Assert.That(Rows<AtlasSupportEvent>(g), Is.Empty);
+            }
+            var state = g.State;
+            state.Tick = 15 * MatchState.TickRate;
+            g.Manager.SetComponentData(g.Match, state);
+            g.Ai.Update();
+            var ending = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Released);
+            Assert.That((ending.RequestId, ending.Reason), Is.EqualTo((guard.RequestId, AtlasTacticalReason.LostContact)));
+        }
+
+        [Test]
         public void RealHomeGuardStaysAtTheBaseAndLosingItRecallsTheLastFighter()
         {
             using var g = Battle();
