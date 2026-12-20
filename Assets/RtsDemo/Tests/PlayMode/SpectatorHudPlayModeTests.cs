@@ -1202,6 +1202,84 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DuelLedgerFitsThreeDigitCountsAndLeavesVictoryButtonsReachable()
+        {
+            // 天狼星峡湾种子 17 的首局战报。短时交火的个位数统计不足以发现文字被裁切。
+            var report = new SpectatorTelemetrySnapshot
+            {
+                MapPreset = MapPreset.CanisFjord, Seed = 17, Tick = 27487, Finished = true, WinningTeam = 1,
+                TeamAlpha = new TeamTelemetrySnapshot { Seats = 1, EliminatedSeats = 1 },
+                TeamBravo = new TeamTelemetrySnapshot { Seats = 1, TeamIndex = 1, LiveCores = 1 }
+            };
+            report.Seats[0] = Result(0, 0, 303, 304, 341, 48280.44, 12898.4, 505.9, 2724.31, 59609.2);
+            report.Seats[4] = Result(4, 1, 512, 341, 295, 46235.44, 20311.73, 289.1, 1725.03, 86195.2);
+            foreach (var (width, height) in new[] { (1280, 720), (1920, 1080), (2560, 1440), (2560, 1600) })
+            {
+                TearDown();
+                // 与实机取证一致，保留 UI Toolkit 裁切需要的模板缓冲。
+                var hud = CreateHudAtResolution(width, height, depthBits: 24);
+                clonedSettings.clearColor = true;
+                yield return null;
+                hud.ApplySnapshot(report);
+                for (int i = 0; i < 7; i++) yield return null;
+                CaptureMarker("RTS_DUEL_CAPTURE", $"ledger-{width}x{height}.png");
+                var root = hud.Root;
+                Assert.That(hud.IsAnalyticsDrawerOpen, Is.True);
+                Assert.That(root.Q<Label>("meta-map-label").text, Is.EqualTo("1v1 · Canis Fjord"));
+                Assert.That(root.Q<Label>("victory-settings").text, Does.StartWith("1v1 · Canis Fjord"));
+                Assert.That(root.Q<Label>("ledger-row-0-land").text, Is.EqualTo("303 / 304 / 341"));
+                Assert.That(root.Q<Label>("ledger-row-4-land").text, Is.EqualTo("512 / 341 / 295"));
+                var drawer = root.Q("analytics-drawer-host").worldBound;
+                AssertInside(root.worldBound, drawer, "ledger");
+                AssertNoOverlap(drawer, root.Q("victory-banner").worldBound, "ledger vs victory");
+                foreach (var name in new[] { "victory-config-btn", "victory-rematch-btn" })
+                {
+                    var button = root.Q<Button>(name);
+                    Assert.That(button.enabledInHierarchy, Is.True, name);
+                    Assert.That(button.panel.Pick(button.worldBound.center), Is.SameAs(button), name);
+                    AssertFits(button);
+                }
+                foreach (string row in new[] { "ledger-col-header", "ledger-row-0", "ledger-row-4" })
+                {
+                    foreach (var label in root.Q(row).Children().OfType<Label>())
+                    {
+                        AssertInside(drawer, label.worldBound, $"{row} {label.text}");
+                        AssertFits(label);
+                    }
+                }
+
+                void AssertFits(TextElement element)
+                {
+                    var size = element.MeasureTextSize(element.text, 0, VisualElement.MeasureMode.Undefined,
+                        0, VisualElement.MeasureMode.Undefined);
+                    string context = $"{width}x{height} {element.name} {element.text}";
+                    TestContext.WriteLine($"{context} {size.x:R} / {element.contentRect.width:R}");
+                    Assert.That(element.isElided, Is.False, context);
+                    Assert.That(size.x, Is.Positive, context);
+                    Assert.That(size.x, Is.LessThanOrEqualTo(element.contentRect.width), context);
+                }
+            }
+
+            static SeatTelemetrySnapshot Result(byte seat, byte team, int built, int lost, int killed, double damage,
+                double mined, double reclaimed, double losses, double energy) =>
+                new()
+                {
+                    Enabled = true, Faction = Faction.Atlas, SeatIndex = seat, TeamIndex = team,
+                    LiveCores = team == 1 ? 1 : 0, Eliminated = team == 0,
+                    Economy = new SeatEconomy
+                    {
+                        UsesEnergy = true, TotalMassGenerated = mined, TotalMassReclaimed = reclaimed,
+                        TotalMassOverflowLoss = losses, TotalEnergyGenerated = energy
+                    },
+                    Ledger = new SeatLedger
+                    {
+                        SeatIndex = seat, Killed = killed, Lost = lost, TotalDamageDealt = damage,
+                        Land = new DomainForceCounters { Built = built, Lost = lost, Killed = killed }
+                    }
+                };
+        }
+
+        [UnityTest]
         public IEnumerator UnresolvedReportKeepsTeamPrivacyAndHidesVictory()
         {
             var hud = CreateHudAtResolution(1920, 1080);
@@ -1840,9 +1918,10 @@ namespace RtsDemo.Tests.PlayMode
             finally { Directory.Delete(directory, true); }
         }
 
-        private SpectatorHudController CreateHudAtResolution(int width, int height, Camera battlefield = null)
+        private SpectatorHudController CreateHudAtResolution(int width, int height, Camera battlefield = null,
+            int depthBits = 0)
         {
-            targetTexture = new RenderTexture(width, height, battlefield == null ? 0 : 24, RenderTextureFormat.ARGB32);
+            targetTexture = new RenderTexture(width, height, battlefield == null ? depthBits : 24, RenderTextureFormat.ARGB32);
             targetTexture.Create();
             if (battlefield != null) battlefield.targetTexture = targetTexture;
 

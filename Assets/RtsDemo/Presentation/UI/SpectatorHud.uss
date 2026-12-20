@@ -1021,6 +1021,12 @@
     flex-direction: column;
 }
 
+/* Keep the headers and all twelve data columns inside the drawer, including at 720p. */
+.ledger-group-cell, .ledger-hdr-cell, .ledger-cell {
+    margin-left: 0;
+    margin-right: 0;
+}
+
 .ledger-group-header {
     height: 16px;
     flex-direction: row;
@@ -1056,7 +1062,8 @@
 
 .ledger-group-cell--forces {
     flex-grow: 5;
-    flex-basis: 410px;
+    flex-basis: 550px;
+    flex-shrink: 0;
     color: var(--palette-energy-accent);
 }
 
@@ -1074,7 +1081,7 @@
     -unity-font-style: bold;
     color: var(--palette-ui-text-muted);
     -unity-text-align: middle-right;
-    padding: 0 5px;
+    padding: 0 2px;
     white-space: nowrap;
     overflow: hidden;
 }
@@ -1114,7 +1121,7 @@
 .ledger-cell {
     font-size: 11px;
     color: var(--palette-ui-text-secondary);
-    padding: 0 5px;
+    padding: 0 2px;
     white-space: nowrap;
     overflow: hidden;
     -unity-text-align: middle-right;
@@ -1235,7 +1242,8 @@
 
 .ledger-col-domain {
     flex-grow: 1;
-    flex-basis: 82px;
+    flex-basis: 110px;
+    flex-shrink: 0;
 }
 
 .ledger-col-domain--first {
