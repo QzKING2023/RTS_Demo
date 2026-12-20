@@ -132,6 +132,7 @@ namespace RtsDemo.Tests.PlayMode
                     .Select(entry => entry.Event).Where(e => e.Task == AtlasTacticalTask.Support).ToArray();
                 Assert.That(reports.Count(e => e.EventKind == AiEventKind.Support), Is.EqualTo(team < 0 ? 6 : 3));
                 Assert.That(reports.Count(e => e.EventKind == AiEventKind.TacticalAssignment), Is.EqualTo(team < 0 ? 2 : 1));
+                Assert.That(reports.Count(e => e.EventKind == AiEventKind.ObjectiveAssigned), Is.EqualTo(team < 0 ? 2 : 1));
                 foreach (var e in reports)
                 {
                     if (team >= 0) Assert.That(e.TeamIndex, Is.EqualTo(team));
@@ -140,7 +141,7 @@ namespace RtsDemo.Tests.PlayMode
                     var row = hud.Root.Q($"doctrine-event-row-{e.Sequence}");
                     var detail = row.Q<Label>(className: "event-detail");
                     Assert.That(detail.text, Does.Contain("Request 1").And.Not.Contain("Wave").And.Not.Contain("Route"));
-                    if (e.EventKind == AiEventKind.TacticalAssignment) continue;
+                    if (e.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned) continue;
                     Assert.That(row.Q<Label>(className: "event-kind-pill").text, Is.EqualTo("Allied support"));
                     var phase = (AtlasSupportPhase)e.Route;
                     if (phase == AtlasSupportPhase.Requested)

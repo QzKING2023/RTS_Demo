@@ -110,7 +110,8 @@ namespace RtsDemo.AI
             };
             var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
             bool written = c.Commands.MoveIfChanged(unit, choice.Goal, objective,
-                choice.HasDestination ? choice.Destination : null);
+                choice.HasDestination ? choice.Destination : null,
+                choice.Task == AtlasTacticalTask.Support ? choice.Wave : 0);
             if (tracing)
                 c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
                 {

@@ -61,6 +61,9 @@ namespace RtsDemo.Tests
             Assert.That((dispatch.Seat, dispatch.Actor, dispatch.Choice.Wave),
                 Is.EqualTo(((byte)0, 3u, calls[0].Wave)));
             Assert.That(dispatch.Written, Is.True);
+            var order = g.Events.Single(x => x.EventKind == AiEventKind.ObjectiveAssigned && x.ActorSimId == dispatch.Actor);
+            Assert.That((order.Task, order.Wave, order.TargetCell),
+                Is.EqualTo((AtlasTacticalTask.Support, calls[0].Wave, dispatch.Command.GoalCell)));
             Assert.That(dispatch.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[2])));
             Assert.That(dispatch.Command.GoalCell.x, Is.GreaterThan(7));
             var option = Rows<AtlasTacticalOption>(g).Single(row =>

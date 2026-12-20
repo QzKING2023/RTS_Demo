@@ -27,7 +27,7 @@
 
 ## 逐刻复核
 
-普通入口的 `AiDoctrineEvent` 中，`EventKind = Support` 时，`Wave` 是请求号，`Route` 是 `AtlasSupportPhase`，`TargetCell` 是受援防区。战术分配用 `Task = Support` 和同一个 `Wave` 对应请求。详细复核时在开局后调用 `AtlasTacticalTrace.Attach(manager, match)`，每次仿真结束后立即读取同一实体的缓冲。下一刻开始会清空这些额外记录。决策不读取它们。
+普通入口的 `AiDoctrineEvent` 中，`EventKind = Support` 时，`Wave` 是请求号，`Route` 是 `AtlasSupportPhase`，`TargetCell` 是受援防区。战术分配和实际移动指令都用 `Task = Support` 及同一个 `Wave` 对应请求。前者记录任务目的地，后者可能指向途经格。详细复核时在开局后调用 `AtlasTacticalTrace.Attach(manager, match)`，每次仿真结束后立即读取同一实体的缓冲。下一刻开始会清空这些额外记录。决策不读取它们。
 
 | 记录 | 核对方法 |
 | --- | --- |
