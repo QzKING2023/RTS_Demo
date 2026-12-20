@@ -1,6 +1,6 @@
 # 按席位复盘 Atlas 多人对局
 
-本页说明[多人对局复盘与核对](https://github.com/QzKING2023/RTS_Demo/issues/117)的测试入口和记录。要看观战面板怎样读求援，先看[队友求援](allied-support.md)。下列原始文件供赛后核对，包含双方实际位置和战果，不提供给决策或单队观战。
+本页说明[多人对局复盘与核对](https://github.com/QzKING2023/RTS_Demo/issues/117)的测试入口和记录。[大部队通行和残局搜索](https://github.com/QzKING2023/RTS_Demo/issues/119)沿用这套记录，增加西顿地峡 4v4 配置。要看观战面板怎样读求援，先看[队友求援](allied-support.md)。下列原始文件供赛后核对，包含双方实际位置和战果，不提供给决策或单队观战。
 
 ## 单独运行一场
 
@@ -12,7 +12,9 @@ python scripts/ai_checks.py allies --scale 3 --seed 73 --ticks 1200 --dry-run
 python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 ```
 
-每队两席固定伊西斯火山口湾，每队三席固定交火运河。两图均为全 Atlas 普通开局，正式种子为 17、73，另用 42、20261218 复查。一次只跑一场。可用 `--out` 指定尚不存在的目录，默认在 `Builds/AI-checks` 下分场保存。打开 `run.json` 看提交、工作树状态、场次和检查结果，再到 `records` 查看原始记录。表中席位和队伍均从零开始。第一队使用席位 0、1，第二队使用席位 4、5。每队三席时再加席位 2、6。
+每队两席固定伊西斯火山口湾，每队三席固定交火运河，每队四席固定西顿地峡。均为全 Atlas 普通开局。表中席位和队伍从零开始，第一队从席位 0 起，第二队从席位 4 起。西顿地峡使用全部八席，沿用原图出生位置与矿点。**第六份规格只接入配置，未运行整局。** 选择四席也须另有明确的专项安排，并先确认所需时间能放进额度。
+
+入口接受种子 17、73、42、20261218，一次只跑一场。可用 `--out` 指定尚不存在的目录，默认在 `Builds/AI-checks` 下分场保存。打开 `run.json` 看提交、工作树状态、场次和检查结果，再到 `records` 查看原始记录。
 
 普通入口先运行到仿真正式结算或第 216,000 刻。固定批量入口以同图同种子重跑。指定更短的 `--ticks` 只算诊断，即使提前决出胜负也不算完整验收。常规 EditMode 的 `AtlasAlliedReplayTests.CompareBothEntries` 默认只检查前 600 刻，另有独立的受控反例。不能用常规回归或短局抵扣正式八场。
 
@@ -33,6 +35,12 @@ python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 5. 遇到 `Takeover`，`previous_owner` 是已出局的原责任席位，`requester` 是发起接替的幸存席，`Accepted` 行的 `seat` 是实际派遣席位。`parent` 关联本队已关闭的原求援。若原核心所在防区此前没有关联请求，此值为零，可按原席位和防区坐标查 `assets.csv` 与 `cores.csv`。
 6. 核对同轮改派时，先按撤回前的任务归属复算 `available`，排除续派原任务的候选。再按当轮实际分配的 `Defend` 和 `HomeGuard` 逐一检查接受与拒绝行的 `retained`。战术改派沿用原目标格和精确落点时，`written` 为假，只有任务变化。实际改写移动命令才会在 `actions.csv` 出现 `ObjectiveAssigned`。
 7. 正式判胜后，仍有承诺时先查 `Released`，再按请求查 `Closed`，终局理由为 `MatchFinished`。当刻开火仍归发射时的任务。短局或未决停止时，未结束的请求可以继续开放。
+
+## 核对分流、接应和残局搜索
+
+用 `routes.csv` 的原因列区分后车绕行（`DivertTraffic`）、后方接应（`ReinforceFront`）和搜索存活对手（`SearchSurvivors`）。按同一席位、成员、时刻和候选序号回查 `options.csv`。先比较计划目的地与实际指令，再从 `candidate.csv` 中核对这个人接下来走到了哪里。前锋和接应成员是否实际开火、打中谁，要查 `shots.csv`。
+
+用 `summary.csv` 的出局时刻与随后各席的搜索任务对照。查探地点只表示部队准备去那里查看。另查本队当时的 `intel.csv`，才能判断是否已经目视确认了对手。
 
 ## 查清一次停产或等待
 

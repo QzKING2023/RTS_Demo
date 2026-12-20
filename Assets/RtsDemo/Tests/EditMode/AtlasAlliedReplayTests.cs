@@ -69,25 +69,46 @@ namespace RtsDemo.Tests
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
 
+        [Test]
+        public void FourPerTeamKeepsAllEightOrdinaryAtlasSeatsOnSetons()
+        {
+            var config = ReplayConfig(4, 42);
+            Assert.That(config.MapPreset, Is.EqualTo(MapPreset.SetonsIsthmus));
+            Assert.That(config.GetAiControlledSeatIndices(), Is.EqualTo(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7 }));
+            foreach (var seat in config.Seats)
+            {
+                Assert.That(seat.Faction, Is.EqualTo(Faction.Atlas));
+                Assert.That(seat.TeamIndex, Is.EqualTo(seat.SeatIndex / 4));
+            }
+        }
+
+        static MatchLaunchConfig ReplayConfig(int scale, uint seed)
+        {
+            Assert.That(scale, Is.InRange(2, 4));
+            Assert.That(new[] { 17u, 73u, 42u, 20261218u }, Does.Contain(seed));
+            var map = MapPresetSpec.RecommendedCompetitiveForSeats(scale);
+            var opening = MatchLaunchConfig.CreateDefault(scale, map, seed).AtlasOpening;
+            Assert.That(opening, Is.EqualTo(AtlasOpeningVersion.Encounters));
+            // 沿用原图出生点、矿点坐标和普通席位安排，西顿地峡也不启用加速场景。
+            var config = AtlasOpeningFixture.Config(scale, seed, opening);
+            Assert.That(config.MapPreset, Is.EqualTo(map));
+            Assert.That(config.Scenario, Is.Null);
+            Assert.That(config.TestMapOverride, Is.Null);
+            Assert.That(config.Validate(out var error), Is.True, error);
+            return config;
+        }
+
         static void Run(string root, int scale, uint seed, int limit)
         {
-            Assert.That(scale, Is.InRange(2, 3));
-            Assert.That(new[] { 17u, 73u, 42u, 20261218u }, Does.Contain(seed));
+            var config = ReplayConfig(scale, seed);
             Assert.That(limit, Is.InRange(1, Limit));
             Assert.That(Directory.Exists(root), Is.False, "请指定新的单局记录目录。");
             Directory.CreateDirectory(root);
             MatchState end;
             try
             {
-                var map = scale == 2 ? MapPreset.IsisCaldera : MapPreset.CrossfireCanal;
-                var opening = MatchLaunchConfig.CreateDefault(scale, map, seed).AtlasOpening;
-                Assert.That(opening, Is.EqualTo(AtlasOpeningVersion.Encounters));
-                // 沿用前四份规格的原图坐标校验、真实单位目录和普通席位安排。
-                var config = AtlasOpeningFixture.Config(scale, seed, opening);
-                Assert.That(config.MapPreset, Is.EqualTo(map));
-                Assert.That(config.Scenario, Is.Null);
-                Assert.That(config.TestMapOverride, Is.Null);
-                Assert.That(config.Validate(out var error), Is.True, error);
+                var map = config.MapPreset;
+                var opening = config.AtlasOpening;
                 var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
                 Assert.That(catalog, Is.Not.Null);
                 TestContext.WriteLine($"allies,{map},{seed},{scale},{opening},{AtlasSupport.Version},{limit}");

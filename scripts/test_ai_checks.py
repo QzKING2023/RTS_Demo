@@ -93,8 +93,12 @@ class TrialTest(unittest.TestCase):
             checks.run(args)
         self.assertIn("IsisCaldera", log.getvalue())
         self.assertIn("216000", log.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            checks.run(type("Args", (args,), {"scale": 4}))
+        self.assertIn("SetonsIsthmus", log.getvalue())
+        self.assertIn("4v4", log.getvalue())
         self.assertFalse(args.out.exists())
-        for key, value in (("scale", 4), ("seed", 43), ("ticks", 216001),
+        for key, value in (("scale", 1), ("scale", 5), ("seed", 43), ("ticks", 216001),
                            ("candidate", "LegacyC0"), ("baseline", "Encounters"), ("case", "basin")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 checks.run(type("Args", (args,), {key: value}))

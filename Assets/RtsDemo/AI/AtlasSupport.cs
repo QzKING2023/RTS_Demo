@@ -166,19 +166,19 @@ namespace RtsDemo.AI
             if (pending.Count == 0) return;
             var c = pending[0].Context;
             var seats = c.Manager.GetBuffer<SeatState>(c.Match, true);
-            int live = 0, teamSize = 0;
+            // 开局已校验两队人数相同，出局后席位仍保留在名单里。
+            bool fourPerTeam = seats.Length == 8;
+            int live = 0;
             bool opponentEliminated = false;
             foreach (var seat in seats)
             {
                 if (seat.TeamIndex == c.Seat.TeamIndex)
                 {
-                    teamSize++;
                     if (seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
                 }
                 // 对手只公开席位出局公告。摧毁一座核心并不等于该席出局。
-                else if (seat.EliminationTick != 0) opponentEliminated = true;
+                else if (fourPerTeam && seat.EliminationTick != 0) opponentEliminated = true;
             }
-            bool fourPerTeam = teamSize == 4 && seats.Length == 8;
             bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
 
             // 停供可能让一席提前决策。用同一份队伍目视复核其他席位已公开的请求，
@@ -251,7 +251,6 @@ namespace RtsDemo.AI
             {
                 // 拒绝求援本身不改变留在本席的单位的任务。
                 if (KeepsGuard(d)) KeepGuard(d);
-                // 按开局编制判断规模，途中有队友出局也保留原来的调度规则。
                 d.FourPerTeam = fourPerTeam;
                 d.LiveAllyMask = live;
                 d.OpponentEliminated = opponentEliminated;

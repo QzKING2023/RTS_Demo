@@ -17,7 +17,7 @@ import spec_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLIES = ("AtlasAlliedReplayTests.CompareBothEntries",)
-ALLIED_MAPS = {2: "IsisCaldera", 3: "CrossfireCanal"}
+ALLIED_MAPS = {2: "IsisCaldera", 3: "CrossfireCanal", 4: "SetonsIsthmus"}
 ALLIED_SEEDS = (17, 73, 42, 20261218)
 ALLIED_LIMIT = 216000
 QUICK = (
@@ -220,7 +220,7 @@ def run(args):
     if args.profile == "allies":
         if (args.scale not in ALLIED_MAPS or args.seed not in ALLIED_SEEDS or
                 any(getattr(args, key, None) is not None for key in ("case", "candidate", "baseline"))):
-            raise ValueError("多人对局需固定原图、普通策略、每队 2 或 3 席，以及种子 17、73、42 或 20261218。")
+            raise ValueError("多人对局需固定原图、普通策略、每队 2 至 4 席，以及种子 17、73、42 或 20261218。")
         limit = ALLIED_LIMIT if args.ticks is None else args.ticks
         if not 1 <= limit <= ALLIED_LIMIT:
             raise ValueError("多人对局的观察范围为 1～216000 刻。")

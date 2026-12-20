@@ -38,6 +38,9 @@ namespace RtsDemo.Tests
             positions = files.Table("supportPositions", "tick,team,id,seat,actor,accepted,x,y,fromOrigin,fromSite,inside,alive");
         }
 
+        static bool RecordManeuver(AtlasTacticalReason reason) => reason is
+            AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors;
+
         void Tactics(uint tick)
         {
             foreach (var a in Rows<AtlasTacticalObservation>())
@@ -58,8 +61,9 @@ namespace RtsDemo.Tests
                     availableByRequest.TryGetValue(key, out int available);
                     availableByRequest[key] = available + 1;
                 }
-                // 全部候选参与逐刻比较。额外保留支援和侦察路线的可查原文，包括被排除的人选。
-                if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute) continue;
+                // 全部候选参与逐刻比较。分流、接应和残局搜索也能按序号查回当时的选择。
+                if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute &&
+                    !RecordManeuver(o.Reason)) continue;
                 var a = o.Observation;
                 options.WriteLine(Invariant($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
             }
@@ -119,7 +123,7 @@ namespace RtsDemo.Tests
                 activityBySeat[d.Seat].Assign(d);
                 var goal = d.Command.GoalCell;
                 candidate.WriteLine(Invariant($"order,{tick},{d.Seat},{d.Actor},{d.Task},{d.Reason},{c.Wave},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y}"));
-                if (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol) continue;
+                if (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol && !RecordManeuver(d.Reason)) continue;
                 var old = d.Previous;
                 routes.WriteLine(Invariant($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R}"));
             }
