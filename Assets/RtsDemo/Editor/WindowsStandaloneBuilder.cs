@@ -23,6 +23,11 @@ namespace RtsDemo.Editor
                 locationPathName = output, target = BuildTarget.StandaloneWindows64,
                 options = development ? BuildOptions.Development : BuildOptions.None });
             if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Build " + report.summary.result);
+            if (Array.IndexOf(args, "-atlasCandidate") >= 0)
+            {
+                var data = Path.Combine(Path.GetDirectoryName(output), Path.GetFileNameWithoutExtension(output) + "_Data");
+                File.WriteAllText(Path.Combine(data, "build-guid.txt"), report.summary.guid.ToString().ToLowerInvariant());
+            }
         }
     }
 }

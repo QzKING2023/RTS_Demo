@@ -79,11 +79,20 @@ namespace RtsDemo.Presentation
         {
             evidence = null;
             int index = -1;
+            int seats = 0;
             for (int i = 0; i < args.Length; i++)
             {
                 string token = args[i];
                 if (!token.StartsWith("-", StringComparison.Ordinal)) continue;
                 string key = token.TrimStart('-').Split('=', ':')[0];
+                if (key.Equals("atlasSeatsPerTeam", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (token != "-atlasSeatsPerTeam" || seats != 0 || i + 1 >= args.Length ||
+                        !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out seats) ||
+                        seats is < 1 or > 4 || i + 2 < args.Length && !args[i + 2].StartsWith("-", StringComparison.Ordinal))
+                        throw new ArgumentException("Use -atlasSeatsPerTeam <1-4> exactly once with -atlasDuel.");
+                    continue;
+                }
                 if (key.Equals("atlasDuelEvidence", StringComparison.OrdinalIgnoreCase))
                 {
                     if (token != "-atlasDuelEvidence" || evidence != null || i + 1 >= args.Length ||
@@ -102,8 +111,8 @@ namespace RtsDemo.Presentation
                     throw new ArgumentException("Use -atlasDuel <seed> exactly once.");
                 index = i;
             }
-            if (index < 0 && evidence != null)
-                throw new ArgumentException("-atlasDuelEvidence requires -atlasDuel <seed>.");
+            if (index < 0 && (evidence != null || seats != 0))
+                throw new ArgumentException("-atlasDuelEvidence and -atlasSeatsPerTeam require -atlasDuel <seed>.");
             if (index < 0) return null;
             if (Array.IndexOf(args, "-benchmark4v4") >= 0)
                 throw new ArgumentException("-atlasDuel cannot be combined with -benchmark4v4.");
@@ -111,7 +120,7 @@ namespace RtsDemo.Presentation
                 !uint.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out uint duelSeed) ||
                 index + 2 < args.Length && !args[index + 2].StartsWith("-", StringComparison.Ordinal))
                 throw new ArgumentException("Expected -atlasDuel <seed> with an unsigned 32-bit decimal seed.");
-            return MatchLaunchConfig.CreateAtlasDuel(duelSeed);
+            return MatchLaunchConfig.CreateAtlasMatch(seats == 0 ? 1 : seats, duelSeed);
         }
 
         private void OnEnable()

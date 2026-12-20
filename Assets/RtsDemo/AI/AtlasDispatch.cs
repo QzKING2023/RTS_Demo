@@ -12,7 +12,7 @@ namespace RtsDemo.AI
         internal readonly AtlasTacticalMemory Memory;
         internal FriendlyUnit HomeGuard;
         internal bool RecalledHome, HomeAtRisk;
-        internal bool FourPerTeam, OpponentEliminated;
+        internal bool MultipleFronts, OpponentEliminated;
         internal int LiveAllyMask;
         internal int Defenders;
         internal readonly List<FriendlyUnit> Members = new();
@@ -114,7 +114,8 @@ namespace RtsDemo.AI
             var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
             bool written = c.Commands.MoveIfChanged(unit, choice.Goal, objective,
                 choice.HasDestination ? choice.Destination : null,
-                choice.Task == AtlasTacticalTask.Support ? choice.Wave : 0);
+                choice.Task == AtlasTacticalTask.Support ? choice.Wave : 0,
+                choice.Reason == AtlasTacticalReason.PatrolCore ? choice.Observation.Position : null);
             if (tracing)
                 c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
                 {

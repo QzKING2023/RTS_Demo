@@ -33,6 +33,7 @@ namespace RtsDemo.Presentation
             public string Name, Match, View, Sha256, Clock;
             public uint Tick, HudTick;
             public int Frame, CameraFrame, Team;
+            public int FocusSeat = -1;
             public float Speed, X, Y;
             public bool Paused;
             public string Title, Settings, Alpha, Bravo;
@@ -198,15 +199,16 @@ namespace RtsDemo.Presentation
             for (int number = 1; number <= 2; number++)
             {
                 while (!match.Finished && match.Tick < 1800 &&
-                       (match.Tick < 600 || match.Seats[0].Mined == 0 || match.Seats[1].Mined == 0))
+                       (match.Tick < 600 || Array.Exists(match.Seats, s => s.Mined == 0)))
                     yield return rendered;
-                Require(match.Seats[0].Mined > 0 && match.Seats[1].Mined > 0, "未观察到双方采矿收入。");
+                Require(Array.TrueForAll(match.Seats, s => s.FirstIncome is > 0 and <= 1800),
+                    "仍有席位在第一分钟未获得采矿收入。");
                 Capture("mining");
                 if (number == 1)
                 {
                     Submit("intel-bravo-btn");
                     Submit("view-near-btn");
-                    Focus(match.Seats[1]);
+                    Focus(match.Seats[match.SeatsPerTeam]);
                     // 切换队伍和缩放后，先等 ECS 表现系统刷新单位，再让相机绘制。
                     yield return rendered;
                     yield return rendered;
@@ -215,21 +217,24 @@ namespace RtsDemo.Presentation
                     Submit("view-map-btn");
                 }
                 Submit("intel-all-btn");
-                while (!match.Finished && (match.Seats[0].FirstLoss == 0 || match.Seats[1].FirstLoss == 0))
+                while (!match.Finished && (!Array.Exists(match.Seats, s => s.Team == 0 && s.FirstLoss > 0) ||
+                                          !Array.Exists(match.Seats, s => s.Team == 1 && s.FirstLoss > 0)))
                     yield return rendered;
+                Require(!match.Finished, "正式终局前未观察到双方战损。");
                 Capture("battle");
 
                 // 全知观战时将镜头移向实际受到攻击的核心。只移动镜头，不向对局写入目标。
-                while (!match.Finished && match.Seats[0].Health.Count == 1 && match.Seats[1].Health.Count == 1)
+                DuelMatchRecord.Seat damaged;
+                while ((damaged = Array.Find(match.Seats, s => s.Health.Count > 1 && s.LiveCores > 0)) == null &&
+                       !match.Finished)
                     yield return rendered;
-                if (!match.Finished)
-                {
-                    Submit("view-tactical-btn");
-                    Focus(match.Seats[0].Health.Count > 1 ? match.Seats[0] : match.Seats[1]);
-                    yield return rendered;
-                    yield return rendered;
-                    if (!match.Finished) Capture("core");
-                }
+                Require(!match.Finished, "终局前没有可供复核的核心受击画面。");
+                Submit("view-tactical-btn");
+                Focus(damaged);
+                yield return rendered;
+                yield return rendered;
+                Require(!match.Finished, "取景时对局已结算。");
+                Capture("core", damaged.Index);
                 Submit("intel-bravo-btn");
                 while (!match.Finished) yield return rendered;
                 yield return rendered;
@@ -261,11 +266,11 @@ namespace RtsDemo.Presentation
                 Capture("opening");
             }
             var first = report.Matches[0];
-            Require(first.Winner == match.Winner && first.Tick == match.Tick && first.Shots == match.Shots &&
-                    first.Seed == match.Seed && first.Coordinates == match.Coordinates &&
-                    JsonUtility.ToJson(first.Seats[0]) == JsonUtility.ToJson(match.Seats[0]) &&
-                    JsonUtility.ToJson(first.Seats[1]) == JsonUtility.ToJson(match.Seats[1]),
+            Require(first.Winner == match.Winner && first.Tick == match.Tick && first.Shots == match.Shots,
                 "重开后实机记录与首局不一致。");
+            for (int i = 0; i < match.Seats.Length; i++)
+                Require(JsonUtility.ToJson(first.Seats[i]) == JsonUtility.ToJson(match.Seats[i]),
+                    $"重开后 S{match.Seats[i].Index + 1} 的账目或核心变化与首局不一致。");
         }
 
         void StartRecording()
@@ -306,12 +311,15 @@ namespace RtsDemo.Presentation
         {
             var snapshot = hud.LatestSnapshot;
             Require(Playback.ObserverTeamIndex == team && camera.CurrentView == view &&
-                    snapshot.ObserverTeam == team && snapshot.Seats[team * 4].Enabled &&
-                    !snapshot.Seats[(1 - team) * 4].Enabled, "实际队伍视角或战略缩放不符。");
+                    snapshot.ObserverTeam == team, "实际队伍视角或战略缩放不符。");
+            for (int i = 0; i < MatchLaunchConfig.SeatCount; i++)
+                Require(snapshot.Seats[i].Enabled == (i / 4 == team && i % 4 < match.SeatsPerTeam),
+                    $"队伍视角下 S{i + 1} 的可见性不符。");
         }
 
         void CheckRestart()
         {
+            match.CheckOpening(report.Matches[0]);
             CheckTeam(1, SpectatorView.FullMap);
             Require(Playback.Speed == 4 && Time.timeScale == 4 && !Playback.IsPaused &&
                     !hud.IsMatchmakerOpen && !hud.IsAnalyticsDrawerOpen && camera.SelectedUnit == Entity.Null &&
@@ -329,11 +337,14 @@ namespace RtsDemo.Presentation
             Require(match.Winner is 0 or 1 && hud.LatestSnapshot.HasWinner && hud.LatestSnapshot.Tick == match.Tick &&
                     hud.LatestSnapshot.WinningTeam == match.Winner && hud.IsAnalyticsDrawerOpen &&
                     Root.Q("victory-banner").resolvedStyle.display == DisplayStyle.Flex, "未显示正式胜负和战报。");
-            var winner = match.Seats[match.Winner];
-            var loser = match.Seats[1 - match.Winner];
-            Require(winner.LiveCores == 1 && winner.Eliminated == 0 && winner.Health[^1].Health > 0 &&
-                    loser.LiveCores == 0 && loser.Eliminated == match.Tick && loser.Health[^1].Health == 0 &&
-                    Manager.HasComponent<Wreckage>(loser.Core), "最后一座指挥核心被毁与席位出局不符。");
+            foreach (var seat in match.Seats)
+            {
+                var actual = hud.LatestSnapshot.Seats[seat.Index];
+                Require(actual.Enabled && actual.TeamIndex == seat.Team && actual.LiveCores == seat.LiveCores &&
+                        actual.EliminationTick == seat.Eliminated && actual.Ledger.UnitsBuilt == seat.Built &&
+                        actual.Ledger.Lost == seat.Lost && actual.Ledger.Killed == seat.Killed &&
+                        actual.Ledger.TotalDamageDealt == seat.Damage, $"结算页 S{seat.Index + 1} 与逐刻账目不符。");
+            }
             foreach (string name in new[] { "victory-title", "victory-settings", "victory-alpha", "victory-bravo",
                          "victory-rematch-btn", "victory-config-btn" })
             {
@@ -378,12 +389,13 @@ namespace RtsDemo.Presentation
         }
 
         string Label(string name) => Root.Q<Label>(name).text;
-        void Capture(string name)
+        void Capture(string name, int focusSeat = -1)
         {
             if (!match.Finished)
                 Require(Root.Q("victory-banner").resolvedStyle.display == DisplayStyle.None, "未决时出现结算页。");
             string file = $"{report.Matches.Count}-{name}.png";
             var frame = Mark(file);
+            frame.FocusSeat = focusSeat;
             // 观战界面的 Update 先于本帧模拟推进。保留两者原值，不补帧、不暂停对齐。
             frame.HudTick = hud.LatestSnapshot.Tick;
             frame.Clock = Label("match-clock");

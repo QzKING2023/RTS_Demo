@@ -656,6 +656,7 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.WaitingForArrival => "Waiting for group",
                 AtlasTacticalReason.Ready => "Group ready",
                 AtlasTacticalReason.CoreInRange => "Core in range · Engage here",
+                AtlasTacticalReason.PatrolCore => "Patrol · Focus fire on visible core",
                 AtlasTacticalReason.LostContact => "Contact lost",
                 AtlasTacticalReason.InsufficientSupport => "Need support",
                 AtlasTacticalReason.Repelled => "Attack repelled",

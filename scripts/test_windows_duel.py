@@ -106,7 +106,7 @@ def main():
         duplicate = Path(tmp) / 'run'
         shutil.copytree(args.directory, duplicate)
         args.directory = duplicate
-        source = copy_reference(args, tmp) if args.reference else None
+        source = copy_reference(args, tmp) if args.scale == 1 and args.reference else None
         verify(args)
         evidence = duplicate / 'evidence'
         path = evidence / 'report.json'
@@ -124,6 +124,23 @@ def main():
 
         if source:
             damage_reference(args.reference, source, reject)
+
+        if args.scale > 1:
+            for label, change in [
+                ('不同构建', lambda x: x.update(Build='0' * 32)),
+                ('其他地图', lambda x: x['Matches'][0].update(Map='CanisFjord')),
+                ('缺失最后一席', lambda x: x['Matches'][0]['Seats'].pop()),
+                ('重开时改变协作版本', lambda x: x['Matches'][1].update(SupportVersion=0)),
+                ('重开时最后一席移位', lambda x: x['Matches'][1]['Seats'][-1].update(X=-1)),
+                ('出局时无残骸', lambda x: next(s for s in x['Matches'][0]['Seats']
+                    if s['Eliminated']).update(WreckTick=0)),
+                ('核心受击时选错席位', lambda x: next(e for e in x['Events']
+                    if e['Name'] == '1-core.png').update(FocusSeat=-1)),
+            ]:
+                mutated = deepcopy(original)
+                change(mutated)
+                path.write_text(json.dumps(mutated), encoding='utf-8')
+                reject(label)
 
         for label, change in [
             ('未决', lambda x: x.update(Status='Unresolved')),

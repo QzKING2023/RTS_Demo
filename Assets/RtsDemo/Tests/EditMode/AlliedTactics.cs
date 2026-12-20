@@ -33,13 +33,14 @@ namespace RtsDemo.Tests
         {
             support = files.Table("support", "tick,team,requester,seat,id,parent,kind,phase,reason,role,needed,available,retained,n,opened,seen,expires,est,actor,pt,sx,sy,x,y,ox,oy,gx,gy,seconds,previous_owner");
             options = files.Table("options", "tick,seat,n,actor,task,reason,eligible,wave,route,seconds,gx,gy,precise,dx,dy,observed,mask,history,ix,iy,vx,vy,unit,hp,height,mine,mx,my");
-            routes = files.Table("routes", "tick,seat,actor,wave,task,reason,x,y,gx,gy,ux,uy,observed,ix,iy,seconds,route,written,eligible,n,goal,precise,dx,dy,old,ox,oy,oldPrecise,odx,ody");
+            routes = files.Table("routes", "tick,seat,actor,wave,task,reason,x,y,gx,gy,ux,uy,observed,ix,iy,seconds,route,written,eligible,n,goal,precise,dx,dy,old,ox,oy,oldPrecise,odx,ody,focus,fx,fy,oldFocus,ofx,ofy");
             intel = files.Table("intel", "tick,seat,when,mask,unit,x,y,vx,vy,hp");
             positions = files.Table("supportPositions", "tick,team,id,seat,actor,accepted,x,y,fromOrigin,fromSite,inside,alive");
         }
 
         static bool RecordManeuver(AtlasTacticalReason reason) => reason is
-            AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors;
+            AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors or
+            AtlasTacticalReason.PatrolCore;
 
         void Tactics(uint tick)
         {
@@ -102,6 +103,10 @@ namespace RtsDemo.Tests
                     manager.HasComponent<LandOrder>(unit.Entity) && !manager.GetComponentData<LandOrder>(unit.Entity).Equals(d.Command))
                     throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的命令与席位 {d.Seat} 的候选 {c.Ordinal} 或实际下令不符。");
 
+                if (d.Command.FocusVisibleCore != (d.Reason == AtlasTacticalReason.PatrolCore) ||
+                    d.Command.FocusVisibleCore && (c.Observation.History || c.Observation.ObservedTick != tick - 1 ||
+                        (c.Observation.Mask & IntelMask.Optical) == 0 || !d.Command.CorePosition.Equals(c.Observation.Position)))
+                    throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的集火命令与当前目视不符。");
                 bool assigned = serving.TryGetValue(d.Actor, out var member);
                 if (assigned != (d.Task == AtlasTacticalTask.Support) ||
                     assigned && (c.Wave != member.Accepted.RequestId || d.Seat != member.Accepted.Seat))
@@ -125,7 +130,7 @@ namespace RtsDemo.Tests
                 candidate.WriteLine(Invariant($"order,{tick},{d.Seat},{d.Actor},{d.Task},{d.Reason},{c.Wave},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y}"));
                 if (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol && !RecordManeuver(d.Reason)) continue;
                 var old = d.Previous;
-                routes.WriteLine(Invariant($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R}"));
+                routes.WriteLine(Invariant($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R},{d.Command.FocusVisibleCore},{d.Command.CorePosition.x:R},{d.Command.CorePosition.y:R},{old.FocusVisibleCore},{old.CorePosition.x:R},{old.CorePosition.y:R}"));
             }
             if (movement.Count != 0) throw new InvalidDataException($"第 {tick} 刻有未被战术选择认领的支援指令。");
             foreach (var m in serving.Values)

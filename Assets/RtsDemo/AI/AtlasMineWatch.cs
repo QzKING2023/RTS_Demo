@@ -71,6 +71,9 @@ namespace RtsDemo.AI
             var reserves = d.Members.FindAll(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor);
             const int homeGuard = 4;
+            // 现役守军、援军与主力均已领命。先检查前线的射击机会，再用其他人补例行巡逻。
+            if (d.MultipleFronts && !d.HomeAtRisk && !d.RecalledHome && reserves.Count >= homeGuard + 2)
+                d.Memory.PatrolFire.Assign(d, reserves, homeGuard);
             // 上次出击受挫的记录可能早于这一轮集结。已有集结队时，先留出
             // 十五秒等侦察车补充。本席仍在应对基地或矿区的威胁时保留后备。
             bool needsPair = reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&

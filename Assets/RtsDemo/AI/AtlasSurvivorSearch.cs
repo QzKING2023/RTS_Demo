@@ -23,7 +23,7 @@ namespace RtsDemo.AI
 
         AtlasSurvivorSearch(int area) => paths = new AtlasRouteSearch(area);
 
-        internal static bool Enabled(AtlasDispatch d) => d.FourPerTeam && d.OpponentEliminated;
+        internal static bool Enabled(AtlasDispatch d) => d.MultipleFronts && d.OpponentEliminated;
         internal int2? CurrentGoal(uint tick) => assigned == tick ? goal : null;
 
         internal static bool Assign(AtlasDispatch d, FriendlyUnit unit, AtlasPatrol patrol = null)

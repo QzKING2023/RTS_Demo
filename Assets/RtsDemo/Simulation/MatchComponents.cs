@@ -46,7 +46,16 @@ namespace RtsDemo.Simulation
         public float2 Position;
         public float Mass;
     }
-    public struct LandOrder : IComponentData { public bool HasGoal; public int2 GoalCell; public bool HasDestination; public float2 Destination; }
+    public struct LandOrder : IComponentData
+    {
+        public bool HasGoal;
+        public int2 GoalCell;
+        public bool HasDestination;
+        public float2 Destination;
+        // 仅在这个位置仍能目视到核心时优先射击。没有可用于跨迷雾追踪的实体编号。
+        public bool FocusVisibleCore;
+        public float2 CorePosition;
+    }
     public struct WeaponState : IComponentData { public uint TargetId, NextFireTick; }
     public struct Projectile : IBufferElementData
     {

@@ -17,7 +17,7 @@ namespace RtsDemo.AI
         RouteUnconfirmed, RouteBlocked, RouteRisk, RouteConfirmed, Unreachable, Incompatible, TooLate,
         Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange,
         Intercepted, ResponderEliminated, RequesterEliminated, Expired, SiteLost, FactoryThreat, HomeGuard,
-        MatchFinished, DivertTraffic, ReinforceFront, SearchSurvivors
+        MatchFinished, DivertTraffic, ReinforceFront, SearchSurvivors, PatrolCore
     }
 
     // Signals and historical observations deliberately carry no entity key.

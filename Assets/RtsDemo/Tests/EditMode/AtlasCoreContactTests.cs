@@ -63,6 +63,155 @@ namespace RtsDemo.Tests
         [Test]
         public void CanalPatrolHitsExposedCore() => CheckCanalPatrol(Commander);
 
+        // 沿用先前两车接敌的站位，补上原图其余四席。只有乙队 S7 参与调度。
+        static CombatTestWorld CanalTeam(int guns = 2)
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3);
+            var roster = new ushort[] { 101, 113 }.Concat(Enumerable.Repeat((ushort)102, 16)).ToArray();
+            var game = new CombatTestWorld(map.BuildBlueprint(), new MatchSetup { Seats = new[]
+            {
+                CombatTestWorld.Funded(0, 15, 73, 101, 110, 106),
+                CombatTestWorld.Funded(1, 28, 42, 101),
+                CombatTestWorld.Funded(2, 15, 16, 101),
+                CombatTestWorld.Funded(4, 108, 16, 101),
+                CombatTestWorld.Funded(5, 95, 47, 101),
+                CombatTestWorld.Funded(6, 108, 73, roster)
+            } });
+            game.EnableAi(73, 6);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Step(14);
+            Station(game, 0, new float2(62, 294));
+            Station(game, 1, new float2(66, 298));
+            Station(game, 2, new float2(62, 302));
+            Station(game, 9, new float2(63.3471832f, 302.087769f));
+            if (guns >= 2) Station(game, 10, new float2(62, 306.9f));
+            if (guns >= 4)
+            {
+                Station(game, 11, new float2(58, 302));
+                Station(game, 12, new float2(66, 306));
+            }
+            for (int i = 9; i < 9 + guns; i++)
+                game.Manager.SetComponentData(game.Units[i], new WeaponState { NextFireTick = 20 });
+            game.Step();
+            game.StepAiFull();
+            return game;
+        }
+
+        [Test]
+        public void CanalPairHoldsAndFiresAtTheVisibleCoreThroughNormalShieldResolution()
+        {
+            using var game = CanalTeam();
+            var orders = Trace<AtlasTacticalDecision>(game).Where(d => d.Reason == AtlasTacticalReason.PatrolCore).ToArray();
+            CollectionAssert.AreEquivalent(new uint[] { 10, 11 }, orders.Select(d => d.Actor));
+            foreach (var d in orders)
+            {
+                Assert.That(d.Choice.Observation.UnitId, Is.EqualTo(101));
+                Assert.That(d.Choice.Observation.Mask.HasFlag(IntelMask.Optical), Is.True);
+                Assert.That(d.Command.Destination, Is.EqualTo(d.Position));
+                Assert.That(d.Command.FocusVisibleCore, Is.True);
+                Assert.That(d.Command.CorePosition, Is.EqualTo(new float2(62, 294)));
+            }
+            Assert.That(game.Manager.GetComponentData<EndgameCoreFocus>(game.Match).BySeat[6], Is.Zero);
+            var shots = new System.Collections.Generic.HashSet<uint>();
+            var shooters = new System.Collections.Generic.HashSet<uint>();
+            uint intercepted = 0, hit = 0;
+            // 不固定车位、不停用敌方武器。逐弹确认先发生护盾拦截，再发生核心扣血。
+            while (game.State.Tick < 240 && hit == 0)
+            {
+                game.StepAiFull();
+                foreach (var e in Trace<ProjectileEvidence>(game).Where(e => e.Source is 10 or 11))
+                {
+                    if (e.Kind == ProjectileEvent.Launch && e.Target == Commander)
+                    {
+                        shots.Add(e.Shot);
+                        shooters.Add(e.Source);
+                    }
+                    if (!shots.Contains(e.Shot) || e.Damage <= 0) continue;
+                    if (e.Kind == ProjectileEvent.Intercepted && e.Target == Generator && intercepted == 0)
+                        intercepted = e.Tick;
+                    if (e.Kind == ProjectileEvent.Hit && e.Target == Commander) hit = e.Tick;
+                }
+            }
+            TestContext.WriteLine($"两车向核心发射 {shots.Count} 枚炮弹，首次拦截在第 {intercepted} 刻，首次命中在第 {hit} 刻。");
+            Assert.That(shooters, Has.Count.EqualTo(2));
+            Assert.That(intercepted, Is.Positive);
+            Assert.That(hit, Is.GreaterThanOrEqualTo(intercepted));
+        }
+
+        [Test]
+        public void APatrolAloneKeepsItsOrdinaryTarget()
+        {
+            using var game = CanalTeam(1);
+            Assert.That(Trace<AtlasTacticalDecision>(game).Any(d => d.Command.FocusVisibleCore), Is.False);
+            Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[9]).TargetId, Is.EqualTo(Engineer));
+        }
+
+        [Test]
+        public void LosingSightEndsPatrolPriorityBeforeTheNextDecision()
+        {
+            using var game = CanalTeam();
+            Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[9]).TargetId, Is.EqualTo(Commander));
+            Station(game, 0, new float2(62, 274));
+            game.StepAiFull();
+            Assert.That(game.Manager.GetComponentData<TeamIntel>(game.Units[0]).Team1.Mask, Is.EqualTo(IntelMask.None));
+            Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[9]).TargetId, Is.EqualTo(Engineer));
+            while (game.State.Tick < 31) game.StepAiFull();
+            var orders = Trace<AtlasTacticalDecision>(game);
+            Assert.That(orders.Count(d => d.Actor is 10 or 11), Is.EqualTo(2));
+            Assert.That(orders.Any(d => d.Command.FocusVisibleCore), Is.False);
+        }
+
+        [Test]
+        public void HomeUnderFireCancelsPatrolPriorityEvenWithBothGunsInRange()
+        {
+            using var game = CanalTeam();
+            Assert.That(Trace<AtlasTacticalDecision>(game).Count(d => d.Command.FocusVisibleCore), Is.EqualTo(2));
+            Station(game, 3, game.Pose(7).Position - new float2(8, 0));
+            while (game.State.Tick < 31) game.StepAiFull();
+            var orders = Trace<AtlasTacticalDecision>(game);
+            Assert.That(orders.Any(d => d.Reason == AtlasTacticalReason.HomeThreat), Is.True);
+            Assert.That(orders.Any(d => d.Command.FocusVisibleCore), Is.False);
+            Assert.That(Trace<AtlasTacticalObservation>(game).Any(o => !o.History && o.UnitId == 101 &&
+                o.Position.Equals(new float2(62, 294))), Is.True);
+        }
+
+        [Test]
+        public void PatrolGivesUpAfterSixSecondsWithoutProgressAndWaitsBeforeTryingAgain()
+        {
+            using var game = CanalTeam();
+            // 单独检查没有伤害时的调度。在第一发之前延后装填，避免击毁目标或损失射手。
+            foreach (int index in new[] { 0, 9, 10 })
+                game.Manager.SetComponentData(game.Units[index], new WeaponState { NextFireTick = uint.MaxValue });
+            int FocusedAt(uint tick)
+            {
+                while (game.State.Tick < tick) game.StepAiFull();
+                return Trace<AtlasTacticalDecision>(game).Count(d => d.Command.FocusVisibleCore);
+            }
+            Assert.That(FocusedAt(16), Is.EqualTo(2));
+            Assert.That(FocusedAt(181), Is.EqualTo(2));
+            Assert.That(FocusedAt(196), Is.Zero);
+            Assert.That(FocusedAt(211), Is.Zero);
+        }
+
+        [Test]
+        public void PatrolCanBreakTheShieldAndEliminateOneSeatWithoutEndingTheTeamMatch()
+        {
+            using var game = CanalTeam(4);
+            var orders = Trace<AtlasTacticalDecision>(game);
+            Assert.That(orders.Count(d => d.Command.FocusVisibleCore), Is.EqualTo(4));
+            Assert.That(orders.Select(o => o.Actor), Is.Unique);
+            while (game.State.Tick < 360 && game.Manager.HasComponent<Health>(game.Units[0]))
+                game.StepAiFull();
+            var states = Trace<SeatState>(game);
+            Assert.That(states[0].EliminationTick, Is.EqualTo(game.State.Tick).And.Positive);
+            Assert.That(game.Manager.HasComponent<Wreckage>(game.Units[0]), Is.True);
+            Assert.That(states.Count(s => s.TeamIndex == 0 && s.LiveCores > 0), Is.EqualTo(2));
+            Assert.That(game.State.Finished, Is.False);
+            Assert.That(game.State.WinningTeam, Is.EqualTo(-1));
+            TestContext.WriteLine($"第 {game.State.Tick} 刻甲队 S1 的核心被毁，甲队另外两席仍在作战。");
+        }
+
         // 受控场景按出生顺序分配的实例号。
         const uint Commander = 1, Generator = 2, Engineer = 3, Shooter = 6;
 

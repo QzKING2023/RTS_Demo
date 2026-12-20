@@ -311,7 +311,7 @@ namespace RtsDemo.AI
                     front.VisibleFacilities.Add(point.Position);
             }
             AtlasMineWatch.Assign(d);
-            if (d.FourPerTeam) AtlasFrontReserve.Assign(d, advancing);
+            if (d.MultipleFronts) AtlasFrontReserve.Assign(d, advancing);
             ClearExits(d);
         }
 
@@ -584,7 +584,7 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             int wave = d.Memory.Front.Active.Number;
-            var traffic = d.FourPerTeam ? (d.Memory.Traffic ??= new AtlasTraffic()) : null;
+            var traffic = d.MultipleFronts ? (d.Memory.Traffic ??= new AtlasTraffic()) : null;
             traffic?.Observe(c, team, wave, target.Position);
             var chosen = new AtlasTacticalOption[team.Count];
             for (int i = 0; i < team.Count; i++)

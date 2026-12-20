@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
     public sealed partial class AtlasSupport
     {
-        public const int Version = 4;
+        public const int Version = 5;
         public const uint LifetimeTicks = 45 * MatchState.TickRate;
 
         internal AtlasSupport() { }
@@ -167,7 +167,7 @@ namespace RtsDemo.AI
             var c = pending[0].Context;
             var seats = c.Manager.GetBuffer<SeatState>(c.Match, true);
             // 开局已校验两队人数相同，出局后席位仍保留在名单里。
-            bool fourPerTeam = seats.Length == 8;
+            bool multipleFronts = seats.Length >= 6;
             int live = 0;
             bool opponentEliminated = false;
             foreach (var seat in seats)
@@ -177,7 +177,7 @@ namespace RtsDemo.AI
                     if (seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
                 }
                 // 对手只公开席位出局公告。摧毁一座核心并不等于该席出局。
-                else if (fourPerTeam && seat.EliminationTick != 0) opponentEliminated = true;
+                else if (multipleFronts && seat.EliminationTick != 0) opponentEliminated = true;
             }
             bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
 
@@ -251,7 +251,7 @@ namespace RtsDemo.AI
             {
                 // 拒绝求援本身不改变留在本席的单位的任务。
                 if (KeepsGuard(d)) KeepGuard(d);
-                d.FourPerTeam = fourPerTeam;
+                d.MultipleFronts = multipleFronts;
                 d.LiveAllyMask = live;
                 d.OpponentEliminated = opponentEliminated;
                 AtlasDispatch.Complete(d);

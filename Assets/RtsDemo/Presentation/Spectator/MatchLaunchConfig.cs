@@ -99,11 +99,12 @@ namespace RtsDemo.Presentation
             return config;
         }
 
-        public static MatchLaunchConfig CreateAtlasDuel(uint seed)
+        public static MatchLaunchConfig CreateAtlasDuel(uint seed) => CreateAtlasMatch(1, seed);
+
+        public static MatchLaunchConfig CreateAtlasMatch(int seatsPerTeam, uint seed)
         {
-            var config = CreateDefault(1, MapPreset.CanisFjord, seed);
-            config.SetSeatFaction(0, Faction.Atlas);
-            config.SetSeatFaction(4, Faction.Atlas);
+            var config = CreateDefault(seatsPerTeam, MapPresetSpec.RecommendedCompetitiveForSeats(seatsPerTeam), seed);
+            for (int i = 0; i < SeatCount; i++) config.SetSeatFaction(i, Faction.Atlas);
             return config;
         }
 

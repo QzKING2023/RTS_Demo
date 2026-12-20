@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -6,6 +7,7 @@ using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
+using Unity.Entities;
 using UnityEditor;
 
 namespace RtsDemo.Tests
@@ -90,6 +92,86 @@ namespace RtsDemo.Tests
 
         static UnitCatalogAsset Catalog =>
             AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+
+        [Test]
+        public void PlayerUsesTheRequestedAtlasRosterAndRejectsConflictingArguments()
+        {
+            for (int scale = 1; scale <= 4; scale++)
+            {
+                var config = SpectatorBootstrap.ParseAtlasDuel("-atlasDuel", "73", "-atlasSeatsPerTeam", scale.ToString());
+                var original = AtlasOpeningFixture.Config(scale, 73, AtlasOpeningVersion.Encounters);
+                Assert.That(config.MapPreset, Is.EqualTo(original.MapPreset));
+                Assert.That(config.Scenario, Is.Null);
+                Assert.That(config.Seed, Is.EqualTo(original.Seed));
+                Assert.That(config.AtlasOpening, Is.EqualTo(original.AtlasOpening));
+                CollectionAssert.AreEqual(original.Seats, config.Seats);
+            }
+            foreach (var args in new[] { "-atlasSeatsPerTeam 3", "-atlasDuel 73 -atlasSeatsPerTeam 0",
+                "-atlasDuel 73 -atlasSeatsPerTeam 5", "-atlasDuel 73 -atlasSeatsPerTeam 2 -atlasSeatsPerTeam 3",
+                "-atlasDuel 73 -atlasSeatsPerTeam=3", "-atlasDuel 73 -atlasSeatsPerTeam 3 -benchmark4v4" })
+                Assert.Throws<System.ArgumentException>(() => SpectatorBootstrap.ParseAtlasDuel(args.Split(' ')), args);
+        }
+
+        [Test]
+        public void CanalPlayerChecksTheActualMapEverySeatAndRestartSettings()
+        {
+            var config = MatchLaunchConfig.CreateAtlasMatch(3, 73);
+            using var game = new SpectatorEntryFixture(config, Catalog);
+            DuelMatchRecord Read(MatchLaunchConfig setup) => new(game.Manager, game.Match, setup);
+            var record = Read(config);
+            Assert.That(record.Coordinates, Is.EqualTo(1388308792u));
+            Assert.That(record.Seats.Select(s => s.Index), Is.EqualTo(new[] { 0, 1, 2, 4, 5, 6 }));
+            Assert.That(record.SupportVersion, Is.EqualTo(AtlasSupport.Version));
+            var changed = config.Clone();
+            changed.MapPreset = MapPreset.SetonsIsthmus;
+            Assert.Throws<System.InvalidOperationException>(() => Read(changed));
+            changed = config.Clone();
+            changed.Seats[5].Enabled = false;
+            Assert.Throws<System.InvalidOperationException>(() => Read(changed));
+            changed = config.Clone();
+            changed.SetSeatFaction(6, Faction.Lattice);
+            Assert.Throws<System.InvalidOperationException>(() => Read(changed));
+            var restart = Read(config.Clone());
+            restart.CheckOpening(record);
+            restart.SupportVersion++;
+            Assert.Throws<System.InvalidOperationException>(() => restart.CheckOpening(record));
+            restart.SupportVersion--;
+            restart.Seats[^1].X++;
+            Assert.Throws<System.InvalidOperationException>(() => restart.CheckOpening(record));
+            var control = game.Manager.GetBuffer<AiControlledSeat>(game.Match);
+            control[5] = control[4];
+            Assert.Throws<System.InvalidOperationException>(() => Read(config));
+        }
+
+        [Test]
+        public void CanalPlayerRecordsEarlyEliminationsAndTheLastDefeatSeparately()
+        {
+            var config = MatchLaunchConfig.CreateAtlasMatch(3, 73);
+            using var game = new SpectatorEntryFixture(config, Catalog);
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            // 人工构造出局顺序，仅检查记录器。胜方也损失一席，首个残骸在结算前已被回收。
+            void Lose(int slot)
+            {
+                using var query = game.Manager.CreateEntityQuery(typeof(SimId), typeof(Health));
+                using var units = query.ToEntityArray(Allocator.Temp);
+                var entity = units.ToArray().Single(e => game.Manager.GetComponentData<SimId>(e).Value == record.Seats[slot].Id);
+                game.Manager.SetComponentData(entity, new Health());
+                game.Step();
+                record.Observe();
+                Assert.That(record.Seats[slot].WreckTick, Is.EqualTo(game.State.Tick));
+                if (slot == 0) game.Manager.DestroyEntity(entity);
+            }
+            Lose(0);
+            Lose(5);
+            Lose(1);
+            Assert.That(record.Finished, Is.False);
+            Assert.That(record.Winner, Is.EqualTo(-1));
+            Lose(2);
+            Assert.That(record.Finished, Is.True);
+            Assert.That(record.Winner, Is.EqualTo(1));
+            Assert.That(record.Seats.Select(s => s.Eliminated), Is.EqualTo(new uint[] { 1, 3, 4, 0, 0, 2 }));
+            Assert.That(record.Seats[0].Health.Select(s => s.Health), Is.EqualTo(new float[] { 2240, 0, 0 }));
+        }
 
         [Test]
         public void PlayerRecordReadsTheOriginalOpeningAndBothIncomesWithoutChangingAnyTick()

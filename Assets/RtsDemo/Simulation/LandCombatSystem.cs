@@ -804,6 +804,26 @@ namespace RtsDemo.Simulation
             if (weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
             int best = -1;
             float limit = weapon.Range * weapon.Range;
+            // 只影响接到命令的射手。每刻重新查本队目视，失联、移位或不能瞄准就按常规选敌。
+            if (b.Order.FocusVisibleCore)
+            {
+                var cell = grid.Cell(b.Order.CorePosition);
+                var candidates = grid.QueryCells(cell, cell);
+                while (candidates.Next(out int index))
+                {
+                    var enemy = bodies[index];
+                    var echo = enemy.Intel.ForTeam(b.Owner.TeamIndex);
+                    if ((echo.Mask & IntelMask.Optical) == 0 || math.any(echo.Position != b.Order.CorePosition) ||
+                        math.any(enemy.Pose.Position != b.Order.CorePosition) ||
+                        !enemy.Def.Identity.IsCommandCore || enemy.Hp <= 0 || enemy.Owner.TeamIndex == b.Owner.TeamIndex)
+                        continue;
+                    if (!TryAim(ref map, b, enemy, math.distancesq(b.Pose.Position, enemy.Pose.Position),
+                        origin, out var aimed, out var flight)) continue;
+                    velocity = aimed;
+                    time = flight;
+                    return index;
+                }
+            }
             if (focusIndex >= 0)
             {
                 var enemy = bodies[focusIndex];

@@ -1,4 +1,4 @@
-"""离线核验 Windows 单挑和同进程再战。需 Python 3.10 以上和 Pillow。"""
+"""离线核对指定规模的 Windows 普通对局和同进程再战。需 Python 3.10 以上和 Pillow。"""
 import argparse
 from collections import defaultdict, deque
 import csv
@@ -8,10 +8,23 @@ import json
 import math
 from pathlib import Path, PureWindowsPath
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
 
 from PIL import Image
+
+
+# 按甲队、乙队各自的席位顺序列出原图出生格。坐标指纹还包括按原顺序排列的矿点。
+MAPS = {
+    1: ('CanisFjord', 'Canis Fjord', 821674728, [(13, 27), (70, 32)]),
+    2: ('IsisCaldera', 'Isis Caldera', 1536496721, [(14, 57), (14, 19), (89, 57), (89, 19)]),
+    3: ('CrossfireCanal', 'Crossfire Canal', 1388308792,
+        [(15, 73), (28, 42), (15, 16), (108, 16), (95, 47), (108, 73)]),
+    4: ('SetonsIsthmus', "Seton's Isthmus", 3782265787,
+        [(29, 68), (45, 48), (21, 44), (27, 23), (114, 35), (98, 55), (122, 59), (116, 80)]),
+}
+SUPPORT_VERSION = 5
 
 
 def require(condition, message):
@@ -23,47 +36,65 @@ def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def check_match(match, seed):
+def check_match(match, seed, scale=1):
+    preset, _, fingerprint, anchors = MAPS[scale]
+    version = SUPPORT_VERSION if scale > 1 else 0
+    revision = f'encounters-allies-v{version}' if scale > 1 else 'encounters-core-v2'
     require((match['Seed'], match['Map'], match['Coordinates'], match['Scenario'], match['Opening'],
-             match['Revision'], match['TickRate']) ==
-            (seed, 'CanisFjord', 821674728, 'Ordinary', 'Encounters', 'encounters-core-v2', 30),
+             match['Revision'], match['TickRate'], match.get('SeatsPerTeam', 1), match.get('SupportVersion', 0)) ==
+            (seed, preset, fingerprint, 'Ordinary', 'Encounters', revision, 30, scale, version),
             '开局、种子、地图坐标或规则版本不符。')
     end, winner = match['Tick'], match['Winner']
     require(match['Finished'] is True and 0 < end <= 216000 and winner in (0, 1) and match['Shots'] > 0,
             '未在观察期限内分出正式胜负。')
-    require(len(match['Seats']) == 2, '双方席位不完整。')
-    for team, seat in enumerate(match['Seats']):
+    seats = match['Seats']
+    require(len(seats) == 2 * scale, '双方席位不完整。')
+    for n, (seat, (x, z)) in enumerate(zip(seats, anchors)):
+        team, slot = divmod(n, scale)
         require((seat['Index'], seat['Team'], seat['Faction'], seat['Id'], seat['Unit'],
                  seat['X'], seat['Z'], seat['InitialMass'], seat['InitialEnergy']) ==
-                (4*team, team, 'Atlas', team+1, 101, 54+228*team, 110+20*team, 210, 720),
+                (4*team + slot, team, 'Atlas', n+1, 101, 4*x+2, 4*z+2, 210, 720),
                 '初始席位、机动指挥官（101）或资源不符。')
-        require(0 < seat['FirstIncome'] <= min(end, 1800) and
-                all(0 < seat[key] <= end for key in ('FirstLoss', 'FirstDamage')) and
-                all(math.isfinite(seat[key]) and seat[key] > 0 for key in ('Mined', 'Built', 'Damage', 'Lost'))
-                and 0 <= seat['Killed'] <= match['Seats'][1-team]['Lost'], '缺少采矿、出兵、交战或战损记录。')
+        at = seat['Eliminated']
+        require(0 <= at <= end and 0 < seat['FirstIncome'] <= min(at or end, 1800) and
+                all(math.isfinite(seat[k]) and seat[k] >= 0 for k in ('Mined', 'Built', 'Killed', 'Damage', 'Lost'))
+                and seat['Mined'] > 0 and seat['Built'] > 0, '采矿、出兵或战损记录不符。')
+        for tick, total in (('FirstLoss', 'Lost'), ('FirstDamage', 'Damage')):
+            require(0 <= seat[tick] <= end and (seat[tick] > 0) == (seat[total] > 0),
+                    f"S{seat['Index']+1} 的首次交战与累计账目不符。")
         core = seat['Health']
         require(len(core) >= 2 and core[0] == {'Tick': 0, 'Health': 2240} and core[-1]['Tick'] == end and
-                all(a['Tick'] < b['Tick'] and a['Health'] > 0 and math.isfinite(b['Health'])
-                    for a, b in zip(core, core[1:])), '指挥核心变化记录缺失或乱序。')
-        if team == winner:
-            require(seat['LiveCores'] == 1 and seat['Eliminated'] == 0 and core[-1]['Health'] > 0,
-                    '胜方没有存活核心。')
-        else:
-            require(seat['LiveCores'] == 0 and seat['Eliminated'] == end and core[-1]['Health'] == 0,
-                    '败方最后一座指挥核心被毁与正式淘汰时间不一致。')
+                all(a['Tick'] < b['Tick'] and 0 <= b['Health'] <= 2240 for a, b in zip(core, core[1:])),
+                '指挥核心变化记录缺失或乱序。')
+        zero = [row['Tick'] for row in core if row['Health'] == 0]
+        require(seat['LiveCores'] == int(not at) and zero == ([] if not at else [at] if at == end else [at, end])
+                and (not at or (seat['FirstLoss'] and seat['FirstLoss'] <= at))
+                and seat.get('WreckTick', at if scale == 1 else None) == at, '核心归零、残骸与本席出局时刻不符。')
+    for team in (0, 1):
+        own = [s for s in seats if s['Team'] == team]
+        losses = sum(s['Lost'] for s in seats if s['Team'] != team)
+        require(losses > 0 and sum(s['Killed'] for s in own) <= losses and any(s['FirstDamage'] for s in own),
+                '队伍缺少交战记录或击杀数超过对方损失。')
+        require(any(s['LiveCores'] for s in own) == (team == winner) and
+                (team == winner or max(s['Eliminated'] for s in own) == end),
+                '胜方存活核心或败方最后一席出局与正式判胜时刻不符。')
 
 
 def check_victory(frame, match):
+    scale = match.get('SeatsPerTeam', 1)
     winner = ('ALPHA', 'BRAVO')[match['Winner']]
     expect = f"TEAM {winner} VICTORY · {frame['Clock']}"
     require(frame['Title'] == expect and frame['Tick'] == frame['HudTick'] == match['Tick'] and
-            frame['Settings'] == f"1v1 · Canis Fjord · SEED {match['Seed']} · ASSASSINATION",
+            frame['Settings'] == f"{scale}v{scale} · {MAPS[scale][1]} · SEED {match['Seed']} · ASSASSINATION",
             '结算页的胜者、用时或原设置与实际对局不一致。')
-    for name, seat in zip(('Alpha', 'Bravo'), match['Seats']):
-        damage = f"{seat['Damage']:,.2f}".rstrip('0').rstrip('.')
-        expected = (f"{name.upper()} S{seat['Index']+1} ATLAS CORES {seat['LiveCores']} · "
-                    f"KILLS {seat['Killed']} · LOST {seat['Lost']} · DAMAGE {damage}")
-        require(' '.join(frame[name].split()) == expected, f'{name} 结算行与本席账目不一致。')
+    for team, name in enumerate(('Alpha', 'Bravo')):
+        own = [s for s in match['Seats'] if s['Team'] == team]
+        names = ' '.join(f"S{s['Index'] + 1}" for s in own) + (' ATLAS' if scale == 1 else '')
+        totals = {key: sum(s[key] for s in own) for key in ('Damage', 'LiveCores', 'Killed', 'Lost')}
+        damage = f"{totals['Damage']:,.2f}".rstrip('0').rstrip('.')
+        expected = (f"{name.upper()} {names} CORES {totals['LiveCores']} · "
+                    f"KILLS {totals['Killed']} · LOST {totals['Lost']} · DAMAGE {damage}")
+        require(' '.join(frame[name].split()) == expected, f'{name} 结算行与本队账目不一致。')
 
 
 def check_frames(directory, report, log):
@@ -130,14 +161,19 @@ def check_controls(report):
         opening = labels[f'{i}-opening.png']
         mining = labels[f'{i}-mining.png']
         battle = labels[f'{i}-battle.png']
+        losses = [min(s['FirstLoss'] for s in game['Seats'] if s['Team'] == team and s['FirstLoss'])
+                  for team in (0, 1)]
         require(0 <= opening['Tick'] < min(s['FirstIncome'] for s in game['Seats']) and
                 max(s['FirstIncome'] for s in game['Seats']) <= mining['Tick'] < battle['Tick'] and
-                max(s['FirstLoss'] for s in game['Seats']) <= battle['Tick'] < game['Tick'],
+                max(losses) <= battle['Tick'] < game['Tick'],
                 '开局、采矿和战损画面与实际时序不符。')
         require(mining['Speed'] == 4 and not mining['Paused'] and battle['View'] == 'FullMap' and
                 battle['Team'] == -1 and labels[f'{i}-core.png']['View'] == 'Tactical', '倍速、全图或战术镜头不符。')
         core = labels[f'{i}-core.png']
         hit = min(seat['Health'][1]['Tick'] for seat in game['Seats'])
+        if 'FocusSeat' in core or game.get('SeatsPerTeam', 1) > 1:
+            require(any(s['Index'] == core['FocusSeat'] and s['Health'][1]['Tick'] <= core['Tick']
+                        for s in game['Seats']), '核心受击画面没有对准已受损席位。')
         require(hit <= core['Tick'] < game['Tick'] and core['Team'] == -1 and
                 labels[f'{i}-victory.png']['Team'] == 1, '核心受击画面的时间或视角不符。')
         check_victory(labels[f'{i}-victory.png'], game)
@@ -322,8 +358,74 @@ def compare_reference(directory, match, commit):
     require(any(expected.issubset(output) for output in outputs), '战斗记录与本场逐刻对照的原表摘要不同。')
 
 
+def compare_allied_reference(directory, match, commit):
+    """只读同一提交的多人复盘。拒绝诊断短局、部分采样和事后拼接的胜负。"""
+    from ai_checks import ALLIES, ALLIED_LIMIT, allied_result, allied_digests, allied_seats, read_report
+
+    root = directory.parent
+    run = read(root / 'run.json')
+    require(run['profile'] == 'allies' and run['commit'] == commit and not run['changes'] and run['passed'] is True
+            and len(run['stages']) == 1 and run['stages'][0]['exit'] == 0, '多人对照的版本或运行结果不符。')
+    require(not any((directory / file).exists() for file in ('error.txt', 'firstDifference.csv')),
+            '多人对照留有异常或逐刻差异。')
+    scale, seed, tick = match['SeatsPerTeam'], match['Seed'], match['Tick']
+    plan = dict(map=match['Map'], scale=scale, seed=seed, limit=ALLIED_LIMIT)
+    result = allied_result(directory, plan)
+    require(result['status'] == 'official' and result['version'] == match['SupportVersion']
+            and result['tick'] == tick and result['winner'] == match['Winner']
+            and run['allies'] == {**plan, **result}, '多人复盘的地图、策略、种子、正式终局或逐刻比较数量不符。')
+    xml = root / 'allies.xml'
+    read_report(xml, ALLIES)
+    output = ET.parse(xml).find('.//test-case').findtext('output', '').splitlines()
+    require(f"allies,{match['Map']},{seed},{scale},Encounters,{result['version']},{ALLIED_LIMIT}" in output and
+            f"alliedReplay,{match['Map']},{seed},0,{tick},{tick+1},official,{match['Winner']}" in output,
+            '缺少同一场多人对照的开局和终局记录。')
+    allied_digests(directory, tick)
+    allied_seats(directory, plan, result)
+    batch = read(directory / 'batch.json')['Records'][0]
+    require(batch['MapId'] == MAPS[scale][1] and batch['Scenario'] == 'Ordinary' and batch['AtlasOpening'] == 6,
+            '固定批量记录使用了其他地图、场景或开局策略。')
+    by_seat = {s['SeatIndex']: s for s in batch['Seats']}
+    summary = {int(r['seat']): r for r in records(directory, 'summary')}
+    history = defaultdict(list)
+    for row in records(directory, 'cores'):
+        index = int(row['seat'])
+        require(index in by_seat and int(row['team']) == by_seat[index]['TeamIndex'],
+                '核心变化中存在无效席位。')
+        history[index].append((int(row['tick']), int(row['id']), float(row['hp']), int(row['eliminated'])))
+    for seat in match['Seats']:
+        index = seat['Index']
+        end, totals = summary[index], by_seat[index]
+        require(all(int(end[key]) == seat[key[0].upper() + key[1:]]
+                    for key in ('firstIncome', 'firstDamage', 'firstLoss', 'eliminated'))
+                and math.isclose(float(end['mined']), seat['Mined'], rel_tol=1e-12)
+                and (totals['SpawnAnchorX'], totals['SpawnAnchorZ']) == (seat['X']//4, seat['Z']//4)
+                and totals['UnitsKilled'] == seat['Killed'] and totals['UnitsLost'] == seat['Lost']
+                and totals['UnitsBuilt'] == seat['Built']
+                and math.isclose(totals['TotalDamageDealt'], seat['Damage'], rel_tol=1e-12),
+                f'S{index+1} 的出生点、战损、生产或采矿与实机不同。')
+        # 编辑器在席位出局时停记这座核心，独立包还会在整局终点补一行零值。
+        last = seat['Eliminated'] or tick
+        samples = [p for p in seat['Health'] if p['Tick'] <= last]
+        require(len(samples) == len(history[index]) and all(
+            t == sample['Tick'] and unit == seat['Id'] and eliminated == (seat['Eliminated'] if t == last else 0)
+            and struct.pack('<f', hp) == struct.pack('<f', sample['Health'])
+            for (t, unit, hp, eliminated), sample in zip(history[index], samples)),
+            f'S{index+1} 的逐次核心生命变化与实机不同。')
+    # 同一刻先记弹体再记光束，弹号允许交错，但每个弹号只应有一次发射。
+    launched = set()
+    for row in records(directory, 'shots'):
+        if row['kind'] not in ('Launch', 'Beam'):
+            continue
+        shot = int(row['shot'])
+        require(1 <= shot <= match['Shots'] and shot not in launched, '发射记录含越界或重复弹号。')
+        launched.add(shot)
+    require(len(launched) == match['Shots'], '实机与普通入口的发射数量不符。')
+
+
 def verify(args):
     folder = args.directory
+    scale = args.scale
     request = read(folder / 'request.json')
     result = read(folder / 'result.json')
     report = read(folder / 'evidence/report.json')
@@ -334,12 +436,15 @@ def verify(args):
             and re.fullmatch('[0-9a-f]{32}', report['Build']) and report['UnityVersion'] == '6000.7.0f1',
             '不是要求的非开发版 Windows 实机。')
     require(request['Commit'] == report['Commit'] == args.commit and re.fullmatch('[0-9a-f]{40}', args.commit)
-            and request['Seed'] == args.seed, '提交或种子不符。')
+            and request['Seed'] == args.seed and request.get('Scale', 1) == scale, '提交、规模或种子不符。')
     command = request['Arguments']
-    require(len(command) == 12 and command[:9] == ['-screen-fullscreen', '0', '-screen-width', '1920',
-            '-screen-height', '1080', '-atlasDuel', str(args.seed), '-atlasDuelEvidence'] and
-            command[10] == '-logFile' and PureWindowsPath(command[9]).name == 'evidence' and
-            PureWindowsPath(command[11]).name == 'player.log', '启动命令不符。')
+    expected_args = ['-screen-fullscreen', '0', '-screen-width', '1920', '-screen-height', '1080',
+                     '-atlasDuel', str(args.seed)]
+    if scale > 1:
+        expected_args += ['-atlasSeatsPerTeam', str(scale)]
+    require(command[:-3] == expected_args + ['-atlasDuelEvidence'] and command[-2] == '-logFile'
+            and PureWindowsPath(command[-3]).name == 'evidence' and PureWindowsPath(command[-1]).name == 'player.log'
+            and PureWindowsPath(command[-3]).parent == PureWindowsPath(command[-1]).parent, '启动命令不符。')
     require('Initialize engine version: ' + report['UnityVersion'] in log and
             'Atlas duel camera + panel 1920x1080' in log and not re.search(r'\w+Exception:', log),
             '缺少实机初始化记录或运行时出现异常。')
@@ -348,20 +453,30 @@ def verify(args):
              'RtsDemo.Core.dll', 'RtsDemo.Simulation.dll', 'RtsDemo.Presentation.dll'}
     for file in files:
         require(re.fullmatch('[A-F0-9]{64}', hashes[file]), f'缺少 {file} 的构建摘要。')
+    candidate = scale > 1 or bool(request.get('Build'))
+    require(not candidate or args.build, '候选包记录必须与指定的构建清单一起核对。')
     if args.build:
         build = read(args.build)
         require(build['commit'] == args.commit and build['target'] == 'StandaloneWindows64' and
                 build['development'] is False and build['exit'] == 0 and
                 build['scene'] == 'Assets/Scenes/Spectator.unity', '构建清单不符。')
-        expected = {PureWindowsPath(path).name: digest for path, digest in build['sha256'].items()}
+        expected = {PureWindowsPath(path).name: checksum for path, checksum in build['sha256'].items()}
+        if candidate or 'build' in build:
+            require(request['Build'] == report['Build'] == build['build'] != '0' * 32 and
+                    len(expected) == len(build['sha256']) and expected == hashes and
+                    {'globalgamemanagers', 'level0', 'revision.txt', 'boot.config', 'ScriptingAssemblies.json',
+                     'RuntimeInitializeOnLoads.json', 'globalgamemanagers.assets', 'sharedassets0.assets'} <= hashes.keys() and
+                    all(re.fullmatch('[A-F0-9]{64}', value) for value in hashes.values()),
+                    '构建标识、地图资源或程序集与候选清单不同。')
         require(all(expected.get(key) == hashes[key] for key in files), '实际运行文件与构建清单不同。')
     require(len(report['Matches']) == 2, '缺少首局或同进程再战。')
     for match in report['Matches']:
-        check_match(match, args.seed)
+        check_match(match, args.seed, scale)
     check_controls(report)
     check_frames(folder, report, log)
     if args.reference:
-        compare_reference(args.reference, report['Matches'][0], args.commit)
+        compare = compare_allied_reference if scale > 1 else compare_reference
+        compare(args.reference, report['Matches'][0], args.commit)
     return report
 
 
@@ -369,9 +484,10 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, help='run-windows-duel.ps1 的输出目录')
     parser.add_argument('--seed', type=int, choices=(17, 73), required=True)
+    parser.add_argument('--scale', type=int, choices=tuple(MAPS), default=1, help='每队席位数，默认单挑')
     parser.add_argument('--commit', required=True, help='受测完整提交号')
     parser.add_argument('--build', type=Path, help='同一独立包的 build.json')
-    parser.add_argument('--reference', type=Path, help='同提交的 records-duels/duel-<种子> 目录')
+    parser.add_argument('--reference', type=Path, help='同提交的单挑记录目录或多人对照的 records 目录')
     return parser.parse_args()
 
 
@@ -380,11 +496,11 @@ if __name__ == '__main__':
     try:
         data = verify(options)
         game = data['Matches'][0]
-        print(f"通过。构建 {data['Build']}，种子 {options.seed}，两局均在第 {game['Tick']:,} 刻由"
+        print(f"实机记录通过。{game['Map']}，构建 {data['Build']}，种子 {options.seed}，两局均在第 {game['Tick']:,} 刻由"
               f"{'甲乙'[game['Winner']]}队取胜。")
         if options.reference:
             print('普通观战与固定批量验收的记录已对照。')
         else:
             print('未提供普通对局记录，仅核对 Windows 实机。')
-    except (ValueError, OSError, KeyError, TypeError, IndexError, SyntaxError, csv.Error) as error:
+    except (ValueError, OSError, KeyError, TypeError, IndexError, SyntaxError, csv.Error, OverflowError, ET.ParseError) as error:
         sys.exit(f'核对失败。{error}')
