@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     public sealed partial class AtlasSupport
     {
         // 只保存上轮本队看过的友军防区和公开请求号。出局公告只提供存活变化。
-        readonly List<(byte Owner, float2 Site, uint Seen, int Parent)> knownSectors = new();
+        readonly List<(byte Owner, float2 Site, uint Seen, int Parent, bool Mine)> knownSectors = new();
 
         void ReassignSectors(DoctrineContext c, int live)
         {
@@ -24,6 +24,9 @@ namespace RtsDemo.AI
                 foreach (var d in pending)
                     if (issuer == null || Rank(d).CompareTo(Rank(issuer)) < 0) issuer = d;
 
+                // 出局后只有曾经发现的矿点仍有开采价值。不能从地形数据补出未知矿点。
+                if (sector.Mine && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
+                    continue;
                 var seat = issuer.Context.Seat;
                 var request = new Request
                 {
@@ -47,9 +50,11 @@ namespace RtsDemo.AI
             knownSectors.Clear();
             foreach (var unit in c.Allies)
             {
-                if (!unit.Definition.Identity.IsCommandCore) continue;
-                var previous = requests.Find(r => r.SiteId == unit.Id && r.Call.Kind == AtlasSupportKind.Core);
-                knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0));
+                bool mine = unit.Definition.Economy.ExtractionRate > 0;
+                if (!unit.Definition.Identity.IsCommandCore && !mine) continue;
+                var previous = requests.Find(r => r.SiteId == unit.Id && !r.Threat.History);
+                if (mine && previous == null) continue;
+                knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine));
             }
         }
 

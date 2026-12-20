@@ -13,7 +13,7 @@ namespace RtsDemo.Tests
 {
     public class AtlasFrontsTests
     {
-        static CombatTestWorld Battle()
+        static CombatTestWorld Battle(bool withDeposit = false)
         {
             var g = new CombatTestWorld(new[]
             {
@@ -23,7 +23,7 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
                 CombatTestWorld.Funded(5, 47, 12, 101),
                 CombatTestWorld.Funded(6, 47, 18, 101)
-            }, 52, 24);
+            }, 52, 24, deposits: withDeposit ? new[] { new int2(18, 16) } : null);
             g.EnableAi(73, 0, 1, 2);
             g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasTacticalTrace.Attach(g.Manager, g.Match);
@@ -456,6 +456,57 @@ namespace RtsDemo.Tests
             Assert.That(calls.Length, Is.EqualTo(1), "同一目视目标在相邻两席重复制定了两份防守任务。");
             Assert.That(calls[0].Requester, Is.EqualTo(owner));
             Assert.That(rows.Count(row => row.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CoincidentOpticalObservationsStillCountAsTwoSeparateAttackers()
+        {
+            using var g = Reinforcements();
+            See(g, 7, 82, 26);
+            See(g, 8, 82, 26);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g);
+            var call = rows.Single(x => x.Phase == AtlasSupportPhase.Requested);
+            Assert.That((call.Requester, call.Needed), Is.EqualTo(((byte)1, 2)));
+            Assert.That(rows.Where(x => x.Phase == AtlasSupportPhase.Accepted).Select(x => x.Actor),
+                Is.EquivalentTo(new uint[] { 3, 4 }));
+        }
+
+        [Test]
+        public void ARecentlyThreatenedKnownDepositCanBeRecheckedBeforeTheMoreDistantFormerCore()
+        {
+            using var g = Battle(withDeposit: true);
+            g.Place(g.Units[2], 42, 66);
+            See(g, 7, 82, 66);
+            g.Ai.Update();
+            var mine = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(mine.Kind, Is.EqualTo(AtlasSupportKind.Mine));
+            g.Kill(3);
+            g.Step(15);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g).ToList();
+            var tasks = rows.Where(x => x.Kind == AtlasSupportKind.Takeover && x.Phase == AtlasSupportPhase.Requested).ToArray();
+            Assert.That(tasks.Length, Is.EqualTo(2), "已知远矿仍值得核实，不能只考虑原核心。");
+            var accepted = rows.Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That((accepted.ParentId, accepted.PreviousOwner, accepted.Site),
+                Is.EqualTo((mine.RequestId, mine.Requester, mine.Site)));
+            var options = Rows<AtlasTacticalOption>(g).Where(x => x.Actor == accepted.Actor &&
+                x.Task == AtlasTacticalTask.Support && x.Eligible).ToArray();
+            Assert.That(options.Length, Is.EqualTo(2));
+            Assert.That(accepted.TravelSeconds, Is.LessThan(options.Single(x => x.Wave != accepted.RequestId).TravelSeconds));
+            Assert.That(rows.Any(x => x.Seat == accepted.Seat && x.Phase == AtlasSupportPhase.Declined &&
+                x.Reason == AtlasTacticalReason.OtherFront), Is.True);
+            for (int turn = 0; turn < 40 && !rows.Any(x => x.RequestId == accepted.RequestId &&
+                x.Phase == AtlasSupportPhase.Closed); turn++)
+            {
+                g.Step(15);
+                g.Ai.Update();
+                rows.AddRange(Rows<AtlasSupportEvent>(g));
+            }
+            var trip = rows.Where(x => x.RequestId == accepted.RequestId && x.Actor == accepted.Actor).ToArray();
+            Assert.That(trip.Select(x => x.Phase), Is.EqualTo(new[] { AtlasSupportPhase.Accepted,
+                AtlasSupportPhase.Departed, AtlasSupportPhase.Arrived, AtlasSupportPhase.Released }));
+            Assert.That(math.distance(trip[2].Position, mine.Site), Is.LessThanOrEqualTo(12));
         }
     }
 }
