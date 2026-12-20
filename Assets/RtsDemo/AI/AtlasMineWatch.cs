@@ -109,11 +109,11 @@ namespace RtsDemo.AI
                     return math.isfinite(best);
                 }
             }
-            // Use mobile pairs for scouting after posting the home guard.
-            // Their destination is a search area, never an unseen enemy.
-            // An unexplored area warrants at most two pairs. Keep larger
-            // groups available for the next confirmed sighting and rally.
+            // 通常只派两对成员协助查探。主力集结途中反复损兵时，再从剩下的
+            // 机动兵力中抽至多一半接应原来的搜索队，人数不超过一队主力。
             int observers = math.min(4, (reserves.Count - homeGuard) / 2 * 2);
+            if (front.SupportedSearch.HasValue && !d.HomeAtRisk && d.Memory.GuardedTargets.Count == 0)
+                observers += 2 * math.min(6, (reserves.Count - homeGuard - observers) / 4);
             if (needsPair && reserves.Count >= (c.Observation.Economy.MassGeneration > 0 ? 3 : 2))
                 observers = math.max(2, observers);
             if (observers <= 0) return;
