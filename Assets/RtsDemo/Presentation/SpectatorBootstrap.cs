@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using RtsDemo.Core;
 using RtsDemo.AI;
 using RtsDemo.Simulation;
@@ -71,6 +72,30 @@ namespace RtsDemo.Presentation
             return map;
         }
 
+        public static MatchLaunchConfig ParseAtlasDuel(params string[] args)
+        {
+            int index = -1;
+            for (int i = 0; i < args.Length; i++)
+            {
+                // Unity 及实机记录工具各自处理其余参数。拒绝误写的单挑选项，避免回退到默认场景。
+                string token = args[i];
+                if (!token.StartsWith("-", StringComparison.Ordinal) ||
+                    !token.TrimStart('-').Split('=', ':')[0].Equals("atlasDuel", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (token != "-atlasDuel" || index >= 0)
+                    throw new ArgumentException("Use -atlasDuel <seed> exactly once.");
+                index = i;
+            }
+            if (index < 0) return null;
+            if (Array.IndexOf(args, "-benchmark4v4") >= 0)
+                throw new ArgumentException("-atlasDuel cannot be combined with -benchmark4v4.");
+            if (index + 1 == args.Length ||
+                !uint.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out uint duelSeed) ||
+                index + 2 < args.Length && !args[index + 2].StartsWith("-", StringComparison.Ordinal))
+                throw new ArgumentException("Expected -atlasDuel <seed> with an unsigned 32-bit decimal seed.");
+            return MatchLaunchConfig.CreateAtlasDuel(duelSeed);
+        }
+
         private void OnEnable()
         {
             if (!Application.IsPlaying(gameObject))
@@ -84,6 +109,16 @@ namespace RtsDemo.Presentation
                 var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, seed: seed);
                 if (matchSetup?.Seats == null || matchSetup.Seats.Length == 0)
                 {
+                    try
+                    {
+                        config = ParseAtlasDuel(Environment.GetCommandLineArgs()) ?? config;
+                    }
+                    catch (ArgumentException invalid)
+                    {
+                        Debug.LogError(invalid.Message);
+                        Application.Quit(2);
+                        return;
+                    }
                     LaunchMatch(config);
                     return;
                 }

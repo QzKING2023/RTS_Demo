@@ -443,25 +443,17 @@ namespace RtsDemo.Presentation.UI
         private void BindMatchResult(SpectatorTelemetrySnapshot data)
         {
             if (matchResultLabel == null) return;
-            ToggleClass(matchResultLabel, "drawer-match-result--visible", data.Finished);
-            ToggleClass(matchResultLabel, "drawer-match-result--alpha", data.Finished && data.WinningTeam == 0);
-            ToggleClass(matchResultLabel, "drawer-match-result--bravo", data.Finished && data.WinningTeam == 1);
-            if (!data.Finished)
-            {
-                matchResultLabel.text = string.Empty;
-                return;
-            }
-
-            string winner = data.WinningTeam == 0 ? "TEAM ALPHA VICTORY"
-                : data.WinningTeam == 1 ? "TEAM BRAVO VICTORY" : "MATCH CONCLUDED";
-            matchResultLabel.text = FormattableString.Invariant($"{winner} · {SpectatorFormatters.FormatClock(data.MatchTimeSeconds)}");
+            ToggleClass(matchResultLabel, "drawer-match-result--visible", data.HasWinner);
+            ToggleClass(matchResultLabel, "drawer-match-result--alpha", data.HasWinner && data.WinningTeam == 0);
+            ToggleClass(matchResultLabel, "drawer-match-result--bravo", data.HasWinner && data.WinningTeam == 1);
+            matchResultLabel.text = SpectatorFormatters.FormatVictory(data);
         }
 
         private void BindLedger(SpectatorTelemetrySnapshot data)
         {
             var category = state?.LedgerCategory ?? LedgerCategoryView.All;
             bool teamView = data.ObserverTeam >= 0;
-            ledgerScope.text = teamView ? "TEAM REPORT" : "8 SEATS · PHYSICAL TRUTH";
+            ledgerScope.text = teamView ? "TEAM REPORT" : $"{data.TeamAlpha.Seats + data.TeamBravo.Seats} SEATS · ALL";
             exchangeScope.text = teamView ? "CONFIRMED ONLY · UNSEEN HITS UNKNOWN" : "COMBAT EXCHANGE";
             bool expandedExchange = category == LedgerCategoryView.CombatExchange;
             bool expandedEconomy = category == LedgerCategoryView.MassAndEnergy;

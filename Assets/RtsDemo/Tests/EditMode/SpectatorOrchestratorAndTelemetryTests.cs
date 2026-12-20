@@ -16,6 +16,46 @@ namespace RtsDemo.Tests
 {
     public class SpectatorOrchestratorAndTelemetryTests
     {
+        [TestCase("0")]
+        [TestCase("17")]
+        [TestCase("4294967295")]
+        public void PlayerDuelSharesTheOrdinaryConfiguration(string seed)
+        {
+            var duel = SpectatorBootstrap.ParseAtlasDuel("RTS.exe", "-screen-width", "1280",
+                "-atlasDuel", seed, "-logFile", "match.log");
+            var expected = MatchLaunchConfig.CreateAtlasDuel(uint.Parse(seed, CultureInfo.InvariantCulture));
+            Assert.That(duel.Seed, Is.EqualTo(expected.Seed));
+            Assert.That(duel.MapPreset, Is.EqualTo(expected.MapPreset));
+            Assert.That(duel.AtlasOpening, Is.EqualTo(expected.AtlasOpening));
+            Assert.That(duel.Scenario, Is.Null);
+            CollectionAssert.AreEqual(expected.Seats, duel.Seats);
+        }
+
+        [Test]
+        public void WithoutADuelRequestTheSceneKeepsItsOwnSetup()
+        {
+            Assert.That(SpectatorBootstrap.ParseAtlasDuel(), Is.Null);
+            Assert.That(SpectatorBootstrap.ParseAtlasDuel("-benchmark4v4", "-seed", "17"), Is.Null);
+            Assert.That(SpectatorBootstrap.ParseAtlasDuel("-screen-width", "1280"), Is.Null);
+        }
+
+        [TestCase("-atlasDuel")]
+        [TestCase("-atlasDuel -screen-width 1280")]
+        [TestCase("-atlasDuel -1")]
+        [TestCase("-atlasDuel +17")]
+        [TestCase("-atlasDuel 1.5")]
+        [TestCase("-atlasDuel 4294967296")]
+        [TestCase("-atlasDuel 17 -atlasDuel 73")]
+        [TestCase("-atlasDuel 17 73")]
+        [TestCase("-atlasDuel=17")]
+        [TestCase("--atlasDuel 17")]
+        [TestCase("-benchmark4v4 -atlasDuel 17")]
+        public void InvalidDuelRequestCannotSilentlyStartAnotherMatch(string arguments)
+        {
+            var error = Assert.Throws<ArgumentException>(() => SpectatorBootstrap.ParseAtlasDuel(arguments.Split(' ')));
+            Assert.That(error.Message, Does.Contain("-atlasDuel"));
+        }
+
         [TestCase(AiEventKind.MineAwaitingFunds, "Mine needs resources")]
         [TestCase(AiEventKind.MineBudgetDeferred, "Saving for a mine")]
         [TestCase(AiEventKind.GeneratorAwaitingEnergy, "Need energy to rebuild")]

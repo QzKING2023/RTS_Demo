@@ -93,6 +93,7 @@ namespace RtsDemo.Presentation.UI
         // Victory banner
         private VisualElement victoryBanner;
         private Label victoryTitle;
+        private Label victorySettings, victoryAlpha, victoryBravo;
         private Button victoryRematchBtn;
         private Button victoryConfigBtn;
 
@@ -524,6 +525,9 @@ namespace RtsDemo.Presentation.UI
 
             victoryBanner = root.Q<VisualElement>("victory-banner");
             victoryTitle = root.Q<Label>("victory-title");
+            victorySettings = root.Q<Label>("victory-settings");
+            victoryAlpha = root.Q<Label>("victory-alpha");
+            victoryBravo = root.Q<Label>("victory-bravo");
             victoryRematchBtn = root.Q<Button>("victory-rematch-btn");
             victoryConfigBtn = root.Q<Button>("victory-config-btn");
 
@@ -975,7 +979,7 @@ namespace RtsDemo.Presentation.UI
         // Live team reports contain confirmed observations only. The post-match
         // review always shows the authoritative ledger, including offline archives.
         private int ReportTeam(SpectatorTelemetrySnapshot data) =>
-            data.Finished ? -1 : activePlayback.ObserverTeamIndex;
+            data.HasWinner ? -1 : activePlayback.ObserverTeamIndex;
 
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
@@ -1036,7 +1040,7 @@ namespace RtsDemo.Presentation.UI
                     : "Awaiting AI Faction Doctrine telemetry...");
 
             analyticsDrawerView?.ApplySnapshot(data);
-            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.Finished))
+            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.HasWinner))
             {
                 analyticsDrawerView?.SelectTab(AnalyticsDrawerTab.Ledger);
                 SetAnalyticsDrawerOpen(true);
@@ -1115,15 +1119,17 @@ namespace RtsDemo.Presentation.UI
             // Victory banner
             if (victoryBanner != null)
             {
-                ToggleClass(victoryBanner, "victory-banner--visible", data.Finished);
-                if (data.Finished && victoryTitle != null)
-                {
-                    string winner = data.WinningTeam == 0 ? "TEAM ALPHA VICTORY"
-                        : data.WinningTeam == 1 ? "TEAM BRAVO VICTORY" : "MATCH CONCLUDED";
-                    SetText(victoryTitle, FormattableString.Invariant($"{winner} · {SpectatorFormatters.FormatClock(data.MatchTimeSeconds)}"));
-                    ToggleClass(victoryTitle, "victory-title--alpha", data.WinningTeam == 0);
-                    ToggleClass(victoryTitle, "victory-title--bravo", data.WinningTeam == 1);
-                }
+                ToggleClass(victoryBanner, "victory-banner--visible", data.HasWinner);
+                ToggleClass(diagnostics, "diagnostics--postmatch", data.HasWinner);
+                SetText(victoryTitle, SpectatorFormatters.FormatVictory(data));
+                string format = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
+                SetText(victorySettings, data.HasWinner
+                    ? FormattableString.Invariant($"{format} · {mapSpec.DisplayName} · SEED {data.Seed} · ASSASSINATION")
+                    : string.Empty);
+                SetText(victoryAlpha, SpectatorFormatters.FormatTeamResult(data, 0));
+                SetText(victoryBravo, SpectatorFormatters.FormatTeamResult(data, 1));
+                ToggleClass(victoryTitle, "victory-title--alpha", data.HasWinner && data.WinningTeam == 0);
+                ToggleClass(victoryTitle, "victory-title--bravo", data.HasWinner && data.WinningTeam == 1);
             }
         }
 
@@ -1556,21 +1562,29 @@ namespace RtsDemo.Presentation.UI
                 return false;
             }
 
-            var toLaunch = draftConfig.Clone();
+            LaunchConfiguredMatch(draftConfig);
+            return true;
+        }
+
+        private void LaunchRematch()
+        {
+            if (bootstrap == null || bootstrap.CurrentConfig == null || bootstrap.ActiveMatch == Entity.Null ||
+                LatestSnapshot.Match != bootstrap.ActiveMatch || !LatestSnapshot.HasWinner) return;
+
+            // 保留观众选择的队伍和倍速，启动新局时恢复计时。
+            bootstrap.PlaybackState.IsPaused = false;
+            LaunchConfiguredMatch(bootstrap.CurrentConfig);
+        }
+
+        private void LaunchConfiguredMatch(MatchLaunchConfig config)
+        {
+            var toLaunch = config.Clone();
             activePlayback.MatchmakerOpen = false;
             ApplyPlaybackState(activePlayback);
 
             if (bootstrap != null && Application.isPlaying && bootstrap.isActiveAndEnabled)
                 bootstrap.LaunchMatch(toLaunch);
             MatchLaunchRequested?.Invoke(toLaunch);
-            return true;
-        }
-
-        private void LaunchRematch()
-        {
-            if (bootstrap != null && bootstrap.CurrentConfig != null)
-                draftConfig = bootstrap.CurrentConfig.Clone();
-            LaunchDraftMatch();
         }
 
         private void RefreshModalFromDraft()

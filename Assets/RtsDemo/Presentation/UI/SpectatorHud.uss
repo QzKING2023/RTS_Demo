@@ -103,7 +103,7 @@
 
 /* Top-Center Tug-of-War Header */
 .top-header {
-    width: 760px;
+    width: 856px;
     min-width: 680px;
     flex-shrink: 0;
     padding: 4px 10px 4px 10px;
@@ -182,6 +182,7 @@
 
 .center-controls {
     flex-direction: row;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
 }
@@ -584,11 +585,15 @@
 
 .victory-banner {
     display: none;
-    min-width: 400px;
-    padding: 8px 14px;
+    min-width: 760px;
+    padding: 10px 14px;
+}
+
+.victory-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    margin-bottom: 6px;
 }
 
 .victory-banner--visible {
@@ -596,10 +601,34 @@
 }
 
 .victory-title {
-    font-size: 14px;
+    font-size: 19px;
+    -unity-text-align: middle-left;
     -unity-font-style: bold;
     color: var(--palette-ui-text-primary);
     margin-right: 12px;
+}
+
+.victory-settings {
+    font-size: 14px;
+    color: var(--palette-ui-text-secondary);
+    margin-right: 18px;
+}
+
+.victory-line {
+    -unity-text-align: middle-left;
+    background-color: var(--palette-ui-surface-inset);
+    border-left-width: 3px;
+    font-size: 15px;
+    padding: 3px 10px;
+    margin-top: 2px;
+}
+
+#victory-alpha {
+    border-left-color: var(--palette-seat-a1);
+}
+
+#victory-bravo {
+    border-left-color: var(--palette-seat-b1);
 }
 
 .victory-title--alpha {
@@ -613,6 +642,13 @@
 .victory-actions {
     flex-direction: row;
     align-items: center;
+}
+
+.victory-actions .hud-btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 14px;
+    margin-left: 6px;
 }
 
 /* ==================== BOTTOM ANALYTICS PILL & DRAWER HOST ==================== */
@@ -1573,6 +1609,10 @@
     font-size: 14px;
     color: var(--palette-ui-text-primary);
     white-space: nowrap;
+}
+
+.diagnostics--postmatch {
+    top: 230px;
 }
 
 .symbol-count {
