@@ -134,9 +134,19 @@ namespace RtsDemo.Tests
             foreach (var m in seat.Mines)
                 export.Row("income", "seat,id,mx,my,order,accepted,complete,first,last,mass",
                     $"{index},{m.SimId},{m.Cell.x},{m.Cell.y},{m.OrderId},{m.AcceptedTick},{m.CompleteTick},{m.IncomeTick},{m.Income.LastOrDefault().Tick},{m.Mass:R}");
+            var combatDeliveries = seat.CombatDeliveries.ToHashSet();
             foreach (var o in seat.Orders)
-                export.Row("work", "seat,order,producer,unit,kind,status,accepted,paid,delivered,id,mass,energy",
-                    $"{index},{o.Order.Id},{o.Order.ProducerId},{o.Order.UnitId},{o.Order.Kind},{o.Order.Status},{o.AcceptedTick},{o.PaidTick},{o.DeliveryTick},{o.UnitSimId},{o.Order.InvestedMass:R},{o.Order.InvestedEnergy:R}");
+            {
+                double paidMass = o.Payments.Sum(p => (double)p.Mass);
+                double paidEnergy = o.Payments.Sum(p => (double)p.Energy);
+                bool relocated = seat.ExitRelocations.Contains(o.Order.Id);
+                export.Row("work", "seat,order,producer,unit,kind,status,accepted,paid,delivered,id,mass,energy," +
+                    "transferredMass,transferredEnergy,paidMass,paidEnergy,paymentCount,relocated,combatDelivery,upgraded",
+                    $"{index},{o.Order.Id},{o.Order.ProducerId},{o.Order.UnitId},{o.Order.Kind},{o.Order.Status},{o.AcceptedTick},{o.PaidTick},{o.DeliveryTick},{o.UnitSimId},{o.Order.InvestedMass:R},{o.Order.InvestedEnergy:R},{o.TransferredMass:R},{o.TransferredEnergy:R},{paidMass:R},{paidEnergy:R},{o.Payments.Count},{relocated},{combatDeliveries.Contains(o)},{o.UpgradeTick}");
+                var label = $"种子 {config.Seed}，席位 {index}，订单 {o.Order.Id}";
+                Assert.That(o.TransferredMass + paidMass, Is.EqualTo(o.Order.InvestedMass).Within(.001), label + " 的物质出资不符。");
+                Assert.That(o.TransferredEnergy + paidEnergy, Is.EqualTo(o.Order.InvestedEnergy).Within(.001), label + " 的能量出资不符。");
+            }
         }
 
         public void CheckElimination(MatchState end, AtlasSettlementObserver live)
