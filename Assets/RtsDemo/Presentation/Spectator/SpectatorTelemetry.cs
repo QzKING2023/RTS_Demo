@@ -641,6 +641,7 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.Intercepted => "Unit lost",
                 AtlasTacticalReason.ResponderEliminated => "Responder eliminated",
                 AtlasTacticalReason.RequesterEliminated => "Requester eliminated",
+                AtlasTacticalReason.MatchFinished => "Match finished",
                 AtlasTacticalReason.Expired => "Deadline passed",
                 AtlasTacticalReason.SiteLost => "Facility lost",
                 AtlasTacticalReason.Search => "Search area",

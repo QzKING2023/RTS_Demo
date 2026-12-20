@@ -222,6 +222,12 @@ namespace RtsDemo.AI
             else if (targetingRules.AnonymousTieSeats != 0)
                 EntityManager.AddComponentData(match, targetingRules);
         }
+        internal void FinishSupport(DoctrineContext c)
+        {
+            if (lastMatch != c.Match) return;
+            foreach (var team in support) team?.Finish(c);
+        }
+
         // A signal can disappear and return between two strategic decisions.
         // Read only the sensor feed here, never the target's pose or identity.
         void CaptureSignals(BlobAssetReference<MapBlueprintBlob> map)

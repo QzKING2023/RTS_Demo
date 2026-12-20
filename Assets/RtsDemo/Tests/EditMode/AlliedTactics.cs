@@ -23,6 +23,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Member> serving = new();
         readonly Dictionary<uint, AtlasTacticalDecision> duty = new();
         readonly Dictionary<(byte Seat, int Number), AtlasTacticalOption> offers = new();
+        readonly Dictionary<(byte Seat, int Request), int> availableByRequest = new();
         readonly HashSet<uint> ordered = new();
         readonly int[] nextRequest = new int[2];
         readonly Dictionary<uint, AiDoctrineEvent> movement = new();
@@ -43,18 +44,28 @@ namespace RtsDemo.Tests
                 if (!a.History && (a.Mask & IntelMask.Optical) != 0)
                     intel.WriteLine(Invariant($"{tick},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.Health:R}"));
             offers.Clear();
+            availableByRequest.Clear();
             ordered.Clear();
             foreach (var o in Rows<AtlasTacticalOption>())
             {
                 if (o.Tick != tick || !offers.TryAdd((o.Seat, o.Ordinal), o))
                     throw new InvalidDataException($"第 {tick} 刻席位 {o.Seat} 的候选序号 {o.Ordinal} 重复或时间错误。");
+                // 在处理本轮撤回和改派之前计数。同一成员续派旧任务，不能算作给旧防区增派的人选。
+                if (o.Task == AtlasTacticalTask.Support && o.Eligible &&
+                    (!serving.TryGetValue(o.Actor, out var current) || current.Accepted.RequestId != o.Wave))
+                {
+                    var key = (o.Seat, o.Wave);
+                    availableByRequest.TryGetValue(key, out int available);
+                    availableByRequest[key] = available + 1;
+                }
                 // 全部候选参与逐刻比较。额外保留支援和侦察路线的可查原文，包括被排除的人选。
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute) continue;
                 var a = o.Observation;
                 options.WriteLine(Invariant($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
             }
             var calls = Rows<AtlasSupportEvent>();
-            foreach (var e in calls) Support(tick, e);
+            foreach (var e in calls)
+                if (e.Reason != AtlasTacticalReason.MatchFinished) Support(tick, e);
             var feed = Rows<AiDoctrineEvent>();
             movement.Clear();
             int count = 0;
@@ -95,7 +106,7 @@ namespace RtsDemo.Tests
                 {
                     var e = member.Accepted;
                     bool submitted = movement.TryGetValue(d.Actor, out var command);
-                    if (d.Written && !submitted || submitted && (command.SeatIndex != d.Seat ||
+                    if (d.Written != submitted || submitted && (command.SeatIndex != d.Seat ||
                         command.TeamIndex != e.Team || command.Wave != c.Wave || !command.TargetCell.Equals(d.Command.GoalCell)))
                         throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的观战移动指令与实际目标格不符。");
                     movement.Remove(d.Actor);
@@ -139,24 +150,14 @@ namespace RtsDemo.Tests
 
         void CheckReply(AtlasSupportEvent e)
         {
-            // 各处请求独立比较人选。本轮续派的成员不计入同一请求的新候选。
-            int available = 0;
-            foreach (var o in offers.Values)
-            {
-                if (o.Task != AtlasTacticalTask.Support || o.Seat != e.Seat || o.Wave != e.RequestId || !o.Eligible)
-                    continue;
-                if (serving.TryGetValue(o.Actor, out var m) && m.Accepted.Tick < e.Tick &&
-                    m.Accepted.RequestId == e.RequestId) continue;
-                available++;
-            }
+            availableByRequest.TryGetValue((e.Seat, e.RequestId), out int available);
             if (available != e.Available)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 可选人数与候选不符。");
-            if (e.Phase != AtlasSupportPhase.Accepted) return;
             int retained = 0;
             foreach (var d in Rows<AtlasTacticalDecision>())
                 if (d.Seat == e.Seat && (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard))
                     retained++;
-            if (retained == 0 || retained != e.Retained)
+            if (retained != e.Retained || e.Phase == AtlasSupportPhase.Accepted && retained == 0)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 留守人数与实际任务不符。");
         }
 
@@ -227,7 +228,14 @@ namespace RtsDemo.Tests
             // 先核对决策前一刻实际位置。成员阵亡或整席出局后只能沿用上次已知位置。
             bool missing = e.Phase == AtlasSupportPhase.Withdrawn && e.Reason is
                 AtlasTacticalReason.Intercepted or AtlasTacticalReason.ResponderEliminated;
-            if (!missing && (e.PositionTick + 1 != tick || e.PositionTick != member.PositionTick ||
+            if (e.Reason == AtlasTacticalReason.MatchFinished)
+            {
+                var entity = roster[e.Actor].Entity;
+                bool present = manager.HasComponent<Health>(entity) && manager.HasComponent<UnitPose>(entity);
+                if (e.PositionTick != (present ? tick : member.Ordered - 1) ||
+                    !e.Position.Equals(present ? member.Position : duty[e.Actor].Position)) throw Error();
+            }
+            else if (!missing && (e.PositionTick + 1 != tick || e.PositionTick != member.PositionTick ||
                 !e.Position.Equals(member.Position))) throw Error();
             switch (e.Phase)
             {

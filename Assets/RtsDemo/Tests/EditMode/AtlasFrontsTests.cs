@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
@@ -13,7 +14,7 @@ namespace RtsDemo.Tests
 {
     public class AtlasFrontsTests
     {
-        static CombatTestWorld Battle(bool withDeposit = false, bool detour = false)
+        static CombatTestWorld Battle(bool withDeposit = false, bool detour = false, bool extraRaider = false)
         {
             var g = new CombatTestWorld(new[]
             {
@@ -22,7 +23,7 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(2, 29, 6, 101),
                 CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
                 CombatTestWorld.Funded(5, 47, 12, 101),
-                CombatTestWorld.Funded(6, 47, 18, 101)
+                extraRaider ? CombatTestWorld.Funded(6, 47, 18, 101, 111) : CombatTestWorld.Funded(6, 47, 18, 101)
             }, 52, 24, (x, y) => new MapCell(detour && x == 29 && y == 8 ? ElevationTier.Seabed : ElevationTier.Plains),
                 deposits: withDeposit ? new[] { new int2(18, 16) } : null);
             g.EnableAi(73, 0, 1, 2);
@@ -170,6 +171,50 @@ namespace RtsDemo.Tests
                 Is.EqualTo(original.RequestId));
         }
 
+        [Test]
+        public void ARedirectedFighterWasNotAnExtraCandidateForTheOriginalMine()
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-redirect-{System.Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var g = Battle(extraRaider: true);
+                using var files = new AlliedReplayFiles(root);
+                using var replay = new AlliedReplay(g.Manager, g.Match,
+                    AtlasOpeningFixture.Config(3, 73, AtlasOpeningVersion.Encounters), 16, files);
+                replay.Sample(g.State);
+                See(g, 7, 82, 66);
+                See(g, 11, 82, 70);
+                g.StepAiFull();
+                var original = Rows<AtlasSupportEvent>(g).Single(e => e.Phase == AtlasSupportPhase.Accepted);
+                Assert.That((original.Kind, original.Needed, original.Available), Is.EqualTo((AtlasSupportKind.Mine, 2, 1)));
+                replay.Sample(g.State);
+                while (g.State.Tick < 15)
+                {
+                    g.StepAiFull();
+                    replay.Sample(g.State);
+                }
+                See(g, 7, 82, 66);
+                See(g, 11, 82, 70);
+                See(g, 8, 126, 26);
+                g.StepAiFull();
+                var replies = Rows<AtlasSupportEvent>(g).Where(e => e.Seat == original.Seat).ToArray();
+                var redirect = replies.Single(e => e.Phase == AtlasSupportPhase.Accepted);
+                var mine = replies.Single(e => e.Phase == AtlasSupportPhase.Declined);
+                Assert.That((redirect.Kind, redirect.Actor), Is.EqualTo((AtlasSupportKind.Core, original.Actor)));
+                Assert.That((mine.RequestId, mine.Available, mine.Retained), Is.EqualTo((original.RequestId, 0, 1)));
+                var choices = Rows<AtlasTacticalOption>(g).Where(o => o.Actor == original.Actor &&
+                    o.Task == AtlasTacticalTask.Support && o.Eligible).Select(o => o.Wave);
+                Assert.That(choices, Is.EquivalentTo(new[] { original.RequestId, redirect.RequestId }));
+                replay.Sample(g.State);
+                replay.Finish(g.State);
+                files.Dispose();
+                var routes = File.ReadAllLines(Path.Combine(root, "routes.csv"));
+                Assert.That(routes.Any(s => s.StartsWith($"16,0,{original.Actor},{redirect.RequestId},Support,")), Is.True);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         static CombatTestWorld Reinforcements(int cutoff = 0, float raidSpeed = 6, ushort second = 112)
         {
             var g = new CombatTestWorld(new[]
@@ -268,6 +313,60 @@ namespace RtsDemo.Tests
                 AtlasSupportPhase.Departed, AtlasSupportPhase.Arrived, AtlasSupportPhase.Released }));
             Assert.That(math.distance(trip[2].Position, accepted.Site), Is.LessThanOrEqualTo(12));
             Assert.That(trip.Last().Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
+        }
+
+        [TestCase("lethal", 4)]
+        [TestCase("fullHealth", 3)]
+        [TestCase("outOfRange", 3)]
+        [TestCase("radar", 3)]
+        [TestCase("noSpare", 0)]
+        [TestCase("homeThreat", 0)]
+        public void ABlindCheckAvoidsSendingAWoundedTankAloneThroughVisibleLethalFire(string scenario, int chosen)
+        {
+            using var g = Reinforcements(second: 111);
+            g.Place(g.Units[2], 78, 62);
+            g.Place(g.Units[3], 54, 62);
+            See(g, 7, 126, 26);
+            g.Ai.Update();
+            var original = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(original.Actor, Is.EqualTo(3));
+            g.Kill(5);
+            if (scenario == "noSpare") g.Kill(3);
+            g.Step(15);
+            g.Place(g.Units[2], 78, 62);
+            if (scenario != "fullHealth") g.Manager.SetComponentData(g.Units[2], new Health { Current = 70 });
+            if (scenario == "radar")
+                g.Manager.SetComponentData(g.Units[7], new TeamIntel
+                {
+                    Team0 = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(86, 62) }
+                });
+            else See(g, 7, scenario == "outOfRange" ? 98 : 86, 62);
+            if (scenario == "homeThreat") See(g, 8, 22, 26);
+            g.Ai.Update();
+
+            var rows = Rows<AtlasSupportEvent>(g).Where(x => x.Kind == AtlasSupportKind.Takeover).ToArray();
+            var call = rows.Single(x => x.Phase == AtlasSupportPhase.Requested);
+            Assert.That((call.ParentId, call.Needed, call.Role), Is.EqualTo((original.RequestId, 1, TacticalRole.ReconSensor)));
+            var reply = rows.Single(x => x.Seat == 0 && x.Phase is AtlasSupportPhase.Accepted or AtlasSupportPhase.Declined);
+            Assert.That(reply.Actor, Is.EqualTo(chosen));
+            var decisions = Rows<AtlasTacticalDecision>(g);
+            Assert.That(decisions.Count(x => x.Task == AtlasTacticalTask.Support), Is.EqualTo(chosen == 0 ? 0 : 1));
+            if (chosen == 0)
+            {
+                Assert.That(reply.Reason, Is.EqualTo(scenario == "noSpare" ?
+                    AtlasTacticalReason.RouteRisk : AtlasTacticalReason.HomeThreat));
+                Assert.That(reply.Available, Is.Zero);
+                return;
+            }
+            var option = Rows<AtlasTacticalOption>(g).Single(x => x.Task == AtlasTacticalTask.Support &&
+                x.Actor == 3 && x.Wave == call.RequestId);
+            Assert.That((option.Reason, option.Eligible), Is.EqualTo(scenario == "lethal" ?
+                (AtlasTacticalReason.RouteRisk, false) : (AtlasTacticalReason.Ready, true)));
+            Assert.That((reply.Available, reply.Retained), Is.EqualTo((scenario == "lethal" ? 1 : 2, 1)));
+            var decision = decisions.Single(x => x.Actor == chosen);
+            Assert.That(decision.Choice.Observation.Position, Is.EqualTo(original.Site));
+            Assert.That(decision.Choice.Observation.UnitId, Is.Zero);
+            Assert.That(decision.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[chosen - 1])));
         }
 
         [Test]
@@ -651,6 +750,95 @@ namespace RtsDemo.Tests
             Assert.That(end.Single(x => x.Phase == AtlasSupportPhase.Closed).Reason, Is.EqualTo(AtlasTacticalReason.Expired));
             Assert.That(g.Events.Single(x => x.EventKind == AiEventKind.Support && x.Wave == call.RequestId &&
                 x.Route == (int)AtlasSupportPhase.Requested).Role, Is.EqualTo(TacticalRole.ReconSensor));
+        }
+
+        [TestCase("unconfirmed", true)]
+        [TestCase("safe", false)]
+        [TestCase("rechecked", false)]
+        [TestCase("noDeposit", false)]
+        [TestCase("destroyed", false)]
+        [TestCase("visible", false)]
+        [TestCase("expired", false)]
+        public void AnUnconfirmedMineAlertCanPromptANewVisitAfterTheOriginalOwnerFalls(string scenario, bool expected)
+        {
+            using var g = Battle(withDeposit: scenario != "noDeposit");
+            g.Place(g.Units[2], 42, 66);
+            See(g, 7, 98, 66);
+            See(g, 8, 22, 26);
+            g.Ai.Update();
+            var first = Rows<AtlasSupportEvent>(g);
+            var old = first.Single(x => x.Kind == AtlasSupportKind.Mine && x.Phase == AtlasSupportPhase.Requested);
+            Assert.That(first.Single(x => x.RequestId == old.RequestId && x.Seat == 0).Reason,
+                Is.EqualTo(AtlasTacticalReason.HomeThreat));
+
+            // 本席忙于自保，未能派人。只有确认敌人不在原处，才能把这次求援当作安全解除。
+            if (scenario != "rechecked") g.Kill(7);
+            g.Kill(8);
+            g.Step(15);
+            if (scenario == "safe") g.Place(g.Units[1], 98, 66);
+            var state = g.State;
+            state.Tick = 15 * MatchState.TickRate;
+            g.Manager.SetComponentData(g.Match, state);
+            g.Ai.Update();
+            var end = Rows<AtlasSupportEvent>(g).Single(x => x.RequestId == old.RequestId && x.Phase == AtlasSupportPhase.Closed);
+            Assert.That(end.Reason, Is.EqualTo(scenario == "safe" ? AtlasTacticalReason.NoThreat : AtlasTacticalReason.LostContact));
+
+            if (scenario == "destroyed") g.Kill(4);
+            g.Step(15);
+            g.Place(g.Units[1], 18, 26);
+            g.Place(g.Units[2], 42, 66);
+            if (scenario == "rechecked") See(g, 7, 98, 66);
+            g.Ai.Update();
+            if (scenario == "rechecked")
+            {
+                var fresh = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Requested);
+                Assert.That((fresh.Kind, fresh.Site), Is.EqualTo((AtlasSupportKind.Mine, old.Site)));
+                g.Kill(7);
+                g.Step(15);
+                g.Place(g.Units[1], 98, 66);
+                g.Ai.Update();
+                var resolved = Rows<AtlasSupportEvent>(g).Single(x => x.RequestId == fresh.RequestId &&
+                    x.Phase == AtlasSupportPhase.Closed);
+                Assert.That(resolved.Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
+                g.Place(g.Units[1], 18, 26);
+            }
+            g.Kill(3);
+            g.Step(15);
+            if (scenario == "visible") g.Place(g.Units[2], 70, 66);
+            if (scenario == "expired")
+            {
+                state = g.State;
+                state.Tick = old.ExpiresTick - 1;
+                g.Manager.SetComponentData(g.Match, state);
+            }
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g).ToList();
+            var tasks = rows.Where(x => x.Kind == AtlasSupportKind.Takeover &&
+                x.Phase == AtlasSupportPhase.Requested && x.Site.Equals(old.Site)).ToArray();
+            Assert.That(tasks.Length, Is.EqualTo(expected ? 1 : 0));
+            if (!expected) return;
+            var check = tasks.Single();
+            Assert.That((check.ParentId, check.PreviousOwner, check.Role),
+                Is.EqualTo((old.RequestId, old.Requester, TacticalRole.ReconSensor)));
+            Assert.That(check.ExpiresTick, Is.EqualTo(check.Tick + AtlasSupport.LifetimeTicks));
+            var member = rows.Single(x => x.Phase == AtlasSupportPhase.Accepted && x.RequestId == check.RequestId);
+            var decision = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == member.Actor);
+            var target = decision.Choice.Observation;
+            Assert.That((target.History, target.Position, target.UnitId, target.Mask),
+                Is.EqualTo((true, old.Site, (ushort)0, IntelMask.None)));
+            Assert.That(decision.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[2])));
+            for (int turn = 0; turn < 40 && !rows.Any(x => x.RequestId == check.RequestId &&
+                x.Phase == AtlasSupportPhase.Closed); turn++)
+            {
+                g.Step(15);
+                g.Ai.Update();
+                rows.AddRange(Rows<AtlasSupportEvent>(g));
+            }
+            var trip = rows.Where(x => x.RequestId == check.RequestId && x.Actor == member.Actor).ToArray();
+            Assert.That(trip.Select(x => x.Phase), Is.EqualTo(new[] { AtlasSupportPhase.Accepted,
+                AtlasSupportPhase.Departed, AtlasSupportPhase.Arrived, AtlasSupportPhase.Released }));
+            Assert.That(math.distance(trip[2].Position, old.Site), Is.LessThanOrEqualTo(12));
+            Assert.That(trip.Last().Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
         }
 
         [TestCase("arrived", true)]

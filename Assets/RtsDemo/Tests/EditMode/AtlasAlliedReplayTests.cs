@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -45,6 +46,24 @@ namespace RtsDemo.Tests
                 Assert.That(Rows("candidate").Last(), Is.EqualTo("end,600,False,-1"));
                 Assert.That(Rows("summary").Skip(1).Count(), Is.EqualTo(4));
                 Assert.That(Rows("actions").Any(s => s.Contains(",DepositDiscovered,")), Is.True);
+                var active = Rows("activeOptions").Skip(1).Select(s => s.Split(',')).ToArray();
+                Assert.That(active.Any(o => o[6] == "Keep" && o[10] == "ChangeProduct" && o[14] == "None"), Is.True);
+                Assert.That(active.Any(o => o[10] == "Upgrade" && o[14] == "Occupied"), Is.True);
+                var groups = active.Concat(Rows("waits").Skip(1).Select(s => s.Split(',')))
+                    .ToLookup(o => (o[0], o[1], o[2]));
+                foreach (var decision in Rows("factory").Skip(1).Select(s => s.Split(',')))
+                {
+                    var options = groups[(decision[0], decision[1], decision[2])].ToArray();
+                    int legal = int.Parse(decision[8]);
+                    Assert.That(options.Count(o => o[14] != "None"), Is.EqualTo(int.Parse(decision[9])));
+                    Assert.That(options.Where(o => o[14] == "None").Select(o => int.Parse(o[29])),
+                        Is.EqualTo(Enumerable.Range(0, legal)));
+                    Assert.That(options.Count(o => bool.Parse(o[30])), Is.EqualTo(legal == 0 ? 0 : 1));
+                    if (legal == 0) continue;
+                    var chosen = options.Single(o => bool.Parse(o[30]));
+                    Assert.That((chosen[10], chosen[11], chosen[22], chosen[29]),
+                        Is.EqualTo((decision[6], decision[7], decision[10], "0")));
+                }
                 Assert.That(File.Exists(Path.Combine(root, "batch.json")), Is.False);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -122,6 +141,56 @@ namespace RtsDemo.Tests
             }
         }
 
+        // 批量入口不保留第二份整局事件。只暂存最近三秒的命令，首次分歧时立即写出并继续观察三秒。
+        sealed class CommandWindow
+        {
+            const uint Span = 3 * MatchState.TickRate;
+            readonly Queue<AiDoctrineEvent> recent = new();
+            int emitted;
+            StreamWriter after;
+            internal string Error { get; private set; }
+            internal uint Until { get; private set; }
+
+            static bool Command(AiEventKind kind) => kind is AiEventKind.ConstructionOrdered or
+                AiEventKind.ProductionOrdered or AiEventKind.RepairOrdered or AiEventKind.ReclaimAssigned or
+                AiEventKind.TierRequested or AiEventKind.FactoryRetooled or AiEventKind.DemandPaused or
+                AiEventKind.DemandResumed or AiEventKind.ObjectiveAssigned or AiEventKind.ExitRelocated;
+
+            internal void Observe(EntityManager manager, Entity match, uint tick)
+            {
+                var feed = manager.GetBuffer<AiDoctrineEvent>(match, true);
+                while (recent.Count != 0 && recent.Peek().Tick + Span < tick) recent.Dequeue();
+                while (emitted < feed.Length)
+                {
+                    var e = feed[emitted++];
+                    if (!Command(e.EventKind)) continue;
+                    if (after == null) recent.Enqueue(e);
+                    else after.WriteLine(AlliedReplay.ActionRow(e));
+                }
+            }
+
+            internal void Save(string root, AlliedReplayFiles files, uint tick, string wanted, string actual)
+            {
+                Error = $"两条入口首次在第 {tick} 刻不一致。普通入口 {wanted ?? "缺少记录"}。批量入口 {actual}。";
+                Until = tick + Span;
+                var difference = files.Table("firstDifference", "entry," + TickDigest.CsvHeader);
+                difference.WriteLine("ordinary," + (wanted ?? tick.ToString()));
+                difference.WriteLine("batch," + actual);
+                after = files.Table("batchCommands", AlliedReplay.ActionFields);
+                foreach (var e in recent) after.WriteLine(AlliedReplay.ActionRow(e));
+                recent.Clear();
+                var ordinary = files.Table("ordinaryCommands", AlliedReplay.ActionFields);
+                foreach (var line in File.ReadLines(Path.Combine(root, "actions.csv")).Skip(1))
+                {
+                    var fields = line.Split(new[] { ',' }, 5);
+                    uint at = uint.Parse(fields[0]);
+                    if (at > Until) break;
+                    if (at + Span >= tick && Command(Enum.Parse<AiEventKind>(fields[3]))) ordinary.WriteLine(line);
+                }
+                files.Flush();
+            }
+        }
+
         static void CompareFixedBatch(string root, MatchLaunchConfig config, UnitCatalogAsset catalog, int limit, MatchState end)
         {
             using var expected = File.OpenText(Path.Combine(root, "ordinary.csv"));
@@ -129,6 +198,7 @@ namespace RtsDemo.Tests
             var actual = files.Table("batch", TickDigest.CsvHeader);
             Assert.That(expected.ReadLine(), Is.EqualTo(TickDigest.CsvHeader));
             var history = new TickDigest.BattleHistory();
+            var window = new CommandWindow();
             uint count = 0;
             void Compare(EntityManager manager, Entity match)
             {
@@ -136,8 +206,9 @@ namespace RtsDemo.Tests
                 actual.WriteLine(row);
                 if (count % 300 == 0) actual.Flush();
                 var wanted = expected.ReadLine();
-                if (row != wanted)
-                    Assert.Fail($"两条入口首次在第 {count} 刻不一致。普通入口 {wanted ?? "缺少记录"}。批量入口 {row}。");
+                window.Observe(manager, match, count);
+                if (row != wanted && window.Error == null) window.Save(root, files, count, wanted, row);
+                if (window.Error != null && count >= window.Until) throw new InvalidDataException(window.Error);
                 count++;
             }
 
@@ -148,6 +219,7 @@ namespace RtsDemo.Tests
             batch.MatchStarted += Compare;
             batch.TickCompleted += Compare;
             batch.Advance(limit);
+            if (window.Error != null) throw new InvalidDataException(window.Error, batch.Error);
             if (batch.Error != null) throw new InvalidDataException("固定批量入口核对失败。", batch.Error);
             Assert.That(batch.FirstOrders, Is.Null);
             Assert.That(count, Is.EqualTo(end.Tick + 1));
@@ -157,6 +229,37 @@ namespace RtsDemo.Tests
             var result = BatchMatchLedger.Load(Path.Combine(root, "batch.json")).Records.Single();
             Assert.That((result.MapPreset, result.LaunchSeed, result.AtlasOpening, result.DurationTicks, result.WinningTeam),
                 Is.EqualTo((config.MapPreset, config.Seed, config.AtlasOpening, end.Tick, end.WinningTeam)));
+        }
+
+        [Test]
+        public void FirstDisagreementKeepsCommandsOnBothSidesOfTheTick()
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-mismatch-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
+                var config = AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters);
+                var end = Ordinary(root, config, catalog, 150);
+                var path = Path.Combine(root, "ordinary.csv");
+                var rows = File.ReadAllLines(path);
+                // 只破坏已保存的两行摘要。应报第一处差异，仍能看到两端在前后实际提交的命令。
+                rows[47] += "X";
+                rows[52] += "Y";
+                File.WriteAllLines(path, rows);
+                Assert.Throws<InvalidDataException>(() => CompareFixedBatch(root, config, catalog, 150, end));
+                var difference = File.ReadAllLines(Path.Combine(root, "firstDifference.csv"));
+                Assert.That(difference, Has.Length.EqualTo(3));
+                Assert.That(difference[1], Is.EqualTo("ordinary," + rows[47]));
+                Assert.That(difference[2], Is.EqualTo("batch," + rows[47].TrimEnd('X')));
+                string[] Commands(string entry) => File.ReadAllLines(Path.Combine(root, entry + "Commands.csv"));
+                var before = Commands("ordinary");
+                CollectionAssert.AreEqual(before, Commands("batch"));
+                Assert.That(before.Any(s => s.StartsWith("1,") && s.Contains(",ConstructionOrdered,")), Is.True);
+                Assert.That(before.Any(s => s.StartsWith("91,") && s.Contains(",ProductionOrdered,")), Is.True);
+                Assert.That(File.Exists(Path.Combine(root, "result.csv")), Is.False);
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         [TestCase("unchanged")]
@@ -210,6 +313,63 @@ namespace RtsDemo.Tests
                 Assert.That(lines, Does.Contain("eliminated,1,4,0"));
                 Assert.That(lines, Does.Contain("eliminated,2,5,0"));
                 Assert.That(lines.Last(), Is.EqualTo("end,2,True,0"));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [TestCase("threeMines")]
+        [TestCase("duplicate")]
+        [TestCase("wrongYield")]
+        [TestCase("wrongTotal")]
+        public void MiningReconcilesEachExtractorAndTheRateCreditedToTheSeat(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-mines-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                // 只在受控对局中放大单矿速率，让逐矿取整和合计后取整在 300 刻内拉开可见差距。
+                var mines = new[] { new int2(6, 6), new int2(8, 6), new int2(10, 6) };
+                using var game = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 3, 101, 107, 107, 107),
+                    CombatTestWorld.Funded(1, 3, 12, 101),
+                    CombatTestWorld.Funded(4, 37, 3, 101),
+                    CombatTestWorld.Funded(5, 37, 12, 101)
+                }, 42, 18, deposits: mines, configure: u => { if (u.UnitId == 107) u.Economy.ExtractionRate = 1024; });
+                game.EnableAi(17, 0, 1);
+                for (int i = 0; i < mines.Length; i++) game.Place(game.Units[i + 1], 4 * mines[i].x + 2, 26);
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 300, files);
+                record.Sample(game.State);
+                for (int tick = 1; tick <= 300; tick++)
+                {
+                    game.StepEconomy();
+                    var entries = game.Manager.GetBuffer<DepositSettlement>(game.Match);
+                    Assert.That(entries.Length, Is.EqualTo(3));
+                    if (change == "duplicate")
+                    {
+                        entries.Add(entries[0]);
+                        Assert.Throws<InvalidOperationException>(() => record.Sample(game.State));
+                        return;
+                    }
+                    if (change == "wrongYield") entries.ElementAt(0).Mass += 0.000004f;
+                    if (change == "wrongTotal") game.Economy.ElementAt(0).TotalMassGenerated += 0.0000001;
+                    if (change != "threeMines")
+                    {
+                        Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                        return;
+                    }
+                    record.Sample(game.State);
+                }
+                record.Finish(game.State);
+                files.Dispose();
+                var income = File.ReadAllLines(Path.Combine(root, "income.csv")).Skip(1).ToArray();
+                Assert.That(income, Has.Length.EqualTo(3));
+                foreach (var row in income)
+                    Assert.That(double.Parse(row.Split(',')[9], System.Globalization.CultureInfo.InvariantCulture),
+                        Is.EqualTo(300d * (1024 * (1f / 30))));
+                Assert.That(game.Economy[0].TotalMassGenerated, Is.EqualTo(300d * (3072 * (1f / 30))));
             }
             finally { Directory.Delete(root, true); }
         }
@@ -299,6 +459,7 @@ namespace RtsDemo.Tests
         [TestCase("wrongOwner")]
         [TestCase("wrongAvailable")]
         [TestCase("wrongRetained")]
+        [TestCase("wrongDeclinedRetained")]
         [TestCase("wrongHud")]
         [TestCase("summaryDigest")]
         [TestCase("overstaffed")]
@@ -335,17 +496,19 @@ namespace RtsDemo.Tests
                 game.StepAiFull();
                 var rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
                 Assert.That(rows.AsNativeArray().ToArray().Count(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(2));
-                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable")
+                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable" or "wrongDeclinedRetained")
                 {
                     for (int i = 0; i < rows.Length; i++)
                     {
                         var e = rows[i];
                         if (change == "overstaffed") e.Needed = 1;
                         if (change == "wrongRetained" && e.Phase == AtlasSupportPhase.Accepted) e.Retained++;
+                        if (change == "wrongDeclinedRetained" && e.Phase == AtlasSupportPhase.Declined) e.Retained++;
                         if (change == "wrongAvailable" && e.Phase == AtlasSupportPhase.Accepted) e.Available++;
                         rows[i] = e;
                     }
-                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    var failure = Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    if (change == "wrongDeclinedRetained") Assert.That(failure.Message, Does.Contain("留守人数"));
                     return;
                 }
                 if (change is "wrongHud" or "summaryDigest")
@@ -395,6 +558,93 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
+        [TestCase("victory")]
+        [TestCase("defeat")]
+        [TestCase("noMember")]
+        [TestCase("missingEnd")]
+        [TestCase("earlyStop")]
+        [TestCase("sameTurn")]
+        public void OnlyAnOfficialResultClosesOutstandingSupportAfterTheLastVolley(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-final-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                bool staffed = change != "noMember";
+                using var game = new CombatTestWorld(new[]
+                {
+                    staffed ? CombatTestWorld.Funded(0, 3, 6, 101, 111, 111) : CombatTestWorld.Funded(0, 3, 6, 101, 111),
+                    CombatTestWorld.Funded(1, 18, 6, 101),
+                    CombatTestWorld.Funded(4, 37, 6, 101, 111),
+                    CombatTestWorld.Funded(5, 37, 12, 101)
+                }, 42, 18);
+                game.EnableAi(17, 0, 1);
+                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+                game.Manager.SetComponentData(game.Units[^2], new TeamIntel
+                {
+                    Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
+                });
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 2, files);
+                AtlasSupportEvent[] Calls() => game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).AsNativeArray().ToArray();
+                record.Sample(game.State);
+                if (change != "sameTurn")
+                {
+                    game.StepAiFull();
+                    Assert.That(Calls().Any(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(staffed));
+                    record.Sample(game.State);
+                }
+                if (change != "earlyStop")
+                {
+                    game.Kill(change == "defeat" ? 0 : game.Units.Length - 3);
+                    game.Kill(change == "defeat" ? 3 : game.Units.Length - 1);
+                }
+                game.StepAiFull();
+                var state = game.State;
+                Assert.That(state.Finished, Is.EqualTo(change != "earlyStop"));
+                if (change == "earlyStop")
+                {
+                    Assert.That(Calls(), Is.Empty);
+                    record.Sample(state);
+                    record.Finish(state);
+                    return;
+                }
+                if (change == "missingEnd")
+                {
+                    game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).Clear();
+                    var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
+                    for (int i = events.Length - 1; i >= 0; i--)
+                        if (events[i].Tick == state.Tick && events[i].EventKind == AiEventKind.Support) events.RemoveAt(i);
+                    Assert.Throws<InvalidDataException>(() => { record.Sample(state); record.Finish(state); });
+                    return;
+                }
+                var end = Calls().Where(e => e.Phase is AtlasSupportPhase.Released or AtlasSupportPhase.Closed).ToArray();
+                Assert.That(end.Select(e => e.Phase), Is.EqualTo(staffed
+                    ? new[] { AtlasSupportPhase.Released, AtlasSupportPhase.Closed }
+                    : new[] { AtlasSupportPhase.Closed }), "正式判胜后仍有未结束的请求。");
+                Assert.That(end.All(e => e.Tick == state.Tick && e.RequestId == 1 &&
+                    e.Reason == AtlasTacticalReason.MatchFinished), Is.True);
+                if (change == "sameTurn")
+                    game.Manager.GetBuffer<ProjectileEvidence>(game.Match).Add(new ProjectileEvidence
+                    {
+                        Kind = ProjectileEvent.Launch, Tick = state.Tick, Seat = 0, Source = end[0].Actor, Shot = 900001, Target = 6
+                    });
+                else Assert.That(game.Events.Any(e => e.Tick == state.Tick &&
+                    e.EventKind is AiEventKind.ObjectiveAssigned or AiEventKind.TacticalAssignment), Is.False);
+                var final = game.Events.Last(e => e.EventKind == AiEventKind.Support);
+                Assert.That(SpectatorFormatters.FormatDoctrineSummary(final), Does.Contain("Match finished"));
+                record.Sample(state);
+                record.Finish(state);
+                files.Dispose();
+                Assert.That(File.ReadAllLines(Path.Combine(root, "support.csv")).Last(), Does.Contain(",Closed,MatchFinished,"));
+                if (change == "sameTurn")
+                    Assert.That(File.ReadAllLines(Path.Combine(root, "shots.csv")).Any(s => s.Contains(",900001,") &&
+                        s.EndsWith(",Support,1,1")), Is.True, "终局当刻的发射仍属于解除前的任务。");
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [TestCase("missing")]
         [TestCase("choice")]
         [TestCase("command")]
@@ -403,6 +653,8 @@ namespace RtsDemo.Tests
         [TestCase("falsePosition")]
         [TestCase("falseDeparture")]
         [TestCase("missingEvent")]
+        [TestCase("sameDestination")]
+        [TestCase("inventedMovement")]
         [TestCase("unchanged")]
         [TestCase("flight")]
         public void SupportRequiresTheOfferAndTheRealCommand(string change)
@@ -423,6 +675,12 @@ namespace RtsDemo.Tests
                 game.Place(game.Units[1], 18, 26);
                 game.Place(game.Units[2], 30, 26);
                 game.Place(game.Units[5], 82, 26);
+                bool same = change is "sameDestination" or "inventedMovement";
+                if (same)
+                    game.Manager.SetComponentData(game.Units[2], new LandOrder
+                    {
+                        HasGoal = true, GoalCell = new int2(15, 6), HasDestination = true, Destination = new float2(62, 26)
+                    });
                 game.Manager.SetComponentData(game.Units[5], new TeamIntel
                 {
                     Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
@@ -437,6 +695,29 @@ namespace RtsDemo.Tests
                 var accepted = events.AsNativeArray().ToArray().Single(r => r.Phase == AtlasSupportPhase.Accepted);
                 var index = Array.FindIndex(decisions.AsNativeArray().ToArray(), d => d.Actor == accepted.Actor);
                 var order = decisions[index];
+                if (same)
+                {
+                    Assert.That(order.Written, Is.False);
+                    Assert.That(order.Previous, Is.EqualTo(order.Command));
+                    Assert.That(game.Events.Any(e => e.EventKind == AiEventKind.TacticalAssignment &&
+                        e.ActorSimId == accepted.Actor && e.Wave == accepted.RequestId), Is.True);
+                    bool moved = game.Events.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned &&
+                        e.ActorSimId == accepted.Actor);
+                    if (change == "sameDestination")
+                    {
+                        Assert.That(moved, Is.False, "改派任务不等于改写移动命令。");
+                        record.Sample(game.State);
+                        return;
+                    }
+                    if (!moved) game.Manager.GetBuffer<AiDoctrineEvent>(game.Match).Add(new AiDoctrineEvent
+                    {
+                        EventKind = AiEventKind.ObjectiveAssigned, Task = AtlasTacticalTask.Support, Tick = 1,
+                        SeatIndex = accepted.Seat, TeamIndex = accepted.Team, Wave = accepted.RequestId,
+                        ActorSimId = accepted.Actor, TargetCell = order.Command.GoalCell
+                    });
+                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    return;
+                }
                 switch (change)
                 {
                     case "missing": events.Clear(); break;

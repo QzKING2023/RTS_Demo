@@ -30,7 +30,8 @@ namespace RtsDemo.AI
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Doctrine);
             var match=SystemAPI.GetSingletonEntity<StrategicAiSeed>();
-            uint tick=EntityManager.GetComponentData<MatchState>(match).Tick;
+            var state = EntityManager.GetComponentData<MatchState>(match);
+            uint tick=state.Tick;
             if(lastMatch==match && lastTick==tick) return;
             if (lastMatch != match)
             {
@@ -78,6 +79,13 @@ namespace RtsDemo.AI
                 if(eliminated) commands.Emit(AiEventKind.SeatEliminated);
             }
             outcomes.Clear();
+            // 正式终局没有下一轮决策。先记出局，再结束双方仍公开的任务，不追加任何指令。
+            if (state.Finished)
+                World.GetExistingSystemManaged<StrategicAiSystem>()?.FinishSupport(new DoctrineContext
+                {
+                    Manager = EntityManager, Match = match, Tick = tick,
+                    Map = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint
+                });
         }
     }
 }

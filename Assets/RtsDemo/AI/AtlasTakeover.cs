@@ -9,19 +9,30 @@ namespace RtsDemo.AI
     public sealed partial class AtlasSupport
     {
         // 只保存上轮本队看过的友军防区和公开请求号。出局公告只提供存活变化。
-        readonly List<(byte Owner, float2 Site, uint Seen, int Parent, bool Mine, uint Until)> knownSectors = new();
-        readonly List<(uint Id, byte Owner, float2 Site, int Parent, uint Until)> defendedMines = new();
-
-        // 同一采矿机只记最近一次有队友到场的安全解除记录。原请求已经结束，不带入当时的敌情。
-        void RememberDefendedMine(uint id, AtlasSupportEvent end)
+        struct Sector
         {
-            int prior = defendedMines.FindIndex(m => m.Id == id);
+            internal byte Owner;
+            internal float2 Site;
+            internal int Parent;
+            internal uint Seen, MineId, Until;
+        }
+
+        readonly List<Sector> knownSectors = new();
+        readonly List<Sector> recentMines = new();
+
+        // 只记最近一次有队友守住或失联后仍未确认安全的矿区。原请求已经结束，不带入当时的敌情。
+        void RememberMine(uint id, AtlasSupportEvent end)
+        {
+            int prior = recentMines.FindIndex(m => m.MineId == id);
             if (prior >= 0)
             {
-                if (defendedMines[prior].Parent > end.RequestId) return;
-                defendedMines.RemoveAt(prior);
+                if (recentMines[prior].Parent > end.RequestId) return;
+                recentMines.RemoveAt(prior);
             }
-            defendedMines.Add((id, end.Requester, end.Site, end.RequestId, end.ExpiresTick));
+            recentMines.Add(new Sector
+            {
+                MineId = id, Owner = end.Requester, Site = end.Site, Parent = end.RequestId, Until = end.ExpiresTick
+            });
         }
 
         void ReassignSectors(DoctrineContext c, int live)
@@ -43,7 +54,7 @@ namespace RtsDemo.AI
                     if (issuer == null || Rank(d).CompareTo(Rank(issuer)) < 0) issuer = d;
 
                 // 出局后只有曾经发现的矿点仍有开采价值。不能从地形数据补出未知矿点。
-                if (sector.Mine && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
+                if (sector.MineId != 0 && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
                     continue;
                 if (sector.Until != 0 && issuer.Context.Observation.Influence.Visible(c.Cell(sector.Site), c.Tick))
                     continue;
@@ -77,24 +88,46 @@ namespace RtsDemo.AI
                 // 原核心仍有公开请求在回查最后目视地点时，只沿用请求号，不把失联的敌人算作当前威胁。
                 previous ??= requests.Find(r => r.SiteId == unit.Id && r.Call.Kind == AtlasSupportKind.Core &&
                     r.Call.Site.Equals(unit.Pose.Position));
-                knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine, 0));
-            }
-            // 每轮从队内可见的友军中核对原采矿机。被毁或替换后，新采矿机不继承旧求援。
-            for (int i = defendedMines.Count - 1; i >= 0; i--)
-            {
-                var mine = defendedMines[i];
-                if (c.Tick >= mine.Until || !c.Allies.Exists(u =>
-                    u.Id == mine.Id && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
+                knownSectors.Add(new Sector
                 {
-                    defendedMines.RemoveAt(i);
+                    Owner = unit.Seat, Site = unit.Pose.Position, Seen = c.Tick - 1,
+                    Parent = previous?.Call.RequestId ?? 0, MineId = mine ? unit.Id : 0
+                });
+            }
+            // 每轮核对原采矿机。原机被毁、替换或再次求援后，旧记录不再作为接替的依据。
+            for (int i = recentMines.Count - 1; i >= 0; i--)
+            {
+                var mine = recentMines[i];
+                if (c.Tick >= mine.Until || requests.Exists(r => r.SiteId == mine.MineId && r.Call.RequestId > mine.Parent) ||
+                    !c.Allies.Exists(u => u.Id == mine.MineId && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
+                {
+                    recentMines.RemoveAt(i);
                     continue;
                 }
-                knownSectors.Add((mine.Owner, mine.Site, c.Tick - 1, mine.Parent, true, mine.Until));
+                mine.Seen = c.Tick - 1;
+                knownSectors.Add(mine);
             }
         }
 
         // 核实失去视野的防区时不指定敌人，能看清现场的空中成员也可以承担。
         static bool CanCheckSector(FriendlyUnit unit) => unit.Definition.Combat.OpticalRange > 0;
+
+        // 检查失去视野的防区时，不单派一辆眼下可能被一发击毁的伤车。
+        // 只用本队目视和公开武器、地形判断射界，不假定敌方已经瞄准或装填完毕。
+        static bool ExposedToLethalFire(AtlasDispatch d, FriendlyUnit unit)
+        {
+            if (unit.Health >= unit.Definition.Combat.MaxHealth) return false;
+            var c = d.Context;
+            foreach (var contact in d.Contacts)
+            {
+                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
+                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage < unit.Health) continue;
+                var pose = new UnitPose { Position = contact.Position, Elevation = contact.Elevation };
+                if (LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, enemy, pose,
+                    unit.Definition, unit.Pose, contact.Mask)) return true;
+            }
+            return false;
+        }
 
         static void RecheckSector(AtlasDispatch observer, Request request)
         {

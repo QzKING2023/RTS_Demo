@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Presentation;
@@ -25,9 +24,12 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Delivery> deliveries = new();
         readonly List<Delivery> nearby = new();
         readonly Dictionary<uint, uint> lastIncome = new();
+        readonly Dictionary<uint, double> yieldByMine = new();
+        readonly float[] rateBySeat = new float[MatchLaunchConfig.SeatCount];
+        readonly double[] minedBySeat = new double[MatchLaunchConfig.SeatCount];
         readonly double[] massPaid = new double[MatchLaunchConfig.SeatCount];
         readonly double[] energyPaid = new double[MatchLaunchConfig.SeatCount];
-        StreamWriter waits, delivered, account, payments, production;
+        StreamWriter waits, activeOptions, delivered, account, payments, production;
         AtlasFactoryActivity activity;
 
         void OpenSupply()
@@ -38,7 +40,9 @@ namespace RtsDemo.Tests
                 idle.WriteLine(Invariant($"{tick},{seat},{factory},{reason},{funds.x:R},{funds.y:R},{committed.x:R},{committed.y:R},{minimum.x:R},{minimum.y:R}"));
             delivered = files.Table("delivered", "tick,seat,id,order,unit,x,y");
             account = files.Table("account", "tick,seat,fromMass,fromEnergy,mined,reclaimed,power,spentMass,spentEnergy,overflowMass,overflowEnergy,retoolMass,retoolEnergy,storedMass,storedEnergy,energyStalled,massCap,energyCap,massStallTicks,energyStallTicks");
-            waits = files.Table("waits", "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount");
+            const string optionFields = "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount,module,optionTier,optionModule,work,rank,selected";
+            waits = files.Table("waits", optionFields);
+            activeOptions = files.Table("activeOptions", optionFields);
             production = files.Table("factory", "tick,seat,factory,active,tier,task,choice,product,legal,excluded,n,submitted,order,rejection");
             payments = files.Table("payments", "tick,seat,order,mass,energy");
         }
@@ -47,9 +51,24 @@ namespace RtsDemo.Tests
         {
             uint tick = state.Tick;
             activity.Observe();
+            const float step = 1f / MatchState.TickRate;
+            Array.Clear(rateBySeat, 0, rateBySeat.Length);
             foreach (var m in Rows<DepositSettlement>())
             {
-                if (m.Mass > 0) lastIncome[m.SimId] = tick;
+                if (m.CompletedOrderId == 0)
+                {
+                    if (!roster.TryGetValue(m.SimId, out var unit) || unit.Seat != m.SeatIndex ||
+                        lastIncome.TryGetValue(m.SimId, out uint paid) && paid == tick)
+                        throw new InvalidDataException($"第 {tick} 刻采矿机 {m.SimId} 归属不符或重复结算。");
+                    float rate = catalog.Value.GetByIndex(unit.Type.CatalogIndex).Economy.ExtractionRate;
+                    float expected = rate * step;
+                    if (m.Mass != expected)
+                        throw new InvalidDataException($"第 {tick} 刻采矿机 {m.SimId} 产量 {m.Mass:R}，应为 {expected:R}。");
+                    lastIncome[m.SimId] = tick;
+                    yieldByMine.TryGetValue(m.SimId, out double prior);
+                    yieldByMine[m.SimId] = prior + expected;
+                    rateBySeat[m.SeatIndex] += rate;
+                }
                 files.Row("deposits", "tick,seat,id,mx,my,mass,order",
                     $"{tick},{m.SeatIndex},{m.SimId},{m.Cell.x},{m.Cell.y},{m.Mass:R},{m.CompletedOrderId}");
             }
@@ -58,6 +77,11 @@ namespace RtsDemo.Tests
                 var e = row.End;
                 var index = e.SeatIndex;
                 var t = row.Ticks[row.Ticks.Count - 1];
+                // 各矿分别按一刻记录产量，席位先合计产速再乘一刻。两次浮点运算的舍入顺序不同。
+                float credit = rateBySeat[index] * step;
+                minedBySeat[index] += credit;
+                if (t.Mined != credit || minedBySeat[index] != e.TotalMassGenerated)
+                    throw new InvalidDataException($"第 {tick} 刻席位 {index} 采矿入账 {t.Mined:R}，按合计产速应为 {credit:R}。");
                 massPaid[index] += t.MassSpent;
                 energyPaid[index] += t.EnergySpent;
                 account.WriteLine(Invariant($"{tick},{index},{t.OpeningMass:R},{t.OpeningEnergy:R},{t.Mined:R},{t.Reclaimed:R},{t.GeneratedEnergy:R},{t.MassSpent:R},{t.EnergySpent:R},{t.MassOverflow:R},{t.EnergyOverflow:R},{t.MassRetoolLoss:R},{t.EnergyRetoolLoss:R},{t.MassStored:R},{t.EnergyStored:R},{t.EnergyStalled},{t.MassCap:R},{t.EnergyCap:R},{e.MassStallTicks},{e.EnergyStallTicks}"));
@@ -115,10 +139,15 @@ namespace RtsDemo.Tests
         {
             var d = record.Decision;
             production.WriteLine($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.CandidateCount},{d.ExcludedCount},{d.Choice.Ordinal},{d.CommandIndex},{d.Command.NewOrderId},{record.Receipt?.Rejection}");
-            if (d.CurrentOrder != 0 && d.Choice.Action != AtlasFactoryAction.ChangeExit) return;
-            foreach (var group in new[] { record.Candidates, record.Excluded })
-            foreach (var o in group)
-                waits.WriteLine(Invariant($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount}"));
+            // 沿用空闲和变更出口的原表。其余在制决策另表保存，同样保留策略次序和全部排除项。
+            var table = d.CurrentOrder != 0 && d.Choice.Action != AtlasFactoryAction.ChangeExit ? activeOptions : waits;
+            for (int i = 0; i < record.Candidates.Length; i++) Write(record.Candidates[i], i);
+            foreach (var option in record.Excluded) Write(option, -1);
+
+            void Write(AtlasFactoryOption o, int rank)
+            {
+                table.WriteLine(Invariant($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
+            }
         }
 
         void FinishSupply()
@@ -126,9 +155,11 @@ namespace RtsDemo.Tests
             foreach (var row in settlement.Seats.Values)
             {
                 var index = row.End.SeatIndex;
-                Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(row.End.TotalMassGenerated).Within(.001));
+                Assert.That(minedBySeat[index], Is.EqualTo(row.End.TotalMassGenerated));
                 foreach (var m in row.Mines)
                 {
+                    yieldByMine.TryGetValue(m.SimId, out double expected);
+                    Assert.That(m.Mass, Is.EqualTo(expected), $"席位 {index} 采矿机 {m.SimId} 累计产量不符。");
                     lastIncome.TryGetValue(m.SimId, out uint last);
                     files.Row("income", "seat,id,mx,my,order,accepted,complete,first,last,mass",
                         $"{index},{m.SimId},{m.Cell.x},{m.Cell.y},{m.OrderId},{m.AcceptedTick},{m.CompleteTick},{m.IncomeTick},{last},{m.Mass:R}");

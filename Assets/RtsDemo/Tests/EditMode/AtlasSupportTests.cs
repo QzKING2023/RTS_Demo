@@ -221,6 +221,39 @@ namespace RtsDemo.Tests
             Assert.That(end.Reason, Is.EqualTo(AtlasTacticalReason.SiteLost));
         }
 
+        [TestCase(IntelMask.Optical, AtlasTacticalReason.Ready)]
+        [TestCase(IntelMask.Radar, AtlasTacticalReason.LastSeen)]
+        public void EarlyDecisionAfterPowerLossChecksTeamSightWithoutCommandingRequester(
+            IntelMask signal, AtlasTacticalReason expected)
+        {
+            using var alone = Battle();
+            using var together = Battle();
+            foreach (var g in new[] { alone, together })
+            {
+                See(g, x: 94);
+                g.Ai.Update();
+                var promise = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+                g.Step(5);
+                g.Economy.ElementAt(0).EnergyStalled = true;
+                g.Economy.ElementAt(1).EnergyStalled = g == together;
+                See(g, x: 90, mask: signal);
+                g.Ai.Update();
+                var check = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == promise.Actor);
+                Assert.That((check.Tick, check.Task, check.Reason, check.Choice.Wave), Is.EqualTo(
+                    (6u, AtlasTacticalTask.Support, expected, promise.RequestId)));
+                var target = check.Choice.Observation;
+                bool optical = signal == IntelMask.Optical;
+                Assert.That((target.History, target.ObservedTick, target.Position), Is.EqualTo(
+                    (!optical, optical ? 5u : 0u, new float2(optical ? 90 : 94, 26))));
+                Assert.That(Rows<AtlasSupportEvent>(g), Is.Empty);
+            }
+            Assert.That(alone.Events.Any(x => x.Tick == 6 && x.SeatIndex == 1), Is.False);
+            CollectionAssert.AreEqual(Rows<AtlasTacticalOption>(together).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalOption>(alone).Where(x => x.Seat == 0));
+            CollectionAssert.AreEqual(Rows<AtlasTacticalDecision>(together).Where(x => x.Seat == 0),
+                Rows<AtlasTacticalDecision>(alone).Where(x => x.Seat == 0));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void VanishedEnemyLeavesOnlyAnObservedPlaceUntilReacquiredOrAbandoned(bool reacquire)
@@ -264,6 +297,41 @@ namespace RtsDemo.Tests
                 Assert.That(release.Reason, Is.EqualTo(AtlasTacticalReason.LostContact));
                 Assert.That(release.RequestId, Is.EqualTo(promise.RequestId));
             }
+        }
+
+        [Test]
+        public void DefenderChecksLastSightFromInsideTheSiteEvenAfterAShortDetour()
+        {
+            using var g = Battle();
+            // 西缘接令，敌人最后在东缘以外出现。之后只剩匿名回波。
+            g.Place(g.Units[2], 62, 26);
+            See(g, x: 94);
+            g.Ai.Update();
+            var guard = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.OnSite);
+            int2? goal = null;
+            foreach (float y in new[] { 26f, 28f, 26f })
+            {
+                g.Step(15);
+                g.Place(g.Units[2], 62, y);
+                See(g, x: 110, mask: IntelMask.Radar);
+                g.Ai.Update();
+                var order = Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == guard.Actor);
+                Assert.That((order.Task, order.Reason, order.Choice.Wave), Is.EqualTo(
+                    (AtlasTacticalTask.Support, AtlasTacticalReason.LastSeen, guard.RequestId)));
+                Assert.That(order.Choice.Observation.Position, Is.EqualTo(new float2(94, 26)));
+                var post = ((float2)order.Goal + .5f) * g.Map.CellSize;
+                Assert.That(math.distance(post, guard.Site), Is.LessThanOrEqualTo(3 * g.Map.CellSize));
+                Assert.That(post.x, Is.GreaterThan(guard.Site.x));
+                goal ??= order.Goal;
+                Assert.That(order.Goal, Is.EqualTo(goal.Value), "绕行越过边界半格，不能立即改回原到场地点。");
+                Assert.That(Rows<AtlasSupportEvent>(g), Is.Empty);
+            }
+            var state = g.State;
+            state.Tick = 15 * MatchState.TickRate;
+            g.Manager.SetComponentData(g.Match, state);
+            g.Ai.Update();
+            var ending = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Released);
+            Assert.That((ending.RequestId, ending.Reason), Is.EqualTo((guard.RequestId, AtlasTacticalReason.LostContact)));
         }
 
         [Test]
@@ -470,6 +538,9 @@ namespace RtsDemo.Tests
             }
             var refusal = Rows<AtlasSupportEvent>(asked).Single(x => x.Phase == AtlasSupportPhase.Declined);
             Assert.That((refusal.Available, refusal.Reason), Is.EqualTo((0, AtlasTacticalReason.InsufficientSupport)));
+            Assert.That(refusal.Retained, Is.Zero, "拒绝本身没有指派留守成员。");
+            Assert.That(asked.Events.Single(e => e.EventKind == AiEventKind.Support &&
+                e.Route == (int)AtlasSupportPhase.Declined).Support.Retained, Is.Zero);
             var ordinary = Rows<AtlasTacticalDecision>(silent).Single(x => x.Actor == 2);
             var after = Rows<AtlasTacticalDecision>(asked).Single(x => x.Actor == 2);
             Assert.That((after.Task, after.Reason, after.Command), Is.EqualTo((ordinary.Task, ordinary.Reason, ordinary.Command)));
