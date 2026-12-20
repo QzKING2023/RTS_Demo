@@ -25,10 +25,11 @@ python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 
 ## 查清一次增援
 
-1. 从 `support.csv` 的 `team,id` 找请求，查看谁发起、谁答应、所需职责、人数、拒绝原因、期限和预计到达时刻。多次受领同一个请求时用席位、成员编号和本次受领时刻区分。只有 `task=Support` 的 `wave` 才对应本队的请求号。
+1. 从 `support.csv` 的 `team,id` 找请求，查看谁发起、谁答应、所需职责、人数、拒绝原因、期限和预计到达时刻。`Updated` 表示同一职责的需求人数发生变化，原截止时刻不变。各处请求分别统计可派人选，人数不能直接相加。多次受领同一个请求时用席位、成员编号和本次受领时刻区分。只有 `task=Support` 的 `wave` 才对应本队的请求号。
 2. 用 `tick,seat,actor,n` 查 `options.csv` 的支援、侦察路线候选，包括不合格的选项。对照 `routes.csv`，其中 `ux,uy` 是战术目标格，`gx,gy` 是实际命令的目标格，另有精确目的地、上次命令和是否改写。集结、绕行时两者可能不同。`candidate.csv` 另存全部实际选择，包括巡逻、待命。各席合法目视见 `intel.csv`，其他公开事件见 `actions.csv`。
 3. 用 `supportPositions.csv` 对照接令后的逐刻实测位置。事件的 `tick` 是做决定的时刻，`pt` 才是其引用的位置时刻。受令时在三格防区内记作 `OnSite`。从外面出发并实际到达需查 `Departed` 和 `Arrived`。实际第一次越过防区边界可以早于下一轮确认。
 4. 在 `shots.csv` 按发射者、弹号、发射刻和受领时刻核对开火与命中。记录沿用发射时的任务，保留在途弹、未命中、范围伤害和拦截信息。另查发射时是否已到场、命中对象、实际伤害与地点，再回查 `Withdrawn`、`Released` 和 `Closed`。只在任务期间开过火，不能证明解决了当地威胁。
+5. 遇到 `Takeover`，`previous_owner` 是已出局的原责任席位，`requester` 是发起接替的幸存席，`Accepted` 行的 `seat` 是实际派遣席位。`parent` 关联本队已关闭的原求援。若原核心所在防区此前没有关联请求，此值为零，可按原席位和防区坐标查 `assets.csv` 与 `cores.csv`。
 
 ## 查清一次停产或等待
 

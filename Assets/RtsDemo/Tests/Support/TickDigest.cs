@@ -284,6 +284,13 @@ namespace RtsDemo.Tests
                     throw new InvalidOperationException($"Unstable simulation identity: {type}");
                 else if (!type.IsPrimitive && !type.IsEnum)
                 {
+                    // 支援摘要通过只读属性公开。只在支援事件读取，沿用其他历史事件的原有摘要。
+                    if (type == typeof(AiDoctrineEvent))
+                    {
+                        var kind = Expression.Field(value, nameof(AiDoctrineEvent.EventKind));
+                        hash = Expression.Condition(Expression.Equal(kind, Expression.Constant(AiEventKind.Support)),
+                            Visit(hash, Expression.Property(value, nameof(AiDoctrineEvent.Support))), hash);
+                    }
                     foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
                     {
                         if (type == typeof(UniversalFactoryState) && field.Name == nameof(UniversalFactoryState.RetoolFlashTicks))

@@ -30,7 +30,7 @@ namespace RtsDemo.Tests
 
         void OpenTactics()
         {
-            support = files.Table("support", "tick,team,requester,seat,id,parent,kind,phase,reason,role,needed,available,retained,n,opened,seen,expires,est,actor,pt,sx,sy,x,y,ox,oy,gx,gy,seconds");
+            support = files.Table("support", "tick,team,requester,seat,id,parent,kind,phase,reason,role,needed,available,retained,n,opened,seen,expires,est,actor,pt,sx,sy,x,y,ox,oy,gx,gy,seconds,previous_owner");
             options = files.Table("options", "tick,seat,n,actor,task,reason,eligible,wave,route,seconds,gx,gy,precise,dx,dy,observed,mask,history,ix,iy,vx,vy,unit,hp,height,mine,mx,my");
             routes = files.Table("routes", "tick,seat,actor,wave,task,reason,x,y,gx,gy,ux,uy,observed,ix,iy,seconds,route,written,eligible,n,goal,precise,dx,dy,old,ox,oy,oldPrecise,odx,ody");
             intel = files.Table("intel", "tick,seat,when,mask,unit,x,y,vx,vy,hp");
@@ -66,8 +66,13 @@ namespace RtsDemo.Tests
                 if (e.EventKind != AiEventKind.Support) continue;
                 if (count >= calls.Length) throw new InvalidDataException($"第 {tick} 刻出现了没有对应请求记录的观战事件。");
                 var call = calls[count++];
+                var summary = e.Support;
                 if (e.Tick != tick || e.SeatIndex != call.Seat || e.TeamIndex != call.Team ||
                     e.Wave != call.RequestId || e.Route != (int)call.Phase || e.ActorSimId != call.Actor ||
+                    summary.Kind != call.Kind || summary.PreviousOwner != call.PreviousOwner ||
+                    summary.ParentId != call.ParentId || summary.Needed != call.Needed ||
+                    summary.Available != call.Available || summary.Retained != call.Retained ||
+                    summary.ExpiresTick != call.ExpiresTick || summary.EstimatedTick != call.EstimatedTick ||
                     e.Reason != call.Reason || e.Role != call.Role || !e.Position.Equals(call.Position) ||
                     !e.TargetCell.Equals((int2)math.floor(call.Site / size)) || e.ObservedTick != call.ObservedTick)
                     throw new InvalidDataException($"第 {tick} 刻队伍 {call.Team} 请求 {call.RequestId} 的观战事件与支援记录不符。");
@@ -124,9 +129,52 @@ namespace RtsDemo.Tests
             }
         }
 
+        int AssignedTo(AtlasSupportEvent e)
+        {
+            int assigned = 0;
+            foreach (var m in serving.Values)
+                if (m.Accepted.Team == e.Team && m.Accepted.RequestId == e.RequestId) assigned++;
+            return assigned;
+        }
+
+        void CheckReply(AtlasSupportEvent e)
+        {
+            // 各处请求独立比较人选。本轮续派的成员不计入同一请求的新候选。
+            int available = 0;
+            foreach (var o in offers.Values)
+            {
+                if (o.Task != AtlasTacticalTask.Support || o.Seat != e.Seat || o.Wave != e.RequestId || !o.Eligible)
+                    continue;
+                if (serving.TryGetValue(o.Actor, out var m) && m.Accepted.Tick < e.Tick &&
+                    m.Accepted.RequestId == e.RequestId) continue;
+                available++;
+            }
+            if (available != e.Available)
+                throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 可选人数与候选不符。");
+            if (e.Phase != AtlasSupportPhase.Accepted) return;
+            int retained = 0;
+            foreach (var d in Rows<AtlasTacticalDecision>())
+                if (d.Seat == e.Seat && (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard))
+                    retained++;
+            if (retained == 0 || retained != e.Retained)
+                throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 留守人数与实际任务不符。");
+        }
+
+        bool KnownSector(AtlasSupportEvent e)
+        {
+            if (e.Kind != AtlasSupportKind.Takeover) return e.PreviousOwner == e.Requester && e.ParentId == 0;
+            if (e.PreviousOwner == e.Requester || !settlement.Seats.TryGetValue(e.PreviousOwner, out var previous) ||
+                previous.TeamIndex != e.Team || previous.EliminationTick == 0 || previous.EliminationTick >= e.Tick)
+                return false;
+            // 未发过求援的原核心也可接替。其他地点须能追溯到已关闭的同队公开请求。
+            if (e.ParentId == 0) return coreSites[e.PreviousOwner].Equals(e.Site);
+            return closed.TryGetValue((e.Team, e.ParentId), out var prior) &&
+                prior.Requester == e.PreviousOwner && prior.Site.Equals(e.Site);
+        }
+
         void Support(uint tick, AtlasSupportEvent e)
         {
-            support.WriteLine(Invariant($"{e.Tick},{e.Team},{e.Requester},{e.Seat},{e.RequestId},{e.ParentId},{e.Kind},{e.Phase},{e.Reason},{e.Role},{e.Needed},{e.Available},{e.Retained},{e.Ordinal},{e.OpenedTick},{e.ObservedTick},{e.ExpiresTick},{e.EstimatedTick},{e.Actor},{e.PositionTick},{e.Site.x:R},{e.Site.y:R},{e.Position.x:R},{e.Position.y:R},{e.Origin.x:R},{e.Origin.y:R},{e.Goal.x},{e.Goal.y},{e.TravelSeconds:R}"));
+            support.WriteLine(Invariant($"{e.Tick},{e.Team},{e.Requester},{e.Seat},{e.RequestId},{e.ParentId},{e.Kind},{e.Phase},{e.Reason},{e.Role},{e.Needed},{e.Available},{e.Retained},{e.Ordinal},{e.OpenedTick},{e.ObservedTick},{e.ExpiresTick},{e.EstimatedTick},{e.Actor},{e.PositionTick},{e.Site.x:R},{e.Site.y:R},{e.Position.x:R},{e.Position.y:R},{e.Origin.x:R},{e.Origin.y:R},{e.Goal.x},{e.Goal.y},{e.TravelSeconds:R},{e.PreviousOwner}"));
             var key = (e.Team, e.RequestId);
             InvalidDataException Error() => new($"第 {tick} 刻队伍 {e.Team} 的请求 {e.RequestId} 阶段 {e.Phase} 与成员 {e.Actor} 的记录不符。");
             if (e.Tick != tick || e.ObservedTick > tick || e.PositionTick > tick || e.Needed <= 0 ||
@@ -135,18 +183,26 @@ namespace RtsDemo.Tests
             if (e.Phase == AtlasSupportPhase.Requested)
             {
                 if (e.RequestId != ++nextRequest[e.Team] || e.OpenedTick != tick || e.ExpiresTick <= tick ||
-                    e.Seat != e.Requester || e.Actor != 0 || !open.TryAdd(key, e) ||
-                    e.ParentId != 0 && !closed.ContainsKey((e.Team, e.ParentId))) throw Error();
+                    e.Seat != e.Requester || e.Actor != 0 || !KnownSector(e) || !open.TryAdd(key, e)) throw Error();
                 return;
             }
             if (!open.TryGetValue(key, out var request) || request.Kind != e.Kind || request.Requester != e.Requester ||
+                request.PreviousOwner != e.PreviousOwner || !request.Site.Equals(e.Site) ||
                 request.OpenedTick != e.OpenedTick || request.ExpiresTick != e.ExpiresTick || request.ParentId != e.ParentId)
                 throw Error();
+            if (e.Phase == AtlasSupportPhase.Updated)
+            {
+                if (e.Seat != e.Requester || e.Actor != 0 || request.Needed == e.Needed ||
+                    e.Tick >= e.ExpiresTick || AssignedTo(e) > e.Needed) throw Error();
+                open[key] = e;
+                return;
+            }
+            if (request.Needed != e.Needed) throw Error();
+            if (e.Phase is AtlasSupportPhase.Accepted or AtlasSupportPhase.Declined) CheckReply(e);
             if (e.Phase == AtlasSupportPhase.Declined) return;
             if (e.Phase == AtlasSupportPhase.Closed)
             {
-                foreach (var m in serving.Values)
-                    if (m.Accepted.Team == e.Team && m.Accepted.RequestId == e.RequestId) throw Error();
+                if (AssignedTo(e) != 0) throw Error();
                 open.Remove(key);
                 closed.Add(key, e);
                 return;
@@ -156,6 +212,7 @@ namespace RtsDemo.Tests
             if (e.Phase == AtlasSupportPhase.Accepted)
             {
                 if (e.Kind != AtlasSupportKind.Takeover && e.Requester == e.Seat || tick >= e.ExpiresTick ||
+                    e.Available < 1 || AssignedTo(e) >= e.Needed ||
                     e.EstimatedTick != tick + (uint)math.ceil(e.TravelSeconds * MatchState.TickRate) ||
                     e.EstimatedTick >= e.ExpiresTick || e.PositionTick + 1 != tick || !e.Position.Equals(e.Origin) ||
                     !serving.TryAdd(e.Actor, new Member { Accepted = e, Position = e.Position, PositionTick = e.PositionTick })) throw Error();

@@ -63,6 +63,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Launch> flying = new();
         readonly HashSet<uint> landed = new();
         readonly Dictionary<byte, uint> cores = new();
+        readonly Dictionary<byte, Unity.Mathematics.float2> coreSites = new();
         readonly Dictionary<uint, float> health = new();
         readonly List<uint> buildings = new();
         readonly Stopwatch clock = Stopwatch.StartNew();
@@ -91,6 +92,7 @@ namespace RtsDemo.Tests
             if (type.IsCommandCore) cores.Add(seat, id);
             buildings.Add(id);
             var p = manager.GetComponentData<UnitPose>(entity).Position;
+            if (type.IsCommandCore) coreSites.Add(seat, p);
             assets.WriteLine(Invariant($"{tick},{seat},born,{id},{type.UnitId},{p.x:R},{p.y:R},0,0,0,False"));
         }
 

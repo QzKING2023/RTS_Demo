@@ -294,6 +294,107 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
+        [TestCase("updated")]
+        [TestCase("takeover")]
+        [TestCase("wrongOwner")]
+        [TestCase("wrongAvailable")]
+        [TestCase("wrongRetained")]
+        [TestCase("wrongHud")]
+        [TestCase("summaryDigest")]
+        [TestCase("overstaffed")]
+        public void RequestHistoryTracksNewDemandAndTheOriginalSeat(string change)
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-history-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var game = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 6, 101, 111, 111, 112),
+                    CombatTestWorld.Funded(1, 18, 6, 101),
+                    CombatTestWorld.Funded(2, 29, 6, 101),
+                    CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
+                    CombatTestWorld.Funded(5, 47, 12, 101),
+                    CombatTestWorld.Funded(6, 47, 18, 101)
+                }, 52, 24);
+                game.EnableAi(17, 0, 1, 2);
+                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+                game.Place(game.Units[1], 18, 26);
+                game.Place(game.Units[2], 30, 26);
+                game.Place(game.Units[3], 30, 30);
+                void See(int slot, float y) => game.Manager.SetComponentData(game.Units[slot], new TeamIntel
+                {
+                    Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(126, y) }
+                });
+                See(7, 26);
+                See(8, 30);
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(3, 17, AtlasOpeningVersion.Encounters), 16, files);
+                record.Sample(game.State);
+                game.StepAiFull();
+                var rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
+                Assert.That(rows.AsNativeArray().ToArray().Count(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(2));
+                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable")
+                {
+                    for (int i = 0; i < rows.Length; i++)
+                    {
+                        var e = rows[i];
+                        if (change == "overstaffed") e.Needed = 1;
+                        if (change == "wrongRetained" && e.Phase == AtlasSupportPhase.Accepted) e.Retained++;
+                        if (change == "wrongAvailable" && e.Phase == AtlasSupportPhase.Accepted) e.Available++;
+                        rows[i] = e;
+                    }
+                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    return;
+                }
+                if (change is "wrongHud" or "summaryDigest")
+                {
+                    // 保留原有公开字段，只去掉普通观战使用的支援摘要属性。
+                    var feed = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
+                    int request = Array.FindIndex(game.Events, e => e.EventKind == AiEventKind.Support);
+                    var before = TickDigest.CaptureBattle(game.Manager, game.Match);
+                    object copy = new AiDoctrineEvent();
+                    foreach (var field in typeof(AiDoctrineEvent).GetFields()) field.SetValue(copy, field.GetValue(feed[request]));
+                    feed[request] = (AiDoctrineEvent)copy;
+                    if (change == "wrongHud") Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    else Assert.That(TickDigest.FirstDifference(new[] { before },
+                        new[] { TickDigest.CaptureBattle(game.Manager, game.Match) }), Does.StartWith("Tick 1 Events"));
+                    return;
+                }
+                record.Sample(game.State);
+                if (change != "updated") game.Kill(5);
+                for (int tick = 2; tick <= 15; tick++)
+                {
+                    game.StepAiFull();
+                    record.Sample(game.State);
+                }
+                if (change == "updated") See(7, 26);
+                game.StepAiFull();
+                rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
+                var index = Array.FindIndex(rows.AsNativeArray().ToArray(), e => change == "updated" ?
+                    e.Phase == AtlasSupportPhase.Updated :
+                    e.Phase == AtlasSupportPhase.Requested && e.Kind == AtlasSupportKind.Takeover);
+                Assert.That(index, Is.GreaterThanOrEqualTo(0));
+                var next = rows[index];
+                Assert.That(next.PreviousOwner, Is.EqualTo(2));
+                if (change == "wrongOwner")
+                {
+                    next.PreviousOwner = 1;
+                    rows[index] = next;
+                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    return;
+                }
+                record.Sample(game.State);
+                files.Dispose();
+                var saved = File.ReadAllLines(Path.Combine(root, "support.csv"));
+                Assert.That(saved[0], Does.EndWith(",previous_owner"));
+                Assert.That(saved.Any(s => s.Contains($",{next.Kind},{next.Phase},") && s.StartsWith("16,")
+                    && s.EndsWith(",2")), Is.True);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [TestCase("missing")]
         [TestCase("choice")]
         [TestCase("command")]
