@@ -15,7 +15,8 @@ namespace RtsDemo.AI
         None, HomeThreat, MineThreat, Search, OpticalContact, AnonymousSignal, LastSeen, NoContact,
         WaitingForForce, WaitingForArrival, Ready, LostContact, InsufficientSupport, Repelled, Stalled,
         RouteUnconfirmed, RouteBlocked, RouteRisk, RouteConfirmed, Unreachable, Incompatible, TooLate,
-        Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange
+        Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange,
+        Intercepted, ResponderEliminated, RequesterEliminated, Expired, SiteLost, FactoryThreat, HomeGuard
     }
 
     // Signals and historical observations deliberately carry no entity key.

@@ -10,6 +10,7 @@ namespace RtsDemo.AI
         internal readonly DoctrineContext Context;
         internal readonly StrategicPlan Plan;
         internal readonly AtlasTacticalMemory Memory;
+        internal FriendlyUnit HomeGuard;
         internal readonly List<FriendlyUnit> Members = new();
         internal readonly List<AtlasTacticalObservation> Contacts = new();
         readonly HashSet<uint> available = new();
@@ -92,11 +93,12 @@ namespace RtsDemo.AI
             return option;
         }
 
-        internal bool Assign(FriendlyUnit unit, AtlasTacticalOption choice)
+        internal bool Assign(FriendlyUnit unit, AtlasTacticalOption choice, AtlasSupportEvent? acceptance = null)
         {
             var c = Context;
             if (!choice.Eligible || choice.Seat != c.Seat.SeatIndex || choice.Tick != c.Tick ||
                 choice.Actor != unit.Id || unit.Seat != choice.Seat || !available.Remove(unit.Id)) return false;
+            if (acceptance.HasValue) AtlasSupport.Record(c, acceptance.Value, choice.Observation);
             var objective = choice.Task switch
             {
                 AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup or AtlasTacticalTask.Support
