@@ -156,7 +156,13 @@ namespace RtsDemo.AI
             {
                 var issuer = pending.Find(d => d.Context.Seat.SeatIndex == request.Call.Requester);
                 if (Eliminated(request.Call.Requester)) request.End = AtlasTacticalReason.RequesterEliminated;
-                else if (request.Call.Kind == AtlasSupportKind.Takeover) RecheckSector(pending[0], request);
+                else if (request.Call.Kind == AtlasSupportKind.Takeover)
+                {
+                    var role = request.Call.Role;
+                    RecheckSector(pending[0], request);
+                    if (request.End == AtlasTacticalReason.None && request.Call.Role != role)
+                        AnnounceUpdate(c, request);
+                }
                 else if (!c.Allies.Exists(u => u.Id == request.SiteId)) request.End = AtlasTacticalReason.SiteLost;
                 else if (request.Call.ExpiresTick <= c.Tick) request.End = AtlasTacticalReason.Expired;
                 else if (request.Threat.Tick != c.Tick)
@@ -379,11 +385,16 @@ namespace RtsDemo.AI
             }
             request.Call.Needed = request.Attackers;
             foreach (var member in request.Members) member.Accepted.Needed = request.Attackers;
+            AnnounceUpdate(c, request);
+            request.Replies.Clear();
+        }
+
+        static void AnnounceUpdate(DoctrineContext c, Request request)
+        {
             var change = request.Call;
             change.Phase = AtlasSupportPhase.Updated;
             change.Tick = c.Tick;
             Record(c, change, request.Threat);
-            request.Replies.Clear();
         }
 
         // 先让每席独立检查本席的所有可选任务。只比较愿意承担的任务、可到达时间与公开缺口。

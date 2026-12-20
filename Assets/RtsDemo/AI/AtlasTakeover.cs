@@ -54,6 +54,9 @@ namespace RtsDemo.AI
                 if (!unit.Definition.Identity.IsCommandCore && !mine) continue;
                 var previous = requests.Find(r => r.SiteId == unit.Id && !r.Threat.History);
                 if (mine && previous == null) continue;
+                // 原核心仍有公开请求在回查最后目视地点时，只沿用请求号，不把失联的敌人算作当前威胁。
+                previous ??= requests.Find(r => r.SiteId == unit.Id && r.Call.Kind == AtlasSupportKind.Core &&
+                    r.Call.Site.Equals(unit.Pose.Position));
                 knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine));
             }
         }
