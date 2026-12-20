@@ -78,6 +78,41 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ASecondArrivalOnTheReviewTurnSavesTheOriginalRally()
+        {
+            using var game = Column();
+            uint review = game.State.Tick + 30 * MatchState.TickRate;
+            var last = new Dictionary<uint, AtlasTacticalDecision>();
+            int lost = 0;
+            while (game.State.Tick + 1 < review)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                last.Clear();
+                foreach (var order in orders)
+                    if (order.Task == AtlasTacticalTask.Assemble) last.Add(order.Actor, order);
+                if (lost >= 6 || game.State.Tick < 241 + lost * 60) continue;
+                var member = last.Values.OrderByDescending(d => d.Position.x).First();
+                game.Manager.SetComponentData(game.Find(member.Actor), new Health());
+                lost++;
+            }
+            Assert.That(lost, Is.EqualTo(6));
+            var pair = last.Values.OrderBy(d => d.Actor).Take(2).ToArray();
+            Assert.That(pair, Has.Length.EqualTo(2));
+            // 只改变这两辆车最后一刻的位置。此时两人已经抵达自己的原定地格。
+            foreach (var member in pair)
+            {
+                float2 point = ((float2)member.Goal + .5f) * game.Map.CellSize;
+                Assert.That(point.x, Is.GreaterThan(200));
+                game.Place(game.Find(member.Actor), point.x, point.y);
+            }
+            game.StepAiFull();
+            var departures = Trace<AtlasTacticalDecision>(game).Where(d => d.Task == AtlasTacticalTask.Advance);
+            Assert.That(departures.Select(d => d.Actor), Is.EquivalentTo(pair.Select(d => d.Actor)));
+        }
+
+        [Test]
         public void RepeatedLossesOnTheWayToAnOldPostLeadToANewRallyAndAConfirmedAttack()
         {
             using var game = Column();

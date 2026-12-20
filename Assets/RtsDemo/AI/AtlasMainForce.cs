@@ -52,16 +52,20 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             if (!c.AlliedOperations) return;
-            if (Active != null || d.Memory.Assault.Paused != null || Rally == null)
+            if (Active != null || d.Memory.Assault.Paused != null || Rally == null ||
+                !System.Nullable.Equals(watched, Rally))
             {
-                watched = null;
+                ResetReview();
                 marching.Clear();
-                Reassembling = false;
                 return;
             }
 
             // 只核对上轮实际接令、尚未到位的本席成员。回防或改派的成员仍在役。
-            foreach (var unit in d.Members) marching.Remove(unit.Id);
+            foreach (var unit in d.Members)
+            {
+                if (marching.Count == 0) break;
+                marching.Remove(unit.Id);
+            }
             intercepted += marching.Count;
             marching.Clear();
             if (intercepted < 6 || c.Tick - waitingSince < 30 * MatchState.TickRate ||
@@ -72,10 +76,14 @@ namespace RtsDemo.AI
             var scout = d.Members.Find(u => u.Id == Scout);
             int2? site = null;
             float best = float.PositiveInfinity;
+            int ready = 0;
             foreach (var unit in fighters)
             {
-                if (!Posts.ContainsKey(unit.Id) || unit.Definition.Identity.Domain != CombatDomain.Land) continue;
+                if (!Posts.TryGetValue(unit.Id, out var post)) continue;
                 var here = c.Cell(unit.Pose.Position);
+                // 上轮下令后本轮才抵达的成员也能出击，不能提前撤掉他们的阵地。
+                if (math.all(here == post) && ++ready >= 2) return;
+                if (unit.Definition.Identity.Domain != CombatDomain.Land) continue;
                 float distance = math.distancesq(unit.Pose.Position, scout.Pose.Position);
                 if (distance >= best || !c.Observation.Influence.Explored(here) ||
                     !fighters.Exists(other => other.Id != unit.Id && other.Definition.Identity.Domain == CombatDomain.Land &&
@@ -89,7 +97,7 @@ namespace RtsDemo.AI
             Reassembling = true;
         }
 
-        internal void PairReady()
+        internal void ResetReview()
         {
             watched = null;
             Reassembling = false;
@@ -431,7 +439,7 @@ namespace RtsDemo.AI
                 }
                 // 经过先前查探的驻守地点可以在转为目视后立刻出发。突现的远方接触
                 // 需要再次确认，已经能直接交战则不必等下一次。匿名信号不能单独发起推进。
-                if (arrived.Count >= 2) front.PairReady();
+                if (arrived.Count >= 2) front.ResetReview();
                 bool sustained = confirmed && (front.RecentSites.Exists(site =>
                     math.cmax(math.abs(site - c.Cell(target.Position))) <= 1) ||
                     arrived.Exists(unit => math.distance(unit.Pose.Position, target.Position) <=
