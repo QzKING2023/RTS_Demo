@@ -172,13 +172,6 @@ namespace RtsDemo.AI
 
     internal static class AtlasManeuver
     {
-        internal static bool Allied(DoctrineContext c)
-        {
-            foreach (var seat in c.Manager.GetBuffer<SeatState>(c.Match, true))
-                if (seat.TeamIndex == c.Seat.TeamIndex && seat.SeatIndex != c.Seat.SeatIndex) return true;
-            return false;
-        }
-
         internal static void Assign(AtlasDispatch d)
         {
             AtlasMainForce.Observe(d);
@@ -200,7 +193,7 @@ namespace RtsDemo.AI
             {
                 // 飞机可以重新找目标，不能替地面部队确认侧路。先结束旧任务，
                 // 再让普通侦察和集结分别按本单位的通行条件决定目的地。
-                if (Allied(c) && !d.Members.Exists(u => d.Available(u) &&
+                if (c.AlliedOperations && !d.Members.Exists(u => d.Available(u) &&
                     u.Definition.Identity.Role == TacticalRole.ReconSensor && u.Definition.Identity.Domain == CombatDomain.Land))
                 {
                     review.Counter?.Recall(d, AtlasTacticalReason.InsufficientSupport);

@@ -57,7 +57,7 @@ namespace RtsDemo.AI
             // 仍保留正在执行的防守、支援，以及唯一收入来源旁的守军。
             bool needsPair = reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
-                AtlasManeuver.Allied(c);
+                c.AlliedOperations;
             if (reserves.Count < homeGuard + 2 && !needsPair) return;
             var mines = new List<int2>(c.Observation.Influence.KnownDeposits);
             var home = c.Observation.Home;

@@ -336,5 +336,34 @@ namespace RtsDemo.Tests
                 Assert.That(accepted.Sequence, Is.LessThan(order.Sequence), "明确答应后才能向本席援军发令。");
             }
         }
+
+        public enum Silence { Hidden, Anonymous, Opponent, NoRequest, LastSeat, OlderPolicy }
+
+        [Test]
+        public void RequiresExplicitRequestFromLivingTeammateWithOpticalContact([Values] Silence reason)
+        {
+            var seats = Seats();
+            if (reason == Silence.Opponent)
+            {
+                seats[1].OverrideTeam = true;
+                seats[1].TeamIndex = 1;
+                seats[3].OverrideTeam = true;
+                seats[3].TeamIndex = 0;
+            }
+            using var g = Battle(seats: seats);
+            if (reason == Silence.NoRequest) g.Manager.GetBuffer<AiControlledSeat>(g.Match).RemoveAt(1);
+            if (reason == Silence.LastSeat)
+            {
+                g.Kill(0);
+                g.Step(15);
+            }
+            if (reason == Silence.OlderPolicy)
+                g.Manager.SetComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            if (reason != Silence.Hidden) See(g, mask: reason == Silence.Anonymous ? IntelMask.Radar : IntelMask.Optical);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g), Is.Empty);
+            Assert.That(g.Events.Any(x => x.EventKind == AiEventKind.Support), Is.False);
+            Assert.That(Rows<AtlasTacticalOption>(g).Any(x => x.Task == AtlasTacticalTask.Support), Is.False);
+        }
     }
 }

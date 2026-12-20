@@ -7,9 +7,13 @@ using Unity.Mathematics;
 namespace RtsDemo.AI
 {
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
-    internal sealed partial class AtlasSupport
+    public sealed partial class AtlasSupport
     {
-        internal const int Version = 1;
+        public const int Version = 1;
+        public const uint LifetimeTicks = 45 * MatchState.TickRate;
+
+        internal AtlasSupport() { }
+
         readonly List<AtlasDispatch> pending = new();
         readonly List<Request> requests = new();
         int nextId;
@@ -35,7 +39,9 @@ namespace RtsDemo.AI
         {
             pending.Add(d);
             var c = d.Context;
-            if (d.Contacts.Count == 0) return;
+            // 即使队友已经出局，本席仍按多人作战规则重新分配任务。只停止发出无人能答的请求。
+            if (d.Contacts.Count == 0 || !c.Allies.Exists(u =>
+                u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore)) return;
             var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex &&
                 (u.Definition.Identity.IsCommandCore || u.Definition.Identity.IsUniversalFactory ||
                     u.Definition.Economy.ExtractionRate > 0));
@@ -73,7 +79,8 @@ namespace RtsDemo.AI
                     if (current.Threat.Tick == c.Tick) continue;
                     current.Threat = target;
                     current.Call.ObservedTick = target.ObservedTick;
-                    current.Call.Site = site.Pose.Position;
+                    current.Call.Site = current.Call.Position = site.Pose.Position;
+                    current.Call.PositionTick = c.Tick - 1;
                     current.Call.Goal = c.Cell(site.Pose.Position);
                     current.Call.Role = role;
                     continue;
@@ -82,7 +89,7 @@ namespace RtsDemo.AI
                 {
                     Team = c.Seat.TeamIndex, Requester = site.Seat, Seat = site.Seat, RequestId = ++nextId,
                     Tick = c.Tick, OpenedTick = c.Tick, ObservedTick = target.ObservedTick, PositionTick = c.Tick - 1,
-                    ExpiresTick = c.Tick + 45 * MatchState.TickRate, Needed = 1, Ordinal = -1,
+                    ExpiresTick = c.Tick + LifetimeTicks, Needed = 1, Ordinal = -1,
                     Kind = best.Kind, Phase = AtlasSupportPhase.Requested, Role = role,
                     Reason = best.Kind switch
                     {
@@ -196,7 +203,7 @@ namespace RtsDemo.AI
             var home = c.Observation.Home;
             if (math.distancesq((float2)cell, home) > 4)
             {
-                // 不占用指挥核心、矿点或母厂周围的出口。
+                // 只选择空闲且可达的位置，避开已知矿点。
                 float nearest = float.PositiveInfinity;
                 for (int y = -2; y <= 2; y++)
                 for (int x = -2; x <= 2; x++)
