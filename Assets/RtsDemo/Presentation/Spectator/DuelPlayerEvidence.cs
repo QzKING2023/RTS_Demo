@@ -150,6 +150,11 @@ namespace RtsDemo.Presentation
             panel.clearColor = false;
             panel.targetTexture = display;
             view.targetTexture = display;
+            int began = 0, ended = 0;
+            void Begin(ScriptableRenderContext _, Camera c) { if (c == view) began++; }
+            void End(ScriptableRenderContext _, Camera c) { if (c == view) ended++; }
+            RenderPipelineManager.beginCameraRendering += Begin;
+            RenderPipelineManager.endCameraRendering += End;
             Debug.Log($"Atlas duel camera + panel {display.width}x{display.height} frame={Time.frameCount} tick={match.Tick}");
             double deadline = Time.realtimeSinceStartupAsDouble + 30;
             do
@@ -160,6 +165,19 @@ namespace RtsDemo.Presentation
             } while (hud.Root == null || match.Tick < 15);
             yield return rendered;
             Capture("opening");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-inspectDuelCamera") >= 0)
+            {
+                Debug.Log($"Duel render before: camera={view.enabled} frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
+                yield return null;
+                RenderPipeline.SubmitRenderRequest(view, new RenderPipeline.StandardRequest { destination = display });
+                Debug.Log($"Duel render request: frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
+                yield return rendered;
+                Capture("requested");
+                Debug.Log($"Duel render after: frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
+                RenderPipelineManager.beginCameraRendering -= Begin;
+                RenderPipelineManager.endCameraRendering -= End;
+                throw new InvalidOperationException("本次仅比较同一主相机提交渲染请求前后的实际画面。观察结束，不计胜负。");
+            }
             Submit("pause-btn");
             uint paused = match.Tick;
             yield return new WaitForSecondsRealtime(.3f);
