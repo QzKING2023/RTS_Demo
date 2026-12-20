@@ -95,7 +95,7 @@ namespace RtsDemo.Tests
                 {
                     var e = member.Accepted;
                     bool submitted = movement.TryGetValue(d.Actor, out var command);
-                    if (d.Written && !submitted || submitted && (command.SeatIndex != d.Seat ||
+                    if (d.Written != submitted || submitted && (command.SeatIndex != d.Seat ||
                         command.TeamIndex != e.Team || command.Wave != c.Wave || !command.TargetCell.Equals(d.Command.GoalCell)))
                         throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的观战移动指令与实际目标格不符。");
                     movement.Remove(d.Actor);

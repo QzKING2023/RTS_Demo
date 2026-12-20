@@ -83,7 +83,8 @@ namespace RtsDemo.AI
             }
             bool unchanged = previous.HasGoal && math.all(previous.GoalCell == goal) &&
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value));
-            if (unchanged && !reassigned) return false;
+            // 多人协作另有战术改派事件，不能把原地沿用的命令再记为一次移动。
+            if (unchanged && (!reassigned || c.AlliedOperations)) return false;
             if (!unchanged) c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
             // 移动指令记录实际途经格。保留队内请求号，便于把绕行指令和原防区对应起来。
             Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective, destination: destination,

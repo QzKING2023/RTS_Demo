@@ -406,6 +406,8 @@ namespace RtsDemo.Tests
         [TestCase("falsePosition")]
         [TestCase("falseDeparture")]
         [TestCase("missingEvent")]
+        [TestCase("sameDestination")]
+        [TestCase("inventedMovement")]
         [TestCase("unchanged")]
         [TestCase("flight")]
         public void SupportRequiresTheOfferAndTheRealCommand(string change)
@@ -426,6 +428,12 @@ namespace RtsDemo.Tests
                 game.Place(game.Units[1], 18, 26);
                 game.Place(game.Units[2], 30, 26);
                 game.Place(game.Units[5], 82, 26);
+                bool same = change is "sameDestination" or "inventedMovement";
+                if (same)
+                    game.Manager.SetComponentData(game.Units[2], new LandOrder
+                    {
+                        HasGoal = true, GoalCell = new int2(15, 6), HasDestination = true, Destination = new float2(62, 26)
+                    });
                 game.Manager.SetComponentData(game.Units[5], new TeamIntel
                 {
                     Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
@@ -440,6 +448,29 @@ namespace RtsDemo.Tests
                 var accepted = events.AsNativeArray().ToArray().Single(r => r.Phase == AtlasSupportPhase.Accepted);
                 var index = Array.FindIndex(decisions.AsNativeArray().ToArray(), d => d.Actor == accepted.Actor);
                 var order = decisions[index];
+                if (same)
+                {
+                    Assert.That(order.Written, Is.False);
+                    Assert.That(order.Previous, Is.EqualTo(order.Command));
+                    Assert.That(game.Events.Any(e => e.EventKind == AiEventKind.TacticalAssignment &&
+                        e.ActorSimId == accepted.Actor && e.Wave == accepted.RequestId), Is.True);
+                    bool moved = game.Events.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned &&
+                        e.ActorSimId == accepted.Actor);
+                    if (change == "sameDestination")
+                    {
+                        Assert.That(moved, Is.False, "改派任务不等于改写移动命令。");
+                        record.Sample(game.State);
+                        return;
+                    }
+                    if (!moved) game.Manager.GetBuffer<AiDoctrineEvent>(game.Match).Add(new AiDoctrineEvent
+                    {
+                        EventKind = AiEventKind.ObjectiveAssigned, Task = AtlasTacticalTask.Support, Tick = 1,
+                        SeatIndex = accepted.Seat, TeamIndex = accepted.Team, Wave = accepted.RequestId,
+                        ActorSimId = accepted.Actor, TargetCell = order.Command.GoalCell
+                    });
+                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                    return;
+                }
                 switch (change)
                 {
                     case "missing": events.Clear(); break;
