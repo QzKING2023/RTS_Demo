@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
     public sealed partial class AtlasSupport
     {
-        public const int Version = 2;
+        public const int Version = 3;
         public const uint LifetimeTicks = 45 * MatchState.TickRate;
 
         internal AtlasSupport() { }

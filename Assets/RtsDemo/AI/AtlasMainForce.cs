@@ -474,6 +474,7 @@ namespace RtsDemo.AI
                 }
                 // 经过先前查探的驻守地点可以在转为目视后立刻出发。突现的远方接触
                 // 需要再次确认，已经能直接交战则不必等下一次。匿名信号不能单独发起推进。
+                bool reassembled = front.Reassembling && arrived.Count >= 2;
                 if (arrived.Count >= 2) front.ResetReview();
                 bool sustained = confirmed && (front.RecentSites.Exists(site =>
                     math.cmax(math.abs(site - c.Cell(target.Position))) <= 1) ||
@@ -510,8 +511,8 @@ namespace RtsDemo.AI
                     if (!coreInRange) return;
                 }
                 selected = arrived;
-                // 只在原本就能出发时比较两条战线。已在行军的队伍不改派，未到位的成员不算火力。
-                bool local = c.AlliedOperations && !coreInRange &&
+                // 只有集结途中反复折损、在新阵地重新凑齐的这支队伍才改攻眼前设施。
+                bool local = reassembled && !coreInRange &&
                     PreferLocalFacility(d, selected, alternatives, ref target);
                 if (local) mine = AtlasVanguard.NearbyMine(c, target.Position);
                 // 集结中心可能在两岸之间。找侧路须从确实有成员到达过的站位出发。

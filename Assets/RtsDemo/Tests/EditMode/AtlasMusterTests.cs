@@ -45,15 +45,69 @@ namespace RtsDemo.Tests
 
         public enum FrontlineSight { Continuous, FirstSight, Interrupted, OneInRange }
 
+        static AtlasTacticalDecision[] InterceptColumn(CombatTestWorld game)
+        {
+            uint review = game.State.Tick + 30 * MatchState.TickRate;
+            int lost = 0;
+            AtlasTacticalDecision[] marching = null;
+            while (game.State.Tick + 1 < review)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                marching = orders.Where(o => o.Task == AtlasTacticalTask.Assemble).ToArray();
+                if (lost == 6 || game.State.Tick < 241 + lost * 60) continue;
+                var member = marching.OrderByDescending(o => o.Position.x).First();
+                Assert.That(member.Position.x, Is.LessThan(200));
+                game.Manager.SetComponentData(game.Find(member.Actor), new Health());
+                lost++;
+            }
+            Assert.That(lost, Is.EqualTo(6));
+            Assert.That(marching, Has.Length.GreaterThanOrEqualTo(2));
+            Assert.That(marching.All(o => o.Goal.x * game.Map.CellSize > 200), Is.True);
+            return marching;
+        }
+
+        [Test]
+        public void AnIntactPairKeepsItsOriginalObjective([Values] FrontlineSight sight) =>
+            CheckFacilityChoice(sight, false);
+
         [Test]
         public void AnAssembledPairEngagesASustainedFacilityInReachBeforeChangingFronts(
-            [Values] FrontlineSight sight)
+            [Values] FrontlineSight sight) => CheckFacilityChoice(sight, true);
+
+        static void CheckFacilityChoice(FrontlineSight sight, bool intercepted)
         {
             using var game = Column(twoFronts: true);
-            while (game.State.Tick < 61) game.StepAiFull();
+            if (intercepted)
+            {
+                // 较长的行军途中，两名尚未介入这次观察的成员先原地待命。
+                foreach (var unit in new[] { game.Units[^6], game.Units[^3] })
+                {
+                    var here = game.Manager.GetComponentData<UnitPose>(unit).Position;
+                    game.Manager.SetComponentData(unit, new LandOrder
+                    {
+                        HasGoal = true, GoalCell = (int2)math.floor(here / game.Map.CellSize),
+                        HasDestination = true, Destination = here
+                    });
+                }
+                // 幸存者靠拢时还没到原定阵地。核对本轮是否撤销旧集结并改选阵地。
+                var marching = InterceptColumn(game);
+                for (int i = 0; i < marching.Length; i++)
+                    game.Place(game.Find(marching[i].Actor), 190, 102 - i * 4);
+                game.StepAiFull();
+            }
+            else while (game.State.Tick < 61) game.StepAiFull();
+            uint start = game.State.Tick;
             float cell = game.Map.CellSize;
             var posts = Trace<AtlasTacticalDecision>(game).Where(d => d.Task == AtlasTacticalTask.Assemble).ToArray();
             var first = posts.First();
+            if (intercepted)
+            {
+                Assert.That(first.Goal.x * cell, Is.LessThan(200));
+                // 转移尚在赶路的成员，只有队友能观察新阵地的发电厂。
+                for (int i = 0; i < posts.Length; i++) game.Place(game.Find(posts[i].Actor), 82, 42 + 4 * i);
+            }
             var second = posts.First(d => d.Goal.x == first.Goal.x && math.abs(d.Goal.y - first.Goal.y) == 1);
             var pair = new[] { first, second };
             float2 Center(int2 post) => ((float2)post + .5f) * cell;
@@ -72,7 +126,7 @@ namespace RtsDemo.Tests
             }
             // 队友只负责观察前线的发电厂，另一处仍由本席侦察车监视。两车尚在赶路。
             if (sight != FrontlineSight.FirstSight) Observe(local + new float2(17, 0));
-            while (game.State.Tick < 76) game.StepAiFull();
+            while (game.State.Tick < start + 15) game.StepAiFull();
             Assert.That(Trace<AtlasTacticalObservation>(game).Any(o => o.UnitId == 109 &&
                 math.all(o.Position == local)), Is.EqualTo(sight != FrontlineSight.FirstSight),
                 $"侦察车在 {game.Manager.GetComponentData<UnitPose>(observer).Position}，" +
@@ -86,7 +140,7 @@ namespace RtsDemo.Tests
                 Assert.That(game.Manager.GetComponentData<TeamIntel>(generator).Team0.Mask, Is.EqualTo(IntelMask.None));
             }
             Observe(local + new float2(17, 0));
-            while (game.State.Tick < 89) game.StepAiFull();
+            while (game.State.Tick < start + 28) game.StepAiFull();
             foreach (var member in pair)
             {
                 var point = Center(member.Goal);
@@ -96,7 +150,7 @@ namespace RtsDemo.Tests
             game.StepAiFull();
             var orders = Trace<AtlasTacticalDecision>(game).Where(d => d.Task == AtlasTacticalTask.Advance).ToArray();
             Assert.That(orders.Select(d => d.Actor), Is.EquivalentTo(pair.Select(d => d.Actor)));
-            bool engage = sight == FrontlineSight.Continuous;
+            bool engage = intercepted && sight == FrontlineSight.Continuous;
             foreach (var member in orders)
             {
                 var options = Trace<AtlasTacticalOption>(game).Where(o => o.Actor == member.Actor && o.Eligible &&
@@ -112,7 +166,7 @@ namespace RtsDemo.Tests
             // 发电厂消失后附近仍有另一名敌人，远方目标也还在，不能沿用本次出击。
             game.Manager.SetComponentData(generator, new Health());
             game.Place(game.Units[^3], local.x, local.y + cell);
-            while (game.State.Tick < 106) game.StepAiFull();
+            while (game.State.Tick < start + 45) game.StepAiFull();
             Assert.That(Trace<AtlasTacticalObservation>(game).Any(o => o.UnitId == 102), Is.True);
             var returned = Trace<AtlasTacticalDecision>(game).Where(d => d.Choice.Wave == orders[0].Choice.Wave &&
                 d.Task == AtlasTacticalTask.Regroup && d.Reason == AtlasTacticalReason.LostContact);
@@ -229,24 +283,7 @@ namespace RtsDemo.Tests
         public void ASecondArrivalOnTheReviewTurnSavesTheOriginalRally()
         {
             using var game = Column();
-            uint review = game.State.Tick + 30 * MatchState.TickRate;
-            var last = new Dictionary<uint, AtlasTacticalDecision>();
-            int lost = 0;
-            while (game.State.Tick + 1 < review)
-            {
-                game.StepAiFull();
-                var orders = Trace<AtlasTacticalDecision>(game);
-                if (orders.Length == 0) continue;
-                last.Clear();
-                foreach (var order in orders)
-                    if (order.Task == AtlasTacticalTask.Assemble) last.Add(order.Actor, order);
-                if (lost >= 6 || game.State.Tick < 241 + lost * 60) continue;
-                var member = last.Values.OrderByDescending(d => d.Position.x).First();
-                game.Manager.SetComponentData(game.Find(member.Actor), new Health());
-                lost++;
-            }
-            Assert.That(lost, Is.EqualTo(6));
-            var pair = last.Values.OrderBy(d => d.Actor).Take(2).ToArray();
+            var pair = InterceptColumn(game).OrderBy(d => d.Actor).Take(2).ToArray();
             Assert.That(pair, Has.Length.EqualTo(2));
             // 只改变这两辆车最后一刻的位置。此时两人已经抵达自己的原定地格。
             foreach (var member in pair)
