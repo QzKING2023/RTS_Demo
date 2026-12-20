@@ -12,6 +12,8 @@ namespace RtsDemo.AI
         internal readonly AtlasTacticalMemory Memory;
         internal FriendlyUnit HomeGuard;
         internal bool RecalledHome, HomeAtRisk;
+        internal bool FourPerTeam, OpponentEliminated;
+        internal int LiveAllyMask;
         internal int Defenders;
         internal readonly List<FriendlyUnit> Members = new();
         internal readonly List<AtlasTacticalObservation> Contacts = new();

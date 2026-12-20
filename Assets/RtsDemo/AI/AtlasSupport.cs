@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
     public sealed partial class AtlasSupport
     {
-        public const int Version = 3;
+        public const int Version = 4;
         public const uint LifetimeTicks = 45 * MatchState.TickRate;
 
         internal AtlasSupport() { }
@@ -165,9 +165,20 @@ namespace RtsDemo.AI
         {
             if (pending.Count == 0) return;
             var c = pending[0].Context;
-            int live = 0;
-            foreach (var seat in c.Manager.GetBuffer<SeatState>(c.Match, true))
-                if (seat.TeamIndex == c.Seat.TeamIndex && seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
+            var seats = c.Manager.GetBuffer<SeatState>(c.Match, true);
+            int live = 0, teamSize = 0;
+            bool opponentEliminated = false;
+            foreach (var seat in seats)
+            {
+                if (seat.TeamIndex == c.Seat.TeamIndex)
+                {
+                    teamSize++;
+                    if (seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
+                }
+                // 对手只公开席位出局公告。摧毁一座核心并不等于该席出局。
+                else if (seat.EliminationTick != 0) opponentEliminated = true;
+            }
+            bool fourPerTeam = teamSize == 4 && seats.Length == 8;
             bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
 
             // 停供可能让一席提前决策。用同一份队伍目视复核其他席位已公开的请求，
@@ -240,6 +251,10 @@ namespace RtsDemo.AI
             {
                 // 拒绝求援本身不改变留在本席的单位的任务。
                 if (KeepsGuard(d)) KeepGuard(d);
+                // 按开局编制判断规模，途中有队友出局也保留原来的调度规则。
+                d.FourPerTeam = fourPerTeam;
+                d.LiveAllyMask = live;
+                d.OpponentEliminated = opponentEliminated;
                 AtlasDispatch.Complete(d);
             }
             pending.Clear();
