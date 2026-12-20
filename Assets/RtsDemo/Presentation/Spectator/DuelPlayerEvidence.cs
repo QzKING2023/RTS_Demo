@@ -32,7 +32,7 @@ namespace RtsDemo.Presentation
         {
             public string Name, Match, View, Sha256;
             public uint Tick;
-            public int Frame, Team;
+            public int Frame, CameraFrame, Team;
             public float Speed, X, Y;
             public bool Paused;
             public string Title, Settings, Alpha, Bravo;
@@ -47,6 +47,9 @@ namespace RtsDemo.Presentation
         Camera view;
         PanelSettings panel;
         RenderTexture display;
+        RenderPipeline.StandardRequest request;
+        int cameraFrame = -1, automaticFrame = -1;
+        bool submitting;
         bool clearColor;
         UnitMotionSystem motion;
         DuelMatchRecord match;
@@ -93,11 +96,24 @@ namespace RtsDemo.Presentation
                     next = steps.Current;
                 }
                 catch (Exception e) { report.Error = e.ToString(); break; }
+                if (display && next == rendered)
+                {
+                    // 在本帧 UI Toolkit 绘制之前让原摄像机提交战场。窗口正常呈现时由 Unity 自动完成。
+                    yield return null;
+                    if (automaticFrame < Time.frameCount - 1)
+                    {
+                        submitting = true;
+                        try { RenderPipeline.SubmitRenderRequest(view, request); }
+                        catch (Exception e) { report.Error = e.ToString(); break; }
+                        finally { submitting = false; }
+                    }
+                }
                 yield return next;
             }
             if (motion != null) motion.Observed -= Observe;
             if (display)
             {
+                RenderPipelineManager.endCameraRendering -= Drawn;
                 view.targetTexture = null;
                 panel.targetTexture = null;
                 panel.clearColor = clearColor;
@@ -150,11 +166,8 @@ namespace RtsDemo.Presentation
             panel.clearColor = false;
             panel.targetTexture = display;
             view.targetTexture = display;
-            int began = 0, ended = 0;
-            void Begin(ScriptableRenderContext _, Camera c) { if (c == view) began++; }
-            void End(ScriptableRenderContext _, Camera c) { if (c == view) ended++; }
-            RenderPipelineManager.beginCameraRendering += Begin;
-            RenderPipelineManager.endCameraRendering += End;
+            request = new RenderPipeline.StandardRequest { destination = display };
+            RenderPipelineManager.endCameraRendering += Drawn;
             Debug.Log($"Atlas duel camera + panel {display.width}x{display.height} frame={Time.frameCount} tick={match.Tick}");
             double deadline = Time.realtimeSinceStartupAsDouble + 30;
             do
@@ -165,23 +178,10 @@ namespace RtsDemo.Presentation
             } while (hud.Root == null || match.Tick < 15);
             yield return rendered;
             Capture("opening");
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-inspectDuelCamera") >= 0)
-            {
-                Debug.Log($"Duel render before: camera={view.enabled} frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
-                yield return null;
-                RenderPipeline.SubmitRenderRequest(view, new RenderPipeline.StandardRequest { destination = display });
-                Debug.Log($"Duel render request: frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
-                yield return rendered;
-                Capture("requested");
-                Debug.Log($"Duel render after: frame={Time.frameCount} began={began} ended={ended} pipeline={RenderPipelineManager.currentPipeline}");
-                RenderPipelineManager.beginCameraRendering -= Begin;
-                RenderPipelineManager.endCameraRendering -= End;
-                throw new InvalidOperationException("本次仅比较同一主相机提交渲染请求前后的实际画面。观察结束，不计胜负。");
-            }
             Submit("pause-btn");
             uint paused = match.Tick;
-            yield return new WaitForSecondsRealtime(.3f);
-            yield return rendered;
+            double resume = Time.realtimeSinceStartupAsDouble + .3;
+            do yield return rendered; while (Time.realtimeSinceStartupAsDouble < resume);
             Require(Playback.IsPaused && Time.timeScale == 0 && paused == match.Tick, "暂停时模拟仍在推进。");
             Capture("paused");
             Submit("pause-btn");
@@ -272,6 +272,13 @@ namespace RtsDemo.Presentation
             lastProgress = Time.realtimeSinceStartupAsDouble;
         }
 
+        void Drawn(ScriptableRenderContext context, Camera drawn)
+        {
+            if (drawn != view) return;
+            cameraFrame = Time.frameCount;
+            if (!submitting) automaticFrame = cameraFrame;
+        }
+
         void Observe()
         {
             try
@@ -360,7 +367,7 @@ namespace RtsDemo.Presentation
         {
             var entry = new Observation
             {
-                Name = name, Match = match.Match, Tick = match.Tick, Frame = Time.frameCount,
+                Name = name, Match = match.Match, Tick = match.Tick, Frame = Time.frameCount, CameraFrame = cameraFrame,
                 Team = Playback.ObserverTeamIndex, Speed = Playback.Speed, Paused = Playback.IsPaused,
                 View = camera.CurrentView.ToString()
             };
@@ -383,6 +390,7 @@ namespace RtsDemo.Presentation
                 frame.Bravo = Label("victory-bravo");
             }
             Require(Screen.width == report.Width && Screen.height == report.Height, "截图尺寸发生变化。");
+            Require(frame.CameraFrame == frame.Frame, "当前画面没有主相机的渲染回调。");
             var image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
             var previous = RenderTexture.active;
             try
@@ -390,12 +398,12 @@ namespace RtsDemo.Presentation
                 // 等 UI Toolkit 和战场都已渲染完毕，读取播放器本帧的显示缓冲区。
                 RenderTexture.active = display;
                 image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0, false);
-                var first = image.GetPixel(0, 0);
-                bool hasContent = false;
-                for (int y = 20; y < image.height && !hasContent; y += 40)
-                for (int x = 20; x < image.width; x += 40)
-                    if (image.GetPixel(x, y) != first) { hasContent = true; break; }
-                Require(hasContent, "末帧没有渲染内容。");
+                // 面板可能单独更新。只看顶栏会漏掉隐藏窗口没有绘制战场的情况。
+                int blank = 0;
+                for (int y = 5; y < 15; y++)
+                for (int x = 5; x < 15; x++)
+                    if (image.GetPixel(image.width * x / 20, image.height * y / 20).maxColorComponent < .02f) blank++;
+                Require(blank < 20, "战场中央没有正常绘制。");
                 var png = image.EncodeToPNG();
                 Save(file, png);
                 using var sha = SHA256.Create();
