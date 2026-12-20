@@ -244,6 +244,11 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(zoom.FocusPoint, Is.EqualTo(manual));
             snapshot.Finished = true;
             hud.ApplySnapshot(snapshot);
+            // 离线样本只有结束标记时仍按乙队筛选。补齐正式胜方后才展示双方战报。
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Count, Is.EqualTo(2));
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.All(row => row.Event.TeamIndex == 1), Is.True);
+            snapshot.WinningTeam = 1;
+            hud.ApplySnapshot(snapshot);
             Assert.That(hud.LatestSnapshot.DoctrineEvents.Count, Is.EqualTo(4));
         }
 
