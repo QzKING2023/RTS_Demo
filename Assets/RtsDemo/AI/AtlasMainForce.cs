@@ -52,6 +52,7 @@ namespace RtsDemo.AI
         int intercepted;
         internal bool Reassembling { get; private set; }
         internal int2? SupportedSearch { get; private set; }
+        internal int2? PreviousSearch;
 
         internal void Post(AtlasDispatch d, FriendlyUnit unit, AtlasTacticalOption order)
         {
