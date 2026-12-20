@@ -217,8 +217,9 @@ namespace RtsDemo.AI
                     continue;
                 }
                 var end = Close(c, request, request.End);
-                if (end.Kind == AtlasSupportKind.Mine && end.Reason == AtlasTacticalReason.NoThreat && request.Defended)
-                    RememberDefendedMine(request.SiteId, end);
+                if (end.Kind == AtlasSupportKind.Mine && (end.Reason == AtlasTacticalReason.LostContact ||
+                    end.Reason == AtlasTacticalReason.NoThreat && request.Defended))
+                    RememberMine(request.SiteId, end);
             }
             requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
             ReassignSectors(c, live);

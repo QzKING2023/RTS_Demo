@@ -10,18 +10,18 @@ namespace RtsDemo.AI
     {
         // 只保存上轮本队看过的友军防区和公开请求号。出局公告只提供存活变化。
         readonly List<(byte Owner, float2 Site, uint Seen, int Parent, bool Mine, uint Until)> knownSectors = new();
-        readonly List<(uint Id, byte Owner, float2 Site, int Parent, uint Until)> defendedMines = new();
+        readonly List<(uint Id, byte Owner, float2 Site, int Parent, uint Until)> recentMines = new();
 
-        // 同一采矿机只记最近一次有队友到场的安全解除记录。原请求已经结束，不带入当时的敌情。
-        void RememberDefendedMine(uint id, AtlasSupportEvent end)
+        // 只记最近一次有队友守住或失联后仍未确认安全的矿区。原请求已经结束，不带入当时的敌情。
+        void RememberMine(uint id, AtlasSupportEvent end)
         {
-            int prior = defendedMines.FindIndex(m => m.Id == id);
+            int prior = recentMines.FindIndex(m => m.Id == id);
             if (prior >= 0)
             {
-                if (defendedMines[prior].Parent > end.RequestId) return;
-                defendedMines.RemoveAt(prior);
+                if (recentMines[prior].Parent > end.RequestId) return;
+                recentMines.RemoveAt(prior);
             }
-            defendedMines.Add((id, end.Requester, end.Site, end.RequestId, end.ExpiresTick));
+            recentMines.Add((id, end.Requester, end.Site, end.RequestId, end.ExpiresTick));
         }
 
         void ReassignSectors(DoctrineContext c, int live)
@@ -80,13 +80,13 @@ namespace RtsDemo.AI
                 knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine, 0));
             }
             // 每轮从队内可见的友军中核对原采矿机。被毁或替换后，新采矿机不继承旧求援。
-            for (int i = defendedMines.Count - 1; i >= 0; i--)
+            for (int i = recentMines.Count - 1; i >= 0; i--)
             {
-                var mine = defendedMines[i];
+                var mine = recentMines[i];
                 if (c.Tick >= mine.Until || !c.Allies.Exists(u =>
                     u.Id == mine.Id && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
                 {
-                    defendedMines.RemoveAt(i);
+                    recentMines.RemoveAt(i);
                     continue;
                 }
                 knownSectors.Add((mine.Owner, mine.Site, c.Tick - 1, mine.Parent, true, mine.Until));
