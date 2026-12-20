@@ -464,6 +464,60 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator AHiddenReinforcementCannotChangeTheVisibleCoreEngagementOrItsTeamReport()
+        {
+            AiDoctrineEvent[] baseline = null;
+            foreach (bool extra in new[] { false, true })
+            {
+                if (extra) Start((1, 112), (1, 111), (1, 113), (0, 111));
+                else Start((1, 112), (1, 111), (1, 113));
+                var m = game.Manager;
+                var control = m.GetBuffer<AiControlledSeat>(game.Match);
+                for (int i = control.Length - 1; i >= 0; i--)
+                    if (control[i].SeatIndex == 0) control.RemoveAt(i);
+                var core = Unit(0, 101);
+                Guard(core);
+                if (extra) game.Place(Unit(0, 111), new int2(13, 45), new int2(13, 45));
+                while (game.Tick < 14) game.Step();
+                // 复现天狼星峡湾中甲队核心和乙队作战成员的相对位置。
+                Place(Unit(4, 112), new float2(62, 114));
+                Place(Unit(4, 111), new float2(66, 119));
+                Place(Unit(4, 113), new float2(38, 140));
+                foreach (ushort type in new ushort[] { 112, 111, 113 }) Guard(Unit(4, type));
+                game.Step();
+                game.Step();
+                Assert.That(m.GetComponentData<TeamIntel>(core).Team1.Mask.HasFlag(IntelMask.Optical), Is.True);
+                if (extra) Assert.That(m.GetComponentData<TeamIntel>(Unit(0, 111)).Team1.Mask, Is.EqualTo(IntelMask.None));
+                hud.SetObserverTeam(1);
+                yield return null;
+                hud.SetAnalyticsDrawerOpen(true);
+                hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
+                hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
+                yield return null;
+                var observed = hud.LatestSnapshot.DoctrineEvents.Select(row => row.Event).ToArray();
+                var plans = observed.Where(e => e.Reason == AtlasTacticalReason.CoreInRange).ToArray();
+                Assert.That(plans, Has.Length.EqualTo(2));
+                Assert.That(observed.All(e => e.TeamIndex == 1), Is.True);
+                Assert.That(hud.LatestSnapshot.TeamAlpha, Is.EqualTo(default(TeamTelemetrySnapshot)));
+                if (baseline != null) CollectionAssert.AreEqual(baseline, observed);
+                baseline = observed;
+                foreach (var plan in plans)
+                {
+                    Assert.That(plan.IntelMask.HasFlag(IntelMask.Optical), Is.True);
+                    Assert.That(plan.ObservedTick, Is.EqualTo(15));
+                    var row = hud.Root.Q($"doctrine-event-row-{plan.Sequence}");
+                    var label = row.Q<Label>(className: "event-detail");
+                    Assert.That(label.text, Does.Contain("Core in range").And.Contain("Visual"));
+                    Assert.That(label.isElided, Is.False);
+                }
+                hud.SetObserverTeam(0);
+                Assert.That(hud.LatestSnapshot.DoctrineEvents.Any(row =>
+                    row.Event.Reason == AtlasTacticalReason.CoreInRange), Is.False);
+                Assert.That(hud.TryFocusDoctrineEvent(plans[0].Sequence), Is.False);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TacticsButtonLinksOrdersToPlansAndKeepsTheLastRadarPositionFixed()
         {
             var (_, target, _) = StartAmbush(false);

@@ -84,7 +84,7 @@ namespace RtsDemo.AI
         internal uint Started, Ended, LastProgress, Observed;
         internal int Lost, Withdrawn;
         internal float Progress;
-        internal bool Engaged;
+        internal bool Engaged, CoreInRange;
         internal readonly Dictionary<uint, float> StartDistance = new();
         internal readonly HashSet<uint> Removed = new();
         internal int2 Origin, Goal;
@@ -243,7 +243,9 @@ namespace RtsDemo.AI
                             DoctrinePlanning.ReachableGoal(c, capable[0], cell), contact, eligible: false);
                     continue;
                 }
-                if (front.Active is { } current && !current.Covers(cell))
+                // 就地作战只为当前目视的核心。附近的其他目标不能延续这次任务。
+                if (front.Active is { } current && (!current.Covers(cell) ||
+                    current.CoreInRange && (!enemy.Identity.IsCommandCore || math.any(current.Goal != cell))))
                 {
                     foreach (var unit in capable)
                         d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.OtherFront,
@@ -261,7 +263,12 @@ namespace RtsDemo.AI
                 else alternatives.Add(contact);
             }
 
-            if (front.Active != null && (selected.Count == 0 || front.Scout == 0))
+            var scout = d.Members.Find(x => x.Id == front.Scout);
+            bool supported = scout.Id != 0;
+            if (front.Active is { CoreInRange: true } && supported && selected.Count > 0)
+                supported = c.Catalog.Value.TryGetById(target.UnitId, out var core) &&
+                    selected.TrueForAll(unit => CanEngageHere(scout, unit, target, core));
+            if (front.Active != null && (selected.Count == 0 || !supported))
             {
                 Recall(d, selected.Count == 0 ? AtlasTacticalReason.LostContact : AtlasTacticalReason.InsufficientSupport);
                 Regroup(d, front.Last);
@@ -284,7 +291,6 @@ namespace RtsDemo.AI
                 return;
             }
 
-            var scout = d.Members.Find(x => x.Id == front.Scout);
             var approach = c.Cell(scout.Pose.Position);
             if (front.Rally == null)
             {
@@ -362,14 +368,26 @@ namespace RtsDemo.AI
                     math.cmax(math.abs(site - c.Cell(target.Position))) <= 1) ||
                     arrived.Exists(unit => math.distance(unit.Pose.Position, target.Position) <=
                         unit.Definition.Weapon.Range));
+                bool coreInRange = false;
                 if (arrived.Count < 2 || !sustained)
                 {
                     var reason = !confirmed ? AtlasTacticalReason.NoContact :
                         arrived.Count < 2 ? AtlasTacticalReason.WaitingForArrival : AtlasTacticalReason.ConfirmSight;
+                    // 只让已经能从当前位置交战的成员接战。其余成员仍按原定位置集结。
+                    if (confirmed && c.Catalog.Value.TryGetById(target.UnitId, out var enemy) &&
+                        enemy.Identity.IsCommandCore)
+                    {
+                        arrived = selected.FindAll(unit => front.Posts.ContainsKey(unit.Id) &&
+                            CanEngageHere(scout, unit, target, enemy));
+                        coreInRange = arrived.Count >= 2;
+                    }
                     foreach (var unit in selected)
                         if (front.Posts.TryGetValue(unit.Id, out var post))
-                            d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Assemble, reason, post,
-                                target, mine, c.Center(post)));
+                        {
+                            var assemble = d.Offer(unit, AtlasTacticalTask.Assemble, reason, post,
+                                target, mine, c.Center(post));
+                            if (!coreInRange || !arrived.Exists(x => x.Id == unit.Id)) d.Assign(unit, assemble);
+                        }
                     // Stage a sizeable reserve along the scout's actual trail.
                     // The pair must reach its current posts before moving them.
                     if (arrived.Count >= 2 && selected.Count > 4 && !confirmed &&
@@ -378,18 +396,19 @@ namespace RtsDemo.AI
                         front.Rally = next;
                         front.Posts.Clear();
                     }
-                    return;
+                    if (!coreInRange) return;
                 }
                 selected = arrived;
                 // 集结中心可能在两岸之间。找侧路须从确实有成员到达过的站位出发。
                 var origin = front.Rally.Value;
-                if (!front.Posts.ContainsValue(origin) ||
+                if (coreInRange) origin = c.Cell(selected[0].Pose.Position);
+                else if (!front.Posts.ContainsValue(origin) ||
                     !selected.Exists(unit => math.all(c.Cell(unit.Pose.Position) == origin)))
                     origin = front.Posts[selected[0].Id];
                 front.Active = new AtlasWave
                 {
                     Number = ++front.Number, Started = c.Tick, LastProgress = c.Tick,
-                    Origin = origin, Goal = c.Cell(target.Position), Mine = mine
+                    Origin = origin, Goal = c.Cell(target.Position), Mine = mine, CoreInRange = coreInRange
                 };
                 foreach (var unit in selected)
                 {
@@ -399,6 +418,20 @@ namespace RtsDemo.AI
                 Observe(d);
             }
             Advance(d, selected, target, mine, alternatives);
+        }
+
+        static bool CanEngageHere(FriendlyUnit scout, FriendlyUnit unit, AtlasTacticalObservation target,
+            UnitDefinitionBlob enemy)
+        {
+            // 侦察范围须与射手的火力范围重叠，且距目标不超过该武器的一段射程。
+            // 这只能说明侦察车在前线附近，核心身份仍须由本队当下目视确认。
+            var sensors = scout.Definition.Combat;
+            float reach = math.max(sensors.OpticalRange, sensors.RadarRange) + unit.Definition.Weapon.Range;
+            return math.lengthsq(target.Velocity) < .0001f &&
+                math.distancesq(scout.Pose.Position, target.Position) <= reach * reach &&
+                math.distancesq(scout.Pose.Position, unit.Pose.Position) <= reach * reach &&
+                LandCombatSystem.IsCandidate(unit.Definition, enemy,
+                    math.distancesq(unit.Pose.Position, target.Position), target.Mask);
         }
 
         static void Advance(AtlasDispatch d, List<FriendlyUnit> team, AtlasTacticalObservation target, int2? mine,
@@ -423,7 +456,8 @@ namespace RtsDemo.AI
                     goal = c.Cell(unit.Pose.Position);
                     destination = unit.Pose.Position;
                 }
-                chosen[i] = d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.Ready, goal,
+                var reason = d.Memory.Front.Active.CoreInRange ? AtlasTacticalReason.CoreInRange : AtlasTacticalReason.Ready;
+                chosen[i] = d.Offer(unit, AtlasTacticalTask.Advance, reason, goal,
                     target, mine, destination, wave: wave);
             }
             // Recheck alternatives against the actual departing group. A unit
