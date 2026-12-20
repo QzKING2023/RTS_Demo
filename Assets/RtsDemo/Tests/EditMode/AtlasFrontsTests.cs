@@ -315,6 +315,60 @@ namespace RtsDemo.Tests
             Assert.That(trip.Last().Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
         }
 
+        [TestCase("lethal", 4)]
+        [TestCase("fullHealth", 3)]
+        [TestCase("outOfRange", 3)]
+        [TestCase("radar", 3)]
+        [TestCase("noSpare", 0)]
+        [TestCase("homeThreat", 0)]
+        public void ABlindCheckAvoidsSendingAWoundedTankAloneThroughVisibleLethalFire(string scenario, int chosen)
+        {
+            using var g = Reinforcements(second: 111);
+            g.Place(g.Units[2], 78, 62);
+            g.Place(g.Units[3], 54, 62);
+            See(g, 7, 126, 26);
+            g.Ai.Update();
+            var original = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(original.Actor, Is.EqualTo(3));
+            g.Kill(5);
+            if (scenario == "noSpare") g.Kill(3);
+            g.Step(15);
+            g.Place(g.Units[2], 78, 62);
+            if (scenario != "fullHealth") g.Manager.SetComponentData(g.Units[2], new Health { Current = 70 });
+            if (scenario == "radar")
+                g.Manager.SetComponentData(g.Units[7], new TeamIntel
+                {
+                    Team0 = new IntelEcho { Mask = IntelMask.Radar, Position = new float2(86, 62) }
+                });
+            else See(g, 7, scenario == "outOfRange" ? 98 : 86, 62);
+            if (scenario == "homeThreat") See(g, 8, 22, 26);
+            g.Ai.Update();
+
+            var rows = Rows<AtlasSupportEvent>(g).Where(x => x.Kind == AtlasSupportKind.Takeover).ToArray();
+            var call = rows.Single(x => x.Phase == AtlasSupportPhase.Requested);
+            Assert.That((call.ParentId, call.Needed, call.Role), Is.EqualTo((original.RequestId, 1, TacticalRole.ReconSensor)));
+            var reply = rows.Single(x => x.Seat == 0 && x.Phase is AtlasSupportPhase.Accepted or AtlasSupportPhase.Declined);
+            Assert.That(reply.Actor, Is.EqualTo(chosen));
+            var decisions = Rows<AtlasTacticalDecision>(g);
+            Assert.That(decisions.Count(x => x.Task == AtlasTacticalTask.Support), Is.EqualTo(chosen == 0 ? 0 : 1));
+            if (chosen == 0)
+            {
+                Assert.That(reply.Reason, Is.EqualTo(scenario == "noSpare" ?
+                    AtlasTacticalReason.RouteRisk : AtlasTacticalReason.HomeThreat));
+                Assert.That(reply.Available, Is.Zero);
+                return;
+            }
+            var option = Rows<AtlasTacticalOption>(g).Single(x => x.Task == AtlasTacticalTask.Support &&
+                x.Actor == 3 && x.Wave == call.RequestId);
+            Assert.That((option.Reason, option.Eligible), Is.EqualTo(scenario == "lethal" ?
+                (AtlasTacticalReason.RouteRisk, false) : (AtlasTacticalReason.Ready, true)));
+            Assert.That((reply.Available, reply.Retained), Is.EqualTo((scenario == "lethal" ? 1 : 2, 1)));
+            var decision = decisions.Single(x => x.Actor == chosen);
+            Assert.That(decision.Choice.Observation.Position, Is.EqualTo(original.Site));
+            Assert.That(decision.Choice.Observation.UnitId, Is.Zero);
+            Assert.That(decision.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[chosen - 1])));
+        }
+
         [Test]
         public void RepeatedInterceptionsCloseTheBlindTripWhileAnotherTankIsStillFree()
         {

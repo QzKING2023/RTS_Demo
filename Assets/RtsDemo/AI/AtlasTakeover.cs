@@ -112,6 +112,23 @@ namespace RtsDemo.AI
         // 核实失去视野的防区时不指定敌人，能看清现场的空中成员也可以承担。
         static bool CanCheckSector(FriendlyUnit unit) => unit.Definition.Combat.OpticalRange > 0;
 
+        // 检查失去视野的防区时，不单派一辆眼下可能被一发击毁的伤车。
+        // 只用本队目视和公开武器、地形判断射界，不假定敌方已经瞄准或装填完毕。
+        static bool ExposedToLethalFire(AtlasDispatch d, FriendlyUnit unit)
+        {
+            if (unit.Health >= unit.Definition.Combat.MaxHealth) return false;
+            var c = d.Context;
+            foreach (var contact in d.Contacts)
+            {
+                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
+                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage < unit.Health) continue;
+                var pose = new UnitPose { Position = contact.Position, Elevation = contact.Elevation };
+                if (LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, enemy, pose,
+                    unit.Definition, unit.Pose, contact.Mask)) return true;
+            }
+            return false;
+        }
+
         static void RecheckSector(AtlasDispatch observer, Request request)
         {
             var c = observer.Context;

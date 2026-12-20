@@ -546,6 +546,9 @@ namespace RtsDemo.AI
                     ? AtlasTacticalReason.Incompatible
                     : unit.Id == d.HomeGuard.Id ? AtlasTacticalReason.HomeGuard
                     : request.CheckRoute(c, unit, out goal, out seconds);
+                if (reason == AtlasTacticalReason.Ready && call.Kind == AtlasSupportKind.Takeover &&
+                    target.History && seconds > 0 && ExposedToLethalFire(d, unit))
+                    reason = AtlasTacticalReason.RouteRisk;
                 var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal, target,
                     destination: c.Center(goal), eligible: reason == AtlasTacticalReason.Ready, wave: call.RequestId,
                     travelSeconds: seconds);
