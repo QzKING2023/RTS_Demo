@@ -584,6 +584,8 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             int wave = d.Memory.Front.Active.Number;
+            var traffic = d.FourPerTeam ? (d.Memory.Traffic ??= new AtlasTraffic()) : null;
+            traffic?.Observe(c, team, wave, target.Position);
             var chosen = new AtlasTacticalOption[team.Count];
             for (int i = 0; i < team.Count; i++)
             {
@@ -601,6 +603,12 @@ namespace RtsDemo.AI
                     destination = unit.Pose.Position;
                 }
                 var reason = d.Memory.Front.Active.CoreInRange ? AtlasTacticalReason.CoreInRange : AtlasTacticalReason.Ready;
+                if (traffic != null && traffic.Turn(c, unit, goal, destination.HasValue, out var point))
+                {
+                    reason = AtlasTacticalReason.DivertTraffic;
+                    goal = c.Cell(point);
+                    destination = point;
+                }
                 chosen[i] = d.Offer(unit, AtlasTacticalTask.Advance, reason, goal,
                     target, mine, destination, wave: wave);
             }
