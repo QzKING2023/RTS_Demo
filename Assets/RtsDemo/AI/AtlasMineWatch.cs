@@ -139,8 +139,14 @@ namespace RtsDemo.AI
             // 通常只派两对成员协助查探。主力集结途中反复损兵时，再从剩下的
             // 机动兵力中抽至多一半接应原来的搜索队，人数不超过一队主力。
             int observers = math.min(4, (reserves.Count - homeGuard) / 2 * 2);
-            if (front.SupportedSearch.HasValue && !d.HomeAtRisk && d.Memory.GuardedTargets.Count == 0)
-                observers += 2 * math.min(6, (reserves.Count - homeGuard - observers) / 4);
+            if (front.SupportedSearch.HasValue && !d.HomeAtRisk)
+            {
+                int pairs = math.min(6, (reserves.Count - homeGuard - observers) / 4);
+                // 远矿已有守军时，只保留仍在执行同一次查探的接应成员，不再增派。
+                if (d.Memory.GuardedTargets.Count != 0)
+                    pairs = OnlyGuardingDistantMines() ? math.min(pairs, math.max(0, searching - observers) / 2) : 0;
+                observers += 2 * pairs;
+            }
             if (needsPair && reserves.Count >= (c.Observation.Economy.MassGeneration > 0 ? 3 : 2))
                 observers = math.max(2, observers);
             if (observers <= 0) return;
@@ -155,6 +161,16 @@ namespace RtsDemo.AI
                 var unit = reserves[i];
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Patrol, AtlasTacticalReason.Search,
                     c.Routes.Explore(c, unit, search)));
+            }
+
+            bool OnlyGuardingDistantMines()
+            {
+                if (d.Memory.MineGuards.Count == 0) return false;
+                foreach (var target in d.Memory.GuardedTargets)
+                    if (StrategicCommander.NearHome(target, home)) return false;
+                foreach (var site in d.Memory.MineGuards.Values)
+                    if (StrategicCommander.NearHome(site, home)) return false;
+                return true;
             }
         }
     }
