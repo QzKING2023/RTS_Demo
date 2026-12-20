@@ -42,5 +42,7 @@ namespace RtsDemo.AI
         public int Route, Wave;
         public float2 IntelPosition;
         public AiEventFields ValidFields;
+        [field: UnityEngine.SerializeField]
+        public AtlasSupportSummary Support { get; internal set; }
     }
 }

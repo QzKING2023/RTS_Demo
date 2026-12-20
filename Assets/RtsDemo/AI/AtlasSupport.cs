@@ -28,6 +28,8 @@ namespace RtsDemo.AI
                 Members.Count < Call.Needed;
             internal (int, AtlasSupportKind) Priority => (Threat.History ? 2 : Approaching ? 1 : 0, Call.Kind);
             internal bool Approaching;
+            internal int Attackers;
+            internal bool Resizing => !Threat.History && Call.Kind != AtlasSupportKind.Takeover && Attackers != Call.Needed;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
             internal readonly Dictionary<byte, AtlasTacticalReason> Replies = new();
@@ -85,10 +87,16 @@ namespace RtsDemo.AI
                 }
                 if (!canAsk || site.Id == 0) continue;
                 var role = DefenceRole(enemy.Identity.Domain);
-                var current = requests.Find(r => r.SiteId == site.Id);
+                var current = requests.Find(r => r.SiteId == site.Id && r.Call.Role == role);
                 if (current != null)
                 {
-                    if (current.Threat.Tick == c.Tick) continue;
+                    if (current.Threat.Tick == c.Tick)
+                    {
+                        current.Attackers++;
+                        var previous = (current.Approaching, math.distance(current.Threat.Position, site.Pose.Position));
+                        if (previous.CompareTo((best.Distant, best.Distance)) <= 0) continue;
+                    }
+                    else current.Attackers = 1;
                     current.Threat = target;
                     current.Approaching = best.Distant;
                     current.Call.ObservedTick = target.ObservedTick;
@@ -112,8 +120,18 @@ namespace RtsDemo.AI
                     },
                     Site = site.Pose.Position, Position = site.Pose.Position, Goal = c.Cell(site.Pose.Position)
                 };
-                requests.Add(new Request { Call = call, Threat = target, SiteId = site.Id, Approaching = best.Distant });
-                Record(c, call, target);
+                requests.Add(new Request
+                {
+                    Call = call, Threat = target, SiteId = site.Id, Approaching = best.Distant, Attackers = 1
+                });
+            }
+            // 同一设施、同类职责只发一项请求。先数完整轮的目视威胁，再公布人数。
+            foreach (var request in requests)
+            {
+                if (request.Call.Requester != c.Seat.SeatIndex || request.Call.OpenedTick != c.Tick ||
+                    request.Call.Kind == AtlasSupportKind.Takeover) continue;
+                request.Call.Needed = request.Attackers;
+                Record(c, request.Call, request.Threat);
             }
         }
 
@@ -173,7 +191,11 @@ namespace RtsDemo.AI
                     if (!Continue(c, owner, request, member, Eliminated(member.Accepted.Seat)))
                         request.Members.RemoveAt(i);
                 }
-                if (request.End == AtlasTacticalReason.None) continue;
+                if (request.End == AtlasTacticalReason.None)
+                {
+                    if (request.Resizing) Resize(c, request);
+                    continue;
+                }
                 var end = request.Call;
                 end.Phase = AtlasSupportPhase.Closed;
                 end.Reason = request.End;
@@ -311,7 +333,7 @@ namespace RtsDemo.AI
             var reason = target.History ? AtlasTacticalReason.LastSeen : AtlasTacticalReason.Ready;
             var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal,
                 target, destination: c.Center(goal), wave: row.RequestId, travelSeconds: seconds);
-            if (!requests.Exists(other => other.End == AtlasTacticalReason.None && other.CanRespond(row.Seat) &&
+            if (!request.Resizing && !requests.Exists(other => other.End == AtlasTacticalReason.None && other.CanRespond(row.Seat) &&
                 other.Priority.CompareTo(request.Priority) < 0))
                 return d.Assign(unit, choice);
 
@@ -321,6 +343,38 @@ namespace RtsDemo.AI
                 Owner = d, Request = request, Member = member, Unit = unit, Option = choice
             });
             return true;
+        }
+
+        void Withdraw(Continuation existing, AtlasTacticalReason reason)
+        {
+            var row = existing.Member.Accepted;
+            row.Phase = AtlasSupportPhase.Withdrawn;
+            row.Reason = reason;
+            Record(existing.Owner.Context, row, default);
+            existing.Request.Members.Remove(existing.Member);
+            continuations.Remove(row.Actor);
+        }
+
+        void Resize(DoctrineContext c, Request request)
+        {
+            // 现场威胁减少后优先保留已到场和行程短的成员。若本轮某席不决策，等它能接令时再缩减。
+            if (request.Members.Count > request.Attackers)
+            {
+                var active = new List<Continuation>();
+                foreach (var member in request.Members)
+                    if (continuations.TryGetValue(member.Accepted.Actor, out var plan)) active.Add(plan);
+                if (active.Count != request.Members.Count) return;
+                active.Sort((a, b) => (a.Option.TravelSeconds, a.Unit.Id).CompareTo((b.Option.TravelSeconds, b.Unit.Id)));
+                for (int i = active.Count - 1; i >= request.Attackers; i--)
+                    Withdraw(active[i], AtlasTacticalReason.Covered);
+            }
+            request.Call.Needed = request.Attackers;
+            foreach (var member in request.Members) member.Accepted.Needed = request.Attackers;
+            var change = request.Call;
+            change.Phase = AtlasSupportPhase.Updated;
+            change.Tick = c.Tick;
+            Record(c, change, request.Threat);
+            request.Replies.Clear();
         }
 
         // 先让每席独立检查本席的所有可选任务。只比较愿意承担的任务、可到达时间与公开缺口。
@@ -333,7 +387,7 @@ namespace RtsDemo.AI
             internal bool Accepted;
         }
 
-        sealed class Offer
+        struct Offer
         {
             internal Reply Reply;
             internal FriendlyUnit Actor;
@@ -359,20 +413,14 @@ namespace RtsDemo.AI
             }
             // 已经进入射程的威胁优先。同等急迫时先救核心，再按真实路线和车速比较。
             offers.Sort((a, b) => a.Rank.CompareTo(b.Rank));
+            // 在兵力允许时先让各条战线有人接手，再按相同次序增派。
+            for (int pass = 0; pass < 2; pass++)
             foreach (var offer in offers)
             {
                 var reply = offer.Reply;
+                if (pass == 0 && reply.Request.Members.Count > 0) continue;
                 if (reply.Request.Members.Count >= reply.Row.Needed || !reply.Owner.Available(offer.Actor)) continue;
-                if (offer.Redirect)
-                {
-                    var existing = continuations[offer.Actor.Id];
-                    var row = existing.Member.Accepted;
-                    row.Phase = AtlasSupportPhase.Withdrawn;
-                    row.Reason = AtlasTacticalReason.OtherFront;
-                    Record(existing.Owner.Context, row, default);
-                    existing.Request.Members.Remove(existing.Member);
-                    continuations.Remove(offer.Actor.Id);
-                }
+                if (offer.Redirect) Withdraw(continuations[offer.Actor.Id], AtlasTacticalReason.OtherFront);
                 Accept(offer);
             }
             foreach (var reply in replies)
@@ -487,6 +535,12 @@ namespace RtsDemo.AI
                 Task = AtlasTacticalTask.Support, Reason = row.Reason, Role = row.Role,
                 IntelMask = threat.Mask, IntelPosition = threat.Position, ObservedTick = row.ObservedTick,
                 HistoricalIntel = threat.History, Route = (int)row.Phase, Wave = row.RequestId,
+                Support = new AtlasSupportSummary
+                {
+                    Kind = row.Kind, PreviousOwner = row.PreviousOwner, ParentId = row.ParentId,
+                    Needed = row.Needed, Available = row.Available, Retained = row.Retained,
+                    ExpiresTick = row.ExpiresTick, EstimatedTick = row.EstimatedTick
+                },
                 ValidFields = AiEventFields.Location | (row.Actor == 0 ? 0 : AiEventFields.Actor)
             });
         }

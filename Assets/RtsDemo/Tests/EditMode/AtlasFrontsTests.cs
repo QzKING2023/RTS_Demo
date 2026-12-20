@@ -2,6 +2,8 @@ using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
@@ -165,6 +167,67 @@ namespace RtsDemo.Tests
                 x.RequestId == rows[1].RequestId && x.Reason == AtlasTacticalReason.NoThreat), Is.True);
             Assert.That(Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == original.Actor).Choice.Wave,
                 Is.EqualTo(original.RequestId));
+        }
+
+        static CombatTestWorld Reinforcements(int cutoff = 0, float raidSpeed = 6)
+        {
+            var g = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 6, 101, 111, 111, 112),
+                CombatTestWorld.Funded(1, 18, 6, 101),
+                CombatTestWorld.Funded(2, 29, 6, 101),
+                CombatTestWorld.Funded(4, 47, 6, 101, 111, 111, 121),
+                CombatTestWorld.Funded(5, 47, 12, 101),
+                CombatTestWorld.Funded(6, 47, 18, 101)
+            }, 52, 24,
+                (x, y) => new MapCell(x == 11 && y < cutoff ? ElevationTier.Seabed : ElevationTier.Plains),
+                configure: unit => { if (unit.UnitId == 112) unit.Combat.MoveSpeed = raidSpeed; });
+            g.EnableAi(17, 0, 1, 2);
+            g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasTacticalTrace.Attach(g.Manager, g.Match);
+            g.Place(g.Units[1], 18, 26);
+            g.Place(g.Units[2], 30, 26);
+            g.Place(g.Units[3], 30, 30);
+            return g;
+        }
+
+        [Test]
+        public void SeparateGroundAndAirRequestsAdjustNumbersAsTheGroundAttackSubsides()
+        {
+            using var g = Reinforcements();
+            See(g, 7, 126, 26);
+            See(g, 8, 126, 30);
+            See(g, 9, 126, 34);
+            g.Ai.Update();
+            var first = Rows<AtlasSupportEvent>(g);
+            var calls = first.Where(x => x.Phase == AtlasSupportPhase.Requested).ToArray();
+            Assert.That(calls.Length, Is.EqualTo(2), "同一防区的地面和空中威胁需要分别答复。");
+            var ground = calls.Single(x => x.Role == TacticalRole.DirectFrontline);
+            var air = calls.Single(x => x.Role == TacticalRole.AAInterceptor);
+            Assert.That((ground.Needed, air.Needed), Is.EqualTo((2, 1)));
+            var actors = first.Where(x => x.Phase == AtlasSupportPhase.Accepted).ToArray();
+            Assert.That(actors.Select(x => x.Actor), Is.EquivalentTo(new uint[] { 3, 4 }));
+            Assert.That(actors.All(x => x.RequestId == ground.RequestId && x.Retained == 1 &&
+                x.Available == 2 && x.Needed == 2), Is.True);
+            Assert.That(first.Single(x => x.Seat == 0 && x.RequestId == air.RequestId).Reason,
+                Is.EqualTo(AtlasTacticalReason.Incompatible));
+            var hud = g.Events.Single(x => x.EventKind == AiEventKind.Support &&
+                x.Route == (int)AtlasSupportPhase.Requested && x.Wave == ground.RequestId);
+            Assert.That(SpectatorFormatters.FormatDoctrineSummary(hud), Does.Contain("Need 2 frontline units"));
+
+            g.Step(15);
+            See(g, 7, 126, 26);
+            See(g, 9, 126, 34);
+            g.Ai.Update();
+            var update = Rows<AtlasSupportEvent>(g).Where(x => x.RequestId == ground.RequestId).ToList();
+            int release = update.FindIndex(x => x.Phase == AtlasSupportPhase.Withdrawn && x.Reason == AtlasTacticalReason.Covered);
+            Assert.That(release, Is.GreaterThanOrEqualTo(0));
+            int revision = update.FindIndex(x => x.Phase == AtlasSupportPhase.Updated);
+            Assert.That(revision, Is.GreaterThan(release));
+            Assert.That((update[revision].Needed, update[revision].ExpiresTick), Is.EqualTo((1, ground.ExpiresTick)));
+            var continued = Rows<AtlasTacticalDecision>(g).Single(x => x.Task == AtlasTacticalTask.Support);
+            Assert.That((continued.Choice.Wave, continued.Actor), Is.EqualTo((ground.RequestId, 4u)),
+                "仍然留在路上的应是更早能赶到的突袭车。");
         }
     }
 }
