@@ -13,7 +13,7 @@ namespace RtsDemo.AI
 
     internal sealed class AtlasFront
     {
-        internal uint Scout;
+        internal uint Scout, LastScoutTick;
         internal AtlasPatrol Patrol;
         internal readonly Dictionary<uint, int2> Posts = new(), Reserve = new();
         internal int2? Rally;
@@ -33,6 +33,7 @@ namespace RtsDemo.AI
         internal void RecordApproach(AtlasDispatch d)
         {
             var c = d.Context;
+            if (Scout != 0) LastScoutTick = c.Tick;
             if (d.Memory.Assault.Paused != null)
             {
                 forward = null;

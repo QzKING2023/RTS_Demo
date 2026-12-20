@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
 
@@ -53,9 +54,11 @@ namespace RtsDemo.AI
             var reserves = d.Members.FindAll(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor);
             const int homeGuard = 4;
-            // 多人作战时若专职侦察单位全部阵亡，受挫后留下的车辆也能结伴查探。
-            // 仍保留正在执行的防守、支援，以及唯一收入来源旁的守军。
+            // 上次出击受挫的记录可能早于这一轮集结。已有集结队时，先留出
+            // 十五秒等侦察车补充。本席仍在应对基地或矿区的威胁时保留后备。
             bool needsPair = reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&
+                d.Memory.GuardedTargets.Count == 0 &&
+                (front.Posts.Count == 0 || c.Tick - front.LastScoutTick >= 15 * MatchState.TickRate) &&
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
                 AtlasManeuver.Allied(c);
             if (reserves.Count < homeGuard + 2 && !needsPair) return;

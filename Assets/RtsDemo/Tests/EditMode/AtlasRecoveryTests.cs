@@ -17,9 +17,10 @@ namespace RtsDemo.Tests
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
         static CombatTestWorld Front(int reliefScouts = 0, bool noProduction = false,
-            System.Func<int, int, MapCell> terrain = null)
+            System.Func<int, int, MapCell> terrain = null, int reserveTanks = 0)
         {
-            var squad = new ushort[] { 101, 111, 111, 113, 121 }.Concat(Enumerable.Repeat((ushort)113, reliefScouts));
+            var squad = new ushort[] { 101, 111, 111, 113, 121 }.Concat(Enumerable.Repeat((ushort)113, reliefScouts))
+                .Concat(Enumerable.Repeat((ushort)111, reserveTanks));
             var seat = CombatTestWorld.Funded(0, 3, 12, squad.ToArray());
             if (noProduction) seat.StartingMass = 0;
             var game = new CombatTestWorld(new[]
@@ -353,6 +354,84 @@ namespace RtsDemo.Tests
                 }
             }
             Assert.Fail($"侦察车第 {departed} 刻出发，确认时间为 {confirmed}，仍没有侧路反攻。");
+        }
+
+        static void LoseScoutsDuringRally(CombatTestWorld game)
+        {
+            uint departure = 0, assembly = 0;
+            while (game.State.Tick < 1500)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                if (departure == 0)
+                {
+                    if (!orders.Any(o => o.Task == AtlasTacticalTask.Advance)) continue;
+                    departure = game.State.Tick;
+                    Guard(game, game.Units[^2], new float2(246, 50));
+                    game.Place(game.Units[3], 70, 50);
+                    continue;
+                }
+                if (orders.Count(o => o.Task == AtlasTacticalTask.Assemble) != 4 ||
+                    orders.Count(o => o.Task == AtlasTacticalTask.Hold) < 4) continue;
+                assembly = game.State.Tick;
+                break;
+            }
+            Assert.That(assembly, Is.GreaterThan(departure), "上轮出击结束后，应有四辆车重新集结。");
+            game.Kill(3);
+            game.Kill(4);
+        }
+
+        [Test]
+        public void AShortGapInScoutingDoesNotPullTheLastReservesAwayFromAnAlertAndAnExistingRally()
+        {
+            using var game = Front(noProduction: true, reserveTanks: 6);
+            LoseScoutsDuringRally(game);
+            Guard(game, game.Units[^2], new float2(22, 50));
+            for (int turn = 0; turn < 7; turn++)
+            {
+                for (int tick = 0; tick < 15; tick++) game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (turn == 0)
+                {
+                    Assert.That(orders.Count(o => o.Task == AtlasTacticalTask.Defend &&
+                        o.Reason == AtlasTacticalReason.HomeThreat), Is.EqualTo(1));
+                    Guard(game, game.Units[^2], new float2(246, 50));
+                }
+                var rally = orders.Count(o => o.Task == AtlasTacticalTask.Assemble);
+                var home = orders.Count(o => o.Task == AtlasTacticalTask.Hold);
+                TestContext.WriteLine($"第 {game.State.Tick} 刻，集结 {rally} 辆，留守 {home} 辆。");
+                Assert.That(rally, Is.GreaterThanOrEqualTo(3));
+                Assert.That(orders.Count(o => o.Task == AtlasTacticalTask.Patrol &&
+                    o.Reason == AtlasTacticalReason.Search), Is.Zero, "前线仍在集结，后方不应因短暂缺少侦察车而抽走最后两名后备。");
+                Assert.That(home, Is.GreaterThanOrEqualTo(3));
+            }
+        }
+
+        [Test]
+        public void WhenTheScoutNeverReturnsTheWaitingColumnCanStillGetAFreshPatrol()
+        {
+            using var game = Front(noProduction: true, reserveTanks: 6);
+            LoseScoutsDuringRally(game);
+            uint lost = game.State.Tick;
+            var patrol = new Dictionary<uint, float2>();
+            for (int tick = 0; tick < 900; tick++)
+            {
+                game.StepAiFull();
+                var orders = Trace<AtlasTacticalDecision>(game);
+                if (orders.Length == 0) continue;
+                var searching = orders.Where(o => o.Task == AtlasTacticalTask.Patrol &&
+                    o.Reason == AtlasTacticalReason.Search).ToArray();
+                if (searching.Length == 0) continue;
+                Assert.That(searching, Has.Length.EqualTo(2));
+                Assert.That(orders.Count(o => o.Task == AtlasTacticalTask.Assemble), Is.EqualTo(4));
+                Assert.That(game.State.Tick - lost, Is.GreaterThan(3 * MatchState.TickRate));
+                foreach (var unit in searching) patrol.TryAdd(unit.Actor, unit.Position);
+                if (!searching.All(o => math.distance(o.Position, patrol[o.Actor]) >= game.Map.CellSize)) continue;
+                TestContext.WriteLine($"第 {lost} 刻失去侦察单位。无人补充，第 {game.State.Tick} 刻两辆车均已离开原地。");
+                return;
+            }
+            Assert.Fail("侦察单位始终没有补充，原有四辆车仍在集结，后备车无人出动。");
         }
 
         [Test]
