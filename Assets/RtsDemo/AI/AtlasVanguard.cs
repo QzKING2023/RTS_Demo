@@ -158,9 +158,17 @@ namespace RtsDemo.AI
                     goal, target, NearbyMine(c, target.Position), eligible: reachable);
                 if (!choice.Eligible && option.Eligible) choice = option;
             }
-            int2 destination = c.Routes.Explore(c, scout, c.Observation.Search);
             var patrol = d.Memory.Front.Patrol ??= new AtlasPatrol(c.Map.Value.Cells.Length);
             patrol.Record(scout.Id, c.Cell(scout.Pose.Position));
+            if (AtlasSurvivorSearch.Enabled(d))
+            {
+                if (!choice.Eligible && AtlasSurvivorSearch.Assign(d, scout, patrol)) return;
+                patrol.Passage.Clear();
+                d.Assign(scout, choice.Eligible ? choice : d.Offer(scout, AtlasTacticalTask.Hold,
+                    AtlasTacticalReason.NoContact, c.Cell(scout.Pose.Position)));
+                return;
+            }
+            int2 destination = c.Routes.Explore(c, scout, c.Observation.Search);
             if (choice.Eligible) patrol.Passage.Clear();
             else
             {

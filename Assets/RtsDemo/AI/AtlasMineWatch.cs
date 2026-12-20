@@ -11,19 +11,26 @@ namespace RtsDemo.AI
     internal static class AtlasMineWatch
     {
         // 侦察力量折损、无法出击时，让一名待命成员守住唯一收入来源。
+        static FriendlyUnit IncomeGuard(AtlasDispatch d, out int2 site)
+        {
+            var c = d.Context;
+            site = default;
+            if ((d.Memory.Front.Patrol == null && !AtlasSurvivorSearch.Enabled(d)) || d.Memory.Assault.Paused != null ||
+                d.Members.Exists(x => x.Definition.Identity.Role == TacticalRole.ReconSensor) ||
+                c.Observation.Economy.MassGeneration <= 0 || d.Memory.MineGuards.Count != 0) return default;
+            var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0);
+            if (sites.Count != 1) return default;
+            site = c.Cell(sites[0].Pose.Position);
+            if (!c.Observation.Influence.KnownDeposits.Contains(site)) return default;
+            return d.Members.Find(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
+                (u.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0);
+        }
+
         // 预备阵地在矿旁已探明的空地上，不能占矿、占出口或补进正在执行的任务。
         internal static void CoverIncome(AtlasDispatch d, HashSet<int2> lanes, List<FriendlyUnit> factories)
         {
             var c = d.Context;
-            if (d.Memory.Front.Patrol == null || d.Memory.Assault.Paused != null ||
-                d.Members.Exists(x => x.Definition.Identity.Role == TacticalRole.ReconSensor) ||
-                c.Observation.Economy.MassGeneration <= 0 || d.Memory.MineGuards.Count != 0) return;
-            var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0);
-            if (sites.Count != 1) return;
-            var site = c.Cell(sites[0].Pose.Position);
-            if (!c.Observation.Influence.KnownDeposits.Contains(site)) return;
-            var unit = d.Members.Find(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
-                (u.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0);
+            var unit = IncomeGuard(d, out var site);
             if (unit.Id == 0) return;
             float best = float.PositiveInfinity;
             int2 goal = default;
@@ -48,6 +55,16 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             var front = d.Memory.Front;
+            bool survivors = AtlasSurvivorSearch.Enabled(d) && d.Memory.Assault.Paused == null &&
+                !d.HomeAtRisk && !d.RecalledHome && d.Contacts.Count == 0;
+            // 回防、求援、接应和主力先选人。没有侦察车出过场时，也能派出一名空闲成员。
+            if (survivors && d.Memory.Survivors?.CurrentGoal(c.Tick) is null)
+            {
+                var guard = IncomeGuard(d, out _);
+                var spare = d.Members.Find(u => d.Available(u) && u.Id != guard.Id &&
+                    u.Definition.Identity.Domain == CombatDomain.Land);
+                if (spare.Id != 0) AtlasSurvivorSearch.Assign(d, spare);
+            }
             // Losing a scout cancels a frontal charge, not local security.
             // Suspend detached patrols when we need to find a safer route.
             if (front.Patrol == null || d.Memory.Assault.Paused != null) return;
@@ -62,7 +79,9 @@ namespace RtsDemo.AI
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
                 c.AlliedOperations;
             if (reserves.Count < homeGuard + 2 && !needsPair) return;
-            var search = c.Observation.Search;
+            // 保留巡矿和接应人数的原有判定。只有本轮真正派人分区查探时才替换接应地点。
+            var area = survivors ? d.Memory.Survivors?.CurrentGoal(c.Tick) : null;
+            var search = area ?? c.Observation.Search;
             bool sameSearch = c.AlliedOperations && front.PreviousSearch is { } prior && math.all(prior == search);
             front.PreviousSearch = null;
             bool Continuing(FriendlyUnit unit) => sameSearch && c.Movement.TryGetValue(unit.Id, out var order) &&
@@ -136,6 +155,7 @@ namespace RtsDemo.AI
                     return math.isfinite(best);
                 }
             }
+            if (survivors && !area.HasValue) return;
             // 通常只派两对成员协助查探。主力集结途中反复损兵时，再从剩下的
             // 机动兵力中抽至多一半接应原来的搜索队，人数不超过一队主力。
             int observers = math.min(4, (reserves.Count - homeGuard) / 2 * 2);
@@ -159,8 +179,9 @@ namespace RtsDemo.AI
             for (int i = 0; i < observers; i++)
             {
                 var unit = reserves[i];
-                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Patrol, AtlasTacticalReason.Search,
-                    c.Routes.Explore(c, unit, search)));
+                var goal = c.Routes.Explore(c, unit, search);
+                if (area.HasValue && math.any(goal != search)) continue;
+                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Patrol, AtlasTacticalReason.Search, goal));
             }
 
             bool OnlyGuardingDistantMines()
