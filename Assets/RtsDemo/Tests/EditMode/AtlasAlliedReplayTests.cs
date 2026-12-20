@@ -45,6 +45,24 @@ namespace RtsDemo.Tests
                 Assert.That(Rows("candidate").Last(), Is.EqualTo("end,600,False,-1"));
                 Assert.That(Rows("summary").Skip(1).Count(), Is.EqualTo(4));
                 Assert.That(Rows("actions").Any(s => s.Contains(",DepositDiscovered,")), Is.True);
+                var active = Rows("activeOptions").Skip(1).Select(s => s.Split(',')).ToArray();
+                Assert.That(active.Any(o => o[6] == "Keep" && o[10] == "ChangeProduct" && o[14] == "None"), Is.True);
+                Assert.That(active.Any(o => o[10] == "Upgrade" && o[14] == "Occupied"), Is.True);
+                var groups = active.Concat(Rows("waits").Skip(1).Select(s => s.Split(',')))
+                    .ToLookup(o => (o[0], o[1], o[2]));
+                foreach (var decision in Rows("factory").Skip(1).Select(s => s.Split(',')))
+                {
+                    var options = groups[(decision[0], decision[1], decision[2])].ToArray();
+                    int legal = int.Parse(decision[8]);
+                    Assert.That(options.Count(o => o[14] != "None"), Is.EqualTo(int.Parse(decision[9])));
+                    Assert.That(options.Where(o => o[14] == "None").Select(o => int.Parse(o[29])),
+                        Is.EqualTo(Enumerable.Range(0, legal)));
+                    Assert.That(options.Count(o => bool.Parse(o[30])), Is.EqualTo(legal == 0 ? 0 : 1));
+                    if (legal == 0) continue;
+                    var chosen = options.Single(o => bool.Parse(o[30]));
+                    Assert.That((chosen[10], chosen[11], chosen[22], chosen[29]),
+                        Is.EqualTo((decision[6], decision[7], decision[10], "0")));
+                }
                 Assert.That(File.Exists(Path.Combine(root, "batch.json")), Is.False);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

@@ -29,7 +29,7 @@ namespace RtsDemo.Tests
         readonly double[] minedBySeat = new double[MatchLaunchConfig.SeatCount];
         readonly double[] massPaid = new double[MatchLaunchConfig.SeatCount];
         readonly double[] energyPaid = new double[MatchLaunchConfig.SeatCount];
-        StreamWriter waits, delivered, account, payments, production;
+        StreamWriter waits, activeOptions, delivered, account, payments, production;
         AtlasFactoryActivity activity;
 
         void OpenSupply()
@@ -40,7 +40,9 @@ namespace RtsDemo.Tests
                 idle.WriteLine(Invariant($"{tick},{seat},{factory},{reason},{funds.x:R},{funds.y:R},{committed.x:R},{committed.y:R},{minimum.x:R},{minimum.y:R}"));
             delivered = files.Table("delivered", "tick,seat,id,order,unit,x,y");
             account = files.Table("account", "tick,seat,fromMass,fromEnergy,mined,reclaimed,power,spentMass,spentEnergy,overflowMass,overflowEnergy,retoolMass,retoolEnergy,storedMass,storedEnergy,energyStalled,massCap,energyCap,massStallTicks,energyStallTicks");
-            waits = files.Table("waits", "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount");
+            const string optionFields = "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount,module,optionTier,optionModule,work,rank,selected";
+            waits = files.Table("waits", optionFields);
+            activeOptions = files.Table("activeOptions", optionFields);
             production = files.Table("factory", "tick,seat,factory,active,tier,task,choice,product,legal,excluded,n,submitted,order,rejection");
             payments = files.Table("payments", "tick,seat,order,mass,energy");
         }
@@ -137,10 +139,15 @@ namespace RtsDemo.Tests
         {
             var d = record.Decision;
             production.WriteLine($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.CandidateCount},{d.ExcludedCount},{d.Choice.Ordinal},{d.CommandIndex},{d.Command.NewOrderId},{record.Receipt?.Rejection}");
-            if (d.CurrentOrder != 0 && d.Choice.Action != AtlasFactoryAction.ChangeExit) return;
-            foreach (var group in new[] { record.Candidates, record.Excluded })
-            foreach (var o in group)
-                waits.WriteLine(Invariant($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount}"));
+            // 沿用空闲和变更出口的原表。其余在制决策另表保存，同样保留策略次序和全部排除项。
+            var table = d.CurrentOrder != 0 && d.Choice.Action != AtlasFactoryAction.ChangeExit ? activeOptions : waits;
+            for (int i = 0; i < record.Candidates.Length; i++) Write(record.Candidates[i], i);
+            foreach (var option in record.Excluded) Write(option, -1);
+
+            void Write(AtlasFactoryOption o, int rank)
+            {
+                table.WriteLine(Invariant($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
+            }
         }
 
         void FinishSupply()
