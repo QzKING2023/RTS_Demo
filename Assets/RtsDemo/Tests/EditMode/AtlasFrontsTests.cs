@@ -700,6 +700,7 @@ namespace RtsDemo.Tests
 
         [TestCase("unconfirmed", true)]
         [TestCase("safe", false)]
+        [TestCase("rechecked", false)]
         [TestCase("noDeposit", false)]
         [TestCase("destroyed", false)]
         [TestCase("visible", false)]
@@ -717,7 +718,7 @@ namespace RtsDemo.Tests
                 Is.EqualTo(AtlasTacticalReason.HomeThreat));
 
             // 本席忙于自保，未能派人。只有确认敌人不在原处，才能把这次求援当作安全解除。
-            g.Kill(7);
+            if (scenario != "rechecked") g.Kill(7);
             g.Kill(8);
             g.Step(15);
             if (scenario == "safe") g.Place(g.Units[1], 98, 66);
@@ -732,7 +733,21 @@ namespace RtsDemo.Tests
             g.Step(15);
             g.Place(g.Units[1], 18, 26);
             g.Place(g.Units[2], 42, 66);
+            if (scenario == "rechecked") See(g, 7, 98, 66);
             g.Ai.Update();
+            if (scenario == "rechecked")
+            {
+                var fresh = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Requested);
+                Assert.That((fresh.Kind, fresh.Site), Is.EqualTo((AtlasSupportKind.Mine, old.Site)));
+                g.Kill(7);
+                g.Step(15);
+                g.Place(g.Units[1], 98, 66);
+                g.Ai.Update();
+                var resolved = Rows<AtlasSupportEvent>(g).Single(x => x.RequestId == fresh.RequestId &&
+                    x.Phase == AtlasSupportPhase.Closed);
+                Assert.That(resolved.Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
+                g.Place(g.Units[1], 18, 26);
+            }
             g.Kill(3);
             g.Step(15);
             if (scenario == "visible") g.Place(g.Units[2], 70, 66);

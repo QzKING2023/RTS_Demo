@@ -79,12 +79,12 @@ namespace RtsDemo.AI
                     r.Call.Site.Equals(unit.Pose.Position));
                 knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine, 0));
             }
-            // 每轮从队内可见的友军中核对原采矿机。被毁或替换后，新采矿机不继承旧求援。
+            // 每轮核对原采矿机。原机被毁、替换或再次求援后，旧记录不再作为接替的依据。
             for (int i = recentMines.Count - 1; i >= 0; i--)
             {
                 var mine = recentMines[i];
-                if (c.Tick >= mine.Until || !c.Allies.Exists(u =>
-                    u.Id == mine.Id && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
+                if (c.Tick >= mine.Until || requests.Exists(r => r.SiteId == mine.Id && r.Call.RequestId > mine.Parent) ||
+                    !c.Allies.Exists(u => u.Id == mine.Id && u.Seat == mine.Owner && u.Pose.Position.Equals(mine.Site)))
                 {
                     recentMines.RemoveAt(i);
                     continue;
