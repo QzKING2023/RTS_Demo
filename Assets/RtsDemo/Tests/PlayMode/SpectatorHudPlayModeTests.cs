@@ -1101,6 +1101,28 @@ namespace RtsDemo.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator StartupUsesOrdinaryDuelOnlyWhenRequested()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            int option = System.Array.IndexOf(args, "-atlasDuel");
+            using var game = new FixedEngagement();
+            yield return null;
+            var current = game.Spectator.CurrentConfig;
+            if (option < 0)
+            {
+                Assert.That(current.MapPreset, Is.EqualTo(MapPreset.TwinStraits));
+                Assert.That(current.Seed, Is.EqualTo(42u));
+                yield break;
+            }
+            Assert.That(current.MapPreset, Is.EqualTo(MapPreset.CanisFjord));
+            Assert.That(current.Seed, Is.EqualTo(uint.Parse(args[option + 1])));
+            Assert.That(current.Scenario, Is.Null);
+            CollectionAssert.AreEqual(new byte[] { 0, 4 }, current.GetAiControlledSeatIndices());
+            Assert.That(current.Seats[0].Faction, Is.EqualTo(Faction.Atlas));
+            Assert.That(current.Seats[4].Faction, Is.EqualTo(Faction.Atlas));
+        }
+
         private static void Submit(SpectatorHudController hud, string name)
         {
             var button = hud.Root.Q<Button>(name);
