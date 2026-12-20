@@ -281,35 +281,127 @@ namespace RtsDemo.Tests
             Assert.Fail($"途中损失 {lost} 名成员，后备中只有 {moved.Count} 人实际前出接应。");
         }
 
-        [Test]
-        public void AGuardAtADistantMineLeavesAnOngoingSearchIntact()
+        static readonly int2 DistantMine = new(30, 4);
+
+        static bool Searching(AtlasTacticalDecision d) =>
+            d.Task == AtlasTacticalTask.Patrol && d.Reason == AtlasTacticalReason.Search;
+
+        static AtlasTacticalDecision[] ReinforcedSearch(CombatTestWorld game)
         {
-            var mine = new int2(30, 4);
-            using var game = Column(56, mine: mine);
             InterceptColumn(game);
             game.StepAiFull();
-            bool Searching(AtlasTacticalDecision d) =>
-                d.Task == AtlasTacticalTask.Patrol && d.Reason == AtlasTacticalReason.Search;
             var before = Trace<AtlasTacticalDecision>(game);
-            var search = before.Where(Searching).ToArray();
-            Assert.That(search, Has.Length.GreaterThan(4));
-            var guard = before.First(o => o.Reason == AtlasTacticalReason.WatchMine);
-            var site = game.Pose(1).Position;
+            Assert.That(before.Count(Searching), Is.EqualTo(16));
             for (int i = 0; i < 13; i++) game.StepAiFull();
-            // 巡矿成员在现场就能接战。其余人仍有足够的后备继续原有查探。
-            game.Place(game.Find(guard.Actor), site.x + 4, site.y + 4);
+            return before;
+        }
+
+        static AtlasTacticalDecision[] ThreatenMine(CombatTestWorld game, uint guard = 0)
+        {
+            var site = game.Pose(1).Position;
+            if (guard != 0) game.Place(game.Find(guard), site.x + 4, site.y + 4);
             game.Place(game.Units[^3], site.x + 8, site.y);
             game.StepAiFull();
             game.StepAiFull();
             var current = Trace<AtlasTacticalDecision>(game);
             Assert.That(Trace<AtlasSupportEvent>(game).Any(e => e.Kind == AtlasSupportKind.Mine &&
                 e.Phase == AtlasSupportPhase.Requested && math.all(e.Site == site)), Is.True);
-            var defender = current.Single(o => o.Actor == guard.Actor);
+            Assert.That(current.Count(o => o.Task == AtlasTacticalTask.Hold), Is.GreaterThanOrEqualTo(4));
+            if (guard == 0) return current;
+            var defender = current.Single(o => o.Actor == guard);
             Assert.That(defender.Task, Is.EqualTo(AtlasTacticalTask.Defend));
             Assert.That(defender.Reason, Is.EqualTo(AtlasTacticalReason.MineThreat));
-            Assert.That(defender.Choice.Mine, Is.EqualTo(mine));
-            Assert.That(current.Count(o => o.Task == AtlasTacticalTask.Hold), Is.GreaterThanOrEqualTo(4));
-            Assert.That(current.Where(Searching).Select(o => o.Actor), Is.EquivalentTo(search.Select(o => o.Actor)));
+            Assert.That(defender.Choice.Mine, Is.EqualTo((int2)math.floor(site / game.Map.CellSize)));
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，成员 {guard} 守矿，{current.Count(Searching)} 名成员继续查探，" +
+                $"{current.Count(o => o.Task == AtlasTacticalTask.Hold)} 名成员待命。");
+            return current;
+        }
+
+        [Test]
+        public void AGuardAtADistantMineLeavesAnOngoingSearchIntact()
+        {
+            using var game = Column(56, mine: DistantMine);
+            var before = ReinforcedSearch(game);
+            var guard = before.First(o => o.Reason == AtlasTacticalReason.WatchMine);
+            var current = ThreatenMine(game, guard.Actor);
+            Assert.That(current.Where(Searching).Select(o => o.Actor),
+                Is.EquivalentTo(before.Where(Searching).Select(o => o.Actor)));
+            var original = before.First(Searching).Goal;
+            Assert.That(current.Where(Searching).All(o => math.all(o.Goal == original) && o.Command.HasGoal), Is.True);
+            var positions = current.Where(Searching).ToDictionary(o => o.Actor, o => o.Position);
+            for (int i = 0; i < 45; i++) game.StepAiFull();
+            var moved = Trace<AtlasTacticalDecision>(game).Count(o => Searching(o) &&
+                positions.TryGetValue(o.Actor, out var start) && math.distance(o.Position, start) >= game.Map.CellSize);
+            TestContext.WriteLine($"第 {game.State.Tick} 刻，原队伍有 {moved} 名成员仍在查探，且已移动至少一格。");
+            Assert.That(moved, Is.GreaterThanOrEqualTo(2));
+        }
+
+        [Test]
+        public void ASearchingMemberCanDefendTheMineWithoutDrawingANewPairFromReserves()
+        {
+            using var game = Column(56, mine: DistantMine);
+            var before = ReinforcedSearch(game);
+            var search = before.Where(Searching).Select(o => o.Actor).ToArray();
+            var current = ThreatenMine(game, search[0]);
+            var remaining = current.Where(Searching).Select(o => o.Actor).ToArray();
+            Assert.That(remaining, Has.Length.EqualTo(14));
+            Assert.That(remaining, Is.SubsetOf(search));
+        }
+
+        [Test]
+        public void TheSearchStillShrinksWhenTheCoreIsUnderAttackOrReservesRunLow([Values] bool coreAttack)
+        {
+            using var game = Column(56, mine: DistantMine);
+            var before = ReinforcedSearch(game);
+            var guard = before.First(o => o.Reason == AtlasTacticalReason.WatchMine);
+            if (coreAttack)
+            {
+                var home = game.Pose(0).Position;
+                game.Place(game.Units[^2], home.x + 8, home.y);
+            }
+            else
+                foreach (var member in before.Where(o => o.Task == AtlasTacticalTask.Hold).Skip(4))
+                    game.Manager.SetComponentData(game.Find(member.Actor), new Health());
+            var current = ThreatenMine(game, guard.Actor);
+            if (coreAttack)
+            {
+                Assert.That(current.Any(o => o.Task == AtlasTacticalTask.Defend &&
+                    o.Reason == AtlasTacticalReason.HomeThreat), Is.True);
+                Assert.That(current.Count(Searching), Is.EqualTo(4));
+            }
+            else
+            {
+                Assert.That(current.Count(Searching), Is.EqualTo(14));
+            }
+        }
+
+        [Test]
+        public void AnAttackOnAMineBesideTheBaseStillCallsBackTheExtraPairs()
+        {
+            using var game = Column(56, mine: new int2(7, 12));
+            ReinforcedSearch(game);
+            // 附近有多名合格守军，由本席按原有次序选人。
+            var current = ThreatenMine(game);
+            Assert.That(Trace<AtlasSupportEvent>(game).Any(e => e.Kind == AtlasSupportKind.Core), Is.False);
+            Assert.That(current.Any(o => o.Task == AtlasTacticalTask.Defend &&
+                o.Reason == AtlasTacticalReason.MineThreat && math.all(o.Choice.Mine == new int2(7, 12))), Is.True);
+            Assert.That(current.Count(Searching), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AnUnguardedDistantMineStillCallsBackTheExtraPairs()
+        {
+            using var game = Column(56, mine: DistantMine);
+            var before = ReinforcedSearch(game);
+            var site = game.Pose(1).Position;
+            // 现场只有采矿机能看见来敌。即使还有后备，也没有人来得及拦截。
+            foreach (var member in before.Where(o => math.distance(o.Position, site) < 36))
+                game.Place(game.Find(member.Actor), member.Position.x, member.Position.y + 44);
+            var current = ThreatenMine(game);
+            Assert.That(current.Any(o => o.Reason == AtlasTacticalReason.MineThreat), Is.False);
+            Assert.That(Trace<AtlasTacticalOption>(game).Any(o => o.Task == AtlasTacticalTask.Defend &&
+                o.Reason == AtlasTacticalReason.TooLate), Is.True);
+            Assert.That(current.Count(Searching), Is.EqualTo(4));
         }
 
         [Test]
