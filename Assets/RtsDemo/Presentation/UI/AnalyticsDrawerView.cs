@@ -453,7 +453,7 @@ namespace RtsDemo.Presentation.UI
         {
             var category = state?.LedgerCategory ?? LedgerCategoryView.All;
             bool teamView = data.ObserverTeam >= 0;
-            ledgerScope.text = teamView ? "TEAM REPORT" : "8 SEATS · PHYSICAL TRUTH";
+            ledgerScope.text = teamView ? "TEAM REPORT" : $"{data.TeamAlpha.Seats + data.TeamBravo.Seats} SEATS · ALL";
             exchangeScope.text = teamView ? "CONFIRMED ONLY · UNSEEN HITS UNKNOWN" : "COMBAT EXCHANGE";
             bool expandedExchange = category == LedgerCategoryView.CombatExchange;
             bool expandedEconomy = category == LedgerCategoryView.MassAndEnergy;

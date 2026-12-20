@@ -525,6 +525,27 @@ namespace RtsDemo.Presentation
             return $"TEAM {team} VICTORY · {FormatClock(data.MatchTimeSeconds)}";
         }
 
+        public static string FormatTeamResult(SpectatorTelemetrySnapshot data, int team)
+        {
+            if (!data.HasWinner) return string.Empty;
+            var summary = team == 0 ? data.TeamAlpha : data.TeamBravo;
+            string seats = string.Empty;
+            int kills = 0, lost = 0;
+            double damage = 0;
+            foreach (var seat in data.Seats)
+            {
+                if (!seat.Enabled || seat.TeamIndex != team) continue;
+                if (seats.Length > 0) seats += " ";
+                seats += $"S{seat.SeatIndex + 1}";
+                if (summary.Seats == 1) seats += $" {seat.Faction.ToString().ToUpperInvariant()}";
+                kills += seat.Ledger.Killed;
+                lost += seat.Ledger.Lost;
+                damage += seat.Ledger.TotalDamageDealt;
+            }
+            string name = team == 0 ? "ALPHA" : "BRAVO";
+            return FormattableString.Invariant($"{name}   {seats,-12}   CORES {summary.LiveCores}   ·   KILLS {kills}   ·   LOST {lost}   ·   DAMAGE {FormatMass(damage)}");
+        }
+
         public static string FormatClock(double seconds)
         {
             long elapsed = (long)Math.Max(0, seconds);

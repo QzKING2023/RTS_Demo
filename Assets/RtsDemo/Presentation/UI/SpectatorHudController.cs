@@ -93,6 +93,7 @@ namespace RtsDemo.Presentation.UI
         // Victory banner
         private VisualElement victoryBanner;
         private Label victoryTitle;
+        private Label victorySettings, victoryAlpha, victoryBravo;
         private Button victoryRematchBtn;
         private Button victoryConfigBtn;
 
@@ -524,6 +525,9 @@ namespace RtsDemo.Presentation.UI
 
             victoryBanner = root.Q<VisualElement>("victory-banner");
             victoryTitle = root.Q<Label>("victory-title");
+            victorySettings = root.Q<Label>("victory-settings");
+            victoryAlpha = root.Q<Label>("victory-alpha");
+            victoryBravo = root.Q<Label>("victory-bravo");
             victoryRematchBtn = root.Q<Button>("victory-rematch-btn");
             victoryConfigBtn = root.Q<Button>("victory-config-btn");
 
@@ -1116,7 +1120,14 @@ namespace RtsDemo.Presentation.UI
             if (victoryBanner != null)
             {
                 ToggleClass(victoryBanner, "victory-banner--visible", data.HasWinner);
+                ToggleClass(diagnostics, "diagnostics--postmatch", data.HasWinner);
                 SetText(victoryTitle, SpectatorFormatters.FormatVictory(data));
+                string format = data.Scenario is null or "Ordinary" ? $"{displayScale}v{displayScale}" : data.Scenario;
+                SetText(victorySettings, data.HasWinner
+                    ? FormattableString.Invariant($"{format} · {mapSpec.DisplayName} · SEED {data.Seed} · ASSASSINATION")
+                    : string.Empty);
+                SetText(victoryAlpha, SpectatorFormatters.FormatTeamResult(data, 0));
+                SetText(victoryBravo, SpectatorFormatters.FormatTeamResult(data, 1));
                 ToggleClass(victoryTitle, "victory-title--alpha", data.HasWinner && data.WinningTeam == 0);
                 ToggleClass(victoryTitle, "victory-title--bravo", data.HasWinner && data.WinningTeam == 1);
             }

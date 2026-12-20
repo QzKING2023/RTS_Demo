@@ -1144,6 +1144,41 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(game.Manager.GetComponentData<MatchState>(game.Match).Finished, Is.True);
         }
 
+        private static void AssertDuelResult(FixedEngagement game, SpectatorHudController hud, uint seed)
+        {
+            var end = game.Manager.GetComponentData<MatchState>(game.Match);
+            var winner = end.WinningTeam == 0 ? "ALPHA" : "BRAVO";
+            var root = hud.Root;
+            Assert.That(root.Q<Label>("victory-title").text,
+                Is.EqualTo($"TEAM {winner} VICTORY · 00:{end.Tick / MatchState.TickRate:00}"));
+            Assert.That(root.Q<Label>("ledger-scope").text, Does.StartWith("2 SEATS"));
+            Assert.That(root.Q<Label>("victory-settings").text, Does.Contain("Canis Fjord").And.Contain($"SEED {seed}")
+                .And.Contain("1v1").And.Contain("ASSASSINATION"));
+            foreach (var seat in game.Manager.GetBuffer<SeatState>(game.Match, true))
+            {
+                string team = seat.TeamIndex == 0 ? "alpha" : "bravo";
+                var row = root.Q<Label>($"victory-{team}");
+                var tally = game.Manager.GetBuffer<SeatLedger>(game.Match, true).AsNativeArray()
+                    .Single(l => l.SeatIndex == seat.SeatIndex);
+                Assert.That(row.text, Does.Contain($"S{seat.SeatIndex + 1} ATLAS")
+                    .And.Contain($"CORES {seat.LiveCores}").And.Contain($"KILLS {tally.Killed}")
+                    .And.Contain($"LOST {tally.Lost}").And.Contain($"DAMAGE {SpectatorFormatters.FormatMass(tally.TotalDamageDealt)}"));
+            }
+            var banner = root.Q("victory-banner").worldBound;
+            AssertInside(root.worldBound, banner, "victory-banner");
+            foreach (var name in new[] { "analytics-drawer-host", "top-header", "left-wing", "right-wing" })
+                AssertNoOverlap(banner, root.Q(name).worldBound, name);
+            foreach (var name in new[] { "victory-title", "victory-settings", "victory-alpha", "victory-bravo",
+                         "victory-rematch-btn", "victory-config-btn" })
+            {
+                var element = root.Q<TextElement>(name);
+                Assert.That(element.isElided, Is.False, name);
+                AssertInside(banner, element.worldBound, name);
+            }
+            AssertNoOverlap(root.Q("victory-rematch-btn").worldBound, root.Q("victory-config-btn").worldBound,
+                "victory actions");
+        }
+
         [UnityTest]
         public IEnumerator UnresolvedReportKeepsTeamPrivacyAndHidesVictory()
         {
@@ -1182,6 +1217,7 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(hud.LatestSnapshot.Finished, Is.True);
             CaptureMarker("RTS_DUEL_CAPTURE", "victory.png");
+            AssertDuelResult(game, hud, 17);
             Submit(hud, "victory-config-btn");
             yield return null;
             Submit(hud, "map-splitbasin-btn");
@@ -1237,6 +1273,7 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             yield return null;
             CaptureMarker("RTS_DUEL_CAPTURE", "victory-720.png");
+            AssertDuelResult(game, hud, 73);
             Submit(hud, "pause-btn");
             Assert.That(Time.timeScale, Is.Zero);
             Assert.That(hud.IsAnalyticsDrawerOpen, Is.True);
@@ -1257,6 +1294,8 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(game.Tick, Is.Zero);
             Assert.That(hud.LatestSnapshot.Finished, Is.False);
             Assert.That(hud.LatestSnapshot.ObserverTeam, Is.Zero);
+            foreach (string name in new[] { "victory-title", "victory-settings", "victory-alpha", "victory-bravo" })
+                Assert.That(hud.Root.Q<Label>(name).text, Is.Empty, name);
             Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
             Assert.That(hud.LatestSnapshot.Seats[0].Economy.TotalMassGenerated, Is.Zero);
             Assert.That(hud.IsAnalyticsDrawerOpen, Is.False);
@@ -1337,6 +1376,7 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 var snapshot = BuildEightSeatSnapshot();
                 snapshot.Finished = true;
+                snapshot.WinningTeam = 1;
                 hud.ApplySnapshot(snapshot);
                 hud.ShowBenchmarkDiagnostics(report, report.WallElapsedSeconds, true);
                 yield return null;

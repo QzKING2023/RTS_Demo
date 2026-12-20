@@ -112,11 +112,18 @@
         <ui:Label name="developer-diagnostics" class="panel-surface tabular-num diagnostics" picking-mode="Ignore" />
         <ui:VisualElement name="victory-host" class="victory-host" picking-mode="Ignore">
             <ui:VisualElement name="victory-banner" class="panel-surface victory-banner">
-                <ui:Label name="victory-title" class="victory-title tabular-num" />
-                <ui:VisualElement class="victory-actions">
-                    <ui:Button name="victory-rematch-btn" text="REMATCH" class="hud-btn hud-btn--primary" />
-                    <ui:Button name="victory-config-btn" text="⚙ SETUP" class="hud-btn" />
+                <ui:VisualElement class="victory-header">
+                    <ui:VisualElement>
+                        <ui:Label name="victory-title" class="victory-title tabular-num" />
+                        <ui:Label name="victory-settings" class="victory-settings" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="victory-actions">
+                        <ui:Button name="victory-rematch-btn" text="REMATCH · SAME SETUP" class="hud-btn hud-btn--primary" />
+                        <ui:Button name="victory-config-btn" text="⚙ SETUP" class="hud-btn" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
+                <ui:Label name="victory-alpha" class="victory-line tabular-num" />
+                <ui:Label name="victory-bravo" class="victory-line tabular-num" />
             </ui:VisualElement>
         </ui:VisualElement>
 
@@ -193,7 +200,7 @@
                     <ui:VisualElement name="drawer-ledger-pane" class="drawer-pane">
                         <ui:VisualElement name="ledger-table" class="ledger-table">
                             <ui:VisualElement name="ledger-group-header" class="ledger-group-header">
-                                <ui:Label name="ledger-scope" text="8 SEATS · PHYSICAL TRUTH" class="ledger-group-cell ledger-col-seat" />
+                                <ui:Label name="ledger-scope" class="ledger-group-cell ledger-col-seat" />
                                 <ui:Label name="ledger-grp-exchange" text="COMBAT EXCHANGE" class="ledger-group-cell ledger-group-cell--exchange" />
                                 <ui:Label name="ledger-grp-economy" text="MASS &amp; ENERGY" class="ledger-group-cell ledger-group-cell--economy" />
                                 <ui:Label name="ledger-grp-forces" text="COMBAT DOMAINS &amp; EXP (B / L / K)" class="ledger-group-cell ledger-group-cell--forces" />
