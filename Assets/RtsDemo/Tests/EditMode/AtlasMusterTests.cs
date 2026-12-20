@@ -78,20 +78,41 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AfterInterceptionsSparePairsJoinTheExistingSearchAndLeaveAGuard()
+        public void AfterInterceptionsSparePairsJoinTheExistingSearchUnlessTheCoreIsAtRisk([Values] bool approaching)
         {
             using var game = Column(44);
+            uint review = game.State.Tick + 30 * MatchState.TickRate;
             int lost = 0;
             var moved = new HashSet<uint>();
             var joined = new Dictionary<uint, float2>();
             var previous = new Dictionary<uint, AtlasTacticalDecision>();
             while (game.State.Tick < 1500)
             {
+                if (approaching && game.State.Tick + 1 == review)
+                {
+                    // 敌人还在本地守军的接战范围外，但五秒内已经可以威胁指挥核心。
+                    var position = game.Pose(0).Position + new float2(20, 0);
+                    var enemy = game.Units[^3];
+                    game.Place(enemy, position.x, position.y);
+                    game.Manager.SetComponentData(enemy, new TeamIntel
+                    {
+                        Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = position }
+                    });
+                }
                 game.StepAiFull();
                 var orders = Trace<AtlasTacticalDecision>(game);
                 if (orders.Length == 0) continue;
                 var patrol = orders.Where(o => o.Task == AtlasTacticalTask.Patrol &&
                     o.Reason == AtlasTacticalReason.Search).ToArray();
+                if (approaching && game.State.Tick == review)
+                {
+                    Assert.That(lost, Is.EqualTo(6));
+                    Assert.That(Trace<AtlasSupportEvent>(game).Any(e => e.Kind == AtlasSupportKind.Core &&
+                        e.Phase == AtlasSupportPhase.Requested), Is.True);
+                    Assert.That(orders.Any(o => o.Task == AtlasTacticalTask.Defend), Is.False);
+                    Assert.That(patrol.Length, Is.LessThanOrEqualTo(4), "本席刚为核心求援，不能抽调后备远行。");
+                    return;
+                }
                 if (lost < 6 && game.State.Tick >= 241 + lost * 60)
                 {
                     var member = orders.Where(o => o.Task == AtlasTacticalTask.Assemble)
