@@ -726,5 +726,43 @@ namespace RtsDemo.Tests
             Assert.That((announcement.HistoricalIntel, announcement.IntelMask, announcement.IntelPosition),
                 Is.EqualTo((true, IntelMask.None, old.Site)));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnExistingTakeoverOfTheCoreOrAnotherAlertCoversTheOldMinePost(bool renewed)
+        {
+            using var g = Battle(withDeposit: true);
+            if (!renewed) g.Place(g.Units[3], 74, 54); // 指挥核心的接替范围已能覆盖矿点。
+            g.Place(g.Units[2], 70, 66);
+            See(g, 7, 74, 74);
+            g.Ai.Update();
+            var old = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.OnSite);
+            Assert.That(old.Kind, Is.EqualTo(AtlasSupportKind.Mine));
+            g.Kill(7);
+            g.Step(15);
+            g.Place(g.Units[2], 74, 70);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Closed).Reason,
+                Is.EqualTo(AtlasTacticalReason.NoThreat));
+            g.Step(15);
+            g.Place(g.Units[2], 42, 66);
+            if (renewed) See(g, 8, 74, 74);
+            g.Ai.Update();
+            var current = Rows<AtlasSupportEvent>(g).SingleOrDefault(x => x.Phase == AtlasSupportPhase.Requested);
+            if (renewed)
+            {
+                Assert.That(current.Kind, Is.EqualTo(AtlasSupportKind.Mine));
+                Assert.That(current.RequestId, Is.GreaterThan(old.RequestId));
+            }
+            g.Kill(3);
+            g.Step(15);
+            g.Ai.Update();
+            var tasks = Rows<AtlasSupportEvent>(g).Where(x => x.Kind == AtlasSupportKind.Takeover &&
+                x.Phase == AtlasSupportPhase.Requested).ToArray();
+            Assert.That(tasks.Length, Is.EqualTo(renewed ? 2 : 1));
+            Assert.That(tasks.Any(x => x.ParentId == old.RequestId), Is.False);
+            if (renewed) Assert.That(tasks.Single(x => x.Site.Equals(old.Site)).ParentId, Is.EqualTo(current.RequestId));
+            else Assert.That(tasks.Single().Site, Is.EqualTo(new float2(74, 54)));
+        }
     }
 }
