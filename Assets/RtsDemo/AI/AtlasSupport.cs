@@ -22,6 +22,9 @@ namespace RtsDemo.AI
         {
             internal AtlasSupportEvent Call;
             internal AtlasTacticalObservation Threat;
+            internal bool CanRespond(byte seat) => Call.Kind == AtlasSupportKind.Takeover || Call.Requester != seat;
+            internal bool NeedsHelp => (Call.Kind == AtlasSupportKind.Takeover || !Threat.History) &&
+                Members.Count < Call.Needed;
             internal bool Approaching;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
@@ -41,8 +44,9 @@ namespace RtsDemo.AI
             pending.Add(d);
             var c = d.Context;
             // 即使队友已经出局，本席仍按多人作战规则重新分配任务。只停止发出无人能答的请求。
-            if (d.Contacts.Count == 0 || !c.Allies.Exists(u =>
-                u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore)) return;
+            foreach (var unit in d.Members) if (!d.Available(unit)) d.Defenders++;
+            if (d.Contacts.Count == 0) return;
+            bool canAsk = c.Allies.Exists(u => u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore);
             var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex &&
                 (u.Definition.Identity.IsCommandCore || u.Definition.Identity.IsUniversalFactory ||
                     u.Definition.Economy.ExtractionRate > 0));
@@ -62,18 +66,14 @@ namespace RtsDemo.AI
                     if (distance > enemy.Weapon.Range + 5 * enemy.Combat.MoveSpeed) continue;
                     var kind = candidate.Definition.Identity.IsCommandCore ? AtlasSupportKind.Core :
                         candidate.Definition.Identity.IsUniversalFactory ? AtlasSupportKind.Factory : AtlasSupportKind.Mine;
+                    if (kind == AtlasSupportKind.Core) d.HomeAtRisk = true;
                     var score = (distance > enemy.Weapon.Range, kind, distance, candidate.Id);
                     if (site.Id != 0 && best.CompareTo(score) <= 0) continue;
                     best = score;
                     site = candidate;
                 }
-                if (site.Id == 0) continue;
-                var role = enemy.Identity.Domain switch
-                {
-                    CombatDomain.Air => TacticalRole.AAInterceptor,
-                    CombatDomain.Submerged => TacticalRole.AntiSub,
-                    _ => TacticalRole.DirectFrontline
-                };
+                if (!canAsk || site.Id == 0) continue;
+                var role = DefenceRole(enemy.Identity.Domain);
                 var current = requests.Find(r => r.SiteId == site.Id);
                 if (current != null)
                 {
@@ -89,7 +89,7 @@ namespace RtsDemo.AI
                 }
                 var call = new AtlasSupportEvent
                 {
-                    Team = c.Seat.TeamIndex, Requester = site.Seat, Seat = site.Seat, RequestId = ++nextId,
+                    Team = c.Seat.TeamIndex, Requester = site.Seat, PreviousOwner = site.Seat, Seat = site.Seat, RequestId = ++nextId,
                     Tick = c.Tick, OpenedTick = c.Tick, ObservedTick = target.ObservedTick, PositionTick = c.Tick - 1,
                     ExpiresTick = c.Tick + LifetimeTicks, Needed = 1, Ordinal = -1,
                     Kind = best.Kind, Phase = AtlasSupportPhase.Requested, Role = role,
@@ -106,9 +106,12 @@ namespace RtsDemo.AI
             }
         }
 
-        bool AtRisk(AtlasDispatch d) => requests.Exists(r => r.Call.Requester == d.Context.Seat.SeatIndex &&
-            r.Call.Kind == AtlasSupportKind.Core && !r.Threat.History &&
-            r.Threat.Tick == d.Context.Tick && r.End == AtlasTacticalReason.None);
+        static TacticalRole DefenceRole(CombatDomain domain) => domain switch
+        {
+            CombatDomain.Air => TacticalRole.AAInterceptor,
+            CombatDomain.Submerged => TacticalRole.AntiSub,
+            _ => TacticalRole.DirectFrontline
+        };
 
         internal void Resolve()
         {
@@ -123,6 +126,7 @@ namespace RtsDemo.AI
             {
                 var issuer = pending.Find(d => d.Context.Seat.SeatIndex == request.Call.Requester);
                 if (Eliminated(request.Call.Requester)) request.End = AtlasTacticalReason.RequesterEliminated;
+                else if (request.Call.Kind == AtlasSupportKind.Takeover) RecheckSector(pending[0], request);
                 else if (!c.Allies.Exists(u => u.Id == request.SiteId)) request.End = AtlasTacticalReason.SiteLost;
                 else if (request.Call.ExpiresTick <= c.Tick) request.End = AtlasTacticalReason.Expired;
                 else if (request.Threat.Tick != c.Tick)
@@ -145,7 +149,7 @@ namespace RtsDemo.AI
             }
 
             foreach (var d in pending)
-                if (requests.Exists(r => r.End == AtlasTacticalReason.None && r.Call.Requester != d.Context.Seat.SeatIndex))
+                if (requests.Exists(r => r.End == AtlasTacticalReason.None && r.CanRespond(d.Context.Seat.SeatIndex)))
                     d.HomeGuard = Reserve(d);
             foreach (var request in requests)
             {
@@ -166,6 +170,7 @@ namespace RtsDemo.AI
                 Record(c, end, default);
             }
             requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
+            ReassignSectors(c, live);
             FillVacancies();
             foreach (var d in pending)
             {
@@ -268,7 +273,7 @@ namespace RtsDemo.AI
                 Record(c, row, default);
                 return false;
             }
-            if (AtRisk(d) || !d.Available(unit)) return Withdraw(AtlasTacticalReason.HomeThreat);
+            if (d.HomeAtRisk || !d.Available(unit)) return Withdraw(AtlasTacticalReason.HomeThreat);
             if (unit.Id == d.HomeGuard.Id)
             {
                 d.RecalledHome = true;
@@ -317,14 +322,14 @@ namespace RtsDemo.AI
 
         void FillVacancies()
         {
-            if (!requests.Exists(r => !r.Threat.History && r.Members.Count < r.Call.Needed)) return;
+            if (!requests.Exists(r => r.NeedsHelp)) return;
             var replies = new List<Reply>();
             var offers = new List<Offer>();
             foreach (var request in requests)
             {
-                if (request.Threat.History || request.Members.Count >= request.Call.Needed) continue;
+                if (!request.NeedsHelp) continue;
                 foreach (var d in pending)
-                    if (request.Call.Requester != d.Context.Seat.SeatIndex)
+                    if (request.CanRespond(d.Context.Seat.SeatIndex))
                         replies.Add(Consider(d, request, offers));
             }
             // 已经进入射程的威胁优先。同等急迫时先救核心，再按真实路线和车速比较。
@@ -361,9 +366,10 @@ namespace RtsDemo.AI
             call.Tick = c.Tick;
             call.PositionTick = c.Tick - 1;
             call.Seat = c.Seat.SeatIndex;
-            bool atRisk = AtRisk(d);
+            bool atRisk = d.HomeAtRisk;
+            if (d.HomeGuard.Id == 0) d.HomeGuard = Reserve(d);
             var candidates = d.Members.FindAll(d.Available);
-            call.Retained = atRisk ? d.Members.Count : d.Members.Count - candidates.Count + (d.HomeGuard.Id == 0 ? 0 : 1);
+            call.Retained = d.Defenders + (d.HomeGuard.Id == 0 ? 0 : 1);
             var reply = new Reply { Owner = d, Request = request };
             var refusal = atRisk ? AtlasTacticalReason.HomeThreat : candidates.Count == 0 ?
                 AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.Incompatible;
@@ -372,7 +378,8 @@ namespace RtsDemo.AI
                 var goal = c.Cell(unit.Pose.Position);
                 float seconds = 0;
                 var reason = atRisk ? AtlasTacticalReason.HomeThreat
-                    : !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask)
+                    : !(target.History ? CanCheckSector(unit) :
+                        LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, target.Mask))
                     ? AtlasTacticalReason.Incompatible
                     : unit.Id == d.HomeGuard.Id ? AtlasTacticalReason.HomeGuard
                     : !request.Routes.Estimate(c, unit, call.Site, out goal, out seconds) ? AtlasTacticalReason.Unreachable

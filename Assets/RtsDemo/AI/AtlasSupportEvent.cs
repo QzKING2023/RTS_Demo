@@ -14,7 +14,7 @@ namespace RtsDemo.AI
     [InternalBufferCapacity(0)]
     public struct AtlasSupportEvent : IBufferElementData
     {
-        public byte Team, Requester, Seat;
+        public byte Team, Requester, Seat, PreviousOwner;
         public int RequestId, ParentId, Needed, Available, Retained, Ordinal;
         public uint Tick, OpenedTick, ObservedTick, ExpiresTick, EstimatedTick, Actor, PositionTick;
         public AtlasSupportKind Kind;

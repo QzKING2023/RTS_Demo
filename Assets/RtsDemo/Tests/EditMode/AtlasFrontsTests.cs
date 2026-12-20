@@ -65,5 +65,74 @@ namespace RtsDemo.Tests
             Assert.That(decisions.Single(x => x.Actor == reply.Actor).Choice.Wave, Is.EqualTo(reply.RequestId));
             Assert.That(decisions.Single(x => x.Actor == 2).Reason, Is.EqualTo(AtlasTacticalReason.HomeGuard));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheNewTripChecksTheLostSectorUntilSightIsRestoredOrTheResponderIsIntercepted(bool intercepted)
+        {
+            using var g = Battle();
+            // 让两辆未由 AI 接管的敌军在原地警戒。另一组保留它们朝最近核心进军的默认行为。
+            if (!intercepted)
+                foreach (int slot in new[] { 7, 8 })
+                    g.Manager.SetComponentData(g.Units[slot], new LandOrder
+                    {
+                        HasGoal = true, GoalCell = (int2)math.floor(g.Pose(slot).Position / g.Map.CellSize)
+                    });
+            See(g, 8, 126, 26);
+            g.Ai.Update();
+            var original = Rows<AtlasSupportEvent>(g).Single(x => x.Phase == AtlasSupportPhase.Accepted);
+            g.Kill(5);
+            g.Step(15);
+            g.Ai.Update();
+
+            var rows = Rows<AtlasSupportEvent>(g).ToList();
+            int close = rows.FindIndex(x => x.RequestId == original.RequestId && x.Phase == AtlasSupportPhase.Closed);
+            Assert.That(close, Is.Positive);
+            Assert.That(rows[close].Reason, Is.EqualTo(AtlasTacticalReason.RequesterEliminated));
+            int opening = rows.FindIndex(x => x.Kind == AtlasSupportKind.Takeover && x.Phase == AtlasSupportPhase.Requested);
+            Assert.That(opening, Is.GreaterThan(close), "原承诺解除后，幸存席应当另派人检查已知但失去视野的防区。");
+            var call = rows[opening];
+            Assert.That(call.Requester, Is.Not.EqualTo(original.Requester));
+            Assert.That(call.PreviousOwner, Is.EqualTo(original.Requester));
+            Assert.That(call.RequestId, Is.Not.EqualTo(original.RequestId));
+            Assert.That((call.ParentId, call.Site), Is.EqualTo((original.RequestId, original.Site)));
+            var accepted = rows.Single(x => x.Kind == AtlasSupportKind.Takeover && x.Phase == AtlasSupportPhase.Accepted);
+            Assert.That(accepted.Actor, Is.EqualTo(original.Actor));
+            Assert.That(accepted.Origin, Is.EqualTo(g.Pose(2).Position));
+
+            for (int turn = 0; turn < 90; turn++)
+            {
+                var orders = Rows<AtlasTacticalDecision>(g);
+                Assert.That(orders.Any(x => x.Seat == original.Requester), Is.False);
+                Assert.That(orders.Select(x => x.Actor), Is.Unique);
+                if (rows.Any(x => x.RequestId == call.RequestId && x.Phase == AtlasSupportPhase.Closed)) break;
+                if (intercepted && rows.Any(x => x.RequestId == call.RequestId && x.Phase == AtlasSupportPhase.Withdrawn))
+                    break;
+                var chosen = orders.Single(x => x.Actor == accepted.Actor);
+                Assert.That((chosen.Task, chosen.Choice.Wave), Is.EqualTo((AtlasTacticalTask.Support, call.RequestId)));
+                Assert.That(chosen.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Units[2])));
+                g.Step(15);
+                g.Ai.Update();
+                rows.AddRange(Rows<AtlasSupportEvent>(g));
+            }
+
+            var trip = rows.Where(x => x.RequestId == call.RequestId && x.Actor == accepted.Actor).ToArray();
+            if (intercepted)
+            {
+                Assert.That(trip.Last().Phase, Is.EqualTo(AtlasSupportPhase.Withdrawn));
+                Assert.That(trip.Last().Reason, Is.EqualTo(AtlasTacticalReason.Intercepted));
+                Assert.That(rows.Any(x => x.RequestId == call.RequestId && x.Seat == accepted.Seat &&
+                    x.Phase == AtlasSupportPhase.Declined && x.Reason == AtlasTacticalReason.InsufficientSupport), Is.True);
+                Assert.That(Rows<AtlasTacticalDecision>(g).Any(x => x.Actor == accepted.Actor), Is.False);
+                return;
+            }
+            Assert.That(trip.Select(x => x.Phase), Is.EqualTo(new[] { AtlasSupportPhase.Accepted,
+                AtlasSupportPhase.Departed, AtlasSupportPhase.Arrived, AtlasSupportPhase.Released }));
+            Assert.That(math.distance(trip[1].Position, accepted.Origin), Is.GreaterThanOrEqualTo(4));
+            Assert.That(math.distance(trip[2].Position, original.Site), Is.LessThanOrEqualTo(12));
+            Assert.That(trip[3].Reason, Is.EqualTo(AtlasTacticalReason.NoThreat));
+            Assert.That(Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == accepted.Actor).Task,
+                Is.Not.EqualTo(AtlasTacticalTask.Support));
+        }
     }
 }
