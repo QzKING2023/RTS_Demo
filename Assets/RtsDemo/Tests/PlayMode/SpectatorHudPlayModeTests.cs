@@ -1145,6 +1145,29 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator UnresolvedReportKeepsTeamPrivacyAndHidesVictory()
+        {
+            var hud = CreateHudAtResolution(1920, 1080);
+            yield return null;
+            hud.SetObserverTeam(0);
+            var report = BuildEightSeatSnapshot();
+            report.Tick = 120 * 60 * MatchState.TickRate;
+            foreach (var (finished, winner) in new[] { (true, -1), (false, 1) })
+            {
+                // 即使观察窗口已结束，缺少正式胜方的报告也不能开启全知复盘。
+                report.Finished = finished;
+                report.WinningTeam = winner;
+                hud.ApplySnapshot(report);
+                yield return null;
+                Assert.That(hud.Root.Q("victory-banner").resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
+                Assert.That(hud.Root.Q<Label>("victory-title").text, Is.Empty);
+                Assert.That(hud.Root.Q<Label>("drawer-match-result").text, Is.Empty);
+                Assert.That(hud.IsAnalyticsDrawerOpen, Is.False);
+                Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator RematchIgnoresCancelledSeedAndMapChanges()
         {
             using var game = new FixedEngagement();
@@ -1176,6 +1199,14 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(launched.AtlasOpening, Is.EqualTo(config.AtlasOpening));
             Assert.That(launched.Scenario, Is.Null);
             CollectionAssert.AreEqual(config.Seats, launched.Seats);
+
+            // 同一帧内重复到达的提交事件不能重启刚开始的新局。
+            var restarted = game.Match;
+            var rematch = hud.Root.Q<Button>("victory-rematch-btn");
+            using var repeated = NavigationSubmitEvent.GetPooled();
+            repeated.target = rematch;
+            rematch.SendEvent(repeated);
+            Assert.That(game.Match, Is.EqualTo(restarted));
         }
 
         [UnityTest]

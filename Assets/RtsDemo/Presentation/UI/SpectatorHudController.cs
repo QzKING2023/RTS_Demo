@@ -975,7 +975,7 @@ namespace RtsDemo.Presentation.UI
         // Live team reports contain confirmed observations only. The post-match
         // review always shows the authoritative ledger, including offline archives.
         private int ReportTeam(SpectatorTelemetrySnapshot data) =>
-            data.Finished ? -1 : activePlayback.ObserverTeamIndex;
+            data.HasWinner ? -1 : activePlayback.ObserverTeamIndex;
 
         public void ApplySnapshot(SpectatorTelemetrySnapshot data)
         {
@@ -1036,7 +1036,7 @@ namespace RtsDemo.Presentation.UI
                     : "Awaiting AI Faction Doctrine telemetry...");
 
             analyticsDrawerView?.ApplySnapshot(data);
-            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.Finished))
+            if (telemetryCollector.Analytics.ConsumeMatchFinishedAutoOpen(data.HasWinner))
             {
                 analyticsDrawerView?.SelectTab(AnalyticsDrawerTab.Ledger);
                 SetAnalyticsDrawerOpen(true);
@@ -1115,15 +1115,10 @@ namespace RtsDemo.Presentation.UI
             // Victory banner
             if (victoryBanner != null)
             {
-                ToggleClass(victoryBanner, "victory-banner--visible", data.Finished);
-                if (data.Finished && victoryTitle != null)
-                {
-                    string winner = data.WinningTeam == 0 ? "TEAM ALPHA VICTORY"
-                        : data.WinningTeam == 1 ? "TEAM BRAVO VICTORY" : "MATCH CONCLUDED";
-                    SetText(victoryTitle, FormattableString.Invariant($"{winner} · {SpectatorFormatters.FormatClock(data.MatchTimeSeconds)}"));
-                    ToggleClass(victoryTitle, "victory-title--alpha", data.WinningTeam == 0);
-                    ToggleClass(victoryTitle, "victory-title--bravo", data.WinningTeam == 1);
-                }
+                ToggleClass(victoryBanner, "victory-banner--visible", data.HasWinner);
+                SetText(victoryTitle, SpectatorFormatters.FormatVictory(data));
+                ToggleClass(victoryTitle, "victory-title--alpha", data.HasWinner && data.WinningTeam == 0);
+                ToggleClass(victoryTitle, "victory-title--bravo", data.HasWinner && data.WinningTeam == 1);
             }
         }
 
@@ -1562,7 +1557,8 @@ namespace RtsDemo.Presentation.UI
 
         private void LaunchRematch()
         {
-            if (bootstrap == null || bootstrap.CurrentConfig == null) return;
+            if (bootstrap == null || bootstrap.CurrentConfig == null || bootstrap.ActiveMatch == Entity.Null ||
+                LatestSnapshot.Match != bootstrap.ActiveMatch || !LatestSnapshot.HasWinner) return;
 
             // 保留观众选择的队伍和倍速，启动新局时恢复计时。
             bootstrap.PlaybackState.IsPaused = false;

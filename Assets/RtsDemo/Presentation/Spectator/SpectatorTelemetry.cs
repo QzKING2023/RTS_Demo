@@ -100,6 +100,7 @@ namespace RtsDemo.Presentation
         public uint Tick, Seed;
         public string Scenario;
         public int WinningTeam = -1;
+        public bool HasWinner => Finished && WinningTeam is 0 or 1;
         public MapPreset MapPreset;
         public double MatchTimeSeconds => Tick / (double)MatchState.TickRate;
     }
@@ -517,6 +518,13 @@ namespace RtsDemo.Presentation
 
     public static class SpectatorFormatters
     {
+        public static string FormatVictory(SpectatorTelemetrySnapshot data)
+        {
+            if (!data.HasWinner) return string.Empty;
+            string team = data.WinningTeam == 0 ? "ALPHA" : "BRAVO";
+            return $"TEAM {team} VICTORY · {FormatClock(data.MatchTimeSeconds)}";
+        }
+
         public static string FormatClock(double seconds)
         {
             long elapsed = (long)Math.Max(0, seconds);
