@@ -23,6 +23,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Member> serving = new();
         readonly Dictionary<uint, AtlasTacticalDecision> duty = new();
         readonly Dictionary<(byte Seat, int Number), AtlasTacticalOption> offers = new();
+        readonly Dictionary<(byte Seat, int Request), int> availableByRequest = new();
         readonly HashSet<uint> ordered = new();
         readonly int[] nextRequest = new int[2];
         readonly Dictionary<uint, AiDoctrineEvent> movement = new();
@@ -43,11 +44,20 @@ namespace RtsDemo.Tests
                 if (!a.History && (a.Mask & IntelMask.Optical) != 0)
                     intel.WriteLine(Invariant($"{tick},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.Health:R}"));
             offers.Clear();
+            availableByRequest.Clear();
             ordered.Clear();
             foreach (var o in Rows<AtlasTacticalOption>())
             {
                 if (o.Tick != tick || !offers.TryAdd((o.Seat, o.Ordinal), o))
                     throw new InvalidDataException($"第 {tick} 刻席位 {o.Seat} 的候选序号 {o.Ordinal} 重复或时间错误。");
+                // 在处理本轮撤回和改派之前计数。同一成员续派旧任务，不能算作给旧防区增派的人选。
+                if (o.Task == AtlasTacticalTask.Support && o.Eligible &&
+                    (!serving.TryGetValue(o.Actor, out var current) || current.Accepted.RequestId != o.Wave))
+                {
+                    var key = (o.Seat, o.Wave);
+                    availableByRequest.TryGetValue(key, out int available);
+                    availableByRequest[key] = available + 1;
+                }
                 // 全部候选参与逐刻比较。额外保留支援和侦察路线的可查原文，包括被排除的人选。
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute) continue;
                 var a = o.Observation;
@@ -139,16 +149,7 @@ namespace RtsDemo.Tests
 
         void CheckReply(AtlasSupportEvent e)
         {
-            // 各处请求独立比较人选。本轮续派的成员不计入同一请求的新候选。
-            int available = 0;
-            foreach (var o in offers.Values)
-            {
-                if (o.Task != AtlasTacticalTask.Support || o.Seat != e.Seat || o.Wave != e.RequestId || !o.Eligible)
-                    continue;
-                if (serving.TryGetValue(o.Actor, out var m) && m.Accepted.Tick < e.Tick &&
-                    m.Accepted.RequestId == e.RequestId) continue;
-                available++;
-            }
+            availableByRequest.TryGetValue((e.Seat, e.RequestId), out int available);
             if (available != e.Available)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 可选人数与候选不符。");
             int retained = 0;

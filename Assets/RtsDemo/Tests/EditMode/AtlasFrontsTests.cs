@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
@@ -13,7 +14,7 @@ namespace RtsDemo.Tests
 {
     public class AtlasFrontsTests
     {
-        static CombatTestWorld Battle(bool withDeposit = false, bool detour = false)
+        static CombatTestWorld Battle(bool withDeposit = false, bool detour = false, bool extraRaider = false)
         {
             var g = new CombatTestWorld(new[]
             {
@@ -22,7 +23,7 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(2, 29, 6, 101),
                 CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
                 CombatTestWorld.Funded(5, 47, 12, 101),
-                CombatTestWorld.Funded(6, 47, 18, 101)
+                extraRaider ? CombatTestWorld.Funded(6, 47, 18, 101, 111) : CombatTestWorld.Funded(6, 47, 18, 101)
             }, 52, 24, (x, y) => new MapCell(detour && x == 29 && y == 8 ? ElevationTier.Seabed : ElevationTier.Plains),
                 deposits: withDeposit ? new[] { new int2(18, 16) } : null);
             g.EnableAi(73, 0, 1, 2);
@@ -168,6 +169,50 @@ namespace RtsDemo.Tests
                 x.RequestId == rows[1].RequestId && x.Reason == AtlasTacticalReason.NoThreat), Is.True);
             Assert.That(Rows<AtlasTacticalDecision>(g).Single(x => x.Actor == original.Actor).Choice.Wave,
                 Is.EqualTo(original.RequestId));
+        }
+
+        [Test]
+        public void ARedirectedFighterWasNotAnExtraCandidateForTheOriginalMine()
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-redirect-{System.Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var g = Battle(extraRaider: true);
+                using var files = new AlliedReplayFiles(root);
+                using var replay = new AlliedReplay(g.Manager, g.Match,
+                    AtlasOpeningFixture.Config(3, 73, AtlasOpeningVersion.Encounters), 16, files);
+                replay.Sample(g.State);
+                See(g, 7, 82, 66);
+                See(g, 11, 82, 70);
+                g.StepAiFull();
+                var original = Rows<AtlasSupportEvent>(g).Single(e => e.Phase == AtlasSupportPhase.Accepted);
+                Assert.That((original.Kind, original.Needed, original.Available), Is.EqualTo((AtlasSupportKind.Mine, 2, 1)));
+                replay.Sample(g.State);
+                while (g.State.Tick < 15)
+                {
+                    g.StepAiFull();
+                    replay.Sample(g.State);
+                }
+                See(g, 7, 82, 66);
+                See(g, 11, 82, 70);
+                See(g, 8, 126, 26);
+                g.StepAiFull();
+                var replies = Rows<AtlasSupportEvent>(g).Where(e => e.Seat == original.Seat).ToArray();
+                var redirect = replies.Single(e => e.Phase == AtlasSupportPhase.Accepted);
+                var mine = replies.Single(e => e.Phase == AtlasSupportPhase.Declined);
+                Assert.That((redirect.Kind, redirect.Actor), Is.EqualTo((AtlasSupportKind.Core, original.Actor)));
+                Assert.That((mine.RequestId, mine.Available, mine.Retained), Is.EqualTo((original.RequestId, 0, 1)));
+                var choices = Rows<AtlasTacticalOption>(g).Where(o => o.Actor == original.Actor &&
+                    o.Task == AtlasTacticalTask.Support && o.Eligible).Select(o => o.Wave);
+                Assert.That(choices, Is.EquivalentTo(new[] { original.RequestId, redirect.RequestId }));
+                replay.Sample(g.State);
+                replay.Finish(g.State);
+                files.Dispose();
+                var routes = File.ReadAllLines(Path.Combine(root, "routes.csv"));
+                Assert.That(routes.Any(s => s.StartsWith($"16,0,{original.Actor},{redirect.RequestId},Support,")), Is.True);
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         static CombatTestWorld Reinforcements(int cutoff = 0, float raidSpeed = 6, ushort second = 112)
