@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
     public sealed partial class AtlasSupport
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public const uint LifetimeTicks = 45 * MatchState.TickRate;
 
         internal AtlasSupport() { }
@@ -22,6 +22,7 @@ namespace RtsDemo.AI
         {
             internal AtlasSupportEvent Call;
             internal AtlasTacticalObservation Threat;
+            internal bool Approaching;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
             internal readonly Dictionary<byte, AtlasTacticalReason> Replies = new();
@@ -78,6 +79,7 @@ namespace RtsDemo.AI
                 {
                     if (current.Threat.Tick == c.Tick) continue;
                     current.Threat = target;
+                    current.Approaching = best.Distant;
                     current.Call.ObservedTick = target.ObservedTick;
                     current.Call.Site = current.Call.Position = site.Pose.Position;
                     current.Call.PositionTick = c.Tick - 1;
@@ -99,7 +101,7 @@ namespace RtsDemo.AI
                     },
                     Site = site.Pose.Position, Position = site.Pose.Position, Goal = c.Cell(site.Pose.Position)
                 };
-                requests.Add(new Request { Call = call, Threat = target, SiteId = site.Id });
+                requests.Add(new Request { Call = call, Threat = target, SiteId = site.Id, Approaching = best.Distant });
                 Record(c, call, target);
             }
         }
@@ -164,11 +166,9 @@ namespace RtsDemo.AI
                 Record(c, end, default);
             }
             requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
+            FillVacancies();
             foreach (var d in pending)
             {
-                foreach (var request in requests)
-                    if (request.Call.Requester != d.Context.Seat.SeatIndex &&
-                        request.Members.Count < request.Call.Needed) Assign(d, request);
                 // 拒绝求援本身不改变留在本席的单位的任务。
                 if (d.HomeGuard.Id != 0 && (d.RecalledHome || requests.Exists(r =>
                     r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex))))
@@ -294,11 +294,68 @@ namespace RtsDemo.AI
                 target, destination: c.Center(goal), wave: row.RequestId, travelSeconds: seconds));
         }
 
-        void Assign(AtlasDispatch d, Request request)
+        // 先让每席独立检查本席的所有可选任务。只比较愿意承担的任务、可到达时间与公开缺口。
+        sealed class Reply
+        {
+            internal AtlasDispatch Owner;
+            internal Request Request;
+            internal AtlasSupportEvent Row;
+            internal AtlasTacticalReason Refusal;
+            internal bool Accepted;
+        }
+
+        sealed class Offer
+        {
+            internal Reply Reply;
+            internal FriendlyUnit Actor;
+            internal AtlasTacticalOption Option;
+
+            internal (bool, AtlasSupportKind, float, uint, float, float, uint) Rank =>
+                (Reply.Request.Approaching, Reply.Row.Kind, Option.TravelSeconds, Reply.Row.ExpiresTick,
+                    Reply.Row.Site.x, Reply.Row.Site.y, Actor.Id);
+        }
+
+        void FillVacancies()
+        {
+            if (!requests.Exists(r => !r.Threat.History && r.Members.Count < r.Call.Needed)) return;
+            var replies = new List<Reply>();
+            var offers = new List<Offer>();
+            foreach (var request in requests)
+            {
+                if (request.Threat.History || request.Members.Count >= request.Call.Needed) continue;
+                foreach (var d in pending)
+                    if (request.Call.Requester != d.Context.Seat.SeatIndex)
+                        replies.Add(Consider(d, request, offers));
+            }
+            // 已经进入射程的威胁优先。同等急迫时先救核心，再按真实路线和车速比较。
+            offers.Sort((a, b) => a.Rank.CompareTo(b.Rank));
+            foreach (var offer in offers)
+            {
+                var reply = offer.Reply;
+                if (reply.Request.Members.Count >= reply.Row.Needed || !reply.Owner.Available(offer.Actor)) continue;
+                Accept(offer);
+            }
+            foreach (var reply in replies)
+            {
+                if (reply.Accepted) continue;
+                var call = reply.Row;
+                var request = reply.Request;
+                var reason = reply.Refusal;
+                if (call.Available > 0)
+                    reason = request.Members.Count >= call.Needed
+                        ? AtlasTacticalReason.Covered : AtlasTacticalReason.OtherFront;
+                if (request.Replies.TryGetValue(call.Seat, out var previous) && previous == reason) continue;
+                request.Replies[call.Seat] = call.Reason = reason;
+                call.Phase = AtlasSupportPhase.Declined;
+                Record(reply.Owner.Context, call, request.Threat);
+            }
+        }
+
+        Reply Consider(AtlasDispatch d, Request request, List<Offer> offers)
         {
             var c = d.Context;
             var call = request.Call;
-            if (request.Threat.History || !c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy)) return;
+            c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
             call.Tick = c.Tick;
@@ -306,9 +363,8 @@ namespace RtsDemo.AI
             call.Seat = c.Seat.SeatIndex;
             bool atRisk = AtRisk(d);
             var candidates = d.Members.FindAll(d.Available);
-            call.Retained = d.HomeGuard.Id == 0 ? 0 : 1;
-            call.Available = atRisk ? 0 : candidates.Count - call.Retained;
-            var choices = new List<(FriendlyUnit Unit, AtlasTacticalOption Option)>();
+            call.Retained = atRisk ? d.Members.Count : d.Members.Count - candidates.Count + (d.HomeGuard.Id == 0 ? 0 : 1);
+            var reply = new Reply { Owner = d, Request = request };
             var refusal = atRisk ? AtlasTacticalReason.HomeThreat : candidates.Count == 0 ?
                 AtlasTacticalReason.InsufficientSupport : AtlasTacticalReason.Incompatible;
             foreach (var unit in candidates)
@@ -319,33 +375,38 @@ namespace RtsDemo.AI
                     : !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask)
                     ? AtlasTacticalReason.Incompatible
                     : unit.Id == d.HomeGuard.Id ? AtlasTacticalReason.HomeGuard
-                    : call.Available == 0 ? AtlasTacticalReason.InsufficientSupport
                     : !request.Routes.Estimate(c, unit, call.Site, out goal, out seconds) ? AtlasTacticalReason.Unreachable
                     : c.Tick + math.ceil(seconds * MatchState.TickRate) >= call.ExpiresTick ? AtlasTacticalReason.TooLate
                     : AtlasTacticalReason.Ready;
                 var choice = d.Offer(unit, AtlasTacticalTask.Support, reason, goal, target,
                     destination: c.Center(goal), eligible: reason == AtlasTacticalReason.Ready, wave: call.RequestId,
                     travelSeconds: seconds);
-                if (choice.Eligible) choices.Add((unit, choice));
+                if (choice.Eligible)
+                {
+                    call.Available++;
+                    offers.Add(new Offer { Reply = reply, Actor = unit, Option = choice });
+                }
                 else if (reason == AtlasTacticalReason.HomeGuard)
                 {
-                    if (call.Available == 0) refusal = AtlasTacticalReason.InsufficientSupport;
+                    if (candidates.Count == 1) refusal = AtlasTacticalReason.InsufficientSupport;
                 }
                 else if (refusal == AtlasTacticalReason.Incompatible || reason == AtlasTacticalReason.TooLate)
                     refusal = reason;
             }
-            if (choices.Count == 0)
-            {
-                if (!request.Replies.TryGetValue(call.Seat, out var previous) || previous != refusal)
-                {
-                    request.Replies[call.Seat] = call.Reason = refusal;
-                    call.Phase = AtlasSupportPhase.Declined;
-                    Record(c, call, request.Threat);
-                }
-                return;
-            }
-            choices.Sort((a, b) => (a.Option.TravelSeconds, a.Unit.Id).CompareTo((b.Option.TravelSeconds, b.Unit.Id)));
-            var (actor, option) = choices[0];
+            reply.Row = call;
+            reply.Refusal = refusal;
+            return reply;
+        }
+
+        static void Accept(Offer offer)
+        {
+            var reply = offer.Reply;
+            var call = reply.Row;
+            var request = reply.Request;
+            var d = reply.Owner;
+            var c = d.Context;
+            var actor = offer.Actor;
+            var option = offer.Option;
             call.Actor = actor.Id;
             call.Phase = AtlasSupportPhase.Accepted;
             call.Reason = option.Reason;
@@ -355,6 +416,7 @@ namespace RtsDemo.AI
             call.TravelSeconds = option.TravelSeconds;
             call.EstimatedTick = c.Tick + (uint)math.ceil(call.TravelSeconds * MatchState.TickRate);
             if (!d.Assign(actor, option, call)) return;
+            reply.Accepted = true;
             request.Replies.Remove(call.Seat);
             bool present = AtSite(c, call);
             request.Members.Add(new Commitment { Accepted = call, Present = present });
