@@ -4,6 +4,10 @@
 
 ---
 
+## 12 月 20 日的项目交接
+
+- [单挑决胜和重开](../atlas-specs/duel.md)完成工程复验，设计者尚未验收。从 `3060f48` 出发，受测代码为本地 `codex/108-integration` 的 `7c05e68`。原图天狼星峡湾两次独立启动和各自的原配置再战均自然决胜。详见[证据与限制](../atlas-specs/duel-verification.md)和[首次完整试行](../agents/ai-verification.md#duel-trial)。
+
 ## 12 月 19 日的项目交接
 
 - 设计者确认[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)通过验收。验收提交为 `5442190`，受测代码为 `b131697`。第四份规格「单挑决胜和重开」从本地 `codex/ai-verification-trial` 继续，保留[工时与分层验证试行工具](../agents/ai-verification.md)。

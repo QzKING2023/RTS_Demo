@@ -48,4 +48,4 @@ Unity EditMode 1,496 项、PlayMode 138 项全部通过，零跳过。上一份�
 
 - 当前版本保留前两份规格的全部回归。故障时先安排开矿、供电、回收和重建。正面受挫且收入已有保障时，会暂缓派工程兵进入交战区，可能推迟下一处矿投产。仍在途中的工程兵也可能阵亡。
 - [验收依据](mine-encounters-verification.md)列出战术条件、故障恢复时刻、集成中失败的配置、修复与重验。离线证据包在本机 `Builds/Archive/Atlas-102/Atlas-102-evidence.zip`。
-- 本次没有推送代码或合入 `main`。下一次从包含[试行工具](../agents/ai-verification.md)的本地 `codex/ai-verification-trial` 分支启动第四份规格[单挑决胜和重开](README.md#spectator)，验证完整 1v1 自然决胜、Windows 独立包结算和重开。三个阵营的普通 AI 均通过验收后再开发高级 AI。当前不训练或接入 Transformer。
+- 本次没有推送代码或合入 `main`。后续[单挑决胜和重开](duel.md)从包含[试行工具](../agents/ai-verification.md)的 `3060f48` 启动，原有验收记录仍以本页和[验证依据](mine-encounters-verification.md)为准。
