@@ -297,7 +297,7 @@ namespace RtsDemo.AI
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
             d.Memory.Front.ReviewPosts(d, fighters);
             d.Memory.Front.RecordApproach(d);
-            Deploy(d, fighters);
+            Deploy(d, fighters, out var advancing);
             var front = d.Memory.Front;
             front.RecentSites.Clear();
             front.VisibleFacilities.Clear();
@@ -311,17 +311,18 @@ namespace RtsDemo.AI
                     front.VisibleFacilities.Add(point.Position);
             }
             AtlasMineWatch.Assign(d);
+            if (d.FourPerTeam) AtlasFrontReserve.Assign(d, advancing);
             ClearExits(d);
         }
 
-        static void Deploy(AtlasDispatch d, List<FriendlyUnit> fighters)
+        static void Deploy(AtlasDispatch d, List<FriendlyUnit> fighters, out AtlasTacticalObservation advancing)
         {
+            advancing = default;
             var c = d.Context;
             var front = d.Memory.Front;
             if (fighters.Count == 0) return;
 
-            // Reinforcements stay in reserve until the next rally. Only the
-            // original, still available participants can redirect an active wave.
+            // 只有原前锋决定本轮是否继续推进，后来接应的成员不能单独延续任务。
             if (front.Active is { } wave)
                 fighters.RemoveAll(unit => !wave.Actors.Contains(unit.Id) || wave.Removed.Contains(unit.Id));
             AtlasTacticalObservation target = default;
@@ -535,6 +536,7 @@ namespace RtsDemo.AI
                 Observe(d);
             }
             Advance(d, selected, target, mine, alternatives);
+            advancing = target;
         }
 
         static bool StationaryFacility(AtlasTacticalObservation contact, UnitDefinitionBlob enemy) =>
