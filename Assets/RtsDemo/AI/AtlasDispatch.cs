@@ -58,6 +58,13 @@ namespace RtsDemo.AI
         {
             var d = new AtlasDispatch(c, plan);
             AtlasDefense.Assign(d);
+            if (c.AlliedOperations) c.Support.Publish(d);
+            else Complete(d);
+        }
+
+        internal static void Complete(AtlasDispatch d)
+        {
+            var c = d.Context;
             AtlasManeuver.Assign(d);
             AtlasVanguard.Assign(d);
             AtlasMainForce.Assign(d);
@@ -92,7 +99,8 @@ namespace RtsDemo.AI
                 choice.Actor != unit.Id || unit.Seat != choice.Seat || !available.Remove(unit.Id)) return false;
             var objective = choice.Task switch
             {
-                AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup => AiObjectiveKind.Defend,
+                AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup or AtlasTacticalTask.Support
+                    => AiObjectiveKind.Defend,
                 AtlasTacticalTask.Advance or AtlasTacticalTask.Flank => AiObjectiveKind.Assault,
                 AtlasTacticalTask.Assemble => AiObjectiveKind.Contest,
                 _ => AiObjectiveKind.Scout

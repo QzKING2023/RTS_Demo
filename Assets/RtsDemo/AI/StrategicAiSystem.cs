@@ -62,6 +62,7 @@ namespace RtsDemo.AI
         readonly Dictionary<uint,MoveProgress> movement=new();
         readonly List<UnitSnapshot> snapshot=new();
         readonly List<IntelEcho>[] teamSignals = { new(), new() };
+        readonly AtlasSupport[] support = new AtlasSupport[2];
         readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
         BlobAssetReference<MapBlueprintBlob> routeMap;
         TerrainRoutes routes;
@@ -99,6 +100,12 @@ namespace RtsDemo.AI
                 if (FirstOrders?.Match != match) FirstOrders = null;
                 routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
                 Array.Clear(previousNeeds, 0, previousNeeds.Length);
+                Array.Clear(support, 0, support.Length);
+                var initial = EntityManager.GetBuffer<SeatState>(match, true);
+                foreach (var member in initial)
+                foreach (var other in initial)
+                    if (member.TeamIndex == other.TeamIndex && member.SeatIndex != other.SeatIndex)
+                        support[member.TeamIndex] ??= new AtlasSupport();
             }
             var seats=EntityManager.GetBuffer<SeatState>(match);
             var control=EntityManager.GetBuffer<AiControlledSeat>(match);
@@ -165,6 +172,7 @@ namespace RtsDemo.AI
                 c.Commands=new DoctrineCommands(c);
                 c.FirstOrders = FirstOrders;
                 c.AtlasOpening = atlas;
+                if (atlas == AtlasOpeningVersion.Encounters) c.Support = support[seat.TeamIndex];
                 if (!captured)
                 {
                     decisionOrders.Reset();
@@ -202,6 +210,8 @@ namespace RtsDemo.AI
                     observation.Budget?.ResumeWork(plan);
                 }
             }
+            // 先收齐各席的公开请求，避免先决策的一方看不到同轮求援。
+            foreach (var team in support) team?.Resolve();
             // The simulation settles every tick, including those between decisions.
             if (EntityManager.HasComponent<FactoryLossRules>(match))
                 EntityManager.SetComponentData(match, lossRules);

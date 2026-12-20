@@ -7,7 +7,7 @@ namespace RtsDemo.AI
 {
     public enum AtlasTacticalTask : byte
     {
-        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank, Patrol
+        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank, Patrol, Support
     }
 
     public enum AtlasTacticalReason : byte
@@ -68,6 +68,7 @@ namespace RtsDemo.AI
             manager.AddBuffer<AtlasTacticalObservation>(match);
             manager.AddBuffer<AtlasTacticalOption>(match);
             manager.AddBuffer<AtlasTacticalDecision>(match);
+            manager.AddBuffer<AtlasSupportEvent>(match);
         }
 
         internal static void Clear(EntityManager manager, Entity match)
@@ -76,6 +77,7 @@ namespace RtsDemo.AI
             manager.GetBuffer<AtlasTacticalObservation>(match).Clear();
             manager.GetBuffer<AtlasTacticalOption>(match).Clear();
             manager.GetBuffer<AtlasTacticalDecision>(match).Clear();
+            manager.GetBuffer<AtlasSupportEvent>(match).Clear();
         }
     }
 }
