@@ -1,19 +1,22 @@
-# 构建完成和启动前各读取一次，使用相对路径，使整份候选包可以一起转移。
+# 用相对路径核对整个候选包，包括引擎依赖、场景、资源和运行配置。记录另存到包外。
 function Get-AtlasPlayerFileHashes {
     param([Parameter(Mandatory)][string]$Folder)
-    $data = Join-Path $Folder 'RTS_Demo_Data'
-    $files = @('RTS_Demo.exe', 'UnityPlayer.dll', 'RTS_Demo_Data/revision.txt',
-        'RTS_Demo_Data/globalgamemanagers', 'RTS_Demo_Data/level0', 'RTS_Demo_Data/boot.config',
-        'RTS_Demo_Data/ScriptingAssemblies.json', 'RTS_Demo_Data/RuntimeInitializeOnLoads.json')
-    foreach ($part in 'AI','Core','Map','Presentation','Simulation','Units') {
-        $files += "RTS_Demo_Data/Managed/RtsDemo.$part.dll"
-    }
-    foreach ($asset in (Get-ChildItem -LiteralPath $data -File -Filter '*.assets*' | Sort-Object Name)) {
-        $files += "RTS_Demo_Data/$($asset.Name)"
-    }
     $hashes = [ordered]@{}
-    foreach ($file in $files) {
-        $hashes[$file] = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Folder $file)).Hash
+    foreach ($file in (Get-ChildItem -LiteralPath $Folder -Recurse -Force -File | Sort-Object FullName)) {
+        $relative = [IO.Path]::GetRelativePath($Folder, $file.FullName).Replace('\', '/')
+        $hashes[$relative] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName -ErrorAction Stop).Hash
+    }
+    foreach ($required in 'RTS_Demo.exe', 'UnityPlayer.dll', 'RTS_Demo_Data/level0',
+        'RTS_Demo_Data/Managed/Unity.Entities.dll', 'RTS_Demo_Data/Managed/RtsDemo.Simulation.dll') {
+        if (!$hashes.Contains($required)) { throw "缺少运行文件 $required" }
     }
     return $hashes
+}
+
+function Assert-AtlasCandidateFiles {
+    param([System.Collections.IDictionary]$Expected, [System.Collections.IDictionary]$Actual)
+    if ($Expected.Count -ne $Actual.Count) { throw '运行文件数量与候选清单不符。' }
+    foreach ($file in $Actual.Keys) {
+        if ($Actual[$file] -cne $Expected[$file]) { throw "运行文件与候选包不符。$file" }
+    }
 }

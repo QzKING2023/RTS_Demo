@@ -17,27 +17,31 @@ if ((Get-Content -LiteralPath "$data/revision.txt" -Raw -Encoding ascii).Trim() 
 }
 if (Test-Path -LiteralPath $Output) { throw '请使用新目录，已有输出不会被覆盖。' }
 . "$PSScriptRoot/atlas-player-files.ps1"
-$files = Get-AtlasPlayerFileHashes -Folder $root
 $guid = ''
 if ($Scale -ne 1 -or (Test-Path -LiteralPath "$data/build-guid.txt")) {
+    $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+    if ($destination.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw '记录必须写在候选包的 Windows 目录之外。'
+    }
     $manifest = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path (Split-Path -Parent $root) 'build.json') |
         ConvertFrom-Json -AsHashtable
     $guid = (Get-Content -Raw -LiteralPath "$data/build-guid.txt").Trim()
     if ($manifest.commit -cne $Commit -or $manifest.build -cne $guid -or $guid -cnotmatch '^[0-9a-f]{32}$' -or
         $guid -eq ('0' * 32) -or
         $manifest.target -cne 'StandaloneWindows64' -or $manifest.scene -cne 'Assets/Scenes/Spectator.unity' -or
-        $manifest.development -ne $false -or $manifest.exit -ne 0 -or $manifest.sha256.Count -ne $files.Count) {
+        $manifest.development -ne $false -or $manifest.exit -ne 0 -or !$manifest.sha256) {
         throw '候选构建清单与本次要求不符。'
     }
-    foreach ($file in $files.Keys) {
-        if ($files[$file] -cne $manifest.sha256[$file]) { throw "运行文件与候选包不符。$file" }
+    $hashes = Get-AtlasPlayerFileHashes -Folder $root
+    Assert-AtlasCandidateFiles -Expected $manifest.sha256 -Actual $hashes
+} else {
+    # 旧版单挑记录按文件名保存，保留原来的离线核对格式。
+    $hashes = [ordered]@{}
+    foreach ($file in @($exe, "$root/UnityPlayer.dll") + (Get-ChildItem "$data/Managed/RtsDemo.*.dll").FullName) {
+        $hashes[(Split-Path -Leaf $file)] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
     }
 }
 $out = (New-Item -Path $Output -ItemType Directory).FullName
-$hashes = [ordered]@{}
-foreach ($file in $files.Keys) {
-    $hashes[(Split-Path -Leaf $file)] = $files[$file]
-}
 $arguments = @('-screen-fullscreen','0','-screen-width','1920','-screen-height','1080',
     '-atlasDuel',"$Seed")
 if ($Scale -ne 1) { $arguments += @('-atlasSeatsPerTeam', "$Scale") }
@@ -57,8 +61,12 @@ $quoted = foreach ($arg in $arguments) { '"' + $arg + '"' }
 $process = Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList $quoted -WindowStyle Hidden -PassThru
 $process.WaitForExit()
 $result = [ordered]@{ ProcessId = $process.Id; Exit = $process.ExitCode; Ended = Get-Date -AsUTC -Format o }
+if ($guid -and $process.ExitCode -eq 0) {
+    $result['Sha256'] = Get-AtlasPlayerFileHashes -Folder $root
+}
 $result | ConvertTo-Json | Set-Content -LiteralPath "$out/result.json" -Encoding utf8
 if ($process.ExitCode -ne 0) { throw "实机退出码为 $($process.ExitCode)，请查阅 $out/player.log 和已保存的报告。" }
+if ($guid) { Assert-AtlasCandidateFiles -Expected $manifest.sha256 -Actual $result.Sha256 }
 $report = Get-Content -Raw -Encoding utf8 -LiteralPath "$out/evidence/report.json" | ConvertFrom-Json
 if ($report.ProcessId -ne $process.Id -or $report.Status -cne 'Completed' -or $report.Commit -cne $Commit -or
     ($guid -and $guid -cne $report.Build) -or $report.Matches.Count -ne 2) {

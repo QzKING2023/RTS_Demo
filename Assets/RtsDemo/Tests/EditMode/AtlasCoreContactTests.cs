@@ -133,10 +133,42 @@ namespace RtsDemo.Tests
                     if (e.Kind == ProjectileEvent.Hit && e.Target == Commander) hit = e.Tick;
                 }
             }
-            TestContext.WriteLine($"两车向核心发射 {shots.Count} 枚炮弹，首次拦截在第 {intercepted} 刻，首次命中在第 {hit} 刻。");
+            TestContext.WriteLine($"两辆 T2 主战坦克（102）向指挥核心发射 {shots.Count} 枚炮弹，首次拦截在第 {intercepted} 刻，首次命中在第 {hit} 刻。");
             Assert.That(shooters, Has.Count.EqualTo(2));
             Assert.That(intercepted, Is.Positive);
             Assert.That(hit, Is.GreaterThanOrEqualTo(intercepted));
+        }
+
+        [Test]
+        public void CanalSamePositionsCompareContinuingTheSearchWithHoldingToFire()
+        {
+            // 从同一轮决策起只改变这两辆坦克的命令，两组均不再调度。移动、射击和碰撞继续正常结算。
+            static (float Damage, int Interceptions, int Lost) Observe(bool hold)
+            {
+                using var game = CanalTeam();
+                if (!hold)
+                    for (int i = 9; i <= 10; i++)
+                        game.Manager.SetComponentData(game.Units[i], new LandOrder
+                        {
+                            HasGoal = true, GoalCell = new int2(15, 16)
+                        });
+                int interceptions = 0;
+                while (game.State.Tick < 180)
+                {
+                    game.StepEconomy();
+                    interceptions += Trace<ProjectileEvidence>(game).Count(e => e.Source is 10 or 11 &&
+                        e.Kind == ProjectileEvent.Intercepted && e.Target == Generator && e.Damage > 0);
+                }
+                float hp = game.Manager.HasComponent<Health>(game.Units[0])
+                    ? game.Manager.GetComponentData<Health>(game.Units[0]).Current : 0;
+                int lost = game.Units.Skip(9).Take(2).Count(u => !game.Manager.HasComponent<Health>(u));
+                return (2240 - hp, interceptions, lost);
+            }
+            var search = Observe(false);
+            var fire = Observe(true);
+            TestContext.WriteLine($"第 180 刻按核心受损、护盾拦截次数和两辆 T2 主战坦克（102）的损失数比较。继续查探 {search}，就地集火 {fire}。");
+            Assert.That(fire.Interceptions, Is.Positive);
+            Assert.That(fire.Damage, Is.GreaterThan(search.Damage));
         }
 
         [Test]

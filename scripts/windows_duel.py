@@ -56,9 +56,14 @@ def check_match(match, seed, scale=1):
                 (4*team + slot, team, 'Atlas', n+1, 101, 4*x+2, 4*z+2, 210, 720),
                 '初始席位、机动指挥官（101）或资源不符。')
         at = seat['Eliminated']
-        require(0 <= at <= end and 0 < seat['FirstIncome'] <= min(at or end, 1800) and
+        income = seat['FirstIncome']
+        require(0 <= at <= end and 0 <= income <= (at or end) and
                 all(math.isfinite(seat[k]) and seat[k] >= 0 for k in ('Mined', 'Built', 'Killed', 'Damage', 'Lost'))
-                and seat['Mined'] > 0 and seat['Built'] > 0, '采矿、出兵或战损记录不符。')
+                and (income > 0) == (seat['Mined'] > 0), '采矿、出兵或战损记录不符。')
+        if scale == 1:
+            require(0 < income <= 1800 and seat['Built'] > 0, '单挑开局采矿或生产记录不符。')
+        else:
+            require(0 <= seat['OpeningHit'] <= min(at or end, 1800), '首分钟的受损记录时间不符。')
         for tick, total in (('FirstLoss', 'Lost'), ('FirstDamage', 'Damage')):
             require(0 <= seat[tick] <= end and (seat[tick] > 0) == (seat[total] > 0),
                     f"S{seat['Index']+1} 的首次交战与累计账目不符。")
@@ -163,8 +168,10 @@ def check_controls(report):
         battle = labels[f'{i}-battle.png']
         losses = [min(s['FirstLoss'] for s in game['Seats'] if s['Team'] == team and s['FirstLoss'])
                   for team in (0, 1)]
-        require(0 <= opening['Tick'] < min(s['FirstIncome'] for s in game['Seats']) and
-                max(s['FirstIncome'] for s in game['Seats']) <= mining['Tick'] < battle['Tick'] and
+        incomes = [s['FirstIncome'] for s in game['Seats'] if s['FirstIncome']]
+        require(incomes and 0 <= opening['Tick'] < min(incomes) and
+                min(incomes) <= mining['Tick'] < battle['Tick'] and
+                (mining['Tick'] >= 1800 or all(0 < s['FirstIncome'] <= mining['Tick'] for s in game['Seats'])) and
                 max(losses) <= battle['Tick'] < game['Tick'],
                 '开局、采矿和战损画面与实际时序不符。')
         require(mining['Speed'] == 4 and not mining['Paused'] and battle['View'] == 'FullMap' and
@@ -173,6 +180,7 @@ def check_controls(report):
         hit = min(seat['Health'][1]['Tick'] for seat in game['Seats'])
         if 'FocusSeat' in core or game.get('SeatsPerTeam', 1) > 1:
             require(any(s['Index'] == core['FocusSeat'] and s['Health'][1]['Tick'] <= core['Tick']
+                        and (not s['Eliminated'] or core['Tick'] < s['Eliminated'])
                         for s in game['Seats']), '核心受击画面没有对准已受损席位。')
         require(hit <= core['Tick'] < game['Tick'] and core['Team'] == -1 and
                 labels[f'{i}-victory.png']['Team'] == 1, '核心受击画面的时间或视角不符。')
@@ -396,8 +404,10 @@ def compare_allied_reference(directory, match, commit):
     for seat in match['Seats']:
         index = seat['Index']
         end, totals = summary[index], by_seat[index]
+        first_hit = int(end['firstHit'])
         require(all(int(end[key]) == seat[key[0].upper() + key[1:]]
                     for key in ('firstIncome', 'firstDamage', 'firstLoss', 'eliminated'))
+                and seat['OpeningHit'] == (first_hit if first_hit <= 1800 else 0)
                 and math.isclose(float(end['mined']), seat['Mined'], rel_tol=1e-12)
                 and (totals['SpawnAnchorX'], totals['SpawnAnchorZ']) == (seat['X']//4, seat['Z']//4)
                 and totals['UnitsKilled'] == seat['Killed'] and totals['UnitsLost'] == seat['Lost']
@@ -451,24 +461,29 @@ def verify(args):
     hashes = request['Sha256']
     files = {'RTS_Demo.exe', 'UnityPlayer.dll', 'RtsDemo.AI.dll', 'RtsDemo.Map.dll', 'RtsDemo.Units.dll',
              'RtsDemo.Core.dll', 'RtsDemo.Simulation.dll', 'RtsDemo.Presentation.dll'}
+    candidate = scale > 1 or bool(request.get('Build'))
+    if candidate:
+        files = {f'RTS_Demo_Data/Managed/{f}' if f.startswith('RtsDemo.') else f for f in files}
+        files.update(f'RTS_Demo_Data/{f}' for f in (
+            'Managed/Unity.Entities.dll', 'globalgamemanagers', 'level0', 'revision.txt', 'boot.config',
+            'ScriptingAssemblies.json', 'RuntimeInitializeOnLoads.json', 'globalgamemanagers.assets',
+            'sharedassets0.assets', 'build-guid.txt'))
     for file in files:
         require(re.fullmatch('[A-F0-9]{64}', hashes[file]), f'缺少 {file} 的构建摘要。')
-    candidate = scale > 1 or bool(request.get('Build'))
     require(not candidate or args.build, '候选包记录必须与指定的构建清单一起核对。')
     if args.build:
         build = read(args.build)
         require(build['commit'] == args.commit and build['target'] == 'StandaloneWindows64' and
                 build['development'] is False and build['exit'] == 0 and
                 build['scene'] == 'Assets/Scenes/Spectator.unity', '构建清单不符。')
-        expected = {PureWindowsPath(path).name: checksum for path, checksum in build['sha256'].items()}
         if candidate or 'build' in build:
-            require(request['Build'] == report['Build'] == build['build'] != '0' * 32 and
-                    len(expected) == len(build['sha256']) and expected == hashes and
-                    {'globalgamemanagers', 'level0', 'revision.txt', 'boot.config', 'ScriptingAssemblies.json',
-                     'RuntimeInitializeOnLoads.json', 'globalgamemanagers.assets', 'sharedassets0.assets'} <= hashes.keys() and
+            require(candidate and request['Build'] == report['Build'] == build['build'] != '0' * 32 and
+                    build['sha256'] == hashes == result['Sha256'] and
                     all(re.fullmatch('[A-F0-9]{64}', value) for value in hashes.values()),
                     '构建标识、地图资源或程序集与候选清单不同。')
-        require(all(expected.get(key) == hashes[key] for key in files), '实际运行文件与构建清单不同。')
+        else:
+            expected = {PureWindowsPath(path).name: checksum for path, checksum in build['sha256'].items()}
+            require(all(expected.get(key) == hashes[key] for key in files), '实际运行文件与构建清单不同。')
     require(len(report['Matches']) == 2, '缺少首局或同进程再战。')
     for match in report['Matches']:
         check_match(match, args.seed, scale)
@@ -498,6 +513,11 @@ if __name__ == '__main__':
         game = data['Matches'][0]
         print(f"实机记录通过。{game['Map']}，构建 {data['Build']}，种子 {options.seed}，两局均在第 {game['Tick']:,} 刻由"
               f"{'甲乙'[game['Winner']]}队取胜。")
+        if options.scale > 1:
+            for seat in game['Seats']:
+                if not 0 < seat['FirstIncome'] <= 1800 or not seat['Built']:
+                    print(f"S{seat['Index']+1} 需要复核开局。首次采矿 {seat['FirstIncome']}，首分钟受损 "
+                          f"{seat['OpeningHit']}，首次损失 {seat['FirstLoss']}，总交付 {seat['Built']}。时间为零表示未记录到。")
         if options.reference:
             print('普通观战与固定批量验收的记录已对照。')
         else:

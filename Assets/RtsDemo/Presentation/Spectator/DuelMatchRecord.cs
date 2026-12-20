@@ -30,7 +30,7 @@ namespace RtsDemo.Presentation
             internal Entity Core;
             public int Index, Team, Unit, LiveCores, Built, Killed, Lost;
             public string Faction;
-            public uint Id, FirstIncome, FirstDamage, FirstLoss, Eliminated, WreckTick;
+            public uint Id, FirstIncome, OpeningHit, FirstDamage, FirstLoss, Eliminated, WreckTick;
             public float X, Z, InitialMass, InitialEnergy;
             public double Mined, Damage;
             public List<CoreSample> Health = new();
@@ -38,6 +38,7 @@ namespace RtsDemo.Presentation
 
         readonly EntityManager manager;
         readonly Entity match;
+        readonly Dictionary<Entity, float> openingHealth = new();
         public string Match, Scenario, Map, Opening;
         public string Revision;
         public int SeatsPerTeam, SupportVersion;
@@ -162,9 +163,30 @@ namespace RtsDemo.Presentation
             Sample(state);
         }
 
+        // 与普通观战的首次受损口径一致。首分钟内直接被摧毁的单位另看 FirstLoss。
+        void ObserveOpeningHits()
+        {
+            if (Tick > 60 * MatchState.TickRate) return;
+            using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<Health>(), ComponentType.ReadOnly<UnitSeatTeam>());
+            using var units = query.ToEntityArray(Allocator.Temp);
+            using var hp = query.ToComponentDataArray<Health>(Allocator.Temp);
+            using var owners = query.ToComponentDataArray<UnitSeatTeam>(Allocator.Temp);
+            for (int i = 0; i < units.Length; i++)
+            {
+                var owner = owners[i];
+                var seat = Seats[owner.TeamIndex * SeatsPerTeam + owner.SeatIndex % 4];
+                if (seat.OpeningHit != 0) continue;
+                if (openingHealth.TryGetValue(units[i], out float before) && before > hp[i].Current)
+                    seat.OpeningHit = Tick;
+                openingHealth[units[i]] = hp[i].Current;
+            }
+            if (Tick == 60 * MatchState.TickRate) openingHealth.Clear();
+        }
+
         void Sample(MatchState state)
         {
             Tick = state.Tick;
+            if (SeatsPerTeam > 1) ObserveOpeningHits();
             Shots = state.NextShotId;
             Finished = state.Finished;
             Winner = state.WinningTeam;

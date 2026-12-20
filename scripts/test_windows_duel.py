@@ -154,7 +154,7 @@ def main():
                 e for e in x['Events'] if e['Name'] != 'victory-rematch-btn'])),
             ('两场使用同一对局', lambda x: x['Matches'][1].update(Match=x['Matches'][0]['Match'])),
             ('重开后未推进', lambda x: x['Matches'][1].update(Tick=0)),
-            ('重开后无采矿收入', lambda x: x['Matches'][1]['Seats'][0].update(Mined=0)),
+            ('重开后采矿总量不同', lambda x: x['Matches'][1]['Seats'][0].update(Mined=-1)),
             ('采矿画面时钟错误', lambda x: next(e for e in x['Events']
                 if e['Name'] == '1-mining.png').update(Clock='42:00')),
             ('结算页沿用上一帧', lambda x: next(e for e in x['Events']

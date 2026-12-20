@@ -201,8 +201,10 @@ namespace RtsDemo.Presentation
                 while (!match.Finished && match.Tick < 1800 &&
                        (match.Tick < 600 || Array.Exists(match.Seats, s => s.Mined == 0)))
                     yield return rendered;
-                Require(Array.TrueForAll(match.Seats, s => s.FirstIncome is > 0 and <= 1800),
-                    "仍有席位在第一分钟未获得采矿收入。");
+                // 首分钟采矿是无干扰开局的检查点。普通实战保留当时的受损和伤亡，不因延误截断后续战果。
+                if (match.SeatsPerTeam == 1)
+                    Require(Array.TrueForAll(match.Seats, s => s.FirstIncome is > 0 and <= 1800),
+                        "单挑仍有席位在第一分钟未获得采矿收入。");
                 Capture("mining");
                 if (number == 1)
                 {
@@ -225,15 +227,20 @@ namespace RtsDemo.Presentation
 
                 // 全知观战时将镜头移向实际受到攻击的核心。只移动镜头，不向对局写入目标。
                 DuelMatchRecord.Seat damaged;
-                while ((damaged = Array.Find(match.Seats, s => s.Health.Count > 1 && s.LiveCores > 0)) == null &&
-                       !match.Finished)
+                bool tactical = false;
+                do
+                {
+                    while ((damaged = Array.Find(match.Seats, s => s.Health.Count > 1 && s.LiveCores > 0)) == null &&
+                           !match.Finished)
+                        yield return rendered;
+                    Require(!match.Finished, "终局前没有可供复核的核心受击画面。");
+                    if (!tactical) Submit("view-tactical-btn");
+                    tactical = true;
+                    Focus(damaged);
                     yield return rendered;
-                Require(!match.Finished, "终局前没有可供复核的核心受击画面。");
-                Submit("view-tactical-btn");
-                Focus(damaged);
-                yield return rendered;
-                yield return rendered;
-                Require(!match.Finished, "取景时对局已结算。");
+                    yield return rendered;
+                    Require(!match.Finished, "取景时对局已结算。");
+                } while (damaged.LiveCores == 0);
                 Capture("core", damaged.Index);
                 Submit("intel-bravo-btn");
                 while (!match.Finished) yield return rendered;

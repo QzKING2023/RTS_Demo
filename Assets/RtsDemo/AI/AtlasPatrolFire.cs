@@ -15,58 +15,72 @@ namespace RtsDemo.AI
     internal sealed class AtlasPatrolFire
     {
         const int Maximum = 16;
-        float2 position, blockedPosition;
-        float lowestHealth;
-        uint lastAssignment, progress, retry;
+        // 只记当前能接战的位置和正在冷却的位置，换一个目标不会重置原处的计时。
+        sealed class Engagement
+        {
+            internal float2 Position;
+            internal float LowestHealth;
+            internal uint LastSeen, Progress, Retry;
+        }
+
+        readonly List<Engagement> engagements = new();
 
         internal void Assign(AtlasDispatch d, List<FriendlyUnit> reserves, int homeGuard)
         {
             var c = d.Context;
+            engagements.RemoveAll(e => c.Tick >= e.Retry && c.Tick - e.LastSeen > 15);
+            Engagement selected = null;
             AtlasTacticalObservation target = default;
-            List<FriendlyUnit> shooters = null;
+            List<(FriendlyUnit Unit, AtlasTacticalOption Order)> shooters = null;
             foreach (var sight in d.Contacts)
             {
                 if ((sight.Mask & IntelMask.Optical) == 0 || sight.Health <= 0 ||
                     math.lengthsq(sight.Velocity) > .0001f || d.Memory.GuardedTargets.Contains(c.Cell(sight.Position)) ||
-                    c.Tick < retry && math.all(sight.Position == blockedPosition) ||
                     !c.Catalog.Value.TryGetById(sight.UnitId, out var core) || !core.Identity.IsCommandCore) continue;
 
+                var engagement = engagements.Find(e => math.all(e.Position == sight.Position));
+                if (engagement != null && c.Tick < engagement.Retry) continue;
                 var pose = new UnitPose { Position = sight.Position, Elevation = sight.Elevation };
-                var ready = reserves.FindAll(u => LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value,
-                    u.Definition, u.Pose, core, pose, sight.Mask));
-                if (ready.Count < 2 || shooters != null &&
+                var ready = new List<(FriendlyUnit Unit, AtlasTacticalOption Order)>();
+                foreach (var unit in reserves)
+                {
+                    if (!LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value,
+                        unit.Definition, unit.Pose, core, pose, sight.Mask)) continue;
+                    var here = unit.Pose.Position;
+                    ready.Add((unit, d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.PatrolCore,
+                        c.Cell(here), sight, destination: here)));
+                }
+                if (ready.Count < 2) continue;
+                if (engagement != null)
+                {
+                    engagement.LastSeen = c.Tick;
+                    if (sight.Health < engagement.LowestHealth)
+                    {
+                        engagement.LowestHealth = sight.Health;
+                        engagement.Progress = c.Tick;
+                    }
+                    // 连续六秒没看到生命值降低时解除集火，至少三秒后再评估。
+                    if (c.Tick - engagement.Progress >= 6 * MatchState.TickRate)
+                    {
+                        engagement.Retry = c.Tick + 3 * MatchState.TickRate;
+                        continue;
+                    }
+                }
+                if (shooters != null &&
                     Priority(ready.Count, sight).CompareTo(Priority(shooters.Count, target)) >= 0) continue;
                 shooters = ready;
                 target = sight;
+                selected = engagement;
             }
             if (shooters == null) return;
-
-            // 连续六秒没有看到生命值降到更低时，交还查探任务，至少三秒后再评估这个位置。
-            if (lastAssignment == 0 || c.Tick - lastAssignment > 15 || math.any(position != target.Position) ||
-                target.Health < lowestHealth)
+            if (selected == null) engagements.Add(new Engagement
             {
-                position = target.Position;
-                lowestHealth = target.Health;
-                progress = c.Tick;
-            }
-            if (c.Tick - progress >= 6 * MatchState.TickRate)
-            {
-                blockedPosition = position;
-                retry = c.Tick + 3 * MatchState.TickRate;
-                lastAssignment = 0;
-                return;
-            }
-            lastAssignment = c.Tick;
+                Position = target.Position, LowestHealth = target.Health, LastSeen = c.Tick, Progress = c.Tick
+            });
             int limit = math.min(Maximum, reserves.Count - homeGuard);
-            shooters.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
+            shooters.Sort((a, b) => Rank(a.Unit).CompareTo(Rank(b.Unit)));
             for (int i = 0; i < math.min(limit, shooters.Count); i++)
-            {
-                var unit = shooters[i];
-                var here = unit.Pose.Position;
-                var fire = d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.PatrolCore,
-                    c.Cell(here), target, destination: here);
-                d.Assign(unit, fire);
-            }
+                d.Assign(shooters[i].Unit, shooters[i].Order);
             reserves.RemoveAll(unit => !d.Available(unit));
 
             (float, uint) Rank(FriendlyUnit u) => (math.distancesq(u.Pose.Position, target.Position), u.Id);
