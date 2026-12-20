@@ -17,8 +17,9 @@ namespace RtsDemo.Tests
 
         // 侦察车从母厂附近出发，曾经抵达远方，随后在另一方向保持目视。
         // 只布置侦察和遭遇地点，集结阵地、出发成员和实际行进由普通仿真决定。
-        static CombatTestWorld Column(int tanks = 16, bool twoFronts = false)
+        static CombatTestWorld Column(int tanks = 16, bool twoFronts = false, int2? mine = null)
         {
+            var deposit = mine ?? new int2(2, 12);
             var roster = new ushort[] { 101, 107, 108, 113 }.Concat(Enumerable.Repeat((ushort)111, tanks)).ToArray();
             var seat = CombatTestWorld.Funded(0, 3, 12, roster);
             seat.StartingMass = 0;
@@ -27,11 +28,12 @@ namespace RtsDemo.Tests
                 seat, twoFronts ? CombatTestWorld.Funded(1, 3, 30, 101, 113) : CombatTestWorld.Funded(1, 3, 30, 101),
                 twoFronts ? CombatTestWorld.Funded(4, 74, 30, 101, 109, 102) : CombatTestWorld.Funded(4, 74, 30, 101),
                 CombatTestWorld.Funded(5, 74, 4, 101, 109)
-            }, 80, 36, deposits: new[] { new int2(2, 12) });
+            }, 80, 36, deposits: new[] { deposit });
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasEncounterExport.Attach(game.Manager, game.Match);
-            game.Place(game.Units[1], 10, 50);
+            var site = ((float2)deposit + .5f) * game.Map.CellSize;
+            game.Place(game.Units[1], site.x, site.y);
             game.Place(game.Units[2], 14, 58);
             game.Place(game.Units[3], 18, 58);
             // 目标在侦察车的目视范围内，留在它的射程外，须由出击成员接战。
@@ -277,6 +279,37 @@ namespace RtsDemo.Tests
                 foreach (var order in orders) previous[order.Actor] = order;
             }
             Assert.Fail($"途中损失 {lost} 名成员，后备中只有 {moved.Count} 人实际前出接应。");
+        }
+
+        [Test]
+        public void AGuardAtADistantMineLeavesAnOngoingSearchIntact()
+        {
+            var mine = new int2(30, 4);
+            using var game = Column(56, mine: mine);
+            InterceptColumn(game);
+            game.StepAiFull();
+            bool Searching(AtlasTacticalDecision d) =>
+                d.Task == AtlasTacticalTask.Patrol && d.Reason == AtlasTacticalReason.Search;
+            var before = Trace<AtlasTacticalDecision>(game);
+            var search = before.Where(Searching).ToArray();
+            Assert.That(search, Has.Length.GreaterThan(4));
+            var guard = before.First(o => o.Reason == AtlasTacticalReason.WatchMine);
+            var site = game.Pose(1).Position;
+            for (int i = 0; i < 13; i++) game.StepAiFull();
+            // 巡矿成员在现场就能接战。其余人仍有足够的后备继续原有查探。
+            game.Place(game.Find(guard.Actor), site.x + 4, site.y + 4);
+            game.Place(game.Units[^3], site.x + 8, site.y);
+            game.StepAiFull();
+            game.StepAiFull();
+            var current = Trace<AtlasTacticalDecision>(game);
+            Assert.That(Trace<AtlasSupportEvent>(game).Any(e => e.Kind == AtlasSupportKind.Mine &&
+                e.Phase == AtlasSupportPhase.Requested && math.all(e.Site == site)), Is.True);
+            var defender = current.Single(o => o.Actor == guard.Actor);
+            Assert.That(defender.Task, Is.EqualTo(AtlasTacticalTask.Defend));
+            Assert.That(defender.Reason, Is.EqualTo(AtlasTacticalReason.MineThreat));
+            Assert.That(defender.Choice.Mine, Is.EqualTo(mine));
+            Assert.That(current.Count(o => o.Task == AtlasTacticalTask.Hold), Is.GreaterThanOrEqualTo(4));
+            Assert.That(current.Where(Searching).Select(o => o.Actor), Is.EquivalentTo(search.Select(o => o.Actor)));
         }
 
         [Test]
