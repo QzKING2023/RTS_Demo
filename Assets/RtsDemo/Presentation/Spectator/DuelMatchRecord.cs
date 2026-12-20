@@ -124,7 +124,7 @@ namespace RtsDemo.Presentation
                     seat.InitialEnergy = economy.EnergyStored;
                 }
                 seat.Mined = economy.TotalMassGenerated;
-                seat.Built = ledger.Land.Built + ledger.SeaSurface.Built + ledger.Submerged.Built + ledger.Air.Built;
+                seat.Built = ledger.UnitsBuilt;
                 seat.Killed = ledger.Killed;
                 seat.Lost = ledger.Lost;
                 seat.Damage = ledger.TotalDamageDealt;

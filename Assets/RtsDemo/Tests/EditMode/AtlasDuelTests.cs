@@ -56,10 +56,9 @@ namespace RtsDemo.Tests
                     battle.CheckElimination(end, live);
                     foreach (var row in manager.GetBuffer<SeatLedger>(match, true))
                     {
-                        var built = row.Land.Built + row.SeaSurface.Built + row.Submerged.Built + row.Air.Built;
                         var mined = live.Seats[row.SeatIndex].End.TotalMassGenerated;
                         export.Row("playerLedger", "seat,built,killed,lost,damage,mined,shots",
-                            $"{row.SeatIndex},{built},{row.Killed},{row.Lost},{row.TotalDamageDealt:R},{mined:R},{end.NextShotId}");
+                            $"{row.SeatIndex},{row.UnitsBuilt},{row.Killed},{row.Lost},{row.TotalDamageDealt:R},{mined:R},{end.NextShotId}");
                     }
                     foreach (var index in config.GetAiControlledSeatIndices())
                     {

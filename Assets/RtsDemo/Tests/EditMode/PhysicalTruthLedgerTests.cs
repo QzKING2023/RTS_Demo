@@ -202,6 +202,7 @@ namespace RtsDemo.Tests
             f.Step();
             var rows = ReadLedger(f);
             Assert.That(Domain(rows[0], domain).Lost, Is.EqualTo(1));
+            Assert.That(rows[0].UnitsBuilt, Is.EqualTo(1));
             Assert.That(Domain(rows[1], domain).Killed, Is.EqualTo(1));
         }
 
@@ -245,6 +246,7 @@ namespace RtsDemo.Tests
             var rows = ReadLedger(f);
             Assert.That(rows[0].Experimental.Built, Is.EqualTo(1));
             Assert.That(rows[0].Land.Built, Is.EqualTo(1));
+            Assert.That(rows[0].UnitsBuilt, Is.EqualTo(1), "实验级巨兽也按所属作战域计数，只算一次。");
             Assert.That(f.Events.Any(e =>
                 e.EventKind == AiEventKind.ExperimentalCompleted && e.SeatIndex == 0 && e.UnitId == 122 &&
                 e.TechTier == TechTier.Experimental &&
