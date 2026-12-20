@@ -14,6 +14,90 @@ import ai_trial
 
 
 class TrialTest(unittest.TestCase):
+    def test_allied_seat_report_requires_every_seat_and_the_actual_batch_result(self):
+        plan = dict(map="IsisCaldera", scale=2, seed=17, limit=216000)
+        final = dict(finished=True, winner=0, tick=12000)
+        summary = self.root / "summary.csv"
+        header = "map,seed,seat,team,limit,tick,finished,winner,eliminated\n"
+        seats = {0: 0, 1: 9500, 4: 10900, 5: 12000}
+        rows = [f"IsisCaldera,17,{s},{s // 4},216000,12000,True,0,{at}\n" for s, at in seats.items()]
+        summary.write_text(header + "".join(rows))
+        (self.root / "watch.csv").write_text("tick,seat,built,lost,aliveCoreHp\n" +
+            "".join(f"12000,{s},35,23,{0 if at else 1100}\n" for s, at in seats.items()))
+        batch = dict(LaunchSeed=17, DurationTicks=12000, WinningTeam=0, SeatsPerTeam=2, Seats=[
+            dict(SeatIndex=s, TeamIndex=s // 4, Faction=0, Won=s < 4, Eliminated=bool(at), EliminationTick=at,
+                 LiveCoresRemaining=int(not at), UnitsBuilt=35, UnitsLost=23) for s, at in seats.items()])
+        ledger = self.root / "batch.json"
+        with self.assertRaises(FileNotFoundError):
+            checks.allied_seats(self.root, plan, final)
+        ledger.write_text(json.dumps({"Records": [batch]}))
+        checks.allied_seats(self.root, plan, final)
+        for wrong in (rows[1:], rows[:3] + rows[2:3], rows[:3] + [rows[3].replace(",12000\n", ",11999\n")]):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                summary.write_text(header + "".join(wrong))
+                checks.allied_seats(self.root, plan, final)
+        summary.write_text(header + "".join(rows))
+        batch["Seats"][3]["UnitsLost"] += 1
+        ledger.write_text(json.dumps({"Records": [batch]}))
+        with self.assertRaisesRegex(ValueError, "席位 5"):
+            checks.allied_seats(self.root, plan, final)
+
+    def test_allied_short_game_and_unresolved_result_cannot_count_as_victory(self):
+        plan = dict(map="CrossfireCanal", scale=3, seed=73, limit=216000)
+        with self.assertRaises(FileNotFoundError):
+            checks.allied_result(self.root, plan)
+        header = "map,seed,scale,opening,version,limit,tick,finished,winner,compared,status\n"
+        result = self.root / "result.csv"
+        row = "CrossfireCanal,73,3,Encounters,1,216000,216000,False,-1,216001,unresolved\n"
+        result.write_text(header + row)
+        self.assertEqual(checks.allied_result(self.root, plan)["status"], "unresolved")
+        for wrong in (row.replace("False,-1", "False,1"), row.replace("216001", "216000"),
+                      row.replace("unresolved", "official"), row.replace("73,", "42,"), row + row, ""):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                result.write_text(header + wrong)
+                checks.allied_result(self.root, plan)
+        result.write_text(header + "CrossfireCanal,73,3,Encounters,1,2,2,False,-1,3,diagnostic\n")
+        with self.assertRaises(ValueError):
+            checks.allied_result(self.root, plan)
+        self.assertEqual(checks.allied_result(self.root, {**plan, "limit": 2})["status"], "diagnostic")
+
+    def test_allied_digest_stream_reports_first_changed_or_missing_tick(self):
+        header = "Tick,Match,Space,Seats,Units,Movement,Intel,Economy,Orders,Faction,Combat,Events\n"
+        def row(tick):
+            return str(tick) + ",123456789ABCDEF0" * 11 + "\n"
+        normal, batch = self.root / "ordinary.csv", self.root / "batch.csv"
+        sample = header + row(0) + row(1) + row(2)
+        normal.write_text(sample)
+        batch.write_text(sample)
+        checks.allied_digests(self.root, 2)
+        for wrong in (row(2), "", row(1).replace("DEF0", "DEF1"), row(1).replace("DEF0", "DEF")):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "第 1 刻"):
+                batch.write_text(header + row(0) + wrong)
+                checks.allied_digests(self.root, 2)
+        normal.write_text(header + row(1))
+        batch.write_text(header + row(1))
+        with self.assertRaisesRegex(ValueError, "第 0 刻"):
+            checks.allied_digests(self.root, 2)
+
+    def test_allied_replay_never_reconfigures_the_existing_regressions(self):
+        names = ("AtlasAlliedReplayTests.CompareBothEntries",)
+        self.assertEqual(checks.stages("allies"), [("allies", "EditMode", names)])
+        env = dict(RTS_ALLIES_OUT="other", RTS_ALLIES_SCALE="3", RTS_ALLIES_SEED="42", RTS_ALLIES_LIMIT="7")
+        with patch.dict(os.environ, env):
+            for profile in ("probe", "quick", "key", "EditMode", "PlayMode", "full"):
+                self.assertFalse(set(env) & checks.environment(profile, "EditMode", self.root).keys())
+        args = type("Args", (), dict(profile="allies", out=self.root / "match", dry_run=True,
+                                     case=None, seed=17, scale=2, ticks=None, editor=None))
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            checks.run(args)
+        self.assertIn("IsisCaldera", log.getvalue())
+        self.assertIn("216000", log.getvalue())
+        self.assertFalse(args.out.exists())
+        for key, value in (("scale", 4), ("seed", 43), ("ticks", 216001),
+                           ("candidate", "LegacyC0"), ("baseline", "Encounters"), ("case", "basin")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                checks.run(type("Args", (args,), {key: value}))
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
