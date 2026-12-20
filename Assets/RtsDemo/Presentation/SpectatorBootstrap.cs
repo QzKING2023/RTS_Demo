@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using RtsDemo.Core;
 using RtsDemo.AI;
 using RtsDemo.Simulation;
@@ -72,20 +73,37 @@ namespace RtsDemo.Presentation
             return map;
         }
 
-        public static MatchLaunchConfig ParseAtlasDuel(params string[] args)
+        public static MatchLaunchConfig ParseAtlasDuel(params string[] args) => ParseAtlasDuel(args, out _);
+
+        private static MatchLaunchConfig ParseAtlasDuel(string[] args, out string evidence)
         {
+            evidence = null;
             int index = -1;
             for (int i = 0; i < args.Length; i++)
             {
-                // Unity 及实机记录工具各自处理其余参数。拒绝误写的单挑选项，避免回退到默认场景。
                 string token = args[i];
-                if (!token.StartsWith("-", StringComparison.Ordinal) ||
-                    !token.TrimStart('-').Split('=', ':')[0].Equals("atlasDuel", StringComparison.OrdinalIgnoreCase))
+                if (!token.StartsWith("-", StringComparison.Ordinal)) continue;
+                string key = token.TrimStart('-').Split('=', ':')[0];
+                if (key.Equals("atlasDuelEvidence", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (token != "-atlasDuelEvidence" || evidence != null || i + 1 >= args.Length ||
+                        !Path.IsPathFullyQualified(args[i + 1]) ||
+                        i + 2 < args.Length && !args[i + 2].StartsWith("-", StringComparison.Ordinal))
+                        throw new ArgumentException("Use -atlasDuelEvidence <absolute directory> exactly once.");
+                    evidence = Path.GetFullPath(args[i + 1]);
+                    if (File.Exists(evidence) || Directory.Exists(evidence) ||
+                        Array.Exists(args, arg => arg.Equals("-nographics", StringComparison.OrdinalIgnoreCase) ||
+                                                  arg.Equals("-batchmode", StringComparison.OrdinalIgnoreCase)))
+                        throw new ArgumentException("-atlasDuelEvidence requires rendering and a new directory.");
                     continue;
+                }
+                if (!key.Equals("atlasDuel", StringComparison.OrdinalIgnoreCase)) continue;
                 if (token != "-atlasDuel" || index >= 0)
                     throw new ArgumentException("Use -atlasDuel <seed> exactly once.");
                 index = i;
             }
+            if (index < 0 && evidence != null)
+                throw new ArgumentException("-atlasDuelEvidence requires -atlasDuel <seed>.");
             if (index < 0) return null;
             if (Array.IndexOf(args, "-benchmark4v4") >= 0)
                 throw new ArgumentException("-atlasDuel cannot be combined with -benchmark4v4.");
@@ -109,9 +127,10 @@ namespace RtsDemo.Presentation
                 var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, seed: seed);
                 if (matchSetup?.Seats == null || matchSetup.Seats.Length == 0)
                 {
+                    string evidence;
                     try
                     {
-                        config = ParseAtlasDuel(Environment.GetCommandLineArgs()) ?? config;
+                        config = ParseAtlasDuel(Environment.GetCommandLineArgs(), out evidence) ?? config;
                     }
                     catch (ArgumentException invalid)
                     {
@@ -120,6 +139,8 @@ namespace RtsDemo.Presentation
                         return;
                     }
                     LaunchMatch(config);
+                    if (evidence != null)
+                        StartCoroutine(new DuelPlayerEvidence(this, evidence).Run());
                     return;
                 }
 
