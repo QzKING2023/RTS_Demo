@@ -442,5 +442,20 @@ namespace RtsDemo.Tests
             Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Kind == AtlasSupportKind.Takeover), Is.False);
             Assert.That(Rows<AtlasTacticalDecision>(g).Any(x => x.Task == AtlasTacticalTask.Support), Is.False);
         }
+
+        [TestCase(82f, 1)]
+        [TestCase(110f, 2)]
+        public void AnAttackerWithinReachOfTwoAlliesProducesOneCallAtTheSiteAlreadyInRange(float x, int owner)
+        {
+            using var g = Reinforcements();
+            // 一处核心在射程内。另一处还要五秒才能接近，不应把同一名敌人重复算在两处。
+            See(g, 7, x, 26);
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g);
+            var calls = rows.Where(row => row.Phase == AtlasSupportPhase.Requested).ToArray();
+            Assert.That(calls.Length, Is.EqualTo(1), "同一目视目标在相邻两席重复制定了两份防守任务。");
+            Assert.That(calls[0].Requester, Is.EqualTo(owner));
+            Assert.That(rows.Count(row => row.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(1));
+        }
     }
 }

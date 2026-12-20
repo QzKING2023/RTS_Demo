@@ -61,9 +61,9 @@ namespace RtsDemo.AI
             foreach (var unit in d.Members) if (!d.Available(unit)) d.Defenders++;
             if (d.Contacts.Count == 0) return;
             bool canAsk = c.Allies.Exists(u => u.Seat != c.Seat.SeatIndex && u.Definition.Identity.IsCommandCore);
-            var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex &&
-                (u.Definition.Identity.IsCommandCore || u.Definition.Identity.IsUniversalFactory ||
-                    u.Definition.Economy.ExtractionRate > 0));
+            // 同队各席都能看见友军设施。先按同一规则确认当下最受威胁的一处，只有它的主人发请求。
+            var sites = c.Allies.FindAll(u => u.Definition.Identity.IsCommandCore ||
+                u.Definition.Identity.IsUniversalFactory || u.Definition.Economy.ExtractionRate > 0);
             foreach (var target in d.Contacts)
             {
                 if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
@@ -80,13 +80,13 @@ namespace RtsDemo.AI
                     if (distance > enemy.Weapon.Range + 5 * enemy.Combat.MoveSpeed) continue;
                     var kind = candidate.Definition.Identity.IsCommandCore ? AtlasSupportKind.Core :
                         candidate.Definition.Identity.IsUniversalFactory ? AtlasSupportKind.Factory : AtlasSupportKind.Mine;
-                    if (kind == AtlasSupportKind.Core) d.HomeAtRisk = true;
+                    if (candidate.Seat == c.Seat.SeatIndex && kind == AtlasSupportKind.Core) d.HomeAtRisk = true;
                     var score = (distance > enemy.Weapon.Range, kind, distance, candidate.Id);
                     if (site.Id != 0 && best.CompareTo(score) <= 0) continue;
                     best = score;
                     site = candidate;
                 }
-                if (!canAsk || site.Id == 0) continue;
+                if (!canAsk || site.Id == 0 || site.Seat != c.Seat.SeatIndex) continue;
                 var role = DefenceRole(enemy.Identity.Domain);
                 var current = requests.Find(r => r.SiteId == site.Id && r.Call.Role == role);
                 if (current != null)
