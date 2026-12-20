@@ -267,7 +267,7 @@ namespace RtsDemo.AI
             bool supported = scout.Id != 0;
             if (front.Active is { CoreInRange: true } && supported && selected.Count > 0)
                 supported = c.Catalog.Value.TryGetById(target.UnitId, out var core) &&
-                    selected.TrueForAll(unit => CanEngageHere(scout, unit, target, core));
+                    selected.TrueForAll(unit => CanEngageHere(c, scout, unit, target, core));
             if (front.Active != null && (selected.Count == 0 || !supported))
             {
                 Recall(d, selected.Count == 0 ? AtlasTacticalReason.LostContact : AtlasTacticalReason.InsufficientSupport);
@@ -378,7 +378,7 @@ namespace RtsDemo.AI
                         enemy.Identity.IsCommandCore)
                     {
                         arrived = selected.FindAll(unit => front.Posts.ContainsKey(unit.Id) &&
-                            CanEngageHere(scout, unit, target, enemy));
+                            CanEngageHere(c, scout, unit, target, enemy));
                         coreInRange = arrived.Count >= 2;
                     }
                     foreach (var unit in selected)
@@ -420,8 +420,8 @@ namespace RtsDemo.AI
             Advance(d, selected, target, mine, alternatives);
         }
 
-        static bool CanEngageHere(FriendlyUnit scout, FriendlyUnit unit, AtlasTacticalObservation target,
-            UnitDefinitionBlob enemy)
+        static bool CanEngageHere(DoctrineContext c, FriendlyUnit scout, FriendlyUnit unit,
+            AtlasTacticalObservation target, UnitDefinitionBlob enemy)
         {
             // 侦察范围须与射手的火力范围重叠，且距目标不超过该武器的一段射程。
             // 这只能说明侦察车在前线附近，核心身份仍须由本队当下目视确认。
@@ -430,8 +430,8 @@ namespace RtsDemo.AI
             return math.lengthsq(target.Velocity) < .0001f &&
                 math.distancesq(scout.Pose.Position, target.Position) <= reach * reach &&
                 math.distancesq(scout.Pose.Position, unit.Pose.Position) <= reach * reach &&
-                LandCombatSystem.IsCandidate(unit.Definition, enemy,
-                    math.distancesq(unit.Pose.Position, target.Position), target.Mask);
+                LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, unit.Definition, unit.Pose, enemy,
+                    new UnitPose { Position = target.Position, Elevation = target.Elevation }, target.Mask);
         }
 
         static void Advance(AtlasDispatch d, List<FriendlyUnit> team, AtlasTacticalObservation target, int2? mine,

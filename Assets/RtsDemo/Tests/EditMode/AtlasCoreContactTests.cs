@@ -1,6 +1,8 @@
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -11,13 +13,14 @@ namespace RtsDemo.Tests
 {
     public class AtlasCoreContactTests
     {
-        static CombatTestWorld Frontline(float scoutOffset = 30, float tankOffset = 9, SeatSetup? opponent = null)
+        static CombatTestWorld Frontline(float scoutOffset = 30, float tankOffset = 9, SeatSetup? opponent = null,
+            System.Func<int, int, MapCell> terrain = null)
         {
             var game = new CombatTestWorld(new[]
             {
                 CombatTestWorld.Funded(0, 44, 24, 101, 112, 111, 113),
                 opponent ?? CombatTestWorld.Funded(4, 24, 24, 101)
-            }, width: 56, height: 48);
+            }, width: 56, height: 48, terrain: terrain);
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasEncounterExport.Attach(game.Manager, game.Match);
@@ -76,6 +79,24 @@ namespace RtsDemo.Tests
             var tank = orders.Single(d => d.Actor == 3);
             Assert.That(tank.Written, Is.True);
             Assert.That(tank.Previous.Destination, Is.Not.EqualTo(tank.Command.Destination));
+        }
+
+        [Test]
+        public void AVisibleCoreInRangeNeedsTwoUnobstructedFiringPositions()
+        {
+            // 与可就地作战的局面相比，只在轻型坦克与核心之间升高一格地形。
+            using var game = Frontline(terrain: (x, y) =>
+                new MapCell(x == 26 && y == 26 ? ElevationTier.Plateau : ElevationTier.Plains));
+            var core = Trace<AtlasTacticalObservation>(game).Single(o => o.UnitId == 101);
+            Assert.That(core.Mask.HasFlag(IntelMask.Optical), Is.True);
+            Assert.That(math.distance(game.Pose(2).Position, core.Position), Is.LessThan(16));
+            Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[1]).TargetId, Is.EqualTo(5));
+            Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[2]).TargetId, Is.Zero);
+            var pair = Trace<AtlasTacticalDecision>(game).Where(d => d.Actor is 2 or 3).ToArray();
+            Assert.That(pair, Has.Length.EqualTo(2));
+            Assert.That(pair.Select(d => d.Task), Is.All.EqualTo(AtlasTacticalTask.Assemble));
+            Assert.That(Trace<AtlasTacticalOption>(game).Any(o => o.Eligible &&
+                o.Reason == AtlasTacticalReason.CoreInRange), Is.False);
         }
 
         [TestCase(39f, 9f)]
