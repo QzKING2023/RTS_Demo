@@ -182,23 +182,25 @@ namespace RtsDemo.AI
         internal static void Assign(AtlasDispatch d)
         {
             AtlasMainForce.Observe(d);
+            var c = d.Context;
             var review = d.Memory.Assault;
             review.Observe(d);
             if (review.BlockedScout is { } blocked)
             {
                 var unit = d.Members.Find(u => u.Id == blocked.id);
-                if (unit.Id == 0 || math.distance(unit.Pose.Position, blocked.position) >= d.Context.Map.Value.CellSize)
+                if (unit.Id == 0 || math.distance(unit.Pose.Position, blocked.position) >= c.Map.Value.CellSize)
                     review.BlockedScout = null;
                 else if (d.Available(unit) && d.Members.Exists(u => u.Id != blocked.id && d.Available(u) &&
                     u.Definition.Identity.Role == TacticalRole.ReconSensor))
-                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.Stalled,
-                        d.Context.Cell(unit.Pose.Position)));
+                    // 前哨交给替补，旧车按普通搜索尝试出发。真正移动后才重新参与前哨选派。
+                    d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Scout, AtlasTacticalReason.Stalled,
+                        c.Routes.Explore(c, unit, c.Observation.Search)));
             }
             if (review.Paused is { } wave)
             {
                 // 飞机可以重新找目标，不能替地面部队确认侧路。先结束旧任务，
                 // 再让普通侦察和集结分别按本单位的通行条件决定目的地。
-                if (Allied(d.Context) && !d.Members.Exists(u => d.Available(u) &&
+                if (Allied(c) && !d.Members.Exists(u => d.Available(u) &&
                     u.Definition.Identity.Role == TacticalRole.ReconSensor && u.Definition.Identity.Domain == CombatDomain.Land))
                 {
                     review.Counter?.Recall(d, AtlasTacticalReason.InsufficientSupport);
@@ -231,7 +233,6 @@ namespace RtsDemo.AI
             // A lost contact is a fixed place to revisit. It cannot justify a
             // new attack order for the main force or a claim of enemy losses.
             if (d.Contacts.Count != 0 || d.Memory.LastSeen is not { } last) return;
-            var c = d.Context;
             foreach (var unit in d.Members)
             {
                 if (!d.Available(unit) || unit.Definition.Identity.Role != TacticalRole.ReconSensor) continue;

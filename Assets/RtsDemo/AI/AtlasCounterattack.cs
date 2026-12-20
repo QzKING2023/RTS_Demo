@@ -16,7 +16,7 @@ namespace RtsDemo.AI
         readonly AtlasWave failed;
         readonly HashSet<uint> turned = new(), through = new();
         AtlasFlankRoute route;
-        uint observer, blockedSince, stationarySince;
+        uint observer, blockedSince, stationarySince, waitingSince;
         float2 scoutPosition;
         bool confirmed, engaged;
         int wave, scoutLosses;
@@ -73,12 +73,13 @@ namespace RtsDemo.AI
             (bool, int, int, int) Rank(AtlasFlankRoute r) => (!r.Open, r.Risk, r.Path.Count, r.Number);
 
             var best = routes[0];
+            bool allied = AtlasManeuver.Allied(c);
             // 只有上一轮确实派出、还没查明路况就从本席在役名单消失的侦察车才算损失。
             // 回防、支援或仅因路线危险而待命都不能算作在路上阵亡。
             if (route == null || route.Number != best.Number || math.any(route.Check != best.Check))
                 scoutLosses = 0;
-            else if (!confirmed && blockedSince == 0 && observer != scout.Id &&
-                !d.Members.Exists(u => u.Id == observer) && AtlasManeuver.Allied(c) && ++scoutLosses >= 2)
+            else if (allied && !confirmed && blockedSince == 0 && observer != scout.Id &&
+                !d.Members.Exists(u => u.Id == observer) && ++scoutLosses >= 2)
             {
                 ReportRoute(c, route, AtlasTacticalReason.InsufficientSupport);
                 Recall(d, AtlasTacticalReason.InsufficientSupport);
@@ -145,35 +146,26 @@ namespace RtsDemo.AI
                     if (option == route && i == 0) chosen = order;
                 }
             }
-            if (!chosen.Eligible)
+            if (allied && chosen.Eligible && Stalled(d, scout, available))
+            {
+                ReportRoute(c, route, AtlasTacticalReason.Stalled);
+                Recall(d, AtlasTacticalReason.Stalled);
+                return false;
+            }
+            if (!d.Assign(scout, chosen))
             {
                 Recall(d, chosen.Reason);
                 stationarySince = 0;
                 // 道路可能只是暂时不安全。连续三秒都无法派出侦察车，
                 // 解除这次换路任务，交还给正常侦察，不能把两条路当成已查明。
                 if (blockedSince == 0) blockedSince = c.Tick;
-                if (c.Tick - blockedSince >= 3 * MatchState.TickRate && AtlasManeuver.Allied(c)) return false;
+                if (allied && c.Tick - blockedSince >= 3 * MatchState.TickRate) return false;
                 d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Hold, chosen.Reason, here,
                     route: chosen.Route, wave: failed.Number));
                 return true;
             }
 
             blockedSince = 0;
-            // 通行图覆盖不了所有局部拥堵。只有尚未到达检查点的侦察车必须继续前进，
-            // 已就位的侦察车可以停下保持目视，等待后续部队。
-            if (stationarySince == 0 || math.distance(scoutPosition, scout.Pose.Position) >= c.Map.Value.CellSize)
-            {
-                stationarySince = c.Tick;
-                scoutPosition = scout.Pose.Position;
-            }
-            if (!confirmed && c.Tick - stationarySince >= 15 * MatchState.TickRate && AtlasManeuver.Allied(c))
-            {
-                d.Memory.Assault.BlockedScout = (scout.Id, scoutPosition);
-                ReportRoute(c, route, AtlasTacticalReason.Stalled);
-                Recall(d, AtlasTacticalReason.Stalled);
-                return false;
-            }
-            d.Assign(scout, chosen);
             if (wave == 0) Assemble(d, available);
             if (wave == 0) return true;
 
@@ -214,6 +206,37 @@ namespace RtsDemo.AI
             }
             foreach (var entry in choices) d.Assign(entry.Unit, entry.Choice);
             return true;
+        }
+
+        bool Stalled(AtlasDispatch d, FriendlyUnit scout, List<FriendlyUnit> team)
+        {
+            var c = d.Context;
+            // 只有尚未到达检查点的侦察车必须继续前进，已就位的可以停下保持目视。
+            if (stationarySince == 0 || math.distance(scoutPosition, scout.Pose.Position) >= c.Map.Value.CellSize)
+            {
+                stationarySince = c.Tick;
+                scoutPosition = scout.Pose.Position;
+            }
+            if (!confirmed && c.Tick - stationarySince >= 15 * MatchState.TickRate)
+            {
+                d.Memory.Assault.BlockedScout = (scout.Id, scoutPosition);
+                return true;
+            }
+
+            // 同一次反攻中首次确认过侧路后，持续复查本席集结。侦察车改道或
+            // 续发同一个集结命令，都不能说明受阻的坦克重新开始移动。
+            if (wave != 0 || !confirmed && waitingSince == 0) return false;
+            if (waitingSince == 0) waitingSince = c.Tick;
+            int ready = 0;
+            foreach (var unit in team)
+            {
+                if (!d.Memory.Front.Posts.TryGetValue(unit.Id, out var post)) continue;
+                if (math.all(c.Cell(unit.Pose.Position) == post)) ready++;
+                else if (!c.Movement.TryGetValue(unit.Id, out var move) || move.Task != AtlasTacticalTask.Assemble ||
+                    math.distancesq(move.Position, unit.Pose.Position) >= .04f)
+                    waitingSince = c.Tick;
+            }
+            return ready < 2 && c.Tick - waitingSince >= 15 * MatchState.TickRate;
         }
 
         void ReportRoute(DoctrineContext c, AtlasFlankRoute option, AtlasTacticalReason reason)
@@ -272,6 +295,7 @@ namespace RtsDemo.AI
             }
             if (confirmed && ready.Count >= 2)
             {
+                waitingSince = 0;
                 wave = ++front.Number;
                 posts.Clear();
                 foreach (var pair in ready) posts.Add(pair.Key, pair.Value);
