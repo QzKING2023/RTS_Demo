@@ -95,6 +95,7 @@ namespace RtsDemo.Presentation
             AiEventKind.TierRequested or AiEventKind.FactoryRetooled or AiEventKind.ExperimentalCompleted
                 => DoctrineEventFilterCategory.Technology,
             AiEventKind.ObjectiveAssigned or AiEventKind.ExitRelocated or AiEventKind.TacticalAssignment or AiEventKind.RouteAssessment
+                or AiEventKind.Support
                 => DoctrineEventFilterCategory.Objectives,
             AiEventKind.SubCoreDeployed or AiEventKind.LatticeDisconnected or AiEventKind.MotherMassFission
                 or AiEventKind.MotherMassDegeneration or AiEventKind.RecoveryEntered or AiEventKind.RecoveryExited

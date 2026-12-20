@@ -60,7 +60,7 @@ namespace RtsDemo.AI
                 d.Memory.GuardedTargets.Count == 0 &&
                 (front.Posts.Count == 0 || c.Tick - front.LastScoutTick >= 15 * MatchState.TickRate) &&
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
-                AtlasManeuver.Allied(c);
+                c.AlliedOperations;
             if (reserves.Count < homeGuard + 2 && !needsPair) return;
             var mines = new List<int2>(c.Observation.Influence.KnownDeposits);
             var home = c.Observation.Home;

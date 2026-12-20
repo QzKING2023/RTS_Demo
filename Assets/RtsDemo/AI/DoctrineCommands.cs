@@ -46,7 +46,8 @@ namespace RtsDemo.AI
         public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective,float2? destination=null)
             => MoveIfChanged(actor, goal, objective, destination);
 
-        internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination)
+        internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination,
+            int supportRequest = 0)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
@@ -84,7 +85,12 @@ namespace RtsDemo.AI
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value));
             if (unchanged && !reassigned) return false;
             if (!unchanged) c.Manager.SetComponentData(actor.Entity,new LandOrder {HasGoal=true,GoalCell=goal,HasDestination=destination.HasValue,Destination=destination.GetValueOrDefault()});
-            Emit(AiEventKind.ObjectiveAssigned,actor.Id,pos:c.Center(goal),objective:objective,destination:destination);
+            // 移动指令记录实际途经格。保留队内请求号，便于把绕行指令和原防区对应起来。
+            Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective, destination: destination,
+                task: supportRequest == 0 ? default : new AtlasTacticalOption
+                {
+                    Task = AtlasTacticalTask.Support, Wave = supportRequest
+                });
             return !unchanged;
         }
         // A scout ordered back through its factory can slide between the core

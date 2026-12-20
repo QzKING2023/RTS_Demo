@@ -7,7 +7,7 @@ namespace RtsDemo.AI
 {
     public enum AtlasTacticalTask : byte
     {
-        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank, Patrol
+        None, Defend, Scout, Investigate, Assemble, Hold, Advance, Regroup, ScoutRoute, Flank, Patrol, Support
     }
 
     public enum AtlasTacticalReason : byte
@@ -15,7 +15,8 @@ namespace RtsDemo.AI
         None, HomeThreat, MineThreat, Search, OpticalContact, AnonymousSignal, LastSeen, NoContact,
         WaitingForForce, WaitingForArrival, Ready, LostContact, InsufficientSupport, Repelled, Stalled,
         RouteUnconfirmed, RouteBlocked, RouteRisk, RouteConfirmed, Unreachable, Incompatible, TooLate,
-        Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange
+        Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange,
+        Intercepted, ResponderEliminated, RequesterEliminated, Expired, SiteLost, FactoryThreat, HomeGuard
     }
 
     // Signals and historical observations deliberately carry no entity key.
@@ -68,6 +69,7 @@ namespace RtsDemo.AI
             manager.AddBuffer<AtlasTacticalObservation>(match);
             manager.AddBuffer<AtlasTacticalOption>(match);
             manager.AddBuffer<AtlasTacticalDecision>(match);
+            manager.AddBuffer<AtlasSupportEvent>(match);
         }
 
         internal static void Clear(EntityManager manager, Entity match)
@@ -76,6 +78,7 @@ namespace RtsDemo.AI
             manager.GetBuffer<AtlasTacticalObservation>(match).Clear();
             manager.GetBuffer<AtlasTacticalOption>(match).Clear();
             manager.GetBuffer<AtlasTacticalDecision>(match).Clear();
+            manager.GetBuffer<AtlasSupportEvent>(match).Clear();
         }
     }
 }

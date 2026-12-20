@@ -10,6 +10,8 @@ namespace RtsDemo.AI
         internal readonly DoctrineContext Context;
         internal readonly StrategicPlan Plan;
         internal readonly AtlasTacticalMemory Memory;
+        internal FriendlyUnit HomeGuard;
+        internal bool RecalledHome;
         internal readonly List<FriendlyUnit> Members = new();
         internal readonly List<AtlasTacticalObservation> Contacts = new();
         readonly HashSet<uint> available = new();
@@ -58,6 +60,13 @@ namespace RtsDemo.AI
         {
             var d = new AtlasDispatch(c, plan);
             AtlasDefense.Assign(d);
+            if (c.AlliedOperations) c.Support.Publish(d);
+            else Complete(d);
+        }
+
+        internal static void Complete(AtlasDispatch d)
+        {
+            var c = d.Context;
             AtlasManeuver.Assign(d);
             AtlasVanguard.Assign(d);
             AtlasMainForce.Assign(d);
@@ -85,21 +94,24 @@ namespace RtsDemo.AI
             return option;
         }
 
-        internal bool Assign(FriendlyUnit unit, AtlasTacticalOption choice)
+        internal bool Assign(FriendlyUnit unit, AtlasTacticalOption choice, AtlasSupportEvent? acceptance = null)
         {
             var c = Context;
             if (!choice.Eligible || choice.Seat != c.Seat.SeatIndex || choice.Tick != c.Tick ||
                 choice.Actor != unit.Id || unit.Seat != choice.Seat || !available.Remove(unit.Id)) return false;
+            if (acceptance.HasValue) AtlasSupport.Record(c, acceptance.Value, choice.Observation);
             var objective = choice.Task switch
             {
-                AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup => AiObjectiveKind.Defend,
+                AtlasTacticalTask.Defend or AtlasTacticalTask.Hold or AtlasTacticalTask.Regroup or AtlasTacticalTask.Support
+                    => AiObjectiveKind.Defend,
                 AtlasTacticalTask.Advance or AtlasTacticalTask.Flank => AiObjectiveKind.Assault,
                 AtlasTacticalTask.Assemble => AiObjectiveKind.Contest,
                 _ => AiObjectiveKind.Scout
             };
             var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
             bool written = c.Commands.MoveIfChanged(unit, choice.Goal, objective,
-                choice.HasDestination ? choice.Destination : null);
+                choice.HasDestination ? choice.Destination : null,
+                choice.Task == AtlasTacticalTask.Support ? choice.Wave : 0);
             if (tracing)
                 c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
                 {
