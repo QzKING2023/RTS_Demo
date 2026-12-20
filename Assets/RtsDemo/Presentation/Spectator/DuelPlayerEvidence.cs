@@ -120,7 +120,8 @@ namespace RtsDemo.Presentation
             yield return rendered;
             hud = UnityEngine.Object.FindAnyObjectByType<SpectatorHudController>();
             camera = Camera.main.GetComponent<StrategicZoomController>();
-            while (hud.Root == null || match.Tick == 0) yield return rendered;
+            // Windows 在启动最初几帧可能还没有可读的交换链。第 0 刻已记录，等首幅战场实际呈现。
+            while (hud.Root == null || match.Tick < 15 || !SplashScreen.isFinished) yield return rendered;
             yield return rendered;
             report.Width = Screen.width;
             report.Height = Screen.height;
@@ -325,17 +326,31 @@ namespace RtsDemo.Presentation
                 frame.Alpha = Label("victory-alpha");
                 frame.Bravo = Label("victory-bravo");
             }
-            var image = ScreenCapture.CaptureScreenshotAsTexture();
+            Require(Screen.width == report.Width && Screen.height == report.Height, "截图尺寸发生变化。");
+            var image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
             try
             {
-                Require(image && image.width == report.Width && image.height == report.Height, "截图尺寸异常。");
+                // 等 UI Toolkit 和战场都已渲染完毕，读取播放器本帧的显示缓冲区。
+                RenderTexture.active = null;
+                image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0, false);
+                var first = image.GetPixel(0, 0);
+                bool hasContent = false;
+                for (int y = 20; y < image.height && !hasContent; y += 40)
+                for (int x = 20; x < image.width; x += 40)
+                    if (image.GetPixel(x, y) != first) { hasContent = true; break; }
+                Require(hasContent, "末帧没有渲染内容。");
                 var png = image.EncodeToPNG();
                 Save(file, png);
                 using var sha = SHA256.Create();
                 frame.Sha256 = BitConverter.ToString(sha.ComputeHash(png)).Replace("-", "");
                 Debug.Log($"Atlas duel {report.Build} {match.Seed} {match.Match} tick={match.Tick} {file}");
             }
-            finally { UnityEngine.Object.Destroy(image); }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.Destroy(image);
+            }
         }
 
         void Save(string file, byte[] bytes)
