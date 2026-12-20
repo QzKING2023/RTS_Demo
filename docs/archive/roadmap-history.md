@@ -6,6 +6,8 @@
 
 ## 12 月 20 日的项目交接
 
+- 按本地 `f6fcdb3` 完成[第七份规格「Windows 交付复验」前置检查](../atlas-specs/windows-preflight.md)。仅核对旧记录。交火运河 3v3 两场未决，西顿地峡 4v4 整局未测，未启动正式复验。
+
 - [大部队通行和残局搜索](../atlas-specs/passage-search.md)从 `1d30147` 开始，受测代码为本地 `codex/119-integration` 的 `7746f8c`。九项受控行为和一项西顿地峡八席配置通过，原图整局待验收。[队友求援和多线调兵](../atlas-specs/allies-verification.md)的交火运河两场僵持仍未决，没有续跑。
 
 - 设计者确认[单挑决胜和重开](../atlas-specs/duel.md)通过验收。验收提交为 `d80cabe`。从 `3060f48` 出发，受测代码为本地 `codex/108-integration` 的 `7c05e68`。原图天狼星峡湾两次独立启动和各自的原配置再战均自然决胜。详见[证据与限制](../atlas-specs/duel-verification.md)和[首次完整试行](../agents/ai-verification.md#duel-trial)。下一份规格「队友求援和多线调兵」继续试行，先观察伊西斯火山口湾 2v2 和交火运河 3v3 的完整对局。
