@@ -30,6 +30,7 @@ namespace RtsDemo.AI
             internal bool Approaching;
             internal int Attackers;
             internal int LostApproaches;
+            internal bool Defended;
             internal bool Resizing => !Threat.History && Call.Kind != AtlasSupportKind.Takeover && Attackers != Call.Needed;
             internal uint SiteId;
             internal readonly AtlasSupportRoutes Routes = new();
@@ -208,6 +209,8 @@ namespace RtsDemo.AI
                 end.Reason = request.End;
                 end.Tick = c.Tick;
                 Record(c, end, default);
+                if (end.Kind == AtlasSupportKind.Mine && end.Reason == AtlasTacticalReason.NoThreat && request.Defended)
+                    RememberDefendedMine(request.SiteId, end);
             }
             requests.RemoveAll(r => r.End != AtlasTacticalReason.None);
             ReassignSectors(c, live);
@@ -314,6 +317,7 @@ namespace RtsDemo.AI
                 {
                     member.Present = true;
                     row.Phase = AtlasSupportPhase.Arrived;
+                    request.Defended = true;
                     Record(c, row, default);
                 }
             }
@@ -536,6 +540,7 @@ namespace RtsDemo.AI
             if (present)
             {
                 call.Phase = AtlasSupportPhase.OnSite;
+                request.Defended = true;
                 Record(c, call, request.Threat);
             }
         }

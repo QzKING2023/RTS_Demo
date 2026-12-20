@@ -651,5 +651,80 @@ namespace RtsDemo.Tests
             Assert.That(g.Events.Single(x => x.EventKind == AiEventKind.Support && x.Wave == call.RequestId &&
                 x.Route == (int)AtlasSupportPhase.Requested).Role, Is.EqualTo(TacticalRole.ReconSensor));
         }
+
+        [TestCase("arrived", true)]
+        [TestCase("onSite", true)]
+        [TestCase("stillVisible", false)]
+        [TestCase("noArrival", false)]
+        [TestCase("noRequest", false)]
+        [TestCase("noDeposit", false)]
+        [TestCase("expired", false)]
+        [TestCase("destroyed", false)]
+        public void OnlyARecentDefenceOfTheSameLostMineCanStartAFreshCheck(string scenario, bool expected)
+        {
+            using var g = Battle(withDeposit: scenario != "noDeposit");
+            g.Place(g.Units[2], scenario == "onSite" ? 70 : 42, 66);
+            if (scenario != "noRequest") See(g, 7, 82, 66);
+            g.Ai.Update();
+            var first = Rows<AtlasSupportEvent>(g);
+            var old = first.SingleOrDefault(x => x.Phase == AtlasSupportPhase.Requested);
+            if (scenario != "noRequest")
+            {
+                Assert.That(old.Kind, Is.EqualTo(AtlasSupportKind.Mine));
+                Assert.That(first.Single(x => x.Phase == AtlasSupportPhase.Accepted).Actor, Is.EqualTo(3u));
+                Assert.That(first.Any(x => x.Phase == AtlasSupportPhase.OnSite), Is.EqualTo(scenario == "onSite"));
+            }
+            g.Kill(7);
+            g.Step(15);
+            if (scenario != "noArrival") g.Place(g.Units[2], 78, 66);
+            else g.Place(g.Units[1], 86, 66);
+            g.Ai.Update();
+            var ended = Rows<AtlasSupportEvent>(g);
+            if (scenario != "noRequest")
+            {
+                var end = ended.Single(x => x.Phase == AtlasSupportPhase.Closed);
+                Assert.That((end.RequestId, end.Reason), Is.EqualTo((old.RequestId, AtlasTacticalReason.NoThreat)));
+                Assert.That(ended.Any(x => x.Phase == AtlasSupportPhase.Arrived),
+                    Is.EqualTo(scenario != "onSite" && scenario != "noArrival"));
+            }
+
+            // 求援已经结束。原采矿机仍在时队友撤回，原席又值守了一轮。
+            if (scenario == "destroyed") g.Kill(4);
+            g.Step(15);
+            g.Place(g.Units[1], 18, 26);
+            g.Place(g.Units[2], 42, 66);
+            g.Ai.Update();
+            Assert.That(Rows<AtlasSupportEvent>(g).Any(x => x.Kind == AtlasSupportKind.Takeover), Is.False);
+            g.Kill(3);
+            g.Step(15);
+            if (scenario == "stillVisible") g.Place(g.Units[2], 70, 66);
+            if (scenario == "expired")
+            {
+                var state = g.State;
+                state.Tick = old.ExpiresTick - 1;
+                g.Manager.SetComponentData(g.Match, state);
+            }
+            g.Ai.Update();
+            var rows = Rows<AtlasSupportEvent>(g);
+            var tasks = rows.Where(x => x.Kind == AtlasSupportKind.Takeover &&
+                x.Phase == AtlasSupportPhase.Requested).ToArray();
+            Assert.That(tasks.Count(x => x.Site.Equals(new float2(74, 26))), Is.EqualTo(1));
+            var mine = tasks.Where(x => x.Site.Equals(new float2(74, 66))).ToArray();
+            Assert.That(mine.Length, Is.EqualTo(expected ? 1 : 0), "曾经守住的矿区失去视野时，应允许另行察看。");
+            if (!expected) return;
+            var check = mine.Single();
+            Assert.That((check.PreviousOwner, check.ParentId, check.Site, check.Role),
+                Is.EqualTo((old.Requester, old.RequestId, old.Site, TacticalRole.ReconSensor)));
+            Assert.That(check.Requester, Is.Not.EqualTo(old.Requester));
+            Assert.That(check.OpenedTick, Is.EqualTo(g.State.Tick + 1));
+            Assert.That(check.ExpiresTick, Is.EqualTo(check.OpenedTick + AtlasSupport.LifetimeTicks));
+            Assert.That(rows.Any(x => x.RequestId == old.RequestId || x.Seat == old.Requester), Is.False);
+            Assert.That(rows.Single(x => x.Phase == AtlasSupportPhase.Accepted).RequestId, Is.EqualTo(check.RequestId));
+            Assert.That(rows.Any(x => x.Phase == AtlasSupportPhase.Arrived || x.Phase == AtlasSupportPhase.OnSite), Is.False);
+            var announcement = g.Events.Single(x => x.EventKind == AiEventKind.Support &&
+                x.Wave == check.RequestId && x.Route == (int)AtlasSupportPhase.Requested);
+            Assert.That((announcement.HistoricalIntel, announcement.IntelMask, announcement.IntelPosition),
+                Is.EqualTo((true, IntelMask.None, old.Site)));
+        }
     }
 }
