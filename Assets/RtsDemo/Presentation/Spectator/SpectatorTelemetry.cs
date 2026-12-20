@@ -701,29 +701,40 @@ namespace RtsDemo.Presentation
         {
             var phase = (AtlasSupportPhase)entry.Route;
             var detail = FormattableString.Invariant($"Request {entry.Wave} · ");
-            if (phase == AtlasSupportPhase.Requested)
+            var support = entry.Support;
+            if (phase is AtlasSupportPhase.Requested or AtlasSupportPhase.Updated)
             {
-                string site = entry.Reason switch
+                string site = support.Kind switch
                 {
-                    AtlasTacticalReason.HomeThreat => "Core",
-                    AtlasTacticalReason.FactoryThreat => "Factory",
-                    AtlasTacticalReason.MineThreat => "Mine",
-                    _ => "Sector"
+                    AtlasSupportKind.Core => "Core",
+                    AtlasSupportKind.Factory => "Factory",
+                    AtlasSupportKind.Mine => "Mine",
+                    _ => $"Take over S{support.PreviousOwner + 1}" +
+                        (support.ParentId > 0 ? $" (request {support.ParentId})" : "")
                 };
+                if (phase == AtlasSupportPhase.Updated) detail += "Updated · ";
                 string role = entry.Role switch
                 {
                     TacticalRole.AAInterceptor => "air defence",
                     TacticalRole.AntiSub => "anti-sub",
+                    TacticalRole.ReconSensor => "recon",
                     _ => "frontline"
                 };
-                string until = PreciseClock((entry.Tick + AtlasSupport.LifetimeTicks) / (double)MatchState.TickRate);
+                string until = PreciseClock(support.ExpiresTick / (double)MatchState.TickRate);
                 string seen = PreciseClock(entry.ObservedTick / (double)MatchState.TickRate);
+                string source = entry.HistoricalIntel ? "Known sector" : "Visual";
+                string units = support.Needed == 1 ? "unit" : "units";
                 return detail + FormattableString.Invariant(
-                    $"{site} ({entry.TargetCell.x}, {entry.TargetCell.y}) · Need 1 {role} unit until {until} · Visual {seen}");
+                    $"{site} ({entry.TargetCell.x}, {entry.TargetCell.y}) · Need {support.Needed} {role} {units} until {until} · {source} {seen}");
             }
             detail += phase == AtlasSupportPhase.OnSite ? "On site" : phase.ToString();
             if ((entry.ValidFields & AiEventFields.Actor) != 0)
                 detail += FormattableString.Invariant($" · Unit {entry.ActorSimId} · X {entry.Position.x:0.#} Z {entry.Position.y:0.#}");
+            if (phase == AtlasSupportPhase.Accepted)
+                detail += $" · ETA {PreciseClock(support.EstimatedTick / (double)MatchState.TickRate)}";
+            if (phase is AtlasSupportPhase.Accepted or AtlasSupportPhase.Declined)
+                detail += FormattableString.Invariant($" · {support.Available} available, {support.Retained} retained");
+            if (entry.Reason == AtlasTacticalReason.OtherFront) reason = "A more urgent request";
             if (phase is AtlasSupportPhase.Withdrawn or AtlasSupportPhase.Declined or AtlasSupportPhase.Released or AtlasSupportPhase.Closed)
                 detail += $" · {reason}";
             return detail;

@@ -1,0 +1,106 @@
+using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Mathematics;
+
+namespace RtsDemo.AI
+{
+    public sealed partial class AtlasSupport
+    {
+        // 只保存上轮本队看过的友军防区和公开请求号。出局公告只提供存活变化。
+        readonly List<(byte Owner, float2 Site, uint Seen, int Parent, bool Mine)> knownSectors = new();
+
+        void ReassignSectors(DoctrineContext c, int live)
+        {
+            foreach (var sector in knownSectors)
+            {
+                if ((live & (1 << sector.Owner)) != 0) continue;
+
+                // 由仍在场的友军提出检查任务。发起席可以自己出兵，其他幸存席也可以应答。
+                AtlasDispatch issuer = null;
+                (bool, float, byte) Rank(AtlasDispatch d) => (d.HomeAtRisk,
+                    math.distancesq(d.Context.Center(d.Context.Observation.Home), sector.Site), d.Context.Seat.SeatIndex);
+                foreach (var d in pending)
+                    if (issuer == null || Rank(d).CompareTo(Rank(issuer)) < 0) issuer = d;
+
+                // 出局后只有曾经发现的矿点仍有开采价值。不能从地形数据补出未知矿点。
+                if (sector.Mine && !issuer.Context.Observation.Influence.KnownDeposits.Contains(c.Cell(sector.Site)))
+                    continue;
+                var seat = issuer.Context.Seat;
+                var request = new Request
+                {
+                    Call = new AtlasSupportEvent
+                    {
+                        Team = seat.TeamIndex, Requester = seat.SeatIndex, Seat = seat.SeatIndex,
+                        PreviousOwner = sector.Owner, ParentId = sector.Parent,
+                        Tick = c.Tick, OpenedTick = c.Tick, ObservedTick = sector.Seen, PositionTick = sector.Seen,
+                        ExpiresTick = c.Tick + LifetimeTicks, Needed = 1, Ordinal = -1,
+                        Kind = AtlasSupportKind.Takeover, Phase = AtlasSupportPhase.Requested,
+                        Site = sector.Site, Position = sector.Site, Goal = c.Cell(sector.Site)
+                    }
+                };
+                RecheckSector(issuer, request);
+                if (request.End != AtlasTacticalReason.None) continue;
+                request.Call.RequestId = ++nextId;
+                requests.Add(request);
+                Record(issuer.Context, request.Call, request.Threat);
+            }
+
+            knownSectors.Clear();
+            foreach (var unit in c.Allies)
+            {
+                bool mine = unit.Definition.Economy.ExtractionRate > 0;
+                if (!unit.Definition.Identity.IsCommandCore && !mine) continue;
+                var previous = requests.Find(r => r.SiteId == unit.Id && !r.Threat.History);
+                if (mine && previous == null) continue;
+                knownSectors.Add((unit.Seat, unit.Pose.Position, c.Tick - 1, previous?.Call.RequestId ?? 0, mine));
+            }
+        }
+
+        // 核实失去视野的防区时不指定敌人，能看清现场的空中成员也可以承担。
+        static bool CanCheckSector(FriendlyUnit unit) => unit.Definition.Combat.OpticalRange > 0;
+
+        static void RecheckSector(AtlasDispatch observer, Request request)
+        {
+            var c = observer.Context;
+            ref var call = ref request.Call;
+            if (c.Tick >= call.ExpiresTick)
+            {
+                request.End = AtlasTacticalReason.Expired;
+                return;
+            }
+
+            // 现场若还有目视威胁就按当前目标接战。没有目视时只检查原防区，不追踪失联的敌人。
+            float nearest = float.PositiveInfinity;
+            foreach (var contact in observer.Contacts)
+            {
+                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
+                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                float distance = math.distance(contact.Position, call.Site);
+                if (distance >= nearest || distance > enemy.Weapon.Range + AtlasSupportRoutes.Radius * c.Map.Value.CellSize)
+                    continue;
+                nearest = distance;
+                request.Threat = contact;
+                request.Approaching = distance > enemy.Weapon.Range;
+                call.ObservedTick = contact.ObservedTick;
+                call.Role = DefenceRole(enemy.Identity.Domain);
+                call.Reason = AtlasTacticalReason.OpticalContact;
+            }
+            if (math.isfinite(nearest)) return;
+            if (c.Observation.Influence.Visible(call.Goal, c.Tick))
+            {
+                request.End = AtlasTacticalReason.NoThreat;
+                return;
+            }
+            request.Approaching = true;
+            request.Threat = new AtlasTacticalObservation
+            {
+                Seat = call.Seat, Tick = c.Tick, ObservedTick = call.PositionTick, Position = call.Site, History = true
+            };
+            call.Role = TacticalRole.ReconSensor;
+            call.ObservedTick = call.PositionTick;
+            call.Reason = AtlasTacticalReason.LastSeen;
+        }
+    }
+}
