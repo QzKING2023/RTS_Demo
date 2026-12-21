@@ -23,34 +23,18 @@ namespace RtsDemo.Presentation
         internal static void InstallCatalog(EntityManager manager, UnitCatalogAsset authored,
             ref BlobAssetReference<UnitCatalogBlob> blob, ref Entity entity)
         {
-            UnitCatalogAsset owned = null;
-            UnitCatalogAsset augmented = null;
-            UnitDefinitionAsset[] generated = null;
-            int firstGenerated = 0;
+            var source = authored != null ? authored : UnitRosterFactory.CreateDefaultCatalog();
             try
             {
-                if (authored == null)
-                {
-                    owned = UnitRosterFactory.CreateDefaultCatalog();
-                    blob = UnitCatalogBlob.Create(owned, Allocator.Persistent);
-                }
-                else
-                {
-                    augmented = ScriptableObject.CreateInstance<UnitCatalogAsset>();
-                    firstGenerated = authored.Definitions.Length;
-                    generated = UnitRosterFactory.WithEconomyDefinitions(authored.Definitions);
-                    augmented.Definitions = generated;
-                    blob = UnitCatalogBlob.Create(augmented, Allocator.Persistent);
-                }
+                blob = UnitCatalogBlob.Create(source, Allocator.Persistent);
             }
             finally
             {
-                if (generated != null)
-                    for (int i = firstGenerated; i < generated.Length; i++) Release(generated[i]);
-                if (owned != null)
-                    foreach (var definition in owned.Definitions) Release(definition);
-                Release(augmented);
-                Release(owned);
+                if (authored == null)
+                {
+                    foreach (var definition in source.Definitions) Release(definition);
+                    Release(source);
+                }
             }
 
             entity = manager.CreateEntity(typeof(UnitCatalogSingleton));

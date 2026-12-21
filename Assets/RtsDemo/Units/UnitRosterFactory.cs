@@ -1,6 +1,5 @@
 using RtsDemo.Core;
 using UnityEngine;
-using System.Collections.Generic;
 
 namespace RtsDemo.Units
 {
@@ -11,32 +10,23 @@ namespace RtsDemo.Units
         {
             var catalog = ScriptableObject.CreateInstance<UnitCatalogAsset>();
             catalog.name = "Default Unit Catalog";
-            catalog.Definitions = new[]
+            var units = AtlasRoster.Create();
+            units.AddRange(new[]
             {
-                Create(101, "Commander", Faction.Atlas, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.Experimental, core: true),
-                Create(102, "Bastion", Faction.Atlas, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.T2),
-                Create(103, "Broadside", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.IndirectArtillery, TechTier.T3),
-                Create(104, "Sounder", Faction.Atlas, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T2, turret: false),
-                Create(105, "Picket", Faction.Atlas, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T1, turret: false),
-                Create(111, "Linebacker", Faction.Atlas, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1),
-                Create(112, "Outrider", Faction.Atlas, CombatDomain.Land, TacticalRole.MobileRaid, TechTier.T1),
-                Create(113, "Surveyor", Faction.Atlas, CombatDomain.Land, TacticalRole.ReconSensor, TechTier.T1, turret: false),
-                Create(114, "Cutter", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.MobileRaid, TechTier.T1),
-                Create(115, "Hammer", Faction.Atlas, CombatDomain.Land, TacticalRole.IndirectArtillery, TechTier.T2),
-                Create(116, "Flakguard", Faction.Atlas, CombatDomain.Land, TacticalRole.AAInterceptor, TechTier.T2),
-                Create(117, "Depthguard", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.AntiSub, TechTier.T2),
-                Create(118, "Taskmaster", Faction.Atlas, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.T3),
-                Create(119, "Ironclad", Faction.Atlas, CombatDomain.SeaSurface, TacticalRole.HeavyBreacher, TechTier.T3),
-                Create(120, "Undertow", Faction.Atlas, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T3, turret: false),
-                Create(121, "Osprey", Faction.Atlas, CombatDomain.Air, TacticalRole.ReconSensor, TechTier.T3, turret: false),
-                Create(122, "Colossus", Faction.Atlas, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.Experimental),
-
                 Create(201, "Prime Core", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.Experimental, core: true),
                 Create(202, "Prism", Faction.Lattice, CombatDomain.Land, TacticalRole.ReconSensor, TechTier.T1, turret: false),
                 Create(203, "Tangent", Faction.Lattice, CombatDomain.SeaSurface, TacticalRole.MobileRaid, TechTier.T2),
                 Create(204, "Vector", Faction.Lattice, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T3, turret: false),
                 Create(205, "Apex", Faction.Lattice, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T2),
 
+                Support(206, "Engineer", Faction.Lattice, false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 }),
+                Support(207, "Mass Extractor", Faction.Lattice, true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 }),
+                Support(208, "War-Gate", Faction.Lattice, true, new EconomyProfile { BuildPower = 2, WorkRange = 12 }),
+                Support(209, "Generator", Faction.Lattice, true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 }),
+                Support(210, "Shield Generator", Faction.Lattice, true, new EconomyProfile
+                {
+                    EnergyUpkeep = 10, ShieldRadius = 8, ShieldHealth = 300, ShieldRecharge = 60, ShieldCooldownTicks = 90
+                }),
                 Create(211, "Sub-Core", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T2, turret: false),
                 Create(212, "Colonizer Pod", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T2, turret: false),
                 Create(213, "Lattice Relay", Faction.Lattice, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false),
@@ -50,61 +40,34 @@ namespace RtsDemo.Units
                 Create(303, "Breaker", Faction.Amalgam, CombatDomain.SeaSurface, TacticalRole.HeavyBreacher, TechTier.T3),
                 Create(304, "Feelers", Faction.Amalgam, CombatDomain.Submerged, TacticalRole.ReconSensor, TechTier.T2, turret: false),
                 Create(305, "Sporewing", Faction.Amalgam, CombatDomain.Air, TacticalRole.IndirectArtillery, TechTier.T3),
+                Support(307, "Siphon Cyst", Faction.Amalgam, true, new EconomyProfile { ExtractionRate = 4 }),
                 Create(309, "Skysnare", Faction.Amalgam, CombatDomain.Air, TacticalRole.AAInterceptor, TechTier.T1, turret: false),
                 Create(310, "Deepmaw", Faction.Amalgam, CombatDomain.Submerged, TacticalRole.AntiSub, TechTier.T2, turret: false),
                 Create(311, "Lobe Guard", Faction.Amalgam, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false),
                 Create(312, "Bloom Titan", Faction.Amalgam, CombatDomain.Land, TacticalRole.HeavyBreacher, TechTier.Experimental)
-            };
-            catalog.Definitions = WithEconomyDefinitions(catalog.Definitions);
+            });
+            catalog.Definitions = units.ToArray();
             return catalog;
         }
 
-        // Existing authored rosters can opt into the default economy units without rewriting their assets.
-        public static UnitDefinitionAsset[] WithEconomyDefinitions(UnitDefinitionAsset[] authored)
+        private static UnitDefinitionAsset Support(ushort id, string name, Faction faction, bool structure, EconomyProfile economy)
         {
-            var units = new List<UnitDefinitionAsset>(authored);
-            foreach (Faction faction in new[] { Faction.Atlas, Faction.Lattice, Faction.Amalgam })
+            var unit = Create(id, name, faction, CombatDomain.Land, TacticalRole.DirectFrontline, TechTier.T1, turret: false);
+            unit.Chassis.IsStructure = structure;
+            unit.Combat.MoveSpeed = structure ? 0 : 4;
+            unit.Chassis.IsSiphonCyst = id == 307;
+            if (faction == Faction.Lattice)
             {
-                int first = 106 + 100 * (int)faction;
-                if (faction == Faction.Amalgam)
-                {
-                    Add(307, "Siphon Cyst", true, new EconomyProfile { ExtractionRate = 4 });
-                    continue;
-                }
-                Add(first, "Engineer", false, new EconomyProfile { BuildPower = 1, WorkRange = 8, ReclaimRate = 6 });
-                Add(first + 1, "Mass Extractor", true, new EconomyProfile { ExtractionRate = 4, MassStorage = 100 });
-                Add(first + 2, faction == Faction.Atlas ? "Universal Factory" : faction == Faction.Lattice ? "War-Gate" : "Factory", true,
-                    new EconomyProfile { BuildPower = 2, WorkRange = 12 });
-                Add(first + 3, "Generator", true, new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 });
-                Add(first + 4, "Shield Generator", true, new EconomyProfile
-                {
-                    EnergyUpkeep = 10, ShieldRadius = 8, ShieldHealth = 300,
-                    ShieldRecharge = 60, ShieldCooldownTicks = 90
-                });
-
-                void Add(int id, string name, bool structure, EconomyProfile economy)
-                {
-                    if (units.Exists(unit => unit.UnitId == id)) return;
-                    var unit = Create((ushort)id, name, faction, CombatDomain.Land, TacticalRole.DirectFrontline,
-                        TechTier.T1, turret: false);
-                    unit.Chassis.IsStructure = structure;
-                    unit.Chassis.IsUniversalFactory = id == 108;
-                    unit.Combat.MoveSpeed = structure ? 0 : 4;
-                    unit.Chassis.IsSiphonCyst = id == 307;
-                    if (faction == Faction.Lattice)
-                    {
-                        unit.Chassis.Hover = !structure;
-                        unit.Chassis.NodeKind = id == 208 ? LatticeNodeKind.WarGate :
-                            structure ? LatticeNodeKind.Facility : LatticeNodeKind.None;
-                    }
-                    unit.Weapon = default;
-                    unit.Economy = economy;
-                    units.Add(unit);
-                }
+                unit.Chassis.Hover = !structure;
+                unit.Chassis.NodeKind = id == 208 ? LatticeNodeKind.WarGate :
+                    structure ? LatticeNodeKind.Facility : LatticeNodeKind.None;
             }
-            return units.ToArray();
+            unit.Weapon = default;
+            unit.Economy = economy;
+            return unit;
         }
 
+        // 晶格网络和融聚母群暂时沿用既有参数。阿特拉斯由 AtlasRoster 逐款定价。
         private static UnitDefinitionAsset Create(ushort id, string name, Faction faction, CombatDomain domain,
             TacticalRole role, TechTier tier, bool core = false, bool turret = true)
         {
@@ -134,9 +97,7 @@ namespace RtsDemo.Units
                 BuildTime = 6 * rank,
                 OpticalRange = recon ? 18 : 10,
                 RadarRange = recon || core ? 26 : 0,
-                SonarRange = sonar ? 20 : 0,
-                DetonationDamage = id == 101 ? 450f : 0,
-                DetonationRadius = id == 101 ? 7f : 0
+                SonarRange = sonar ? 20 : 0
             };
             if (core) definition.Economy = new EconomyProfile { BuildPower = 2, WorkRange = 10 };
             bool torpedo = role == TacticalRole.AntiSub;
@@ -146,9 +107,9 @@ namespace RtsDemo.Units
                 {
                     TargetDomains = aa ? CombatDomainMask.Air : CombatDomainMask.SeaSurface | (torpedo ? CombatDomainMask.Submerged : CombatDomainMask.Land),
                     Waterborne = torpedo,
-                    Mode = id == 102 || role == TacticalRole.IndirectArtillery ? WeaponMode.Indirect : WeaponMode.Direct,
+                    Mode = role == TacticalRole.IndirectArtillery ? WeaponMode.Indirect : WeaponMode.Direct,
                     Range = 16, Speed = 18, Gravity = aa || torpedo ? 0 : 16, Damage = 95,
-                    SplashRadius = id == 102 ? 2 : 0, TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
+                    TurnRate = 6, MuzzleHeight = .7f, ReloadTicks = 18
                 };
             if (id == 301)
             {
@@ -164,21 +125,6 @@ namespace RtsDemo.Units
                 definition.Weapon.Damage = 190;
                 definition.Weapon.ReloadTicks = 30;
                 definition.Weapon.SplashRadius = 2;
-            }
-            if (id >= 111 && id <= 122)
-            {
-                definition.Weapon.Speed = torpedo ? 22 : 32;
-                definition.Weapon.Range = role == TacticalRole.IndirectArtillery ? 26 : id == 122 ? 22 : 16;
-                definition.Weapon.Damage = role == TacticalRole.ReconSensor ? 25 : 45 + 25 * rank;
-                definition.Weapon.ReloadTicks = role == TacticalRole.IndirectArtillery || id == 122 ? 30 : 18;
-                if (role == TacticalRole.MobileRaid) definition.Combat.MoveSpeed = 6f;
-                if (id == 122)
-                {
-                    definition.Chassis.ChassisRadius = 2f;
-                    definition.Combat.MoveSpeed = 2f;
-                    definition.Combat.MaxHealth *= 2f;
-                    definition.Weapon.SplashRadius = 2f;
-                }
             }
             if (faction == Faction.Lattice)
             {
@@ -222,8 +168,8 @@ namespace RtsDemo.Units
             {
                 CombatDomain.Land => HeightBand.Ground,
                 CombatDomain.SeaSurface => HeightBand.SeaSurface,
-                CombatDomain.Air => id is 105 or 309 ? HeightBand.LowAir : HeightBand.HighAir,
-                CombatDomain.Submerged => id is 104 or 304 ? HeightBand.Shallow : HeightBand.Deep,
+                CombatDomain.Air => id == 309 ? HeightBand.LowAir : HeightBand.HighAir,
+                CombatDomain.Submerged => id == 304 ? HeightBand.Shallow : HeightBand.Deep,
                 _ => HeightBand.Unspecified
             };
             return new UnitSpace

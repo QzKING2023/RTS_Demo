@@ -264,6 +264,16 @@ namespace RtsDemo.Presentation
                     anchor = MapSymmetryTransform.Apply(map.Symmetry, map.Size, anchor);
                 if (!catalog.Value.TryGetCommandCore(seat.Faction, out var core))
                     throw new InvalidOperationException($"Catalog has no command core for {seat.Faction}.");
+                bool ordinaryAtlas = !large && seat.Faction == Faction.Atlas;
+                if (ordinaryAtlas)
+                {
+                    if (core.Identity.UnitId != 175 || core.Identity.Tier != TechTier.T1 || !core.Identity.IsStructure)
+                        throw new InvalidOperationException("Atlas requires a T1 Core Base (175).");
+                    if (!catalog.Value.TryGetById(106, out var engineer) || engineer.Identity.Faction != Faction.Atlas ||
+                        engineer.Identity.Tier != TechTier.T1 || engineer.Identity.IsStructure || !engineer.Identity.IsAmphibious ||
+                        engineer.Economy.BuildPower <= 0)
+                        throw new InvalidOperationException("Atlas requires a T1 Amphibious Engineer (106).");
+                }
                 bool usesEnergy = seat.Faction != Faction.Amalgam;
                 setup.Seats[next++] = new SeatSetup
                 {
