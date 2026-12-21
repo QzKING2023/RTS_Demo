@@ -35,6 +35,7 @@ namespace RtsDemo.AI
             {
                 if ((sight.Mask & IntelMask.Optical) == 0 || sight.Health <= 0 ||
                     math.lengthsq(sight.Velocity) > .0001f || d.Memory.GuardedTargets.Contains(c.Cell(sight.Position)) ||
+                    d.Memory.PursuitProgress?.Paused(c.Cell(sight.Position), c.Tick) == true ||
                     !c.Catalog.Value.TryGetById(sight.UnitId, out var core) || !core.Identity.IsCommandCore) continue;
 
                 var engagement = engagements.Find(e => math.all(e.Position == sight.Position));
