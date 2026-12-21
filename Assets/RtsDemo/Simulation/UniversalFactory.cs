@@ -17,6 +17,9 @@ namespace RtsDemo.Simulation
         // 旧挂件、原订单和已付进度在改装结束之前仍然有效。
         public FactoryRetoolCommand PendingRetool;
         public byte RetoolTicksRemaining;
+        public WorkStatus RetoolOrderStatus;
+        // 按物质、能量的顺序记录原订单停摆原因。
+        public bool2 RetoolStalls;
         public readonly bool Retooling => RetoolTicksRemaining > 0;
     }
 
@@ -45,8 +48,7 @@ namespace RtsDemo.Simulation
         InvalidUpgrade, DuplicateOrder, InvalidProduct, InvalidPlacement, ModuleMismatch
     }
 
-    // Optional, per settlement. Preserve command order and the exact newly created
-    // order before payment, delivery or destruction can change its state.
+    // 先按指令顺序回报受理结果。跨挂件指令在改装结束时才追加新订单的扣费前快照。
     [InternalBufferCapacity(0)]
     public struct FactoryRetoolReceipt : IBufferElementData
     {
@@ -69,6 +71,7 @@ namespace RtsDemo.Simulation
     public struct RetoolResult
     {
         public float Progress, RetainedMass, RetainedEnergy, LostMass, LostEnergy;
+        public double RetainedWork;
     }
 
     public static class UniversalFactoryMath
@@ -86,29 +89,33 @@ namespace RtsDemo.Simulation
 
         public static RetoolResult QuoteRetool(in WorkOrder prior, in UnitDefinitionBlob target, bool usesEnergy)
         {
-            float mass = 0, energy = 0;
-            if (prior.Kind == WorkKind.Production && prior.Status == WorkStatus.Active)
-            {
-                mass = prior.InvestedMass;
-                energy = prior.InvestedEnergy;
-            }
-            return ComputeRetool(mass, energy, target.Combat.MassCost, usesEnergy ? target.Combat.EnergyCost : 0);
+            if (prior.Kind != WorkKind.Production || prior.Status > WorkStatus.Paused || prior.Progress >= 1)
+                return default;
+            return ComputeRetool(prior.InvestedMass, prior.InvestedEnergy, target.Combat.MassCost,
+                usesEnergy ? target.Combat.EnergyCost : 0, prior.CompletedWork, target.Combat.BuildTime);
         }
 
         public static RetoolResult ComputeRetool(float investedMass, float investedEnergy,
-            float newMassCost, float newEnergyCost)
+            float newMassCost, float newEnergyCost) =>
+            ComputeRetool(investedMass, investedEnergy, newMassCost, newEnergyCost, 0, 0);
+
+        private static RetoolResult ComputeRetool(float investedMass, float investedEnergy,
+            float newMassCost, float newEnergyCost, double completedWork, float newWork)
         {
-            float massRatio = newMassCost > 0 ? investedMass / newMassCost : 1f;
-            float energyRatio = newEnergyCost > 0 ? investedEnergy / newEnergyCost : 1f;
-            float progress = math.saturate(math.min(massRatio, energyRatio));
-            if (progress >= 1f - 1e-6f) progress = 1f;
-            float retainedMass = progress * newMassCost;
-            float retainedEnergy = progress * newEnergyCost;
+            // 以三项实际投入为上限。工作量独立保存，避免来回转产时用显示进度反推投入。
+            double massRatio = newMassCost > 0 ? (double)investedMass / newMassCost : 1;
+            double energyRatio = newEnergyCost > 0 ? (double)investedEnergy / newEnergyCost : 1;
+            // 与逐步生产的完工判断一致，吸收工作量逐步相加的浮点误差。
+            double workRatio = completedWork + 1e-8 >= newWork ? 1 : completedWork / newWork;
+            double progress = math.saturate(math.min(workRatio, math.min(massRatio, energyRatio)));
+            float retainedMass = (float)(progress * newMassCost);
+            float retainedEnergy = (float)(progress * newEnergyCost);
             return new RetoolResult
             {
-                Progress = progress,
+                Progress = progress >= 1 ? 1 : math.min(.99999994f, (float)progress),
                 RetainedMass = retainedMass,
                 RetainedEnergy = retainedEnergy,
+                RetainedWork = progress >= 1 ? newWork : math.min(completedWork, progress * newWork),
                 LostMass = math.max(0f, investedMass - retainedMass),
                 LostEnergy = math.max(0f, investedEnergy - retainedEnergy)
             };
