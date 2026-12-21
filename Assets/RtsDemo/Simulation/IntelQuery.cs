@@ -15,26 +15,29 @@ namespace RtsDemo.Simulation
             range > 0 && math.distancesq(from.xz,to.xz) <= range * range &&
             !MapQuery.IsBallisticPathBlocked(ref map,from,to-from,0,1);
 
-        // 完工建筑的基础目视独立于耗电探测设备。工地不能提供任何视野。
+        // 完工建筑和阿特拉斯机动单位的基础光学不依赖供电。工地没有视野。
         public readonly struct SurfaceSight
         {
             public readonly float3 Origin;
             public readonly float Range;
             public readonly bool WaterOnly;
-            readonly float underwaterRange;
+            readonly float underwaterRange, shallowRange;
 
             public SurfaceSight(in UnitDefinitionBlob unit, float3 origin, bool site, bool offline)
             {
                 Origin = origin;
                 WaterOnly = unit.Identity.Domain == CombatDomain.Submerged;
-                float range = site || offline && !unit.Identity.IsStructure ? 0 : unit.Combat.OpticalRange;
+                bool needsPower = !unit.Identity.IsStructure && unit.Identity.Faction != Faction.Atlas;
+                float range = site || offline && needsPower ? 0 : unit.Combat.OpticalRange;
                 underwaterRange = WaterOnly ? range : 0;
+                shallowRange = unit.Identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air
+                    ? range * .5f : underwaterRange;
                 Range = !WaterOnly ? range : unit.Space.Band == HeightBand.Shallow ? range * .5f : 0;
             }
 
-            internal float RangeFor(CombatDomain target) => target switch
+            internal float RangeFor(CombatDomain target, HeightBand band) => target switch
             {
-                CombatDomain.Submerged => underwaterRange,
+                CombatDomain.Submerged => band == HeightBand.Shallow ? shallowRange : underwaterRange,
                 CombatDomain.Land when WaterOnly => 0,
                 _ => Range
             };
@@ -47,6 +50,14 @@ namespace RtsDemo.Simulation
                 var target = new float3(position.x, math.max(height, map.WaterY) + .5f, position.y);
                 return OpticalVisible(ref map, Origin, target, Range);
             }
+        }
+
+        // 声呐按海平面的水平线段逐格查干地。深水鱼雷撞到浅滩海床时，声呐仍可穿过。
+        static bool ContinuousWater(ref MapBlueprintBlob map, float2 from, float2 to)
+        {
+            float3 origin = new(from.x, map.WaterY, from.y);
+            float3 segment = new(to.x - from.x, 0, to.y - from.y);
+            return !MapQuery.TryGetBallisticTerrainHit(ref map, origin, segment, 0, 1, true, out _);
         }
 
         internal static void Merge(BlobAssetReference<MapBlueprintBlob> map, SpatialGrid team0, SpatialGrid team1, NativeList<Body> bodies,
@@ -94,13 +105,15 @@ namespace RtsDemo.Simulation
                         {
                             var sight = new SurfaceSight(observer.Def, observer.Center,
                                 observer.Building.IsSite, observer.SensorsOffline);
-                            if (OpticalVisible(ref Map.Value, observer.Center, target.Center, sight.RangeFor(domain)))
+                            if (OpticalVisible(ref Map.Value, observer.Center, target.Center, sight.RangeFor(domain, target.Def.Space.Band)))
                                 echo.Mask |= IntelMask.Optical;
                         }
                         if (!observer.SensorsOffline && domain != CombatDomain.Submerged && stats.RadarRange > 0 && distance <= stats.RadarRange)
                             echo.Mask |= IntelMask.Radar;
                         if (!observer.SensorsOffline && (domain == CombatDomain.Submerged || domain == CombatDomain.SeaSurface) &&
-                            stats.SonarRange > 0 && distance <= stats.SonarRange) echo.Mask |= IntelMask.Sonar;
+                            (echo.Mask & IntelMask.Sonar) == 0 && stats.SonarRange > 0 && distance <= stats.SonarRange &&
+                            ContinuousWater(ref Map.Value, observer.Pose.Position, target.Pose.Position))
+                            echo.Mask |= IntelMask.Sonar;
                         if (echo.Mask == 0) continue;
                         echo.Position = target.Pose.Position;
                         echo.Velocity = (echo.Position-target.StartPosition)*MatchState.TickRate;

@@ -35,10 +35,27 @@ namespace RtsDemo.Simulation
         // exact boundary is legal. Band order stays fixed even on high terrain.
         public bool VerticallySeparated(in UnitOccupancy other)
         {
+            if (AircraftAndSurface(other)) return AboveLimit <= other.BelowLimit || other.AboveLimit <= BelowLimit;
             if (Domain is not (CombatDomain.Air or CombatDomain.Submerged) ||
                 space.Band == other.space.Band) return false;
             bool lower = space.Band is HeightBand.LowAir or HeightBand.Deep;
             return lower ? AboveLimit <= other.BelowLimit : other.AboveLimit <= BelowLimit;
+        }
+
+        bool AircraftAndSurface(in UnitOccupancy other) =>
+            Domain == CombatDomain.Air && other.Domain is CombatDomain.Land or CombatDomain.SeaSurface ||
+            other.Domain == CombatDomain.Air && Domain is CombatDomain.Land or CombatDomain.SeaSurface;
+
+        // 巨像工地和成品都按圆形底盘判定。无论谁移动，都要比较两端的实际高度和净空。
+        float ElevationAt(ref MapBlueprintBlob map, float2 position)
+        {
+            if (math.all(position == Pose.Position)) return Pose.Elevation;
+            if (Domain == CombatDomain.Air)
+                return space.Band == HeightBand.LowAir
+                    ? FlightPlacement.LowCenterY(ref map, flight, position) : Pose.Elevation;
+            if (Domain == CombatDomain.SeaSurface || !MapQuery.TryGetSurfaceHeight(ref map, position, out float terrain))
+                return Pose.Elevation;
+            return terrain + space.HalfHeight;
         }
 
         float AboveLimit => Pose.TopY(space) + space.ClearanceAbove;
@@ -52,18 +69,14 @@ namespace RtsDemo.Simulation
             float2 otherStart, out float2 blockedAt)
         {
             blockedAt = default;
-            if (!DomainMovement.SharesMovementPlane(Domain, other.Domain))
+            bool crossDomain = AircraftAndSurface(other);
+            if (!DomainMovement.SharesMovementPlane(Domain, other.Domain) && !crossDomain) return false;
+            if (crossDomain && !(other.ReservesLowAir && space.Band == HeightBand.LowAir))
             {
-                if (Domain != CombatDomain.Air || other.buildingSide == 0) return false;
-                // 低空机不能钻进已经锁定的起降通道。其余时间只避让实际高度相交的建筑。
-                if (!other.ReservesLowAir || space.Band != HeightBand.LowAir)
-                {
-                    float endY = space.Band == HeightBand.LowAir
-                        ? FlightPlacement.LowCenterY(ref map, flight, destination) : Pose.Elevation;
-                    if (other.AboveLimit <= math.min(BelowLimit, endY - space.HalfHeight - space.ClearanceBelow) ||
-                        other.BelowLimit >= math.max(AboveLimit, endY + space.HalfHeight + space.ClearanceAbove))
-                        return false;
-                }
+                float rise = ElevationAt(ref map, destination) - Pose.Elevation;
+                float otherRise = other.ElevationAt(ref map, otherStart) - other.Pose.Elevation;
+                if (other.AboveLimit + math.max(0, otherRise) <= BelowLimit + math.min(0, rise) ||
+                    other.BelowLimit + math.min(0, otherRise) >= AboveLimit + math.max(0, rise)) return false;
             }
             if (other.buildingSide > 0)
             {
@@ -91,11 +104,11 @@ namespace RtsDemo.Simulation
                 exit = math.min(1, t + span);
                 if (enter >= exit) return false;
                 // Existing same-plane overlaps may separate.
-                if (t <= 0 && (space.Band == other.space.Band || Domain != CombatDomain.Air)) return false;
+                if (t <= 0 && (crossDomain || space.Band == other.space.Band || Domain != CombatDomain.Air)) return false;
             }
             else if (math.lengthsq(offset) >= radius * radius) return false;
 
-            if (Domain == CombatDomain.Air && space.Band != other.space.Band)
+            if (Domain == CombatDomain.Air && other.Domain == CombatDomain.Air && space.Band != other.space.Band)
             {
                 bool selfLow = space.Band == HeightBand.LowAir;
                 var low = selfLow ? this : other;
@@ -106,7 +119,7 @@ namespace RtsDemo.Simulation
                     low.flight.MaxSlope, ceiling, enter, exit);
                 if (!math.isfinite(enter)) return false;
             }
-            else if (VerticallySeparated(other)) return false;
+            else if (!crossDomain && VerticallySeparated(other)) return false;
             blockedAt = math.lerp(Pose.Position, destination, enter);
             return true;
         }
@@ -127,7 +140,7 @@ namespace RtsDemo.Simulation
                 return math.lengthsq(gap) < body.Radius * body.Radius;
             }
             float radius = Radius + other.Radius;
-            return DomainMovement.SharesMovementPlane(Domain, other.Domain) &&
+            return (DomainMovement.SharesMovementPlane(Domain, other.Domain) || AircraftAndSurface(other)) &&
                 math.distancesq(Pose.Position, other.Pose.Position) < radius * radius && !VerticallySeparated(other);
         }
     }
