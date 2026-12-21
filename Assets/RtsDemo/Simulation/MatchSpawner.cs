@@ -57,8 +57,8 @@ namespace RtsDemo.Simulation
                                 if (!BuildingGrid.FitsDeposit(ref map, entry.UnitId, area)) continue;
                                 BuildingGrid.SetDomain(ref placed, site.Space.Band);
                             }
-                            else if (AtlasBuilding.IsEngineer(entry.UnitId) && site.TerrainY < map.WaterY)
-                                BuildingGrid.SetDomain(ref placed, HeightBand.SeaSurface);
+                            else if (AtlasBuilding.IsEngineer(entry.UnitId))
+                                BuildingGrid.SetDomain(ref placed, site.Space.Band);
                             var candidate = new UnitOccupancy(placed, site);
                             if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose), cellSize))) continue;
                             best = distance;
@@ -120,6 +120,7 @@ namespace RtsDemo.Simulation
                 });
             }
             manager.AddBuffer<WorkOrder>(match);
+            manager.AddBuffer<AtlasDepositIntel>(match);
             manager.AddBuffer<FactoryRetoolCommand>(match);
             using (var commands = new EntityCommandBuffer(Unity.Collections.Allocator.Temp))
             {
