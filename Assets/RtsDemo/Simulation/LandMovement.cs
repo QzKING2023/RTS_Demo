@@ -69,7 +69,8 @@ namespace RtsDemo.Simulation
             if (!site.Allowed) return false;
             b.Pose.Position = actual;
             b.Pose.Elevation = site.Center.y;
-            b.Pose.HeadingRadians = math.atan2(dir.x,dir.y);
+            if (b.LeavingFactory || !LandCombatSystem.SteersIndependently(b.Def.Identity.UnitId))
+                b.Pose.HeadingRadians = math.atan2(dir.x,dir.y);
             return true;
         }
     }

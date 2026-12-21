@@ -42,7 +42,7 @@ namespace RtsDemo.Presentation
         readonly List<(int index, FactoryWork row)> pending = new();
         readonly Dictionary<uint, (AtlasTacticalReason reason, int wave)> duties = new();
         readonly Dictionary<(uint actor, AtlasTacticalReason reason, int wave, float2 site), CoreAttack> attacks = new();
-        readonly List<(Entity entity, int team, uint reload, CoreAttack row)> focused = new();
+        readonly List<(Entity entity, int team, CoreAttack row)> focused = new();
 
         Seat Owner(byte index) => Seats[index / 4 * SeatsPerTeam + index % 4];
 
@@ -74,22 +74,31 @@ namespace RtsDemo.Presentation
             }
             // 接应者走到射程内时，任务名称可能不变。核对真正生效的命令，不用任务名称推断集火。
             if (changed) ReadFocusOrders();
-            foreach (var (entity, team, reload, row) in focused)
+            foreach (var (entity, team, row) in focused)
             {
                 if (!manager.HasComponent<WeaponState>(entity) || !manager.HasComponent<LandOrder>(entity)) continue;
                 var command = manager.GetComponentData<LandOrder>(entity);
                 if (!command.FocusVisibleCore || math.any(command.CorePosition != new float2(row.X, row.Z))) continue;
                 var weapon = manager.GetComponentData<WeaponState>(entity);
-                // 只记录本刻实际开火、瞄准集火位置上的敌方已建成核心的事件。
-                if (reload == 0 || weapon.NextFireTick != Tick + reload ||
-                    !liveCores.TryGetValue(weapon.TargetId, out var target) || target.team == team ||
-                    math.any(target.position != command.CorePosition)) continue;
-                if (row.Fires++ == 0)
+                // 一座炮位的一次齐射只记一次。独立装填和停电延迟都不能伪造开火。
+                uint targetId = weapon.LastFireTick == Tick && weapon.ShotCount > 0 ? weapon.TargetId : 0;
+                for (int i = -1; i < weapon.Additional.Length; i++)
                 {
-                    row.FirstFire = Tick;
-                    row.FirstTarget = weapon.TargetId;
+                    if (i >= 0)
+                    {
+                        var mount = weapon.Additional[i];
+                        if (mount.LastFireTick != Tick || mount.ShotCount == 0) continue;
+                        targetId = mount.TargetId;
+                    }
+                    if (targetId == 0 || !liveCores.TryGetValue(targetId, out var target) || target.team == team ||
+                        math.any(target.position != command.CorePosition)) continue;
+                    if (row.Fires++ == 0)
+                    {
+                        row.FirstFire = Tick;
+                        row.FirstTarget = targetId;
+                    }
+                    row.LastFire = Tick;
                 }
-                row.LastFire = Tick;
             }
             // 实体查询的遍历顺序不属于战果。重开时按首次命令和稳定的实例编号逐行比较。
             if (Finished || Tick == Limit)
@@ -108,8 +117,6 @@ namespace RtsDemo.Presentation
             while (first < orders.Length && !orders[first].FocusVisibleCore) first++;
             if (first == orders.Length) return;
             using var entities = query.ToEntityArray(Allocator.Temp);
-            using var definitions = manager.CreateEntityQuery(ComponentType.ReadOnly<UnitCatalogSingleton>());
-            var catalog = definitions.GetSingleton<UnitCatalogSingleton>().Catalog;
             for (int i = first; i < orders.Length; i++)
             {
                 if (!orders[i].FocusVisibleCore) continue;
@@ -130,8 +137,7 @@ namespace RtsDemo.Presentation
                     attacks.Add(key, row);
                     Owner(owner.SeatIndex).CoreAttacks.Add(row);
                 }
-                uint reload = (uint)catalog.Value.GetByIndex(unit.CatalogIndex).Weapon.ReloadTicks;
-                focused.Add((entity, owner.TeamIndex, reload, row));
+                focused.Add((entity, owner.TeamIndex, row));
             }
         }
 

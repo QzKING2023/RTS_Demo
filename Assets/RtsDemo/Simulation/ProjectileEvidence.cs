@@ -36,7 +36,7 @@ namespace RtsDemo.Simulation
     public struct ProjectileEvidence : IBufferElementData
     {
         public uint Tick, Shot, Source, Target;
-        public byte Seat;
+        public byte Seat, MountIndex;
         public ProjectileEvent Kind;
         public float2 Origin, Position;
         // 目标中心留在 Position。直接命中与同一发炮弹的范围伤害共用真实交点。
@@ -53,6 +53,7 @@ namespace RtsDemo.Simulation
             trace.Add(new ProjectileEvidence
             {
                 Tick = tick, Shot = projectile.ShotId, Source = projectile.SourceId, Seat = projectile.SourceSeat,
+                MountIndex = projectile.MountIndex,
                 Target = target.Id, Kind = kind, Origin = projectile.Origin.xz, Position = target.Pose.Position,
                 Point = impact.Point, Impact = impact.Collision, Splash = impact.Splash,
                 Contact = target.Intel.ForTeam(projectile.Team).Mask, Damage = damage, Destroyed = target.Hp <= 0

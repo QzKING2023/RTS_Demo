@@ -41,14 +41,15 @@ namespace RtsDemo.Simulation
 
         // Coarse domain-only probe for terrain graphs and tests. For a real unit use UnitPlacement.
         public static bool Clear(ref MapBlueprintBlob map, float2 from, float2 to, float radius, CombatDomain domain, bool hover = false, bool amphibious = false) =>
-            Check(ref map, from, to, radius, domain, hover, amphibious, false, out _) == PlacementBlock.None;
+            Check(ref map, from, to, radius, domain, hover, amphibious, false, false, false, out _) == PlacementBlock.None;
 
         internal static PlacementBlock Check(ref MapBlueprintBlob map, float2 from, float2 to, float radius,
             UnitIdentity id, out float2 blockedAt) =>
-            Check(ref map, from, to, radius, id.Domain, id.Hover, id.IsAmphibious, id.IsUniversalFactory, out blockedAt);
+            Check(ref map, from, to, radius, id.Domain, id.Hover, id.IsAmphibious, id.IsUniversalFactory,
+                id.NeedsDryLand, id.WalksOnSeabed, out blockedAt);
 
         private static PlacementBlock Check(ref MapBlueprintBlob map, float2 from, float2 to, float radius,
-            CombatDomain domain, bool hover, bool amphibious, bool factory, out float2 blockedAt)
+            CombatDomain domain, bool hover, bool amphibious, bool factory, bool dry, bool seabed, out float2 blockedAt)
         {
             float2 min = math.min(from, to) - radius, max = math.max(from, to) + radius;
             int2 lo = (int2)math.floor(min / map.CellSize);
@@ -62,13 +63,17 @@ namespace RtsDemo.Simulation
                 if (math.any(c < 0 | c >= map.Size)) return PlacementBlock.OutsideMap;
                 // A universal factory can straddle any in-map combination of land and sea.
                 if (factory) continue;
-                if (!CanOccupy(ref map,c,domain,hover,amphibious)) return PlacementBlock.Terrain;
-                if (x > lo.x && !CanCross(ref map,c,c - new int2(1,0),domain,hover,amphibious))
+                if (!seabed && !CanOccupy(ref map,c,domain,hover,amphibious)) return PlacementBlock.Terrain;
+                if (dry && map.Cells[z * map.Size.x + x].Tier <= ElevationTier.Shallows) return PlacementBlock.Terrain;
+                int2 west = c - new int2(1, 0), south = c - new int2(0, 1);
+                if (x > lo.x && !(seabed ? MapQuery.CanTraverse(ref map, c, west) :
+                    CanCross(ref map, c, west, domain, hover, amphibious)))
                 {
                     blockedAt.x = edge.x;
                     return PlacementBlock.Edge;
                 }
-                if (z > lo.y && !CanCross(ref map,c,c - new int2(0,1),domain,hover,amphibious))
+                if (z > lo.y && !(seabed ? MapQuery.CanTraverse(ref map, c, south) :
+                    CanCross(ref map, c, south, domain, hover, amphibious)))
                 {
                     blockedAt.y = edge.y;
                     return PlacementBlock.Edge;

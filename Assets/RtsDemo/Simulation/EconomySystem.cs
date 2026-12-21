@@ -72,6 +72,7 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<SeatEconomy> Economies;
             public DynamicBuffer<WorkOrder> Orders;
             public DynamicBuffer<SeatLedger> Ledger;
+            public DynamicBuffer<DoctrineOutcome> Outcomes;
             public DynamicBuffer<DepositSettlement> Deposits;
             public DynamicBuffer<AtlasDepositIntel> KnownDeposits;
             public ComponentLookup<Health> Health;
@@ -264,7 +265,7 @@ namespace RtsDemo.Simulation
             }
             var frame = new AtlasFrame
             {
-                Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Deposits = deposits,
+                Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
                 KnownDeposits = knownDeposits, Poses = SystemAPI.GetComponentLookup<UnitPose>(),
                 Health = health, Identities = identities, Buildings = buildings, Factories = factories,
                 Consumers = consumers, Assignments = assignments, Shields = shields,
@@ -786,10 +787,13 @@ namespace RtsDemo.Simulation
                 if (!shields.TryGetComponent(unit.Entity, out var shield)) continue;
 
                 bool cooling = tick < shield.CooldownEndTick;
+                // 破盾后的等待只在供电时推进。单纯关闭设备不会再触发一次破盾。
+                if (cooling && consumer.PoweredSeconds <= 0 && unit.Definition.Identity.Faction == Faction.Atlas)
+                    shield.CooldownEndTick++;
                 if (!cooling && consumer.PoweredSeconds > 0)
                     shield.Current = math.min(shield.Max, shield.Current + shield.RechargeRate * consumer.PoweredSeconds);
                 shield.PoweredSeconds = !cooling && shield.Current > 0 ? consumer.PoweredSeconds : 0;
-                shield.Mode = unit.Connection.Disconnected || consumer.Paused ? ShieldMode.Offline
+                shield.Mode = !running ? ShieldMode.Offline
                     : consumer.Stalled ? ShieldMode.EnergyStalled
                     : cooling || shield.Current <= 0 ? ShieldMode.Collapsed : ShieldMode.Active;
                 shields[unit.Entity] = shield;

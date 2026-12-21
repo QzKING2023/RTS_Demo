@@ -76,6 +76,12 @@ namespace RtsDemo.Simulation
             int slot = FindSeat(ledger, seat);
             if (slot < 0) return;
             ref var row = ref ledger.ElementAt(slot);
+            // 现场巨像尚未交付，只损失已经付出的物质，不产生作战单位的阵亡或击杀。
+            if (identity.UnitId == 122 && identity.IsStructure)
+            {
+                row.MassLost += mass * change.Lost;
+                return;
+            }
             row.Killed += change.Killed;
             row.ConfirmedKilled += change.ConfirmedKilled;
             row.ConfirmedMassKilled += mass * change.ConfirmedKilled;

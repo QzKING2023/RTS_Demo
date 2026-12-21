@@ -37,8 +37,12 @@ namespace RtsDemo.Simulation
         public static TraversalCell Evaluate(ref MapBlueprintBlob map, in UnitDefinitionBlob def, int2 cell)
         {
             var id = def.Identity;
-            bool layered = id.Domain == CombatDomain.Submerged || id.Domain == CombatDomain.Air &&
+            bool layered = id.Domain == CombatDomain.Submerged || UnitPlacement.Draft(id.UnitId) > 0 ||
+                id.WalksOnSeabed || id.Domain == CombatDomain.Air &&
                 (def.ChassisRadius * 2 >= map.CellSize || !FlightPlacement.ClearsTerrain(ref map, def));
+            if (id.NeedsDryLand && (!MapQuery.TryGetElevationTier(ref map, cell, out var currentTier) ||
+                currentTier <= ElevationTier.Shallows))
+                return default;
             var center = ((float2)cell + .5f) * map.CellSize;
             bool allowed = layered ? UnitPlacement.At(ref map, def, center).Allowed :
                 DomainMovement.CanOccupy(ref map, cell, id.Domain, id.Hover, id.IsAmphibious);
@@ -47,6 +51,8 @@ namespace RtsDemo.Simulation
             for (int d = 0; d < 4; d++)
             {
                 int2 next = cell + Direction(d);
+                if (id.NeedsDryLand && (!MapQuery.TryGetElevationTier(ref map, next, out var tier) ||
+                    tier <= ElevationTier.Shallows)) continue;
                 bool pass = layered ? UnitPlacement.Sweep(ref map, def, center, ((float2)next + .5f) * map.CellSize).Allowed :
                     DomainMovement.CanCross(ref map, cell, next, id.Domain, id.Hover, id.IsAmphibious);
                 if (pass) result.mask |= (byte)(1 << d);
@@ -67,16 +73,18 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<TraversalProfile>(match);
             var cells = manager.AddBuffer<TraversalCell>(match);
             var profiles = manager.GetBuffer<TraversalProfile>(match);
-            var offsets = new Dictionary<(CombatDomain, bool, bool, HeightBand, float4, float), int>();
+            var offsets = new Dictionary<(CombatDomain, bool, bool, HeightBand, float4, float, bool, bool), int>();
             for (int i = 0; i < catalog.Count; i++)
             {
                 var def = catalog.GetByIndex(i);
                 var id = def.Identity;
-                bool layered = id.Domain is CombatDomain.Submerged or CombatDomain.Air;
+                float draft = UnitPlacement.Draft(id.UnitId);
+                bool layered = id.Domain is CombatDomain.Submerged or CombatDomain.Air || draft > 0 || id.WalksOnSeabed;
                 var dimensions = layered ? new float4(def.ChassisRadius, def.Space.BodyHeight,
                     def.Space.ClearanceAbove, def.Space.ClearanceBelow) : default;
                 var key = (id.Domain, id.Hover, id.IsAmphibious, layered ? def.Space.Band : default, dimensions,
-                    def.Space.Band == HeightBand.LowAir ? def.Combat.MoveSpeed : 0);
+                    def.Space.Band == HeightBand.LowAir ? def.Combat.MoveSpeed : draft,
+                    id.NeedsDryLand, id.WalksOnSeabed);
                 if (!offsets.TryGetValue(key, out int offset))
                 {
                     offset = cells.Length;

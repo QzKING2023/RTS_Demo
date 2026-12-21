@@ -59,6 +59,29 @@ namespace RtsDemo.Simulation
             return unitId != 107;
         }
 
+        // 巨像按成品的圆形占地检查干地和矿心，不能把机动单位可涉水的规则用于开工。
+        internal static bool FitsColossus(ref MapBlueprintBlob map, in UnitSite site)
+        {
+            float2 center = site.Center.xz;
+            float radius = site.Radius;
+            int2 low = (int2)math.floor((center - radius) / map.CellSize);
+            int2 high = (int2)math.ceil((center + radius) / map.CellSize) - 1;
+            if (math.any(low < 0 | high >= map.Size)) return false;
+            for (int z = low.y; z <= high.y; z++)
+            for (int x = low.x; x <= high.x; x++)
+            {
+                var cell = map.Cells[z * map.Size.x + x];
+                if (cell.Tier > ElevationTier.Shallows && cell.Ramp == RampDirection.None) continue;
+                float2 min = new float2(x, z) * map.CellSize;
+                if (math.distancesq(center, math.clamp(center, min, min + map.CellSize)) < radius * radius)
+                    return false;
+            }
+            for (int i = 0; i < map.MassDeposits.Length; i++)
+                if (new BuildingFootprint(map.MassDeposits[i] * 3 + 1, 1).Intersects(center, radius, map.CellSize))
+                    return false;
+            return true;
+        }
+
         public static UnitSite Terrain(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 position)
         {
             ushort id = def.Identity.UnitId;
@@ -77,7 +100,9 @@ namespace RtsDemo.Simulation
             var middle = (box.Min + box.Side / 2) / 3;
             var tier = map.Cells[middle.y * map.Size.x + middle.x].Tier;
             bool water = tier <= ElevationTier.Shallows;
-            if (water && id == 107)
+            bool floatingOnly = id is >= 151 and <= 153 or >= 157 and <= 159;
+            bool groundOnly = id is 107 or 160 or 161 or 166 or 167;
+            if (water ? groundOnly : floatingOnly)
             {
                 site.Block(PlacementBlock.Terrain, center);
                 return site;

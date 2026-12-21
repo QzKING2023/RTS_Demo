@@ -56,7 +56,8 @@ namespace RtsDemo.Simulation
 
         public static bool IsEngineer(ushort id) => id is 106 or 168 or 169;
 
-        public static bool CanConstruct(ushort id) => id is 107 or 108 or 109 or >= 170 and <= 175;
+        public static bool CanConstruct(ushort id) => id is 107 or 108 or 109 or 122 or
+            >= 145 and <= 161 or 166 or 167 or >= 170 and <= 175;
 
         // 直接建造只有普通基地可指定阶梯。储仓、提取器和母厂从 T1 逐阶升级。
         public static bool QuoteConstruction(ref UnitDefinitionBlob definition, TechTier requested)
@@ -150,6 +151,8 @@ namespace RtsDemo.Simulation
                 }
                 if (form == AtlasCoreForm.Fortress)
                 {
+                    def.Identity.Flags |= UnitIdentity.TurretFlag;
+                    def.Weapon = AtlasWeapons.FortressMain(tier);
                     def.Combat.MaxHealth = tier == TechTier.T1 ? 4800 : second ? 12000 : 28800;
                     def.Economy.EnergyUpkeep = tier == TechTier.T1 ? 12 : second ? 48 : 120;
                 }
@@ -207,13 +210,17 @@ namespace RtsDemo.Simulation
             else BuildingGrid.SetDomain(ref def, identity.Domain == CombatDomain.SeaSurface
                     ? HeightBand.SeaSurface : HeightBand.Ground);
             ApplyTier(ref def, CoreForm);
+            if (!IsDeployed) def.Weapon = default;
             def.Combat.MassCost = Mass;
             def.Combat.EnergyCost = Energy;
             def.Combat.BuildTime = Work;
             if (!IsSite) return;
+            // 巨像开工即占用完整底盘，竣工前只有工地身份，不能接收移动和开火指令。
+            def.Identity.Flags |= UnitIdentity.StructureFlag;
             def.Identity.Flags &= unchecked((byte)~(UnitIdentity.CommandCoreFlag | UnitIdentity.UniversalFactoryFlag));
             def.Economy = default;
             def.Weapon = default;
+            def.Combat.MoveSpeed = 0;
             def.Combat.OpticalRange = def.Combat.RadarRange = def.Combat.SonarRange = 0;
         }
     }
