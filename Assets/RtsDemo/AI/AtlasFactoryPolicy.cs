@@ -44,6 +44,10 @@ namespace RtsDemo.AI
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             int index = commands.Length;
             Submit(actor, choice);
+            if (commands.Length > index && commands[index].TargetUnitId == AtlasColossusRoute.Product &&
+                choice.Action is (AtlasFactoryAction.Produce or AtlasFactoryAction.ChangeExit) &&
+                decision.SiegeObservedTick != 0)
+                c.Observation.Influence.Tactics.ColossusObjective = (decision.SiegePosition, decision.SiegeObservedTick);
             if (excluded == null) return;
             var options = c.Manager.GetBuffer<AtlasFactoryOption>(c.Match);
             decision.Start = options.Length;

@@ -89,10 +89,11 @@ namespace RtsDemo.Tests
 
         const string Intel = "observed,mask,history,ix,iy,vx,vy,unit,hp,height";
 
-        internal const string InvestmentColumns = "colossusExitX,colossusExitY,travelSeconds,reserveMass,reserveEnergy,homeGuards";
+        internal const string InvestmentColumns = "colossusExitX,colossusExitY,travelSeconds,reserveMass,reserveEnergy,homeGuards," +
+            "arrivalSeconds,supportSeconds,siegeX,siegeY,siegeObservedTick";
 
         internal static string Investment(in AtlasFactoryDecision d) =>
-            Invariant($"{d.ColossusExit.x:R},{d.ColossusExit.y:R},{d.TravelSeconds:R},{d.ReinforcementReserve.x:R},{d.ReinforcementReserve.y:R},{d.HomeGuards}");
+            Invariant($"{d.ColossusExit.x:R},{d.ColossusExit.y:R},{d.TravelSeconds:R},{d.ReinforcementReserve.x:R},{d.ReinforcementReserve.y:R},{d.HomeGuards},{d.ArrivalSeconds:R},{d.SupportSeconds:R},{d.SiegePosition.x:R},{d.SiegePosition.y:R},{d.SiegeObservedTick}");
 
         void Factory(EntityManager manager, Entity match)
         {
@@ -106,7 +107,7 @@ namespace RtsDemo.Tests
                 {
                     var option = options[f.Start + i];
                     Row("factoryOptions", "tick,seat,id,n,action,unit,exclusion,risk,preference,utility,x,y,tier,costMass,costEnergy",
-                        $"{f.Tick},{f.Seat},{f.Factory},{i},{option.Action},{option.Product},{option.Exclusion},{(byte)option.Risk},{option.Preference},{option.Utility},{option.Position.x:R},{option.Position.y:R},{option.Tier},{option.Cost.x:R},{option.Cost.y:R}");
+                        $"{f.Tick},{f.Seat},{f.Factory},{i},{option.Action},{option.Product},{option.Exclusion},{(ushort)option.Risk},{option.Preference},{option.Utility},{option.Position.x:R},{option.Position.y:R},{option.Tier},{option.Cost.x:R},{option.Cost.y:R}");
                 }
             }
         }

@@ -27,6 +27,7 @@ namespace RtsDemo.Tests
         bool countedRetained;
         readonly Dictionary<(byte Seat, int Request), int> availableByRequest = new();
         readonly HashSet<uint> ordered = new();
+        readonly HashSet<uint> assaultMembers = new();
         readonly int[] nextRequest = new int[2];
         readonly Dictionary<uint, AiDoctrineEvent> movement = new();
         StreamWriter support, options, routes, intel, positions;
@@ -45,6 +46,12 @@ namespace RtsDemo.Tests
             AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or
             AtlasTacticalReason.ColossusAdvance or AtlasTacticalReason.EscortColossus or AtlasTacticalReason.AwaitEscort;
 
+        bool OnAssault(in AtlasTacticalOption choice) =>
+            choice.FocusVisibleCore || choice.Reason == AtlasTacticalReason.EscortColossus ||
+            choice.Wave > 0 && choice.Task is (AtlasTacticalTask.Advance or AtlasTacticalTask.Regroup) ||
+            choice.Task == AtlasTacticalTask.Investigate && choice.Observation.UnitId != 0 &&
+                catalog.Value.TryGetById(choice.Observation.UnitId, out var target) && target.Identity.IsCommandCore;
+
         void Tactics(uint tick)
         {
             foreach (var a in Rows<AtlasTacticalObservation>())
@@ -54,6 +61,17 @@ namespace RtsDemo.Tests
             else offerPositions.Clear();
             availableByRequest.Clear();
             ordered.Clear();
+            // 先按实际领令者圈定范围，再保存这些人当刻的全部候选。上一轮的成员
+            // 首次改派也要留痕，才能对照失联、回防或解除集火前后的指令。
+            var decisions = Rows<AtlasTacticalDecision>();
+            assaultMembers.Clear();
+            foreach (var d in decisions)
+            {
+                if (OnAssault(d.Choice) || d.Previous.FocusVisibleCore ||
+                    duty.TryGetValue(d.Actor, out var previous) && OnAssault(previous.Choice) ||
+                    roster.TryGetValue(d.Actor, out var actor) && actor.Type.UnitId == AtlasColossusRoute.Product)
+                    assaultMembers.Add(d.Actor);
+            }
             // 序号只在席位内唯一，也不必等于存储下标。只在本次只读采样期间按下标取回完整候选。
             var candidates = Rows<AtlasTacticalOption>();
             int position = 0;
@@ -73,7 +91,7 @@ namespace RtsDemo.Tests
                 }
                 // 全部候选参与逐刻比较。分流、接应和残局搜索也能按序号查回当时的选择。
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute &&
-                    !RecordManeuver(o.Reason) && !o.FocusVisibleCore) continue;
+                    !RecordManeuver(o.Reason) && !o.FocusVisibleCore && !assaultMembers.Contains(o.Actor)) continue;
                 var a = o.Observation;
                 options.WriteLine(Csv($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.FocusVisibleCore}"));
             }
@@ -104,7 +122,7 @@ namespace RtsDemo.Tests
                     throw new InvalidDataException($"第 {tick} 刻队伍 {call.Team} 请求 {call.RequestId} 的观战事件与支援记录不符。");
             }
             if (count != calls.Length) throw new InvalidDataException($"第 {tick} 刻缺少支援观战事件。");
-            foreach (var d in Rows<AtlasTacticalDecision>())
+            foreach (var d in decisions)
             {
                 var c = d.Choice;
                 if (d.Tick != tick || !ordered.Add(d.Actor) || !TryOffer(d.Seat, c.Ordinal, out var o) ||
@@ -141,7 +159,8 @@ namespace RtsDemo.Tests
                 activityBySeat[d.Seat].Assign(d);
                 var goal = d.Command.GoalCell;
                 candidate.WriteLine(Csv($"order,{tick},{d.Seat},{d.Actor},{d.Task},{d.Reason},{c.Wave},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y}"));
-                if (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol && !RecordManeuver(d.Reason)) continue;
+                if (!assaultMembers.Contains(d.Actor) &&
+                    (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol && !RecordManeuver(d.Reason))) continue;
                 var old = d.Previous;
                 routes.WriteLine(Csv($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R},{d.Command.FocusVisibleCore},{d.Command.CorePosition.x:R},{d.Command.CorePosition.y:R},{old.FocusVisibleCore},{old.CorePosition.x:R},{old.CorePosition.y:R}"));
             }

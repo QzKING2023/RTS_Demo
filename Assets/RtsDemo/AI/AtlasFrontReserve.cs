@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -30,9 +29,7 @@ namespace RtsDemo.AI
 
             // 新派接应时，防守、援助和巡矿先选人。另留四名能对地作战的后备，每轮只抽调一次。
             var reserve = d.Members.FindAll(u => d.Available(u) && !wave.Actors.Contains(u.Id) &&
-                u.Definition.Identity.Domain == CombatDomain.Land &&
-                u.Definition.Identity.Role != TacticalRole.ReconSensor &&
-                (u.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0);
+                AtlasSiege.LandFighter(c, u));
             int limit = math.min(Maximum, reserve.Count - HomeGuard);
             if (limit < (departing ? 2 : 1)) return;
 
