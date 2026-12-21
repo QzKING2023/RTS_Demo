@@ -46,9 +46,10 @@ namespace RtsDemo.Simulation
             return false;
         }
 
-        private static bool Aligned(in WeaponProfile weapon, in UnitIdentity identity, float3 velocity, ref float yaw)
+        private static bool Aligned(in WeaponProfile weapon, in UnitIdentity identity, in Aim aim, ref float yaw)
         {
-            float desired = math.atan2(velocity.x, velocity.z);
+            float2 direction = identity.Faction == Faction.Atlas ? aim.Destination - aim.Origin.xz : aim.Velocity.xz;
+            float desired = math.atan2(direction.x, direction.y);
             // 机头和艇艏射界已在索敌时校验，只有可转动炮位还需要等待炮口转到位。
             if (weapon.HalfArcDegrees > 0 && identity.Domain is CombatDomain.Air or CombatDomain.Submerged)
             {
@@ -62,7 +63,7 @@ namespace RtsDemo.Simulation
             return math.abs(difference) <= step;
         }
 
-        private static void FireMounts(ref MapBlueprintBlob map, SpatialGrid grid, NativeArray<Body> targets,
+        private static void FireMounts(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog, SpatialGrid grid, NativeArray<Body> targets,
             ref Body b, Aim primary, int focus, ContactTargetingRules rules, DynamicBuffer<Projectile> shots,
             DynamicBuffer<ProjectileEvidence> trace, ref MatchState match)
         {
@@ -86,7 +87,7 @@ namespace RtsDemo.Simulation
             if (spread && primary.Target >= 0) assigned.Add(primary.Target);
             for (int index = 1; index <= b.Weapon.Additional.Capacity; index++)
             {
-                var profile = AtlasWeapons.Additional(b.Def, index);
+                var profile = catalog.GetAdditionalWeapon(b.Def, index);
                 if (profile.Mode == WeaponMode.None)
                 {
                     // 要塞起飞或暂停作战时保留各炮位冷却，清除已失效的目标。
@@ -116,14 +117,14 @@ namespace RtsDemo.Simulation
             DynamicBuffer<ProjectileEvidence> trace, ref MatchState match)
         {
             mount.TargetId = aim.Target < 0 ? 0 : targets[aim.Target].Id;
-            if (!aim.Valid || !Aligned(weapon, b.Def.Identity, aim.Velocity, ref mount.WorldYawRadians) ||
+            if (!aim.Valid || !Aligned(weapon, b.Def.Identity, aim, ref mount.WorldYawRadians) ||
                 match.Tick < mount.NextFireTick || b.Weapon.StillTicks < weapon.SettleTicks ||
                 weapon.RequiresPass && b.Weapon.BreakingAway) return;
 
             var target = aim.Target < 0 ? default : targets[aim.Target];
             var echo = target.Intel.ForTeam(b.Owner.TeamIndex);
             bool anonymous = (echo.Mask & IntelMask.Optical) == 0;
-            if (b.Def.Identity.Faction == Faction.Atlas && !aim.Point)
+            if (index == 0 && b.Def.Identity.Faction == Faction.Atlas && !aim.Point)
             {
                 // 弹炮共用锁定与冷却，只在击发瞬间按此时的水平距离选择弹种。
                 float dist = math.distancesq(b.Pose.Position, echo.Position);
@@ -135,13 +136,12 @@ namespace RtsDemo.Simulation
                 }
             }
 
-            float2 destination = aim.Origin.xz + aim.Velocity.xz * aim.Time;
             if (weapon.RequiresPass)
             {
-                b.Weapon.PassOrigin = destination;
+                b.Weapon.PassOrigin = aim.Destination;
                 b.Weapon.BreakingAway = true;
             }
-            float drop = DropDuration(b.Def, b.Pose, aim.Origin);
+            float drop = DropDuration(b, weapon, aim.Origin);
             int rounds = math.max(1, weapon.Salvo);
             for (int barrel = 0; barrel < rounds; barrel++)
             {
@@ -160,13 +160,13 @@ namespace RtsDemo.Simulation
                         ? 0 : weapon.SplashRadius
                 };
                 shots.Add(round);
-                if (trace.IsCreated) ProjectileEvidence.Record(trace, ProjectileEvent.Launch, match.Tick, round, target);
+                if (trace.IsCreated) ProjectileEvidence.Record(trace, ProjectileEvent.Launch, match.Tick, round, target,
+                    groundLaunch: aim.Point);
             }
             mount.LastFireTick = match.Tick;
             mount.ShotCount++;
-            int reload = b.Def.Identity.Faction == Faction.Atlas
-                ? AtlasWeapons.ReloadTicks(b.Def.Identity.UnitId, index, weapon, mount.ShotCount)
-                : weapon.ReloadTicks;
+            int reload = weapon.ReloadTicks;
+            if (weapon.ShortenEvenReload && (mount.ShotCount & 1) == 0) reload--;
             mount.NextFireTick = match.Tick + (uint)reload;
         }
     }

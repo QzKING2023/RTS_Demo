@@ -87,6 +87,8 @@ namespace RtsDemo.Units
         public float MinRange, HalfArcDegrees;
         public int SettleTicks, Salvo;
         public bool HorizontalSpeed, RequiresPass, GroundSplashOnly;
+        // 30 Hz 下的半步间隔由长短两次装填交替实现。
+        public bool ShortenEvenReload;
     }
 
     [Serializable]
@@ -112,6 +114,9 @@ namespace RtsDemo.Units
         public UnitTurretConfig Turret;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;
+        [Tooltip("副炮位从 1 开始连续排列。按阶配置时，依次填写 T1、T2、T3 三组相同数量的炮位。")]
+        public WeaponProfile[] AdditionalWeapons = Array.Empty<WeaponProfile>();
+        public bool AdditionalWeaponsByTier;
         public EconomyProfile Economy;
         public float WreckageFraction = .5f;
     }

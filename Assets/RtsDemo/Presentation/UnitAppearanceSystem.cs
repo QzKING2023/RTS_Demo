@@ -418,9 +418,10 @@ namespace RtsDemo.Presentation
                 var definition = catalog.Value.GetByIndex(id.CatalogIndex);
                 if (EntityManager.HasComponent<AtlasBuilding>(source.Unit))
                     EntityManager.GetComponentData<AtlasBuilding>(source.Unit).Apply(ref definition, id);
-                var weapon = shot.MountIndex == 0 ? definition.Weapon : AtlasWeapons.Additional(definition, shot.MountIndex);
+                var weapon = shot.MountIndex == 0 ? definition.Weapon
+                    : catalog.Value.GetAdditionalWeapon(definition, shot.MountIndex);
                 float2 delta = shot.AimPosition - shot.Origin.xz;
-                if (id.Faction == Faction.Atlas)
+                if (shot.MountIndex == 0 && id.Faction == Faction.Atlas)
                     weapon = AtlasWeapons.AtRange(id.UnitId, weapon, math.lengthsq(delta));
                 if (!Ballistics.Solve(new float3(delta.x, 0, delta.y), weapon, out velocity, out duration)) return;
                 duration += shot.DropSeconds;
@@ -498,13 +499,15 @@ namespace RtsDemo.Presentation
                 }
                 bool own = intel.TeamIndex < 0 ||
                     EntityManager.GetComponentData<UnitSeatTeam>(binding.Unit).TeamIndex == intel.TeamIndex;
-                bool powered = !building.IsSite && building.IsDeployed &&
-                    (!own || !EntityManager.HasComponent<EnergyConsumer>(binding.Unit) ||
-                     !EntityManager.GetComponentData<EnergyConsumer>(binding.Unit).Offline);
+                // 只有本队和全知视角能看见单独关闭雷达的状态。
+                var consumer = own && EntityManager.HasComponent<EnergyConsumer>(binding.Unit)
+                    ? EntityManager.GetComponentData<EnergyConsumer>(binding.Unit) : default;
+                bool powered = !building.IsSite && building.IsDeployed && !consumer.Offline;
                 if (model is AtlasDefenseAppearance tower) tower.Powered = powered;
                 if (model is AtlasStrategicAppearance battery) battery.Powered = powered;
                 var motion = binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime);
                 motion.Offline = !powered;
+                motion.RadarPaused = consumer.RadarPaused;
                 motion.ShieldActive = model is AtlasStrategicAppearance &&
                     EntityManager.HasComponent<EnergyShield>(binding.Unit) &&
                     EntityManager.GetComponentData<EnergyShield>(binding.Unit).Mode == ShieldMode.Active;

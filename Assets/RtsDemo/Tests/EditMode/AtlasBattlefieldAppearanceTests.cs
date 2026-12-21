@@ -77,6 +77,22 @@ namespace RtsDemo.Tests.EditMode
                 Assert.That(fromAsset.Value.TryGetById(definition.UnitId, out var loaded), Is.True, definition.name);
                 Assert.That(generated.Value.TryGetById(definition.UnitId, out var expected), Is.True, definition.name);
                 Assert.That(loaded, Is.EqualTo(expected), definition.name);
+                if (loaded.Identity.IsCommandCore)
+                {
+                    Assert.That(fromAsset.Value.GetAdditionalWeapon(loaded, 1).Mode, Is.EqualTo(WeaponMode.None));
+                    foreach (var tier in new[] { TechTier.T1, TechTier.T2, TechTier.T3 })
+                    {
+                        var identity = loaded.Identity;
+                        identity.Tier = tier;
+                        var fortress = new AtlasBuilding { CoreForm = AtlasCoreForm.Fortress };
+                        fortress.Apply(ref loaded, identity);
+                        fortress.Apply(ref expected, identity);
+                        CheckMounts(loaded, expected);
+                        Assert.That(fromAsset.Value.GetAdditionalWeapon(loaded, 1).Damage,
+                            Is.EqualTo(tier == TechTier.T1 ? 36 : tier == TechTier.T2 ? 170 : 540));
+                    }
+                }
+                else CheckMounts(loaded, expected);
                 var model = models.Single(m => m.UnitId == definition.UnitId);
                 Assert.That(model is AtlasStructureAppearance, Is.EqualTo(definition.Chassis.IsStructure), definition.name);
                 Assert.That(model.SeatRegions, Is.Not.Empty, definition.name);
@@ -87,6 +103,13 @@ namespace RtsDemo.Tests.EditMode
             }
             Assert.That(models.Any(m => m.UnitId is 101 or 103 or 110 or 112), Is.False);
             Assert.That(models.OfType<AtlasColossusStudyAppearance>().Single().FinishVersion, Is.EqualTo("v03-p02"));
+
+            void CheckMounts(UnitDefinitionBlob loaded, UnitDefinitionBlob expected)
+            {
+                for (int i = 1; i <= default(WeaponState).Additional.Capacity; i++)
+                    Assert.That(fromAsset.Value.GetAdditionalWeapon(loaded, i),
+                        Is.EqualTo(generated.Value.GetAdditionalWeapon(expected, i)), $"{loaded.DisplayName} 副炮位 {i}");
+            }
         }
 
         [Test]
@@ -225,6 +248,44 @@ namespace RtsDemo.Tests.EditMode
             Assert.That(ship.Keel.position.y, Is.EqualTo(game.Map.WaterY - .148f).Within(.002f));
             Assert.That(aircraft.Center.position.y, Is.EqualTo(game.Pose(2).Elevation).Within(.002f));
             Assert.That(mech.Ground.position.y, Is.EqualTo(game.Pose(3).Elevation - 2).Within(.002f));
+        }
+
+        [Test]
+        public void PausingOnlyShipRadarStopsTheOwnersScannerButDoesNotRevealTheSwitchToEnemies()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 117), CombatTestWorld.Funded(4, 20, 3)
+            }, 24, 10, (x, z) => new RtsDemo.Map.MapCell(x >= 6 && x <= 13
+                ? ElevationTier.Seabed : ElevationTier.Plains));
+            var ship = game.Units[1];
+            var manager = game.Manager;
+            game.Place(ship, 30, 14);
+            using var view = new View(game, 0);
+            view.Attach(ship);
+            manager.SetComponentData(ship, new EnergyConsumer { RadarPaused = true });
+            var stopped = Scanner(5);
+            Assert.That(Scanner(10), Is.EqualTo(stopped));
+            Assert.That(view.Model(ship).Motion.Offline, Is.False);
+            manager.SetComponentData(ship, new EnergyConsumer { SonarPaused = true });
+            Assert.That(Scanner(15), Is.Not.EqualTo(stopped));
+
+            manager.SetComponentData(game.Match, new IntelObserverSingleton { TeamIndex = 1 });
+            manager.SetComponentData(ship, new TeamIntel { Team1 = new IntelEcho
+                { Mask = IntelMask.Optical, Position = game.Pose(1).Position } });
+            manager.SetComponentData(ship, new EnergyConsumer { RadarPaused = true });
+            var seen = Scanner(20);
+            Assert.That(Scanner(25), Is.Not.EqualTo(seen));
+
+            Quaternion Scanner(uint tick)
+            {
+                var state = game.State;
+                state.Tick = tick;
+                manager.SetComponentData(game.Match, state);
+                view.Draw();
+                var model = (AtlasVesselStudyAppearance)view.Model(ship);
+                return model.Gestures.Single(g => g.Part.name == "Radar").Part.localRotation;
+            }
         }
 
         [Test]

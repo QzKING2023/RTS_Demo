@@ -143,6 +143,48 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 18
+    Speed: 42
+    Gravity: 0
+    Damage: 60
+    SplashRadius: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 1.1
+    ReloadTicks: 30
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 16
+    Speed: 60
+    Gravity: 0
+    Damage: 12
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 1.2
+    ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -614,6 +656,28 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 16
+    Speed: 75
+    Gravity: 0
+    Damage: 90
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2.4
+    ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2485,6 +2549,108 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 56
+    Speed: 60
+    Gravity: 0
+    Damage: 1800
+    SplashRadius: 0
+    TurnRate: 0.6283185482025146
+    MuzzleHeight: 5
+    ReloadTicks: 72
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 3
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 56
+    Speed: 60
+    Gravity: 0
+    Damage: 1800
+    SplashRadius: 0
+    TurnRate: 0.6283185482025146
+    MuzzleHeight: 5
+    ReloadTicks: 72
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 3
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 56
+    Speed: 60
+    Gravity: 0
+    Damage: 1800
+    SplashRadius: 0
+    TurnRate: 0.6283185482025146
+    MuzzleHeight: 5
+    ReloadTicks: 72
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 3
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 40
+    Speed: 96
+    Gravity: 0
+    Damage: 240
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 7
+    ReloadTicks: 12
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 40
+    Speed: 96
+    Gravity: 0
+    Damage: 240
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 7
+    ReloadTicks: 12
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3256,6 +3422,48 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 23
+    Speed: 55
+    Gravity: 0
+    Damage: 340
+    SplashRadius: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 1.4
+    ReloadTicks: 30
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 24
+    Speed: 75
+    Gravity: 0
+    Damage: 60
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 1.6
+    ReloadTicks: 8
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 1
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5175,6 +5383,68 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 28
+    Speed: 68
+    Gravity: 0
+    Damage: 1440
+    SplashRadius: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 1.7
+    ReloadTicks: 30
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 30
+    Speed: 90
+    Gravity: 0
+    Damage: 210
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 2
+    EnergyPerShot: 0
+    Range: 56
+    Speed: 38
+    Gravity: 16
+    Damage: 1600
+    SplashRadius: 2.5
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 150
+    MinRange: 18
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5339,6 +5609,28 @@ MonoBehaviour:
     HorizontalSpeed: 0
     RequiresPass: 0
     GroundSplashOnly: 0
+  AdditionalWeapons:
+  - TargetDomains: 3
+    Waterborne: 0
+    Mode: 2
+    EnergyPerShot: 0
+    Range: 56
+    Speed: 38
+    Gravity: 16
+    Damage: 1600
+    SplashRadius: 2.5
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 150
+    MinRange: 18
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -7741,6 +8033,68 @@ MonoBehaviour:
     TurnRate: 0
     MuzzleHeight: 0
     ReloadTicks: 0
+  AdditionalWeapons:
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 26
+    Speed: 65
+    Gravity: 0
+    Damage: 36
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 4
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 36
+    Speed: 80
+    Gravity: 0
+    Damage: 170
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 4
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  - TargetDomains: 8
+    Waterborne: 0
+    Mode: 1
+    EnergyPerShot: 0
+    Range: 46
+    Speed: 95
+    Gravity: 0
+    Damage: 540
+    SplashRadius: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 4
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
+    ShortenEvenReload: 0
+  AdditionalWeaponsByTier: 1
   Economy:
     BuildPower: 2
     WorkRange: 0

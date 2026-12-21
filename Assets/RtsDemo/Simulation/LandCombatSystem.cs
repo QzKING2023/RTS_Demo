@@ -414,7 +414,7 @@ namespace RtsDemo.Simulation
                 if (aim.TurnHull)
                 {
                     // 机甲只能靠双足转身把敌人带入射界，转身也必须重新停稳。
-                    Aligned(b.Def.Weapon, b.Def.Identity, aim.Velocity, ref b.Pose.HeadingRadians);
+                    Aligned(b.Def.Weapon, b.Def.Identity, aim, ref b.Pose.HeadingRadians);
                     b.MovementRequested = true;
                     aim = Aim.None;
                 }
@@ -422,7 +422,7 @@ namespace RtsDemo.Simulation
                 if (b.Def.Weapon.Mode == WeaponMode.Beam)
                 {
                     b.Weapon.TargetId = aim.Target < 0 ? 0 : bodies[aim.Target].Id;
-                    if (aim.Target >= 0 && Aligned(b.Def.Weapon, b.Def.Identity, aim.Velocity, ref b.Yaw.WorldYawRadians) &&
+                    if (aim.Target >= 0 && Aligned(b.Def.Weapon, b.Def.Identity, aim, ref b.Yaw.WorldYawRadians) &&
                         match.Tick >= b.Weapon.NextFireTick && hasEconomy &&
                         SpendShot(economies, b.Owner.SeatIndex, b.Def.Weapon.EnergyPerShot))
                     {
@@ -437,7 +437,7 @@ namespace RtsDemo.Simulation
                 }
                 else if (b.Def.Weapon.Mode != WeaponMode.None || b.Weapon.Additional.Length > 0)
                 {
-                    FireMounts(ref map, opponents, bodies.AsArray(), ref b, aim, focusIndex, targetingRules,
+                    FireMounts(ref map, ref catalog.Value, opponents, bodies.AsArray(), ref b, aim, focusIndex, targetingRules,
                         shots, projectiles, ref match);
                 }
                 bodies[i] = b;
@@ -822,6 +822,7 @@ namespace RtsDemo.Simulation
             public int Target;
             public bool Point, TurnHull;
             public float3 Origin, Velocity;
+            public float2 Destination;
             public float Time;
             public readonly bool Valid => Target >= 0 || Point;
             public static Aim None => new() { Target = -1 };
@@ -857,10 +858,11 @@ namespace RtsDemo.Simulation
 
         private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,
             int focusIndex, ContactTargetingRules rules, FixedList32Bytes<int> assigned,
-            out float3 origin,out float3 velocity,out float time)
+            out float3 origin,out float3 velocity,out float time,out float2 destination)
         {
             var weapon = b.Def.Weapon;
             origin = Muzzle(ref map, b.Def, b.Pose);
+            destination = default;
             velocity = default;
             time = 0;
             if (b.LeavingFactory || weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
@@ -880,9 +882,10 @@ namespace RtsDemo.Simulation
                         !enemy.Def.Identity.IsCommandCore || enemy.Hp <= 0 || enemy.Owner.TeamIndex == b.Owner.TeamIndex)
                         continue;
                     if (!TryAim(ref map, b, enemy, math.distancesq(b.Pose.Position, enemy.Pose.Position),
-                        origin, out var aimed, out var flight)) continue;
+                        origin, out var aimed, out var flight, out var point)) continue;
                     velocity = aimed;
                     time = flight;
+                    destination = point;
                     return index;
                 }
             }
@@ -892,10 +895,12 @@ namespace RtsDemo.Simulation
                 if (enemy.Hp > 0 && enemy.Owner.TeamIndex != b.Owner.TeamIndex &&
                     (b.Def.Identity.Faction != Faction.Atlas ||
                      (enemy.Intel.ForTeam(b.Owner.TeamIndex).Mask & IntelMask.Optical) != 0) &&
-                    TryAim(ref map,b,enemy,math.distancesq(b.Pose.Position,enemy.Pose.Position),origin,out var focusedVelocity,out var focusedTime))
+                    TryAim(ref map,b,enemy,math.distancesq(b.Pose.Position,enemy.Pose.Position),origin,
+                        out var focusedVelocity,out var focusedTime,out var focusedPoint))
                 {
                     velocity = focusedVelocity;
                     time = focusedTime;
+                    destination = focusedPoint;
                     return focusIndex;
                 }
             }
@@ -919,11 +924,12 @@ namespace RtsDemo.Simulation
                             if (enemy.Owner.TeamIndex == b.Owner.TeamIndex || enemy.Hp <= 0 || dist > limit ||
                                 AlreadyAssigned(assigned, j) ||
                                 (dist == limit && best >= 0 && !PreferAtEqualRange(b.Owner, enemy, bodies[best], rules))) continue;
-                            if (!TryAim(ref map,b,enemy,dist,origin,out float3 v,out float t)) continue;
+                            if (!TryAim(ref map,b,enemy,dist,origin,out float3 v,out float t,out var point)) continue;
                             best = j;
                             limit = dist;
                             velocity = v;
                             time = t;
+                            destination = point;
                         }
                     }
                 }

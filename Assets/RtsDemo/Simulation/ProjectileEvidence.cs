@@ -48,15 +48,18 @@ namespace RtsDemo.Simulation
         public bool Destroyed;
 
         internal static void Record(DynamicBuffer<ProjectileEvidence> trace, ProjectileEvent kind,
-            uint tick, in Projectile projectile, in Body target, float damage = 0, Impact impact = default)
+            uint tick, in Projectile projectile, in Body target, float damage = 0, Impact impact = default,
+            bool groundLaunch = false)
         {
             trace.Add(new ProjectileEvidence
             {
                 Tick = tick, Shot = projectile.ShotId, Source = projectile.SourceId, Seat = projectile.SourceSeat,
                 MountIndex = projectile.MountIndex,
-                Target = target.Id, Kind = kind, Origin = projectile.Origin.xz, Position = target.Pose.Position,
+                Target = groundLaunch ? 0 : target.Id, Kind = kind, Origin = projectile.Origin.xz,
+                Position = groundLaunch ? projectile.AimPosition : target.Pose.Position,
                 Point = impact.Point, Impact = impact.Collision, Splash = impact.Splash,
-                Contact = target.Intel.ForTeam(projectile.Team).Mask, Damage = damage, Destroyed = target.Hp <= 0
+                Contact = groundLaunch ? IntelMask.None : target.Intel.ForTeam(projectile.Team).Mask,
+                Damage = damage, Destroyed = !groundLaunch && target.Hp <= 0
             });
         }
     }

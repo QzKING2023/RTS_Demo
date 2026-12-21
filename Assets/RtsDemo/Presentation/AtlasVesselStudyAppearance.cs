@@ -110,7 +110,7 @@ namespace RtsDemo.Presentation
                         drive = motion.Fire;
                         break;
                     case "Radar":
-                        drive = motion.Offline ? 0 : motion.Time;
+                        drive = motion.Offline || motion.RadarPaused ? 0 : motion.Time;
                         break;
                     case "Main": case "Fore": case "Upper": case "Optic":
                     case "MountA": case "MountB": case "MountY":

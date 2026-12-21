@@ -12,11 +12,6 @@ namespace RtsDemo.Units
             _ => 0
         };
 
-        // 每 0.25 秒一发在 30 Hz 下为 7.5 步。切换目标时不重置开火次数。
-        public static int ReloadTicks(ushort unitId, int mountIndex, WeaponProfile weapon, uint shotCount) =>
-            unitId == 117 && mountIndex == 2 && (shotCount & 1) == 0
-                ? weapon.ReloadTicks - 1 : weapon.ReloadTicks;
-
         private static void ConfigureSeaAir(UnitDefinitionAsset unit)
         {
             if (unit.Domain is not (CombatDomain.Air or CombatDomain.SeaSurface or CombatDomain.Submerged)) return;
@@ -93,7 +88,7 @@ namespace RtsDemo.Units
                 (117, 1) => Shot(Surface, 23, 55, 340, 30, 90, muzzle: 1.4f),
                 (142, 1) => Shot(Surface, 28, 68, 1440, 30, 90, muzzle: 1.7f),
                 (114, 2) => Shot(Air, 16, 60, 12, 9, 180, muzzle: 1.2f),
-                (117, 2) => Shot(Air, 24, 75, 60, 8, 180, muzzle: 1.6f),
+                (117, 2) => Shot(Air, 24, 75, 60, 8, 180, muzzle: 1.6f, shortenEvenReload: true),
                 (142, 2) => Shot(Air, 30, 90, 210, 6, 180, muzzle: 2),
                 (119, 1) => Shot(Air, 16, 75, 90, 9, 180, muzzle: 2.4f),
                 (142, 3) or (144, 1) => Shot(Surface, 56, 38, 1600, 150, 180, 2.5f, 16,
