@@ -14,7 +14,8 @@ namespace RtsDemo.Simulation
             if (definition.Identity.Faction == Faction.Atlas && definition.Identity.IsStructure)
             {
                 if (site.IsSite) site.Apply(ref definition, definition.Identity);
-                commands.AddComponent(unit, site.IsSite ? site : AtlasBuilding.From(definition));
+                else site = AtlasBuilding.From(definition, site.InitialModule);
+                commands.AddComponent(unit, site);
             }
             commands.AddComponent(unit, definition.Identity);
             commands.AddComponent(unit, pose);
@@ -31,11 +32,12 @@ namespace RtsDemo.Simulation
             commands.AddComponent(unit, new LandOrder());
             commands.AddComponent(unit, new WeaponState());
             if (site.IsSite) return unit;
-            AddCapabilities(commands, unit, definition);
+            AddCapabilities(commands, unit, definition, site.InitialModule);
             return unit;
         }
 
-        internal static void AddCapabilities(EntityCommandBuffer commands, Entity unit, in UnitDefinitionBlob definition)
+        internal static void AddCapabilities(EntityCommandBuffer commands, Entity unit, in UnitDefinitionBlob definition,
+            FactoryModuleKind initialModule)
         {
             var kind = definition.Identity.NodeKind;
             if (kind != LatticeNodeKind.None)
@@ -48,7 +50,10 @@ namespace RtsDemo.Simulation
                 definition.Identity.IsCommandCore || definition.Identity.IsUniversalFactory)
                 commands.AddComponent(unit, new WorkAssignment());
             if (definition.Identity.IsUniversalFactory)
-                commands.AddComponent(unit, new UniversalFactoryState { BaseTier = definition.Identity.Tier });
+                commands.AddComponent(unit, new UniversalFactoryState
+                {
+                    BaseTier = definition.Identity.Tier, ActiveModule = initialModule
+                });
             if (definition.Identity.Faction == Faction.Amalgam) return;
             if (profile.EnergyUpkeep > 0)
                 commands.AddComponent(unit, new EnergyConsumer());

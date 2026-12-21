@@ -132,6 +132,8 @@ namespace RtsDemo.Simulation
             {
                 if (order.Progress != 0 || order.CompletedWork != 0 || order.InvestedMass != 0 || order.InvestedEnergy != 0 ||
                     !catalog.TryGetById(order.UnitId, out request.Definition) ||
+                    request.Definition.Identity.IsUniversalFactory && order.InitialModule is not
+                        (FactoryModuleKind.Land or FactoryModuleKind.Air or FactoryModuleKind.Naval) ||
                     !AtlasBuilding.QuoteConstruction(ref request.Definition, order.UpgradeTier))
                 {
                     order.Status = WorkStatus.Canceled;
@@ -148,8 +150,9 @@ namespace RtsDemo.Simulation
                     order.Status = WorkStatus.Canceled;
                     return false;
                 }
-                // 首次扣费后，工地本身锁定了位置、型号与阶梯，接手者不必是当初的建造者。
+                // 首次扣费后，工地本身锁定位置、型号、阶梯和挂件，接手者不必是当初的建造者。
                 var site = participants[index];
+                order.InitialModule = site.Building.InitialModule;
                 var identity = site.Definition.Identity;
                 request.Target = site.Entity;
                 request.Position = site.Pose.Position;
@@ -230,6 +233,7 @@ namespace RtsDemo.Simulation
             var building = new AtlasBuilding
             {
                 SiteOrderId = order.Progress < 1 ? order.Id : 0,
+                InitialModule = request.Definition.Identity.IsUniversalFactory ? order.InitialModule : default,
                 Mass = order.InvestedMass, Energy = order.InvestedEnergy, Work = (float)order.CompletedWork
             };
             float health = building.IsSite ? stats.MaxHealth * (building.Work / stats.BuildTime) : stats.MaxHealth;
@@ -252,7 +256,8 @@ namespace RtsDemo.Simulation
                 if (!building.IsSite)
                 {
                     frame.Identities[request.Target] = request.Definition.Identity;
-                    SimulationUnitFactory.AddCapabilities(frame.Commands, request.Target, request.Definition);
+                    SimulationUnitFactory.AddCapabilities(frame.Commands, request.Target, request.Definition,
+                        building.InitialModule);
                 }
             }
             if (building.IsSite) return;

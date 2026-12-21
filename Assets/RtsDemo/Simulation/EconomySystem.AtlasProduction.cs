@@ -1,6 +1,7 @@
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -25,7 +26,7 @@ namespace RtsDemo.Simulation
             bool production = order.Kind == WorkKind.Production;
             bool allowed = production
                 ? catalog.TryGetById(order.UnitId, out request.Definition) &&
-                  CanProduceAtlasUnit(ref frame, producer, order.Position, ref request.Definition, ref map)
+                  CanProduceAtlasUnit(ref frame, producer, order, request.Definition, ref map)
                 : QuoteAtlasUpgrade(ref frame, producer, order, ref request.Definition);
             if (identity.Faction != Faction.Atlas || !identity.IsStructure || !allowed)
             {
@@ -96,14 +97,13 @@ namespace RtsDemo.Simulation
                 out price.MassCost, out price.EnergyCost, out price.BuildTime, producer.Building.CoreForm);
         }
 
-        private static bool CanProduceAtlasUnit(ref AtlasFrame frame, in Participant producer, float2 exit,
-            ref UnitDefinitionBlob product, ref MapBlueprintBlob map)
+        private static bool CanProduceAtlasUnit(ref AtlasFrame frame, in Participant producer, in WorkOrder order,
+            in UnitDefinitionBlob product, ref MapBlueprintBlob map)
         {
             var line = producer.Definition.Identity;
             var unit = product.Identity;
             if (unit.Faction != Faction.Atlas || unit.IsStructure || unit.IsCommandCore ||
-                unit.Tier > TechTier.T3 || unit.Tier > line.Tier || !math.all(math.isfinite(exit)) ||
-                math.distancesq(producer.Pose.Position, exit) > AtlasBuilding.ExitRange * AtlasBuilding.ExitRange)
+                unit.Tier > TechTier.T3 || unit.Tier > line.Tier)
                 return false;
 
             bool engineer = AtlasBuilding.IsEngineer(unit.UnitId);
@@ -120,11 +120,9 @@ namespace RtsDemo.Simulation
                     !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, unit.Domain)) return false;
             }
 
-            var site = UnitPlacement.At(ref map, product, exit);
-            if (!site.Allowed) return false;
-            if (engineer)
-                BuildingGrid.SetDomain(ref product, site.TerrainY < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
-            return true;
+            // 待产计划轮到首次扣费才查地形。已付清的货物即使迁到异地也要保留。
+            return order.HasInvestment || producer.Assignment.OrderId != order.Id ||
+                AtlasFactoryExit.CanStart(ref map, line.UnitId, producer.Pose.Position, product);
         }
 
         private float AtlasLinePower(in Participant producer, uint orderId)
@@ -154,21 +152,42 @@ namespace RtsDemo.Simulation
             }
 
             if (order.Progress < 1) return;
-            if (!TryFreePose(ref map, request.Definition, order.Position, out var pose))
+            var producer = participants[request.Producer];
+            var product = request.Definition;
+            var box = BuildingGrid.At(producer.Definition.Identity.UnitId, producer.Pose.Position, map.CellSize);
+            using var obstacles = new NativeList<AtlasFactoryExit.Obstacle>(participants.Length, Allocator.Temp);
+            int source = -1;
+            for (int i = 0; i < participants.Length; i++)
+            {
+                ref var body = ref participants.ElementAt(i);
+                if (!body.Alive) continue;
+                if (i == request.Producer) source = obstacles.Length;
+                obstacles.Add(new AtlasFactoryExit.Obstacle(body.Id,
+                    body.Building.IsSite ? byte.MaxValue : body.Owner.SeatIndex, body.Definition, body.Pose, map.CellSize));
+            }
+            int group = AtlasFactoryExit.Connect(obstacles, source);
+            float2 rally = math.all(order.Position == 0) ? producer.Pose.Position : order.Position;
+            if (!AtlasFactoryExit.TryLaunch(ref map, box, rally, product, obstacles, group, out var pose, out var waypoint))
             {
                 order.ExitBlocked = true;
                 return;
             }
 
             var owner = new UnitSeatTeam { SeatIndex = order.SeatIndex, TeamIndex = frame.Seats[slot].TeamIndex };
-            var spawned = SimulationUnitFactory.Create(frame.Commands, request.Definition, pose, owner, ++match.NextSimId);
-            ReserveAtlasPose(request.Definition, pose);
+            if (AtlasBuilding.IsEngineer(product.Identity.UnitId))
+                BuildingGrid.SetDomain(ref product, UnitPlacement.At(ref map, product, pose.Position).Space.Band);
+            var spawned = SimulationUnitFactory.Create(frame.Commands, product, pose, owner, ++match.NextSimId);
+            frame.Commands.AddComponent(spawned, new FactoryEgress
+            {
+                ProducerId = producer.Id, Waypoint = waypoint, Rally = rally
+            });
+            ReserveAtlasPose(product, pose);
             if (frame.DeliveryLog != Entity.Null)
                 frame.Commands.AppendToBuffer(frame.DeliveryLog, new ProductionDelivery
                 {
                     OrderId = order.Id, SimId = match.NextSimId, Unit = spawned, Tier = request.Definition.Identity.Tier
                 });
-            SeatLedger.RecordBuilt(frame.Ledger, order.SeatIndex, request.Definition.Identity);
+            SeatLedger.RecordBuilt(frame.Ledger, order.SeatIndex, product.Identity);
             order.ExitBlocked = false;
             order.Status = WorkStatus.Complete;
         }

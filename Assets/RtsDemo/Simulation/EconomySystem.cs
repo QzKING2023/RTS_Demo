@@ -484,7 +484,7 @@ namespace RtsDemo.Simulation
             {
                 var order = orders[i];
                 if (!FactoryOrder(order, factory) || order.Status > WorkStatus.Paused) continue;
-                if (order.InvestedMass > 0 || order.InvestedEnergy > 0 || order.Progress >= 1) return i;
+                if (order.HasInvestment) return i;
                 if (order.Id == activeId || selected < 0 && order.Id == factory.Assignment.OrderId)
                     selected = i;
             }
@@ -503,7 +503,7 @@ namespace RtsDemo.Simulation
                 {
                     var pending = orders[seatOrders[entry].x];
                     if (!FactoryOrder(pending, unit) || pending.Status > WorkStatus.Paused ||
-                        pending.InvestedMass <= 0 && pending.InvestedEnergy <= 0 && pending.Progress < 1) continue;
+                        !pending.HasInvestment) continue;
                     i = seatOrders[entry].x;
                     break;
                 }
