@@ -4,11 +4,13 @@
 
 ## 新会话入口
 
+**2026 年 12 月 21 日 · [阿特拉斯正式部队交战与全系模型接入](atlas-specs/atlas-battlefield.md)**　已将模型库接入默认观战。实验级巨像（122）沿用 `v03-p02`。接入记录与造型验收分开，未新增实机图，巨像仍由设计者终审。
+
 [第 4 批巨像资料](gameplay/atlas/experimental.md) · [建模工作流](agents/atlas-blender.md) · [批次记录模板](agents/atlas-blender.md#批次记录模板) · [第 3 批交接](replays/atlas/batch3/README.md) · [试行结论](replays/atlas/batch3/README.md#试行结论)
 
 **第 4 批巨像（122） v03-p02 已交付，待设计者验收。** [总览](../Builds/AtlasBatch4/Gallery/index.html) · [三维与同屏](../Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html) · [动作片](../Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4) · [实机原帧](../Builds/AtlasBatch4/Gallery/Atlas-URP.html) · [试制记录](replays/atlas/batch4/README.md) · [源件与复跑方法](../ArtSource/Atlas/Batch4/README.md)。v02 获得正面评价并收到比例及防空修订要求。v03 保持宽度，加长履带、降低厂房，参照 T1 轻型防空车（124）的双联机炮位于两侧前后主炮之间。设计者明确允许潜水时完全没入。
 
-> 继续 RTS_Demo 的 Atlas 第 4 批巨像（122）。按 AGENTS.md、docs/atlas-modeling.md 和 docs/replays/atlas/batch4/README.md 核对 v03-p02 及最新意见。先看交付总览和可旋转三维页，按 V 对比 v02 和 v03，核对同屏、出舱和完全没入的封舱姿态。记录具体版本的造型、建模、动画和独立 URP 结论，确认定稿后封存评审材料。如有局部修改，保留已看过的快照与同机位对照，核验受影响的网格和动作。设计者把地图与单位的整体比例留给另一次讨论，保留 55° 和 65° 的原生取景。当前预览没有改动 C0 或接入实战。
+> 继续 RTS_Demo 的 Atlas 第 4 批巨像（122）。按 AGENTS.md、docs/atlas-modeling.md 和 docs/replays/atlas/batch4/README.md 核对 v03-p02 及最新意见。先看交付总览和可旋转三维页，按 V 对比 v02 和 v03，核对同屏、出舱和完全没入的封舱姿态。记录具体版本的造型、建模、动画和独立 URP 结论，确认定稿后封存评审材料。如有局部修改，保留已看过的快照与同机位对照，核验受影响的网格和动作。设计者把地图与单位的整体比例留给另一次讨论，保留 55° 和 65° 的原生取景。本段所指的独立预览早于正式战斗接入。
 
 **舰艇验收版本。** [水面六舰](replays/atlas/batch3/Surface02/approval.json)和[两艘潜艇](replays/atlas/batch3/Submerged01/approval.json)的精修及同屏已确认。T1 轻型驱逐舰（114）为 v03-p02。T2 驱逐舰（117）、T3 重型驱逐舰（142）、常规潜艇（104）和核潜艇（120）为 v03-p01。两艘航空母舰（143、144）和战列舰（119）为 v02-p01。两艘航母分别展示 T2 战斗机（131）和 T3 战略轰炸机（138），沿用 55% 显示比例。两艇保留四管和六管隐藏艏盖及紧凑单轴，中心深度分别为 2.5 和 9。独立预览不改变现役外观绑定。
 
