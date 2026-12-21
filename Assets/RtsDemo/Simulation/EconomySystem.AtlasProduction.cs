@@ -21,7 +21,10 @@ namespace RtsDemo.Simulation
             }
 
             var producer = participants[index];
-            if (!producer.Building.IsDeployed) return false;
+            if (!producer.Building.IsDeployed &&
+                !(producer.Building.FlightPhase == AtlasFlightPhase.Landing &&
+                  producer.Building.FlightTicksRemaining == 0 && order.Kind == WorkKind.Production && order.Progress >= 1))
+                return false;
             var identity = producer.Definition.Identity;
             if (identity.IsUniversalFactory &&
                 frame.Factories.TryGetComponent(producer.Entity, out var factory) && factory.Retooling)

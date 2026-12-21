@@ -35,7 +35,7 @@ namespace RtsDemo.Simulation
         public FactoryModuleKind InitialModule;
         public AtlasFlightPhase FlightPhase;
         public int FlightTicksRemaining;
-        public float2 Destination;
+        public float2 FlightOrigin, Destination;
         public bool LandingRequested, LandingBlocked;
         public readonly bool IsDeployed => FlightPhase == AtlasFlightPhase.Deployed;
         public readonly bool IsAirborne => FlightPhase == AtlasFlightPhase.Airborne;

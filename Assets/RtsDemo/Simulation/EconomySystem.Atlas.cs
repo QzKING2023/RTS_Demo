@@ -15,6 +15,8 @@ namespace RtsDemo.Simulation
             requests.Clear();
             DiscoverAtlasDeposits(ref frame, ref map);
             UpdateAtlasSites(ref frame);
+            // 降落只参与争地，不参与任何席位的负荷报价与扣款。
+            if (frame.HasArrivals) PrepareAtlasLandings(ref catalog, ref map);
             var starts = new FixedList64Bytes<int>();
             for (int slot = 0; slot < frame.Seats.Length; slot++)
             {
@@ -27,6 +29,7 @@ namespace RtsDemo.Simulation
             }
             starts.Add(requests.Length);
             ResolveAtlasClaims(ref frame);
+            if (frame.HasArrivals) ResolveAtlasLandings(ref frame, starts[0]);
             for (int slot = 0; slot < frame.Seats.Length; slot++)
             {
                 var seat = frame.Seats[slot];
@@ -37,6 +40,8 @@ namespace RtsDemo.Simulation
                     frame.Orders.ElementAt(seatOrders[entry].x).ResumeRequested = false;
             }
 
+            // 部署最后一步仍然停工，已付清的产品可以在部署完成瞬间尝试出厂。
+            if (frame.HasDeployments) CompleteAtlasDeployments(ref frame, ref catalog, ref map);
             // 工地要先占地，生产完毕的工程兵只能在剩余的空位交付。
             for (int pass = 0; pass < 2; pass++)
             for (int slot = 0; slot < frame.Seats.Length; slot++)
@@ -90,7 +95,8 @@ namespace RtsDemo.Simulation
                 // 多份订单同时指向一个目标时，后来的报价只包括仍然缺失的生命值。
                 float missing = math.saturate(1 - frame.Health[request.Target].Current / price.MaxHealth);
                 for (int j = 0; j < requests.Length; j++)
-                    if (requests[j].Target == request.Target && frame.Orders[requests[j].OrderIndex].Kind == WorkKind.Repair)
+                    if (!requests[j].Landing && requests[j].Target == request.Target &&
+                        frame.Orders[requests[j].OrderIndex].Kind == WorkKind.Repair)
                         missing -= requests[j].Progress;
                 if (missing <= 0) return;
                 request.Progress = math.min(missing, (float)(work / price.BuildTime));

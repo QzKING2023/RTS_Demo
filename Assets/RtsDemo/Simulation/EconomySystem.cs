@@ -25,7 +25,7 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public WorkAssignment Assignment;
             public AtlasBuilding Building;
-            public bool Alive, Upgrading, RetoolFinished;
+            public bool Alive, Upgrading, RetoolFinished, LandingClaim, FlewThisStep;
             public LatticeConnection Connection;
         }
 
@@ -35,7 +35,8 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public float2 Position;
             public float Power, Progress, Mass, Energy;
-            public bool Valid, FirstSite;
+            public bool Valid, FirstSite, Landing;
+            public readonly bool ClaimsLand => Valid && (Landing || FirstSite && Paid > 0);
             public float Paid;
             public int Producer;
             public UnitPose Pose;
@@ -74,6 +75,7 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<DepositSettlement> Deposits;
             public DynamicBuffer<AtlasDepositIntel> KnownDeposits;
             public ComponentLookup<Health> Health;
+            public ComponentLookup<UnitPose> Poses;
             public ComponentLookup<UnitIdentity> Identities;
             public ComponentLookup<AtlasBuilding> Buildings;
             public ComponentLookup<UniversalFactoryState> Factories;
@@ -84,6 +86,7 @@ namespace RtsDemo.Simulation
             public Entity DeliveryLog;
             public float CellSize, Extraction, Generation, BuildPower;
             public uint Seed, Tick;
+            public bool HasArrivals, HasDeployments;
         }
 
         private void ReserveAtlasPose(in UnitDefinitionBlob definition, in UnitPose pose)
@@ -224,7 +227,6 @@ namespace RtsDemo.Simulation
             {
                 var participant = participants[i];
                 if (!participant.Alive) continue;
-                IndexPlacement(i, participant.Pose.Position);
                 int seat = participant.Owner.SeatIndex;
                 nextMember[i] = firstMember[seat];
                 firstMember[seat] = i;
@@ -258,18 +260,23 @@ namespace RtsDemo.Simulation
                 deliveries.Clear();
                 deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
             }
-            Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated,
-                ref map, consumers);
             var frame = new AtlasFrame
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Deposits = deposits,
-                KnownDeposits = knownDeposits,
+                KnownDeposits = knownDeposits, Poses = SystemAPI.GetComponentLookup<UnitPose>(),
                 Health = health, Identities = identities, Buildings = buildings, Factories = factories,
                 Consumers = consumers, Assignments = assignments, Shields = shields,
                 Commands = commands, DeliveryLog = deliveryLog, CellSize = map.CellSize,
                 Extraction = extraction, Generation = generation, BuildPower = buildPower,
                 Seed = match.Seed, Tick = match.Tick + 1
             };
+            if (SystemAPI.TryGetSingletonBuffer<AtlasRelocationCommand>(out var flights))
+                ProcessAtlasFlights(ref frame, flights, ref map);
+            // 低空转移可能跨过空间索引的边界。工地、邻接和出厂统一读取移动后的姿态。
+            for (int i = participants.Length - 1; i >= 0; i--)
+                if (participants[i].Alive) IndexPlacement(i, participants[i].Pose.Position);
+            Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated,
+                ref map, consumers);
             if (SystemAPI.TryGetSingletonBuffer<FactoryRetoolCommand>(out var retools))
             {
                 SystemAPI.TryGetSingletonBuffer<FactoryRetoolReceipt>(out var receipts);
