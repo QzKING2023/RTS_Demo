@@ -111,6 +111,7 @@ namespace RtsDemo.Simulation
             grid.MaxRadius = 0;
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>(true);
+            var departures = SystemAPI.GetComponentLookup<FactoryEgress>();
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
             var cysts = SystemAPI.GetComponentLookup<SiphonCystState>(true);
@@ -122,7 +123,7 @@ namespace RtsDemo.Simulation
             var health = SystemAPI.GetComponentLookup<Health>(false);
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(false);
             float maxRange = 0;
-            bool hasMother = false;
+            bool hasMother = false, hasDepartures = false;
             foreach (var (id, identity, hp, entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitIdentity>,RefRO<Health>>().WithEntityAccess())
             {
                 var b = new Body
@@ -140,6 +141,7 @@ namespace RtsDemo.Simulation
                 }
                 else if (AtlasBuilding.IsEngineer(identity.ValueRO.UnitId))
                     SetEngineerSurface(ref map, ref b);
+                if (departures.TryGetComponent(entity, out b.Egress)) hasDepartures = true;
                 b.StartPosition = b.Pose.Position;
                 b.SensorsOffline = b.Building.IsSite ||
                     connections.TryGetComponent(entity,out var network) && network.Disconnected ||
@@ -174,6 +176,7 @@ namespace RtsDemo.Simulation
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             MatchResolution.ResolveDeaths(bodies,seats,ledger,ref match);
+            if (hasDepartures) PrepareDepartures(ref map, bodies, match.Tick);
             var spatial = StageDiagnostics.Measure(Stage.SpatialIndex);
             grid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
             gridTeam0.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
@@ -244,6 +247,11 @@ namespace RtsDemo.Simulation
             {
                 var b=bodies[i];
                 if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
+                if (b.LeavingFactory)
+                {
+                    moves.Add(new MoveIntent { Index = i, Cost = -1, Field = -1, Destination = b.Egress.Waypoint });
+                    continue;
+                }
                 if (!b.Order.HasGoal && AtlasBuilding.IsEngineer(b.Def.Identity.UnitId)) continue;
                 if(!b.Order.HasGoal && ((controlledMask & (1<<b.Owner.SeatIndex))!=0 || aims[i].Target>=0)) continue;
                 if (scripted)
@@ -343,6 +351,7 @@ namespace RtsDemo.Simulation
                 bodies[i] = b;
             }
             movement.Dispose();
+            if (hasDepartures) ReleaseDepartures(ref map, bodies);
             if (scripted) SystemAPI.SetSingleton(evidence);
             if(!movementIntel || changedPosition) IntelQuery.Merge(blueprint,gridTeam0,gridTeam1,bodies,visibility,maxRange);
             using var resolution = StageDiagnostics.Measure(Stage.CombatResolution);
@@ -502,6 +511,15 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[i];
                 poses[b.Entity] = b.Pose;
+                if (hasDepartures && departures.HasComponent(b.Entity))
+                {
+                    if (b.Hp > 0 && b.LeavingFactory) departures[b.Entity] = b.Egress;
+                    else
+                    {
+                        ecb.RemoveComponent<FactoryEgress>(b.Entity);
+                        if (b.Hp > 0) ecb.SetComponent(b.Entity, b.Order);
+                    }
+                }
                 if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId))
                     SystemAPI.SetComponent(b.Entity, b.Def.Identity);
                 if (b.Hp <= 0)
@@ -820,7 +838,7 @@ namespace RtsDemo.Simulation
             origin = Muzzle(ref map, b.Def, b.Pose);
             velocity = default;
             time = 0;
-            if (weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
+            if (b.LeavingFactory || weapon.Mode == WeaponMode.None || b.Hp <= 0) return -1;
             int best = -1;
             float limit = weapon.Range * weapon.Range;
             // 只影响接到命令的射手。每刻重新查本队目视，失联、移位或不能瞄准就按常规选敌。

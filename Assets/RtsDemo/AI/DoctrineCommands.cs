@@ -49,7 +49,7 @@ namespace RtsDemo.AI
         internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination,
             int supportRequest = 0, float2? visibleCore = null)
         {
-            if(actor.Seat!=c.Seat.SeatIndex) return false;
+            if(actor.Seat!=c.Seat.SeatIndex || c.Manager.HasComponent<FactoryEgress>(actor.Entity)) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
             bool route = actor.Definition.Combat.MoveSpeed > 0 && actor.Definition.Identity.Domain != CombatDomain.Air;
             bool reassigned = false;
