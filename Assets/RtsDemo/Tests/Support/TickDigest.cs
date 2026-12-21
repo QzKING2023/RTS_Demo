@@ -14,16 +14,26 @@ using Unity.Entities;
 namespace RtsDemo.Tests
 {
     // Test verification only. Hash semantic fields, never ECS handles or struct padding.
-    public sealed class TickDigest
+    public sealed partial class TickDigest
     {
         enum Category { Match, Space, Seats, Units, Movement, Intel, Economy, Orders, Faction, Combat, Events, Count }
+        enum CaptureKind { State, Battle, Both }
         readonly ulong[] hashes = new ulong[(int)Category.Count];
         readonly uint tick;
+        readonly bool bulkRead;
 
-        TickDigest(uint tick)
+        TickDigest(uint tick, bool bulkRead)
         {
             this.tick = tick;
+            this.bulkRead = bulkRead;
             Array.Fill(hashes, 14695981039346656037UL);
+        }
+
+        TickDigest(TickDigest source)
+        {
+            tick = source.tick;
+            bulkRead = source.bulkRead;
+            source.hashes.CopyTo(hashes, 0);
         }
 
         public static string FirstDifference(IReadOnlyList<TickDigest> expected, IReadOnlyList<TickDigest> actual)
@@ -70,11 +80,41 @@ namespace RtsDemo.Tests
         // 同一局逐刻读取。另一个 CaptureBattle 重载仍支持在任意时刻独立获取完整快照。
         public sealed class BattleHistory
         {
+            readonly UnitBatch units;
             World world;
             Entity entity;
             uint nextTick, version;
+            bool writtenAtLastSample;
             byte[] saved = Array.Empty<byte>();
             int count, length;
+            byte[] savedCells;
+            ulong mapHeader, mapResult;
+
+            public BattleHistory(bool reference = false)
+            {
+                if (!reference) units = new UnitBatch();
+            }
+
+            internal bool BulkRead => units != null;
+            internal void ReadUnits(EntityManager manager, EntityQuery query, TickDigest digest) =>
+                units.Read(manager, query, digest);
+
+            internal void ReadCells(TickDigest digest, ReadOnlySpan<MapCell> cells)
+            {
+                // 同一地址也可能换图。地形参数和所有格子都相同时才可复用先前的逐字段结果。
+                ref ulong hash = ref digest.hashes[(int)Category.Space];
+                var bytes = MemoryMarshal.AsBytes(cells);
+                if (savedCells != null && mapHeader == hash && bytes.SequenceEqual(savedCells))
+                {
+                    hash = mapResult;
+                    return;
+                }
+                mapHeader = hash;
+                for (int i = 0; i < cells.Length; i++) digest.Append(Category.Space, cells[i]);
+                mapResult = hash;
+                if (savedCells == null || savedCells.Length != bytes.Length) savedCells = new byte[bytes.Length];
+                bytes.CopyTo(savedCells);
+            }
 
             internal void Record(EntityManager manager, Entity match, TickDigest digest)
             {
@@ -86,7 +126,10 @@ namespace RtsDemo.Tests
                 uint current = manager.GetChunk(match).GetChangeVersion(ref handle);
                 var rows = manager.GetBuffer<AiDoctrineEvent>(match, true);
                 digest.Append(Category.Events, rows.Length);
-                if (current != version || count != rows.Length)
+                // 同一次系统更新内多次写入共享版本号，直接改动后也可能先推进系统再来取样。
+                // 正常更新间隔内若无人取得写权限，仍不必反复扫描整局记录。
+                bool writtenNow = BulkRead && current == manager.GlobalSystemVersion;
+                if (current != version || count != rows.Length || writtenNow || writtenAtLastSample)
                 {
                     // 只有两个写入点，都只在末尾追加。写入时检查同一缓冲的旧前缀。
                     // 字节比较仅检查本地数据是否被改写，两个世界之间仍按每个公开字段比较。
@@ -106,15 +149,28 @@ namespace RtsDemo.Tests
                     length = bytes.Length;
                     version = current;
                 }
+                writtenAtLastSample = writtenNow;
                 nextTick++;
             }
         }
 
         public static TickDigest CaptureBattle(EntityManager manager, Entity match) => CaptureBattle(manager, match, null);
 
-        public static TickDigest CaptureBattle(EntityManager manager, Entity match, BattleHistory history)
+        public static TickDigest CaptureBattle(EntityManager manager, Entity match, BattleHistory history) =>
+            CaptureCore(manager, match, history, CaptureKind.Battle, out _);
+
+        // 前 600 刻还要比对记录开关，返回连续战报摘要，同时给出同一刻的完整模拟状态。
+        public static TickDigest CaptureBattle(EntityManager manager, Entity match, BattleHistory history,
+            out TickDigest state)
         {
-            var digest = Capture(manager, match, history);
+            if (history?.BulkRead == true)
+                return CaptureCore(manager, match, history, CaptureKind.Both, out state);
+            state = Capture(manager, match);
+            return CaptureBattle(manager, match, history);
+        }
+
+        static void BattleBuffers(EntityManager manager, Entity match, TickDigest digest)
+        {
             digest.Buffer<AtlasTacticalObservation>(manager, match, Category.Intel);
             digest.Buffer<AtlasTacticalOption>(manager, match, Category.Orders);
             digest.Buffer<AtlasTacticalDecision>(manager, match, Category.Orders);
@@ -140,17 +196,21 @@ namespace RtsDemo.Tests
             digest.Buffer<ProjectileEvidence>(manager, match, Category.Combat);
             digest.Buffer<ProjectileEnd>(manager, match, Category.Combat);
             digest.Buffer<BattlefieldLoss>(manager, match, Category.Combat);
-            return digest;
         }
 
         public static TickDigest Capture(EntityManager manager, Entity match) => Capture(manager, match, null);
 
-        static TickDigest Capture(EntityManager manager, Entity match, BattleHistory history)
+        // 记录开关对照始终读全部事件，仅借用临时数组，不消耗连续复盘的下一刻。
+        public static TickDigest Capture(EntityManager manager, Entity match, BattleHistory history) =>
+            CaptureCore(manager, match, history, CaptureKind.State, out _);
+
+        static TickDigest CaptureCore(EntityManager manager, Entity match, BattleHistory history, CaptureKind kind,
+            out TickDigest fullState)
         {
             var state = manager.GetComponentData<MatchState>(match);
-            var digest = new TickDigest(state.Tick);
+            var digest = new TickDigest(state.Tick, history?.BulkRead == true);
             digest.Append(Category.Match,state);
-            digest.SpaceInputs(manager);
+            digest.SpaceInputs(manager, history);
             digest.Component<LargeMatchMacroConfig>(manager,match,Category.Match);
             digest.Component<StrategicAiSeed>(manager,match,Category.Match);
             if (manager.HasComponent<EndgameCoreFocus>(match))
@@ -174,50 +234,38 @@ namespace RtsDemo.Tests
             digest.Buffer<LaserLance>(manager,match,Category.Combat);
             digest.Buffer<SeatLedger>(manager,match,Category.Combat);
             digest.Buffer<DoctrineOutcome>(manager,match,Category.Events);
-            if (history == null) digest.Buffer<AiDoctrineEvent>(manager,match,Category.Events);
+            ulong eventPrefix = kind == CaptureKind.Both ? digest.hashes[(int)Category.Events] : 0;
+            if (kind == CaptureKind.State || history == null) digest.Buffer<AiDoctrineEvent>(manager,match,Category.Events);
             else history.Record(manager, match, digest);
 
             using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<SimId>());
-            using var roots = query.ToEntityArray(Allocator.Temp);
-            using var ids = query.ToComponentDataArray<SimId>(Allocator.Temp);
-            var sorted = new (uint id, Entity entity)[roots.Length];
-            for (int i = 0; i < roots.Length; i++) sorted[i] = (ids[i].Value, roots[i]);
-            Array.Sort(sorted, (a,b) => a.id.CompareTo(b.id));
-            foreach (var (id, entity) in sorted)
+            if (digest.bulkRead) history.ReadUnits(manager, query, digest);
+            else digest.ReferenceUnits(manager, query);
+
+            fullState = null;
+            if (kind == CaptureKind.Both)
             {
-                digest.Append(Category.Units,id);
-                digest.Component<UnitIdentity>(manager,entity,Category.Units);
-                digest.Component<UnitSeatTeam>(manager,entity,Category.Units);
-                digest.Component<Health>(manager,entity,Category.Units);
-                digest.Component<Wreckage>(manager,entity,Category.Units);
-                digest.Append(Category.Movement,id);
-                digest.Component<UnitPose>(manager,entity,Category.Movement);
-                digest.Component<LandOrder>(manager,entity,Category.Movement);
-                digest.Component<TeamIntel>(manager,entity,Category.Intel);
-                digest.Component<WorkAssignment>(manager,entity,Category.Orders);
-                digest.Component<EnergyConsumer>(manager,entity,Category.Economy);
-                digest.Component<MotherMassState>(manager,entity,Category.Faction);
-                digest.Component<SiphonCystState>(manager,entity,Category.Faction);
-                digest.Component<LatticeConnection>(manager,entity,Category.Faction);
-                digest.Component<WarGateState>(manager,entity,Category.Faction);
-                digest.Component<UniversalFactoryState>(manager,entity,Category.Faction);
-                digest.Component<EnergyShield>(manager,entity,Category.Combat);
-                digest.Component<UnitTurretYaw>(manager,entity,Category.Combat);
-                digest.Component<WeaponState>(manager,entity,Category.Combat);
+                // 单位不写事件。先保留战报附加字段之前的状态，仅重算全量事件这一列。
+                fullState = new TickDigest(digest);
+                fullState.hashes[(int)Category.Events] = eventPrefix;
+                fullState.Buffer<AiDoctrineEvent>(manager, match, Category.Events);
             }
+            if (kind != CaptureKind.State) BattleBuffers(manager, match, digest);
             return digest;
         }
 
         // Every capture is self-contained, including comparisons starting mid-match.
         // Hash the sources of traversal data, not derived fields or cache offsets.
-        void SpaceInputs(EntityManager manager)
+        void SpaceInputs(EntityManager manager, BattleHistory history)
         {
             using var maps = manager.CreateEntityQuery(ComponentType.ReadOnly<MapBlueprintSingleton>());
             ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
             Append(Category.Space, map.Size);
             Append(Category.Space, map.CellSize);
             Append(Category.Space, map.Elevations);
-            for (int i = 0; i < map.Cells.Length; i++) Append(Category.Space, map.Cells[i]);
+            if (bulkRead) history.ReadCells(this, map.Cells.AsSpan());
+            else
+                for (int i = 0; i < map.Cells.Length; i++) Append(Category.Space, map.Cells[i]);
 
             using var catalogs = manager.CreateEntityQuery(ComponentType.ReadOnly<UnitCatalogSingleton>());
             ref var catalog = ref catalogs.GetSingleton<UnitCatalogSingleton>().Catalog.Value;
@@ -249,8 +297,16 @@ namespace RtsDemo.Tests
                 return;
             }
             var rows = manager.GetBuffer<T>(match,true);
-            Append(category,rows.Length);
-            foreach (var row in rows) Append(category,row);
+            int length = rows.Length;
+            Append(category,length);
+            if (!bulkRead)
+            {
+                foreach (var row in rows) Append(category,row);
+                return;
+            }
+            if (length == 0) return;
+            var data = rows.AsNativeArray().AsReadOnlySpan();
+            for (int i = 0; i < data.Length; i++) Append(category, data[i]);
         }
 
         void Append<T>(Category category,T value)
