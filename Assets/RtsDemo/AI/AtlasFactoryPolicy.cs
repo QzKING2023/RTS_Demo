@@ -173,14 +173,14 @@ namespace RtsDemo.AI
                         option.Preference = AtlasFactoryPreference.Hold;
                         break;
                     case AtlasFactoryAction.ChangeExit:
-                        if (c.AtlasOpening == AtlasOpeningVersion.Encounters && option.Product == AtlasColossusRoute.Product)
+                        if (c.AtlasOpening.IsSupported() && option.Product == AtlasColossusRoute.Product)
                             RankColossusExit(actor, order, ref option, ref decision);
                         else option.Preference = AtlasFactoryPreference.Deliver;
                         break;
                     case AtlasFactoryAction.Upgrade:
                         var proposal = budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: option.Tier);
                         option.Risk = budget.FactoryRisk(proposal);
-                        if (c.AtlasOpening == AtlasOpeningVersion.Encounters && option.Tier == TechTier.Experimental)
+                        if (c.AtlasOpening.IsSupported() && option.Tier == TechTier.Experimental)
                             RankBreakthrough(actor, ref option, ref decision);
                         else if (budget.PrefersUpgrade(plan, actor, state.BaseTier, proposal) && option.Risk == AtlasFactoryRisk.None)
                             option.Preference = AtlasFactoryPreference.Upgrade;
@@ -208,7 +208,7 @@ namespace RtsDemo.AI
         {
             c.Catalog.Value.TryGetById(option.Product, out var product);
             option.Risk |= budget.FactoryRisk(budget.Quote(actor, product));
-            if (c.AtlasOpening == AtlasOpeningVersion.Encounters)
+            if (c.AtlasOpening.IsSupported())
             {
                 // 转产仍是合法选项，但不占用正在补兵的产线造巨像，也不丢掉已投入的巨像进度。
                 if (option.Action == AtlasFactoryAction.ChangeProduct &&
@@ -230,7 +230,7 @@ namespace RtsDemo.AI
             // Only one patrol is dispatched. A low role weight alone still wins
             // against a large fielded army. Keep a spare as a fundable fallback
             // after actual fire support, including across factories in this pass.
-            if (c.AtlasOpening == AtlasOpeningVersion.Encounters && covered &&
+            if (c.AtlasOpening.IsSupported() && covered &&
                 (budget.PendingRoles[(int)role] > 0 || HasPatrol()))
                 option.Utility = math.min(1, option.Utility);
             if (option.Action == AtlasFactoryAction.ChangeProduct && (order.Progress >= .5f ||

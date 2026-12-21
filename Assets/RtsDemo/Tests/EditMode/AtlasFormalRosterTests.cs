@@ -49,6 +49,14 @@ namespace RtsDemo.Tests
             Assert.That(core.Economy.ExtractionRate, Is.Zero);
             Assert.That(core.Economy.EnergyGeneration, Is.Zero);
             Assert.That(core.Economy.BuildPower, Is.EqualTo(2));
+            Assert.That(saved.Value.TryGetById(117, out var destroyer), Is.True);
+            Assert.That(destroyer.Identity.Role, Is.EqualTo(TacticalRole.DirectFrontline));
+            Assert.That(destroyer.Weapon.TargetDomains, Is.EqualTo(CombatDomainMask.Submerged));
+            Assert.That(destroyer.Weapon.Waterborne, Is.True);
+            Assert.That(destroyer.Weapon.Range, Is.EqualTo(20));
+            Assert.That(destroyer.Weapon.Damage, Is.EqualTo(440));
+            Assert.That(destroyer.Weapon.Speed, Is.EqualTo(30));
+            Assert.That(destroyer.Weapon.ReloadTicks, Is.EqualTo(2 * MatchState.TickRate));
             foreach (var (id, power, health) in new[] { (106, 1, 140), (168, 3, 350), (169, 10, 840) })
             {
                 Assert.That(saved.Value.TryGetById((ushort)id, out var engineer), Is.True);
@@ -218,7 +226,7 @@ namespace RtsDemo.Tests
             {
                 Assert.That(seat.MassStorageCap, Is.Zero);
                 Assert.That(seat.EnergyStorageCap, Is.Zero);
-                Assert.That(seats.Single(s => s.SeatIndex == seat.SeatIndex).LiveCores, Is.One);
+                Assert.That(seats.Single(s => s.SeatIndex == seat.SeatIndex).LiveCores, Is.EqualTo(1));
                 var economy = economies.Single(s => s.SeatIndex == seat.SeatIndex);
                 Assert.That(economy.MassStored, Is.EqualTo(210));
                 Assert.That(economy.MassStorageCap, Is.EqualTo(210));

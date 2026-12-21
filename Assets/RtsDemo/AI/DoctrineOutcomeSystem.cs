@@ -46,7 +46,7 @@ namespace RtsDemo.AI
             var seats=EntityManager.GetBuffer<SeatState>(match);
             bool track = FirstOrders == null && !EntityManager.HasComponent<LargeMatchMacroConfig>(match) &&
                 EntityManager.HasComponent<AtlasOpeningPolicy>(match) &&
-                EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version.TracksMineIncome();
+                EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported();
             var economy = EntityManager.GetBuffer<SeatEconomy>(match);
             var control = EntityManager.GetBuffer<AiControlledSeat>(match);
             for (int i = 0; i < seats.Length; i++)

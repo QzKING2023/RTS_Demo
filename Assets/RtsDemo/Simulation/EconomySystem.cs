@@ -416,12 +416,10 @@ namespace RtsDemo.Simulation
                 { Reject(receipts, FactoryRetoolRejection.InvalidRequest); continue; }
 
                 WorkOrder exchanged = default;
-                UnitDefinitionBlob oldDefinition = default;
                 if (oldIndex >= 0)
                 {
                     var oldOrder = orders[oldIndex];
-                    bool hasDefinition = catalog.TryGetById(oldOrder.UnitId, out oldDefinition);
-                    if (replacing || !hasDefinition ||
+                    if (replacing || !catalog.TryGetById(oldOrder.UnitId, out var oldDefinition) ||
                         !UniversalFactoryMath.ModuleMatchesDomain(module, oldDefinition.Identity.Domain))
                     {
                         exchanged = oldOrder;
@@ -433,7 +431,7 @@ namespace RtsDemo.Simulation
                     }
                 }
 
-                var result = UniversalFactoryMath.QuoteRetool(exchanged, oldDefinition, target, seat.UsesEnergy);
+                var result = UniversalFactoryMath.QuoteRetool(exchanged, target, seat.UsesEnergy);
                 seat.TotalMassRetoolLoss += result.LostMass;
                 seat.TotalEnergyRetoolLoss += result.LostEnergy;
                 if (replacing)
@@ -443,7 +441,8 @@ namespace RtsDemo.Simulation
                     {
                         Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.Production,
                         ProducerId = unit.Id, Status = WorkStatus.Active, UnitId = command.TargetUnitId, Position = exit,
-                        Progress = result.Progress, InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
+                        Progress = result.Progress, CompletedWork = (double)result.Progress * target.Combat.BuildTime,
+                        InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
                     });
                     if (receipts.IsCreated) receipts.ElementAt(receipts.Length - 1).Order = orders[orders.Length - 1];
                     unit.Assignment.OrderId = command.NewOrderId;

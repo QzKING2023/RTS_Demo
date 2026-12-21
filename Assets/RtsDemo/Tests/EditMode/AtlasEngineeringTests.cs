@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -94,11 +95,21 @@ namespace RtsDemo.Tests
                     }
                     else
                     {
+                        Assert.That(order.Status, Is.EqualTo(WorkStatus.Active));
                         Assert.That(order.ExitBlocked, Is.True);
                         Assert.That(order.InvestedMass, Is.Zero);
                         Assert.That(order.InvestedEnergy, Is.Zero);
                     }
                 }
+                w.StepEconomy();
+                foreach (var order in w.Orders)
+                    if (order.SiteId == 0)
+                    {
+                        Assert.That(order.Status, Is.EqualTo(WorkStatus.Active));
+                        Assert.That(order.ExitBlocked, Is.True);
+                        Assert.That(order.InvestedMass, Is.Zero);
+                        Assert.That(order.InvestedEnergy, Is.Zero);
+                    }
                 return owner;
             }
 
@@ -326,6 +337,85 @@ namespace RtsDemo.Tests
             {
                 Assert.That(w.Manager.GetComponentData<UnitIdentity>(w.Units[i]).Domain, Is.EqualTo(CombatDomain.SeaSurface));
                 Assert.That(w.Pose(i).Elevation, Is.EqualTo(3.6f).Within(.0001));
+            }
+        }
+
+        [Test]
+        public void AlliedBuildingsKeepOnlyBasicSightWhenOfflineAndSitesCannotScout()
+        {
+            foreach (var (site, disconnected) in new[] { (true, false), (false, true), (false, false) })
+            {
+                var deposit = new int2(8, 3);
+                using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 1, 2, 175, 106),
+                    CombatTestWorld.Funded(1, 1, 6, 175, 109), CombatTestWorld.Funded(4, 22, 2, 175, 106),
+                    CombatTestWorld.Funded(5, 22, 6) }, width: 24, height: 9, deposits: new[] { deposit },
+                    configure: unit =>
+                    {
+                        if (unit.UnitId == 109) unit.Combat.RadarRange = unit.Combat.SonarRange = 30;
+                        else unit.Combat.OpticalRange = 0;
+                    });
+                w.Place(w.Units[1], 26, 14);
+                w.Place(w.Units[3], 38, 14);
+                w.Place(w.Units[5], 42, 14);
+                if (site)
+                {
+                    w.Manager.SetComponentData(w.Units[3], new AtlasBuilding { SiteOrderId = 1 });
+                    w.Orders.Add(new WorkOrder { Id = 1, UnitId = 109, SeatIndex = 1, SiteId = 4,
+                        Kind = WorkKind.Construction, Status = WorkStatus.Paused });
+                }
+                else if (disconnected)
+                    w.Manager.AddComponentData(w.Units[3], new LatticeConnection { Hops = -1 });
+                else
+                    w.Manager.AddComponentData(w.Units[3], new EnergyConsumer { Paused = true });
+                var wreck = w.Manager.CreateEntity(typeof(SimId), typeof(UnitPose), typeof(Wreckage));
+                w.Manager.SetComponentData(wreck, new SimId { Value = 100 });
+                w.Manager.SetComponentData(wreck, new UnitPose { Position = new float2(34, 14) });
+                w.Manager.SetComponentData(wreck, new Wreckage { MassValue = 1 });
+                Assign(w, 1, wreck: 100);
+                var observer = new StrategicIntelTests.PlanOverride(Faction.Atlas);
+                w.Ai.Registry.Register(observer);
+                w.EnableAi(7, 0);
+                w.Ai.Update();
+                Assert.That(observer.Observation.Deposit.HasValue, Is.EqualTo(!site));
+                Assert.That(observer.Observation.Wreck.HasValue, Is.EqualTo(!site));
+                w.StepEconomy();
+                Assert.That(w.Manager.GetBuffer<AtlasDepositIntel>(w.Match).Length, Is.EqualTo(site ? 0 : 1));
+                Assert.That(w.Economy[0].TotalMassReclaimed, Is.EqualTo(site ? 0 : .2).Within(.00001));
+                var echo = w.Manager.GetComponentData<TeamIntel>(w.Units[5]).Team0;
+                Assert.That(echo.Mask, Is.EqualTo(site ? IntelMask.None : IntelMask.Optical));
+            }
+        }
+
+        [Test]
+        public void OnlyShallowSubmarinesSeeWrecksAtHalfRangeAndNeitherDepthRevealsLandMines()
+        {
+            foreach (ushort submarine in new ushort[] { 104, 120 })
+            foreach (float distance in new[] { 9f, 9.01f })
+            {
+                using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 1, 175, 106, submarine),
+                    CombatTestWorld.Funded(4, 14, 1) }, terrain: (x, z) =>
+                    new MapCell(z >= 3 ? ElevationTier.Seabed : ElevationTier.Plains),
+                    deposits: new[] { new int2(5, 2) }, configure: unit =>
+                    {
+                        if (unit.UnitId != submarine) unit.Combat.OpticalRange = 0;
+                    });
+                w.Place(w.Units[2], 22, 14);
+                var wreck = w.Manager.CreateEntity(typeof(SimId), typeof(UnitPose), typeof(Wreckage));
+                w.Manager.SetComponentData(wreck, new SimId { Value = 100 });
+                w.Manager.SetComponentData(wreck, new UnitPose { Position = new float2(22 + distance, 14) });
+                w.Manager.SetComponentData(wreck, new Wreckage { MassValue = 1 });
+                w.Place(w.Units[1], 34, 18);
+                Assign(w, 1, wreck: 100);
+                var observer = new StrategicIntelTests.PlanOverride(Faction.Atlas);
+                w.Ai.Registry.Register(observer);
+                w.EnableAi(7, 0);
+                w.Ai.Update();
+                bool visible = submarine == 104 && distance == 9;
+                Assert.That(observer.Observation.Deposit.HasValue, Is.False);
+                Assert.That(observer.Observation.Wreck.HasValue, Is.EqualTo(visible));
+                w.StepEconomy();
+                Assert.That(w.Manager.GetBuffer<AtlasDepositIntel>(w.Match).Length, Is.Zero);
+                Assert.That(w.Economy[0].TotalMassReclaimed, Is.EqualTo(visible ? .2 : 0).Within(.00001));
             }
         }
 

@@ -3160,18 +3160,18 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 3
-    Waterborne: 0
+    TargetDomains: 4
+    Waterborne: 1
     Mode: 1
     EnergyPerShot: 0
-    Range: 23
-    Speed: 55
+    Range: 20
+    Speed: 30
     Gravity: 0
-    Damage: 340
+    Damage: 440
     SplashRadius: 0
     TurnRate: 1.0471975803375244
     MuzzleHeight: 0.7
-    ReloadTicks: 30
+    ReloadTicks: 60
   Economy:
     BuildPower: 0
     WorkRange: 0

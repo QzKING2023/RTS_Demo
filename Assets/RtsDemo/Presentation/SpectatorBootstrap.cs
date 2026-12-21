@@ -234,7 +234,7 @@ namespace RtsDemo.Presentation
                 {
                     StartMatch(manager, setup, config);
                     if (config != null && manager.HasComponent<AtlasOpeningPolicy>(match) &&
-                        manager.GetComponentData<AtlasOpeningPolicy>(match).Version.SearchesDeposits())
+                        manager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported())
                         foreach (var seat in config.Seats)
                             if (seat.Enabled && seat.Faction == Faction.Atlas)
                                 atlasObserverTeams |= 1 << seat.TeamIndex;

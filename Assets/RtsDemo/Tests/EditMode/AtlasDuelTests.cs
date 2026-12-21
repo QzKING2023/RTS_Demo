@@ -155,10 +155,18 @@ namespace RtsDemo.Tests
                 using var query = game.Manager.CreateEntityQuery(typeof(SimId), typeof(Health));
                 using var units = query.ToEntityArray(Allocator.Temp);
                 var entity = units.ToArray().Single(e => game.Manager.GetComponentData<SimId>(e).Value == record.Seats[slot].Id);
+                var before = game.Manager.GetBuffer<SeatEconomy>(game.Match)[slot];
                 game.Manager.SetComponentData(entity, new Health());
                 game.Step();
                 record.Observe();
                 Assert.That(record.Seats[slot].WreckTick, Is.EqualTo(game.State.Tick));
+                var eliminated = game.Manager.GetBuffer<SeatEconomy>(game.Match)[slot];
+                Assert.That(eliminated.CoreMassGeneration, Is.Zero);
+                Assert.That(eliminated.CoreEnergyGeneration, Is.Zero);
+                Assert.That(eliminated.MassGeneration, Is.Zero);
+                Assert.That(eliminated.EnergyGeneration, Is.Zero);
+                Assert.That(eliminated.EnergyPoweredSeconds, Is.Zero);
+                Assert.That(eliminated.TotalCoreMass, Is.GreaterThanOrEqualTo(before.TotalCoreMass));
                 if (slot == 0) game.Manager.DestroyEntity(entity);
             }
             Lose(0);

@@ -16,9 +16,13 @@ namespace RtsDemo.AI
             internal bool UnfundedMine;
             // No attempt, all local sites blocked, or at least one legal site.
             internal bool? FactorySiteAvailable;
-            internal bool NeedsFactoryRebuild => c.AtlasReinforcementsEnabled &&
+            internal bool NeedsFactoryRebuild => c.AtlasOpening.IsSupported() &&
                 c.Observation.Influence.HadFactory && Producers == 0 && !ProducerPending;
             internal Budget(DoctrineContext context) : base(context) { }
+            // 席位账本已计入邻接、核心自产及耗电制造。只有实际工作的提取器才算恢复采矿。
+            internal override float2 Generation => new(c.Observation.Economy.MassGeneration, c.Observation.Economy.EnergyGeneration);
+            internal override bool HasMiningIncome => c.Observation.Economy.ActiveExtractors > 0;
+            internal override bool CanBuildShield => false;
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
             protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
 
@@ -61,9 +65,8 @@ namespace RtsDemo.AI
             protected override bool Replace(FriendlyUnit actor, WorkOrder prior, UnitDefinitionBlob product, ref WorkOrder quote)
             {
                 if (!Producer(actor.Definition.Identity) || prior.Kind != WorkKind.Production ||
-                    prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production ||
-                    !c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) return false;
-                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, previous, product, c.Observation.Economy.UsesEnergy).Progress;
+                    prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production) return false;
+                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, product, c.Observation.Economy.UsesEnergy).Progress;
                 return true;
             }
 
@@ -81,12 +84,12 @@ namespace RtsDemo.AI
             // Committed, so once either starts there is no second hold.
             internal bool ProtectIncome(in WorkQuote quote)
             {
-                if (!c.AtlasBudgetEnabled || c.Observation.Economy.ActiveExtractors > 0) return true;
+                if (!c.AtlasOpening.IsSupported() || HasMiningIncome) return true;
                 var economy = c.Observation.Economy;
                 var stored = new float2(economy.MassStored, economy.EnergyStored);
                 float2 required = Required(quote);
-                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107)
-                    return math.all(required <= stored + .00003f);
+                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107 && !IncomePending)
+                    return math.all(Remaining(quote.Order, quote.Product) <= stored + .00003f);
                 if (IncomePending) return math.all(required <= stored + .00003f);
 
                 if (c.Catalog.Value.TryGetById(107, out var mine))
@@ -102,7 +105,7 @@ namespace RtsDemo.AI
                 base.Prepare();
                 // A factory can be built and destroyed between two observations.
                 // Its owner's completed construction order survives both events.
-                if (c.AtlasReinforcementsEnabled && !c.Observation.Influence.HadFactory)
+                if (c.AtlasOpening.IsSupported() && !c.Observation.Influence.HadFactory)
                     c.Observation.Influence.HadFactory = Producers > 0 || CompletedFactory();
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
                 {
@@ -168,7 +171,7 @@ namespace RtsDemo.AI
                     if (c.FirstOrders != null)
                         FirstOrder(plan, c, unit, factorySlot, restoringPower,
                             c.FirstOrders.TrackRecovery(c, recovery, restoringPower));
-                    else if (c.AtlasReinforcementsEnabled)
+                    else if (c.AtlasOpening.IsSupported())
                         (policy ??= new AtlasFactoryPolicy(plan, c)).Decide(unit, restoringPower);
                     else if (!restoringPower) Produce(plan, c, unit, factorySlot);
                     factorySlot++;
@@ -179,23 +182,20 @@ namespace RtsDemo.AI
                 else if (!id.IsStructure)
                 {
                     if(c.Large) { c.Maneuver(unit,plan); continue; }
-                    if (c.AtlasOpening != AtlasOpeningVersion.Encounters) Dispatch(plan, c, unit);
+                    if (!c.AtlasOpening.IsSupported()) Dispatch(plan, c, unit);
                 }
             }
-            if (c.AtlasOpening.TracksMineIncome() && c.Catalog.Value.TryGetById(107, out var mine))
+            if (c.AtlasOpening.IsSupported())
             {
                 var observation = c.Observation;
                 var budget = (Budget)c.Budget;
-                bool waiting = !budget.IncomePending && (c.AtlasReinforcementsEnabled ? budget.UnfundedMine :
-                    plan.EstablishIncome && observation.Deposits.Count > 0 &&
-                    !budget.ProtectIncome(budget.Quote(default, mine, WorkKind.Construction)));
-                if (waiting && !observation.Influence.AwaitingMineFunds)
+                bool waiting = !budget.IncomePending && budget.UnfundedMine;
+                if (waiting && !observation.Influence.AwaitingMineFunds && c.Catalog.Value.TryGetById(107, out var mine))
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
-            }
-            if (c.AtlasReinforcementsEnabled) ((Budget)c.Budget).ReportFactoryWait(plan.Recovery || restoringPower);
-            if (c.AtlasOpening == AtlasOpeningVersion.Encounters)
+                budget.ReportFactoryWait(plan.Recovery || restoringPower);
                 AtlasDispatch.Run(c, plan, policy?.BreakthroughInProgress == true);
+            }
             // Track the seat even if it has no live factories or a later builder took the task.
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
@@ -249,8 +249,8 @@ namespace RtsDemo.AI
             else
             {
                 bool collect = DepositPlanning.Select(c, u, 107, true, out var target, out var approach,
-                    c.AtlasOpening == AtlasOpeningVersion.Encounters ? SafeToExpand : null);
-                if (c.AtlasSearchEnabled && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
+                    c.AtlasOpening.IsSupported() ? SafeToExpand : null);
+                if (c.AtlasOpening.IsSupported() && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
                     !p.Recovery && c.Wrecks.Count == 0)
                 {
                     DepositPlanning.Travel(c, u, 107, default, null);
@@ -258,7 +258,7 @@ namespace RtsDemo.AI
                     return;
                 }
                 var need = p.NextBuild(u, false, collect, collect);
-                if (c.AtlasReinforcementsEnabled && p.Expand && c.Planned(107) == 1 &&
+                if (c.AtlasOpening.IsSupported() && p.Expand && c.Planned(107) == 1 &&
                     !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
                     need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
                 {
@@ -277,7 +277,7 @@ namespace RtsDemo.AI
                 }
                 // A reachable site may be worth waiting for, but only funded travel
                 // commits the site and its cost. Reclaim is still useful while waiting.
-                if (c.AtlasReinforcementsEnabled && need == BuildNeed.Income &&
+                if (c.AtlasOpening.IsSupported() && need == BuildNeed.Income &&
                     c.Catalog.Value.TryGetById(107, out var mine) && !c.Budget.CanFund(u, mine, WorkKind.Construction))
                 {
                     ((Budget)c.Budget).UnfundedMine = true;
@@ -311,7 +311,7 @@ namespace RtsDemo.AI
                 }
                 else if(!Site(c,u,def,out pos,preferShallows: def.Identity.IsUniversalFactory))
                 {
-                    if (c.AtlasReinforcementsEnabled && def.Identity.IsUniversalFactory)
+                    if (c.AtlasOpening.IsSupported() && def.Identity.IsUniversalFactory)
                         ((Budget)c.Budget).FactorySiteAvailable ??= false;
                     if(c.Large && def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
                     return;
@@ -323,12 +323,12 @@ namespace RtsDemo.AI
                         c.Commands.Move(u,c.Cell(stance),AiObjectiveKind.Contest);
                     return;
                 }
-                if (id == 107 && c.AtlasSearchEnabled)
+                if (id == 107 && c.AtlasOpening.IsSupported())
                     c.Commands.Emit(AiEventKind.BuilderArrived, u.Id, def:def, pos:pos);
-                if (c.AtlasReinforcementsEnabled && def.Identity.IsUniversalFactory)
+                if (c.AtlasOpening.IsSupported() && def.Identity.IsUniversalFactory)
                     ((Budget)c.Budget).FactorySiteAvailable = true;
                 bool emergencyPower = false;
-                if (c.AtlasBudgetEnabled && id != 107 &&
+                if (c.AtlasOpening.IsSupported() && id != 107 &&
                     !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def,
                         def.Identity.IsStructure ? WorkKind.Construction : WorkKind.Production)))
                 {
@@ -478,7 +478,7 @@ namespace RtsDemo.AI
                     def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
                 int utility=Utility(p,def);
                 if(utility==int.MinValue || utility<minimumUtility) continue;
-                bool wait = c.AtlasBudgetEnabled && !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def));
+                bool wait = c.AtlasOpening.IsSupported() && !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def));
                 // Rank funded production first. If every option risks the mine, wait and log the best candidate.
                 if (best != int.MinValue && (wait != deferred ? wait : utility <= best)) continue;
                 if (!Site(c,u,def,out var pos)) continue;

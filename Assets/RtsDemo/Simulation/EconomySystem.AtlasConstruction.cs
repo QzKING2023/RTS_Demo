@@ -27,25 +27,17 @@ namespace RtsDemo.Simulation
         private int TeamsWithSurfaceSight(ref MapBlueprintBlob map, ComponentLookup<EnergyConsumer> consumers,
             float2 position, int teams)
         {
-            if (teams == 0 || !MapQuery.TryGetSurfaceHeight(ref map, position, out float height)) return 0;
-            float3 point = new float3(position.x, math.max(height, map.WaterY) + .5f, position.y);
             int visible = 0;
             for (int i = 0; i < participants.Length && visible != teams; i++)
             {
                 ref readonly var observer = ref participants.ElementAt(i);
                 int team = 1 << observer.Owner.TeamIndex;
-                if (!observer.Alive || (teams & team) == 0 || (visible & team) != 0 ||
-                    observer.Connection.Disconnected) continue;
-                float range = observer.Definition.Combat.OpticalRange;
-                if (observer.Definition.Identity.Domain == CombatDomain.Submerged)
-                {
-                    if (height >= map.WaterY || observer.Definition.Space.Band == HeightBand.Deep) continue;
-                    range *= .5f;
-                }
-                if (range <= 0 || math.distancesq(observer.Pose.Position, position) > range * range) continue;
-                if (consumers.TryGetComponent(observer.Entity, out var consumer) &&
-                    (consumer.Paused || consumer.Stalled && consumer.PoweredSeconds <= 0)) continue;
-                if (IntelQuery.OpticalVisible(ref map, observer.Pose.Center, point, range)) visible |= team;
+                if (!observer.Alive || (teams & team) == 0 || (visible & team) != 0) continue;
+                bool offline = observer.Connection.Disconnected ||
+                    consumers.TryGetComponent(observer.Entity, out var consumer) && consumer.Offline;
+                var sight = new IntelQuery.SurfaceSight(observer.Definition, observer.Pose.Center,
+                    observer.Building.IsSite, offline);
+                if (sight.Sees(ref map, position)) visible |= team;
             }
             return visible;
         }
@@ -201,6 +193,15 @@ namespace RtsDemo.Simulation
                 int found = FindAtlasDeposit(frame.KnownDeposits, area.Min / 3);
                 if (found < 0 || (frame.KnownDeposits[found].TeamMask & (1 << team)) == 0) return false;
             }
+            // 每席按订单号依次报价。同一占地只计首笔申请，部分重叠仍交给争地裁定。
+            for (int i = requests.Length - 1; i >= 0; i--)
+            {
+                ref readonly var earlier = ref requests.ElementAt(i);
+                if (frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
+                if (!earlier.FirstSite) continue;
+                var prior = BuildingGrid.At(earlier.Definition.Identity.UnitId, earlier.Position, map.CellSize);
+                if (prior.Side == area.Side && math.all(prior.Min == area.Min)) return false;
+            }
             BuildingGrid.SetDomain(ref request.Definition, terrain.Space.Band);
             var candidate = new UnitOccupancy(request.Definition, terrain);
             foreach (var other in participants)
@@ -350,9 +351,7 @@ namespace RtsDemo.Simulation
                         ref var loser = ref requests.ElementAt(claim.RequestIndex);
                         loser.Valid = false;
                         loser.Paid = 0;
-                        ref var order = ref frame.Orders.ElementAt(loser.OrderIndex);
-                        order.ExitBlocked = true;
-                        order.Status = WorkStatus.Canceled;
+                        frame.Orders.ElementAt(loser.OrderIndex).ExitBlocked = true;
                     }
                 }
             }

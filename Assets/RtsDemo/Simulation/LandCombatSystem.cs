@@ -143,8 +143,7 @@ namespace RtsDemo.Simulation
                 b.StartPosition = b.Pose.Position;
                 b.SensorsOffline = b.Building.IsSite ||
                     connections.TryGetComponent(entity,out var network) && network.Disconnected ||
-                    consumers.TryGetComponent(entity,out var energy) &&
-                    (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
+                    consumers.TryGetComponent(entity,out var energy) && energy.Offline;
                 if (b.IsMother)
                 {
                     hasMother = true;
@@ -495,7 +494,7 @@ namespace RtsDemo.Simulation
                         Seat = economy.SeatIndex, Position = position });
                 }
             }
-            if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, economies);
+            if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, seats, economies);
             SystemAPI.SetSingleton(match);
             SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();

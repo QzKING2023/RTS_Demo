@@ -16,10 +16,6 @@ namespace RtsDemo.AI
     public static class AtlasOpeningVersions
     {
         public static bool IsSupported(this AtlasOpeningVersion version) => version == AtlasOpeningVersion.Encounters;
-        public static bool Reinforces(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool TracksMineIncome(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool SearchesDeposits(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool ReservesMineFunds(this AtlasOpeningVersion version) => version.IsSupported();
     }
 
     public struct AtlasOpeningPolicy : IComponentData
@@ -61,8 +57,9 @@ namespace RtsDemo.AI
         Entity lastMatch;
         readonly DecisionOrders decisionOrders = new();
         readonly List<(uint id,float2 position)> wreckSnapshot = new();
-        readonly HashSet<float4> observers = new();
-        readonly HashSet<int3> observerCells = new();
+        readonly HashSet<(float4, bool)> observers = new();
+        readonly HashSet<(int3, bool)> observerCells = new();
+        readonly List<IntelQuery.SurfaceSight> surfaceSight = new();
         EntityQuery live,wrecks;
         protected override void OnCreate()
         {
@@ -141,10 +138,10 @@ namespace RtsDemo.AI
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
                 bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
-                if (!due && atlas != AtlasOpeningVersion.Encounters) continue;
+                if (!due && !atlas.IsSupported()) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
-                if (atlas == AtlasOpeningVersion.Encounters)
+                if (atlas.IsSupported())
                 {
                     targetingRules.AnonymousTieSeats |= (byte)bit;
                     if (!sampled)
@@ -162,7 +159,7 @@ namespace RtsDemo.AI
                 c.Commands=new DoctrineCommands(c);
                 c.FirstOrders = FirstOrders;
                 c.AtlasOpening = atlas;
-                if (atlas == AtlasOpeningVersion.Encounters) c.Support = support[seat.TeamIndex];
+                if (atlas.IsSupported()) c.Support = support[seat.TeamIndex];
                 if (!captured)
                 {
                     decisionOrders.Reset();
@@ -340,6 +337,7 @@ namespace RtsDemo.AI
             Array.Clear(influence.Threat,0,influence.Threat.Length);
             if (c.Large) observerCells.Clear();
             else observers.Clear();
+            surfaceSight.Clear();
             var liveHealth = GetComponentLookup<Health>(true);
             uint homeCore=uint.MaxValue;
             foreach(var row in snapshot)
@@ -389,6 +387,7 @@ namespace RtsDemo.AI
                 c.Allies.Add(u);
                 var cell=c.Cell(u.Pose.Position);
                 influence.Friendly[influence.Index(cell)]++;
+                if (u.IsSite) continue;
                 if(u.Seat==c.Seat.SeatIndex)
                 {
                     if(row.HasMother)
@@ -404,27 +403,20 @@ namespace RtsDemo.AI
                     else if(SeatBudget.IsCombat(u.Definition))
                     { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
                 }
-                if(row.Connection.Disconnected) continue;
-                if(row.HasConsumer)
-                {
-                    var consumer=powerChanges.TryGetValue(entity,out var updated)?updated:row.Consumer;
-                    if(consumer.Paused || consumer.Stalled && consumer.PoweredSeconds<=0) continue;
-                }
-                float range=u.Definition.Combat.OpticalRange;
-                int r=(int)math.ceil(range/o.CellSize);
-                var observer=u.Pose.Center;
-                if(range<=0 || (c.Large ? !observerCells.Add(new int3(cell,(int)math.ceil(range))) :
-                    !observers.Add(new float4(observer,range)))) continue;
+                var consumer = row.HasConsumer && powerChanges.TryGetValue(entity, out var updated) ? updated : row.Consumer;
+                var sight = new IntelQuery.SurfaceSight(u.Definition, u.Pose.Center, u.IsSite,
+                    row.Connection.Disconnected || consumer.Offline);
+                if (sight.Range <= 0) continue;
+                surfaceSight.Add(sight);
+                if (c.Large ? !observerCells.Add((new int3(cell, (int)math.ceil(sight.Range)), sight.WaterOnly)) :
+                    !observers.Add((new float4(sight.Origin, sight.Range), sight.WaterOnly))) continue;
+                int r=(int)math.ceil(sight.Range/o.CellSize);
                 for(int z=math.max(0,cell.y-r);z<=math.min(c.Map.Value.Size.y-1,cell.y+r);z++)
                 for(int x=math.max(0,cell.x-r);x<=math.min(c.Map.Value.Size.x-1,cell.x+r);x++)
                 {
                     var p=new int2(x,z);
                     if(influence.Visible(p,c.Tick)) continue;
-                    var center=c.Center(p);
-                    if(math.distancesq(observer.xz,center) > range*range) continue;
-                    if(MapQuery.TryGetSurfaceHeight(ref c.Map.Value,center,out float h) &&
-                        IntelQuery.OpticalVisible(ref c.Map.Value,observer,new float3(center.x,math.max(h,c.Map.Value.WaterY)+.5f,center.y),range))
-                        influence.See(p,c.Tick);
+                    if(sight.Sees(ref c.Map.Value, c.Center(p))) influence.See(p,c.Tick);
                 }
             }
             if (!c.Large) c.Allies.Sort((a,b)=>a.Id.CompareTo(b.Id));
@@ -435,7 +427,7 @@ namespace RtsDemo.AI
             {
                 var p=c.Map.Value.MassDeposits[i];
                 if (!influence.Visible(p, c.Tick)) continue;
-                if (c.AtlasSearchEnabled && influence.KnownDeposits.Add(p))
+                if (c.AtlasOpening.IsSupported() && influence.KnownDeposits.Add(p))
                     c.Commands.Emit(AiEventKind.DepositDiscovered, pos:c.Center(p));
                 if (c.DepositOccupied(p)) continue;
                 if (!c.Large && (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) ||
@@ -443,7 +435,7 @@ namespace RtsDemo.AI
                 o.Deposits.Add(p);
             }
             // Remember locations only. Recheck occupancy through this decision's visible footprints.
-            if (c.AtlasSearchEnabled)
+            if (c.AtlasOpening.IsSupported())
                 foreach (var known in influence.KnownDeposits)
                     if (!influence.Visible(known, c.Tick) && !c.DepositOccupied(known) &&
                         MapQuery.TryGetElevationTier(ref c.Map.Value, known, out var tier) && tier >= ElevationTier.Plains)
@@ -452,8 +444,13 @@ namespace RtsDemo.AI
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];
             foreach (var wreck in wreckSnapshot)
             {
-                var cell = c.Cell(wreck.position);
-                if (influence.Visible(cell,c.Tick)) c.Wrecks.Add((wreck.id,cell,wreck.position));
+                // 残骸可能恰好落在视野边界两侧，不能拿整格中心代替实际位置。
+                foreach (var sight in surfaceSight)
+                {
+                    if (!sight.Sees(ref c.Map.Value, wreck.position)) continue;
+                    c.Wrecks.Add((wreck.id, c.Cell(wreck.position), wreck.position));
+                    break;
+                }
             }
             c.Wrecks.Sort((a,b)=> {int d=math.distancesq((float2)a.cell,o.Home).CompareTo(math.distancesq((float2)b.cell,o.Home));
                 return d!=0?d:a.id.CompareTo(b.id);});

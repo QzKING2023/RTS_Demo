@@ -171,7 +171,8 @@ namespace RtsDemo.Units
             114 => Shot(Surface, 18, 42, 60, 30, 75),
             115 => Shot(Surface, 48, 34, 540, 108, 55, 2.2f, 16),
             116 => Shot(CombatDomainMask.Air, 24, 80, 78, 9, 210, 1.5f),
-            117 => Shot(Surface, 23, 55, 340, 30, 60),
+            // 单武器目录沿用驱逐舰原有的反潜职责，舰炮与防空并行留给战斗规格。
+            117 => Shot(CombatDomainMask.Submerged, 20, 30, 440, 60, 60),
             118 => Shot(Surface, 36, 38, 3600, 150, 45),
             119 => Shot(Surface, 46, 80, 6400, 60, 25),
             120 => Shot(Water, 24, 38, 2600, 90, 60),
@@ -183,7 +184,7 @@ namespace RtsDemo.Units
             int reloadTicks, int turnDegrees, float splashRadius = 0, float gravity = 0) => new()
         {
             Mode = gravity > 0 ? WeaponMode.Indirect : WeaponMode.Direct,
-            Waterborne = targets == Water, TargetDomains = targets,
+            Waterborne = (targets & CombatDomainMask.Submerged) != 0, TargetDomains = targets,
             Range = range, Speed = speed, Damage = damage, ReloadTicks = reloadTicks,
             TurnRate = turnDegrees * Mathf.Deg2Rad, MuzzleHeight = .7f, SplashRadius = splashRadius, Gravity = gravity
         };

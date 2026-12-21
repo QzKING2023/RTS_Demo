@@ -11,7 +11,7 @@ namespace RtsDemo.AI
         protected readonly List<FriendlyUnit> builders = new();
         internal bool CapacityPending { get; private protected set; }
         protected virtual bool RestoringCapacity => false;
-        bool NoMine => c.Seat.Faction == Faction.Atlas ? c.Observation.Economy.ActiveExtractors == 0 : Generation.x == 0;
+        bool NoMine => !HasMiningIncome;
         internal bool NeedsRecovery => c.Observation.Economy.UsesEnergy &&
             (c.Observation.Economy.EnergyStalled || c.Observation.Economy.MassStalled || WaitingForPower ||
              Available.x < 0 || NoMine && IncomePending || RestoringCapacity);
@@ -62,25 +62,9 @@ namespace RtsDemo.AI
         {
             if (!c.Catalog.Value.TryGetById(job.UnitId, out var product)) return default;
             float power = Power(job, restart, proposal);
-            if (!WorkCosts.ForUpgrade(job.Kind, job.UpgradeTier, out var mass, out var energy, out var time) &&
-                !(job.Kind == WorkKind.BuildingUpgrade &&
-                    AtlasBuilding.QuoteUpgrade(job.UnitId, job.UpgradeTier, out mass, out energy, out time)))
-            {
-                bool repair = job.Kind == WorkKind.Repair && c.Seat.Faction == Faction.Atlas;
-                if (repair)
-                {
-                    var target = c.Allies.Find(a => a.Id == job.TargetId && a.Seat == c.Seat.SeatIndex);
-                    if (target.Id == 0) return default;
-                    product = target.Definition;
-                }
-                if (job.Kind == WorkKind.Construction && c.Seat.Faction == Faction.Atlas)
-                    AtlasBuilding.QuoteConstruction(ref product, job.UpgradeTier);
-                mass = product.Combat.MassCost * (repair ? .5f : 1);
-                energy = product.Combat.EnergyCost * (repair ? .5f : 1);
-                time = product.Combat.BuildTime;
-            }
+            var cost = QuoteCosts(job, product, out float time, out float remaining);
             if (time <= 0) return default;
-            return math.min(Remaining(job, product) * MatchState.TickRate, new float2(mass, energy) * (power / time));
+            return cost * math.min(remaining * MatchState.TickRate, power / time);
         }
 
         internal bool WaitingForPower => PausedUpkeep > 0 ||
@@ -97,7 +81,7 @@ namespace RtsDemo.AI
         // Reserve the last battery charge for a real replacement order. Once it
         // finishes, its own output can fund the remaining work on the paused line.
         bool CanRestorePower(WorkKind kind, UnitDefinitionBlob product) =>
-            c.AtlasReinforcementsEnabled && kind == WorkKind.Construction &&
+            c.AtlasOpening.IsSupported() && kind == WorkKind.Construction &&
             product.Economy.EnergyGeneration > 0 && Generation.y == 0 && !PowerPending &&
             product.Combat.MassCost <= Available.x && product.Combat.EnergyCost > Available.y &&
             product.Combat.EnergyCost <= c.Observation.Economy.EnergyStored;
@@ -147,17 +131,69 @@ namespace RtsDemo.AI
         internal void ResumeWork(StrategicPlan plan)
         {
             if (protectedGenerator != 0 ||
-                c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
+                c.AtlasOpening.IsSupported() && Generation.y == 0 && PowerPending && Available.y < 0) return;
+            var economy = c.Observation.Economy;
+            if (c.AtlasOpening.IsSupported() && (economy.MassStalled || Paused.x > 0 && !economy.EnergyStalled))
+            {
+                // 供给已经足够时，让仍在等待系统自动复工的订单一起继续。
+                if (economy.MassStalled && math.all(ActiveDemand <= Generation) && ActiveDemand.x > 0) return;
+                // 前一次选中的项目还在运转，不因库存略有回升就把其他产线全部唤醒。
+                if (!economy.MassStalled && ActiveDemand.x > 0) return;
+                ResumeAffordableWork();
+                return;
+            }
             if (!plan.Recovery && math.any(Paused > 0) && !(NoMine && IncomePending && Available.x < 0))
                 ChangeWork(false);
+        }
+
+        void ResumeAffordableWork()
+        {
+            var economy = c.Observation.Economy;
+            var stored = new float2(economy.MassStored, economy.EnergyStored);
+            var supply = Generation - new float2(0, Upkeep);
+            uint selected = 0;
+            int priority = int.MaxValue;
+            foreach (var order in work.Values)
+            {
+                if (order.Id == 0 || order.ExitBlocked || order.Progress >= 1 ||
+                    !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
+                int rank = order.Kind == WorkKind.Construction &&
+                    (product.Economy.ExtractionRate > 0 || product.Economy.EnergyGeneration > 0) ? 0 : 1;
+                if (rank > priority || rank == priority && order.Id >= selected) continue;
+                var rate = Rate(order, true);
+                if (rate.x <= 0) continue;
+                var remaining = Remaining(order, product);
+                // 按现场协助和邻接后的实际速度算完工时间，只动用能补足整个剩余工期缺口的库存。
+                float seconds = remaining.x / rate.x;
+                if (math.any(remaining - supply * seconds > stored + .00003f)) continue;
+                priority = rank;
+                selected = order.Id;
+            }
+
+            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+            c.Orders.Refresh(orders);
+            foreach (int index in c.Orders.Active)
+            {
+                var order = orders[index];
+                if (order.SeatIndex != c.Seat.SeatIndex || order.Status > WorkStatus.Paused ||
+                    !builders.Exists(b => work.TryGetValue(b.Id, out var job) && job.Id == order.Id) ||
+                    !c.Catalog.Value.TryGetById(order.UnitId, out var product) || Rate(order, true).x <= 0) continue;
+                SetPaused(ref orders.ElementAt(index), order.Id != selected, Remaining(order, product));
+            }
         }
 
         internal void ManagePower(StrategicPlan plan, ushort generatorId)
         {
             var economy = c.Observation.Economy;
             float supply = Generation.y;
-            if (c.AtlasReinforcementsEnabled)
+            if (c.AtlasOpening.IsSupported())
             {
+                // 已有工单在等待库存时，发电厂也要参与同一次选择，不能在下次决策中成批复工。
+                if (!economy.EnergyStalled && (economy.MassStalled || Paused.x > 0))
+                {
+                    if (economy.MassStalled && math.any(ActiveDemand > Generation)) ChangeWork(true);
+                    return;
+                }
                 // A queued generator produces nothing. With no source to recharge it,
                 // hiding the last load would clear the stall and slow down the next review.
                 bool stranded = WaitingForGeneratorEnergy(generatorId, out var plant);
@@ -228,14 +264,19 @@ namespace RtsDemo.AI
                         c.Observation.Economy.EnergyStored <= remaining.y * (1 - surplus / draw) + .01f)) continue;
                 }
                 else if (generatorId != 0) continue;
-                order.Status = suspend ? WorkStatus.Paused : WorkStatus.Active;
-                order.ResumeRequested = !suspend && c.Seat.Faction == Faction.Atlas;
-                orders[index] = order;
-                foreach (var actor in builders)
-                    if (work.TryGetValue(actor.Id, out var prior) && prior.Id == order.Id) work[actor.Id] = order;
-                Paused += suspend ? remaining : -remaining;
-                c.Commands.Emit(suspend ? AiEventKind.DemandPaused : AiEventKind.DemandResumed, order: order.Id);
+                SetPaused(ref orders.ElementAt(index), suspend, remaining);
             }
+        }
+
+        void SetPaused(ref WorkOrder order, bool suspend, float2 remaining)
+        {
+            order.ResumeRequested = !suspend && c.AtlasOpening.IsSupported();
+            if ((order.Status == WorkStatus.Paused) == suspend) return;
+            order.Status = suspend ? WorkStatus.Paused : WorkStatus.Active;
+            foreach (var actor in builders)
+                if (work.TryGetValue(actor.Id, out var prior) && prior.Id == order.Id) work[actor.Id] = order;
+            Paused += suspend ? remaining : -remaining;
+            c.Commands.Emit(suspend ? AiEventKind.DemandPaused : AiEventKind.DemandResumed, order: order.Id);
         }
     }
 }

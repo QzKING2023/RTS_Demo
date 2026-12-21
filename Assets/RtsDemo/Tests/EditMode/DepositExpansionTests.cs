@@ -310,7 +310,7 @@ namespace RtsDemo.Tests
                 deposits: new[] { home, island, inland });
             w.Place(w.Units[1], 6, 26);
             w.EnableAi(42, 0);
-            if (version.Reinforces())
+            if (version.IsSupported())
                 w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             w.StepFull(15);
             Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(4));
