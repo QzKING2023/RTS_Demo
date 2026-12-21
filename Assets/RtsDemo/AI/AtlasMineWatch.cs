@@ -79,8 +79,8 @@ namespace RtsDemo.AI
             if (survivors && d.Memory.Survivors?.CurrentGoal(c.Tick) is null &&
                 reserves.Count >= (deployed ? homeGuard + 2 : 1))
             {
-                int index = math.max(0, reserves.FindIndex(u => u.Id == d.Memory.Survivors?.Leader));
-                if (AtlasSurvivorSearch.Assign(d, reserves[index]))
+                int index = AtlasSurvivorSearch.AssignLeader(d, reserves);
+                if (index >= 0)
                 {
                     reserves.RemoveAt(index);
                     leader = 1;

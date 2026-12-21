@@ -255,25 +255,27 @@ namespace RtsDemo.AI
             var site = c.Cell(last.Position);
             bool lost = d.Memory.PursuedSite is { } previous && math.all(previous == site);
             var guard = AtlasMineWatch.IncomeGuard(d, out _);
+            var reserve = d.Members.FindAll(unit => d.Available(unit) && unit.Id != guard.Id &&
+                AtlasSiege.LandFighter(c, unit));
+            if (reserve.Count <= AtlasFrontReserve.HomeGuard) return;
             FriendlyUnit scout = default;
+            AtlasTacticalOption choice = default;
             float best = float.PositiveInfinity;
-            int available = 0;
-            foreach (var unit in d.Members)
+            foreach (var unit in reserve)
             {
-                if (!d.Available(unit) || unit.Id == guard.Id || !AtlasSiege.LandFighter(c, unit)) continue;
-                available++;
                 if (!c.Movement.TryGetValue(unit.Id, out var prior)) continue;
                 bool continuing = prior.Reason == AtlasTacticalReason.LastSeen &&
                     math.all(c.Manager.GetComponentData<LandOrder>(unit.Entity).GoalCell == site);
                 if (!continuing && !(lost && prior.Reason == AtlasTacticalReason.PursueStronghold)) continue;
+                if (math.any(DoctrinePlanning.ReachableGoal(c, unit, site) != site)) continue;
+                var option = d.Offer(unit, AtlasTacticalTask.Investigate, AtlasTacticalReason.LastSeen, site, last);
                 float distance = math.distancesq(unit.Pose.Position, last.Position);
-                if (distance >= best || math.any(DoctrinePlanning.ReachableGoal(c, unit, site) != site)) continue;
+                if (distance >= best) continue;
                 scout = unit;
+                choice = option;
                 best = distance;
             }
-            if (available > AtlasFrontReserve.HomeGuard && scout.Id != 0)
-                d.CheckingSite = d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Investigate,
-                    AtlasTacticalReason.LastSeen, site, last));
+            if (scout.Id != 0) d.CheckingSite = d.Assign(scout, choice);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -24,27 +25,63 @@ namespace RtsDemo.AI
         AtlasSurvivorSearch(int area) => paths = new AtlasRouteSearch(area);
 
         internal int2? CurrentGoal(uint tick) => assigned == tick ? goal : null;
-        internal uint Leader => actor;
         internal int Route => route;
 
-        internal static bool Assign(AtlasDispatch d, FriendlyUnit unit, AtlasPatrol patrol = null)
+        internal static int AssignLeader(AtlasDispatch d, List<FriendlyUnit> reserves)
         {
             var c = d.Context;
             var search = d.Memory.Survivors ??= new AtlasSurvivorSearch(c.Map.Value.Cells.Length);
-            if (!search.Choose(d, unit)) return false;
+            int previous = reserves.FindIndex(unit => unit.Id == search.actor);
+            bool[] skip = null;
+            // 先试原领队，再按本席的成员顺序查找。小岛上看遍了，别处的车仍可带队。
+            for (int i = -1; i < reserves.Count; i++)
+            {
+                if (i == previous) continue;
+                int index = i < 0 ? previous : i;
+                if (skip?[index] == true) continue;
+                var unit = reserves[index];
+                if (search.Choose(d, unit, out bool exhausted))
+                {
+                    if (search.Dispatch(d, unit, null)) return index;
+                    continue;
+                }
+                // 只有整片区域都已看过，才能复用失败结论。个别成员的受阻记录不影响同伴。
+                if (!exhausted) continue;
+                skip ??= new bool[reserves.Count];
+                int offset = c.Profiles[unit.Definition.Identity.CatalogIndex].Offset;
+                for (int j = i + 1; j < reserves.Count; j++)
+                {
+                    var other = reserves[j];
+                    if (c.Profiles[other.Definition.Identity.CatalogIndex].Offset == offset &&
+                        search.paths.Parent[c.Observation.Influence.Index(c.Cell(other.Pose.Position))] >= 0)
+                        skip[j] = true;
+                }
+            }
+            return -1;
+        }
 
+        internal static bool Assign(AtlasDispatch d, FriendlyUnit unit, AtlasPatrol patrol)
+        {
+            var search = d.Memory.Survivors ??= new AtlasSurvivorSearch(d.Context.Map.Value.Cells.Length);
+            return search.Choose(d, unit, out _) && search.Dispatch(d, unit, patrol);
+        }
+
+        bool Dispatch(AtlasDispatch d, FriendlyUnit unit, AtlasPatrol patrol)
+        {
+            var c = d.Context;
             var task = patrol == null ? AtlasTacticalTask.Patrol : AtlasTacticalTask.Scout;
             AtlasTacticalOption Offer(int2 cell) =>
-                d.Offer(unit, task, AtlasTacticalReason.SearchSurvivors, cell, route: search.route);
-            var destination = Offer(search.goal);
-            var turn = patrol?.Search(c, unit, search.goal) ?? search.goal;
-            if (!d.Assign(unit, math.all(turn == search.goal) ? destination : Offer(turn))) return false;
-            search.assigned = c.Tick;
+                d.Offer(unit, task, AtlasTacticalReason.SearchSurvivors, cell, route: route);
+            var destination = Offer(goal);
+            var turn = patrol?.Search(c, unit, goal) ?? goal;
+            if (!d.Assign(unit, math.all(turn == goal) ? destination : Offer(turn))) return false;
+            assigned = c.Tick;
             return true;
         }
 
-        bool Choose(AtlasDispatch d, FriendlyUnit unit)
+        bool Choose(AtlasDispatch d, FriendlyUnit unit, out bool exhausted)
         {
+            exhausted = false;
             var c = d.Context;
             var seen = c.Observation.Influence;
             var here = c.Cell(unit.Pose.Position);
@@ -74,6 +111,7 @@ namespace RtsDemo.AI
             paths.Begin(size.x, seen.Index(here));
             (uint tick, int band) best = (uint.MaxValue, int.MaxValue);
             int2 next = here;
+            bool skippedBlocked = false;
             for (int head = 0; head < paths.Count; head++)
             {
                 int index = paths.Queue[head];
@@ -84,13 +122,19 @@ namespace RtsDemo.AI
                 if (tick != 0 && c.Tick - tick < 15 * MatchState.TickRate) continue;
                 int band = (cell[axis] * count / size[axis] - rank + count) % count;
                 var score = (tick, band);
-                if (score.CompareTo(best) >= 0 || RecentlyBlocked(unit.Id, cell, c.Tick)) continue;
+                if (score.CompareTo(best) >= 0) continue;
+                if (RecentlyBlocked(unit.Id, cell, c.Tick))
+                {
+                    skippedBlocked = true;
+                    continue;
+                }
                 best = score;
                 next = cell;
                 if (band == 0 && tick == 0) break;
             }
             if (math.all(next == here))
             {
+                exhausted = !skippedBlocked;
                 actor = 0;
                 return false;
             }

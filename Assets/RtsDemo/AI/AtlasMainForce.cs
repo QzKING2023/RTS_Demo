@@ -187,7 +187,7 @@ namespace RtsDemo.AI
         internal readonly HashSet<uint> Removed = new();
         internal int2 Origin, Goal;
         internal int2? Mine;
-        internal float2? LocalFacility;
+        internal float2? LocalFacility, CoreSite;
         internal AtlasTacticalReason EndReason;
 
         // 以发起本轮推进时的目标区域为准。其他战线的目视接触不能
@@ -407,9 +407,12 @@ namespace RtsDemo.AI
                     if (CanEngageHere(c, scout, unit, target) && ++gunners >= 2) break;
                 supported = gunners >= 2;
             }
-            // 本席侦察车离开后，队友仍能维持目视。已有同伴且能继续开火的主力不必撤回再集结。
+            // 本席侦察车离开后，队友仍能看清出发时的核心，原主力就继续靠近。
+            // 其他接战仍要求有人能就地开火，换路中的队伍不能靠这条规则重新出发。
             if (d.OpponentEliminated && front.Active != null && !supported && selected.Count >= 2 &&
-                target.StationaryCore(c) && selected.Exists(unit => target.CanFocus(c, unit)))
+                target.StationaryCore(c) && (selected.Exists(unit => target.CanFocus(c, unit)) ||
+                    scout.Id == 0 && d.Memory.Assault.Paused == null &&
+                    front.Active.CoreSite is { } core && math.all(core == target.Position)))
             {
                 Advance(d, selected, target, AtlasVanguard.NearbyMine(c, target.Position), alternatives);
                 advancing = target;
@@ -575,6 +578,7 @@ namespace RtsDemo.AI
                 {
                     Number = ++front.Number, Started = c.Tick, LastProgress = c.Tick,
                     Origin = origin, Goal = c.Cell(target.Position), Mine = mine, CoreInRange = coreInRange,
+                    CoreSite = target.StationaryCore(c) ? target.Position : null,
                     LocalFacility = local || c.AlliedOperations && coreInRange ? target.Position : null
                 };
                 foreach (var unit in selected)
