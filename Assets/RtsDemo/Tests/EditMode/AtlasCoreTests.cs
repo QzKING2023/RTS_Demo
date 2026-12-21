@@ -44,21 +44,32 @@ namespace RtsDemo.Tests
             world.Kill(0);
             world.Step();
             var seat = world.Manager.GetBuffer<SeatState>(world.Match)[0];
-            Assert.That(seat.LiveCores, Is.One);
+            Assert.That(seat.LiveCores, Is.EqualTo(1));
             Assert.That(seat.EliminationTick, Is.Zero);
             Assert.That(world.State.Finished, Is.False);
             Assert.That(world.Economy[0].MassStorageCap, Is.EqualTo(210));
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
 
+            var before = world.Economy[0];
+            Assert.That(before.MassSpent, Is.Positive);
+            Assert.That(before.TotalCoreMass, Is.Positive);
             world.Kill(1);
             world.Step();
             seat = world.Manager.GetBuffer<SeatState>(world.Match)[0];
             Assert.That(seat.LiveCores, Is.Zero);
             Assert.That(seat.EliminationTick, Is.EqualTo(world.State.Tick));
             Assert.That(seat.LastCoreId, Is.EqualTo(world.Manager.GetComponentData<SimId>(world.Units[1]).Value));
-            Assert.That(world.State.WinningTeam, Is.One);
+            Assert.That(world.State.WinningTeam, Is.EqualTo(1));
             Assert.That(world.State.Finished, Is.True);
             Assert.That(world.Economy[0].MassStorageCap, Is.Zero);
+            var eliminated = world.Economy[0];
+            Assert.That(eliminated.TotalCoreMass, Is.EqualTo(before.TotalCoreMass));
+            Assert.That(eliminated.TotalMassOverflowLoss, Is.EqualTo(before.TotalMassOverflowLoss + before.MassStored).Within(.00001));
+            Assert.That(eliminated.MassSpent, Is.Zero);
+            Assert.That(eliminated.EnergySpent, Is.Zero);
+            Assert.That(eliminated.MassDemand, Is.Zero);
+            Assert.That(eliminated.PendingRecoveryEnergyDemand, Is.Zero);
+            Assert.That(eliminated.MassStalled || eliminated.EnergyStalled, Is.False);
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
             Assert.That(world.Manager.GetComponentData<Wreckage>(site).MassValue, Is.EqualTo(178.2f).Within(.001f));
             Assert.That(world.Manager.HasComponent<Health>(world.Units[2]), Is.False);
@@ -102,15 +113,15 @@ namespace RtsDemo.Tests
             world.Step();
 
             Assert.That(world.State.Finished, Is.True);
-            Assert.That(world.State.WinningTeam, Is.One);
+            Assert.That(world.State.WinningTeam, Is.EqualTo(1));
             Assert.That(world.Manager.GetComponentData<Health>(world.Units[4]).Current, Is.EqualTo(3200));
             var ledger = world.Manager.GetBuffer<SeatLedger>(world.Match);
             Assert.That(ledger[0].Lost, Is.EqualTo(2));
-            Assert.That(ledger[0].Killed, Is.One);
+            Assert.That(ledger[0].Killed, Is.EqualTo(1));
             Assert.That(ledger[0].ObservedByTeam().Killed, Is.Zero);
             Assert.That(ledger[1].Killed, Is.Zero);
-            Assert.That(ledger[2].Killed, Is.One);
-            Assert.That(ledger[3].Killed, Is.One);
+            Assert.That(ledger[2].Killed, Is.EqualTo(1));
+            Assert.That(ledger[3].Killed, Is.EqualTo(1));
         }
 
         [Test]
@@ -125,9 +136,9 @@ namespace RtsDemo.Tests
             });
             world.Kill(2);
             world.Step();
-            Assert.That(world.State.WinningTeam, Is.One);
+            Assert.That(world.State.WinningTeam, Is.EqualTo(1));
             Assert.That(world.Manager.GetComponentData<Health>(world.Units[1]).Current, Is.EqualTo(3200));
-            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[1].Lost, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[1].Lost, Is.EqualTo(1));
         }
 
         [Test]
@@ -150,7 +161,7 @@ namespace RtsDemo.Tests
             world.StepEconomy(30);
             Assert.That(world.Orders[0].CompletedWork, Is.EqualTo(4).Within(.00001));
             world.StepEconomy(15);
-            Assert.That(world.Orders[0].Progress, Is.One);
+            Assert.That(world.Orders[0].Progress, Is.EqualTo(1));
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
             Assert.That(world.Orders[0].ExitBlocked, Is.True);
             Assert.That(world.State.NextSimId, Is.EqualTo(4));
@@ -163,13 +174,13 @@ namespace RtsDemo.Tests
             world.Place(world.Units[2], 24, 14);
             world.StepEconomy();
             var delivery = world.Manager.GetBuffer<ProductionDelivery>(world.Match)[0];
-            Assert.That(delivery.OrderId, Is.One);
+            Assert.That(delivery.OrderId, Is.EqualTo(1));
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(delivery.Unit).UnitId, Is.EqualTo(106));
             Assert.That(world.Orders[0].ExitBlocked, Is.False);
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             world.StepEconomy();
             Assert.That(world.State.NextSimId, Is.EqualTo(5));
-            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].UnitsBuilt, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].UnitsBuilt, Is.EqualTo(1));
             Assert.That(world.Manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.Zero);
         }
 
@@ -244,7 +255,7 @@ namespace RtsDemo.Tests
             world.StepEconomy();
             Assert.That(world.Orders[0].InvestedMass, Is.Zero);
             Assert.That(world.Orders[1].Progress, Is.EqualTo(paid.Progress));
-            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.EqualTo(1));
             Assert.That(world.Manager.GetComponentData<AtlasBuilding>(world.Units[0]).UpgradeMass,
                 Is.EqualTo(paid.InvestedMass));
             Assert.That(world.Economy[0].CoreMassGeneration, Is.Zero);
@@ -252,7 +263,7 @@ namespace RtsDemo.Tests
             world.Orders.ElementAt(1).Status = WorkStatus.Canceled;
             Assign(world, 0, 5);
             world.StepEconomy(30);
-            Assert.That(world.Economy[0].CoreMassGeneration, Is.One);
+            Assert.That(world.Economy[0].CoreMassGeneration, Is.EqualTo(1));
             Assert.That(world.Economy[0].CoreEnergyGeneration, Is.EqualTo(4));
             Assert.That(world.Orders[0].CompletedWork, Is.EqualTo(2).Within(.00001));
             Assert.That(world.Manager.GetComponentData<AtlasBuilding>(world.Units[0]).UpgradeMass, Is.Zero);
@@ -323,7 +334,7 @@ namespace RtsDemo.Tests
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(world.Find(4)).UnitId, Is.EqualTo(169));
             Assert.That(world.Economy[0].CoreMassGeneration, Is.EqualTo(6));
             Assert.That(world.Economy[0].CoreEnergyGeneration, Is.EqualTo(24));
-            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.EqualTo(1));
         }
 
         [Test]
@@ -384,7 +395,7 @@ namespace RtsDemo.Tests
             Assert.That(world.State.NextSimId, Is.EqualTo(4));
             var first = world.Find(4);
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(first).Domain, Is.EqualTo(CombatDomain.SeaSurface));
-            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].SeaSurface.Built, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].SeaSurface.Built, Is.EqualTo(1));
             world.Place(first, 16, 6);
             world.StepEconomy();
             Assert.That(world.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));

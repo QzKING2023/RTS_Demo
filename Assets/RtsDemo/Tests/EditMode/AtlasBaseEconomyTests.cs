@@ -26,7 +26,7 @@ namespace RtsDemo.Tests
             world.EnableAi(launch.Seed, seat);
             world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = launch.AtlasOpening });
             world.StepAiFull();
-            Assert.That(world.Orders.Length, Is.One);
+            Assert.That(world.Orders.Length, Is.EqualTo(1));
             var mine = world.Orders[0];
             Assert.That(mine.ProducerId, Is.EqualTo(2));
             Assert.That(mine.UnitId, Is.EqualTo(107));
@@ -99,7 +99,7 @@ namespace RtsDemo.Tests
             using var world = new CombatTestWorld(seats, deposits: new[] { new int2(2, 3) });
             float2 center = world.Pose(0).Position;
             Assert.That(math.cmax(math.abs(center - new float2(10, 14))), Is.GreaterThan(10f / 3f));
-            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.One);
+            Assert.That(world.Manager.GetBuffer<SeatState>(world.Match)[0].LiveCores, Is.EqualTo(1));
             Assert.That(world.Economy[0].MassStorageCap, Is.EqualTo(210));
             Assert.That(world.Economy[0].EnergyStorageCap, Is.EqualTo(720));
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(world.Units[1]).UnitId, Is.EqualTo(106));

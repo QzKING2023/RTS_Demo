@@ -495,7 +495,7 @@ namespace RtsDemo.Simulation
                         Seat = economy.SeatIndex, Position = position });
                 }
             }
-            if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, economies);
+            if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, seats, economies);
             SystemAPI.SetSingleton(match);
             SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();

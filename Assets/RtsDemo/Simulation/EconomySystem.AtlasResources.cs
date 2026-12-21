@@ -66,26 +66,34 @@ namespace RtsDemo.Simulation
         }
 
         // 战斗死亡与当步竣工都已经反映在 bodies 中。即便最后一座基地阵亡，也要裁掉该席库存。
-        internal static void RefreshAtlasStorage(NativeList<Body> bodies, DynamicBuffer<SeatEconomy> economies)
+        internal static void RefreshAtlasStorage(NativeList<Body> bodies, DynamicBuffer<SeatState> seats,
+            DynamicBuffer<SeatEconomy> economies)
         {
             var capacity = new FixedList128Bytes<float2>();
             for (int i = 0; i < 8; i++) capacity.Add(default);
-            int atlasSeats = 0;
             for (int i = 0; i < bodies.Length; i++)
             {
                 ref var body = ref bodies.ElementAt(i);
                 if (body.Def.Identity.Faction != Faction.Atlas) continue;
                 int seat = body.Owner.SeatIndex;
-                atlasSeats |= 1 << seat;
                 if (body.Hp <= 0 || body.Building.IsSite) continue;
                 var profile = body.Def.Economy;
                 capacity[seat] += new float2(profile.MassStorage, profile.EnergyStorage);
             }
             for (int i = 0; i < economies.Length; i++)
             {
+                if (seats[i].Faction != Faction.Atlas) continue;
                 ref var seat = ref economies.ElementAt(i);
-                if ((atlasSeats & (1 << seat.SeatIndex)) != 0)
-                    LimitAtlasStorage(ref seat, capacity[seat.SeatIndex]);
+                LimitAtlasStorage(ref seat, capacity[seat.SeatIndex]);
+                if (seats[i].LiveCores > 0) continue;
+
+                // 出局后不再参加逐步结算。立即清空当前收支，保留累计收入、损失和停摆时长。
+                seat.MassGeneration = seat.EnergyGeneration = 0;
+                seat.CoreMassGeneration = seat.CoreEnergyGeneration = seat.MiningRate = seat.FabricationRate = 0;
+                seat.ActiveExtractors = 0;
+                seat.MassDemand = seat.EnergyDemand = seat.PendingRecoveryEnergyDemand = 0;
+                seat.MassSpent = seat.EnergySpent = seat.MassThrottle = seat.EnergyPoweredSeconds = 0;
+                seat.MassStalled = seat.EnergyStalled = false;
             }
         }
 
