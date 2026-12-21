@@ -162,7 +162,8 @@ namespace RtsDemo.AI
             patrol.Record(scout.Id, c.Cell(scout.Pose.Position));
             if (AtlasSurvivorSearch.Enabled(d))
             {
-                if (!choice.Eligible && AtlasSurvivorSearch.Assign(d, scout, patrol)) return;
+                if (!choice.Eligible && !d.HomeAtRisk && !d.RecalledHome &&
+                    AtlasSurvivorSearch.Assign(d, scout, patrol)) return;
                 patrol.Passage.Clear();
                 d.Assign(scout, choice.Eligible ? choice : d.Offer(scout, AtlasTacticalTask.Hold,
                     AtlasTacticalReason.NoContact, c.Cell(scout.Pose.Position)));

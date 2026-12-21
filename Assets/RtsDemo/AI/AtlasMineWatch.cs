@@ -11,7 +11,7 @@ namespace RtsDemo.AI
     internal static class AtlasMineWatch
     {
         // 侦察力量折损、无法出击时，让一名待命成员守住唯一收入来源。
-        static FriendlyUnit IncomeGuard(AtlasDispatch d, out int2 site)
+        internal static FriendlyUnit IncomeGuard(AtlasDispatch d, out int2 site)
         {
             var c = d.Context;
             site = default;
@@ -51,44 +51,57 @@ namespace RtsDemo.AI
                 d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Hold, AtlasTacticalReason.WatchMine, goal, mine: site));
         }
 
-        internal static void Assign(AtlasDispatch d)
+        internal static void Assign(AtlasDispatch d, bool pursuing = false)
         {
             var c = d.Context;
             var front = d.Memory.Front;
-            bool survivors = AtlasSurvivorSearch.Enabled(d) && d.Memory.Assault.Paused == null &&
-                !d.HomeAtRisk && !d.RecalledHome && d.Contacts.Count == 0;
-            // 回防、求援、接应和主力先选人。没有侦察车出过场时，也能派出一名空闲成员。
-            if (survivors && d.Memory.Survivors?.CurrentGoal(c.Tick) is null)
-            {
-                var guard = IncomeGuard(d, out _);
-                var spare = d.Members.Find(u => d.Available(u) && u.Id != guard.Id &&
-                    u.Definition.Identity.Domain == CombatDomain.Land);
-                if (spare.Id != 0) AtlasSurvivorSearch.Assign(d, spare);
-            }
-            // Losing a scout cancels a frontal charge, not local security.
-            // Suspend detached patrols when we need to find a safer route.
-            if (front.Patrol == null || d.Memory.Assault.Paused != null) return;
-            var reserves = d.Members.FindAll(u => d.Available(u) && u.Definition.Identity.Domain == CombatDomain.Land &&
+            bool survivors = AtlasSurvivorSearch.Enabled(d);
+            // 远处队友发现敌人时，本席仍按分区查探。回防和换路优先于外派。
+            if (d.Memory.Assault.Paused != null || !survivors && front.Patrol == null) return;
+            if (survivors && (d.HomeAtRisk || d.RecalledHome)) return;
+            var guard = survivors ? IncomeGuard(d, out _) : default;
+            var reserves = d.Members.FindAll(u => d.Available(u) && u.Id != guard.Id &&
+                u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor);
-            const int homeGuard = 4;
+            // 分区查探时，防空车等不能对地作战的成员不抵扣四名后备。
+            int homeGuard = 4;
+            if (survivors)
+                foreach (var unit in reserves)
+                    if (!AtlasSiege.LandFighter(c, unit)) homeGuard++;
             // 现役守军、援军与主力均已领命。先检查前线的射击机会，再用其他人补例行巡逻。
+            int available = reserves.Count;
             if (d.MultipleFronts && !d.HomeAtRisk && !d.RecalledHome && reserves.Count >= homeGuard + 2)
                 d.Memory.PatrolFire.Assign(d, reserves, homeGuard);
+            // 没有侦察车时，由空闲陆军领路。已经有人推进、集火或复查失联地点时，
+            // 先留足后备，另有一对空闲成员才出发。其余时候仍允许单人查探。
+            bool deployed = d.CheckingSite || pursuing || front.Active != null || reserves.Count < available;
+            int leader = 0;
+            if (survivors && d.Memory.Survivors?.CurrentGoal(c.Tick) is null &&
+                reserves.Count >= (deployed ? homeGuard + 2 : 1))
+            {
+                int index = math.max(0, reserves.FindIndex(u => u.Id == d.Memory.Survivors?.Leader));
+                if (AtlasSurvivorSearch.Assign(d, reserves[index]))
+                {
+                    reserves.RemoveAt(index);
+                    leader = 1;
+                }
+            }
             // 上次出击受挫的记录可能早于这一轮集结。已有集结队时，先留出
             // 十五秒等侦察车补充。本席仍在应对基地或矿区的威胁时保留后备。
-            bool needsPair = reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&
+            bool needsPair = !survivors && reserves.Count >= 2 && front.Last != null && front.Scout == 0 &&
                 d.Memory.GuardedTargets.Count == 0 &&
                 (front.Posts.Count == 0 || c.Tick - front.LastScoutTick >= 15 * MatchState.TickRate) &&
                 !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor) &&
                 c.AlliedOperations;
-            if (reserves.Count < homeGuard + 2 && !needsPair) return;
-            // 保留巡矿和接应人数的原有判定。只有本轮真正派人分区查探时才替换接应地点。
+            if (reserves.Count + leader < homeGuard + 2 && !needsPair) return;
+            // 查探队跟随本轮实际选定的分区目标。没有可达地点时只安排巡矿。
             var area = survivors ? d.Memory.Survivors?.CurrentGoal(c.Tick) : null;
             var search = area ?? c.Observation.Search;
+            var reason = area.HasValue ? AtlasTacticalReason.SearchSurvivors : AtlasTacticalReason.Search;
             bool sameSearch = c.AlliedOperations && front.PreviousSearch is { } prior && math.all(prior == search);
             front.PreviousSearch = null;
             bool Continuing(FriendlyUnit unit) => sameSearch && c.Movement.TryGetValue(unit.Id, out var order) &&
-                order.Task == AtlasTacticalTask.Patrol && order.Reason == AtlasTacticalReason.Search;
+                order.Task == AtlasTacticalTask.Patrol && order.Reason == reason;
             int searching = 0;
             if (sameSearch)
                 foreach (var unit in reserves)
@@ -161,7 +174,7 @@ namespace RtsDemo.AI
             if (survivors && !area.HasValue) return;
             // 通常只派两对成员协助查探。主力集结途中反复损兵时，再从剩下的
             // 机动兵力中抽至多一半接应原来的搜索队，人数不超过一队主力。
-            int observers = math.min(4, (reserves.Count - homeGuard) / 2 * 2);
+            int observers = math.min(4, (reserves.Count + leader - homeGuard) / 2 * 2) - leader;
             if (front.SupportedSearch.HasValue && !d.HomeAtRisk)
             {
                 int pairs = math.min(6, (reserves.Count - homeGuard - observers) / 4);
@@ -179,12 +192,13 @@ namespace RtsDemo.AI
                 (!Continuing(u), !c.Movement.TryGetValue(u.Id, out var order) || order.Task != AtlasTacticalTask.Patrol,
                     math.distancesq(u.Pose.Position, c.Center(search)), u.Id);
             reserves.Sort((a, b) => Priority(a).CompareTo(Priority(b)));
-            for (int i = 0; i < observers; i++)
+            foreach (var unit in reserves)
             {
-                var unit = reserves[i];
                 var goal = c.Routes.Explore(c, unit, search);
                 if (area.HasValue && math.any(goal != search)) continue;
-                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Patrol, AtlasTacticalReason.Search, goal));
+                d.Assign(unit, d.Offer(unit, AtlasTacticalTask.Patrol, reason, goal,
+                    route: area.HasValue ? d.Memory.Survivors.Route : 0));
+                if (--observers == 0) break;
             }
 
             bool OnlyGuardingDistantMines()

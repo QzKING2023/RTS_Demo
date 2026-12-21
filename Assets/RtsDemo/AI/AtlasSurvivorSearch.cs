@@ -25,6 +25,8 @@ namespace RtsDemo.AI
 
         internal static bool Enabled(AtlasDispatch d) => d.MultipleFronts && d.OpponentEliminated;
         internal int2? CurrentGoal(uint tick) => assigned == tick ? goal : null;
+        internal uint Leader => actor;
+        internal int Route => route;
 
         internal static bool Assign(AtlasDispatch d, FriendlyUnit unit, AtlasPatrol patrol = null)
         {
