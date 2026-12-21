@@ -28,7 +28,7 @@ namespace RtsDemo.AI
             if (departing && !wave.Engaged && (wave.Progress < c.Map.Value.CellSize ||
                 c.Tick - wave.LastProgress >= 2 * MatchState.TickRate)) return;
 
-            // 防守、援助和巡矿先选人。另留四名能对地作战的后备，每轮只从待命队伍中抽调一次。
+            // 新派接应时，防守、援助和巡矿先选人。另留四名能对地作战的后备，每轮只抽调一次。
             var reserve = d.Members.FindAll(u => d.Available(u) && !wave.Actors.Contains(u.Id) &&
                 u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor &&
@@ -92,7 +92,8 @@ namespace RtsDemo.AI
                 bool stay = math.all(next == here);
                 if (departing && stay) continue;
                 var order = d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.ReinforceFront, next,
-                    target, mine, stay ? unit.Pose.Position : c.Center(next), wave: wave.Number, travelSeconds: seconds);
+                    target, mine, stay ? unit.Pose.Position : c.Center(next), wave: wave.Number, travelSeconds: seconds,
+                    focusVisibleCore: inRange && target.StationaryCore(c));
                 selected.Add((unit, order));
                 if (selected.Count == limit) break;
             }

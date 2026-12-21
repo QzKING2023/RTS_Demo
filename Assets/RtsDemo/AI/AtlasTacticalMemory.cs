@@ -5,8 +5,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    // Owned by the seat's influence map. No previous contact carries an entity,
-    // catalog index, health, altitude or battle result across sensor updates.
+    // 历史地点只供查探。持续交火的比较单独保存在本席，失去目视就中断。
     internal sealed partial class AtlasTacticalMemory
     {
         internal AtlasTacticalObservation? LastSeen;
@@ -17,6 +16,7 @@ namespace RtsDemo.AI
         internal void Sample(byte seat, uint tick, List<IntelEcho> signals)
         {
             Front.CheckSight(signals);
+            Siege.CheckSight(signals);
             // The velocity in a fresh echo describes the step just completed.
             // Check which old locations are still accounted for, without matching
             // identities. Coincident signals are deliberately indistinguishable.
