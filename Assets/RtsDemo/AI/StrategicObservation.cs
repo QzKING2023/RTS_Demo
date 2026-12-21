@@ -50,6 +50,24 @@ namespace RtsDemo.AI
         public float Health, Elevation;
         public bool Structure, Core, Shield;
 
+        internal void Identify(DoctrineContext c, OpticalUnit visible, float health, float elevation, bool shield)
+        {
+            Optical = visible;
+            var id = visible.Identity;
+            CatalogIndex = id.CatalogIndex;
+            Domain = id.Domain;
+            Tier = id.Tier;
+            Role = id.Role;
+            Structure = id.IsStructure;
+            Core = id.IsCommandCore;
+            Health = health;
+            Elevation = elevation;
+            Shield = shield;
+            var def = visible.Definition(c);
+            if (id.IsMotherMass) def.ChassisRadius = MotherMassRules.Radius(health);
+            Occupancy = new UnitOccupancy(def, new UnitPose { Position = Echo.Position, Elevation = elevation });
+        }
+
         internal static int CompareObserved(Contact a,Contact b)
         {
             int order=(a.Echo.Position.x,a.Echo.Position.y,(byte)a.Echo.Mask,a.Echo.Velocity.x,a.Echo.Velocity.y)

@@ -45,7 +45,8 @@ namespace RtsDemo.AI
         readonly Dictionary<byte,StrategicInfluenceMap> maps=new();
         readonly (uint tick, int roles)[] previousNeeds = new (uint, int)[8];
         readonly Dictionary<uint,MoveProgress> movement=new();
-        readonly List<UnitSnapshot> snapshot=new();
+        readonly List<FriendlySnapshot> friendlyUnits = new();
+        readonly List<(Contact sight, uint focusId)> contacts = new();
         readonly List<IntelEcho>[] teamSignals = { new(), new() };
         readonly AtlasSupport[] support = new AtlasSupport[2];
         readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
@@ -82,7 +83,7 @@ namespace RtsDemo.AI
             if(state.Finished) return;
             if(match!=lastMatch)
             {
-                routes=null; maps.Clear(); movement.Clear(); snapshot.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
+                routes=null; maps.Clear(); movement.Clear(); friendlyUnits.Clear(); contacts.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
                 Array.Clear(previousNeeds, 0, previousNeeds.Length);
                 Array.Clear(support, 0, support.Length);
                 var initial = EntityManager.GetBuffer<SeatState>(match, true);
@@ -160,8 +161,8 @@ namespace RtsDemo.AI
                 if (atlas.IsSupported()) c.Support = support[seat.TeamIndex];
                 if (snapshotTeam != seat.TeamIndex)
                 {
-                    CaptureUnits(seat.TeamIndex, snapshotTeam < 0);
-                    if (large) snapshot.Sort((a,b) => a.Id.Value.CompareTo(b.Id.Value));
+                    CaptureUnits(c, snapshotTeam < 0);
+                    if (large) friendlyUnits.Sort((a,b) => a.Id.Value.CompareTo(b.Id.Value));
                     snapshotTeam = seat.TeamIndex;
                 }
                 c.Orders=decisionOrders;
@@ -230,16 +231,15 @@ namespace RtsDemo.AI
             return echo.Mask != IntelMask.None;
         }
 
-        struct UnitSnapshot
+        struct FriendlySnapshot
         {
             public Entity Entity;
-            public bool HasMother, HasGate, HasConsumer, HasShield;
+            public bool HasMother, HasGate, HasConsumer;
             public SimId Id;
             public UnitIdentity Identity;
             public UnitSeatTeam Owner;
             public UnitPose Pose;
             public Health Health;
-            public IntelEcho Echo;
             public MotherMassState Mother;
             public WarGateState Gate;
             public LatticeConnection Connection;
@@ -248,9 +248,10 @@ namespace RtsDemo.AI
             public AtlasBuilding Building;
         }
 
-        void CaptureUnits(byte team, bool reserveOrderIds)
+        void CaptureUnits(DoctrineContext c, bool reserveOrderIds)
         {
-            snapshot.Clear();
+            friendlyUnits.Clear();
+            contacts.Clear();
             live.CompleteDependency();
             var entityHandle=GetEntityTypeHandle();
             var shieldHandle=GetComponentTypeHandle<EnergyShield>(true);
@@ -289,30 +290,39 @@ namespace RtsDemo.AI
                         if (aFactory[i].Retooling) decisionOrders.Reserve(aFactory[i].PendingRetool.NewOrderId);
                 for (int i = 0; i < chunk.Count; i++)
                 {
-                    var owner = aOwner[i];
-                    bool friendly = owner.TeamIndex == team;
-                    var echo = friendly ? default : aIntel[i].ForTeam(team);
-                    if (!friendly && echo.Mask == IntelMask.None) continue;
-                    // 非目视回波只含传感器信号。不能读取目标的真实位置、高度、身份或战果。
-                    if (!friendly && (echo.Mask & IntelMask.Optical) == 0)
+                    if (aOwner[i].TeamIndex != c.Seat.TeamIndex)
                     {
-                        snapshot.Add(new UnitSnapshot { Owner = new UnitSeatTeam { TeamIndex = owner.TeamIndex }, Echo = echo });
+                        var echo = aIntel[i].ForTeam(c.Seat.TeamIndex);
+                        if (!ValidEcho(c.Map, ref echo, out var terrain)) continue;
+                        var contact = new Contact { Echo = echo, Terrain = terrain };
+                        uint focusId = 0;
+                        if ((echo.Mask & IntelMask.Optical) != 0)
+                        {
+                            // 只投影可见形态。完整的建筑组件还含降落目标、工单和投入等私有信息。
+                            var visible = new OpticalUnit { Identity = aIdentity[i] };
+                            if (aBuilding.Length != 0)
+                            {
+                                visible.CoreForm = aBuilding[i].CoreForm;
+                                visible.FlightPhase = aBuilding[i].FlightPhase;
+                                visible.IsSite = aBuilding[i].IsSite;
+                            }
+                            contact.Identify(c, visible, aHealth[i].Current, aPose[i].Elevation, shield);
+                            if (c.Endgame && contact.Core && contact.Health > 0) focusId = aId[i].Value;
+                        }
+                        contacts.Add((contact, focusId));
                         continue;
                     }
-                    snapshot.Add(new UnitSnapshot
+                    friendlyUnits.Add(new FriendlySnapshot
                     {
-                        Entity = friendly ? entities[i] : default,
-                        Owner = owner, Echo = echo, Id = aId[i], Identity = aIdentity[i],
-                        HasShield = shield, HasMother = aMother.Length != 0,
-                        HasGate = friendly && aGate.Length != 0, HasConsumer = friendly && aConsumer.Length != 0,
+                        Entity = entities[i], Owner = aOwner[i], Id = aId[i], Identity = aIdentity[i],
+                        HasMother = aMother.Length != 0, HasGate = aGate.Length != 0, HasConsumer = aConsumer.Length != 0,
                         Building = aBuilding.Length == 0 ? default : aBuilding[i],
-                        Pose = friendly ? aPose[i] : new UnitPose { Position = echo.Position, Elevation = aPose[i].Elevation },
-                        Health = aHealth[i],
-                        Mother = !friendly || aMother.Length == 0 ? default : aMother[i],
-                        Gate = !friendly || aGate.Length == 0 ? default : aGate[i],
-                        Connection = !friendly || aConnection.Length == 0 ? default : aConnection[i],
-                        Consumer = !friendly || aConsumer.Length == 0 ? default : aConsumer[i],
-                        FactoryTier = !friendly || aFactory.Length == 0 ? default : aFactory[i].BaseTier
+                        Pose = aPose[i], Health = aHealth[i],
+                        Mother = aMother.Length == 0 ? default : aMother[i],
+                        Gate = aGate.Length == 0 ? default : aGate[i],
+                        Connection = aConnection.Length == 0 ? default : aConnection[i],
+                        Consumer = aConsumer.Length == 0 ? default : aConsumer[i],
+                        FactoryTier = aFactory.Length == 0 ? default : aFactory[i].BaseTier
                     });
                 }
             }
@@ -342,44 +352,20 @@ namespace RtsDemo.AI
             else observers.Clear();
             surfaceSight.Clear();
             uint homeCore=uint.MaxValue;
-            foreach(var row in snapshot)
+            foreach (var (sight, focusId) in contacts)
             {
-                var entity=row.Entity;
-                var owner=row.Owner;
-                if(owner.TeamIndex==c.Seat.TeamIndex && row.Health.Current<=0) continue;
-                if(owner.TeamIndex!=c.Seat.TeamIndex)
-                {
-                    var echo=row.Echo;
-                    if (!ValidEcho(c.Map, ref echo, out var terrain)) continue;
-                    var contact=new Contact {Echo=echo,Terrain=terrain};
-                    if((echo.Mask & IntelMask.Optical)!=0)
-                    {
-                        var id=row.Identity;
-                        contact.CatalogIndex=id.CatalogIndex;
-                        contact.Domain=id.Domain; contact.Tier=id.Tier; contact.Role=id.Role;
-                        contact.Structure=id.IsStructure; contact.Core=id.IsCommandCore;
-                        if (c.Endgame && id.IsCommandCore && row.Health.Current > 0 && row.Id.Value < c.FocusCoreId)
-                        {
-                            c.FocusCoreId = row.Id.Value;
-                            c.FocusCoreCell = c.Cell(echo.Position);
-                        }
-                        contact.Health=row.Health.Current;
-                        contact.Elevation=row.Pose.Elevation;
-                        contact.Optical = new OpticalUnit
-                        {
-                            Identity = id, CoreForm = row.Building.CoreForm, FlightPhase = row.Building.FlightPhase,
-                            IsSite = row.Building.IsSite
-                        };
-                        var def = contact.Optical.Definition(c);
-                        if (row.HasMother) def.ChassisRadius = MotherMassRules.Radius(row.Health.Current);
-                        contact.Occupancy = new UnitOccupancy(def, new UnitPose
-                            { Position = echo.Position, Elevation = contact.Elevation });
-                        contact.Shield=row.HasShield;
-                    }
-                    o.Contacts.Add(contact);
-                    influence.Threat[influence.Index(c.Cell(echo.Position))]++;
-                    continue;
-                }
+                o.Contacts.Add(sight);
+                int2 cell = c.Cell(sight.Echo.Position);
+                influence.Threat[influence.Index(cell)]++;
+                if (focusId == 0 || focusId >= c.FocusCoreId) continue;
+                c.FocusCoreId = focusId;
+                c.FocusCoreCell = cell;
+            }
+            foreach (var row in friendlyUnits)
+            {
+                if (row.Health.Current <= 0) continue;
+                var entity = row.Entity;
+                var owner = row.Owner;
                 var identity=row.Identity;
                 var u=new FriendlyUnit {Entity=entity,Id=row.Id.Value,
                     Definition=c.Catalog.Value.GetByIndex(identity.CatalogIndex),Seat=owner.SeatIndex,
