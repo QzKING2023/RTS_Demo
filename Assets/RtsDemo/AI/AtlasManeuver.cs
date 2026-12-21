@@ -137,6 +137,12 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             float cell = c.Map.Value.CellSize;
+            // 正在原地射击的部队没有被道路堵住。停火后重新观察是否需要绕行。
+            if (d.Memory.Siege.Firing(c))
+            {
+                stillSince = c.Tick;
+                return false;
+            }
             if (!d.Contacts.Exists(t => (t.Mask & IntelMask.Optical) != 0 && t.Health > 0 &&
                 math.distancesq((float2)c.Cell(t.Position), wave.Goal) <= 4 && !d.Memory.GuardedTargets.Contains(c.Cell(t.Position))) ||
                 !d.Members.Exists(u => d.Available(u) && u.Definition.Identity.Role == TacticalRole.ReconSensor))
