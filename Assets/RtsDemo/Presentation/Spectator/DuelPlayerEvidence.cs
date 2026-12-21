@@ -302,8 +302,19 @@ namespace RtsDemo.Presentation
                 match.Observe();
                 if (before == match.Tick) return;
                 lastProgress = Time.realtimeSinceStartupAsDouble;
-                if (match.Tick == 1 || match.Tick % 3000 == 0)
-                    Debug.Log($"Atlas duel {match.Match} frame={Time.frameCount} tick={match.Tick}");
+                if (match.Tick == 1 || match.Tick % 3000 == 0 || match.Finished)
+                {
+                    // 若验证窗口先结束，仍可从播放器日志确认最后观察到的战况。只有正式结算才有胜方。
+                    var summary = Array.ConvertAll(match.Seats, seat =>
+                    {
+                        uint fired = 0;
+                        foreach (var attack in seat.CoreAttacks) fired += attack.Fires;
+                        return $"S{seat.Index + 1} hp={seat.Health[^1].Health} built={seat.Built} " +
+                               $"lost={seat.Lost} focusedFire={fired} experimental={seat.ExperimentalBuilt}";
+                    });
+                    Debug.Log($"Atlas duel {match.Match} frame={Time.frameCount} tick={match.Tick} " +
+                              $"winner={match.Winner} " + string.Join(" | ", summary));
+                }
             }
             catch (Exception e) { observationError ??= e; }
         }

@@ -174,6 +174,46 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void IsisEvidenceLeavesSimulationUntouchedAndCountsOnlyCommittedProduction()
+        {
+            var config = MatchLaunchConfig.CreateAtlasMatch(2, 17);
+            using var game = new SpectatorEntryFixture(config, Catalog);
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            var before = new List<TickDigest>();
+            var after = new List<TickDigest>();
+            while (game.State.Tick < 1800)
+            {
+                game.Step();
+                before.Add(TickDigest.Capture(game.Manager, game.Match));
+                record.Observe();
+                record.Observe(); // 同一帧再次读取不可重复登记。
+                after.Add(TickDigest.Capture(game.Manager, game.Match));
+            }
+            Assert.That(TickDigest.FirstDifference(before, after), Is.Null);
+            var orders = game.Manager.GetBuffer<WorkOrder>(game.Match, true).ToNativeArray(Allocator.Temp);
+            using (orders)
+            {
+                var actual = orders.ToArray().Where(o => o.Kind is WorkKind.FactoryUpgrade or WorkKind.Production).ToArray();
+                Assert.That(actual, Is.Not.Empty);
+                foreach (var seat in record.Seats)
+                {
+                    CollectionAssert.AreEquivalent(actual.Where(o => o.SeatIndex == seat.Index).Select(o => o.Id),
+                        seat.FactoryOrders.Select(o => o.Id));
+                    foreach (var row in seat.FactoryOrders)
+                    {
+                        var order = actual.Single(o => o.Id == row.Id);
+                        Assert.That(row.Factory, Is.EqualTo(order.ProducerId));
+                        Assert.That(row.Status, Is.EqualTo(order.Status.ToString()));
+                        Assert.That(row.End > 0, Is.EqualTo(order.Status > WorkStatus.Paused));
+                        Assert.That(row.Mass, Is.EqualTo(order.InvestedMass));
+                        Assert.That(row.Energy, Is.EqualTo(order.InvestedEnergy));
+                    }
+                }
+                TestContext.WriteLine($"伊西斯火山口湾开局 1,800 刻，逐刻核对记录前后状态和 {actual.Length} 笔生产或升级订单。");
+            }
+        }
+
+        [Test]
         public void PlayerRecordReadsTheOriginalOpeningAndBothIncomesWithoutChangingAnyTick()
         {
             var config = MatchLaunchConfig.CreateAtlasDuel(17);

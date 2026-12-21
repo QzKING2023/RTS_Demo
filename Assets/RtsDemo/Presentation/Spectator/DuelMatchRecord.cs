@@ -13,7 +13,7 @@ namespace RtsDemo.Presentation
 {
     // 仅供实机赛后复核。逐刻读取普通对局已有的账目，既不增挂诊断组件，也不向队伍界面提供这些数据。
     [Serializable]
-    public sealed class DuelMatchRecord
+    public sealed partial class DuelMatchRecord
     {
         public const uint Limit = 120 * 60 * MatchState.TickRate;
 
@@ -34,6 +34,11 @@ namespace RtsDemo.Presentation
             public float X, Z, InitialMass, InitialEnergy;
             public double Mined, Damage;
             public List<CoreSample> Health = new();
+            public uint MassStallTicks, EnergyStallTicks;
+            public int ExperimentalBuilt;
+            public List<FactoryWork> FactoryOrders = new();
+            public List<CoreAttack> CoreAttacks = new();
+            public List<Assistance> AssistanceEvents = new();
         }
 
         readonly EntityManager manager;
@@ -211,6 +216,9 @@ namespace RtsDemo.Presentation
                     seat.InitialEnergy = economy.EnergyStored;
                 }
                 seat.Mined = economy.TotalMassGenerated;
+                seat.MassStallTicks = economy.MassStallTicks;
+                seat.EnergyStallTicks = economy.EnergyStallTicks;
+                seat.ExperimentalBuilt = ledger.Experimental.Built;
                 seat.Built = ledger.UnitsBuilt;
                 seat.Killed = ledger.Killed;
                 seat.Lost = ledger.Lost;
@@ -248,6 +256,7 @@ namespace RtsDemo.Presentation
             if (Finished ? Winner is < 0 or > 1 || alive != 1 << Winner || (defeated & (1 << (1 - Winner))) == 0
                          : Winner != -1 || alive != 3)
                 throw new InvalidOperationException("两队核心存活情况与正式胜负不符。");
+            if (Tick > 0) ObserveAssaults();
         }
     }
 }
