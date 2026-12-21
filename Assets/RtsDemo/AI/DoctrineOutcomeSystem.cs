@@ -9,7 +9,6 @@ namespace RtsDemo.AI
     public partial class DoctrineOutcomeSystem : SystemBase
     {
         Entity lastMatch;
-        internal AtlasFirstOrders FirstOrders { get; set; }
         uint lastTick;
         readonly double[] mined = new double[8];
         readonly bool[] earning = new bool[8];
@@ -40,11 +39,9 @@ namespace RtsDemo.AI
             }
             lastMatch=match;
             lastTick=tick;
-            if (FirstOrders?.Match != match) FirstOrders = null;
-            FirstOrders?.Settle(EntityManager, tick);
             var outcomes=EntityManager.GetBuffer<DoctrineOutcome>(match);
             var seats=EntityManager.GetBuffer<SeatState>(match);
-            bool track = FirstOrders == null && !EntityManager.HasComponent<LargeMatchMacroConfig>(match) &&
+            bool track = !EntityManager.HasComponent<LargeMatchMacroConfig>(match) &&
                 EntityManager.HasComponent<AtlasOpeningPolicy>(match) &&
                 EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported();
             var economy = EntityManager.GetBuffer<SeatEconomy>(match);

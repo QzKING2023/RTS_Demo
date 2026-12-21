@@ -155,7 +155,6 @@ namespace RtsDemo.AI
 
         public void Apply(in StrategicPlan plan, DoctrineContext c)
         {
-            var recovery = c.FirstOrders == null ? default : AtlasFirstOrderOptions.Recovery(plan, c);
             ManagePower(plan,c,109);
             bool restoringPower=Pending(c,109) && c.Allies.Exists(u=>u.Seat==c.Seat.SeatIndex &&
                 c.Manager.HasComponent<EnergyConsumer>(u.Entity) &&
@@ -168,24 +167,15 @@ namespace RtsDemo.AI
                 var id = unit.Definition.Identity;
                 if (id.IsUniversalFactory)
                 {
-                    if (c.FirstOrders != null)
-                        FirstOrder(plan, c, unit, factorySlot, restoringPower,
-                            c.FirstOrders.TrackRecovery(c, recovery, restoringPower));
-                    else if (c.AtlasOpening.IsSupported())
-                        (policy ??= new AtlasFactoryPolicy(plan, c)).Decide(unit, restoringPower);
-                    else if (!restoringPower) Produce(plan, c, unit, factorySlot);
+                    if (!c.Large) (policy ??= new AtlasFactoryPolicy(plan, c)).Decide(unit, restoringPower);
+                    else if (!restoringPower) ProduceForScaleScenario(plan, c, unit, factorySlot);
                     factorySlot++;
                 }
                 else if (id.IsCommandCore) ReplaceWorker(c, unit);
                 else if (AtlasBuilding.IsEngineer(id.UnitId)) { if(c.Large || !restoringPower) Build(plan,c,unit); }
-                else if (c.Endgame && !id.IsStructure) c.Maneuver(unit,plan);
-                else if (!id.IsStructure)
-                {
-                    if(c.Large) { c.Maneuver(unit,plan); continue; }
-                    if (!c.AtlasOpening.IsSupported()) Dispatch(plan, c, unit);
-                }
+                else if (c.Large && !id.IsStructure) c.Maneuver(unit,plan);
             }
-            if (c.AtlasOpening.IsSupported())
+            if (!c.Large)
             {
                 var observation = c.Observation;
                 var budget = (Budget)c.Budget;
@@ -194,10 +184,9 @@ namespace RtsDemo.AI
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
                 budget.ReportFactoryWait(plan.Recovery || restoringPower);
-                AtlasDispatch.Run(c, plan, policy?.BreakthroughInProgress == true);
+                // 实验级巨像由工程兵在厂外施工，守卫任务只认本席确实存在的施工计划。
+                AtlasDispatch.Run(c, plan, c.Pending(AtlasColossusRoute.Product));
             }
-            // Track the seat even if it has no live factories or a later builder took the task.
-            c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
 
         // When income is established, a change of route applies to a
@@ -389,51 +378,13 @@ namespace RtsDemo.AI
             }
         }
 
-        static void FirstOrder(StrategicPlan plan, DoctrineContext c, FriendlyUnit actor, int slot, bool restoringPower,
-            FirstOrderRecovery recovery)
+        // 规模验证有自己的产量上限和编组。普通观战一律走正式母厂策略。
+        static void ProduceForScaleScenario(StrategicPlan p, DoctrineContext c, FriendlyUnit u, int factorySlot)
         {
-            var input = AtlasFirstOrderOptions.Observe(plan, c, actor, recovery, out var line);
-            var decision = c.FirstOrders.Begin(c, actor, input);
-            decision.Line = line;
-            decision.EqualAuthorityChoice = AtlasFirstOrderOptions.EqualAuthority(input);
-            var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
-            int index = commands.Length;
-            decision.Actual = decision.Intended;
-            if (decision.Intended == FirstOrderPolicy.C0)
-            {
-                if (!restoringPower) Produce(plan, c, actor, slot);
-            }
-            else
-            {
-                var choice = decision.Intended switch
-                {
-                    FirstOrderPolicy.UpgradeT2 => FirstOrderChoice.UpgradeT2,
-                    FirstOrderPolicy.Produce111 => FirstOrderChoice.Produce111,
-                    _ => decision.EqualAuthorityChoice
-                };
-                var candidate = input.Candidates.Find(option => option.Choice == choice);
-                if (candidate.Choice == FirstOrderChoice.None)
-                {
-                    decision.Actual = FirstOrderPolicy.None;
-                    decision.NoCommandReason = FirstOrderNoCommand.CandidateUnavailable;
-                    return;
-                }
-                decision.Choice = candidate.Choice;
-                if (choice == FirstOrderChoice.UpgradeT2)
-                    c.Commands.FirstOrder(actor, default, candidate.Position, TechTier.T2);
-                else if (c.Catalog.Value.TryGetById(111, out var product))
-                    c.Commands.FirstOrder(actor, product, candidate.Position, 0);
-            }
-            if (commands.Length > index) c.FirstOrders.Submitted(decision, index, commands[index]);
-            else decision.NoCommandReason = FirstOrderNoCommand.C0DidNotIssue;
-        }
-
-        static void Produce(StrategicPlan p,DoctrineContext c,FriendlyUnit u,int factorySlot)
-        {
-            if(p.Recovery || c.Large && c.MobileCount>=c.ProductionLimit) return;
-            var state=c.Factory(u);
-            var targetTier=c.Large ? (factorySlot==7?TechTier.T3:factorySlot==4?TechTier.T2:TechTier.T1) : p.TargetTier;
-            if(c.Endgame) targetTier=TechTier.T3;
+            if (p.Recovery || c.MobileCount >= c.ProductionLimit) return;
+            var state = c.Factory(u);
+            var targetTier = c.Endgame || factorySlot == 7 ? TechTier.T3 :
+                factorySlot == 4 ? TechTier.T2 : TechTier.T1;
             bool active=Active(c,u,out var order);
             if(active && order.Kind==WorkKind.FactoryUpgrade) return;
             if(active && order.Progress>=1 && c.Catalog.Value.TryGetById(order.UnitId,out var blocked))
@@ -442,18 +393,13 @@ namespace RtsDemo.AI
                     c.Commands.Retool(u,blocked,alternate,relocated:true);
                 return;
             }
-            if(c.Large ? targetTier > state.BaseTier :
-                !active && c.Budget.ShouldUpgrade(p, u, state.BaseTier, WorkKind.FactoryUpgrade))
+            if (targetTier > state.BaseTier)
             {
-                if(!active) c.Commands.Retool(u,default,u.Pose.Position,state.BaseTier+1);
+                if (!active) c.Commands.Retool(u, default, u.Pose.Position, state.BaseTier + 1);
                 return;
             }
-            bool macroSwap=c.Large && active;
-            if (!c.Large && active && (order.Kind != WorkKind.Production || order.Status != WorkStatus.Active ||
-                order.Progress >= .5f || !p.HasUrgentNeed ||
-                state.LastHotSwapTick != 0 && c.Tick - state.LastHotSwapTick < 3 * MatchState.TickRate)) return;
-            int minimumUtility=int.MinValue;
-            if(macroSwap)
+            int minimumUtility = int.MinValue;
+            if (active)
             {
                 if(factorySlot!=0 || order.Kind!=WorkKind.Production || order.Status!=WorkStatus.Active ||
                     order.Progress>=.25f || c.Observation.Contacts.Count==0 ||
@@ -463,33 +409,23 @@ namespace RtsDemo.AI
             }
             int best=int.MinValue;
             UnitDefinitionBlob product=default;
-            bool deferred=false;
             float2 exit=default;
             for(int i=0;i<c.Catalog.Value.Count;i++)
             {
                 var def=c.Catalog.Value.GetByIndex(i);
                 var id=def.Identity;
                 if(id.Faction!=Faction.Atlas || id.IsCommandCore || id.IsStructure ||
-                    (c.Large ? def.Weapon.Mode == WeaponMode.None : !SeatBudget.IsCombat(def)) ||
-                    id.Tier>state.BaseTier) continue;
-                if (!c.Large && active && !p.Needs.Confirmed(id.Role)) continue;
-                var e=c.Observation.Economy;
-                if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||
-                    def.Combat.EnergyCost>e.EnergyStored+10*e.EnergyGeneration : !c.Budget.CanFund(u, def)) continue;
-                int utility=Utility(p,def);
-                if(utility==int.MinValue || utility<minimumUtility) continue;
-                bool wait = c.AtlasOpening.IsSupported() && !((Budget)c.Budget).ProtectIncome(c.Budget.Quote(u, def));
-                // Rank funded production first. If every option risks the mine, wait and log the best candidate.
-                if (best != int.MinValue && (wait != deferred ? wait : utility <= best)) continue;
-                if (!Site(c,u,def,out var pos)) continue;
-                best=utility; product=def; exit=pos; deferred=wait;
+                    def.Weapon.Mode == WeaponMode.None || id.Tier > state.BaseTier) continue;
+                var e = c.Observation.Economy;
+                if (def.Combat.MassCost > e.MassStored + 10 * e.MassGeneration ||
+                    def.Combat.EnergyCost > e.EnergyStored + 10 * e.EnergyGeneration) continue;
+                int utility = Utility(p, def);
+                if (utility <= best || utility < minimumUtility || !Site(c, u, def, out var pos)) continue;
+                best = utility;
+                product = def;
+                exit = pos;
             }
-            if(product.Identity.UnitId==0) return;
-            if (deferred)
-            {
-                c.Commands.Emit(AiEventKind.MineBudgetDeferred, u.Id, def:product);
-                return;
-            }
+            if (product.Identity.UnitId == 0) return;
             var module=UniversalFactoryMath.ModuleForDomain(product.Identity.Domain);
             if(active && (module==state.ActiveModule || order.Progress>.8f)) return;
             c.Commands.Retool(u,product,exit);

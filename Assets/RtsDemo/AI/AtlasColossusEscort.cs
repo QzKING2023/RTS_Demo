@@ -9,7 +9,6 @@ namespace RtsDemo.AI
     internal sealed partial class AtlasTacticalMemory
     {
         internal List<AtlasColossusEscort> Colossi;
-        internal (float2 position, uint observed)? ColossusObjective;
     }
 
     internal sealed class AtlasColossusEscort
@@ -39,20 +38,7 @@ namespace RtsDemo.AI
             foreach (var unit in heavy)
             {
                 var team = teams.Find(t => t.actor == unit.Id);
-                if (team == null)
-                {
-                    teams.Add(team = new AtlasColossusEscort(unit.Id, d.Context.Tick));
-                    // 本席同时只订一台。交付时只接收上次下单的方向，射击仍须重新确认目视和射界。
-                    if (d.Memory.ColossusObjective is { } objective)
-                    {
-                        team.last = new AtlasTacticalObservation
-                        {
-                            Seat = unit.Seat, History = true, Mask = IntelMask.Optical,
-                            Position = objective.position, ObservedTick = objective.observed
-                        };
-                        d.Memory.ColossusObjective = null;
-                    }
-                }
+                if (team == null) teams.Add(team = new AtlasColossusEscort(unit.Id, d.Context.Tick));
                 team.Direct(d, unit);
             }
         }

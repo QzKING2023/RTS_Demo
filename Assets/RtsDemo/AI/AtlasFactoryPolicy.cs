@@ -7,17 +7,14 @@ using static RtsDemo.AI.DoctrinePlanning;
 
 namespace RtsDemo.AI
 {
-    // A seat reuses this scratch space for its factories in decision order.
-    // The simulation permits an instant module change with the requested C0
-    // product. A busy line can exchange paid work, but cannot start an upgrade.
-    internal sealed partial class AtlasFactoryPolicy
+    // 同席母厂按顺序共用当轮预算。改装需要时间，工厂只能逐阶升级到 T3。
+    internal sealed class AtlasFactoryPolicy
     {
         readonly StrategicPlan plan;
         readonly DoctrineContext c;
         readonly AtlasFactionDoctrine.Budget budget;
         readonly List<AtlasFactoryOption> legal = new();
         readonly List<AtlasFactoryOption> excluded;
-        internal bool BreakthroughInProgress { get; private set; }
 
         internal AtlasFactoryPolicy(StrategicPlan plan, DoctrineContext context)
         {
@@ -41,19 +38,10 @@ namespace RtsDemo.AI
                 CurrentOrder = active ? order.Id : 0, Committed = budget.Committed, Available = budget.Available,
                 Task = task, CandidateCount = legal.Count
             };
-            var choice = Choose(actor, state, order, ref decision);
+            var choice = Choose(actor, state, order);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             int index = commands.Length;
             Submit(actor, choice);
-            // 新指令要到调度之后才结算。开工当轮与后续有在办订单的各轮都要留下守军。
-            if (commands.Length > index && choice.Preference == AtlasFactoryPreference.Breakthrough ||
-                active && (order.Kind == WorkKind.FactoryUpgrade && order.UpgradeTier == TechTier.Experimental ||
-                           order.Kind == WorkKind.Production && order.UnitId == AtlasColossusRoute.Product))
-                BreakthroughInProgress = true;
-            if (commands.Length > index && commands[index].TargetUnitId == AtlasColossusRoute.Product &&
-                choice.Action is (AtlasFactoryAction.Produce or AtlasFactoryAction.ChangeExit) &&
-                decision.SiegeObservedTick != 0)
-                c.Observation.Influence.Tactics.ColossusObjective = (decision.SiegePosition, decision.SiegeObservedTick);
             if (excluded == null) return;
             var options = c.Manager.GetBuffer<AtlasFactoryOption>(c.Match);
             decision.Start = options.Length;
@@ -160,8 +148,7 @@ namespace RtsDemo.AI
 
         // Prices, committed spending and role priorities enter only after all
         // legal actions are known. Preserve catalog order for equal rankings.
-        AtlasFactoryOption Choose(FriendlyUnit actor, UniversalFactoryState state, WorkOrder order,
-            ref AtlasFactoryDecision decision)
+        AtlasFactoryOption Choose(FriendlyUnit actor, UniversalFactoryState state, WorkOrder order)
         {
             for (int i = 0; i < legal.Count; i++)
             {
@@ -173,20 +160,16 @@ namespace RtsDemo.AI
                         option.Preference = AtlasFactoryPreference.Hold;
                         break;
                     case AtlasFactoryAction.ChangeExit:
-                        if (c.AtlasOpening.IsSupported() && option.Product == AtlasColossusRoute.Product)
-                            RankColossusExit(actor, order, ref option, ref decision);
-                        else option.Preference = AtlasFactoryPreference.Deliver;
+                        option.Preference = AtlasFactoryPreference.Deliver;
                         break;
                     case AtlasFactoryAction.Upgrade:
                         var proposal = budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: option.Tier);
                         option.Risk = budget.FactoryRisk(proposal);
-                        if (c.AtlasOpening.IsSupported() && option.Tier == TechTier.Experimental)
-                            RankBreakthrough(actor, ref option, ref decision);
-                        else if (budget.PrefersUpgrade(plan, actor, state.BaseTier, proposal) && option.Risk == AtlasFactoryRisk.None)
+                        if (budget.PrefersUpgrade(plan, actor, state.BaseTier, proposal) && option.Risk == AtlasFactoryRisk.None)
                             option.Preference = AtlasFactoryPreference.Upgrade;
                         break;
                     default:
-                        RankProduction(ref option, actor, state, order, ref decision);
+                        RankProduction(ref option, actor, state, order);
                         break;
                 }
                 legal[i] = option;
@@ -203,26 +186,10 @@ namespace RtsDemo.AI
             return utility != 0 ? utility : a.Ordinal.CompareTo(b.Ordinal);
         }
 
-        void RankProduction(ref AtlasFactoryOption option, FriendlyUnit actor, UniversalFactoryState state, WorkOrder order,
-            ref AtlasFactoryDecision decision)
+        void RankProduction(ref AtlasFactoryOption option, FriendlyUnit actor, UniversalFactoryState state, WorkOrder order)
         {
             c.Catalog.Value.TryGetById(option.Product, out var product);
             option.Risk |= budget.FactoryRisk(budget.Quote(actor, product));
-            if (c.AtlasOpening.IsSupported())
-            {
-                // 转产仍是合法选项，但不占用正在补兵的产线造巨像，也不丢掉已投入的巨像进度。
-                if (option.Action == AtlasFactoryAction.ChangeProduct &&
-                    (option.Product == AtlasColossusRoute.Product || order.UnitId == AtlasColossusRoute.Product))
-                {
-                    option.Risk |= AtlasFactoryRisk.AlreadyCommitted;
-                    return;
-                }
-                if (option.Product == AtlasColossusRoute.Product)
-                {
-                    RankBreakthrough(actor, ref option, ref decision);
-                    return;
-                }
-            }
             var role = product.Identity.Role;
             bool covered = role == TacticalRole.ReconSensor &&
                 c.Observation.RoleCounts[(int)role] + budget.PendingRoles[(int)role] > 0;
@@ -230,7 +197,7 @@ namespace RtsDemo.AI
             // Only one patrol is dispatched. A low role weight alone still wins
             // against a large fielded army. Keep a spare as a fundable fallback
             // after actual fire support, including across factories in this pass.
-            if (c.AtlasOpening.IsSupported() && covered &&
+            if (covered &&
                 (budget.PendingRoles[(int)role] > 0 || HasPatrol()))
                 option.Utility = math.min(1, option.Utility);
             if (option.Action == AtlasFactoryAction.ChangeProduct && (order.Progress >= .5f ||

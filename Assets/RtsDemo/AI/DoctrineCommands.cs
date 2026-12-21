@@ -14,7 +14,6 @@ namespace RtsDemo.AI
             actor.Seat == c.Seat.SeatIndex && !c.Manager.HasComponent<FactoryEgress>(actor.Entity);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
             float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null,
-            float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active,
             AtlasTacticalOption task = default)
         {
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
@@ -38,12 +37,6 @@ namespace RtsDemo.AI
                 (pos.HasValue?AiEventFields.Location:0)|(module==0?0:AiEventFields.Module)|
                 (tier!=0||def.Identity.UnitId!=0?AiEventFields.Tier:0)|(def.Identity.UnitId==0?0:AiEventFields.Product)|
                 (objective.HasValue?AiEventFields.Objective:0) });
-            c.FirstOrders?.Trace.Commands.Add(new FirstOrderCommand
-            {
-                Event = events[events.Length - 1], TargetId = target,
-                HasDestination = destination.HasValue, Destination = destination.GetValueOrDefault(),
-                Status = kind == AiEventKind.DemandPaused ? WorkStatus.Paused : status
-            });
         }
         public void Move(FriendlyUnit actor,int2 goal,AiObjectiveKind objective,float2? destination=null)
             => MoveIfChanged(actor, goal, objective, destination);
@@ -95,7 +88,7 @@ namespace RtsDemo.AI
                 CorePosition = visibleCore.GetValueOrDefault()
             });
             // 移动指令记录实际途经格。保留队内请求号，便于把绕行指令和原防区对应起来。
-            Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective, destination: destination,
+            Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective,
                 task: supportRequest == 0 ? default : new AtlasTacticalOption
                 {
                     Task = AtlasTacticalTask.Support, Wave = supportRequest
@@ -140,17 +133,10 @@ namespace RtsDemo.AI
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
             if (!c.Large) c.Assigned.Add((actor.Seat, id));
             Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
-                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade,target:target,status:status);
+                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
-            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: !c.AtlasOpening.IsSupported());
-
-        internal void FirstOrder(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier)
-            => SubmitRetool(actor, def, pos, tier, relocated: false, requireFunding: false);
-
-        void SubmitRetool(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier,
-            bool relocated, bool requireFunding)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module = def.Identity.UnitId == 0 ? FactoryModuleKind.None
@@ -159,7 +145,6 @@ namespace RtsDemo.AI
             if (!c.Large && tier != 0)
             {
                 var quote = c.Budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier);
-                if (requireFunding && !c.Budget.CanFund(quote)) return;
                 c.Budget.Reserve(quote);
             }
             uint id=def.Identity.UnitId==0 && tier==0?0:NextId();
@@ -179,7 +164,7 @@ namespace RtsDemo.AI
         {
             if (!CanAssign(actor) || c.Assignment(actor).WreckId==wreck) return;
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {WreckId=wreck});
-            Emit(AiEventKind.ReclaimAssigned,actor.Id,pos:c.Center(cell),target:wreck);
+            Emit(AiEventKind.ReclaimAssigned,actor.Id,pos:c.Center(cell));
         }
     }
 }

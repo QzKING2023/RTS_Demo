@@ -122,7 +122,6 @@ namespace RtsDemo.AI
         internal DynamicBuffer<TraversalProfile> Profiles;
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
-        internal AtlasFirstOrders FirstOrders;
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
         internal AtlasSupport Support;
         public bool AlliedOperations => Support != null;
