@@ -13,8 +13,8 @@ namespace RtsDemo.AI
             deposit = default;
             approach = null;
             if (c.Budget.IncomePending || !c.Catalog.Value.TryGetById(extractor, out var product)) return false;
-            // Only the older policies require funding before looking for a legal stance.
-            if (!c.AtlasReinforcementsEnabled && !c.Budget.CanFund(builder, product, WorkKind.Construction)) return false;
+            // 阿特拉斯先找可施工位置，再判断库存能否支撑开矿。
+            if (!c.AtlasOpening.IsSupported() && !c.Budget.CanFund(builder, product, WorkKind.Construction)) return false;
             foreach (var cell in c.Observation.Deposits)
             {
                 var site = c.Center(cell);

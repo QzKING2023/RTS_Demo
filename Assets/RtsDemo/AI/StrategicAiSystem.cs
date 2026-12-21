@@ -16,10 +16,6 @@ namespace RtsDemo.AI
     public static class AtlasOpeningVersions
     {
         public static bool IsSupported(this AtlasOpeningVersion version) => version == AtlasOpeningVersion.Encounters;
-        public static bool Reinforces(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool TracksMineIncome(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool SearchesDeposits(this AtlasOpeningVersion version) => version.IsSupported();
-        public static bool ReservesMineFunds(this AtlasOpeningVersion version) => version.IsSupported();
     }
 
     public struct AtlasOpeningPolicy : IComponentData
@@ -142,10 +138,10 @@ namespace RtsDemo.AI
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
                 bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
-                if (!due && atlas != AtlasOpeningVersion.Encounters) continue;
+                if (!due && !atlas.IsSupported()) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
-                if (atlas == AtlasOpeningVersion.Encounters)
+                if (atlas.IsSupported())
                 {
                     targetingRules.AnonymousTieSeats |= (byte)bit;
                     if (!sampled)
@@ -163,7 +159,7 @@ namespace RtsDemo.AI
                 c.Commands=new DoctrineCommands(c);
                 c.FirstOrders = FirstOrders;
                 c.AtlasOpening = atlas;
-                if (atlas == AtlasOpeningVersion.Encounters) c.Support = support[seat.TeamIndex];
+                if (atlas.IsSupported()) c.Support = support[seat.TeamIndex];
                 if (!captured)
                 {
                     decisionOrders.Reset();
@@ -431,7 +427,7 @@ namespace RtsDemo.AI
             {
                 var p=c.Map.Value.MassDeposits[i];
                 if (!influence.Visible(p, c.Tick)) continue;
-                if (c.AtlasSearchEnabled && influence.KnownDeposits.Add(p))
+                if (c.AtlasOpening.IsSupported() && influence.KnownDeposits.Add(p))
                     c.Commands.Emit(AiEventKind.DepositDiscovered, pos:c.Center(p));
                 if (c.DepositOccupied(p)) continue;
                 if (!c.Large && (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) ||
@@ -439,7 +435,7 @@ namespace RtsDemo.AI
                 o.Deposits.Add(p);
             }
             // Remember locations only. Recheck occupancy through this decision's visible footprints.
-            if (c.AtlasSearchEnabled)
+            if (c.AtlasOpening.IsSupported())
                 foreach (var known in influence.KnownDeposits)
                     if (!influence.Visible(known, c.Tick) && !c.DepositOccupied(known) &&
                         MapQuery.TryGetElevationTier(ref c.Map.Value, known, out var tier) && tier >= ElevationTier.Plains)

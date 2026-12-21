@@ -120,7 +120,7 @@ namespace RtsDemo.AI
             // footprints of allied or optically identified buildings count.
             bool mine = product.Economy.ExtractionRate > 0;
             if (mine && c.DepositOccupied(c.Cell(order.Position))) return true;
-            bool rebuild = c.AtlasReinforcementsEnabled &&
+            bool rebuild = c.AtlasOpening.IsSupported() &&
                 (product.Identity.IsUniversalFactory || product.Economy.EnergyGeneration > 0);
             return (mine || rebuild) && !c.Free(product, order.Position, structuresOnly: true);
         }

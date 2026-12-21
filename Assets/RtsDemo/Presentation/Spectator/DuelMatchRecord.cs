@@ -76,7 +76,7 @@ namespace RtsDemo.Presentation
             var start = manager.GetComponentData<MatchState>(match);
             var controlled = manager.GetBuffer<AiControlledSeat>(match, true);
             if (!config.Validate(out _) || config.Seed != Seed || config.AtlasOpening != opening ||
-                opening != AtlasOpeningVersion.Encounters || config.Scenario != null ||
+                !opening.IsSupported() || config.Scenario != null ||
                 !config.Elevations.Equals(MapElevations.Default) ||
                 !MapPresetSpec.TryGetCompetitiveDefinition(config.MapPreset, out var original) ||
                 original.SeatsPerTeam != SeatsPerTeam ||

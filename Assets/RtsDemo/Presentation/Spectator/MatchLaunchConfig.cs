@@ -171,7 +171,7 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
-            if (AtlasOpening != AtlasOpeningVersion.Encounters &&
+            if (!AtlasOpening.IsSupported() &&
                 !(Scenario != null && AtlasOpening == AtlasOpeningVersion.Spectator))
             {
                 error = "Unsupported Atlas opening version.";

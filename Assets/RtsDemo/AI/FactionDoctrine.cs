@@ -124,9 +124,6 @@ namespace RtsDemo.AI
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
         internal AtlasSupport Support;
         public bool AlliedOperations => Support != null;
-        public bool AtlasSearchEnabled => AtlasOpening.SearchesDeposits();
-        public bool AtlasBudgetEnabled => AtlasOpening.ReservesMineFunds();
-        public bool AtlasReinforcementsEnabled => AtlasOpening.Reinforces();
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;
@@ -271,7 +268,7 @@ namespace RtsDemo.AI
                 var identity=u.Definition.Identity;
                 alliedSeats.Add(u.Seat);
                 // Shared vision includes allied bodies, not their future construction sites or exits.
-                if (!Large && (!AtlasReinforcementsEnabled || u.Seat == Seat.SeatIndex) &&
+                if (!Large && (!AtlasOpening.IsSupported() || u.Seat == Seat.SeatIndex) &&
                     u.Definition.Economy.BuildPower > 0)
                 {
                     var assignment = Assignment(u);
@@ -309,7 +306,7 @@ namespace RtsDemo.AI
             {
                 int index=Orders.Active[indexedOrders++];
                 var o=orders[index];
-                if (o.Status > WorkStatus.Paused || AtlasReinforcementsEnabled && o.SeatIndex != Seat.SeatIndex) continue;
+                if (o.Status > WorkStatus.Paused || AtlasOpening.IsSupported() && o.SeatIndex != Seat.SeatIndex) continue;
                 if (!Large && !Assigned.Contains((o.SeatIndex, o.Id))) continue;
                 activeOrders[o.Id]=index;
                 bool product = o.Kind == WorkKind.Construction || o.Kind == WorkKind.Production;
@@ -788,7 +785,7 @@ namespace RtsDemo.AI
                 if(terrainOnly ? !UnitPlacement.At(ref c.Map.Value,product,pos).Allowed : !c.Free(product,pos)) continue;
                 // An exit can admit a delivery yet leave it trapped by buildings and cliffs.
                 // Prefer any open exit. Keep a legal, temporarily enclosed one as a fallback.
-                if (c.AtlasOpening == AtlasOpeningVersion.Encounters && actor.Definition.Identity.IsUniversalFactory &&
+                if (c.AtlasOpening.IsSupported() && actor.Definition.Identity.IsUniversalFactory &&
                     product.Identity.Domain == CombatDomain.Land && !product.Identity.IsStructure)
                 {
                     if (!OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;

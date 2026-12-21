@@ -16,7 +16,7 @@ namespace RtsDemo.AI
             AtlasTacticalOption task = default)
         {
             var events=c.Manager.GetBuffer<AiDoctrineEvent>(c.Match);
-            bool privatePlan = c.AtlasReinforcementsEnabled && kind is
+            bool privatePlan = c.AtlasOpening.IsSupported() && kind is
                 AiEventKind.FactoryAwaitingFunds or AiEventKind.MineBudgetDeferred or AiEventKind.MineAwaitingFunds or
                 AiEventKind.GeneratorAwaitingEnergy or AiEventKind.FactoryRebuildAwaitingFunds or
                 AiEventKind.FactoryRebuildAwaitingPower or AiEventKind.FactoryRebuildAwaitingSite or
@@ -70,7 +70,7 @@ namespace RtsDemo.AI
                 }
                 else if (reassigned) c.Movement[actor.Id] = progress;
                 if (route && (progress.Detour || LeavingFactory(actor, goal) ||
-                    c.AtlasSearchEnabled && AtlasBuilding.IsEngineer(actor.Definition.Identity.UnitId) &&
+                    c.AtlasOpening.IsSupported() && AtlasBuilding.IsEngineer(actor.Definition.Identity.UnitId) &&
                     objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
                 {
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
@@ -104,7 +104,7 @@ namespace RtsDemo.AI
         // and its surrounding structures before the usual blockage check runs.
         bool LeavingFactory(FriendlyUnit actor, int2 goal)
         {
-            if (c.AtlasOpening != AtlasOpeningVersion.Encounters ||
+            if (!c.AtlasOpening.IsSupported() ||
                 actor.Definition.Identity.Role != TacticalRole.ReconSensor) return false;
             var here = c.Cell(actor.Pose.Position);
             foreach (var factory in c.Allies)
@@ -140,7 +140,7 @@ namespace RtsDemo.AI
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
-            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: !c.AtlasReinforcementsEnabled);
+            => SubmitRetool(actor, def, pos, tier, relocated, requireFunding: !c.AtlasOpening.IsSupported());
 
         internal void FirstOrder(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier)
             => SubmitRetool(actor, def, pos, tier, relocated: false, requireFunding: false);

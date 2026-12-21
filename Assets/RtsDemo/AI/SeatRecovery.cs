@@ -81,7 +81,7 @@ namespace RtsDemo.AI
         // Reserve the last battery charge for a real replacement order. Once it
         // finishes, its own output can fund the remaining work on the paused line.
         bool CanRestorePower(WorkKind kind, UnitDefinitionBlob product) =>
-            c.AtlasReinforcementsEnabled && kind == WorkKind.Construction &&
+            c.AtlasOpening.IsSupported() && kind == WorkKind.Construction &&
             product.Economy.EnergyGeneration > 0 && Generation.y == 0 && !PowerPending &&
             product.Combat.MassCost <= Available.x && product.Combat.EnergyCost > Available.y &&
             product.Combat.EnergyCost <= c.Observation.Economy.EnergyStored;
@@ -131,7 +131,7 @@ namespace RtsDemo.AI
         internal void ResumeWork(StrategicPlan plan)
         {
             if (protectedGenerator != 0 ||
-                c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
+                c.AtlasOpening.IsSupported() && Generation.y == 0 && PowerPending && Available.y < 0) return;
             var economy = c.Observation.Economy;
             if (c.AtlasOpening.IsSupported() && (economy.MassStalled || Paused.x > 0 && !economy.EnergyStalled))
             {
@@ -186,7 +186,7 @@ namespace RtsDemo.AI
         {
             var economy = c.Observation.Economy;
             float supply = Generation.y;
-            if (c.AtlasReinforcementsEnabled)
+            if (c.AtlasOpening.IsSupported())
             {
                 if (economy.MassStalled && !economy.EnergyStalled)
                 {
