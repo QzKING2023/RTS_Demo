@@ -80,8 +80,12 @@ namespace RtsDemo.Tests
         {
             long now = GetTimestamp();
             var state = manager.GetComponentData<MatchState>(match);
-            if (state.Tick != count++ || state.Finished || state.WinningTeam != -1)
+            if (state.Tick != count || state.Finished || state.WinningTeam != -1)
+            {
+                RecordDifference(count);
                 throw new InvalidDataException($"第 {state.Tick} 刻未能保持完整的连续交战窗口。");
+            }
+            count++;
             if (measuring) timing.SimulationMs += Ms(now - step);
             replay.Sample(state);
             long recorded = GetTimestamp();
@@ -99,7 +103,7 @@ namespace RtsDemo.Tests
                 observed.WriteLine(row);
             }
             if ((batch || checkObserver) && expected.ReadLine() != row)
-                firstDifference ??= state.Tick;
+                RecordDifference(state.Tick);
             long checkedAt = GetTimestamp();
             load.Sample(state);
             long measured = GetTimestamp();
@@ -127,9 +131,17 @@ namespace RtsDemo.Tests
             }
         }
 
+        void RecordDifference(uint tick)
+        {
+            // 补齐命令期间仍可能提前判胜或抛错，先保留已经发现的分歧。
+            if (firstDifference.HasValue) return;
+            firstDifference = tick;
+            File.WriteAllText(Path.Combine(path, "difference.txt"), tick.ToString());
+            files.Flush();
+        }
+
         void FailDifference()
         {
-            File.WriteAllText(Path.Combine(path, "difference.txt"), firstDifference.ToString());
             throw new InvalidDataException($"{path} 第 {firstDifference} 刻与对照不一致。");
         }
 
