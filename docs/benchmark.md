@@ -1,10 +1,10 @@
-# Windows benchmark report v2
+# 性能专项与 Windows 性能报告 v2
 
 ## Benchmark budget check
 
 **先遵守[全项目时限](agents/spec-budget.md)。** 普通规格不跑性能测试。只有设计者本次明确指定的性能专项才安排一次限时运行，不自动补测。旧文中的独立包参数只供识别历史样本，不得直接运行程序。构建、导入、测试和整理结果共用父规格预算。
 
-1. 写清要回答的性能问题，选择足够回答它的最小 [V2 配置](#v2-default-workflow)。笼统的“完整验证”不包含性能测试。
+1. 写清要回答的性能问题，选择足够回答它的最小 [Windows V2 配置](#v2-default-workflow)或[交火运河编辑器专项](#交火运河-3v3-的编辑器专项)。笼统的“完整验证”不包含性能测试。
 2. **Preview the exact selection.** Keep the intended profile, filters, archive, output path and budget in the preview. For a report update, use `--report-only`. For a plan review, stop after `--dry-run`.
 
    ```powershell
@@ -16,6 +16,24 @@
 4. 只有已登记 `benchmark` 专项并定稿后，才能用 `python -B scripts/spec_budget.py $spec run benchmark` 加预览过的参数执行，去掉 `--dry-run`。到时停止，不重新计时。缺项和无法判定的结果保留原状态。
 
 For the cost of skipping this check, see the [Spec A retrospective](performance-evidence.md#spec-a-retro).
+
+## 交火运河 3v3 的编辑器专项
+
+`canal-validation` 用来回答[大型对局验证性能优化](atlas-specs/validation-performance.md)的问题。它不需要 Windows 构建，也不计入原图自然终局验收。普通多人复盘继续从原有开局出发，只有这个专项会在第零刻部署额外部队。
+
+用全新的目录预览。本次选定种子 73、六席普通 Atlas AI、交火运河原图、初始 2,250 名机动单位。预览会列出提交、地图文件版本、编辑器版本、工作区改动和预算。旧局、其他配置的报告和目录里的残留文件一律不能复用。
+
+```powershell
+$selection = @('--profile', 'canal-validation', '--seed', '73', '--out', 'Builds/matrix/canal-validation/atlas-123', '--budget-minutes', '15')
+python -B -X utf8 scripts/benchmark.py @selection --dry-run
+```
+
+只在本次专项已获授权、父规格登记了 `benchmark`、预览通过且已经定稿时执行一次 `python -B -X utf8 scripts/spec_budget.py $spec run benchmark @selection`。按每刻 89 毫秒粗估 6,000 刻需要 534 秒，另留 300 秒给启动、布置、收尾和离线核对。若不足 834 秒，专项不启动。已占用的工程、改动过的地图和未提交的受测代码也会阻止启动。
+
+- **采样。** 同一编辑器先跑参考实现，再跑优化实现。各自独立进行一次关闭战报的 600 刻对照，再从第零刻分别用普通观战、固定批量两条入口推进 1,200 刻。关闭战报时仍读出完整基础状态和模拟产生的命令，供排查观察器是否影响模拟。所有场次都从头开始。
+- **判读。** 先查 `run.json` 的状态和 `result.load`。计量段为第 601 至 1,200 刻，要求机动单位平均存活至少 2,000 名，每队至少 50 名不同的机动作战单位开火，任意连续 150 刻双方都有开火和实际扣血。指挥官计入存活总数，射手数排除指挥官和建筑。护盾拦截单列。交火不足时保留原始耗时并标为 `insufficient-load`。
+- **一致性。** 核对 11 类逐刻状态、逐席账目和两条入口的完整战报。战报只跳过 `watch.csv` 的实际耗时列。出现差异时查 `firstDifference.json` 和对应的两份命令表，范围为最早分歧前后各 90 刻，起止点以实际记录为限。中止或缺少记录时不作性能结论。
+- **耗时。** `result.savedPercent` 比较两条入口计量段的合计时间。模拟、战报、摘要核对、负载取样和集中刷新分别计时。文件流耗时 `FileMs` 已包含在各段内，模拟系统的 `Stages` 也可能相互包含，都不能再加到总数上。`result.totalSavedPercent` 另比两种实现各自全部场次，包括记录开关对照、预热和收尾。进程启动、退出、离线核对和整次专项耗时见 `run.json`，各入口明细见 `records/report.json`。
 
 ## Standalone player reference
 
