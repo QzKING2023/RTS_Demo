@@ -25,7 +25,7 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public WorkAssignment Assignment;
             public AtlasBuilding Building;
-            public bool Alive;
+            public bool Alive, Upgrading;
             public LatticeConnection Connection;
         }
 
@@ -35,7 +35,10 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public float2 Position;
             public float Power, Progress, Mass, Energy;
-            public bool Valid;
+            public bool Valid, FirstSite;
+            public float Paid;
+            public int Producer;
+            public UnitPose Pose;
             public uint Subnet, CystParentId, BuilderId;
             public int Hops, OrderIndex;
         }
@@ -60,6 +63,35 @@ namespace RtsDemo.Simulation
         private FixedList64Bytes<int> firstMember;
         private NativeParallelHashMap<uint, int> byId;
         private NativeParallelHashMap<int2, int> depositClaims;
+
+        // 本步仿真接口共用同一份缓冲区。排序、争地和扣款完成之后才提交实体变更。
+        private struct AtlasFrame
+        {
+            public DynamicBuffer<SeatState> Seats;
+            public DynamicBuffer<SeatEconomy> Economies;
+            public DynamicBuffer<WorkOrder> Orders;
+            public DynamicBuffer<SeatLedger> Ledger;
+            public DynamicBuffer<DepositSettlement> Deposits;
+            public ComponentLookup<Health> Health;
+            public ComponentLookup<UnitIdentity> Identities;
+            public ComponentLookup<AtlasBuilding> Buildings;
+            public ComponentLookup<UniversalFactoryState> Factories;
+            public ComponentLookup<EnergyConsumer> Consumers;
+            public ComponentLookup<WorkAssignment> Assignments;
+            public ComponentLookup<EnergyShield> Shields;
+            public EntityCommandBuffer Commands;
+            public Entity DeliveryLog;
+            public float CellSize, Extraction, Generation, BuildPower;
+            public uint Seed, Tick;
+        }
+
+        private void ReserveAtlasPose(in UnitDefinitionBlob definition, in UnitPose pose)
+        {
+            participants.Add(new Participant { Alive = true, Pose = pose, Definition = definition,
+                Owner = new UnitSeatTeam { SeatIndex = byte.MaxValue } });
+            placementNext.Add(-1);
+            IndexPlacement(participants.Length - 1, pose.Position);
+        }
 
         public void OnCreate(ref SystemState state)
         {
