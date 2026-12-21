@@ -1,12 +1,76 @@
 using NUnit.Framework;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
     public class AtlasFactoryExitTests
     {
+        [Test]
+        public void NavalModuleRequiresConnectedWaterAndWaitsForThePaidDestroyerToFit()
+        {
+            var owner = CombatTestWorld.Funded(0, 2, 3, 175, 108, 119);
+            using var world = new CombatTestWorld(new[] { owner, CombatTestWorld.Funded(4, 20, 3) }, 24, 10,
+                (x, z) => new MapCell(x >= 6 && x <= 13 ? ElevationTier.Seabed : ElevationTier.Plains));
+            var manager = world.Manager;
+            manager.AddBuffer<ProductionDelivery>(world.Match);
+            manager.AddBuffer<FactoryRetoolReceipt>(world.Match);
+            manager.AddBuffer<AiControlledSeat>(world.Match).Add(new AiControlledSeat { SeatIndex = 0 });
+            var factory = world.Units[1];
+            world.Place(factory, 18, 14);
+            world.Place(world.Units[2], 27, 14);
+            void Command(uint id, ushort product) =>
+                manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+                {
+                    FactorySimId = 2, TargetModule = FactoryModuleKind.Naval, NewOrderId = id,
+                    TargetUnitId = product, ExitPosition = new float2(42, 14)
+                });
+
+            // 集结点虽在水面，厂房和海之间隔着陆地时仍不能造船。
+            Command(0, 0);
+            world.StepEconomy(90);
+            Assert.That(manager.GetComponentData<UniversalFactoryState>(factory).ActiveModule,
+                Is.EqualTo(FactoryModuleKind.Naval));
+            Command(1, 114);
+            world.StepEconomy();
+            Assert.That(manager.GetBuffer<FactoryRetoolReceipt>(world.Match)[0].Rejection,
+                Is.EqualTo(FactoryRetoolRejection.InvalidPlacement));
+            Assert.That(world.Orders.Length, Is.Zero);
+
+            // 同一片海岸，改在紧贴水面的厂址开工。一艘战列舰挡住所有相邻下水位。
+            world.Place(factory, 22, 14);
+            Command(2, 114);
+            uint before = world.State.NextSimId;
+            world.StepEconomy(450);
+            var paid = world.Orders[0];
+            Assert.That(paid.Progress, Is.EqualTo(1));
+            Assert.That(paid.InvestedMass, Is.EqualTo(180));
+            Assert.That(paid.InvestedEnergy, Is.EqualTo(600));
+            Assert.That(paid.ExitBlocked, Is.True);
+            world.StepEconomy(30);
+            Assert.That(world.State.NextSimId, Is.EqualTo(before));
+            Assert.That(world.Economy[0].MassSpent, Is.Zero);
+            Assert.That(world.Economy[0].EnergySpent, Is.Zero);
+            Assert.That(manager.GetBuffer<SeatLedger>(world.Match)[0].SeaSurface.Built, Is.Zero);
+            world.Place(world.Units[2], 46, 26);
+            world.StepEconomy();
+            var deliveries = manager.GetBuffer<ProductionDelivery>(world.Match);
+            Assert.That(deliveries.Length, Is.EqualTo(1));
+            var ship = deliveries[0].Unit;
+            Assert.That(manager.GetComponentData<UnitIdentity>(ship).UnitId, Is.EqualTo(114));
+            Assert.That(manager.GetComponentData<UnitPose>(ship).Position.x, Is.InRange(24.9f, 26.3f));
+            world.Kill(1);
+            world.StepEconomy(35);
+            Assert.That(manager.Exists(ship), Is.True);
+            Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.Zero);
+            Assert.That(manager.GetBuffer<SeatLedger>(world.Match)[0].SeaSurface.Built, Is.EqualTo(1));
+        }
+
         [Test]
         public void EnclosedFactoryDeliversOnceInsideAndTheTankLosesPassageOutside()
         {
