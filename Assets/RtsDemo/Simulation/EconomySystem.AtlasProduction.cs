@@ -1,0 +1,195 @@
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Simulation
+{
+    public partial struct EconomySystem
+    {
+        private bool PrepareAtlasLine(ref AtlasFrame frame, ref WorkOrder order, ref Request request,
+            ref UnitCatalogBlob catalog, ref MapBlueprintBlob map)
+        {
+            if (!byId.TryGetValue(order.ProducerId, out int index) ||
+                !BelongsTo(participants[index], order.SeatIndex) || participants[index].Building.IsSite ||
+                !frame.Buildings.HasComponent(participants[index].Entity))
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+
+            var producer = participants[index];
+            var identity = producer.Definition.Identity;
+            bool production = order.Kind == WorkKind.Production;
+            bool allowed = production
+                ? catalog.TryGetById(order.UnitId, out request.Definition) &&
+                  CanProduceAtlasUnit(ref frame, producer, order.Position, ref request.Definition, ref map)
+                : QuoteAtlasUpgrade(ref frame, producer, order, ref request.Definition);
+            if (identity.Faction != Faction.Atlas || !identity.IsStructure || !allowed)
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+
+            if (!OwnsAtlasLine(frame.Orders, order)) return false;
+            if (!production && order.InvestedMass > 0)
+            {
+                // 主动暂停、缺资源或被临时改派都不能恢复升级前的经营收入。
+                producer.Upgrading = true;
+                producer.Building.UpgradeMass = order.InvestedMass;
+                participants[index] = producer;
+                frame.Buildings[producer.Entity] = producer.Building;
+            }
+
+            if (producer.Assignment.OrderId != order.Id || producer.Assignment.WreckId != 0) return false;
+            request.Producer = index;
+            request.Target = producer.Entity;
+            request.Position = producer.Pose.Position;
+            request.Power = AtlasLinePower(producer, order.Id);
+            return request.Power > 0 || order.Progress >= 1;
+        }
+
+        private bool OwnsAtlasLine(DynamicBuffer<WorkOrder> orders, in WorkOrder order)
+        {
+            // 待办单的排序不改变已经付过钱的在制任务。满付等待交付时同样占线。
+            for (int entry = firstOrder[order.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
+            {
+                var held = orders[seatOrders[entry].x];
+                if (held.ProducerId != order.ProducerId || held.Status > WorkStatus.Paused ||
+                    held.Kind is not (WorkKind.Production or WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade))
+                    continue;
+                if (held.InvestedMass > 0 || held.InvestedEnergy > 0 || held.Progress >= 1)
+                    return held.Id == order.Id;
+            }
+            return true;
+        }
+
+        private static bool QuoteAtlasUpgrade(ref AtlasFrame frame, in Participant producer, in WorkOrder order,
+            ref UnitDefinitionBlob quote)
+        {
+            quote = producer.Definition;
+            var line = quote.Identity;
+            if (line.UnitId != order.UnitId || line.Tier + 1 != order.UpgradeTier) return false;
+            if (line.IsUniversalFactory)
+            {
+                if (order.Kind != WorkKind.FactoryUpgrade ||
+                    !frame.Factories.TryGetComponent(producer.Entity, out var factory) ||
+                    factory.BaseTier != line.Tier) return false;
+            }
+            else if (order.Kind != WorkKind.BuildingUpgrade) return false;
+
+            ref var price = ref quote.Combat;
+            return AtlasBuilding.QuoteUpgrade(line.UnitId, order.UpgradeTier,
+                out price.MassCost, out price.EnergyCost, out price.BuildTime);
+        }
+
+        private static bool CanProduceAtlasUnit(ref AtlasFrame frame, in Participant producer, float2 exit,
+            ref UnitDefinitionBlob product, ref MapBlueprintBlob map)
+        {
+            var line = producer.Definition.Identity;
+            var unit = product.Identity;
+            if (unit.Faction != Faction.Atlas || unit.IsStructure || unit.IsCommandCore ||
+                unit.Tier > TechTier.T3 || unit.Tier > line.Tier || !math.all(math.isfinite(exit)) ||
+                math.distancesq(producer.Pose.Position, exit) > AtlasBuilding.ExitRange * AtlasBuilding.ExitRange)
+                return false;
+
+            bool engineer = AtlasBuilding.IsEngineer(unit.UnitId);
+            if (line.UnitId == 175)
+            {
+                if (!line.IsCommandCore || !engineer) return false;
+            }
+            else
+            {
+                if (!line.IsUniversalFactory || !frame.Factories.TryGetComponent(producer.Entity, out var factory) ||
+                    factory.BaseTier != line.Tier) return false;
+                if (!engineer && factory.ActiveModule != FactoryModuleKind.None &&
+                    !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, unit.Domain)) return false;
+            }
+
+            var site = UnitPlacement.At(ref map, product, exit);
+            if (!site.Allowed) return false;
+            if (engineer)
+                BuildingGrid.SetDomain(ref product, site.TerrainY < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
+            return true;
+        }
+
+        private float AtlasLinePower(in Participant producer, uint orderId)
+        {
+            float rate = producer.Definition.Economy.BuildPower;
+            float assist = 0;
+            for (int i = firstMember[producer.Owner.SeatIndex]; i >= 0 && assist < rate; i = nextMember[i])
+            {
+                var worker = participants[i];
+                if (worker.Assignment.OrderId != orderId || worker.Assignment.WreckId != 0 ||
+                    !AtlasBuilding.IsEngineer(worker.Definition.Identity.UnitId)) continue;
+                var profile = worker.Definition.Economy;
+                // 协助距离量到生产设施的中心，与单位交付位置无关。
+                if (math.distancesq(worker.Pose.Position, producer.Pose.Position) <= profile.WorkRange * profile.WorkRange)
+                    assist += profile.BuildPower;
+            }
+            return rate + math.min(rate, assist);
+        }
+
+        private void FinishAtlasLine(ref AtlasFrame frame, int slot, ref MatchState match, ref MapBlueprintBlob map,
+            ref WorkOrder order, in Request request, float delta)
+        {
+            if (order.Kind != WorkKind.Production)
+            {
+                FinishAtlasUpgrade(ref frame, ref order, request);
+                return;
+            }
+
+            if (order.Progress < 1) return;
+            if (!TryFreePose(ref map, request.Definition, order.Position, out var pose))
+            {
+                order.ExitBlocked = true;
+                return;
+            }
+
+            var owner = new UnitSeatTeam { SeatIndex = order.SeatIndex, TeamIndex = frame.Seats[slot].TeamIndex };
+            var spawned = SimulationUnitFactory.Create(frame.Commands, request.Definition, pose, owner, ++match.NextSimId);
+            ReserveAtlasPose(request.Definition, pose);
+            if (frame.DeliveryLog != Entity.Null)
+                frame.Commands.AppendToBuffer(frame.DeliveryLog, new ProductionDelivery
+                {
+                    OrderId = order.Id, SimId = match.NextSimId, Unit = spawned, Tier = request.Definition.Identity.Tier
+                });
+            SeatLedger.RecordBuilt(frame.Ledger, order.SeatIndex, request.Definition.Identity);
+            order.ExitBlocked = false;
+            order.Status = WorkStatus.Complete;
+        }
+
+        private static void FinishAtlasUpgrade(ref AtlasFrame frame, ref WorkOrder order, in Request request)
+        {
+            var entity = request.Target;
+            var building = frame.Buildings[entity];
+            if (order.Progress < 1)
+            {
+                building.UpgradeMass = order.InvestedMass;
+                frame.Buildings[entity] = building;
+                return;
+            }
+
+            // 同一步的维修先于升级完成，按此刻的实际生命比例换算新上限。
+            var upgraded = request.Definition;
+            upgraded.Identity.Tier = order.UpgradeTier;
+            AtlasBuilding.ApplyTier(ref upgraded);
+            float fraction = math.saturate(frame.Health[entity].Current / request.Definition.Combat.MaxHealth);
+            frame.Health[entity] = new Health { Current = fraction * upgraded.Combat.MaxHealth };
+            frame.Identities[entity] = upgraded.Identity;
+            building.Mass += order.InvestedMass;
+            building.Energy += order.InvestedEnergy;
+            building.Work += (float)order.CompletedWork;
+            building.UpgradeMass = 0;
+            frame.Buildings[entity] = building;
+            if (order.Kind == WorkKind.FactoryUpgrade)
+            {
+                var factory = frame.Factories[entity];
+                factory.BaseTier = order.UpgradeTier;
+                frame.Factories[entity] = factory;
+            }
+            order.Status = WorkStatus.Complete;
+        }
+    }
+}

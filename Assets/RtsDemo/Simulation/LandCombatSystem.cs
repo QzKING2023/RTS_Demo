@@ -424,7 +424,7 @@ namespace RtsDemo.Simulation
             }
             impacts.Clear();
             shotResults.ResizeUninitialized(shots.Length);
-            if (shots.Length>0)
+            if (shots.Length > 0 && !match.Finished)
             {
                 using var stream=new NativeStream(shots.Length,Allocator.TempJob);
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
@@ -442,8 +442,10 @@ namespace RtsDemo.Simulation
             }
             MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match,
                 shots, projectiles, ends);
-            for (int i = shots.Length-1; i >= 0; i--)
-                if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
+            if (match.Finished) shots.Clear();
+            else
+                for (int i = shots.Length-1; i >= 0; i--)
+                    if (shotResults[i] != 0) shots.RemoveAtSwapBack(i);
             if (SystemAPI.TryGetSingletonBuffer<LatticeLink>(out var linksBuffer))
             {
                 for (int j = 0; j < bodies.Length; j++)
@@ -493,8 +495,9 @@ namespace RtsDemo.Simulation
                         Seat = economy.SeatIndex, Position = position });
                 }
             }
+            if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, economies);
             SystemAPI.SetSingleton(match);
-            SystemAPI.TryGetSingleton<FactoryLossRules>(out var lossRules);
+            SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();
             for (int i = 0; i < existingBodyCount; i++)
             {
@@ -509,19 +512,16 @@ namespace RtsDemo.Simulation
                         {
                             SimId = b.Id, Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
                         });
+                    if (work.IsCreated && b.Def.Identity.Faction == Faction.Atlas &&
+                        b.Def.Identity.IsStructure && !b.ClearedByElimination)
+                        MatchResolution.CancelAtlasWork(b, seats, work);
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (buildings.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasBuilding>(b.Entity);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
                     if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);
                     if (SystemAPI.HasComponent<UniversalFactoryState>(b.Entity))
-                    {
-                        // A dead seat may never run another economy pass, including for paused upgrades.
-                        var factory = SystemAPI.GetComponent<UniversalFactoryState>(b.Entity);
-                        if (factory.ActiveOrderId != 0 && SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work))
-                            EconomySystem.CancelFactoryWork(work, factory.ActiveOrderId, b.Id, lossRules);
                         ecb.RemoveComponent<UniversalFactoryState>(b.Entity);
-                    }
                     if (SystemAPI.HasComponent<UniversalFactoryVisualLinks>(b.Entity))
                     {
                         var links = SystemAPI.GetComponent<UniversalFactoryVisualLinks>(b.Entity);
