@@ -41,8 +41,11 @@ namespace RtsDemo.Simulation
         public readonly bool IsAirborne => FlightPhase == AtlasFlightPhase.Airborne;
         public readonly bool IsSite => SiteOrderId != 0;
 
-        internal static AtlasBuilding From(in UnitDefinitionBlob definition) => new()
+        internal static AtlasBuilding From(in UnitDefinitionBlob definition, FactoryModuleKind initialModule) => new()
         {
+            // 预置成品没有施工订单。正常施工在第一次扣款前已校验挂件。
+            InitialModule = definition.Identity.IsUniversalFactory && initialModule == FactoryModuleKind.None
+                ? FactoryModuleKind.Land : initialModule,
             Mass = definition.Combat.MassCost,
             Energy = definition.Combat.EnergyCost,
             Work = definition.Combat.BuildTime
