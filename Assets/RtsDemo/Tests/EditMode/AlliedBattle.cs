@@ -93,7 +93,7 @@ namespace RtsDemo.Tests
             buildings.Add(id);
             var p = manager.GetComponentData<UnitPose>(entity).Position;
             if (type.IsCommandCore) coreSites.Add(seat, p);
-            assets.WriteLine(Invariant($"{tick},{seat},born,{id},{type.UnitId},{p.x:R},{p.y:R},0,0,0,False"));
+            assets.WriteLine(Csv($"{tick},{seat},born,{id},{type.UnitId},{p.x:R},{p.y:R},0,0,0,False"));
         }
 
         Launch Fired(uint tick, byte seat, uint source, uint target)
@@ -121,12 +121,12 @@ namespace RtsDemo.Tests
             if (p.Seat != launch.Seat || p.Source != launch.Source || p.Tick < launch.Tick)
                 throw new InvalidDataException($"第 {p.Tick} 刻弹体 {p.Shot} 的归属与发射时不符。");
             var team = settlement.Seats[p.Seat].TeamIndex;
-            shots.WriteLine(Invariant($"{p.Tick},{p.Seat},{kind},{p.Shot},{p.Source},{p.Target},{p.Origin.x:R},{p.Origin.y:R},{p.Position.x:R},{p.Position.y:R},{(byte)p.Contact},{p.Damage:R},{p.Destroyed},{p.Impact},{p.Point.x:R},{p.Point.z:R},{p.Point.y:R},{p.Splash},{launch.Tick},{launch.OriginalTarget},{team},{launch.Order},{launch.Arrival},{launch.OnSite},{launch.Task},{launch.Wave},{launch.Accepted}"));
+            shots.WriteLine(Csv($"{p.Tick},{p.Seat},{kind},{p.Shot},{p.Source},{p.Target},{p.Origin.x:R},{p.Origin.y:R},{p.Position.x:R},{p.Position.y:R},{(byte)p.Contact},{p.Damage:R},{p.Destroyed},{p.Impact},{p.Point.x:R},{p.Point.z:R},{p.Point.y:R},{p.Splash},{launch.Tick},{launch.OriginalTarget},{team},{launch.Order},{launch.Arrival},{launch.OnSite},{launch.Task},{launch.Wave},{launch.Accepted}"));
             if (p.Kind != ProjectileEvent.Hit || p.Damage <= 0) return;
             activityBySeat[p.Seat].LastHit = p.Tick;
             var victim = roster[p.Target];
             if (victim.Type.IsStructure || victim.Type.IsCommandCore)
-                assets.WriteLine(Invariant($"{p.Tick},{victim.Seat},hit,{p.Target},{victim.Type.UnitId},{p.Position.x:R},{p.Position.y:R},{p.Source},{p.Damage:R},{p.Shot},{p.Destroyed}"));
+                assets.WriteLine(Csv($"{p.Tick},{victim.Seat},hit,{p.Target},{victim.Type.UnitId},{p.Position.x:R},{p.Position.y:R},{p.Source},{p.Damage:R},{p.Shot},{p.Destroyed}"));
         }
 
         void Battle(MatchState state)
@@ -137,9 +137,9 @@ namespace RtsDemo.Tests
                 if (p.Kind == ProjectileEvent.Launch)
                     flying.Add(p.Shot, Fired(t, p.Seat, p.Source, p.Target));
                 else landed.Add(p.Shot);
-                Record(p, p.Kind.ToString(), flying[p.Shot]);
+                Record(p, format == null ? p.Kind.ToString() : format.Label(p.Kind), flying[p.Shot]);
                 if (p.Kind == ProjectileEvent.Launch || p.Damage > 0)
-                    candidate.WriteLine(Invariant($"shot,{t},{p.Seat},{p.Source},{p.Kind},{p.Shot},{p.Target},{p.Damage:R}"));
+                    candidate.WriteLine(Csv($"shot,{t},{p.Seat},{p.Source},{p.Kind},{p.Shot},{p.Target},{p.Damage:R}"));
             }
             foreach (var e in Rows<ProjectileEnd>())
             {
@@ -148,7 +148,7 @@ namespace RtsDemo.Tests
                 {
                     Tick = e.Tick, Seat = e.Seat, Shot = e.Shot, Source = e.Source, Target = e.Target,
                     Origin = e.Origin, Position = e.Position, Point = e.Point, Impact = e.Impact, Contact = e.Contact
-                }, e.Impact.ToString(), flying[e.Shot]);
+                }, format == null ? e.Impact.ToString() : format.Label(e.Impact), flying[e.Shot]);
             }
             // 同一落点可能产生多条范围伤害，收齐后才释放弹号。
             foreach (var id in landed) flying.Remove(id);
@@ -192,8 +192,8 @@ namespace RtsDemo.Tests
                 var row = settlement.Seats[i];
                 var e = row.End;
                 var a = activityBySeat[i];
-                candidate.WriteLine(Invariant($"total,{t},{i},{s.TotalDamageDealt:R}"));
-                ledger.WriteLine(Invariant($"{t},{i},{e.TotalMassGenerated:R},{e.MassStored:R},{e.TotalEnergyGenerated:R},{e.EnergyStored:R},{e.MassStallTicks},{e.EnergyStallTicks},{row.EliminationTick}"));
+                candidate.WriteLine(Csv($"total,{t},{i},{s.TotalDamageDealt:R}"));
+                ledger.WriteLine(Csv($"{t},{i},{e.TotalMassGenerated:R},{e.MassStored:R},{e.TotalEnergyGenerated:R},{e.EnergyStored:R},{e.MassStallTicks},{e.EnergyStallTicks},{row.EliminationTick}"));
                 watch.WriteLine(Invariant($"{t},{i},{s.UnitsBuilt},{s.Lost},{s.TotalDamageDealt:R},{e.TotalMassGenerated:R},{e.MassStored:R},{health[cores[i]]:R},{a.Total},{a.Advance},{a.Hold},{a.Assemble},{a.Defend},{a.Scout},{a.Other},{a.LastShot},{a.LastHit},{a.Shooters.Count},{clock.Elapsed.TotalSeconds:0.0}"));
             }
         }

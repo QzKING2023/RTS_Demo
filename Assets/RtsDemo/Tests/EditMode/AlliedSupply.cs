@@ -8,7 +8,6 @@ using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
-using static System.FormattableString;
 
 namespace RtsDemo.Tests
 {
@@ -37,7 +36,7 @@ namespace RtsDemo.Tests
             activity = new AtlasFactoryActivity(manager, match);
             var idle = files.Table("idle", "tick,seat,factory,reason,mass,energy,committedMass,committedEnergy,minMass,minEnergy");
             activity.IdleTick += (tick, seat, factory, reason, funds, committed, minimum) =>
-                idle.WriteLine(Invariant($"{tick},{seat},{factory},{reason},{funds.x:R},{funds.y:R},{committed.x:R},{committed.y:R},{minimum.x:R},{minimum.y:R}"));
+                idle.WriteLine(Csv($"{tick},{seat},{factory},{reason},{funds.x:R},{funds.y:R},{committed.x:R},{committed.y:R},{minimum.x:R},{minimum.y:R}"));
             delivered = files.Table("delivered", "tick,seat,id,order,unit,x,y");
             account = files.Table("account", "tick,seat,fromMass,fromEnergy,mined,reclaimed,power,spentMass,spentEnergy,overflowMass,overflowEnergy,retoolMass,retoolEnergy,storedMass,storedEnergy,energyStalled,massCap,energyCap,massStallTicks,energyStallTicks");
             const string optionFields = "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount,module,optionTier,optionModule,work,rank,selected";
@@ -50,7 +49,7 @@ namespace RtsDemo.Tests
         void Supply(MatchState state)
         {
             uint tick = state.Tick;
-            activity.Observe();
+            activity.Observe(currentOrders);
             const float step = 1f / MatchState.TickRate;
             Array.Clear(rateBySeat, 0, rateBySeat.Length);
             foreach (var m in Rows<DepositSettlement>())
@@ -84,7 +83,7 @@ namespace RtsDemo.Tests
                     throw new InvalidDataException($"第 {tick} 刻席位 {index} 采矿入账 {t.Mined:R}，按合计产速应为 {credit:R}。");
                 massPaid[index] += t.MassSpent;
                 energyPaid[index] += t.EnergySpent;
-                account.WriteLine(Invariant($"{tick},{index},{t.OpeningMass:R},{t.OpeningEnergy:R},{t.Mined:R},{t.Reclaimed:R},{t.GeneratedEnergy:R},{t.MassSpent:R},{t.EnergySpent:R},{t.MassOverflow:R},{t.EnergyOverflow:R},{t.MassRetoolLoss:R},{t.EnergyRetoolLoss:R},{t.MassStored:R},{t.EnergyStored:R},{t.EnergyStalled},{t.MassCap:R},{t.EnergyCap:R},{e.MassStallTicks},{e.EnergyStallTicks}"));
+                account.WriteLine(Csv($"{tick},{index},{t.OpeningMass:R},{t.OpeningEnergy:R},{t.Mined:R},{t.Reclaimed:R},{t.GeneratedEnergy:R},{t.MassSpent:R},{t.EnergySpent:R},{t.MassOverflow:R},{t.EnergyOverflow:R},{t.MassRetoolLoss:R},{t.EnergyRetoolLoss:R},{t.MassStored:R},{t.EnergyStored:R},{t.EnergyStalled},{t.MassCap:R},{t.EnergyCap:R},{e.MassStallTicks},{e.EnergyStallTicks}"));
                 AtlasStorageAudit.Reconcile(tick, false, t.OpeningMass, t.MassCap, t.Mined, t.Reclaimed, t.MassSpent, t.MassOverflow, t.MassStored);
                 AtlasStorageAudit.Reconcile(tick, true, t.OpeningEnergy, t.EnergyCap, t.GeneratedEnergy, 0, t.EnergySpent, t.EnergyOverflow, t.EnergyStored);
                 foreach (var record in row.Decisions) Factory(record);
@@ -110,14 +109,18 @@ namespace RtsDemo.Tests
                 var unit = roster[d.SimId];
                 var p = manager.GetComponentData<UnitPose>(d.Unit).Position;
                 var vehicle = new Delivery { Entity = d.Unit, Id = d.SimId, Born = tick, Order = d.OrderId, Origin = p };
-                foreach (var o in Rows<WorkOrder>())
-                    if (o.Id == d.OrderId && o.Kind == WorkKind.Production && o.Status == WorkStatus.Complete &&
-                        o.UnitId == unit.Type.UnitId && o.SeatIndex == unit.Seat) vehicle.Producer = o.ProducerId;
+                if (currentOrders != null) vehicle.Producer = currentOrders.Producer(d.OrderId, unit.Seat, unit.Type.UnitId);
+                else
+                {
+                    foreach (var o in Rows<WorkOrder>())
+                        if (o.Id == d.OrderId && o.Kind == WorkKind.Production && o.Status == WorkStatus.Complete &&
+                            o.UnitId == unit.Type.UnitId && o.SeatIndex == unit.Seat) vehicle.Producer = o.ProducerId;
+                }
                 if (d.Unit != unit.Entity || vehicle.Producer == 0 || !deliveries.TryAdd(d.SimId, vehicle))
                     throw new InvalidDataException($"第 {tick} 刻订单 {d.OrderId} 的交付实体与订单不符。");
                 nearby.Add(vehicle);
                 candidate.WriteLine($"delivery,{tick},{d.SimId}");
-                delivered.WriteLine(Invariant($"{tick},{unit.Seat},{d.SimId},{d.OrderId},{unit.Type.UnitId},{p.x:R},{p.y:R}"));
+                delivered.WriteLine(Csv($"{tick},{unit.Seat},{d.SimId},{d.OrderId},{unit.Type.UnitId},{p.x:R},{p.y:R}"));
             }
             for (int i = nearby.Count - 1; i >= 0; i--)
             {
@@ -146,7 +149,7 @@ namespace RtsDemo.Tests
 
             void Write(AtlasFactoryOption o, int rank)
             {
-                table.WriteLine(Invariant($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
+                table.WriteLine(Csv($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
             }
         }
 
@@ -168,7 +171,7 @@ namespace RtsDemo.Tests
                 foreach (var o in row.Orders)
                 {
                     foreach (var p in o.Payments)
-                        payments.WriteLine(Invariant($"{p.Tick},{index},{o.Order.Id},{p.Mass:R},{p.Energy:R}"));
+                        payments.WriteLine(Csv($"{p.Tick},{index},{o.Order.Id},{p.Mass:R},{p.Energy:R}"));
                     foreach (var a in o.Events)
                         files.Row("orderEvents", "tick,seat,order,event", $"{a.Tick},{index},{o.Order.Id},{a.Kind}");
                     if (o.DeliveryTick == 0) continue;
@@ -181,7 +184,7 @@ namespace RtsDemo.Tests
             foreach (var v in deliveries.Values)
             {
                 var owner = roster[v.Id];
-                egress.WriteLine(Invariant($"{owner.Seat},{v.Id},{v.Order},{v.Producer},{owner.Type.UnitId},{v.Born},{v.Origin.x:R},{v.Origin.y:R},{size:R},{v.Moved},{v.LeftCell},{v.Traveled},{v.Lost}"));
+                egress.WriteLine(Csv($"{owner.Seat},{v.Id},{v.Order},{v.Producer},{owner.Type.UnitId},{v.Born},{v.Origin.x:R},{v.Origin.y:R},{size:R},{v.Moved},{v.LeftCell},{v.Traveled},{v.Lost}"));
             }
         }
     }

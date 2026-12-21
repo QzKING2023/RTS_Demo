@@ -43,6 +43,8 @@ namespace RtsDemo.Tests
         public readonly List<AtlasSettlementTick> Ticks = new();
         public readonly List<AtlasMineTimeline> Mines = new();
         public readonly List<FactoryOrderOutcome> Orders = new(), CombatDeliveries = new();
+        // 与完整记录共用订单对象。按受理顺序加入，结算确认完工或中止后才移除。
+        internal readonly List<FactoryOrderOutcome> UnfinishedOrders = new();
         public readonly List<AtlasFactoryRecord> Decisions = new();
         public readonly HashSet<uint> ExitRelocations = new();
         public AtlasMineTimeline FirstMine, SecondMine;
@@ -139,6 +141,34 @@ namespace RtsDemo.Tests
         }
     }
 
+    // 只在同一次 Sample 内复用。订单可能当刻中止、交付或被替换，即使总数没有变化也要重新读取。
+    internal sealed class AtlasReplayOrders
+    {
+        public readonly List<WorkOrder> ActiveOrPaused = new();
+        readonly HashSet<uint> delivering = new();
+        readonly Dictionary<(uint Order, byte Seat, ushort Unit), uint> producers = new();
+
+        public void Begin()
+        {
+            ActiveOrPaused.Clear();
+            delivering.Clear();
+            producers.Clear();
+        }
+
+        public void ExpectDelivery(uint order) => delivering.Add(order);
+
+        public void Record(in WorkOrder order)
+        {
+            if (order.Status <= WorkStatus.Paused) ActiveOrPaused.Add(order);
+            else if (order.Status == WorkStatus.Complete && order.Kind == WorkKind.Production &&
+                     delivering.Count != 0 && delivering.Contains(order.Id))
+                producers[(order.Id, order.SeatIndex, order.UnitId)] = order.ProducerId;
+        }
+
+        public uint Producer(uint order, byte seat, ushort unit) =>
+            producers.TryGetValue((order, seat, unit), out var producer) ? producer : 0;
+    }
+
     internal sealed class AtlasSettlementObserver
     {
         public readonly Dictionary<byte, AtlasSeatTimeline> Seats = new();
@@ -147,6 +177,7 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, FactoryOrderOutcome> factoryOrders = new();
         readonly HashSet<uint> deliveredOrders = new(), spawned = new(), observedOrders = new();
         readonly Dictionary<Entity, float> health = new();
+        readonly AtlasSeatTimeline[] ownersBySeat = new AtlasSeatTimeline[byte.MaxValue + 1];
         BlobAssetReference<UnitCatalogBlob> catalog;
         World world;
         Entity attached;
@@ -165,7 +196,11 @@ namespace RtsDemo.Tests
             manager.AddBuffer<FactoryRetoolReceipt>(match);
             manager.AddBuffer<ProductionDelivery>(match);
             foreach (var row in manager.GetBuffer<SeatEconomy>(match, true))
-                Seats.Add(row.SeatIndex, new AtlasSeatTimeline { End = row });
+            {
+                var timeline = new AtlasSeatTimeline { End = row };
+                Seats.Add(row.SeatIndex, timeline);
+                ownersBySeat[row.SeatIndex] = timeline;
+            }
             foreach (var seat in manager.GetBuffer<SeatState>(match, true))
                 Seats[seat.SeatIndex].TeamIndex = seat.TeamIndex;
             using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
@@ -188,17 +223,29 @@ namespace RtsDemo.Tests
             ObserveHealth(manager, 0);
         }
 
-        public void Observe(EntityManager manager, Entity match)
+        public void Observe(EntityManager manager, Entity match) => Observe(manager, match, null);
+
+        internal void Observe(EntityManager manager, Entity match, AtlasReplayOrders current)
         {
             uint tick = manager.GetComponentData<MatchState>(match).Tick;
             if (manager.World != world || match != attached || tick != lastTick + 1)
                 throw new InvalidOperationException($"Expected tick {lastTick + 1} of the attached match, got {tick}.");
             lastTick = tick;
-            foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
-                if (order.Kind == WorkKind.Construction && order.UnitId == 107)
-                    Seats[order.SeatIndex].TrackConstruction(tick, order, cellSize);
+            var depositsThisTick = manager.GetBuffer<DepositSettlement>(match, true);
+            // 新采矿机必须先登记施工完工，再核对本刻交付。其余刻可随工厂订单一起登记施工。
+            bool trackBeforeIncome = current == null;
+            if (current != null)
+            {
+                foreach (var entry in depositsThisTick)
+                    if (entry.CompletedOrderId != 0) { trackBeforeIncome = true; break; }
+            }
+            if (trackBeforeIncome)
+            {
+                foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
+                    TrackMine(tick, order);
+            }
             claimed.Clear();
-            foreach (var entry in manager.GetBuffer<DepositSettlement>(match, true))
+            foreach (var entry in depositsThisTick)
             {
                 if (entry.Mass > 0 && (!deposits.Contains(entry.Cell) || !claimed.Add(entry.Cell)))
                     throw new InvalidOperationException($"Tick {tick}: invalid or duplicate deposit {entry.Cell}.");
@@ -212,8 +259,8 @@ namespace RtsDemo.Tests
                     throw new InvalidOperationException($"Tick {tick}: seat and economy disagree.");
                 Seats[states[i].SeatIndex].Record(tick, economies[i], states[i].EliminationTick);
             }
-            ObserveFactories(manager, match, tick);
-            ObserveHealth(manager, tick);
+            ObserveFactories(manager, match, tick, current, trackBeforeIncome);
+            ObserveHealth(manager, tick, current != null);
             foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
             {
                 var seat = Seats[ledger.SeatIndex];
@@ -222,15 +269,29 @@ namespace RtsDemo.Tests
             }
         }
 
-        void ObserveHealth(EntityManager manager, uint tick)
+        void TrackMine(uint tick, in WorkOrder order)
+        {
+            if (order.Kind == WorkKind.Construction && order.UnitId == 107)
+                Seats[order.SeatIndex].TrackConstruction(tick, order, cellSize);
+        }
+
+        void ObserveHealth(EntityManager manager, uint tick, bool indexed = false)
         {
             using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<Health>(), ComponentType.ReadOnly<UnitSeatTeam>());
+            using var owners = query.ToComponentDataArray<UnitSeatTeam>(Allocator.Temp);
+            int first = 0;
+            if (indexed)
+            {
+                // 每刻仍取实际归属。所有在场席位都已有首次受伤记录时，无需再复制全体实体和生命值。
+                while (first < owners.Length && ownersBySeat[owners[first].SeatIndex]?.FirstHit > 0) first++;
+                if (first == owners.Length) return;
+            }
             using var units = query.ToEntityArray(Allocator.Temp);
             using var values = query.ToComponentDataArray<Health>(Allocator.Temp);
-            using var owners = query.ToComponentDataArray<UnitSeatTeam>(Allocator.Temp);
-            for (int i = 0; i < units.Length; i++)
+            for (int i = first; i < units.Length; i++)
             {
-                var seat = Seats[owners[i].SeatIndex];
+                byte owner = owners[i].SeatIndex;
+                var seat = indexed ? ownersBySeat[owner] ?? Seats[owner] : Seats[owner];
                 if (seat.FirstHit > 0) continue;
                 if (health.TryGetValue(units[i], out var before) && before > values[i].Current)
                     seat.FirstHit = tick;
@@ -238,7 +299,7 @@ namespace RtsDemo.Tests
             }
         }
 
-        void ObserveFactories(EntityManager manager, Entity match, uint tick)
+        void ObserveFactories(EntityManager manager, Entity match, uint tick, AtlasReplayOrders current, bool trackedMines)
         {
             var receipts = manager.GetBuffer<FactoryRetoolReceipt>(match, true);
             foreach (var receipt in receipts)
@@ -262,20 +323,24 @@ namespace RtsDemo.Tests
                 var seat = Seats[order.SeatIndex];
                 // A replacement can pay the remaining balance after an exit change.
                 // Compare with the still-active order before applying this tick's cancellations.
-                if (order.Kind == WorkKind.Production && seat.Orders.Exists(p =>
+                var previousOrders = current == null ? seat.Orders : seat.UnfinishedOrders;
+                if (order.Kind == WorkKind.Production && previousOrders.Exists(p =>
                     p.Order.ProducerId == order.ProducerId && p.Order.Status == WorkStatus.Active &&
                     p.Order.UnitId == order.UnitId && !p.Order.Position.Equals(order.Position)))
                     seat.ExitRelocations.Add(order.Id);
                 seat.Orders.Add(accepted);
+                if (current != null && order.Status <= WorkStatus.Paused) seat.UnfinishedOrders.Add(accepted);
             }
             ObserveDecisions(manager, match, tick, receipts);
 
             var deliveries = manager.GetBuffer<ProductionDelivery>(match, true);
+            current?.Begin();
             foreach (var delivery in deliveries)
             {
                 if (!deliveredOrders.Add(delivery.OrderId) || !spawned.Add(delivery.SimId) ||
                     delivery.Unit == Entity.Null || manager.GetComponentData<SimId>(delivery.Unit).Value != delivery.SimId)
                     throw new InvalidOperationException($"Tick {tick}: invalid delivery {delivery.OrderId}/{delivery.SimId}.");
+                current?.ExpectDelivery(delivery.OrderId);
                 // Core production has no factory receipt and cannot contribute a reinforcement.
                 if (!factoryOrders.TryGetValue(delivery.OrderId, out var accepted)) continue;
                 if (accepted.Order.Status > WorkStatus.Paused || accepted.Order.Kind != WorkKind.Production)
@@ -287,6 +352,8 @@ namespace RtsDemo.Tests
             observedOrders.Clear();
             foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
             {
+                if (!trackedMines) TrackMine(tick, order);
+                current?.Record(order);
                 if (!factoryOrders.TryGetValue(order.Id, out var result)) continue;
                 var previous = result.Order;
                 if (!observedOrders.Add(order.Id) || previous.SeatIndex != order.SeatIndex ||
@@ -307,6 +374,7 @@ namespace RtsDemo.Tests
                 }
                 var seat = Seats[order.SeatIndex];
                 result.Settle(order, tick, deliveries, seat.End);
+                if (current != null && order.Status > WorkStatus.Paused) seat.UnfinishedOrders.Remove(result);
                 if (order.Kind != WorkKind.Production) continue;
                 if ((order.Status == WorkStatus.Complete) != (result.DeliveryTick == tick))
                     throw new InvalidOperationException($"Tick {tick}: completion and spawn disagree for order {order.Id}.");

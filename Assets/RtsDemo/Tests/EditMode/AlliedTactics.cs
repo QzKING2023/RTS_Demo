@@ -4,7 +4,6 @@ using RtsDemo.AI;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
-using static System.FormattableString;
 
 namespace RtsDemo.Tests
 {
@@ -23,6 +22,9 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, Member> serving = new();
         readonly Dictionary<uint, AtlasTacticalDecision> duty = new();
         readonly Dictionary<(byte Seat, int Number), AtlasTacticalOption> offers = new();
+        readonly Dictionary<(byte Seat, int Number), int> offerPositions = new();
+        readonly int[] retainedBySeat = new int[byte.MaxValue + 1];
+        bool countedRetained;
         readonly Dictionary<(byte Seat, int Request), int> availableByRequest = new();
         readonly HashSet<uint> ordered = new();
         readonly int[] nextRequest = new int[2];
@@ -46,14 +48,20 @@ namespace RtsDemo.Tests
         {
             foreach (var a in Rows<AtlasTacticalObservation>())
                 if (!a.History && (a.Mask & IntelMask.Optical) != 0)
-                    intel.WriteLine(Invariant($"{tick},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.Health:R}"));
-            offers.Clear();
+                    intel.WriteLine(Csv($"{tick},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.Health:R}"));
+            if (reference) offers.Clear();
+            else offerPositions.Clear();
             availableByRequest.Clear();
             ordered.Clear();
-            foreach (var o in Rows<AtlasTacticalOption>())
+            // 序号只在席位内唯一，也不必等于存储下标。只在本次只读采样期间按下标取回完整候选。
+            var candidates = Rows<AtlasTacticalOption>();
+            int position = 0;
+            foreach (var o in candidates)
             {
-                if (o.Tick != tick || !offers.TryAdd((o.Seat, o.Ordinal), o))
+                if (o.Tick != tick || !(reference ? offers.TryAdd((o.Seat, o.Ordinal), o)
+                                                 : offerPositions.TryAdd((o.Seat, o.Ordinal), position)))
                     throw new InvalidDataException($"第 {tick} 刻席位 {o.Seat} 的候选序号 {o.Ordinal} 重复或时间错误。");
+                position++;
                 // 在处理本轮撤回和改派之前计数。同一成员续派旧任务，不能算作给旧防区增派的人选。
                 if (o.Task == AtlasTacticalTask.Support && o.Eligible &&
                     (!serving.TryGetValue(o.Actor, out var current) || current.Accepted.RequestId != o.Wave))
@@ -66,9 +74,10 @@ namespace RtsDemo.Tests
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute &&
                     !RecordManeuver(o.Reason)) continue;
                 var a = o.Observation;
-                options.WriteLine(Invariant($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
+                options.WriteLine(Csv($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
             }
             var calls = Rows<AtlasSupportEvent>();
+            countedRetained = false;
             foreach (var e in calls)
                 if (e.Reason != AtlasTacticalReason.MatchFinished) Support(tick, e);
             var feed = Rows<AiDoctrineEvent>();
@@ -97,7 +106,7 @@ namespace RtsDemo.Tests
             foreach (var d in Rows<AtlasTacticalDecision>())
             {
                 var c = d.Choice;
-                if (d.Tick != tick || !ordered.Add(d.Actor) || !offers.TryGetValue((d.Seat, c.Ordinal), out var o) ||
+                if (d.Tick != tick || !ordered.Add(d.Actor) || !TryOffer(d.Seat, c.Ordinal, out var o) ||
                     !o.Eligible || o.Actor != d.Actor || !o.Equals(c) || !roster.TryGetValue(d.Actor, out var unit) ||
                     unit.Seat != d.Seat || d.Written == d.Previous.Equals(d.Command) ||
                     manager.HasComponent<LandOrder>(unit.Entity) && !manager.GetComponentData<LandOrder>(unit.Entity).Equals(d.Command))
@@ -127,10 +136,10 @@ namespace RtsDemo.Tests
                 duty[d.Actor] = d;
                 activityBySeat[d.Seat].Assign(d);
                 var goal = d.Command.GoalCell;
-                candidate.WriteLine(Invariant($"order,{tick},{d.Seat},{d.Actor},{d.Task},{d.Reason},{c.Wave},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y}"));
+                candidate.WriteLine(Csv($"order,{tick},{d.Seat},{d.Actor},{d.Task},{d.Reason},{c.Wave},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y}"));
                 if (d.Task == AtlasTacticalTask.Hold || d.Task == AtlasTacticalTask.Patrol && !RecordManeuver(d.Reason)) continue;
                 var old = d.Previous;
-                routes.WriteLine(Invariant($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R},{d.Command.FocusVisibleCore},{d.Command.CorePosition.x:R},{d.Command.CorePosition.y:R},{old.FocusVisibleCore},{old.CorePosition.x:R},{old.CorePosition.y:R}"));
+                routes.WriteLine(Csv($"{tick},{d.Seat},{d.Actor},{c.Wave},{d.Task},{d.Reason},{d.Position.x:R},{d.Position.y:R},{goal.x},{goal.y},{c.Goal.x},{c.Goal.y},{c.Observation.ObservedTick},{c.Observation.Position.x:R},{c.Observation.Position.y:R},{c.TravelSeconds:R},{c.Route},{d.Written},{c.Eligible},{c.Ordinal},{d.Command.HasGoal},{d.Command.HasDestination},{d.Command.Destination.x:R},{d.Command.Destination.y:R},{old.HasGoal},{old.GoalCell.x},{old.GoalCell.y},{old.HasDestination},{old.Destination.x:R},{old.Destination.y:R},{d.Command.FocusVisibleCore},{d.Command.CorePosition.x:R},{d.Command.CorePosition.y:R},{old.FocusVisibleCore},{old.CorePosition.x:R},{old.CorePosition.y:R}"));
             }
             if (movement.Count != 0) throw new InvalidDataException($"第 {tick} 刻有未被战术选择认领的支援指令。");
             foreach (var m in serving.Values)
@@ -145,7 +154,15 @@ namespace RtsDemo.Tests
                 m.Position = manager.GetComponentData<UnitPose>(entity).Position;
                 m.PositionTick = tick;
                 float distance = math.distance(m.Position, e.Site);
-                positions.WriteLine(Invariant($"{tick},{e.Team},{e.RequestId},{e.Seat},{e.Actor},{e.Tick},{m.Position.x:R},{m.Position.y:R},{math.distance(m.Position, e.Origin):R},{distance:R},{distance <= 3 * size},{manager.HasComponent<Health>(entity)}"));
+                positions.WriteLine(Csv($"{tick},{e.Team},{e.RequestId},{e.Seat},{e.Actor},{e.Tick},{m.Position.x:R},{m.Position.y:R},{math.distance(m.Position, e.Origin):R},{distance:R},{distance <= 3 * size},{manager.HasComponent<Health>(entity)}"));
+            }
+
+            bool TryOffer(byte seat, int ordinal, out AtlasTacticalOption candidate)
+            {
+                if (reference) return offers.TryGetValue((seat, ordinal), out candidate);
+                bool found = offerPositions.TryGetValue((seat, ordinal), out int index);
+                candidate = found ? candidates[index] : default;
+                return found;
             }
         }
 
@@ -163,9 +180,24 @@ namespace RtsDemo.Tests
             if (available != e.Available)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 可选人数与候选不符。");
             int retained = 0;
-            foreach (var d in Rows<AtlasTacticalDecision>())
-                if (d.Seat == e.Seat && (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard))
-                    retained++;
+            if (reference)
+            {
+                foreach (var d in Rows<AtlasTacticalDecision>())
+                    if (d.Seat == e.Seat && (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard))
+                        retained++;
+            }
+            else
+            {
+                if (!countedRetained)
+                {
+                    System.Array.Clear(retainedBySeat, 0, retainedBySeat.Length);
+                    foreach (var d in Rows<AtlasTacticalDecision>())
+                        if (d.Task == AtlasTacticalTask.Defend || d.Reason == AtlasTacticalReason.HomeGuard)
+                            retainedBySeat[d.Seat]++;
+                    countedRetained = true;
+                }
+                retained = retainedBySeat[e.Seat];
+            }
             if (retained != e.Retained || e.Phase == AtlasSupportPhase.Accepted && retained == 0)
                 throw new InvalidDataException($"第 {e.Tick} 刻席位 {e.Seat} 的请求 {e.RequestId} 留守人数与实际任务不符。");
         }
@@ -184,7 +216,7 @@ namespace RtsDemo.Tests
 
         void Support(uint tick, AtlasSupportEvent e)
         {
-            support.WriteLine(Invariant($"{e.Tick},{e.Team},{e.Requester},{e.Seat},{e.RequestId},{e.ParentId},{e.Kind},{e.Phase},{e.Reason},{e.Role},{e.Needed},{e.Available},{e.Retained},{e.Ordinal},{e.OpenedTick},{e.ObservedTick},{e.ExpiresTick},{e.EstimatedTick},{e.Actor},{e.PositionTick},{e.Site.x:R},{e.Site.y:R},{e.Position.x:R},{e.Position.y:R},{e.Origin.x:R},{e.Origin.y:R},{e.Goal.x},{e.Goal.y},{e.TravelSeconds:R},{e.PreviousOwner}"));
+            support.WriteLine(Csv($"{e.Tick},{e.Team},{e.Requester},{e.Seat},{e.RequestId},{e.ParentId},{e.Kind},{e.Phase},{e.Reason},{e.Role},{e.Needed},{e.Available},{e.Retained},{e.Ordinal},{e.OpenedTick},{e.ObservedTick},{e.ExpiresTick},{e.EstimatedTick},{e.Actor},{e.PositionTick},{e.Site.x:R},{e.Site.y:R},{e.Position.x:R},{e.Position.y:R},{e.Origin.x:R},{e.Origin.y:R},{e.Goal.x},{e.Goal.y},{e.TravelSeconds:R},{e.PreviousOwner}"));
             var key = (e.Team, e.RequestId);
             InvalidDataException Error() => new($"第 {tick} 刻队伍 {e.Team} 的请求 {e.RequestId} 阶段 {e.Phase} 与成员 {e.Actor} 的记录不符。");
             if (e.Tick != tick || e.ObservedTick > tick || e.PositionTick > tick || e.Needed <= 0 ||
