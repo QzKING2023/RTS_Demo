@@ -2,7 +2,9 @@
 
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [开矿验收记录](first-mine.md) · [连续增援与出资明细](second-mine.md) · [矿区交战与换路战例](mine-encounters.md) · [单挑决胜和重开](duel.md) · [队友求援和多线调兵](allies.md) · [大部队通行和残局搜索](passage-search.md) · [训练启动条件](#training)
 
-**下一份单独实施「普通 Atlas AI 战略破局」。** 先读[路线图的交接说明](../../ROADMAP.md#从这里继续)。设计者已认可[大型对局验证性能优化](validation-performance.md)的改善。本地 `codex/123-integration` 的受测提交为 `d7958ae`，结果交接为 `d392521`。交火运河 3v3 受控专项的两条入口合计用时缩短 10.48%。平均存活 1,959.67 名机动单位，保留负载不足的判定。两份前置工作分开验收，沿用原有七份规格的编号。
+**[普通 Atlas AI 战略破局](breakthrough.md)已在本地 `codex/128-integration` 停止实施，最后受测代码为 `2f1a9c5`。** 首轮十项通过八项，仅复验两项失败的短测，巨像攻坚通过。升级期间失联后，本席持续补充常规部队，资金一直不足，未能比较两个隐藏位置下的决策。[父规格](https://github.com/QzKING2023/RTS_Demo/issues/128)和[母厂投资与战果](https://github.com/QzKING2023/RTS_Demo/issues/131)仍开放。见[路线图交接](../../ROADMAP.md#从这里继续)。
+
+设计者已认可[大型对局验证性能优化](validation-performance.md)的改善。本地 `codex/123-integration` 的受测提交为 `d7958ae`，结果交接为 `d392521`。交火运河 3v3 受控专项的两条入口合计用时缩短 10.48%。平均存活 1,959.67 名机动单位，保留负载不足的判定。两份前置工作分开验收，沿用原有七份规格的编号。
 
 **[第七份规格「Windows 交付复验」](windows-preflight.md)暂缓。** 在[前线射击排查](canal-core.md)之后，[查探队集火和多人记录](multiplayer-blockers.md)已在本地 `5d7e0fc` 定稿，十项短测通过。交火运河 3v3 受控场景能打掉一席。交火运河和西顿地峡 4v4 仍缺原图自然终局，候选包和多人实机记录均待验证。
 
