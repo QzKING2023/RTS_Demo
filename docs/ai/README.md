@@ -2,6 +2,8 @@
 
 [返回开发路线图](../../ROADMAP.md#从这里继续) · [两项交付的 AI 范围](../../ROADMAP.md#对战-ai-的交付范围) · [毕业设计选题稿](../capstone.md) · [玩法设计阶段交接](../gameplay/README.md#阶段交接)
 
+**2026 年 12 月 21 日 · [正式规则 AI 与可视观战交付](https://github.com/QzKING2023/RTS_Demo/issues/152)**　正式开局采用规则 AI，使用本队情报和正式生产工时。旧原型的首笔生产订单实验已经封存，不再接管普通观战。后文的旧实验记录只适用于当时的版本。当前里程碑以[开发路线图](../../ROADMAP.md#从这里继续)为准，[Windows 实机验收](../windows-duel.md)另行记录。
+
 **2026 年 12 月 18 日 · [完整对战 AI 方案](../atlas-implementation-plan.md#ai)已确认。** 本版全程使用规则 AI。先完成阿特拉斯重工、晶格网络与融聚母群，逐阵营验证实战能力。三阵营全部完成且规则 AI 验收通过后，再启动 Transformer 训练和接入。见[训练启动条件与检查建议](../atlas-specs/README.md#training)。
 
 [普通 AI、高级 AI 与四种打法](playstyles.md)的设计方向已确认。在[三阵营普通 AI 通过对战验收后](playstyles.md#timing)启动高级 AI，先用均衡打法检验推演的收益，再扩展快攻、防守和高科技打法。当前仍在开发普通 AI，Transformer 训练条件不变。
