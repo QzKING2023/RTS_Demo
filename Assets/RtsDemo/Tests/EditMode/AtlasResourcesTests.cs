@@ -25,7 +25,7 @@ namespace RtsDemo.Tests
             world.Place(world.Units[7], 26, 14 + edge);
             world.StepEconomy();
             Assert.That(world.Economy[0].MiningRate, Is.EqualTo(4), "对角与队友的储仓均不增产");
-            Assert.That(world.Economy[0].CoreMassGeneration, Is.One);
+            Assert.That(world.Economy[0].CoreMassGeneration, Is.EqualTo(1));
             Assert.That(world.Economy[0].CoreEnergyGeneration, Is.EqualTo(4));
             Assert.That(world.Economy[1].MiningRate, Is.Zero);
             Assert.That(world.Economy[0].TotalEnergyOverflowLoss, Is.EqualTo(4d / 30).Within(1e-6));
@@ -33,14 +33,14 @@ namespace RtsDemo.Tests
             world.Place(world.Units[2], 26 + edge, 14);
             world.StepEconomy();
             var seat = world.Economy[0];
-            Assert.That(seat.ActiveExtractors, Is.One);
+            Assert.That(seat.ActiveExtractors, Is.EqualTo(1));
             Assert.That(seat.MiningRate, Is.EqualTo(4.3125f));
             Assert.That(seat.MassGeneration, Is.EqualTo(5.3125f));
             Assert.That(seat.TotalMassMined, Is.EqualTo(8.3125 / 30).Within(1e-6));
             Assert.That(seat.TotalCoreMass, Is.EqualTo(2d / 30).Within(1e-6));
             Assert.That(seat.TotalMassGenerated, Is.EqualTo(10.3125 / 30).Within(1e-6));
             var settlements = world.Manager.GetBuffer<DepositSettlement>(world.Match);
-            Assert.That(settlements.Length, Is.One);
+            Assert.That(settlements.Length, Is.EqualTo(1));
             Assert.That(settlements[0].SeatIndex, Is.Zero);
             Assert.That(settlements[0].Mass, Is.EqualTo(4.3125 / 30).Within(1e-6));
 
@@ -103,6 +103,38 @@ namespace RtsDemo.Tests
             Assert.That(stalled.FabricationRate, Is.Zero);
             Assert.That(stalled.TotalMassFabricated, Is.EqualTo(4d / 30).Within(1e-6));
             Assert.That(world.Manager.GetComponentData<EnergyConsumer>(fabricator).Stalled, Is.True);
+        }
+
+        [Test]
+        public void TwoRequestsForTheSameBuildingCellsOnlyNeedOneFirstPaymentToRestart()
+        {
+            var home = CombatTestWorld.Funded(0, 2, 3, 175, 106, 106, 107, 107, 109, 109);
+            home.StartingMass = home.StartingEnergy = 0;
+            using var world = new CombatTestWorld(new[] { home, CombatTestWorld.Funded(4, 13, 3) },
+                deposits: new[] { new int2(8, 2), new int2(8, 5) });
+            world.Place(world.Units[5], 38, 10);
+            world.Place(world.Units[6], 38, 22);
+            BuildStorage(world, 2, 18);
+            BuildStorage(world, 1, 10);
+            world.Orders.ElementAt(0).Position = new float2(18, 10);
+            world.Place(world.Units[2], 22, 10);
+            world.Economy.ElementAt(0).MassStalled = true;
+            world.Economy.ElementAt(0).EnergyStalled = true;
+            world.StepEconomy();
+
+            var seat = world.Economy[0];
+            Assert.That(seat.MassGeneration, Is.EqualTo(9));
+            Assert.That(seat.EnergyGeneration, Is.EqualTo(28));
+            Assert.That(seat.MassDemand, Is.EqualTo(6).Within(.00001));
+            Assert.That(seat.PendingRecoveryEnergyDemand, Is.EqualTo(20).Within(.00001));
+            Assert.That(seat.MassStalled || seat.EnergyStalled, Is.False);
+            Assert.That(world.Orders[0].Id, Is.EqualTo(1));
+            Assert.That(world.Orders[0].SiteId, Is.Not.Zero);
+            Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(.2).Within(.00001));
+            Assert.That(world.Orders[1].Status, Is.EqualTo(WorkStatus.Active));
+            Assert.That(world.Orders[1].ExitBlocked, Is.True);
+            Assert.That(world.Orders[1].InvestedMass, Is.Zero);
+            Assert.That(world.Orders[1].InvestedEnergy, Is.Zero);
         }
 
         [Test]
@@ -191,7 +223,7 @@ namespace RtsDemo.Tests
             Assert.That(world.Economy[0].MassGeneration, Is.EqualTo(5));
             Assert.That(world.Economy[0].EnergyGeneration, Is.EqualTo(4));
             Assert.That(world.Economy[0].MassSpent, Is.Zero);
-            Assert.That(world.Manager.GetBuffer<DepositSettlement>(world.Match).Length, Is.One);
+            Assert.That(world.Manager.GetBuffer<DepositSettlement>(world.Match).Length, Is.EqualTo(1));
 
             world.Economy.ElementAt(0).MassStored = 100;
             world.Economy.ElementAt(0).EnergyStored = 300;

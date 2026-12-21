@@ -94,11 +94,21 @@ namespace RtsDemo.Tests
                     }
                     else
                     {
+                        Assert.That(order.Status, Is.EqualTo(WorkStatus.Active));
                         Assert.That(order.ExitBlocked, Is.True);
                         Assert.That(order.InvestedMass, Is.Zero);
                         Assert.That(order.InvestedEnergy, Is.Zero);
                     }
                 }
+                w.StepEconomy();
+                foreach (var order in w.Orders)
+                    if (order.SiteId == 0)
+                    {
+                        Assert.That(order.Status, Is.EqualTo(WorkStatus.Active));
+                        Assert.That(order.ExitBlocked, Is.True);
+                        Assert.That(order.InvestedMass, Is.Zero);
+                        Assert.That(order.InvestedEnergy, Is.Zero);
+                    }
                 return owner;
             }
 

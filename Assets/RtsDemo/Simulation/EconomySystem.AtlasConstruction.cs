@@ -201,6 +201,15 @@ namespace RtsDemo.Simulation
                 int found = FindAtlasDeposit(frame.KnownDeposits, area.Min / 3);
                 if (found < 0 || (frame.KnownDeposits[found].TeamMask & (1 << team)) == 0) return false;
             }
+            // 每席按订单号依次报价。同一占地只计首笔申请，部分重叠仍交给争地裁定。
+            for (int i = requests.Length - 1; i >= 0; i--)
+            {
+                ref readonly var earlier = ref requests.ElementAt(i);
+                if (frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
+                if (!earlier.FirstSite) continue;
+                var prior = BuildingGrid.At(earlier.Definition.Identity.UnitId, earlier.Position, map.CellSize);
+                if (prior.Side == area.Side && math.all(prior.Min == area.Min)) return false;
+            }
             BuildingGrid.SetDomain(ref request.Definition, terrain.Space.Band);
             var candidate = new UnitOccupancy(request.Definition, terrain);
             foreach (var other in participants)
@@ -350,9 +359,7 @@ namespace RtsDemo.Simulation
                         ref var loser = ref requests.ElementAt(claim.RequestIndex);
                         loser.Valid = false;
                         loser.Paid = 0;
-                        ref var order = ref frame.Orders.ElementAt(loser.OrderIndex);
-                        order.ExitBlocked = true;
-                        order.Status = WorkStatus.Canceled;
+                        frame.Orders.ElementAt(loser.OrderIndex).ExitBlocked = true;
                     }
                 }
             }
