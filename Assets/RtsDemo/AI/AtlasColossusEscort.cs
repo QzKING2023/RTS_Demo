@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.AI
@@ -8,10 +9,12 @@ namespace RtsDemo.AI
     internal sealed partial class AtlasTacticalMemory
     {
         internal List<AtlasColossusEscort> Colossi;
+        internal (float2 position, uint observed)? ColossusObjective;
     }
 
     internal sealed class AtlasColossusEscort
     {
+        internal const uint MaxWaitSeconds = 3;
         readonly AtlasSupportRoutes meeting = new();
         readonly uint actor, waitUntil;
         uint guard;
@@ -21,7 +24,7 @@ namespace RtsDemo.AI
         AtlasColossusEscort(uint id, uint tick)
         {
             actor = id;
-            waitUntil = tick + 3 * MatchState.TickRate;
+            waitUntil = tick + MaxWaitSeconds * MatchState.TickRate;
         }
 
         internal static void Assign(AtlasDispatch d, List<FriendlyUnit> heavy)
@@ -36,7 +39,20 @@ namespace RtsDemo.AI
             foreach (var unit in heavy)
             {
                 var team = teams.Find(t => t.actor == unit.Id);
-                if (team == null) teams.Add(team = new AtlasColossusEscort(unit.Id, d.Context.Tick));
+                if (team == null)
+                {
+                    teams.Add(team = new AtlasColossusEscort(unit.Id, d.Context.Tick));
+                    // 本席同时只订一台。交付时只接收上次下单的方向，射击仍须重新确认目视和射界。
+                    if (d.Memory.ColossusObjective is { } objective)
+                    {
+                        team.last = new AtlasTacticalObservation
+                        {
+                            Seat = unit.Seat, History = true, Mask = IntelMask.Optical,
+                            Position = objective.position, ObservedTick = objective.observed
+                        };
+                        d.Memory.ColossusObjective = null;
+                    }
+                }
                 team.Direct(d, unit);
             }
         }
@@ -119,8 +135,8 @@ namespace RtsDemo.AI
                 var option = d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.ColossusAdvance, next,
                     target, destination: focus ? unit.Pose.Position : c.Center(next),
                     travelSeconds: seconds, focusVisibleCore: focus);
-                // 能直接开火优先。其余依次看同一目标、行军时间和本队稳定的观测次序。
-                var score = (!focus, last is not { } point || math.any(point.Position != target.Position), seconds);
+                // 仍目视且有路可走时先支援原来的攻势。其余依次看射界、行军时间和观测次序。
+                var score = (last is not { } point || math.any(point.Position != target.Position), !focus, seconds);
                 if (chosen.Eligible && best.CompareTo(score) <= 0) continue;
                 best = score;
                 chosen = option;
@@ -200,9 +216,7 @@ namespace RtsDemo.AI
             (bool, float, float, uint) best = default;
             foreach (var member in d.Members)
             {
-                if (member.Definition.Identity.Domain != CombatDomain.Land ||
-                    member.Definition.Identity.Role == TacticalRole.ReconSensor ||
-                    (member.Definition.Weapon.TargetDomains & CombatDomainMask.Land) == 0) continue;
+                if (!AtlasSiege.LandFighter(c, member)) continue;
                 float distance = math.distance(leader.Pose.Position, member.Pose.Position);
                 if (front != null && front.Actors.Contains(member.Id) && !front.Removed.Contains(member.Id) &&
                     front.Covers(c.Cell(target.Position)) && distance <= 3 * c.Map.Value.CellSize)

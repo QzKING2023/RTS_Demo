@@ -17,11 +17,19 @@ namespace RtsDemo.AI
     {
         const uint Silence = 2 * MatchState.TickRate;
         const uint Observation = 6 * MatchState.TickRate;
-        readonly Dictionary<uint, uint> reloads = new();
+        // 本轮领到进攻命令的成员。尚在赶路的成员没有装填记录。
+        readonly Dictionary<uint, uint?> formation = new();
+        readonly Queue<(uint tick, float lost)> losses = new();
         int wave, volleys;
         float2 site;
-        float health, frontDistance;
+        float health, frontDistance, strength;
         uint issued, sampled, firstFire, lastFire;
+        internal float SupportSeconds { get; private set; }
+
+        internal static bool LandFighter(DoctrineContext c, FriendlyUnit unit) =>
+            unit.Seat == c.Seat.SeatIndex && unit.Definition.Identity.Domain == CombatDomain.Land &&
+            unit.Definition.Identity.Role != TacticalRole.ReconSensor && SeatBudget.IsCombat(unit.Definition) &&
+            (unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0;
 
         // 与队伍求援一致，按目视敌军在五秒内能否威胁本席任一核心判断。
         internal static bool HomeThreat(DoctrineContext c)
@@ -60,7 +68,7 @@ namespace RtsDemo.AI
 
         internal bool Firing(DoctrineContext c) => Observe(c, out _) && lastFire != 0;
 
-        // 决策结束时只记真正领到集火命令的主力和同一轮接应成员。
+        // 过路友军和本席其他任务均不参加比较。只有真正领到集火命令的人才核对开火。
         internal void RecordOrders(AtlasDispatch d, AtlasTacticalObservation target)
         {
             var c = d.Context;
@@ -69,18 +77,28 @@ namespace RtsDemo.AI
                 Clear();
                 return;
             }
-            reloads.Clear();
+            formation.Clear();
+            strength = 0;
+            float nearest = float.PositiveInfinity;
+            bool aiming = false;
             foreach (var unit in d.Members)
             {
-                if (unit.Definition.Identity.Domain != CombatDomain.Land ||
+                if (!LandFighter(c, unit) ||
                     !c.Movement.TryGetValue(unit.Id, out var move) || move.Task != AtlasTacticalTask.Advance ||
-                    move.Wave != active.Number || move.Reason is not (AtlasTacticalReason.CoreInRange or
-                        AtlasTacticalReason.Ready or AtlasTacticalReason.ReinforceFront)) continue;
+                    move.Wave != active.Number || move.Reason != AtlasTacticalReason.ReinforceFront &&
+                        (!active.Actors.Contains(unit.Id) || active.Removed.Contains(unit.Id))) continue;
+                nearest = math.min(nearest, math.distance(unit.Pose.Position, target.Position));
+                strength += unit.Health;
                 var order = c.Manager.GetComponentData<LandOrder>(unit.Entity);
+                uint? reload = null;
                 if (order.FocusVisibleCore && math.all(order.CorePosition == target.Position))
-                    reloads.Add(unit.Id, c.Manager.GetComponentData<WeaponState>(unit.Entity).NextFireTick);
+                {
+                    reload = c.Manager.GetComponentData<WeaponState>(unit.Entity).NextFireTick;
+                    aiming = true;
+                }
+                formation.Add(unit.Id, reload);
             }
-            if (reloads.Count == 0)
+            if (!aiming)
             {
                 Clear();
                 return;
@@ -90,7 +108,9 @@ namespace RtsDemo.AI
                 wave = active.Number;
                 site = target.Position;
                 health = target.Health;
-                frontDistance = LeadingDistance(c);
+                frontDistance = nearest;
+                losses.Clear();
+                SupportSeconds = 0;
                 firstFire = lastFire = 0;
                 volleys = 0;
             }
@@ -129,15 +149,20 @@ namespace RtsDemo.AI
             }
             uint fired = 0;
             int remaining = 0;
+            float present = 0, fighting = 0, distance = float.PositiveInfinity;
             bool canFire = false;
             foreach (var unit in c.Allies)
             {
-                if (unit.Seat != c.Seat.SeatIndex) continue;
-                bool original = active.Actors.Contains(unit.Id) && !active.Removed.Contains(unit.Id);
+                if (!LandFighter(c, unit) || !formation.TryGetValue(unit.Id, out var reloadAtIssue)) continue;
+                present += unit.Health;
+                if (active.Removed.Contains(unit.Id)) continue;
+                fighting += unit.Health;
+                distance = math.min(distance, math.distance(unit.Pose.Position, site));
+                bool original = active.Actors.Contains(unit.Id);
                 bool supported = original && active.CoreInRange;
                 if (supported && !AtlasMainForce.CanEngageHere(c, scout, unit, target)) continue;
                 if (original) remaining++;
-                if (!reloads.TryGetValue(unit.Id, out uint prior) || !supported && !target.CanFocus(c, unit)) continue;
+                if (reloadAtIssue is not { } prior || !supported && !target.CanFocus(c, unit)) continue;
                 canFire = true;
                 uint next = c.Manager.GetComponentData<WeaponState>(unit.Entity).NextFireTick;
                 uint reload = (uint)unit.Definition.Weapon.ReloadTicks;
@@ -160,7 +185,13 @@ namespace RtsDemo.AI
                 if (volleys++ == 0) firstFire = fired;
                 lastFire = fired;
             }
-            float distance = LeadingDistance(c);
+            // 同一批人从上次领令到现在的净失血包括阵亡，不把撤回、增援当作伤亡或治疗。
+            // 受阻至少持续一个观察期后才用于投资。没有近期伤损时不设到达期限。
+            if (strength > present) losses.Enqueue((c.Tick, strength - present));
+            while (losses.Count > 0 && c.Tick - losses.Peek().tick >= Observation) losses.Dequeue();
+            float damage = 0;
+            foreach (var loss in losses) damage += loss.lost;
+            SupportSeconds = damage > 0 ? fighting * Observation / (MatchState.TickRate * damage) : 0;
             if (target.Health < health || distance + c.Map.Value.CellSize <= frontDistance)
             {
                 // 同伴追上前锋不算突破。前沿实际向核心推进一格或核心失血才重新计时。
@@ -172,25 +203,14 @@ namespace RtsDemo.AI
             return true;
         }
 
-        float LeadingDistance(DoctrineContext c)
-        {
-            float nearest = float.PositiveInfinity;
-            foreach (var unit in c.Allies)
-                if (unit.Definition.Identity.Domain == CombatDomain.Land &&
-                    unit.Definition.Identity.Role != TacticalRole.ReconSensor && SeatBudget.IsCombat(unit.Definition) &&
-                    (unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0)
-                    nearest = math.min(nearest, math.distance(unit.Pose.Position, site));
-            return nearest;
-        }
-
         void Clear()
         {
-            if (wave == 0) return;
             wave = volleys = 0;
             site = default;
-            health = frontDistance = 0;
+            health = frontDistance = strength = SupportSeconds = 0;
             issued = sampled = firstFire = lastFire = 0;
-            reloads.Clear();
+            formation.Clear();
+            losses.Clear();
         }
     }
 }

@@ -406,9 +406,7 @@ namespace RtsDemo.AI
                 return;
             }
             bool confirmed = selected.Count >= 2;
-            if (!confirmed)
-                selected = fighters.FindAll(x => (x.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0 &&
-                    x.Definition.Identity.Domain == CombatDomain.Land);
+            if (!confirmed) selected = fighters.FindAll(unit => AtlasSiege.LandFighter(c, unit));
             if (selected.Count < 2) return;
             if (front.Scout == 0)
             {

@@ -150,7 +150,7 @@ namespace RtsDemo.Tests
 
             void Write(AtlasFactoryOption o, int rank)
             {
-                table.WriteLine(Csv($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(byte)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
+                table.WriteLine(Csv($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.Available.x:R},{d.Committed.x:R},{o.Action},{o.Product},{o.Preference},{o.Utility},{o.Exclusion},{(ushort)o.Risk},{o.Position.x:R},{o.Position.y:R},{d.Available.y:R},{d.Committed.y:R},{o.Cost.x:R},{o.Cost.y:R},{o.Ordinal},{d.CandidateCount},{d.ExcludedCount},{d.Module},{o.Tier},{o.Module},{o.Work:R},{rank},{rank == 0}"));
             }
         }
 
