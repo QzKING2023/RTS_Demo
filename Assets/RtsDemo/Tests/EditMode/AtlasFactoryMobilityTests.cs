@@ -144,14 +144,16 @@ namespace RtsDemo.Tests
             Assert.That(Building().FlightPhase, Is.EqualTo(AtlasFlightPhase.Landing));
             Assert.That(manager.GetComponentData<UnitIdentity>(factory).Domain, Is.EqualTo(CombatDomain.Land));
             Claim(4, 4, 62);
-            world.StepEconomy(178);
+            world.StepEconomy(179);
             Assert.That(Building().FlightPhase, Is.EqualTo(AtlasFlightPhase.Landing));
             Assert.That(world.Orders[3].ExitBlocked, Is.True);
             Assert.That(world.Orders[3].SiteId, Is.Zero);
             Assert.That(world.Orders[1].Progress, Is.EqualTo(.5).Within(.0001));
             CheckSpend(60, 200);
-            for (int i = 0; i < 2 && !Building().IsDeployed; i++) world.StepEconomy();
+            world.StepEconomy();
             Assert.That(Building().IsDeployed, Is.True);
+            Assert.That(world.Orders[1].Progress, Is.EqualTo(.5).Within(.0001));
+            CheckSpend(60, 200);
             Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].UnitsBuilt, Is.Zero);
 
             int count = 0;
@@ -162,6 +164,7 @@ namespace RtsDemo.Tests
                 foreach (var delivery in manager.GetBuffer<ProductionDelivery>(world.Match))
                 {
                     count++;
+                    Assert.That(i + 1, Is.EqualTo(150), "只需继续生产剩余的五秒");
                     Assert.That(delivery.OrderId, Is.EqualTo(2));
                     tank = delivery.Unit;
                     Assert.That(manager.GetComponentData<UnitIdentity>(tank).UnitId, Is.EqualTo(111));
