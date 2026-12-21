@@ -60,8 +60,18 @@ namespace RtsDemo.AI
         internal static void Complete(AtlasDispatch d)
         {
             var c = d.Context;
+            // 本土防守和已承诺的援助先选人。留下的巨像不参加侧路集结，按自身底盘单独找路。
+            List<FriendlyUnit> heavy = null;
+            if (c.OwnedTypes.Contains(AtlasColossusRoute.Product))
+            {
+                heavy = d.Members.FindAll(u => u.Definition.Identity.UnitId == AtlasColossusRoute.Product && d.Available(u));
+                foreach (var unit in heavy) d.available.Remove(unit.Id);
+            }
             AtlasManeuver.Assign(d);
             AtlasVanguard.Assign(d);
+            if (heavy != null)
+                foreach (var unit in heavy) d.available.Add(unit.Id);
+            AtlasColossusEscort.Assign(d, heavy);
             AtlasMainForce.Assign(d);
             foreach (var unit in d.Members)
                 if (d.Available(unit))
