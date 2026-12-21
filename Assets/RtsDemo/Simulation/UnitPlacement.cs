@@ -65,6 +65,8 @@ namespace RtsDemo.Simulation
                 DivePlacement.Evaluate(ref map, def, from, to, ref site);
             else
             {
+                if (AtlasBuilding.IsEngineer(id.UnitId))
+                    site.Space.Band = site.TerrainY < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground;
                 float support = id.Hover || id.IsAmphibious || id.IsUniversalFactory
                     ? math.max(site.TerrainY, map.WaterY)
                     : id.Domain == CombatDomain.SeaSurface ? map.WaterY : site.TerrainY;

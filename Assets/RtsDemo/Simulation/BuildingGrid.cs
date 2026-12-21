@@ -88,10 +88,9 @@ namespace RtsDemo.Simulation
             {
                 var tile = map.Cells[z * map.Size.x + x];
                 bool wet = tile.Tier <= ElevationTier.Shallows;
-                // 水面不随海床起伏。只有通用母厂可以横跨岸线。
-                if (wet && water && tile.Ramp == RampDirection.None) continue;
-                if (id == 108 && tile.Tier <= ElevationTier.Plains) continue;
-                if (tile.Ramp != RampDirection.None || tile.Tier != tier)
+                // 海床深浅不影响水面。只有通用母厂能跨过平缓岸线，坡道和断崖仍须避开。
+                bool coast = id == 108 && tier <= ElevationTier.Plains && tile.Tier <= ElevationTier.Plains;
+                if (tile.Ramp != RampDirection.None || tile.Tier != tier && !(wet && water) && !coast)
                 {
                     site.Block(PlacementBlock.Terrain, center);
                     return site;
