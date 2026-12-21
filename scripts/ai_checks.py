@@ -70,9 +70,13 @@ def allied_result(folder, plan):
 
 
 def allied_digests(folder, last):
+    check_digests(folder / "ordinary.csv", folder / "batch.csv", last)
+
+
+def check_digests(ordinary_path, batch_path, last):
     header = "Tick,Match,Space,Seats,Units,Movement,Intel,Economy,Orders,Faction,Combat,Events"
     pattern = re.compile(r"\d+(?:,[A-F0-9]{16}){11}\n")
-    with (folder / "ordinary.csv").open(encoding="utf-8-sig") as live, (folder / "batch.csv").open(encoding="utf-8-sig") as batch:
+    with ordinary_path.open(encoding="utf-8-sig") as live, batch_path.open(encoding="utf-8-sig") as batch:
         if any(stream.readline().strip() != header for stream in (live, batch)):
             raise ValueError("两条入口的逐刻摘要缺少规定的列。")
         for tick in range(last + 1):
@@ -184,7 +188,8 @@ def command(mode, names, prefix, editor, timeout=spec_budget.SHORT_LIMIT):
 def environment(profile, mode, folder):
     env = os.environ.copy()
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
-                "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT"):
+                "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT",
+                "RTS_CANAL_VALIDATION"):
         env.pop(key, None)
     if mode == "PlayMode" and profile != "focus":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))

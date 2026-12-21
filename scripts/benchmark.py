@@ -1,4 +1,4 @@
-"""Serial Windows benchmark runner and evidence comparison for #17."""
+"""Serial Windows benchmarks and the isolated Crossfire Canal Editor comparison."""
 import argparse
 import csv
 import json
@@ -659,8 +659,8 @@ def main():
     import re
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level", nargs="?", choices=["smoke", "full"])
-    parser.add_argument("--profile", choices=MINUTES)
-    parser.add_argument("--seed", type=int, choices=(42, 123, 2026), default=42)
+    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation"))
+    parser.add_argument("--seed", type=int, choices=(42, 73, 123, 2026))
     parser.add_argument("--budget-minutes", type=float)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--archive", type=Path, help="Read complete exact-window triplets from a previous full matrix")
@@ -674,6 +674,16 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if args.profile == "canal-validation":
+        import canal_validation
+        try:
+            return canal_validation.run(args)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
+    if args.seed == 73:
+        parser.error("种子 73 只用于交火运河受控验证配置。")
+    if args.seed is None:
+        args.seed = 42
     if not (args.dry_run or args.list or args.report_only):
         try:
             deadline = spec_budget.require("benchmark")
