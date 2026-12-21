@@ -11,6 +11,59 @@ namespace RtsDemo.Tests
     public class AtlasFactoryExitTests
     {
         [Test]
+        public void ADisconnectedRingDoesNotGrantPassageIntoAClosedCourtyard()
+        {
+            var roster = new ushort[34];
+            roster[0] = 175;
+            roster[1] = 108;
+            for (int i = 2; i < roster.Length; i++) roster[i] = 172;
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 5, 5, roster),
+                CombatTestWorld.Funded(4, 21, 5) }, 24, 12);
+            var manager = world.Manager;
+            manager.AddBuffer<ProductionDelivery>(world.Match);
+            world.Place(world.Units[0], 6, 6);
+            world.Place(world.Units[1], 22, 22);
+            int next = 2, door = -1;
+            for (int z = -4; z <= 4; z++)
+            for (int x = -4; x <= 4; x++)
+            {
+                if (math.max(math.abs(x), math.abs(z)) != 4) continue;
+                if (x == 4 && z == 0) door = next;
+                world.Place(world.Units[next++], 22 + x * (4f / 3), 22 + z * (4f / 3));
+            }
+            manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, TargetUnitId = 111, NewOrderId = 1, ExitPosition = new float2(34, 22)
+            });
+            world.StepEconomy(300);
+            Assert.That(world.Orders[0].ExitBlocked, Is.True);
+            Assert.That(manager.GetBuffer<SeatLedger>(world.Match)[0].Land.Built, Is.Zero);
+            world.Kill(door);
+            world.StepEconomy();
+            Assert.That(manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.EqualTo(1));
+            Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+        }
+
+        [Test]
+        public void AOneCellPondCannotStartADestroyerWithoutAWaterRoute()
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),
+                CombatTestWorld.Funded(4, 13, 3) }, 16, 8, (x, z) =>
+                new MapCell(x == 6 && z == 3 ? ElevationTier.Seabed : ElevationTier.Plains));
+            world.Place(world.Units[1], 22, 14);
+            world.Manager.AddBuffer<FactoryRetoolReceipt>(world.Match);
+            world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, TargetUnitId = 114, NewOrderId = 1, ExitPosition = new float2(26, 14)
+            });
+            world.StepEconomy();
+            Assert.That(world.Manager.GetBuffer<FactoryRetoolReceipt>(world.Match)[0].Rejection,
+                Is.EqualTo(FactoryRetoolRejection.InvalidPlacement));
+            Assert.That(world.Orders.Length, Is.Zero);
+            Assert.That(world.Economy[0].MassSpent, Is.Zero);
+        }
+
+        [Test]
         public void EngineerCannotWorkOnANearbySiteWhilePassingThroughTheFactory()
         {
             using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),
