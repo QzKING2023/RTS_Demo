@@ -159,41 +159,9 @@ namespace RtsDemo.Units
                 MassCost = mass, EnergyCost = energy, BuildTime = work, MaxHealth = health,
                 MoveSpeed = speed, OpticalRange = optical, RadarRange = radar, SonarRange = sonar
             };
-            unit.Weapon = PrimaryWeapon(id);
-            if (unit.Weapon.Mode != WeaponMode.None && band is Ground or SeaSurface)
-                unit.Turret = new UnitTurretConfig { HasTurret = true, TurretOffset = new Vector3(0, .12f, .03f) };
+            if (unit.Domain == CombatDomain.SeaSurface)
+                unit.Space.ClearanceAbove = unit.Space.ClearanceBelow = .25f;
             return unit;
         }
-
-        // 仅保留原有单武器接口能表达的主炮或鱼雷。新增兵种、多武器和专属动作由战斗规格接入。
-        private const CombatDomainMask Surface = CombatDomainMask.Land | CombatDomainMask.SeaSurface;
-        private const CombatDomainMask Water = CombatDomainMask.SeaSurface | CombatDomainMask.Submerged;
-
-        private static WeaponProfile PrimaryWeapon(ushort id) => id switch
-        {
-            102 => Shot(Surface, 19, 46, 240, 36, 110),
-            104 => Shot(Water, 18, 30, 600, 90, 75),
-            105 => Shot(CombatDomainMask.Air, 16, 80, 30, 12, 150),
-            111 => Shot(Surface, 16, 40, 40, 30, 150),
-            114 => Shot(Surface, 18, 42, 60, 30, 75),
-            115 => Shot(Surface, 48, 34, 540, 108, 55, 2.2f, 16),
-            116 => Shot(CombatDomainMask.Air, 24, 80, 78, 9, 210, 1.5f),
-            // 单武器目录沿用驱逐舰原有的反潜职责，舰炮与防空并行留给战斗规格。
-            117 => Shot(CombatDomainMask.Submerged, 20, 30, 440, 60, 60),
-            118 => Shot(Surface, 36, 38, 3600, 150, 45),
-            119 => Shot(Surface, 46, 80, 6400, 60, 25),
-            120 => Shot(Water, 24, 38, 2600, 90, 60),
-            122 => Shot(Surface, 56, 60, 1800, 72, 36),
-            _ => default
-        };
-
-        private static WeaponProfile Shot(CombatDomainMask targets, int range, int speed, int damage,
-            int reloadTicks, int turnDegrees, float splashRadius = 0, float gravity = 0) => new()
-        {
-            Mode = gravity > 0 ? WeaponMode.Indirect : WeaponMode.Direct,
-            Waterborne = (targets & CombatDomainMask.Submerged) != 0, TargetDomains = targets,
-            Range = range, Speed = speed, Damage = damage, ReloadTicks = reloadTicks,
-            TurnRate = turnDegrees * Mathf.Deg2Rad, MuzzleHeight = .7f, SplashRadius = splashRadius, Gravity = gravity
-        };
     }
 }

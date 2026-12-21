@@ -1,12 +1,113 @@
 using NUnit.Framework;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
     public class AtlasBattlefieldTests
     {
+        [Test]
+        public void HullsRespectTheKeelAndDiversShareOnlyTheDeepChannel()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 2), CombatTestWorld.Funded(4, 12, 3)
+            });
+            var cells = new MapCell[12 * 6];
+            for (int i = 0; i < cells.Length; i++)
+                cells[i] = new MapCell(i % 12 < 6 ? ElevationTier.Shallows : ElevationTier.Seabed);
+            var shape = new int2(12, 6);
+            using var sea = MapBlueprintBlob.Create(new MapBlueprint(shape, 4, MapElevations.Default,
+                MapSymmetry.MirrorX, cells, System.Array.Empty<int2>()), Allocator.Persistent);
+            using var inlet = MapBlueprintBlob.Create(new MapBlueprint(shape, 4, new MapElevations(-11, 1.8f, 3, 4, 6),
+                MapSymmetry.MirrorX, cells, System.Array.Empty<int2>()), Allocator.Persistent);
+            var shallow = new float2(10, 10);
+            var deep = new float2(34, 10);
+            Assert.That(world.Catalog.TryGetById(142, out var destroyer));
+            Assert.That(world.Catalog.TryGetById(119, out var battleship));
+            Assert.That(world.Catalog.TryGetById(104, out var submarine));
+            Assert.That(world.Catalog.TryGetById(120, out var nuclear));
+            Assert.That(world.Catalog.TryGetById(118, out var mech));
+            Assert.That(world.Catalog.TryGetById(111, out var tank));
+            Assert.That(UnitPlacement.At(ref inlet.Value, destroyer, shallow).Allowed);
+            Assert.That(UnitPlacement.At(ref inlet.Value, battleship, shallow).Allowed, Is.False);
+            var surface = UnitPlacement.At(ref sea.Value, battleship, deep);
+            Assert.That(surface.BottomY, Is.EqualTo(1.9f).Within(.0001f));
+            Assert.That(UnitPlacement.At(ref sea.Value, submarine, shallow).Allowed);
+            Assert.That(UnitPlacement.At(ref sea.Value, nuclear, shallow).Allowed, Is.False);
+            var submerged = UnitPlacement.At(ref sea.Value, nuclear, deep);
+            Assert.That(submerged.Center.y, Is.EqualTo(-6));
+            Assert.That(submerged.Allowed);
+            Assert.That(UnitPlacement.At(ref sea.Value, tank, shallow).Allowed, Is.False);
+            var walker = UnitPlacement.At(ref sea.Value, mech, shallow);
+            Assert.That(walker.Space.Band, Is.EqualTo(HeightBand.Shallow));
+            Assert.That(walker.BottomY, Is.EqualTo(-3));
+            var crossing = new UnitOccupancy(mech, walker);
+            Assert.That(crossing.Conflicts(new UnitOccupancy(submarine, UnitPlacement.At(ref sea.Value, submarine, shallow))));
+            Assert.That(crossing.Conflicts(new UnitOccupancy(battleship, UnitPlacement.At(ref sea.Value, battleship, shallow))), Is.False);
+            Assert.That(UnitPlacement.Sweep(ref sea.Value, mech, shallow, deep).Allowed, Is.False,
+                "浅滩和海床之间没有连续坡面时，机甲不能跨过断崖。");
+        }
+
+        [Test]
+        public void FourTurretsLaunchTwelveIndependentRoundsWhileBothAirGunsFire()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 2, 175, 122),
+                CombatTestWorld.Funded(4, 19, 19, 175, 122, 129)
+            }, 24, 24);
+            var manager = world.Manager;
+            var seats = manager.AddBuffer<AiControlledSeat>(world.Match);
+            seats.Add(new AiControlledSeat { SeatIndex = 0 });
+            seats.Add(new AiControlledSeat { SeatIndex = 4 });
+            world.Place(world.Units[1], 42, 22);
+            world.Place(world.Units[3], 42, 50);
+            world.Place(world.Units[4], 42, 40);
+            world.Step();
+            var rounds = new int[6];
+            foreach (var shot in manager.GetBuffer<Projectile>(world.Match))
+            {
+                if (shot.SourceId != 2) continue;
+                rounds[shot.MountIndex]++;
+                Assert.That(shot.Damage, Is.EqualTo(shot.MountIndex < 4 ? 1800 : 240));
+            }
+            Assert.That(rounds, Is.EqualTo(new[] { 3, 3, 3, 3, 1, 1 }));
+            world.Step(16);
+            Assert.That(manager.GetComponentData<Health>(world.Units[3]).Current, Is.EqualTo(158400));
+            Assert.That(manager.HasComponent<Health>(world.Units[4]), Is.False);
+        }
+
+        [Test]
+        public void ABlindArtilleryOrderUsesThePublicTerrainAndNeverLocksTheHiddenUnit()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 2, 175, 160),
+                CombatTestWorld.Funded(4, 18, 17)
+            }, 24, 24);
+            var manager = world.Manager;
+            var gun = world.Units[1];
+            world.Place(gun, 22, 18);
+            world.Place(world.Units[2], 22, 62);
+            world.Step();
+            Assert.That(world.State.NextShotId, Is.Zero);
+            manager.SetComponentData(gun, new LandOrder { AttackGround = true, GroundPosition = new float2(22, 62) });
+            world.Step();
+            Assert.That(world.State.NextShotId, Is.EqualTo(1));
+            Assert.That(manager.GetComponentData<WeaponState>(gun).TargetId, Is.Zero);
+            var shot = manager.GetBuffer<Projectile>(world.Match)[0];
+            Assert.That(shot.AimDuration, Is.EqualTo(2).Within(.001));
+            Assert.That(shot.PositionAt(2).y, Is.EqualTo(world.Pose(2).Elevation - 3.3f).Within(.001));
+            world.Step(61);
+            Assert.That(manager.GetComponentData<Health>(world.Units[2]).Current, Is.EqualTo(1850));
+            Assert.That(manager.GetComponentData<TeamIntel>(world.Units[2]).Team0.Mask, Is.EqualTo(IntelMask.None));
+        }
+
         [Test]
         public void DeliveredTankAcquiresAVisibleCoreAndItsFirstRoundDealsDamage()
         {

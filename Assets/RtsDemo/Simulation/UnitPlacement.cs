@@ -33,6 +33,14 @@ namespace RtsDemo.Simulation
 
     public static class UnitPlacement
     {
+        // 从静水面量到龙骨。浮渡工程兵和水上建筑没有舰艇吃水。
+        public static float Draft(ushort id) => id switch
+        {
+            114 => .4f, 117 => .6f, 142 => .8f,
+            143 => .7f, 144 => 1, 119 => 1.1f,
+            _ => 0
+        };
+
         public static bool TryPlace(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 position, out float elevation)
         {
             var site = At(ref map, def, position);
@@ -61,8 +69,9 @@ namespace RtsDemo.Simulation
             var id = def.Identity;
             if (id.Domain == CombatDomain.Air)
                 FlightPlacement.Evaluate(ref map, def, from, to, ref site);
-            else if (id.Domain == CombatDomain.Submerged)
-                DivePlacement.Evaluate(ref map, def, from, to, ref site);
+            else if (!id.WalksOnSeabed && (id.Domain == CombatDomain.Submerged ||
+                id.Domain == CombatDomain.SeaSurface && Draft(id.UnitId) > 0))
+                DivePlacement.Evaluate(ref map, def, from, to, Draft(id.UnitId), ref site);
             else
             {
                 if (AtlasBuilding.IsEngineer(id.UnitId))
@@ -71,6 +80,8 @@ namespace RtsDemo.Simulation
                     ? math.max(site.TerrainY, map.WaterY)
                     : id.Domain == CombatDomain.SeaSurface ? map.WaterY : site.TerrainY;
                 site.Center.y = support + def.Space.HalfHeight;
+                if (id.WalksOnSeabed)
+                    site.Space.Band = site.TopY <= map.WaterY ? HeightBand.Shallow : HeightBand.Ground;
                 site.Reason = DomainMovement.Check(ref map, from, to, site.Radius, id, out site.BlockedAt);
             }
             return site;

@@ -21,7 +21,8 @@ namespace RtsDemo.Map
     public readonly struct MapElevations
     {
         public readonly float SeabedY, ShallowsY, WaterY, PlainsY, PlateauY;
-        public static MapElevations Default => new(0, 2, 3, 4, 6);
+        // 水面与两档陆地标高不变。浅滩深 6，深水深 14。
+        public static MapElevations Default => new(-11, -3, 3, 4, 6);
 
         public MapElevations(float seabedY, float shallowsY, float waterY, float plainsY, float plateauY)
         {

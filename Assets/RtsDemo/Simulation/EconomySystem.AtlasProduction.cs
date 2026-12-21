@@ -200,7 +200,8 @@ namespace RtsDemo.Simulation
             var owner = new UnitSeatTeam { SeatIndex = order.SeatIndex, TeamIndex = frame.Seats[slot].TeamIndex };
             if (AtlasBuilding.IsEngineer(product.Identity.UnitId))
                 BuildingGrid.SetDomain(ref product, UnitPlacement.At(ref map, product, pose.Position).Space.Band);
-            var spawned = SimulationUnitFactory.Create(frame.Commands, product, pose, owner, ++match.NextSimId);
+            var spawned = SimulationUnitFactory.Create(frame.Commands, product, pose, owner, ++match.NextSimId,
+                pendingSupply: true);
             order.DeliveredTick = frame.Tick;
             order.DeliveredSimId = match.NextSimId;
             frame.Commands.AddComponent(spawned, new FactoryEgress

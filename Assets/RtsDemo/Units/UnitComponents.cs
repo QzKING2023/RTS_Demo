@@ -13,6 +13,9 @@ namespace RtsDemo.Units
         public const byte AmphibiousFlag = 1 << 6;
         public const byte SiphonCystFlag = 1 << 7;
         public readonly bool IsAmphibious => (Flags & AmphibiousFlag) != 0;
+        public readonly bool WalksOnSeabed => UnitId == 118;
+        public readonly bool NeedsDryLand => Faction == Core.Faction.Atlas && Domain == CombatDomain.Land &&
+            !IsStructure && !IsAmphibious && !Hover && !WalksOnSeabed;
         public readonly bool IsSiphonCyst => (Flags & SiphonCystFlag) != 0;
 
         public LatticeNodeKind NodeKind;

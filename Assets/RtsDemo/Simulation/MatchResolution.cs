@@ -17,8 +17,10 @@ namespace RtsDemo.Simulation
         public bool Splash;
         public bool Shield => Collision == ProjectileImpact.Shield;
         public byte SourceSeat, SourceTeam;
+        public float DistanceSq;
+        public uint Tie;
         public Impact(float time, Projectile shot, int victim, int shotSlot, float3 point,
-            ProjectileImpact collision, bool splash = false)
+            ProjectileImpact collision, bool splash = false, float distanceSq = 0, uint tie = 0)
         {
             Time = time;
             Damage = shot.Damage;
@@ -28,6 +30,8 @@ namespace RtsDemo.Simulation
             Point = point;
             Collision = collision;
             Splash = splash;
+            DistanceSq = distanceSq;
+            Tie = tie;
             SourceSeat = shot.SourceId == 0 ? byte.MaxValue : shot.SourceSeat;
             SourceTeam = shot.Team;
         }
@@ -38,6 +42,10 @@ namespace RtsDemo.Simulation
             order = Shot.CompareTo(other.Shot);
             if (order != 0) return order;
             order = other.Shield.CompareTo(Shield);
+            if (order != 0) return order;
+            order = DistanceSq.CompareTo(other.DistanceSq);
+            if (order != 0) return order;
+            order = Tie.CompareTo(other.Tie);
             return order != 0 ? order : Victim.CompareTo(other.Victim);
         }
     }
