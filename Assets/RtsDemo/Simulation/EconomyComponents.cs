@@ -136,5 +136,6 @@ namespace RtsDemo.Simulation
     {
         public bool Paused, Stalled;
         public float PoweredSeconds;
+        public readonly bool Offline => Paused || Stalled && PoweredSeconds <= 0;
     }
 }

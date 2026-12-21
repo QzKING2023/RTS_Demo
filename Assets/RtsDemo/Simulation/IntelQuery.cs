@@ -15,6 +15,40 @@ namespace RtsDemo.Simulation
             range > 0 && math.distancesq(from.xz,to.xz) <= range * range &&
             !MapQuery.IsBallisticPathBlocked(ref map,from,to-from,0,1);
 
+        // 完工建筑的基础目视独立于耗电探测设备。工地不能提供任何视野。
+        public readonly struct SurfaceSight
+        {
+            public readonly float3 Origin;
+            public readonly float Range;
+            public readonly bool WaterOnly;
+            readonly float underwaterRange;
+
+            public SurfaceSight(in UnitDefinitionBlob unit, float3 origin, bool site, bool offline)
+            {
+                Origin = origin;
+                WaterOnly = unit.Identity.Domain == CombatDomain.Submerged;
+                float range = site || offline && !unit.Identity.IsStructure ? 0 : unit.Combat.OpticalRange;
+                underwaterRange = WaterOnly ? range : 0;
+                Range = !WaterOnly ? range : unit.Space.Band == HeightBand.Shallow ? range * .5f : 0;
+            }
+
+            internal float RangeFor(CombatDomain target) => target switch
+            {
+                CombatDomain.Submerged => underwaterRange,
+                CombatDomain.Land when WaterOnly => 0,
+                _ => Range
+            };
+
+            public bool Sees(ref MapBlueprintBlob map, float2 position)
+            {
+                if (Range <= 0 || math.distancesq(Origin.xz, position) > Range * Range ||
+                    !MapQuery.TryGetSurfaceHeight(ref map, position, out float height) ||
+                    WaterOnly && height >= map.WaterY) return false;
+                var target = new float3(position.x, math.max(height, map.WaterY) + .5f, position.y);
+                return OpticalVisible(ref map, Origin, target, Range);
+            }
+        }
+
         internal static void Merge(BlobAssetReference<MapBlueprintBlob> map, SpatialGrid team0, SpatialGrid team1, NativeList<Body> bodies,
             NativeArray<TeamIntel> output, float maxRange)
         {
@@ -56,10 +90,13 @@ namespace RtsDemo.Simulation
                         var team = observer.Owner.TeamIndex;
                         var echo = intel.ForTeam(team);
                         var distance = math.distance(observer.Pose.Position,target.Pose.Position);
-                        if ((echo.Mask & IntelMask.Optical)==0 && distance <= stats.OpticalRange &&
-                            (domain != CombatDomain.Submerged || observer.Def.Identity.Domain == CombatDomain.Submerged) &&
-                            OpticalVisible(ref Map.Value,observer.Center,target.Center,stats.OpticalRange))
-                            echo.Mask |= IntelMask.Optical;
+                        if ((echo.Mask & IntelMask.Optical) == 0 && distance <= stats.OpticalRange)
+                        {
+                            var sight = new SurfaceSight(observer.Def, observer.Center,
+                                observer.Building.IsSite, observer.SensorsOffline);
+                            if (OpticalVisible(ref Map.Value, observer.Center, target.Center, sight.RangeFor(domain)))
+                                echo.Mask |= IntelMask.Optical;
+                        }
                         if (!observer.SensorsOffline && domain != CombatDomain.Submerged && stats.RadarRange > 0 && distance <= stats.RadarRange)
                             echo.Mask |= IntelMask.Radar;
                         if (!observer.SensorsOffline && (domain == CombatDomain.Submerged || domain == CombatDomain.SeaSurface) &&

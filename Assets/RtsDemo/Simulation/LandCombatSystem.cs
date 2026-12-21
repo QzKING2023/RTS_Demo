@@ -143,8 +143,7 @@ namespace RtsDemo.Simulation
                 b.StartPosition = b.Pose.Position;
                 b.SensorsOffline = b.Building.IsSite ||
                     connections.TryGetComponent(entity,out var network) && network.Disconnected ||
-                    consumers.TryGetComponent(entity,out var energy) &&
-                    (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
+                    consumers.TryGetComponent(entity,out var energy) && energy.Offline;
                 if (b.IsMother)
                 {
                     hasMother = true;
