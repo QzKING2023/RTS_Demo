@@ -112,14 +112,16 @@ namespace RtsDemo.AI
         }
 
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
-            WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)
+            WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null,
+            AtlasCoreForm specialization=AtlasCoreForm.Ordinary,FactoryModuleKind initialModule=FactoryModuleKind.Land)
         {
             if (!CanAssign(actor)) return;
             uint id=NextId();
             if (!c.Large)
             {
-                var quote = c.Budget.Quote(actor, def, kind, target, status, upgrade);
-                if (status == WorkStatus.Paused ? c.Budget.Available.x < def.Combat.MassCost : !c.Budget.CanFund(quote)) return;
+                var quote = c.Budget.Quote(actor, def, kind, target, status, upgrade, specialization);
+                if (status == WorkStatus.Paused && !c.AtlasOpening.IsSupported()
+                    ? c.Budget.Available.x < def.Combat.MassCost : !c.Budget.CanFund(quote)) return;
                 var order = quote.Order;
                 order.Id = id;
                 order.Position = pos;
@@ -128,12 +130,19 @@ namespace RtsDemo.AI
             if (beforeOrder.HasValue) Emit(beforeOrder.Value, actor.Id, id, def, pos);
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
                 UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status,
+                Specialization = specialization,
                 InitialModule = kind == WorkKind.Construction && def.Identity.IsUniversalFactory
-                    ? FactoryModuleKind.Land : FactoryModuleKind.None });
+                    ? initialModule : FactoryModuleKind.None });
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
             if (!c.Large) c.Assigned.Add((actor.Seat, id));
-            Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
-                AiEventKind.RepairOrdered:AiEventKind.ProductionOrdered,actor.Id,id,def,pos,tier:upgrade);
+            var action = kind switch
+            {
+                WorkKind.GateUpgrade or WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade => AiEventKind.TierRequested,
+                WorkKind.Construction or WorkKind.CoreSpecialization => AiEventKind.ConstructionOrdered,
+                WorkKind.Repair => AiEventKind.RepairOrdered,
+                _ => AiEventKind.ProductionOrdered
+            };
+            Emit(action,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)

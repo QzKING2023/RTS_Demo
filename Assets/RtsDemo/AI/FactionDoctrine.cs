@@ -358,6 +358,14 @@ namespace RtsDemo.AI
             var candidate = new UnitOccupancy(def, site);
             if (!structuresOnly) IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
+            if (AtlasOpening.IsSupported())
+            {
+                // 建筑的正方形占地可能比模型半径更宽。按格子对齐后的中心查找相邻实体。
+                float half = Map.Value.CellSize / 6f;
+                reach = math.max(def.ChassisRadius, BuildingGrid.Side(def.Identity.UnitId) * half) +
+                    math.max(maxRadius, BuildingGrid.Side(175) * half);
+                pos = site.Center.xz;
+            }
             var min=Cell(pos-reach);
             var max=Cell(pos+reach);
             for(int y=min.y;y<=max.y;y++)
@@ -770,6 +778,8 @@ namespace RtsDemo.AI
         internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,
             bool preferShallows=false, bool terrainOnly=false)
         {
+            if (c.AtlasOpening.IsSupported() && product.Identity.IsStructure)
+                return BuildingSite(c, actor, product, preferShallows, out position);
             position=default;
             float best=float.MaxValue;
             float range=AtlasBuilding.DeliveryRange(actor.Definition);
@@ -804,6 +814,45 @@ namespace RtsDemo.AI
                 best=d; position=pos;
             }
             return best<float.MaxValue;
+        }
+
+        static bool BuildingSite(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob product,
+            bool preferShallows, out float2 position)
+        {
+            position = default;
+            float size = c.Map.Value.CellSize;
+            float range = worker.Definition.Economy.WorkRange;
+            var origin = BuildingGrid.At(product.Identity.UnitId, worker.Pose.Position, size);
+            if (origin.Side == 0 || range <= 0) return false;
+            int radius = (int)math.ceil(range * 3 / size);
+            float best = float.PositiveInfinity, fallback = float.PositiveInfinity;
+            var alternative = default(float2);
+            c.Catalog.Value.TryGetById(111, out var tank);
+            for (int ring = 0; ring <= radius; ring++)
+            for (int y = -ring; y <= ring; y++)
+            for (int x = -ring; x <= ring; x++)
+            {
+                if (math.max(math.abs(x), math.abs(y)) != ring) continue;
+                var area = new BuildingFootprint(origin.Min + new int2(x, y), origin.Side);
+                float2 site = area.Center(size);
+                float score = math.distance(site, worker.Pose.Position);
+                if (score > range) continue;
+                if (preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value, c.Cell(site), out var tier) &&
+                    tier <= ElevationTier.Shallows) score -= range;
+                if (score >= best || !c.Free(product, site)) continue;
+                // 靠岸时尽量仍能生产地面部队。纯水域保留海空生产的备用厂址。
+                if (product.Identity.IsUniversalFactory && tank.Identity.UnitId != 0 &&
+                    !AtlasFactoryExit.CanStart(ref c.Map.Value, product.Identity.UnitId, site, tank))
+                {
+                    if (score < fallback) { fallback = score; alternative = site; }
+                    continue;
+                }
+                best = score;
+                position = site;
+            }
+            if (math.isfinite(best)) return true;
+            position = alternative;
+            return math.isfinite(fallback);
         }
 
         static bool OpenExit(DoctrineContext c, UnitDefinitionBlob product, int2 cell)

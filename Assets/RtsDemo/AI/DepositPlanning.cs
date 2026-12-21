@@ -19,7 +19,7 @@ namespace RtsDemo.AI
             {
                 var site = c.Center(cell);
                 if (anchored != null && !anchored(c, site) || !c.Free(product, site, ignoreActor:builder.Id)) continue;
-                if (CanWork(builder, product, site, builder.Pose.Position))
+                if (CanWork(c, builder, product, site, builder.Pose.Position))
                 {
                     deposit = cell;
                     return true;
@@ -33,7 +33,7 @@ namespace RtsDemo.AI
                     var stance = cell + new int2(x,y);
                     var position = c.Center(stance);
                     float distance = math.distancesq(position, builder.Pose.Position);
-                    if (distance >= best || !CanWork(builder, product, site, position) ||
+                    if (distance >= best || !CanWork(c, builder, product, site, position) ||
                         !c.Free(builder.Definition, position, ignoreActor:builder.Id) ||
                         math.any(DoctrinePlanning.ReachableGoal(c, builder, stance) != stance)) continue;
                     approach = stance;
@@ -69,12 +69,19 @@ namespace RtsDemo.AI
             return true;
         }
 
-        static bool CanWork(FriendlyUnit builder, UnitDefinitionBlob product, float2 site, float2 position)
+        static bool CanWork(DoctrineContext c, FriendlyUnit builder, UnitDefinitionBlob product, float2 site, float2 position)
         {
             float range = builder.Definition.Economy.WorkRange;
-            float separation = builder.Definition.ChassisRadius + product.ChassisRadius;
             float distance = math.distancesq(site, position);
-            return distance <= range * range && distance >= separation * separation;
+            if (distance > range * range) return false;
+            if (c.AtlasOpening.IsSupported())
+            {
+                float size = c.Map.Value.CellSize;
+                return !BuildingGrid.At(product.Identity.UnitId, site, size).Intersects(position,
+                    builder.Definition.ChassisRadius, size);
+            }
+            float separation = builder.Definition.ChassisRadius + product.ChassisRadius;
+            return distance >= separation * separation;
         }
     }
 }

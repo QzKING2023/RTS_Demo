@@ -60,6 +60,9 @@ namespace RtsDemo.AI
                     !c.Catalog.Value.TryGetById(job.UnitId, out var product) || !IsCombat(product)) return BuildNeed.None;
                 line = actor.Definition;
             }
+            // 已经升阶的母厂保留累计投入。另建一座时仍按目录中的 T1 初建费用报价。
+            if (line.Identity.IsUniversalFactory && c.Catalog.Value.TryGetById(line.Identity.UnitId, out var initial))
+                line = initial;
             var construction = Quote(builder, line, WorkKind.Construction);
             if (line.Identity.UnitId == 0 || !CanFund(construction)) return BuildNeed.None;
             int best = 0;
@@ -82,6 +85,32 @@ namespace RtsDemo.AI
             var demand = math.max(Demand(true, construction.Order), RecoveryDemand + extra);
             if (Generation.x < demand.x) return BuildNeed.None;
             return Generation.y < demand.y ? BuildNeed.Power : BuildNeed.Production;
+        }
+
+        // 不必等第一支部队离厂才扩大收入。用本厂实际速率估算下一阶的持续负荷，
+        // 优先补足供给比例更低的一项。产线能否立即开工还要计入现有库存和其他订单。
+        internal BuildNeed FactorySupply(bool canCollect, out bool explore)
+        {
+            explore = false;
+            if (Producers == 0 || !Generator || !HasMiningIncome || PowerPending || IncomePending)
+                return BuildNeed.None;
+            float2 demand = default;
+            foreach (var line in builders)
+            {
+                if (!line.Definition.Identity.IsUniversalFactory) continue;
+                var tier = Tier(line);
+                if (!WorkCosts.ForUpgrade(WorkKind.FactoryUpgrade, tier + 1, out var mass, out var energy, out var time))
+                    continue;
+                var order = Quote(line, line.Definition, WorkKind.FactoryUpgrade, upgrade:tier + 1).Order;
+                float power = Power(order, true, order);
+                demand = math.max(demand, new float2(mass, energy) * (power / time));
+            }
+            var supply = Generation - new float2(0, Upkeep);
+            if (supply.y < demand.y && (!canCollect || supply.y * demand.x <= supply.x * demand.y))
+                return BuildNeed.Power;
+            if (supply.x >= demand.x) return BuildNeed.None;
+            explore = !canCollect;
+            return canCollect ? BuildNeed.Income : BuildNeed.None;
         }
 
         // An inland line cannot substitute for access to a naval exit. Include
