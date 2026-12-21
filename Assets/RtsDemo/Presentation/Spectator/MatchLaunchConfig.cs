@@ -74,7 +74,7 @@ namespace RtsDemo.Presentation
     public sealed class MatchLaunchConfig
     {
         public const int SeatCount = 8;
-        public const string AtlasDuelRevision = "encounters-core-v3";
+        public const string AtlasDuelRevision = "atlas-base-economy-v1";
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
         public MapElevations Elevations { get; set; } = MapElevations.Default;
@@ -171,7 +171,8 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
-            if (!AtlasOpening.IsSupported())
+            if (AtlasOpening != AtlasOpeningVersion.Encounters &&
+                !(Scenario != null && AtlasOpening == AtlasOpeningVersion.Spectator))
             {
                 error = "Unsupported Atlas opening version.";
                 return false;
@@ -249,6 +250,7 @@ namespace RtsDemo.Presentation
             // Only explicit scenarios use the accelerated economy and coordinated assault.
             bool large = Scenario != null;
             MatchSetup setup = large ? new LargeMatchSetup() : new MatchSetup();
+            setup.Seed = Seed;
             setup.Seats = new SeatSetup[2 * SeatsPerTeam];
             float mass = large ? LargeMatchSettings.StartingMass : 210;
             float energy = large ? LargeMatchSettings.StartingEnergy : 720;
@@ -275,12 +277,17 @@ namespace RtsDemo.Presentation
                         throw new InvalidOperationException("Atlas requires a T1 Amphibious Engineer (106).");
                 }
                 bool usesEnergy = seat.Faction != Faction.Amalgam;
+                var loadout = new StartingUnit[ordinaryAtlas ? 2 : 1];
+                loadout[0] = new StartingUnit { UnitId = core.Identity.UnitId, Count = 1 };
+                if (ordinaryAtlas) loadout[1] = new StartingUnit { UnitId = 106, Count = 1 };
                 setup.Seats[next++] = new SeatSetup
                 {
                     SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, OverrideTeam = true,
-                    Faction = seat.Faction, Anchor = anchor, MassStorageCap = mass, StartingMass = mass,
-                    EnergyStorageCap = usesEnergy ? energy : 0, StartingEnergy = usesEnergy ? energy : 0,
-                    Loadout = new[] { new StartingUnit { UnitId = core.Identity.UnitId, Count = 1 } }
+                    Faction = seat.Faction, Anchor = anchor, Loadout = loadout,
+                    StartingMass = mass, StartingEnergy = usesEnergy ? energy : 0,
+                    // 阿特拉斯的仓容来自已建成的核心，席位本身不提供额外仓容。
+                    MassStorageCap = ordinaryAtlas ? 0 : mass,
+                    EnergyStorageCap = ordinaryAtlas || !usesEnergy ? 0 : energy
                 };
             }
             return setup;

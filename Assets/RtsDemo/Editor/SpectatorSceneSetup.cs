@@ -154,6 +154,8 @@ namespace RtsDemo.Editor
                 }
 
                 var existing = AssetDatabase.LoadAllAssetsAtPath(path).OfType<UnitDefinitionAsset>().ToArray();
+                // 正式目录和首次迁移的旧目录都采用定稿尺寸。单独编辑过的新版副本可保留自定净空。
+                bool resetAtlasSpace = path == DefaultCatalogPath || !existing.Any(d => d.UnitId == 175);
                 var ordered = expected.Definitions.OrderBy(definition => definition.UnitId).ToArray();
                 for (int i = 0; i < ordered.Length; i++)
                 {
@@ -163,7 +165,7 @@ namespace RtsDemo.Editor
                         AssetDatabase.AddObjectToAsset(source, catalog);
                     else
                     {
-                        SyncDefinition(current, source);
+                        SyncDefinition(current, source, resetAtlasSpace && source.Faction == Faction.Atlas);
                         ordered[i] = current;
                     }
                 }
@@ -188,12 +190,14 @@ namespace RtsDemo.Editor
             }
         }
 
-        private static void SyncDefinition(UnitDefinitionAsset current, UnitDefinitionAsset source)
+        private static void SyncDefinition(UnitDefinitionAsset current, UnitDefinitionAsset source, bool resetSpace)
         {
-            // Only seed legacy definitions. Preserve authored dimensions even when other data changes.
-            source.Chassis.ChassisRadius = current.Chassis.ChassisRadius;
-            if (!current.Space.Equals(UnitSpace.Unauthored))
-                source.Space = current.Space;
+            if (!resetSpace)
+            {
+                source.Chassis.ChassisRadius = current.Chassis.ChassisRadius;
+                if (!current.Space.Equals(UnitSpace.Unauthored))
+                    source.Space = current.Space;
+            }
             if (current.name == source.name && current.DisplayName == source.DisplayName &&
                 current.Faction == source.Faction && current.Domain == source.Domain && current.Role == source.Role &&
                 current.Tier == source.Tier && current.Chassis.Equals(source.Chassis) && current.Space.Equals(source.Space) &&

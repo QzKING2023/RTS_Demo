@@ -1,12 +1,14 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
+using RtsDemo.Editor;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
-using Unity.Mathematics;
+using Unity.Entities;
 using UnityEditor;
 
 namespace RtsDemo.Tests
@@ -36,6 +38,26 @@ namespace RtsDemo.Tests
             }
             foreach (ushort retired in new ushort[] { 101, 103, 110, 112 })
                 Assert.That(saved.Value.TryGetById(retired, out _), Is.False);
+
+            Assert.That(saved.Value.TryGetCommandCore(Faction.Atlas, out var core), Is.True);
+            Assert.That(core.Identity.UnitId, Is.EqualTo(175));
+            Assert.That(core.Combat.MaxHealth, Is.EqualTo(3200));
+            Assert.That(core.Combat.MoveSpeed, Is.Zero);
+            Assert.That(core.Combat.DetonationDamage, Is.Zero);
+            Assert.That(core.Combat.DetonationRadius, Is.Zero);
+            Assert.That(core.Weapon.Mode, Is.EqualTo(WeaponMode.None));
+            Assert.That(core.Economy.ExtractionRate, Is.Zero);
+            Assert.That(core.Economy.EnergyGeneration, Is.Zero);
+            Assert.That(core.Economy.BuildPower, Is.EqualTo(2));
+            foreach (var (id, power, health) in new[] { (106, 1, 140), (168, 3, 350), (169, 10, 840) })
+            {
+                Assert.That(saved.Value.TryGetById((ushort)id, out var engineer), Is.True);
+                Assert.That(engineer.Identity.IsAmphibious, Is.True);
+                Assert.That(engineer.Combat.MaxHealth, Is.EqualTo(health));
+                Assert.That(engineer.Weapon.Mode, Is.EqualTo(WeaponMode.None));
+                Assert.That(engineer.Economy.WorkRange, Is.EqualTo(8));
+                Assert.That(engineer.Economy.BuildPower, Is.EqualTo(power));
+            }
 
             // 分册列的是每件产品需要完成的工作量，不能以工厂生产秒数代替。
             Check(CombatDomain.Land, false,
@@ -106,6 +128,38 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void EditorSyncReplacesTheRetiredCoreAndItsOldFactoryDimensions()
+        {
+            string path = $"Assets/AtlasRoster-{Guid.NewGuid():N}.asset";
+            try
+            {
+                Assert.That(AssetDatabase.CopyAsset(CatalogPath, path), Is.True);
+                var copy = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(path);
+                var legacy = copy.Definitions.Single(d => d.UnitId == 175);
+                legacy.UnitId = 101;
+                EditorUtility.SetDirty(legacy);
+                var factory = copy.Definitions.Single(d => d.UnitId == 108);
+                factory.Chassis.ChassisRadius = .6f;
+                factory.Space.BodyHeight = 1.2f;
+                factory.Combat.MassCost = 35;
+                EditorUtility.SetDirty(factory);
+
+                SpectatorSceneSetup.SyncDefaultCatalogAtPath(path);
+                var synced = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(path);
+                using var baked = UnitCatalogBlob.Create(synced, Allocator.Persistent);
+                Assert.That(baked.Value.TryGetCommandCore(Faction.Atlas, out var core), Is.True);
+                Assert.That(core.Identity.UnitId, Is.EqualTo(175));
+                Assert.That(baked.Value.TryGetById(108, out var product), Is.True);
+                Assert.That(product.ChassisRadius, Is.EqualTo(2));
+                Assert.That(product.Space.BodyHeight, Is.EqualTo(4));
+                Assert.That(product.Combat.MassCost, Is.EqualTo(90));
+                Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<UnitDefinitionAsset>()
+                    .Any(d => d.UnitId == 101), Is.False);
+            }
+            finally { AssetDatabase.DeleteAsset(path); }
+        }
+
+        [Test]
         public void IncompleteOpeningCatalogCannotSilentlyReceiveAnEngineer()
         {
             var authored = UnitRosterFactory.CreateDefaultCatalog();
@@ -116,12 +170,80 @@ namespace RtsDemo.Tests
                 Assert.That(() =>
                 {
                     using var match = new SpectatorEntryFixture(MatchLaunchConfig.CreateAtlasDuel(17), authored);
-                }, Throws.InvalidOperationException.With.Message.Contains("106"));
+                }, Throws.TypeOf<InvalidOperationException>().With.Message.Contains("106"));
             }
             finally
             {
                 authored.Definitions = definitions;
                 UnitVisualTestWorld.DestroyCatalog(authored);
+            }
+        }
+
+        [Test]
+        public void OrdinaryLaunchRejectsOldOpeningPolicies()
+        {
+            var config = MatchLaunchConfig.CreateAtlasDuel(17);
+            Assert.That(config.Validate(out var error), Is.True, error);
+            foreach (AtlasOpeningVersion opening in Enum.GetValues(typeof(AtlasOpeningVersion)))
+            {
+                if (opening == AtlasOpeningVersion.Encounters) continue;
+                config.AtlasOpening = opening;
+                Assert.That(config.Validate(out _), Is.False, opening.ToString());
+            }
+        }
+
+        [Test]
+        public void OrdinaryLaunchGivesEachSeatOneCoreAndOneEngineer()
+        {
+            var config = MatchLaunchConfig.CreateAtlasDuel(17);
+            var map = config.BuildMap();
+            var source = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(CatalogPath);
+            using var game = new SpectatorEntryFixture(config, source);
+            var manager = game.Manager;
+            using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            var setup = config.BuildMatchSetup(map, catalog);
+            Assert.That(game.State.Seed, Is.EqualTo(config.Seed));
+            Assert.That(setup.Seats.Length, Is.EqualTo(2));
+
+            using var roots = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(UnitPose));
+            using var spawned = roots.ToEntityArray(Allocator.Temp);
+            var units = spawned.ToArray();
+            var economies = manager.GetBuffer<SeatEconomy>(game.Match).AsNativeArray().ToArray();
+            var seats = manager.GetBuffer<SeatState>(game.Match).AsNativeArray().ToArray();
+            Assert.That(units.Length, Is.EqualTo(4));
+            foreach (var seat in setup.Seats)
+            {
+                Assert.That(seat.MassStorageCap, Is.Zero);
+                Assert.That(seat.EnergyStorageCap, Is.Zero);
+                Assert.That(seats.Single(s => s.SeatIndex == seat.SeatIndex).LiveCores, Is.One);
+                var economy = economies.Single(s => s.SeatIndex == seat.SeatIndex);
+                Assert.That(economy.MassStored, Is.EqualTo(210));
+                Assert.That(economy.MassStorageCap, Is.EqualTo(210));
+                Assert.That(economy.EnergyStored, Is.EqualTo(720));
+                Assert.That(economy.EnergyStorageCap, Is.EqualTo(720));
+
+                var owned = units.Where(u => manager.GetComponentData<UnitSeatTeam>(u).SeatIndex == seat.SeatIndex).ToArray();
+                Assert.That(owned.Length, Is.EqualTo(2));
+                var core = owned.Single(u => manager.GetComponentData<UnitIdentity>(u).IsCommandCore);
+                var engineer = owned.Single(u => manager.GetComponentData<UnitIdentity>(u).UnitId == 106);
+                var baseId = manager.GetComponentData<UnitIdentity>(core);
+                Assert.That(baseId.UnitId, Is.EqualTo(175));
+                Assert.That(baseId.IsStructure, Is.True);
+                Assert.That(baseId.Tier, Is.EqualTo(TechTier.T1));
+                Assert.That(manager.GetComponentData<AtlasBuilding>(core).IsSite, Is.False);
+                var worker = manager.GetComponentData<UnitIdentity>(engineer);
+                Assert.That(worker.IsAmphibious, Is.True);
+                Assert.That(worker.Tier, Is.EqualTo(TechTier.T1));
+                Assert.That(manager.HasComponent<WorkAssignment>(engineer), Is.True);
+                var position = manager.GetComponentData<UnitPose>(core).Position;
+                var footprint = BuildingGrid.At(baseId.UnitId, position, map.CellSize);
+                Assert.That(footprint.Side, Is.EqualTo(5));
+                foreach (var deposit in map.MassDeposits)
+                    Assert.That(footprint.Contains(deposit * 3 + 1), Is.False);
+                var workerPosition = manager.GetComponentData<UnitPose>(engineer).Position;
+                var radius = catalog.Value.GetByIndex(worker.CatalogIndex).ChassisRadius;
+                Assert.That(footprint.Intersects(workerPosition, radius, map.CellSize), Is.False);
             }
         }
     }
