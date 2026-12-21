@@ -13,7 +13,17 @@ namespace RtsDemo.Simulation
             float speed = weapon.Speed, g = weapon.Gravity;
             float lengthSq = math.lengthsq(delta);
             if (speed <= 0 || lengthSq == 0 || weapon.Mode == WeaponMode.None) return false;
-            if (g == 0) time = math.sqrt(lengthSq) / speed;
+            if (weapon.HorizontalSpeed)
+            {
+                time = math.length(delta.xz) / speed;
+                // 垂直投弹不需要水平速度，按自由落体计算这一段。
+                if (time == 0)
+                {
+                    if (g <= 0 || delta.y >= 0) return false;
+                    time = math.sqrt(-2 * delta.y / g);
+                }
+            }
+            else if (g == 0) time = math.sqrt(lengthSq) / speed;
             else
             {
                 // Solve for time squared. The conjugate form preserves the shallow root.
@@ -33,7 +43,7 @@ namespace RtsDemo.Simulation
 
         // Solve on the normalized tick interval so the quartic remains well-scaled.
         public static bool DomeEntry(float3 origin, float3 velocity, float gravity, float duration,
-            float3 center, float radius, out float time)
+            float3 center, float radius, out float time, bool fullSphere = false)
         {
             time = 0;
             double3 p = (double3)origin - center;
@@ -49,7 +59,7 @@ namespace RtsDemo.Simulation
                 double discriminant = c1 * c1 - 4 * c2 * c0;
                 if (c0 < 0 || c1 >= 0 || discriminant <= 0) return false;
                 double root = 2 * c0 / (-c1 + math.sqrt(discriminant));
-                if (root > 1 || p.y + v.y * root < 0) return false;
+                if (root > 1 || !fullSphere && p.y + v.y * root < 0) return false;
                 time = (float)(root * duration);
                 return true;
             }
@@ -84,7 +94,7 @@ namespace RtsDemo.Simulation
                 if (lo >= 0 && hi <= 0 && (lo > 0 || hi < 0))
                 {
                     double root = lo == 0 ? left : hi == 0 ? right : Root(coefficients, c4, left, right, false);
-                    if (p.y + root * (v.y + a.y * root) >= 0 && Evaluate(derivative, 0, root) < 0)
+                    if ((fullSphere || p.y + root * (v.y + a.y * root) >= 0) && Evaluate(derivative, 0, root) < 0)
                     {
                         time = (float)(root * duration);
                         return true;

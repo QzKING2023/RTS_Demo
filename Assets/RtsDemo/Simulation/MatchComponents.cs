@@ -58,6 +58,9 @@ namespace RtsDemo.Simulation
         // 仅在这个位置仍能目视到核心时优先射击。没有可用于跨迷雾追踪的实体编号。
         public bool FocusVisibleCore;
         public float2 CorePosition;
+        // 只有具备地点攻击能力的曲射武器读取此坐标。它不指向任何隐藏实体。
+        public bool AttackGround;
+        public float2 GroundPosition;
     }
     public struct WeaponMount
     {
@@ -71,6 +74,7 @@ namespace RtsDemo.Simulation
         public uint TargetId, NextFireTick, LastFireTick, ShotCount;
         public FixedList128Bytes<WeaponMount> Additional;
         public int StillTicks;
+        public uint MissileCount;
         public bool LastMissile, HasPreviousPose, BreakingAway;
         public float PreviousHeading;
         public float2 PreviousPosition, PassOrigin;
@@ -94,5 +98,15 @@ namespace RtsDemo.Simulation
         static float Overrun(float gravity) => gravity > 0 ? 1f : 1f / MatchState.TickRate;
         public static float FlightLifetime(float aimDuration, float gravity) => aimDuration + Overrun(gravity);
         public readonly float AimDuration => Lifetime - Overrun(Gravity);
+
+        // 航空鱼雷的 Origin 是入水点。下落段和水下航行共用同一条时间线。
+        public readonly float3 PositionAt(float age)
+        {
+            if (age >= DropSeconds)
+                return Ballistics.Position(Origin, Velocity, Gravity, age - DropSeconds);
+            var point = Origin;
+            point.y = math.lerp(LaunchHeight, Origin.y, age / DropSeconds);
+            return point;
+        }
     }
 }

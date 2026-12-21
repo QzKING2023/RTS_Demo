@@ -205,6 +205,9 @@ namespace RtsDemo.Units
                 (weapon.Mode != WeaponMode.None && (!(weapon.ReloadTicks > 0) ||
                 !math.all(math.isfinite(new float4(weapon.Range, weapon.Speed, weapon.Gravity, weapon.Damage))) ||
                 !math.all(math.isfinite(new float3(weapon.TurnRate, weapon.MuzzleHeight, weapon.SplashRadius))) ||
+                !math.isfinite(weapon.MinRange) || weapon.MinRange < 0 || weapon.MinRange > weapon.Range ||
+                !math.isfinite(weapon.HalfArcDegrees) || weapon.HalfArcDegrees < 0 || weapon.HalfArcDegrees > 180 ||
+                weapon.Salvo < 0 || weapon.SettleTicks < 0 ||
                 weapon.Range <= 0 || (weapon.Mode == WeaponMode.Beam ? !math.isfinite(weapon.EnergyPerShot) || weapon.EnergyPerShot <= 0 : weapon.Speed <= 0) || weapon.Gravity < 0 || weapon.Damage <= 0 ||
                 weapon.TurnRate <= 0 || weapon.MuzzleHeight <= 0 || weapon.SplashRadius < 0)))
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid weapon or wreckage data.", nameof(asset));
