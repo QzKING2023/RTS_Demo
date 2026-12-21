@@ -85,10 +85,15 @@ namespace RtsDemo.Tests
                 Guns.Add(Id(Place(3, openSide ? 86 : 38, 298)));
                 Factory = Place(4, distantFactory ? 174 : 102, 294);
                 FactoryId = Id(Factory);
-                RearFactoryId = Id(Place(5, 422, 286));
-                var factory = Game.Manager.GetComponentData<UniversalFactoryState>(Factory);
-                factory.BaseTier = TechTier.T3;
-                Game.Manager.SetComponentData(Factory, factory);
+                var rear = Place(5, 422, 286);
+                RearFactoryId = Id(rear);
+                // 两座母厂都能申请升级。保留原有挂件和设置，由本席判断哪条产线适合投入。
+                foreach (var line in new[] { Factory, rear })
+                {
+                    var factory = Game.Manager.GetComponentData<UniversalFactoryState>(line);
+                    factory.BaseTier = TechTier.T3;
+                    Game.Manager.SetComponentData(line, factory);
+                }
                 for (int i = 0; i < 4; i++) Place(6 + i, 438 + i * 4, 302);
                 Place(10, 442, 290);
                 for (int i = 0; i < Mines.Length; i++)
@@ -180,7 +185,11 @@ namespace RtsDemo.Tests
                 battle.Diagnosis());
             Assert.That(battle.Seat.Decisions.Any(d => Experimental(d.Decision.Choice)), Is.False);
             foreach (uint factory in new[] { battle.FactoryId, battle.RearFactoryId })
-                Assert.That(battle.Seat.CombatDeliveries.Any(o => o.Order.ProducerId == factory), Is.True);
+            {
+                int count = battle.Seat.CombatDeliveries.Count(o => o.Order.ProducerId == factory);
+                TestContext.WriteLine($"母厂实例 {factory} 交付了 {count} 名常规作战成员。");
+                Assert.That(count, Is.Positive);
+            }
         }
 
         static void CheckPayment(Canal battle, FactoryOrderOutcome outcome, uint completed)
@@ -327,6 +336,9 @@ namespace RtsDemo.Tests
             Assert.That(production.ProductTier, Is.EqualTo(TechTier.Experimental));
             CheckPayment(battle, production, production.DeliveryTick);
             Assert.That(battle.Seat.Decisions.Count(r => Experimental(r.Decision.Choice)), Is.EqualTo(2));
+            Assert.That(battle.Seat.Decisions.Any(r => r.Decision.Factory == battle.RearFactoryId &&
+                r.Decision.Tier == TechTier.T3 && r.Candidates.Any(o => o.Action == AtlasFactoryAction.Upgrade &&
+                    o.Tier == TechTier.Experimental && math.all(r.Decision.Available >= o.Cost))), Is.True);
             Assert.That(battle.Settlement.RejectedCommands, Is.Empty);
             var parallel = battle.Seat.CombatDeliveries.Count(o => o.Order.ProducerId == battle.RearFactoryId &&
                 o.AcceptedTick >= upgrade.AcceptedTick && o.DeliveryTick <= production.DeliveryTick);
@@ -350,6 +362,70 @@ namespace RtsDemo.Tests
             Assert.That(parallel, Is.Positive);
             Assert.That(Guards(upgrade.AcceptedTick), Is.Positive);
             Assert.That(Guards(production.AcceptedTick), Is.Positive);
+            CheckRetasking(battle, production.UnitSimId);
+            Assert.That(battle.Seat.Orders.Count(o => o.Order.UpgradeTier == TechTier.Experimental), Is.EqualTo(1));
+            Assert.That(battle.Seat.Orders.Count(o => o.Order.UnitId == 122), Is.EqualTo(1));
+        }
+
+        static void CheckRetasking(Canal battle, uint id)
+        {
+            // 同一台巨像已经造成了直接伤害。只改变对手的站位，检查新视野生效后的第一次调度。
+            var game = battle.Game;
+            AtlasTacticalDecision ReactTo(float2 position)
+            {
+                battle.Station(battle.Core, position);
+                battle.Step();
+                uint seen = battle.Tick;
+                while (battle.Tick < seen + 15)
+                {
+                    battle.Step();
+                    var order = battle.Tasks.LastOrDefault(d => d.Tick == battle.Tick && d.Actor == id);
+                    if (order.Actor == 0) continue;
+                    Assert.That(order.Command.FocusVisibleCore, Is.False);
+                    Assert.That(game.Manager.GetComponentData<LandOrder>(game.Find(id)), Is.EqualTo(order.Command));
+                    return order;
+                }
+                Assert.Fail($"巨像实例 {id} 在视野改变后没有收到新任务。" + battle.Diagnosis());
+                return default;
+            }
+            var lost = ReactTo(new float2(62, 250));
+            Assert.That(game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask, Is.EqualTo(IntelMask.None));
+            Assert.That(lost.Reason, Is.EqualTo(AtlasTacticalReason.LostContact));
+            Assert.That(battle.Tasks.Any(d => d.Tick == lost.Tick &&
+                d.Task is AtlasTacticalTask.Scout or AtlasTacticalTask.Investigate), Is.True);
+            var home = game.Manager.GetComponentData<UnitPose>(battle.Home).Position;
+            var recall = ReactTo(home + new float2(8, 0));
+            Assert.That(recall.Reason, Is.EqualTo(AtlasTacticalReason.HomeThreat));
+            Assert.That(recall.Task, Is.EqualTo(AtlasTacticalTask.Regroup));
+            Assert.That(battle.Tasks.Any(d => d.Tick == recall.Tick && d.Task == AtlasTacticalTask.Defend), Is.True);
+            TestContext.WriteLine($"巨像实例 {id} 在第 {lost.Tick} 刻解除集火，第 {recall.Tick} 刻接到回防命令。");
+        }
+
+        static void CheckEscort(Canal battle, FactoryOrderOutcome order, uint fired, UnitPose target)
+        {
+            var game = battle.Game;
+            var leader = battle.Tasks.Where(d => d.Actor == order.UnitSimId && d.Tick <= fired)
+                .ToDictionary(d => d.Tick);
+            var guards = battle.Tasks.Where(d => d.Tick >= order.DeliveryTick && leader.ContainsKey(d.Tick) &&
+                d.Actor != order.UnitSimId && d.Task == AtlasTacticalTask.Advance &&
+                d.Reason == AtlasTacticalReason.EscortColossus).ToArray();
+            Assert.That(guards, Is.Not.Empty, "从出厂到射击都没有护卫接应。" + battle.Diagnosis());
+            float Separation(AtlasTacticalDecision d) => math.distance(d.Position, leader[d.Tick].Position);
+            var closest = guards.OrderBy(Separation).First();
+            TestContext.WriteLine($"第 {closest.Tick} 刻，护卫实例 {closest.Actor} 在 {closest.Position}，" +
+                $"与巨像相距 {Separation(closest):F2}。");
+            Assert.That(Separation(closest), Is.LessThanOrEqualTo(3 * game.Map.CellSize));
+            var departing = leader.Values.Where(d => d.Reason == AtlasTacticalReason.ColossusAdvance).Min(d => d.Tick);
+            Assert.That(departing - leader.Keys.Min(), Is.LessThanOrEqualTo(3 * MatchState.TickRate));
+            Assert.That(leader.Values.Any(d => d.Tick > departing && d.Reason == AtlasTacticalReason.AwaitEscort), Is.False);
+            Assert.That(battle.Tasks.Any(d => d.Actor == battle.Id(battle.Scout) && d.Tick >= departing &&
+                d.Tick <= fired && d.Task == AtlasTacticalTask.Investigate &&
+                d.Choice.Observation.Position.Equals(target.Position) &&
+                (d.Choice.Observation.Mask & IntelMask.Optical) != 0), Is.True);
+            game.Catalog.TryGetById(113, out var scout);
+            var observer = game.Manager.GetComponentData<UnitPose>(battle.Scout);
+            Assert.That(IntelQuery.OpticalVisible(ref game.Map, observer.Center, target.Center,
+                scout.Combat.OpticalRange), Is.True);
         }
 
         static void CheckAttack(Canal battle, Entity giant, FactoryOrderOutcome order, float2 exit, UnitPose target)
@@ -393,13 +469,9 @@ namespace RtsDemo.Tests
                     Assert.That(before - battle.Health, Is.GreaterThanOrEqualTo(e.Damage));
                     Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= arrived &&
                         d.Reason == AtlasTacticalReason.ColossusAdvance && !d.Command.FocusVisibleCore), Is.True);
-                    var guard = battle.Tasks.FirstOrDefault(d => d.Tick >= order.DeliveryTick && d.Tick <= fired &&
-                        d.Actor != order.UnitSimId && d.Task == AtlasTacticalTask.Advance &&
-                        d.Reason == AtlasTacticalReason.EscortColossus);
-                    Assert.That(guard.Actor, Is.Positive, "从出厂到射击都没有护卫接应。" + battle.Diagnosis());
-                    TestContext.WriteLine($"第 {guard.Tick} 刻，实例 {guard.Actor} 从 {guard.Position} 接应巨像。");
                     Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= fired &&
                         d.Command.FocusVisibleCore && d.Command.CorePosition.Equals(target.Position)), Is.True);
+                    CheckEscort(battle, order, fired, target);
                     return;
                 }
             }
