@@ -83,6 +83,10 @@ namespace RtsDemo.Units
         public float EnergyPerShot;
         public float Range, Speed, Gravity, Damage, SplashRadius, TurnRate, MuzzleHeight;
         public int ReloadTicks;
+        // 零值表示没有近距盲区、全向、无需停稳和单发。射界以车体或机头为准。
+        public float MinRange, HalfArcDegrees;
+        public int SettleTicks, Salvo;
+        public bool HorizontalSpeed, RequiresPass, GroundSplashOnly;
     }
 
     [Serializable]

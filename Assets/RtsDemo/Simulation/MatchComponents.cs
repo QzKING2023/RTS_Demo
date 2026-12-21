@@ -1,6 +1,7 @@
 using System;
 using RtsDemo.Core;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -58,11 +59,28 @@ namespace RtsDemo.Simulation
         public bool FocusVisibleCore;
         public float2 CorePosition;
     }
-    public struct WeaponState : IComponentData { public uint TargetId, NextFireTick; }
+    public struct WeaponMount
+    {
+        public uint TargetId, NextFireTick, LastFireTick, ShotCount;
+        public float WorldYawRadians;
+    }
+
+    // 主武器的朝向仍由 UnitTurretYaw 发布。副武器按固定炮位顺序独立瞄准和装填。
+    public struct WeaponState : IComponentData
+    {
+        public uint TargetId, NextFireTick, LastFireTick, ShotCount;
+        public FixedList128Bytes<WeaponMount> Additional;
+        public int StillTicks;
+        public bool LastMissile, HasPreviousPose, BreakingAway;
+        public float PreviousHeading;
+        public float2 PreviousPosition, PassOrigin;
+    }
     public struct Projectile : IBufferElementData
     {
         public uint ShotId, SourceId, LaunchTick;
-        public byte Team, SourceSeat;
+        public byte Team, SourceSeat, MountIndex;
+        public bool GroundSplashOnly;
+        public float DropSeconds, LaunchHeight;
         public RtsDemo.Core.CombatDomainMask TargetDomains;
         public bool Waterborne;
         // For the firing team's tracer. Never recover an anonymous target's height from Velocity.

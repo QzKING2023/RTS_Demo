@@ -11,7 +11,14 @@ namespace RtsDemo.Units
     {
         // 造价按物质、能量、总工作量排列。升阶与专精沿用同一编号，由实体记录已完成的阶梯。
         // 机动单位在生命值后依次列出移速、半径、全高、光学范围。建筑的占地由建筑网格判定。
-        internal static List<UnitDefinitionAsset> Create() => new()
+        internal static List<UnitDefinitionAsset> Create()
+        {
+            var units = Products();
+            foreach (var unit in units) AtlasWeapons.Configure(unit);
+            return units;
+        }
+
+        private static List<UnitDefinitionAsset> Products() => new()
         {
             Product(102, "Bastion", T2, Ground, DirectFrontline, 600, 2160, 180, 1600, 4, 0.85f, 1.6f, 21),
             Product(104, "Sounder", T2, Shallow, MobileRaid, 750, 2700, 225, 1500, 7, 0.85f, 0.5f, 18, sonar: 32),

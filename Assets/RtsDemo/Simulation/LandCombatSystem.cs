@@ -427,6 +427,8 @@ namespace RtsDemo.Simulation
                             ProjectileEvidence.Record(projectiles, ProjectileEvent.Launch, match.Tick,
                                 shots[shots.Length - 1], bodies[target]);
                         b.Weapon.NextFireTick = match.Tick + (uint)weapon.ReloadTicks;
+                        b.Weapon.LastFireTick = match.Tick;
+                        b.Weapon.ShotCount++;
                     }
                 }
                 bodies[i] = b;
