@@ -77,6 +77,8 @@ namespace RtsDemo.Simulation
 
     public static class UniversalFactoryMath
     {
+        public const int RetoolSeconds = 3;
+
         public static bool ModuleMatchesDomain(FactoryModuleKind module, CombatDomain domain) =>
             module != FactoryModuleKind.None && module == ModuleForDomain(domain);
 

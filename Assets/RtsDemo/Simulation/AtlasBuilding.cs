@@ -24,6 +24,11 @@ namespace RtsDemo.Simulation
     {
         // 供现有调度器在厂旁选集结点。实际起步位和离厂通路由产线在交付时裁定。
         public const float ExitRange = 8;
+        public const int FactoryVerticalSeconds = 6;
+        public const float FactoryFlightSpeed = 2;
+        public static int VerticalFlightTicks(in UnitIdentity id) =>
+            (id.IsCommandCore ? 10 : FactoryVerticalSeconds) * MatchState.TickRate;
+
         public static float DeliveryRange(in UnitDefinitionBlob actor) =>
             actor.Identity.Faction == Faction.Atlas &&
             (actor.Identity.IsCommandCore || actor.Identity.IsUniversalFactory)
@@ -213,7 +218,7 @@ namespace RtsDemo.Simulation
             def.Space.ClearanceAbove = .1f;
             def.Space.ClearanceBelow = .2f;
             def.ChassisRadius = core ? 1.4f : 1.1f;
-            def.Combat.MoveSpeed = core ? 1 : 2;
+            def.Combat.MoveSpeed = core ? 1 : FactoryFlightSpeed;
             def.ReservesLowAir = false;
         }
 

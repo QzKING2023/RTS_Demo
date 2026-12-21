@@ -132,7 +132,7 @@ namespace RtsDemo.Simulation
             if (module != factory.ActiveModule)
             {
                 factory.PendingRetool = command;
-                factory.RetoolTicksRemaining = 3 * MatchState.TickRate;
+                factory.RetoolTicksRemaining = UniversalFactoryMath.RetoolSeconds * MatchState.TickRate;
                 factory.ActiveOrderId = prior < 0 ? 0 : frame.Orders[prior].Id;
                 factory.RetoolOrderStatus = prior < 0 ? default : frame.Orders[prior].Status;
                 var seat = frame.Economies[slot];

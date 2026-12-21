@@ -8,9 +8,6 @@ namespace RtsDemo.Simulation
 {
     public partial struct EconomySystem
     {
-        private static int FlightDuration(in UnitIdentity id) =>
-            (id.IsCommandCore ? 10 : 6) * MatchState.TickRate;
-
         private static float HorizontalFlightTicks(in Participant unit) =>
             math.distance(unit.Building.FlightOrigin, unit.Building.Destination) *
             MatchState.TickRate / unit.Definition.Combat.MoveSpeed;
@@ -117,7 +114,7 @@ namespace RtsDemo.Simulation
             unit.Definition = ground;
             unit.Building.FlightOrigin = unit.Building.Destination = unit.Pose.Position;
             unit.Building.FlightPhase = AtlasFlightPhase.TakingOff;
-            unit.Building.FlightTicksRemaining = FlightDuration(ground.Identity);
+            unit.Building.FlightTicksRemaining = AtlasBuilding.VerticalFlightTicks(ground.Identity);
         }
 
         private bool MoveAtlasBuilding(ref MapBlueprintBlob map, ref Participant unit)
@@ -189,7 +186,7 @@ namespace RtsDemo.Simulation
                     unit.Pose = request.Pose;
                     unit.Building.FlightPhase = AtlasFlightPhase.Landing;
                     // 有水平位移的抵达步只锁定新址。已在原位悬停时，本步才可计入部署时间。
-                    unit.Building.FlightTicksRemaining = FlightDuration(unit.Definition.Identity) -
+                    unit.Building.FlightTicksRemaining = AtlasBuilding.VerticalFlightTicks(unit.Definition.Identity) -
                         (unit.FlewThisStep ? 0 : 1);
                 }
                 PublishAtlasFlight(ref frame, unit);

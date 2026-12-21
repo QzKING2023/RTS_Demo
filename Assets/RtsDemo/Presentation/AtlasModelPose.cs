@@ -68,7 +68,7 @@ namespace RtsDemo.Presentation
                 return;
             }
 
-            float ticks = (identity.IsCommandCore ? 10 : 6) * MatchState.TickRate;
+            float ticks = AtlasBuilding.VerticalFlightTicks(identity);
             float remaining = math.saturate(building.FlightTicksRemaining / ticks);
             float lift = building.FlightPhase == AtlasFlightPhase.Landing ? remaining : 1 - remaining;
             float high = map.Blueprint.IsCreated
