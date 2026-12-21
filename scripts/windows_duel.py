@@ -85,6 +85,49 @@ def check_match(match, seed, scale=1):
                 '胜方存活核心或败方最后一席出局与正式判胜时刻不符。')
 
 
+def check_assaults(match):
+    """只做赛后核对。集火命令不保证开火，开火也不保证命中。"""
+    seats = match['Seats']
+    end = match['Tick']
+    teams = {s['Id']: s['Team'] for s in seats}
+    order_ids = set()
+    fires = 0
+    for seat in seats:
+        label = f"S{seat['Index'] + 1}"
+        require(all(0 <= seat[key] <= end for key in ('MassStallTicks', 'EnergyStallTicks')),
+                f'{label} 的资源受限时长不符。')
+        delivered = 0
+        for order in seat['FactoryOrders']:
+            status = order['Status']
+            start, finish = order['Start'], order['End']
+            require(order['Id'] > 0 and order['Id'] not in order_ids and order['Factory'] > 0 and
+                    0 < start <= end and 0 <= order['BlockedTicks'] <= (finish or end) - start + 1 and
+                    ((status in ('Active', 'Paused') and finish == 0) or
+                     (status in ('Complete', 'Canceled') and start <= finish <= end)) and
+                    ((order['Product'] == 0 and order['Upgrade'] in ('T2', 'T3', 'Experimental')) or
+                     (order['Product'] > 0 and not order['Upgrade'])) and
+                    all(math.isfinite(order[k]) and order[k] >= 0 for k in ('Mass', 'Energy')),
+                    f"{label} 的订单 {order['Id']} 状态、时刻或投入异常。")
+            order_ids.add(order['Id'])
+            if status == 'Complete' and order['Product'] == 122:
+                delivered += 1
+        require(delivered == seat['ExperimentalBuilt'], f'{label} 的巨像交付数与战报不符。')
+        for row in seat['CoreAttacks']:
+            first, last, count = row['FirstFire'], row['LastFire'], row['Fires']
+            require(row['Actor'] > 0 and row['Unit'] > 0 and 0 < row['FirstOrder'] <= end and
+                    ((count == 0 and first == last == row['FirstTarget'] == 0) or
+                     (0 < count <= last - first + 1 and row['FirstOrder'] <= first <= last <= end and
+                      teams.get(row['FirstTarget']) == 1 - seat['Team'])),
+                    f"{label} 的实例 {row['Actor']} 集火时序或目标不符。")
+            fires += count
+        for reply in seat['AssistanceEvents']:
+            require(0 < reply['Tick'] <= end and reply['Request'] > 0 and
+                    reply['Phase'] in ('Requested', 'Accepted', 'OnSite', 'Arrived', 'Withdrawn') and
+                    (reply['Phase'] != 'Accepted' or reply['Actor'] > 0 and reply['Retained'] > 0),
+                    f'{label} 的支援请求或实际留守人数不符。')
+    require(fires <= match['Shots'], '集火时的开火数超过对局总发射数。')
+
+
 def check_victory(frame, match):
     scale = match.get('SeatsPerTeam', 1)
     winner = ('ALPHA', 'BRAVO')[match['Winner']]
@@ -487,6 +530,8 @@ def verify(args):
     require(len(report['Matches']) == 2, '缺少首局或同进程再战。')
     for match in report['Matches']:
         check_match(match, args.seed, scale)
+        if getattr(args, 'assaults', False) or any('CoreAttacks' in seat for seat in match['Seats']):
+            check_assaults(match)
     check_controls(report)
     check_frames(folder, report, log)
     if args.reference:
@@ -502,6 +547,7 @@ def arguments():
     parser.add_argument('--scale', type=int, choices=tuple(MAPS), default=1, help='每队席位数，默认单挑')
     parser.add_argument('--commit', required=True, help='受测完整提交号')
     parser.add_argument('--build', type=Path, help='同一独立包的 build.json')
+    parser.add_argument('--assaults', action='store_true', help='必须含逐席集火、生产与支援记录')
     parser.add_argument('--reference', type=Path, help='同提交的单挑记录目录或多人对照的 records 目录')
     return parser.parse_args()
 
