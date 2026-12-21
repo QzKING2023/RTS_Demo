@@ -44,6 +44,8 @@ python scripts/ai_checks.py allies --scale 3 --seed 42 --dry-run
 
 从协作版本 6 起，按成员核对[普通 Atlas 的攻坚决策](breakthrough.md)。主力就地集火、接应抵达后集火都能在 `options.csv` 查到 `focus`。同一刻的命令在 `routes.csv`。巨像的前进、等候护卫、护卫接应分别标为 `ColossusAdvance`、`AwaitEscort`、`EscortColossus`。结合双方当时的位置核实有没有会合，再从交付记录沿同一实例查到发射弹号和实际伤害。
 
+从协作版本 7 起，两人一队的普通 Atlas 在敌方已有一席出局时也会分区查探。按席位和路线号核对同行成员的 `SearchSurvivors`。看到 `PursueStronghold` 时，先在 `intel.csv` 找到本队当时目视的静止核心或通用母厂（108），再看成员是否逐步接近、进入射程或被召回。失联后若有成员复查旧地点，`LastSeen` 对应的候选只有带时间的历史观测，不能继续集火。详见[残局追击与持续施压](endgame-pursuit.md)。
+
 用 `summary.csv` 的出局时刻与随后各席的搜索任务对照。查探地点只表示部队准备去那里查看。另查本队当时的 `intel.csv`，才能判断是否已经目视确认了对手。
 
 ## 查清一次停产或等待

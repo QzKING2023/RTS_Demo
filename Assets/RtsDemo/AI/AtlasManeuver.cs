@@ -242,6 +242,38 @@ namespace RtsDemo.AI
                     eligible: reachable);
                 if (d.Assign(unit, option)) return;
             }
+            CheckLostSite(d, last);
+        }
+
+        // 失去队友提供的目视、本席又没有合用的侦察车时，只让一名原追击成员返回核实。
+        // 查探沿用最后一次观测的有效期。不能凭先前的据点身份下达攻击命令。
+        static void CheckLostSite(AtlasDispatch d, AtlasTacticalObservation last)
+        {
+            if (!d.OpponentEliminated || d.HomeAtRisk || d.RecalledHome ||
+                (last.Mask & IntelMask.Optical) == 0) return;
+            var c = d.Context;
+            var site = c.Cell(last.Position);
+            bool lost = d.Memory.PursuedSite is { } previous && math.all(previous == site);
+            var guard = AtlasMineWatch.IncomeGuard(d, out _);
+            FriendlyUnit scout = default;
+            float best = float.PositiveInfinity;
+            int available = 0;
+            foreach (var unit in d.Members)
+            {
+                if (!d.Available(unit) || unit.Id == guard.Id || !AtlasSiege.LandFighter(c, unit)) continue;
+                available++;
+                if (!c.Movement.TryGetValue(unit.Id, out var prior)) continue;
+                bool continuing = prior.Reason == AtlasTacticalReason.LastSeen &&
+                    math.all(c.Manager.GetComponentData<LandOrder>(unit.Entity).GoalCell == site);
+                if (!continuing && !(lost && prior.Reason == AtlasTacticalReason.PursueStronghold)) continue;
+                float distance = math.distancesq(unit.Pose.Position, last.Position);
+                if (distance >= best || math.any(DoctrinePlanning.ReachableGoal(c, unit, site) != site)) continue;
+                scout = unit;
+                best = distance;
+            }
+            if (available > AtlasFrontReserve.HomeGuard && scout.Id != 0)
+                d.CheckingSite = d.Assign(scout, d.Offer(scout, AtlasTacticalTask.Investigate,
+                    AtlasTacticalReason.LastSeen, site, last));
         }
     }
 }

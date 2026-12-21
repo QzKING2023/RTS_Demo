@@ -160,7 +160,7 @@ namespace RtsDemo.AI
             }
             var patrol = d.Memory.Front.Patrol ??= new AtlasPatrol(c.Map.Value.Cells.Length);
             patrol.Record(scout.Id, c.Cell(scout.Pose.Position));
-            if (AtlasSurvivorSearch.Enabled(d))
+            if (d.OpponentEliminated)
             {
                 if (!choice.Eligible && !d.HomeAtRisk && !d.RecalledHome &&
                     AtlasSurvivorSearch.Assign(d, scout, patrol)) return;

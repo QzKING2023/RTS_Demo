@@ -2,7 +2,9 @@
 
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [开矿验收记录](first-mine.md) · [连续增援与出资明细](second-mine.md) · [矿区交战与换路战例](mine-encounters.md) · [单挑决胜和重开](duel.md) · [队友求援和多线调兵](allies.md) · [大部队通行和残局搜索](passage-search.md) · [训练启动条件](#training)
 
-**[第七份规格「Windows 交付复验」](windows-delivery.md)已完成一种正式配置的实机复验。** 本地 `codex/132-integration` 的候选包由 `6cea461` 构建。伊西斯火山口湾 2v2 种子 17 的首局和重开在第 62,095 刻由甲队自然获胜。四席均有采矿和生产，未生产实验级巨像（122）。乙队第五席出局近 20 分钟后，最后一座核心才首次受损。[父规格](https://github.com/QzKING2023/RTS_Demo/issues/132)保留其余七种配置、普通观战与固定批量逐刻对照及多人换边诊断。
+**[普通 Atlas AI 残局追击与持续施压](endgame-pursuit.md)是单独实施的修复。** 本地 `codex/134-integration` 从 `016c623` 接手。协作版本 7 统一了 2v2、3v3 和 4v4 的追击条件。对手正式出局后，空闲陆军可以分区查探，凭队友目视接近剩余核心或通用母厂（108）。[父规格](https://github.com/QzKING2023/RTS_Demo/issues/134)与第七份规格分开验收。
+
+**设计者已认可[第七份规格「Windows 交付复验」](windows-delivery.md)首轮一种正式配置的实机结果。** 本地 `codex/132-integration` 的候选包由 `6cea461` 构建。伊西斯火山口湾 2v2 种子 17 的首局和重开在第 62,095 刻由甲队自然获胜。四席均有采矿和生产，未生产实验级巨像（122）。乙队第五席出局近 20 分钟后，最后一座核心才首次受损。[父规格](https://github.com/QzKING2023/RTS_Demo/issues/132)保留其余七种配置、普通观战与固定批量逐刻对照及多人换边诊断。
 
 **设计者已认可[普通 Atlas AI 战略破局](breakthrough.md)的修复。** 本地 `codex/128-integration` 最后受测代码为 `2f1a9c5`，交接提交为 `13e30c9`。常规攻坚和实验级巨像（122）的自主投资、生产交付与有效命中通过局部检查。升级期间失联后，本席持续补兵，资金不足，未能比较两个隐藏位置下的决策。[父规格](https://github.com/QzKING2023/RTS_Demo/issues/128)和[母厂投资与战果](https://github.com/QzKING2023/RTS_Demo/issues/131)已关闭，保留该项短测失败的记录。
 

@@ -43,7 +43,8 @@ namespace RtsDemo.Tests
 
         static bool RecordManeuver(AtlasTacticalReason reason) => reason is
             AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors or
-            AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or AtlasTacticalReason.PursueStronghold or
+            AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or
+            AtlasTacticalReason.PursueStronghold or AtlasTacticalReason.LastSeen or
             AtlasTacticalReason.ColossusAdvance or AtlasTacticalReason.EscortColossus or AtlasTacticalReason.AwaitEscort;
 
         bool OnAssault(in AtlasTacticalOption choice) =>

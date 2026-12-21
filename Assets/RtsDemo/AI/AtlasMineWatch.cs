@@ -15,7 +15,7 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             site = default;
-            if ((d.Memory.Front.Patrol == null && !AtlasSurvivorSearch.Enabled(d)) || d.Memory.Assault.Paused != null ||
+            if ((d.Memory.Front.Patrol == null && !d.OpponentEliminated) || d.Memory.Assault.Paused != null ||
                 d.Members.Exists(x => x.Definition.Identity.Role == TacticalRole.ReconSensor) ||
                 c.Observation.Economy.MassGeneration <= 0 || d.Memory.MineGuards.Count != 0) return default;
             var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0);
@@ -55,7 +55,7 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             var front = d.Memory.Front;
-            bool survivors = AtlasSurvivorSearch.Enabled(d);
+            bool survivors = d.OpponentEliminated;
             // 远处队友发现敌人时，本席仍按分区查探。回防和换路优先于外派。
             if (d.Memory.Assault.Paused != null || !survivors && front.Patrol == null) return;
             if (survivors && (d.HomeAtRisk || d.RecalledHome)) return;
@@ -64,7 +64,7 @@ namespace RtsDemo.AI
                 u.Definition.Identity.Domain == CombatDomain.Land &&
                 u.Definition.Identity.Role != TacticalRole.ReconSensor);
             // 分区查探时，防空车等不能对地作战的成员不抵扣四名后备。
-            int homeGuard = 4;
+            int homeGuard = AtlasFrontReserve.HomeGuard;
             if (survivors)
                 foreach (var unit in reserves)
                     if (!AtlasSiege.LandFighter(c, unit)) homeGuard++;

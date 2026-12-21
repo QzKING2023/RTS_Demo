@@ -76,11 +76,8 @@ namespace RtsDemo.AI
             var previous = d.Memory.PursuedSite;
             d.Memory.PursuedSite = null;
             if (d.HomeAtRisk || d.RecalledHome || d.Memory.Assault.Paused != null) return false;
-            var sites = d.Contacts.FindAll(t => !t.History && t.ObservedTick == c.Tick - 1 &&
-                t.Seat == c.Seat.SeatIndex && (t.Mask & IntelMask.Optical) != 0 && t.Health > 0 &&
-                math.lengthsq(t.Velocity) <= .0001f && !d.Memory.GuardedTargets.Contains(c.Cell(t.Position)) &&
-                c.Catalog.Value.TryGetById(t.UnitId, out var enemy) &&
-                (enemy.Identity.IsCommandCore || enemy.Identity.IsUniversalFactory));
+            var sites = d.Contacts.FindAll(t => t.TryStronghold(c, out _) &&
+                !d.Memory.GuardedTargets.Contains(c.Cell(t.Position)));
             if (sites.Count == 0) return false;
             // 优先打核心。同类目标先看仍在目视的原地点，再按各席自己的位置就近选取。
             var home = c.Center(c.Observation.Home);
@@ -100,8 +97,8 @@ namespace RtsDemo.AI
                     if (move.Reason == AtlasTacticalReason.ReinforceFront) attached++;
                     continue;
                 }
-                if (unit.Id != guard.Id && move.Reason != AtlasTacticalReason.WatchMine &&
-                    AtlasSiege.LandFighter(c, unit)) reserve.Add(unit);
+                // 正在守矿或援助的成员已领命。上轮只是在空矿点巡逻的车仍可参与本轮调度。
+                if (unit.Id != guard.Id && AtlasSiege.LandFighter(c, unit)) reserve.Add(unit);
             }
             int limit = math.min(Maximum - attached, reserve.Count - HomeGuard);
             if (limit <= 0) return false;

@@ -51,13 +51,17 @@ namespace RtsDemo.AI
 
         internal readonly bool StationaryCore(DoctrineContext c) => TryCore(c, out _);
 
-        readonly bool TryCore(DoctrineContext c, out UnitDefinitionBlob core)
+        internal readonly bool TryStronghold(DoctrineContext c, out UnitDefinitionBlob site)
         {
-            core = default;
+            site = default;
             return !History && ObservedTick == c.Tick - 1 && Seat == c.Seat.SeatIndex &&
                 (Mask & IntelMask.Optical) != 0 && Health > 0 && math.lengthsq(Velocity) <= .0001f &&
-                c.Catalog.Value.TryGetById(UnitId, out core) && core.Identity.IsCommandCore;
+                c.Catalog.Value.TryGetById(UnitId, out site) &&
+                (site.Identity.IsCommandCore || site.Identity.IsUniversalFactory);
         }
+
+        readonly bool TryCore(DoctrineContext c, out UnitDefinitionBlob core) =>
+            TryStronghold(c, out core) && core.Identity.IsCommandCore;
 
         internal readonly bool CanFocus(DoctrineContext c, FriendlyUnit unit) =>
             TryCore(c, out var core) &&

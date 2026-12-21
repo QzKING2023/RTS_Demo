@@ -54,6 +54,126 @@ namespace RtsDemo.Tests
         static T[] Rows<T>(CombatTestWorld game) where T : unmanaged, IBufferElementData =>
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
+        static CombatTestWorld Pursuit(float scoutX, out float2 site)
+        {
+            var tanks = new ushort[] { 101 }.Concat(Enumerable.Repeat((ushort)102, 8)).ToArray();
+            var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 101, 113),
+                CombatTestWorld.Funded(1, 4, 21, tanks),
+                CombatTestWorld.Funded(4, 40, 21, 101),
+                CombatTestWorld.Funded(5, 20, 6, 101)
+            }, 48, 28);
+            game.EnableAi(42, 0, 1);
+            game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasEncounterExport.Attach(game.Manager, game.Match);
+
+            // 第一席有侦察车，第二席四辆车在前方，另四辆留在家附近。
+            // 只固定敌方核心的初始驻守命令，不给甲队指定搜索方向或进攻目标。
+            game.Place(game.Units[1], scoutX, 26);
+            for (int i = 0; i < 4; i++) game.Place(game.Units[3 + i], 50, 18 + 4 * i);
+            site = new float2(82.5f, 26);
+            Station(game, game.Units.Length - 1, site);
+            game.Kill(game.Units.Length - 2);
+            game.StepFull(15);
+            game.StepAiFull();
+            return game;
+        }
+
+        [Test]
+        public void LosingTheAlliedScoutSendsOnePursuerToCheckOnlyTheLastObservedSite()
+        {
+            using var game = Pursuit(66, out var site);
+            var column = Rows<AtlasTacticalDecision>(game)
+                .Where(o => o.Reason == AtlasTacticalReason.PursueStronghold).Select(o => o.Actor).ToArray();
+            Assert.That(column, Has.Length.AtLeast(2));
+            game.Kill(1);
+            Station(game, game.Units.Length - 1, new float2(154, 82));
+            while (game.State.Tick < 31) game.StepAiFull();
+            var orders = Rows<AtlasTacticalDecision>(game).Where(o => o.Seat == 1).ToArray();
+            var check = orders.Single(o => o.Reason == AtlasTacticalReason.LastSeen);
+            Assert.That(check.Task, Is.EqualTo(AtlasTacticalTask.Investigate));
+            Assert.That(column, Does.Contain(check.Actor));
+            Assert.That(check.Choice.Observation.History, Is.True);
+            Assert.That(check.Choice.Observation.UnitId, Is.Zero);
+            Assert.That(check.Choice.Observation.Position, Is.EqualTo(site));
+            Assert.That(check.Command.GoalCell, Is.EqualTo((int2)math.floor(site / game.Map.CellSize)));
+            Assert.That(orders.Any(o => o.Command.FocusVisibleCore ||
+                o.Reason == AtlasTacticalReason.PursueStronghold), Is.False);
+            Assert.That(orders.Count(o => o.Task == AtlasTacticalTask.Hold), Is.AtLeast(4));
+
+            while (game.State.Tick < 46) game.StepAiFull();
+            var next = Rows<AtlasTacticalDecision>(game).Single(o => o.Actor == check.Actor);
+            Assert.That(next.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
+            Assert.That(math.distance(next.Position, site), Is.LessThan(math.distance(check.Position, site)));
+        }
+
+        [Test]
+        public void ASearchingAllyRevealsTheSurvivorAndTanksWithoutTheirOwnScoutHitTheCore()
+        {
+            using var game = Pursuit(54, out var site);
+            uint core = game.Manager.GetComponentData<SimId>(game.Units[^1]).Value;
+            Assert.That(Rows<AtlasTacticalObservation>(game), Is.Empty);
+            var scout = Rows<AtlasTacticalDecision>(game).Single(d => d.Seat == 0);
+            Assert.That(scout.Reason, Is.EqualTo(AtlasTacticalReason.SearchSurvivors));
+            Assert.That(scout.Command.HasGoal, Is.True);
+
+            uint radar = 0, sight = 0, departing = 0;
+            var column = new Dictionary<uint, float>();
+            var shells = new HashSet<uint>();
+            while (game.State.Tick < 15 * MatchState.TickRate)
+            {
+                game.StepAiFull();
+                foreach (var contact in Rows<AtlasTacticalObservation>(game))
+                {
+                    if (contact.Seat != 1 || contact.History || math.any(contact.Position != site)) continue;
+                    if ((contact.Mask & IntelMask.Optical) == 0)
+                    {
+                        if (radar == 0 && (contact.Mask & IntelMask.Radar) != 0) radar = contact.ObservedTick;
+                    }
+                    else if (sight == 0)
+                    {
+                        sight = contact.ObservedTick;
+                        Assert.That(math.distance(game.Pose(1).Position, site),
+                            Is.LessThan(math.distance(scout.Position, site)));
+                    }
+                }
+                foreach (var order in Rows<AtlasTacticalDecision>(game))
+                {
+                    if (order.Seat != 1) continue;
+                    if (order.Reason != AtlasTacticalReason.PursueStronghold)
+                    {
+                        column.Remove(order.Actor);
+                        continue;
+                    }
+                    Assert.That(sight, Is.Positive);
+                    Assert.That(order.Choice.Observation.Position, Is.EqualTo(site));
+                    Assert.That(order.Choice.Observation.Mask & IntelMask.Optical, Is.EqualTo(IntelMask.Optical));
+                    Assert.That(order.Choice.Observation.ObservedTick, Is.EqualTo(order.Tick - 1));
+                    Assert.That(order.Command.HasGoal, Is.True);
+                    if (departing == 0) departing = order.Tick;
+                    column.TryAdd(order.Actor, math.distance(order.Position, site));
+                }
+                foreach (var shot in Rows<ProjectileEvidence>(game))
+                {
+                    if (shot.Target != core) continue;
+                    if (shot.Kind == ProjectileEvent.Launch && column.TryGetValue(shot.Source, out float start))
+                    {
+                        Assert.That(math.distance(shot.Origin, site), Is.LessThan(start - game.Map.CellSize));
+                        shells.Add(shot.Shot);
+                    }
+                    if (shot.Kind != ProjectileEvent.Hit || !shells.Contains(shot.Shot) || shot.Damage <= 0) continue;
+                    Assert.That(radar, Is.Positive.And.LessThan(sight));
+                    Assert.That(column.Count, Is.GreaterThanOrEqualTo(2));
+                    TestContext.WriteLine($"第二席第 {radar} 刻收到回波，第 {sight} 刻获得目视，" +
+                        $"第 {departing} 刻开始追击。第 {shot.Tick} 刻，T2 主战坦克（102）的炮弹打掉核心 {shot.Damage} 点生命。");
+                    return;
+                }
+            }
+            Assert.Fail($"未见追击部队命中核心。回波 {radar}，目视 {sight}，出发 {departing}，" +
+                $"接令 {column.Count} 人，向核心开火 {shells.Count} 次。");
+        }
+
         [Test]
         public void ForwardMechsJoinTheMainForceAndFireAtTheCorePastANearerEngineer()
         {
