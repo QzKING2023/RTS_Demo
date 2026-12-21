@@ -21,6 +21,8 @@ namespace RtsDemo.Units
         public float ChassisRadius;
         public UnitSpace Space;
         public FlightProfile Flight;
+        // 只在仿真读取的建筑副本上设置。目录本身不占用低空通道。
+        public bool ReservesLowAir;
         public float3 TurretOffset;
         public UnitCombatStats Combat;
         public WeaponProfile Weapon;

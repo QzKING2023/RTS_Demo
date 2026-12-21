@@ -24,6 +24,9 @@ namespace RtsDemo.Simulation
         public bool Detonated;
         public bool ClearedByElimination;
         public AtlasBuilding Building;
+        public FactoryEgress Egress;
+        public int ExitGroup;
+        public readonly bool LeavingFactory => Egress.ProducerId != 0;
         public MotherMassState Mother;
         public SiphonCystState Cyst;
         public uint InitialDegenerations;

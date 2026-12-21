@@ -22,7 +22,7 @@ namespace RtsDemo.Simulation
     // 同阶直建与逐阶升级的最终性能相同，维修和残骸价值却不同。
     public struct AtlasBuilding : IComponentData
     {
-        // 现阶段使用产线近旁空位交付。与工程兵作业距离分开，产线本身不能外出施工。
+        // 供现有调度器在厂旁选集结点。实际起步位和离厂通路由产线在交付时裁定。
         public const float ExitRange = 8;
         public static float DeliveryRange(in UnitDefinitionBlob actor) =>
             actor.Identity.Faction == Faction.Atlas &&
@@ -39,6 +39,7 @@ namespace RtsDemo.Simulation
         public bool LandingRequested, LandingBlocked;
         public readonly bool IsDeployed => FlightPhase == AtlasFlightPhase.Deployed;
         public readonly bool IsAirborne => FlightPhase == AtlasFlightPhase.Airborne;
+        public readonly bool InVerticalTransit => FlightPhase is AtlasFlightPhase.TakingOff or AtlasFlightPhase.Landing;
         public readonly bool IsSite => SiteOrderId != 0;
 
         internal static AtlasBuilding From(in UnitDefinitionBlob definition, FactoryModuleKind initialModule) => new()
@@ -71,7 +72,30 @@ namespace RtsDemo.Simulation
             return true;
         }
 
-        public static bool QuoteUpgrade(ushort id, TechTier target, out float mass, out float energy, out float work)
+        // 三项分别为追加物质、能量和工作量。专精不改变已完成的阶梯。
+        internal static float3 SpecializationCost(AtlasCoreForm form, TechTier tier)
+        {
+            if (form == AtlasCoreForm.Fortress)
+                return tier switch
+                {
+                    TechTier.T1 => new float3(240, 800, 60),
+                    TechTier.T2 => new float3(600, 2000, 180),
+                    TechTier.T3 => new float3(1440, 4800, 600),
+                    _ => default
+                };
+            if (form == AtlasCoreForm.Radar)
+                return tier switch
+                {
+                    TechTier.T1 => new float3(120, 400, 40),
+                    TechTier.T2 => new float3(300, 1000, 120),
+                    TechTier.T3 => new float3(720, 2400, 400),
+                    _ => default
+                };
+            return default;
+        }
+
+        public static bool QuoteUpgrade(ushort id, TechTier target, out float mass, out float energy, out float work,
+            AtlasCoreForm form = AtlasCoreForm.Ordinary)
         {
             mass = energy = work = 0;
             if (target != TechTier.T2 && target != TechTier.T3) return false;
@@ -82,6 +106,15 @@ namespace RtsDemo.Simulation
                     mass = second ? 640 : 1400;
                     energy = second ? 2160 : 4800;
                     work = second ? 144 : 720;
+                    if (form != AtlasCoreForm.Ordinary)
+                    {
+                        // 同一座普通基地先专精或先升阶，到达同阶同形态时的累计投入相等。
+                        float3 difference = SpecializationCost(form, target) -
+                            SpecializationCost(form, second ? TechTier.T1 : TechTier.T2);
+                        mass += difference.x;
+                        energy += difference.y;
+                        work += difference.z;
+                    }
                     return true;
                 case 107:
                     mass = second ? 200 : 1200;
@@ -101,16 +134,33 @@ namespace RtsDemo.Simulation
             }
         }
 
-        internal static void ApplyTier(ref UnitDefinitionBlob def)
+        internal static void ApplyTier(ref UnitDefinitionBlob def, AtlasCoreForm form = AtlasCoreForm.Ordinary)
         {
             var tier = def.Identity.Tier;
-            if (tier != TechTier.T2 && tier != TechTier.T3) return;
             bool second = tier == TechTier.T2;
+            if (def.Identity.UnitId == 175)
+            {
+                if (tier == TechTier.T2 || tier == TechTier.T3)
+                {
+                    def.Combat.MaxHealth = second ? 8000 : 19200;
+                    def.Combat.OpticalRange = second ? 22 : 26;
+                    def.Economy.BuildPower = second ? 6 : 20;
+                }
+                if (form == AtlasCoreForm.Fortress)
+                {
+                    def.Combat.MaxHealth = tier == TechTier.T1 ? 4800 : second ? 12000 : 28800;
+                    def.Economy.EnergyUpkeep = tier == TechTier.T1 ? 12 : second ? 48 : 120;
+                }
+                else if (form == AtlasCoreForm.Radar)
+                {
+                    def.Combat.RadarRange = tier == TechTier.T1 ? 96 : second ? 144 : 192;
+                    def.Economy.EnergyUpkeep = tier == TechTier.T1 ? 8 : second ? 36 : 90;
+                }
+                return;
+            }
+            if (tier != TechTier.T2 && tier != TechTier.T3) return;
             switch (def.Identity.UnitId)
             {
-                case 175:
-                    def.Combat.MaxHealth = second ? 8000 : 19200;
-                    break;
                 case 108:
                     def.Combat.MaxHealth = second ? 3000 : 9000;
                     break;
@@ -133,12 +183,28 @@ namespace RtsDemo.Simulation
             def.Economy.BuildPower = second ? 6 : 20;
         }
 
+        // 收拢后保留建筑身份和原有光学，移动只由转移指令驱动。沿用目录的低空随地形飞行曲线。
+        internal static void SetAirborne(ref UnitDefinitionBlob def)
+        {
+            bool core = def.Identity.IsCommandCore;
+            def.Identity.Domain = CombatDomain.Air;
+            def.Space.Band = HeightBand.LowAir;
+            def.Space.BodyHeight = core ? 1.1f : .9f;
+            def.Space.ClearanceAbove = .1f;
+            def.Space.ClearanceBelow = .2f;
+            def.ChassisRadius = core ? 1.4f : 1.1f;
+            def.Combat.MoveSpeed = core ? 1 : 2;
+            def.ReservesLowAir = false;
+        }
+
         public readonly void Apply(ref UnitDefinitionBlob def, UnitIdentity identity)
         {
             def.Identity = identity;
-            BuildingGrid.SetDomain(ref def, identity.Domain == CombatDomain.SeaSurface
-                ? HeightBand.SeaSurface : HeightBand.Ground);
-            ApplyTier(ref def);
+            def.ReservesLowAir = InVerticalTransit;
+            if (IsAirborne) SetAirborne(ref def);
+            else BuildingGrid.SetDomain(ref def, identity.Domain == CombatDomain.SeaSurface
+                    ? HeightBand.SeaSurface : HeightBand.Ground);
+            ApplyTier(ref def, CoreForm);
             def.Combat.MassCost = Mass;
             def.Combat.EnergyCost = Energy;
             def.Combat.BuildTime = Work;
