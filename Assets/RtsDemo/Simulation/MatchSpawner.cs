@@ -21,6 +21,7 @@ namespace RtsDemo.Simulation
             var roster = new List<(UnitDefinitionBlob def, UnitPose pose, UnitSeatTeam owner)>();
             var states = new List<SeatState>();
             var counts = new int[2];
+            float cellSize = map.CellSize;
             foreach (var seat in seats)
             {
                 byte team = Palette.TeamForSeat(seat.SeatIndex);
@@ -39,6 +40,7 @@ namespace RtsDemo.Simulation
                     {
                         float best = float.PositiveInfinity;
                         UnitPose pose = default;
+                        var deployed = def;
                         for (int z = 0; z < map.Size.y; z++)
                         for (int x = 0; x < map.Size.x; x++)
                         {
@@ -48,17 +50,27 @@ namespace RtsDemo.Simulation
                             float2 center = ((float2)cell + .5f) * map.CellSize;
                             var site = UnitPlacement.At(ref map, def, center);
                             if (!site.Allowed) continue;
-                            var candidate = new UnitOccupancy(def, site);
-                            if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose)))) continue;
+                            var placed = def;
+                            if (def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure)
+                            {
+                                var area = BuildingGrid.At(entry.UnitId, site.Center.xz, map.CellSize);
+                                if (!BuildingGrid.FitsDeposit(ref map, entry.UnitId, area)) continue;
+                                BuildingGrid.SetDomain(ref placed, site.Space.Band);
+                            }
+                            else if (AtlasBuilding.IsEngineer(entry.UnitId) && site.TerrainY < map.WaterY)
+                                BuildingGrid.SetDomain(ref placed, HeightBand.SeaSurface);
+                            var candidate = new UnitOccupancy(placed, site);
+                            if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose), cellSize))) continue;
                             best = distance;
                             pose = candidate.Pose;
+                            deployed = placed;
                         }
                         if (!math.isfinite(best)) throw new ArgumentException("Formation does not fit.");
-                        roster.Add((def, pose,
+                        roster.Add((deployed, pose,
                             new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = team }));
                     }
                 }
-                if (state.LiveCores < 1 || (seat.Faction != Faction.Amalgam && state.LiveCores != 1))
+                if (state.LiveCores < 1 || (seat.Faction == Faction.Lattice && state.LiveCores != 1))
                     throw new ArgumentException("Invalid command core count.");
                 states.Add(state);
             }
@@ -70,7 +82,7 @@ namespace RtsDemo.Simulation
             TraversalProfile.Attach(manager, match, ref map, ref catalog);
             if (setup is LargeMatchSetup large)
                 manager.AddComponentData(match, large.Macro);
-            manager.SetComponentData(match, new MatchState { WinningTeam = -1 });
+            manager.SetComponentData(match, new MatchState { WinningTeam = -1, Seed = setup.Seed });
             var buffer = manager.AddBuffer<SeatState>(match);
             foreach (var state in states) buffer.Add(state);
             manager.AddBuffer<Projectile>(match);
@@ -86,10 +98,23 @@ namespace RtsDemo.Simulation
                 var seat = seats[i];
                 ledger.Add(new SeatLedger { SeatIndex = seat.SeatIndex });
                 bool energy = seat.Faction != Faction.Amalgam;
+                bool atlas = seat.Faction == Faction.Atlas;
+                float massCap = atlas ? 0 : seat.MassStorageCap;
+                float energyCap = !atlas && energy ? seat.EnergyStorageCap : 0;
+                if (atlas)
+                {
+                    foreach (var item in roster)
+                    {
+                        if (item.owner.SeatIndex != seat.SeatIndex) continue;
+                        massCap += item.def.Economy.MassStorage;
+                        energyCap += item.def.Economy.EnergyStorage;
+                    }
+                }
                 economies.Add(new SeatEconomy
                 {
                     SeatIndex = seat.SeatIndex, UsesEnergy = energy, MassThrottle = 1,
-                    BaseMassCap = seat.MassStorageCap, BaseEnergyCap = energy ? seat.EnergyStorageCap : 0,
+                    BaseMassCap = atlas ? 0 : massCap, BaseEnergyCap = atlas ? 0 : energyCap,
+                    MassStorageCap = massCap, EnergyStorageCap = energyCap,
                     MassStored = seat.StartingMass, EnergyStored = energy ? seat.StartingEnergy : 0,
                     MotherMassStored = energy ? 0 : states[i].LiveCores * MotherMassRules.InitialMass
                 });
@@ -102,7 +127,7 @@ namespace RtsDemo.Simulation
                 foreach (var item in roster)
                     SimulationUnitFactory.Create(commands,item.def,item.pose,item.owner,++id);
                 commands.Playback(manager);
-                manager.SetComponentData(match,new MatchState { WinningTeam = -1, NextSimId = id });
+                manager.SetComponentData(match,new MatchState { WinningTeam = -1, NextSimId = id, Seed = setup.Seed });
             }
             var group = manager.World.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
             if (group != null) group.Timestep = 1f / MatchState.TickRate;

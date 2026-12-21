@@ -50,6 +50,12 @@ namespace RtsDemo.Simulation
         private SpatialGrid grid, gridTeam0, gridTeam1, movedGrid;
         private BlobAssetReference<MapBlueprintBlob> fieldMap;
 
+        static void SetEngineerSurface(ref MapBlueprintBlob map, ref Body engineer)
+        {
+            if (!MapQuery.TryGetSurfaceHeight(ref map, engineer.Pose.Position, out float ground)) return;
+            BuildingGrid.SetDomain(ref engineer.Def, ground < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
+        }
+
         public void OnCreate(ref SystemState state)
         {
             state.RequireForUpdate<MatchState>();
@@ -104,6 +110,7 @@ namespace RtsDemo.Simulation
             grid.CellSize = map.CellSize;
             grid.MaxRadius = 0;
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
+            var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
             var cysts = SystemAPI.GetComponentLookup<SiphonCystState>(true);
@@ -126,8 +133,16 @@ namespace RtsDemo.Simulation
                     Order = orders[entity], Weapon = weapons[entity],
                     Yaw = yaws[entity]
                 };
+                if (buildings.TryGetComponent(entity, out b.Building))
+                {
+                    b.Building.Apply(ref b.Def, identity.ValueRO);
+                    b.Def.Combat.MassCost += b.Building.UpgradeMass;
+                }
+                else if (AtlasBuilding.IsEngineer(identity.ValueRO.UnitId))
+                    SetEngineerSurface(ref map, ref b);
                 b.StartPosition = b.Pose.Position;
-                b.SensorsOffline = connections.TryGetComponent(entity,out var network) && network.Disconnected ||
+                b.SensorsOffline = b.Building.IsSite ||
+                    connections.TryGetComponent(entity,out var network) && network.Disconnected ||
                     consumers.TryGetComponent(entity,out var energy) &&
                     (energy.Paused || (energy.Stalled && energy.PoweredSeconds <= 0));
                 if (b.IsMother)
@@ -230,6 +245,7 @@ namespace RtsDemo.Simulation
             {
                 var b=bodies[i];
                 if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
+                if (!b.Order.HasGoal && AtlasBuilding.IsEngineer(b.Def.Identity.UnitId)) continue;
                 if(!b.Order.HasGoal && ((controlledMask & (1<<b.Owner.SeatIndex))!=0 || aims[i].Target>=0)) continue;
                 if (scripted)
                 {
@@ -324,6 +340,7 @@ namespace RtsDemo.Simulation
                 if(b.Owner.TeamIndex==0) gridTeam0.Relocate(i,previous,b.Pose.Position);
                 else gridTeam1.Relocate(i,previous,b.Pose.Position);
                 if (parallel || layered) movedGrid.Add(grid.Cell(b.Pose.Position),i);
+                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId)) SetEngineerSurface(ref map, ref b);
                 bodies[i] = b;
             }
             movement.Dispose();
@@ -483,6 +500,8 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[i];
                 poses[b.Entity] = b.Pose;
+                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId))
+                    SystemAPI.SetComponent(b.Entity, b.Def.Identity);
                 if (b.Hp <= 0)
                 {
                     if (losses.IsCreated && !b.ClearedByElimination)
@@ -491,6 +510,7 @@ namespace RtsDemo.Simulation
                             SimId = b.Id, Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
                         });
                     MatchResolution.Convert(ref ecb,b,ledger);
+                    if (buildings.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasBuilding>(b.Entity);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
                     if (SystemAPI.HasComponent<WorkAssignment>(b.Entity)) ecb.RemoveComponent<WorkAssignment>(b.Entity);

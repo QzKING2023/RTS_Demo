@@ -153,7 +153,7 @@ namespace RtsDemo.Presentation
                     return;
                 }
 
-                var setup = new MatchSetup { Seats = (SeatSetup[])matchSetup.Seats.Clone() };
+                var setup = new MatchSetup { Seats = (SeatSetup[])matchSetup.Seats.Clone(), Seed = seed };
                 config.SetSeatsPerTeam(setup.Seats.Length / 2);
                 for (int i = 0; i < config.Seats.Length; i++)
                     config.Seats[i].Enabled = false;

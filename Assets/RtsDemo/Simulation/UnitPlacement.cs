@@ -41,7 +41,9 @@ namespace RtsDemo.Simulation
         }
 
         public static UnitSite At(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 position) =>
-            Sweep(ref map, def, position, position);
+            def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure
+                ? BuildingGrid.Terrain(ref map, def, position)
+                : Sweep(ref map, def, position, position);
 
         public static UnitSite Sweep(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 from, float2 to)
         {

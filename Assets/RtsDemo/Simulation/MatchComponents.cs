@@ -16,11 +16,11 @@ namespace RtsDemo.Simulation
         public float MassStorageCap, EnergyStorageCap, StartingMass, StartingEnergy;
         public StartingUnit[] Loadout;
     }
-    [Serializable] public class MatchSetup { public SeatSetup[] Seats; }
+    [Serializable] public class MatchSetup { public SeatSetup[] Seats; public uint Seed; }
     public struct MatchState : IComponentData
     {
         public const int TickRate = 30;
-        public uint Tick, NextShotId, NextSimId;
+        public uint Tick, NextShotId, NextSimId, Seed;
         public bool Finished;
         public int WinningTeam;
         public readonly double MatchElapsedSeconds => Tick / (double)TickRate;
