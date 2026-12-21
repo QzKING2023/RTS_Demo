@@ -91,10 +91,10 @@ MonoBehaviour:
   DisplayName: Cutter
   Faction: 0
   Domain: 1
-  Role: 1
+  Role: 0
   Tier: 1
   Chassis:
-    ChassisRadius: 0.6
+    ChassisRadius: 0.9
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -106,7 +106,7 @@ MonoBehaviour:
   Space:
     Band: 2
     ExcludedTargetBands: 0
-    BodyHeight: 1.2
+    BodyHeight: 1.4
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
@@ -114,13 +114,13 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 6
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 10
+    MaxHealth: 480
+    MassCost: 180
+    EnergyCost: 600
+    BuildTime: 30
+    OpticalRange: 20
     RadarRange: 0
-    SonarRange: 0
+    SonarRange: 26
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -128,14 +128,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 70
+    Range: 18
+    Speed: 42
+    Gravity: 0
+    Damage: 60
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 1.3089969158172607
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 30
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -160,10 +160,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Engineer
+  m_Name: Amphibious Engineer
   m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
   UnitId: 106
-  DisplayName: Engineer
+  DisplayName: Amphibious Engineer
   Faction: 0
   Domain: 0
   Role: 0
@@ -175,7 +175,7 @@ MonoBehaviour:
     IsUniversalFactory: 0
     Hover: 0
     IsColonizerPod: 0
-    IsAmphibious: 0
+    IsAmphibious: 1
     IsSiphonCyst: 0
     NodeKind: 0
   Space:
@@ -244,7 +244,7 @@ MonoBehaviour:
   Role: 2
   Tier: 2
   Chassis:
-    ChassisRadius: 0.75
+    ChassisRadius: 0.9
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -256,19 +256,19 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.5
+    BodyHeight: 1.8
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 560
-    MassCost: 140
-    EnergyCost: 480
-    BuildTime: 12
-    OpticalRange: 10
+    MoveSpeed: 3.5
+    MaxHealth: 800
+    MassCost: 750
+    EnergyCost: 2700
+    BuildTime: 225
+    OpticalRange: 16
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -278,14 +278,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 2
     EnergyPerShot: 0
-    Range: 26
-    Speed: 32
+    Range: 48
+    Speed: 34
     Gravity: 16
-    Damage: 95
-    SplashRadius: 0
-    TurnRate: 6
+    Damage: 540
+    SplashRadius: 2.2
+    TurnRate: 0.9599310755729675
     MuzzleHeight: 0.7
-    ReloadTicks: 30
+    ReloadTicks: 108
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -394,7 +394,7 @@ MonoBehaviour:
   Role: 4
   Tier: 1
   Chassis:
-    ChassisRadius: 0.6
+    ChassisRadius: 0.55
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -413,12 +413,12 @@ MonoBehaviour:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 7
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 10
+    MoveSpeed: 16
+    MaxHealth: 100
+    MassCost: 120
+    EnergyCost: 400
+    BuildTime: 20
+    OpticalRange: 20
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -429,13 +429,13 @@ MonoBehaviour:
     Mode: 1
     EnergyPerShot: 0
     Range: 16
-    Speed: 18
+    Speed: 80
     Gravity: 0
-    Damage: 95
+    Damage: 30
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 2.6179938316345215
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 12
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -481,111 +481,36 @@ MonoBehaviour:
   Space:
     Band: 4
     ExcludedTargetBands: 0
-    BodyHeight: 0.6
+    BodyHeight: 0.9
     ClearanceAbove: 0.1
     ClearanceBelow: 0.2
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 7
-    MaxHealth: 1260
-    MassCost: 315
-    EnergyCost: 1080
-    BuildTime: 18
-    OpticalRange: 18
-    RadarRange: 26
+    MoveSpeed: 20
+    MaxHealth: 1320
+    MassCost: 1080
+    EnergyCost: 3600
+    BuildTime: 600
+    OpticalRange: 60
+    RadarRange: 110
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 3
+    TargetDomains: 0
     Waterborne: 0
-    Mode: 1
+    Mode: 0
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 25
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
     SplashRadius: 0
-    TurnRate: 6
-    MuzzleHeight: 0.7
-    ReloadTicks: 18
-  Economy:
-    BuildPower: 0
-    WorkRange: 0
-    ReclaimRate: 0
-    ExtractionRate: 0
-    EnergyGeneration: 0
-    MassStorage: 0
-    EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
-  WreckageFraction: 0.5
---- !u!114 &-6676496292621875483
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Broadside
-  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 103
-  DisplayName: Broadside
-  Faction: 0
-  Domain: 1
-  Role: 2
-  Tier: 3
-  Chassis:
-    ChassisRadius: 0.9
-    IsCommandCore: 0
-    IsStructure: 0
-    IsUniversalFactory: 0
-    Hover: 0
-    IsColonizerPod: 0
-    IsAmphibious: 0
-    IsSiphonCyst: 0
-    NodeKind: 0
-  Space:
-    Band: 2
-    ExcludedTargetBands: 0
-    BodyHeight: 1.8
-    ClearanceAbove: 0
-    ClearanceBelow: 0
-  Turret:
-    HasTurret: 1
-    TurretOffset: {x: 0, y: 0.12, z: 0.03}
-  Combat:
-    MoveSpeed: 4
-    MaxHealth: 1260
-    MassCost: 315
-    EnergyCost: 1080
-    BuildTime: 18
-    OpticalRange: 10
-    RadarRange: 0
-    SonarRange: 0
-    DetonationDamage: 0
-    DetonationRadius: 0
-  Weapon:
-    TargetDomains: 3
-    Waterborne: 0
-    Mode: 2
-    EnergyPerShot: 0
-    Range: 16
-    Speed: 18
-    Gravity: 16
-    Damage: 95
-    SplashRadius: 0
-    TurnRate: 6
-    MuzzleHeight: 0.7
-    ReloadTicks: 18
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -619,7 +544,7 @@ MonoBehaviour:
   Role: 3
   Tier: 3
   Chassis:
-    ChassisRadius: 0.9
+    ChassisRadius: 2.3
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -631,19 +556,19 @@ MonoBehaviour:
   Space:
     Band: 2
     ExcludedTargetBands: 0
-    BodyHeight: 1.8
+    BodyHeight: 2.8
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 1260
-    MassCost: 315
-    EnergyCost: 1080
-    BuildTime: 18
-    OpticalRange: 10
+    MoveSpeed: 3
+    MaxHealth: 30000
+    MassCost: 6480
+    EnergyCost: 21600
+    BuildTime: 3600
+    OpticalRange: 30
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -653,14 +578,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 120
+    Range: 46
+    Speed: 80
+    Gravity: 0
+    Damage: 6400
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 0.4363323152065277
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 60
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -939,8 +864,8 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
     MoveSpeed: 0
-    MaxHealth: 140
-    MassCost: 35
+    MaxHealth: 350
+    MassCost: 36
     EnergyCost: 120
     BuildTime: 6
     OpticalRange: 10
@@ -962,7 +887,7 @@ MonoBehaviour:
     MuzzleHeight: 0
     ReloadTicks: 0
   Economy:
-    BuildPower: 0
+    BuildPower: 2
     WorkRange: 0
     ReclaimRate: 0
     ExtractionRate: 4
@@ -1050,81 +975,6 @@ MonoBehaviour:
     ShieldRecharge: 0
     ShieldCooldownTicks: 0
   WreckageFraction: 0.5
---- !u!114 &-3572962537110527001
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Commander
-  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 101
-  DisplayName: Commander
-  Faction: 0
-  Domain: 0
-  Role: 0
-  Tier: 4
-  Chassis:
-    ChassisRadius: 1.3
-    IsCommandCore: 1
-    IsStructure: 0
-    IsUniversalFactory: 0
-    Hover: 0
-    IsColonizerPod: 0
-    IsAmphibious: 0
-    IsSiphonCyst: 0
-    NodeKind: 0
-  Space:
-    Band: 1
-    ExcludedTargetBands: 0
-    BodyHeight: 2.6
-    ClearanceAbove: 0
-    ClearanceBelow: 0
-  Turret:
-    HasTurret: 1
-    TurretOffset: {x: 0, y: 0.12, z: 0.03}
-  Combat:
-    MoveSpeed: 1.5
-    MaxHealth: 2240
-    MassCost: 560
-    EnergyCost: 1920
-    BuildTime: 24
-    OpticalRange: 10
-    RadarRange: 26
-    SonarRange: 0
-    DetonationDamage: 450
-    DetonationRadius: 7
-  Weapon:
-    TargetDomains: 3
-    Waterborne: 0
-    Mode: 1
-    EnergyPerShot: 0
-    Range: 16
-    Speed: 18
-    Gravity: 16
-    Damage: 95
-    SplashRadius: 0
-    TurnRate: 6
-    MuzzleHeight: 0.7
-    ReloadTicks: 18
-  Economy:
-    BuildPower: 2
-    WorkRange: 10
-    ReclaimRate: 0
-    ExtractionRate: 0
-    EnergyGeneration: 0
-    MassStorage: 0
-    EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
-  WreckageFraction: 0.5
 --- !u!114 &-3434929793775816286
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1141,10 +991,10 @@ MonoBehaviour:
   DisplayName: Bastion
   Faction: 0
   Domain: 0
-  Role: 3
+  Role: 0
   Tier: 2
   Chassis:
-    ChassisRadius: 0.75
+    ChassisRadius: 0.85
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -1156,7 +1006,7 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.5
+    BodyHeight: 1.6
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
@@ -1164,11 +1014,11 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 4
-    MaxHealth: 560
-    MassCost: 140
-    EnergyCost: 480
-    BuildTime: 12
-    OpticalRange: 10
+    MaxHealth: 1600
+    MassCost: 600
+    EnergyCost: 2160
+    BuildTime: 180
+    OpticalRange: 21
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -1176,16 +1026,16 @@ MonoBehaviour:
   Weapon:
     TargetDomains: 3
     Waterborne: 0
-    Mode: 2
+    Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 18
-    Gravity: 16
-    Damage: 95
-    SplashRadius: 2
-    TurnRate: 6
+    Range: 19
+    Speed: 46
+    Gravity: 0
+    Damage: 240
+    SplashRadius: 0
+    TurnRate: 1.919862151145935
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 36
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1239,7 +1089,7 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
     MoveSpeed: 0
-    MaxHealth: 140
+    MaxHealth: 280
     MassCost: 35
     EnergyCost: 120
     BuildTime: 6
@@ -1291,10 +1141,10 @@ MonoBehaviour:
   DisplayName: Undertow
   Faction: 0
   Domain: 2
-  Role: 5
+  Role: 1
   Tier: 3
   Chassis:
-    ChassisRadius: 0.9
+    ChassisRadius: 1.1
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -1313,14 +1163,14 @@ MonoBehaviour:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 1260
-    MassCost: 315
-    EnergyCost: 1080
-    BuildTime: 18
-    OpticalRange: 10
+    MoveSpeed: 7.5
+    MaxHealth: 6600
+    MassCost: 2700
+    EnergyCost: 9000
+    BuildTime: 1500
+    OpticalRange: 24
     RadarRange: 0
-    SonarRange: 20
+    SonarRange: 44
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -1328,14 +1178,14 @@ MonoBehaviour:
     Waterborne: 1
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 22
+    Range: 24
+    Speed: 38
     Gravity: 0
-    Damage: 120
+    Damage: 2600
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 1.0471975803375244
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 90
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1388,12 +1238,12 @@ MonoBehaviour:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 10
+    MoveSpeed: 5
+    MaxHealth: 280
+    MassCost: 120
+    EnergyCost: 400
+    BuildTime: 20
+    OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -1404,13 +1254,13 @@ MonoBehaviour:
     Mode: 1
     EnergyPerShot: 0
     Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 70
+    Speed: 40
+    Gravity: 0
+    Damage: 40
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 2.6179938316345215
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 30
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1444,7 +1294,7 @@ MonoBehaviour:
   Role: 6
   Tier: 1
   Chassis:
-    ChassisRadius: 0.6
+    ChassisRadius: 0.4
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -1456,36 +1306,36 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.2
+    BodyHeight: 0.9
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 18
-    RadarRange: 26
+    MoveSpeed: 8
+    MaxHealth: 70
+    MassCost: 60
+    EnergyCost: 200
+    BuildTime: 10
+    OpticalRange: 30
+    RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 3
+    TargetDomains: 0
     Waterborne: 0
-    Mode: 1
+    Mode: 0
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 25
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
     SplashRadius: 0
-    TurnRate: 6
-    MuzzleHeight: 0.7
-    ReloadTicks: 18
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1963,18 +1813,14 @@ MonoBehaviour:
   m_Name: DefaultUnitCatalog
   m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitCatalogAsset
   Definitions:
-  - {fileID: -3572962537110527001}
   - {fileID: -3434929793775816286}
-  - {fileID: -6676496292621875483}
   - {fileID: 3028164243120020127}
   - {fileID: -7392422358907712225}
   - {fileID: -8152696925334328140}
   - {fileID: -4052022022186433642}
   - {fileID: 2519037342331326427}
   - {fileID: -3253411172767856953}
-  - {fileID: 6378544248564021899}
   - {fileID: -3243965086000676782}
-  - {fileID: 1907429850556192087}
   - {fileID: -2997779059073490415}
   - {fileID: -8477330528489968755}
   - {fileID: -7678566575186308626}
@@ -1985,6 +1831,59 @@ MonoBehaviour:
   - {fileID: -3252677154221427493}
   - {fileID: -6982625540763085621}
   - {fileID: 3754187635937326182}
+  - {fileID: 8900100000000000123}
+  - {fileID: 8900100000000000124}
+  - {fileID: 8900100000000000125}
+  - {fileID: 8900100000000000126}
+  - {fileID: 8900100000000000127}
+  - {fileID: 8900100000000000128}
+  - {fileID: 8900100000000000129}
+  - {fileID: 8900100000000000130}
+  - {fileID: 8900100000000000131}
+  - {fileID: 8900100000000000132}
+  - {fileID: 8900100000000000133}
+  - {fileID: 8900100000000000134}
+  - {fileID: 8900100000000000135}
+  - {fileID: 8900100000000000136}
+  - {fileID: 8900100000000000137}
+  - {fileID: 8900100000000000138}
+  - {fileID: 8900100000000000139}
+  - {fileID: 8900100000000000140}
+  - {fileID: 8900100000000000141}
+  - {fileID: 8900100000000000142}
+  - {fileID: 8900100000000000143}
+  - {fileID: 8900100000000000144}
+  - {fileID: 8900100000000000145}
+  - {fileID: 8900100000000000146}
+  - {fileID: 8900100000000000147}
+  - {fileID: 8900100000000000148}
+  - {fileID: 8900100000000000149}
+  - {fileID: 8900100000000000150}
+  - {fileID: 8900100000000000151}
+  - {fileID: 8900100000000000152}
+  - {fileID: 8900100000000000153}
+  - {fileID: 8900100000000000154}
+  - {fileID: 8900100000000000155}
+  - {fileID: 8900100000000000156}
+  - {fileID: 8900100000000000157}
+  - {fileID: 8900100000000000158}
+  - {fileID: 8900100000000000159}
+  - {fileID: 8900100000000000160}
+  - {fileID: 8900100000000000161}
+  - {fileID: 8900100000000000162}
+  - {fileID: 8900100000000000163}
+  - {fileID: 8900100000000000164}
+  - {fileID: 8900100000000000165}
+  - {fileID: 8900100000000000166}
+  - {fileID: 8900100000000000167}
+  - {fileID: 8900100000000000168}
+  - {fileID: 8900100000000000169}
+  - {fileID: 8900100000000000170}
+  - {fileID: 8900100000000000171}
+  - {fileID: 8900100000000000172}
+  - {fileID: 8900100000000000173}
+  - {fileID: 8900100000000000174}
+  - {fileID: 8900100000000000175}
   - {fileID: 8132576051966000290}
   - {fileID: -5227121015125347947}
   - {fileID: 127713456829097176}
@@ -2069,81 +1968,6 @@ MonoBehaviour:
     Speed: 18
     Gravity: 0
     Damage: 95
-    SplashRadius: 0
-    TurnRate: 6
-    MuzzleHeight: 0.7
-    ReloadTicks: 18
-  Economy:
-    BuildPower: 0
-    WorkRange: 0
-    ReclaimRate: 0
-    ExtractionRate: 0
-    EnergyGeneration: 0
-    MassStorage: 0
-    EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
-  WreckageFraction: 0.5
---- !u!114 &1907429850556192087
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Outrider
-  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 112
-  DisplayName: Outrider
-  Faction: 0
-  Domain: 0
-  Role: 1
-  Tier: 1
-  Chassis:
-    ChassisRadius: 0.6
-    IsCommandCore: 0
-    IsStructure: 0
-    IsUniversalFactory: 0
-    Hover: 0
-    IsColonizerPod: 0
-    IsAmphibious: 0
-    IsSiphonCyst: 0
-    NodeKind: 0
-  Space:
-    Band: 1
-    ExcludedTargetBands: 0
-    BodyHeight: 1.2
-    ClearanceAbove: 0
-    ClearanceBelow: 0
-  Turret:
-    HasTurret: 1
-    TurretOffset: {x: 0, y: 0.12, z: 0.03}
-  Combat:
-    MoveSpeed: 6
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 10
-    RadarRange: 0
-    SonarRange: 0
-    DetonationDamage: 0
-    DetonationRadius: 0
-  Weapon:
-    TargetDomains: 3
-    Waterborne: 0
-    Mode: 1
-    EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 70
     SplashRadius: 0
     TurnRate: 6
     MuzzleHeight: 0.7
@@ -2256,7 +2080,7 @@ MonoBehaviour:
   Role: 0
   Tier: 1
   Chassis:
-    ChassisRadius: 0.6
+    ChassisRadius: 2
     IsCommandCore: 0
     IsStructure: 1
     IsUniversalFactory: 1
@@ -2268,7 +2092,7 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.2
+    BodyHeight: 4
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
@@ -2276,10 +2100,10 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
     MoveSpeed: 0
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
+    MaxHealth: 1000
+    MassCost: 90
+    EnergyCost: 300
+    BuildTime: 15
     OpticalRange: 10
     RadarRange: 0
     SonarRange: 0
@@ -2300,7 +2124,7 @@ MonoBehaviour:
     ReloadTicks: 0
   Economy:
     BuildPower: 2
-    WorkRange: 12
+    WorkRange: 0
     ReclaimRate: 0
     ExtractionRate: 0
     EnergyGeneration: 0
@@ -2403,10 +2227,10 @@ MonoBehaviour:
   DisplayName: Sounder
   Faction: 0
   Domain: 2
-  Role: 5
+  Role: 1
   Tier: 2
   Chassis:
-    ChassisRadius: 0.75
+    ChassisRadius: 0.85
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -2425,14 +2249,14 @@ MonoBehaviour:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 560
-    MassCost: 140
-    EnergyCost: 480
-    BuildTime: 12
-    OpticalRange: 10
+    MoveSpeed: 7
+    MaxHealth: 1500
+    MassCost: 750
+    EnergyCost: 2700
+    BuildTime: 225
+    OpticalRange: 18
     RadarRange: 0
-    SonarRange: 20
+    SonarRange: 32
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -2440,14 +2264,14 @@ MonoBehaviour:
     Waterborne: 1
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 18
+    Range: 18
+    Speed: 30
     Gravity: 0
-    Damage: 95
+    Damage: 600
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 1.3089969158172607
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 90
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2556,7 +2380,7 @@ MonoBehaviour:
   Role: 3
   Tier: 4
   Chassis:
-    ChassisRadius: 2
+    ChassisRadius: 4
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -2568,19 +2392,19 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 4
+    BodyHeight: 8
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 2
-    MaxHealth: 4480
-    MassCost: 560
-    EnergyCost: 1920
-    BuildTime: 24
-    OpticalRange: 10
+    MoveSpeed: 1.6
+    MaxHealth: 180000
+    MassCost: 43200
+    EnergyCost: 144000
+    BuildTime: 24000
+    OpticalRange: 32
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -2590,14 +2414,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 22
-    Speed: 32
-    Gravity: 16
-    Damage: 145
-    SplashRadius: 2
-    TurnRate: 6
+    Range: 56
+    Speed: 60
+    Gravity: 0
+    Damage: 1800
+    SplashRadius: 0
+    TurnRate: 0.6283185482025146
     MuzzleHeight: 0.7
-    ReloadTicks: 30
+    ReloadTicks: 72
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2912,81 +2736,6 @@ MonoBehaviour:
     ShieldRecharge: 0
     ShieldCooldownTicks: 0
   WreckageFraction: 0.5
---- !u!114 &6378544248564021899
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
-  m_Name: Shield Generator
-  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
-  UnitId: 110
-  DisplayName: Shield Generator
-  Faction: 0
-  Domain: 0
-  Role: 0
-  Tier: 1
-  Chassis:
-    ChassisRadius: 0.6
-    IsCommandCore: 0
-    IsStructure: 1
-    IsUniversalFactory: 0
-    Hover: 0
-    IsColonizerPod: 0
-    IsAmphibious: 0
-    IsSiphonCyst: 0
-    NodeKind: 0
-  Space:
-    Band: 1
-    ExcludedTargetBands: 0
-    BodyHeight: 1.2
-    ClearanceAbove: 0
-    ClearanceBelow: 0
-  Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
-  Combat:
-    MoveSpeed: 0
-    MaxHealth: 140
-    MassCost: 35
-    EnergyCost: 120
-    BuildTime: 6
-    OpticalRange: 10
-    RadarRange: 0
-    SonarRange: 0
-    DetonationDamage: 0
-    DetonationRadius: 0
-  Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
-    EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
-  Economy:
-    BuildPower: 0
-    WorkRange: 0
-    ReclaimRate: 0
-    ExtractionRate: 0
-    EnergyGeneration: 0
-    MassStorage: 0
-    EnergyStorage: 0
-    EnergyUpkeep: 10
-    ShieldRadius: 8
-    ShieldHealth: 300
-    ShieldRecharge: 60
-    ShieldCooldownTicks: 90
-  WreckageFraction: 0.5
 --- !u!114 &6704042756376977256
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3018,19 +2767,19 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.5
+    BodyHeight: 1.7
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 560
-    MassCost: 140
-    EnergyCost: 480
-    BuildTime: 12
-    OpticalRange: 10
+    MoveSpeed: 4.5
+    MaxHealth: 950
+    MassCost: 450
+    EnergyCost: 1620
+    BuildTime: 135
+    OpticalRange: 21
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -3040,14 +2789,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
+    Range: 24
+    Speed: 80
     Gravity: 0
-    Damage: 95
-    SplashRadius: 0
-    TurnRate: 6
+    Damage: 78
+    SplashRadius: 1.5
+    TurnRate: 3.665191411972046
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 9
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3306,7 +3055,7 @@ MonoBehaviour:
   Role: 3
   Tier: 3
   Chassis:
-    ChassisRadius: 0.9
+    ChassisRadius: 1.45
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -3318,19 +3067,19 @@ MonoBehaviour:
   Space:
     Band: 1
     ExcludedTargetBands: 0
-    BodyHeight: 1.8
+    BodyHeight: 4
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 1260
-    MassCost: 315
-    EnergyCost: 1080
-    BuildTime: 18
-    OpticalRange: 10
+    MoveSpeed: 2
+    MaxHealth: 8500
+    MassCost: 2160
+    EnergyCost: 7200
+    BuildTime: 1200
+    OpticalRange: 22
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -3340,14 +3089,14 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 32
-    Gravity: 16
-    Damage: 120
+    Range: 36
+    Speed: 38
+    Gravity: 0
+    Damage: 3600
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 0.7853981852531433
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 150
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3378,10 +3127,10 @@ MonoBehaviour:
   DisplayName: Depthguard
   Faction: 0
   Domain: 1
-  Role: 5
+  Role: 0
   Tier: 2
   Chassis:
-    ChassisRadius: 0.75
+    ChassisRadius: 1.2
     IsCommandCore: 0
     IsStructure: 0
     IsUniversalFactory: 0
@@ -3393,36 +3142,36 @@ MonoBehaviour:
   Space:
     Band: 2
     ExcludedTargetBands: 0
-    BodyHeight: 1.5
+    BodyHeight: 1.8
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
-    MoveSpeed: 4
-    MaxHealth: 560
-    MassCost: 140
-    EnergyCost: 480
-    BuildTime: 12
-    OpticalRange: 10
-    RadarRange: 0
-    SonarRange: 20
+    MoveSpeed: 5.5
+    MaxHealth: 2800
+    MassCost: 900
+    EnergyCost: 3240
+    BuildTime: 270
+    OpticalRange: 24
+    RadarRange: 60
+    SonarRange: 36
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 6
-    Waterborne: 1
+    TargetDomains: 3
+    Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 16
-    Speed: 22
+    Range: 23
+    Speed: 55
     Gravity: 0
-    Damage: 95
+    Damage: 340
     SplashRadius: 0
-    TurnRate: 6
+    TurnRate: 1.0471975803375244
     MuzzleHeight: 0.7
-    ReloadTicks: 18
+    ReloadTicks: 30
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3731,6 +3480,3981 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000123
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Lobber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 123
+  DisplayName: Lobber
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.65
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.3
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 140
+    MassCost: 150
+    EnergyCost: 500
+    BuildTime: 25
+    OpticalRange: 14
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000124
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Skipper
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 124
+  DisplayName: Skipper
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.55
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 5.5
+    MaxHealth: 175
+    MassCost: 90
+    EnergyCost: 300
+    BuildTime: 15
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Vanguard
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 125
+  DisplayName: Vanguard
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.15
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 3.5
+    MaxHealth: 6400
+    MassCost: 2160
+    EnergyCost: 7200
+    BuildTime: 1200
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Anvil
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 126
+  DisplayName: Anvil
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.25
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 2.8
+    MaxHealth: 3200
+    MassCost: 2700
+    EnergyCost: 9000
+    BuildTime: 1500
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000127
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Canopy
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 127
+  DisplayName: Canopy
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.1
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 3.8
+    MaxHealth: 3800
+    MassCost: 1620
+    EnergyCost: 5400
+    BuildTime: 900
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Light Bomber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 128
+  DisplayName: Light Bomber
+  Faction: 0
+  Domain: 3
+  Role: 1
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 0.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 10
+    MaxHealth: 120
+    MassCost: 150
+    EnergyCost: 500
+    BuildTime: 25
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000129
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Light Transport
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 129
+  DisplayName: Light Transport
+  Faction: 0
+  Domain: 3
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.9
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.1
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 10
+    MaxHealth: 180
+    MassCost: 150
+    EnergyCost: 500
+    BuildTime: 25
+    OpticalRange: 16
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000130
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Scout Plane
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 130
+  DisplayName: Scout Plane
+  Faction: 0
+  Domain: 3
+  Role: 6
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.45
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 0.5
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 15
+    MaxHealth: 55
+    MassCost: 60
+    EnergyCost: 200
+    BuildTime: 10
+    OpticalRange: 42
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000131
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Fighter
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 131
+  DisplayName: Fighter
+  Faction: 0
+  Domain: 3
+  Role: 4
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.75
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 4
+    ExcludedTargetBands: 0
+    BodyHeight: 0.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 19
+    MaxHealth: 560
+    MassCost: 600
+    EnergyCost: 2160
+    BuildTime: 180
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000132
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Tactical Bomber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 132
+  DisplayName: Tactical Bomber
+  Faction: 0
+  Domain: 3
+  Role: 1
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 4
+    ExcludedTargetBands: 0
+    BodyHeight: 1
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 12
+    MaxHealth: 680
+    MassCost: 750
+    EnergyCost: 2700
+    BuildTime: 225
+    OpticalRange: 21
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000133
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Transport
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 133
+  DisplayName: Transport
+  Faction: 0
+  Domain: 3
+  Role: 0
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.25
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.4
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 11
+    MaxHealth: 1200
+    MassCost: 900
+    EnergyCost: 3240
+    BuildTime: 270
+    OpticalRange: 19
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000134
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Advanced Scout Plane
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 134
+  DisplayName: Advanced Scout Plane
+  Faction: 0
+  Domain: 3
+  Role: 6
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.7
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 4
+    ExcludedTargetBands: 0
+    BodyHeight: 0.7
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 17
+    MaxHealth: 320
+    MassCost: 300
+    EnergyCost: 1080
+    BuildTime: 90
+    OpticalRange: 50
+    RadarRange: 80
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Gunship
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 135
+  DisplayName: Gunship
+  Faction: 0
+  Domain: 3
+  Role: 1
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.95
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.1
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 8
+    MaxHealth: 480
+    MassCost: 750
+    EnergyCost: 2700
+    BuildTime: 225
+    OpticalRange: 21
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Torpedo Bomber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 136
+  DisplayName: Torpedo Bomber
+  Faction: 0
+  Domain: 3
+  Role: 5
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.95
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 0.9
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 13
+    MaxHealth: 620
+    MassCost: 750
+    EnergyCost: 2700
+    BuildTime: 225
+    OpticalRange: 22
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000137
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Air Superiority Fighter
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 137
+  DisplayName: Air Superiority Fighter
+  Faction: 0
+  Domain: 3
+  Role: 4
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.95
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 4
+    ExcludedTargetBands: 0
+    BodyHeight: 1
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 22
+    MaxHealth: 2300
+    MassCost: 2160
+    EnergyCost: 7200
+    BuildTime: 1200
+    OpticalRange: 28
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000138
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Strategic Bomber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 138
+  DisplayName: Strategic Bomber
+  Faction: 0
+  Domain: 3
+  Role: 1
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.35
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 4
+    ExcludedTargetBands: 0
+    BodyHeight: 1.3
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 13
+    MaxHealth: 2700
+    MassCost: 2700
+    EnergyCost: 9000
+    BuildTime: 1500
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000139
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Transport
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 139
+  DisplayName: Heavy Transport
+  Faction: 0
+  Domain: 3
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.65
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.8
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 12
+    MaxHealth: 4800
+    MassCost: 3240
+    EnergyCost: 10800
+    BuildTime: 1800
+    OpticalRange: 22
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000140
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Gunship
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 140
+  DisplayName: Heavy Gunship
+  Faction: 0
+  Domain: 3
+  Role: 1
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.2
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.4
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 9
+    MaxHealth: 1950
+    MassCost: 2700
+    EnergyCost: 9000
+    BuildTime: 1500
+    OpticalRange: 25
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000141
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Torpedo Bomber
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 141
+  DisplayName: Heavy Torpedo Bomber
+  Faction: 0
+  Domain: 3
+  Role: 5
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.2
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 3
+    ExcludedTargetBands: 0
+    BodyHeight: 1.1
+    ClearanceAbove: 0.1
+    ClearanceBelow: 0.2
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 15
+    MaxHealth: 2550
+    MassCost: 2700
+    EnergyCost: 9000
+    BuildTime: 1500
+    OpticalRange: 26
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000142
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Destroyer
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 142
+  DisplayName: Heavy Destroyer
+  Faction: 0
+  Domain: 1
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.6
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 2
+    ExcludedTargetBands: 0
+    BodyHeight: 2.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 5
+    MaxHealth: 12000
+    MassCost: 3240
+    EnergyCost: 10800
+    BuildTime: 1800
+    OpticalRange: 28
+    RadarRange: 84
+    SonarRange: 48
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000143
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Aircraft Carrier
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 143
+  DisplayName: Aircraft Carrier
+  Faction: 0
+  Domain: 1
+  Role: 4
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.7
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 2
+    ExcludedTargetBands: 0
+    BodyHeight: 2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 3400
+    MassCost: 1350
+    EnergyCost: 4860
+    BuildTime: 405
+    OpticalRange: 30
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000144
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Aircraft Carrier
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 144
+  DisplayName: Heavy Aircraft Carrier
+  Faction: 0
+  Domain: 1
+  Role: 4
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2.1
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 2
+    ExcludedTargetBands: 0
+    BodyHeight: 2.5
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 3.5
+    MaxHealth: 15000
+    MassCost: 4860
+    EnergyCost: 16200
+    BuildTime: 2700
+    OpticalRange: 36
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000145
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T1 Point Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 145
+  DisplayName: T1 Point Defense
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 540
+    MassCost: 120
+    EnergyCost: 400
+    BuildTime: 20
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000146
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Point Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 146
+  DisplayName: T2 Point Defense
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 2700
+    MassCost: 600
+    EnergyCost: 2160
+    BuildTime: 90
+    OpticalRange: 22
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Point Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 147
+  DisplayName: T3 Point Defense
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 10800
+    MassCost: 2160
+    EnergyCost: 7200
+    BuildTime: 450
+    OpticalRange: 26
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000148
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T1 Air Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 148
+  DisplayName: T1 Air Defense
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 320
+    MassCost: 90
+    EnergyCost: 300
+    BuildTime: 15
+    OpticalRange: 20
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000149
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Air Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 149
+  DisplayName: T2 Air Defense
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 1600
+    MassCost: 450
+    EnergyCost: 1620
+    BuildTime: 75
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000150
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Air Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 150
+  DisplayName: T3 Air Defense
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 6400
+    MassCost: 1620
+    EnergyCost: 5400
+    BuildTime: 350
+    OpticalRange: 28
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000151
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T1 Torpedo Tower
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 151
+  DisplayName: T1 Torpedo Tower
+  Faction: 0
+  Domain: 0
+  Role: 5
+  Tier: 1
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 440
+    MassCost: 120
+    EnergyCost: 400
+    BuildTime: 20
+    OpticalRange: 16
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000152
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Torpedo Tower
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 152
+  DisplayName: T2 Torpedo Tower
+  Faction: 0
+  Domain: 0
+  Role: 5
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 2200
+    MassCost: 600
+    EnergyCost: 2160
+    BuildTime: 90
+    OpticalRange: 20
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000153
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Torpedo Tower
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 153
+  DisplayName: T3 Torpedo Tower
+  Faction: 0
+  Domain: 0
+  Role: 5
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 8800
+    MassCost: 2160
+    EnergyCost: 7200
+    BuildTime: 450
+    OpticalRange: 24
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T1 Radar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 154
+  DisplayName: T1 Radar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 180
+    MassCost: 60
+    EnergyCost: 200
+    BuildTime: 10
+    OpticalRange: 14
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000155
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Radar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 155
+  DisplayName: T2 Radar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 900
+    MassCost: 300
+    EnergyCost: 1080
+    BuildTime: 45
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000156
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Radar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 156
+  DisplayName: T3 Radar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 3600
+    MassCost: 1080
+    EnergyCost: 3600
+    BuildTime: 200
+    OpticalRange: 22
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000157
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T1 Sonar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 157
+  DisplayName: T1 Sonar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 180
+    MassCost: 60
+    EnergyCost: 200
+    BuildTime: 10
+    OpticalRange: 14
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000158
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Sonar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 158
+  DisplayName: T2 Sonar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 900
+    MassCost: 300
+    EnergyCost: 1080
+    BuildTime: 45
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000159
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Sonar Station
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 159
+  DisplayName: T3 Sonar Station
+  Faction: 0
+  Domain: 0
+  Role: 6
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 3600
+    MassCost: 1080
+    EnergyCost: 3600
+    BuildTime: 200
+    OpticalRange: 22
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000160
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Long Range Artillery
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 160
+  DisplayName: Long Range Artillery
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 2
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 2400
+    MassCost: 1800
+    EnergyCost: 6480
+    BuildTime: 270
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000161
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Heavy Long Range Artillery
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 161
+  DisplayName: Heavy Long Range Artillery
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 3
+  Chassis:
+    ChassisRadius: 3.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 6.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 9600
+    MassCost: 12960
+    EnergyCost: 43200
+    BuildTime: 1800
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000162
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Tactical Missile Silo
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 162
+  DisplayName: Tactical Missile Silo
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 2
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 1800
+    MassCost: 1200
+    EnergyCost: 4320
+    BuildTime: 180
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000163
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Strategic Nuclear Silo
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 163
+  DisplayName: Strategic Nuclear Silo
+  Faction: 0
+  Domain: 0
+  Role: 2
+  Tier: 3
+  Chassis:
+    ChassisRadius: 3.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 6.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 9000
+    MassCost: 15120
+    EnergyCost: 50400
+    BuildTime: 2100
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000164
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Missile Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 164
+  DisplayName: T2 Missile Defense
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 1500
+    MassCost: 900
+    EnergyCost: 3240
+    BuildTime: 135
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Missile Defense
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 165
+  DisplayName: T3 Missile Defense
+  Faction: 0
+  Domain: 0
+  Role: 4
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 6000
+    MassCost: 4320
+    EnergyCost: 14400
+    BuildTime: 900
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Area Shield
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 166
+  DisplayName: T2 Area Shield
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 1200
+    MassCost: 1200
+    EnergyCost: 4320
+    BuildTime: 180
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000167
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Area Shield
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 167
+  DisplayName: T3 Area Shield
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 4800
+    MassCost: 4320
+    EnergyCost: 14400
+    BuildTime: 900
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000168
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Amphibious Engineer
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 168
+  DisplayName: T2 Amphibious Engineer
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 2
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 1
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 350
+    MassCost: 200
+    EnergyCost: 720
+    BuildTime: 60
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 3
+    WorkRange: 8
+    ReclaimRate: 6
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000169
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Amphibious Engineer
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 169
+  DisplayName: T3 Amphibious Engineer
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 0
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 1
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 4
+    MaxHealth: 840
+    MassCost: 720
+    EnergyCost: 2400
+    BuildTime: 400
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 10
+    WorkRange: 8
+    ReclaimRate: 6
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000170
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T2 Generator
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 170
+  DisplayName: T2 Generator
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 2
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 840
+    MassCost: 210
+    EnergyCost: 720
+    BuildTime: 36
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 72
+    MassStorage: 0
+    EnergyStorage: 240
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: T3 Generator
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 171
+  DisplayName: T3 Generator
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 2
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 4
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 2520
+    MassCost: 720
+    EnergyCost: 2430
+    BuildTime: 120
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 243
+    MassStorage: 0
+    EnergyStorage: 480
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000172
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Mass Storage
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 172
+  DisplayName: Mass Storage
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 140
+    MassCost: 30
+    EnergyCost: 100
+    BuildTime: 5
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 2
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 300
+    EnergyStorage: 0
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000173
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Energy Storage
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 173
+  DisplayName: Energy Storage
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 0.6
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 1.2
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 140
+    MassCost: 30
+    EnergyCost: 100
+    BuildTime: 5
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 2
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 1200
+    EnergyUpkeep: 0
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000174
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Mass Fabricator
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 174
+  DisplayName: Mass Fabricator
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 3
+  Chassis:
+    ChassisRadius: 1.3
+    IsCommandCore: 0
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 2.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 1680
+    MassCost: 480
+    EnergyCost: 1620
+    BuildTime: 80
+    OpticalRange: 10
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 0
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 0
+    EnergyStorage: 0
+    EnergyUpkeep: 243
+    ShieldRadius: 0
+    ShieldHealth: 0
+    ShieldRecharge: 0
+    ShieldCooldownTicks: 0
+  WreckageFraction: 0.5
+--- !u!114 &8900100000000000175
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c8497f82654a074bb4b4e856a7f72ca, type: 3}
+  m_Name: Core Base
+  m_EditorClassIdentifier: RtsDemo.Units::RtsDemo.Units.UnitDefinitionAsset
+  UnitId: 175
+  DisplayName: Core Base
+  Faction: 0
+  Domain: 0
+  Role: 0
+  Tier: 1
+  Chassis:
+    ChassisRadius: 3.3
+    IsCommandCore: 1
+    IsStructure: 1
+    IsUniversalFactory: 0
+    Hover: 0
+    IsColonizerPod: 0
+    IsAmphibious: 0
+    IsSiphonCyst: 0
+    NodeKind: 0
+  Space:
+    Band: 1
+    ExcludedTargetBands: 0
+    BodyHeight: 6.6
+    ClearanceAbove: 0
+    ClearanceBelow: 0
+  Turret:
+    HasTurret: 0
+    TurretOffset: {x: 0, y: 0, z: 0}
+  Combat:
+    MoveSpeed: 0
+    MaxHealth: 3200
+    MassCost: 360
+    EnergyCost: 1200
+    BuildTime: 60
+    OpticalRange: 18
+    RadarRange: 0
+    SonarRange: 0
+    DetonationDamage: 0
+    DetonationRadius: 0
+  Weapon:
+    TargetDomains: 0
+    Waterborne: 0
+    Mode: 0
+    EnergyPerShot: 0
+    Range: 0
+    Speed: 0
+    Gravity: 0
+    Damage: 0
+    SplashRadius: 0
+    TurnRate: 0
+    MuzzleHeight: 0
+    ReloadTicks: 0
+  Economy:
+    BuildPower: 2
+    WorkRange: 0
+    ReclaimRate: 0
+    ExtractionRate: 0
+    EnergyGeneration: 0
+    MassStorage: 210
+    EnergyStorage: 720
     EnergyUpkeep: 0
     ShieldRadius: 0
     ShieldHealth: 0

@@ -166,6 +166,9 @@ namespace RtsDemo.Units
 
         private static void Validate(UnitDefinitionAsset asset)
         {
+            // 退役编号只属于历史记录。旧资产不能在运行时占用或重定向这些编号。
+            if (asset.UnitId is 101 or 103 or 110 or 112)
+                throw new ArgumentException($"Unit {asset.UnitId} is a retired Atlas product.", nameof(asset));
             if (asset.UnitId == 0 || string.IsNullOrWhiteSpace(asset.DisplayName) ||
                 !Enum.IsDefined(typeof(Core.Faction), asset.Faction) ||
                 !Enum.IsDefined(typeof(Core.TacticalRole), asset.Role) ||
