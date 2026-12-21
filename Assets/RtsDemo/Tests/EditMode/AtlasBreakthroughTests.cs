@@ -153,8 +153,11 @@ namespace RtsDemo.Tests
                     return $"第 {d.Tick} 刻 {d.Tier} {d.Choice.Action}/{d.Choice.Product}，" +
                         $"实验级候选 {option.Preference}/{option.Risk}，可用 {d.Available}";
                 });
+                var latest = Tasks.Where(t => t.Tick == Tasks.Last().Tick).GroupBy(t => t.Reason)
+                    .Select(g => $"{g.Key} {g.Count()} 人");
                 return $"第 {Tick} 刻，核心剩余生命 {Health}，常规炮击被拦截 {BlockedShells(Tick + 1)} 发，" +
-                    $"集火命令 {Tasks.Count(d => d.Command.FocusVisibleCore)} 次。{string.Join("。", attempts)}";
+                    $"集火命令 {Tasks.Count(d => d.Command.FocusVisibleCore)} 次，最近一轮 {string.Join("、", latest)}。" +
+                    string.Join("。", attempts);
             }
         }
 
@@ -169,7 +172,8 @@ namespace RtsDemo.Tests
             var hits = battle.Fire.Where(e => e.Kind == ProjectileEvent.Hit && battle.Guns.Contains(e.Source) &&
                 e.Target == battle.Id(battle.Core) && e.Damage > 0).ToArray();
             TestContext.WriteLine($"东侧两辆 T2 机动火炮（115）命中核心 {hits.Length} 次，核心剩余生命 {battle.Health}。");
-            Assert.That(hits.Select(e => e.Tick).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
+            Assert.That(hits.Select(e => e.Tick).Distinct().Count(), Is.GreaterThanOrEqualTo(3), battle.Diagnosis());
+            Assert.That(hits.Select(e => e.Source).Distinct(), Is.EquivalentTo(battle.Guns));
             Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Tick > hits[0].Tick &&
                 d.Candidates.Any(o => Experimental(o) && math.all(d.Decision.Available >= o.Cost))), Is.True,
                 battle.Diagnosis());
@@ -185,6 +189,8 @@ namespace RtsDemo.Tests
             Assert.That(record.Decision.Factory, Is.EqualTo(battle.FactoryId));
             Assert.That(record.Decision.Command.NewOrderId, Is.EqualTo(outcome.Order.Id));
             Assert.That(record.Decision.Choice, Is.EqualTo(record.Candidates.First()));
+            Assert.That(record.Decision.Choice.Position, Is.EqualTo(outcome.Order.Position));
+            Assert.That(record.Decision.Choice.Cost, Is.EqualTo(new float2(560, 1920)));
             Assert.That(outcome.Order.ProducerId, Is.EqualTo(battle.FactoryId));
             Assert.That(outcome.Order.Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(outcome.TransferredMass, Is.Zero);
@@ -286,6 +292,7 @@ namespace RtsDemo.Tests
             var first = Lost(new float2(62, 250));
             var second = Lost(new float2(70, 246));
             CollectionAssert.AreEqual(first.Factory.Candidates, second.Factory.Candidates);
+            CollectionAssert.AreEqual(first.Factory.Excluded, second.Factory.Excluded);
             Assert.That(first.Factory.Decision, Is.EqualTo(second.Factory.Decision));
             CollectionAssert.AreEqual(first.Tasks, second.Tasks);
         }
@@ -318,9 +325,6 @@ namespace RtsDemo.Tests
                 math.distance(d.Position, home) <= 6 * game.Map.CellSize && d.Actor != battle.Id(battle.Scout));
             TestContext.WriteLine($"升级和制造期间，后方母厂另交付 {parallel} 名常规作战成员。" +
                 $"两次决定时基地附近待命人数为 {Guards(upgrade.AcceptedTick)}、{Guards(production.AcceptedTick)}。");
-            Assert.That(parallel, Is.Positive);
-            Assert.That(Guards(upgrade.AcceptedTick), Is.Positive);
-            Assert.That(Guards(production.AcceptedTick), Is.Positive);
             var giant = game.Find(production.UnitSimId);
             Assert.That(giant, Is.Not.EqualTo(Entity.Null));
             Assert.That(game.Manager.GetComponentData<UnitIdentity>(giant).UnitId, Is.EqualTo(122));
@@ -329,6 +333,13 @@ namespace RtsDemo.Tests
             var target = game.Manager.GetComponentData<UnitPose>(battle.Core);
             Assert.That(math.distance(exit, target.Position), Is.GreaterThan(22));
             CheckAttack(battle, giant, production, exit, target);
+            AtlasStorageAudit.Check(battle.Seat);
+            var end = battle.Seat.End;
+            TestContext.WriteLine($"首次有效命中时本席库存 {end.MassStored:F2} 物质、{end.EnergyStored:F2} 能量，" +
+                $"物质受限 {end.MassStallTicks} 刻，缺电 {end.EnergyStallTicks} 刻。");
+            Assert.That(parallel, Is.Positive);
+            Assert.That(Guards(upgrade.AcceptedTick), Is.Positive);
+            Assert.That(Guards(production.AcceptedTick), Is.Positive);
         }
 
         static void CheckAttack(Canal battle, Entity giant, FactoryOrderOutcome order, float2 exit, UnitPose target)
@@ -372,15 +383,20 @@ namespace RtsDemo.Tests
                     Assert.That(before - battle.Health, Is.GreaterThanOrEqualTo(e.Damage));
                     Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= arrived &&
                         d.Reason == AtlasTacticalReason.ColossusAdvance && !d.Command.FocusVisibleCore), Is.True);
-                    Assert.That(battle.Tasks.Any(d => d.Tick >= order.DeliveryTick && d.Reason == AtlasTacticalReason.EscortColossus),
-                        Is.True, "出厂后没有护卫接应。");
+                    var guard = battle.Tasks.FirstOrDefault(d => d.Tick >= order.DeliveryTick && d.Tick <= fired &&
+                        d.Actor != order.UnitSimId && d.Task == AtlasTacticalTask.Advance &&
+                        d.Reason == AtlasTacticalReason.EscortColossus);
+                    Assert.That(guard.Actor, Is.Positive, "从出厂到射击都没有护卫接应。" + battle.Diagnosis());
+                    TestContext.WriteLine($"第 {guard.Tick} 刻，实例 {guard.Actor} 从 {guard.Position} 接应巨像。");
                     Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= fired &&
                         d.Command.FocusVisibleCore && d.Command.CorePosition.Equals(target.Position)), Is.True);
                     return;
                 }
             }
+            var orders = battle.Tasks.Where(d => d.Actor == order.UnitSimId)
+                .GroupBy(d => d.Reason).Select(g => $"{g.Key} {g.Count()} 次，最后位置 {g.Last().Position}");
             Assert.Fail($"同一台巨像未直接伤到核心。出厂位置 {exit}，到位刻 {arrived}，瞄准刻 {aimed}，发射 {launched.Count} 发。" +
-                battle.Diagnosis());
+                string.Join("。", orders) + "。" + battle.Diagnosis());
         }
     }
 }
