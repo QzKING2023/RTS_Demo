@@ -1,11 +1,13 @@
 """交火运河编辑器专项。只比较本次生成的固定区间，不复用或续跑旧局。"""
+from collections import Counter
 import csv
 from dataclasses import dataclass
-from itertools import zip_longest
+from itertools import pairwise, zip_longest
 import json
 import math
 import os
 from pathlib import Path
+from struct import Struct
 import subprocess
 import time
 
@@ -149,11 +151,75 @@ def audit_tables(path):
             raise ValueError(f"{path} 的 {name} 缺少时刻和席位 {min(expected)}。")
 
 
-def audit_load(load):
+def longest_gap(ticks):
+    # 边界外各放一个标记，首尾与两次事件之间都只数没有事件的刻。
+    timeline = [WARMUP, *sorted(ticks), PLAN["limit"] + 1]
+    return max(end - start - 1 for start, end in pairwise(timeline))
+
+
+def audit_fire(path, load):
+    # 保留已阵亡射手的身份。预热时发射的炮弹可能在计量段才命中。
+    actors = {}
+    with (path / "candidate.csv").open(encoding="utf-8-sig") as stream:
+        for line in stream:
+            if line.startswith("born,"):
+                _, born, seat, source, kind, _ = line.split(",")
+                actors[source] = int(born), int(seat), kind
+
+    shooters = [set() for _ in range(8)]
+    totals = [Counter(), Counter()]
+    launches = [set(), set()]
+    impacts = [set(), set()]
+    single = Struct("f")
+    with (path / "shots.csv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            tick, kind = int(row["tick"]), row["kind"]
+            if not WARMUP < tick <= PLAN["limit"] or kind not in ("Launch", "Hit", "Intercepted"):
+                continue
+            source, seat, team = row["id"], int(row["seat"]), int(row["team"])
+            if (seat not in (0, 1, 2, 4, 5, 6) or team != seat // 4 or source not in actors
+                    or actors[source][1] != seat or actors[source][0] > tick):
+                raise ValueError(f"第 {tick} 刻弹体来源 {source} 与出生记录或席位不符。")
+            if actors[source][2] != "mobile":
+                continue
+            if kind == "Launch":
+                shooters[seat].add(source)
+                totals[team]["Shots"] += 1
+                launches[team].add(tick)
+                continue
+            # 战报用 R 格式写单精度伤害。先还原每次伤害，再按 C# 的双精度顺序累计。
+            damage, = single.unpack(single.pack(float(row["damage"])))
+            if not math.isfinite(damage):
+                raise ValueError(f"第 {tick} 刻的弹体伤害无效。")
+            if kind == "Intercepted":
+                totals[team]["ShieldDamage"] += damage
+            elif damage > 0:
+                totals[team]["Hits"] += 1
+                totals[team]["Damage"] += damage
+                impacts[team].add(tick)
+
+    if load["ShootersBySeat"] != [len(ids) for ids in shooters]:
+        raise ValueError("逐席机动射手数与战报中的实际发射记录不符。")
+    for team, name in enumerate(("Alpha", "Bravo")):
+        actual = totals[team]
+        actual["MaxSilentTicks"] = longest_gap(launches[team])
+        actual["MaxNoDamageTicks"] = longest_gap(impacts[team])
+        for key in ("Shots", "Hits", "MaxSilentTicks", "MaxNoDamageTicks", "Damage", "ShieldDamage"):
+            value = load[name][key]
+            if key in ("Damage", "ShieldDamage"):
+                matches = math.isclose(value, actual[key], rel_tol=1e-9, abs_tol=1e-7)
+            else:
+                matches = value == actual[key]
+            if not matches:
+                raise ValueError(f"{name} 的 {key} 为 {value}，战报计算结果为 {actual[key]}。")
+
+
+def audit_load(load, path):
     if (load["InitialMobile"] != 2250 or load["InitialCombatMobile"] != 2244
             or load["Samples"] != PLAN["limit"] - WARMUP
             or not 0 <= load["MinMobile"] <= load["MeanMobile"] <= load["MaxMobile"]):
         raise ValueError("机动部队存活统计或计量长度不符。")
+    audit_fire(path, load)
     eligible = load["MeanMobile"] >= 2000
     for first, team in ((0, load["Alpha"]), (4, load["Bravo"])):
         sustained = team["MaxSilentTicks"] < 150 and team["MaxNoDamageTicks"] < 150
@@ -202,7 +268,8 @@ def audit(root, version):
     if any(report[k] != v for k, v in identity.items()):
         raise ValueError("编辑器、地图、种子、AI 或计量区间与预览不符。")
     load = report["Reference"]["Ordinary"]["Load"]
-    result = dict(load=load, qualified=audit_load(load))
+    # 四份战报已逐表比对，交火明细只需从参考实现的普通观战记录重新统计一次。
+    result = dict(load=load, qualified=audit_load(load, root / "reference/ordinary"))
     for implementation in IMPLEMENTATIONS:
         path = root / implementation
         pair = report[implementation.title()]
