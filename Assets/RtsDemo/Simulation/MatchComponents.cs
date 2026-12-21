@@ -31,6 +31,8 @@ namespace RtsDemo.Simulation
         public Faction Faction;
         public int LiveCores;
         public uint EliminationTick;
+        // 仅供内部战报定位出局时被毁的核心，不向参战队伍公开。
+        public uint LastCoreId;
     }
     public struct AiControlledSeat : IBufferElementData { public byte SeatIndex; }
     public struct SimId : IComponentData { public uint Value; }

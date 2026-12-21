@@ -1,4 +1,5 @@
 using System;
+using RtsDemo.Core;
 using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
@@ -136,16 +137,19 @@ namespace RtsDemo.Simulation
         internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatLedger> ledger, ref MatchState match)
         {
-            for (int i = 0; i < bodies.Length; i++)
+            for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var origin = bodies[i];
-                if (origin.Hp > 0 || origin.Detonated) continue;
+                if (origin.Hp > 0 || origin.Detonated || origin.ClearedByElimination) continue;
                 var combat = origin.Def.Combat;
-                bool explodes = combat.DetonationDamage > 0 && combat.DetonationRadius > 0;
-                if (!explodes && !origin.Def.Identity.IsCommandCore) continue;
+                bool core = origin.Def.Identity.IsCommandCore;
+                bool explodes = combat.DetonationDamage > 0 && combat.DetonationRadius > 0 &&
+                    !(core && origin.Def.Identity.Faction == Faction.Atlas);
+                if (!explodes && !core) continue;
                 origin.Detonated = true;
                 bodies[i] = origin;
-                if (explodes)
+                if (core) CoreLost(bodies, i, seats, ref match);
+                if (explodes && !match.Finished)
                 {
                     for (int j = 0; j < bodies.Length; j++)
                     {
@@ -154,39 +158,44 @@ namespace RtsDemo.Simulation
                             continue;
                         Damage(ref other, combat.DetonationDamage, origin.Owner, ledger);
                         bodies[j] = other;
+                        if (other.Hp <= 0 && other.Def.Identity.IsCommandCore)
+                        {
+                            CoreLost(bodies, j, seats, ref match);
+                            if (match.Finished) return;
+                        }
                     }
                 }
-                if (origin.IsMother)
-                {
-                    for (int j = 0; j < bodies.Length; j++)
-                    {
-                        var cyst = bodies[j];
-                        if (cyst.Hp <= 0 || !cyst.Def.Identity.IsSiphonCyst ||
-                            cyst.Cyst.ParentMotherId != origin.Id) continue;
-                        cyst.Hp = 0;
-                        bodies[j] = cyst;
-                    }
-                }
-                if (origin.Def.Identity.IsCommandCore)
-                    CoreLost(bodies, origin.Owner, seats, ref match);
                 // Cascades can kill bodies earlier in the SimId-sorted list.
                 i = -1;
             }
         }
 
-        private static void CoreLost(NativeList<Body> bodies,UnitSeatTeam owner,DynamicBuffer<SeatState> seats,
+        private static void CoreLost(NativeList<Body> bodies, int index, DynamicBuffer<SeatState> seats,
             ref MatchState match)
         {
-            for (int i = 0; i < seats.Length; i++)
+            var core = bodies[index];
+            if (core.CoreLossResolved) return;
+            core.CoreLossResolved = true;
+            bodies[index] = core;
+            if (core.IsMother)
             {
-                var seat = seats[i];
-                if (seat.SeatIndex != owner.SeatIndex || seat.LiveCores == 0) continue;
-                seat.LiveCores--;
-                if (seat.LiveCores == 0) seat.EliminationTick = match.Tick;
-                seats[i] = seat;
-                if (seat.LiveCores > 0) return;
-                break;
+                for (int j = 0; j < bodies.Length; j++)
+                {
+                    var cyst = bodies[j];
+                    if (cyst.Hp <= 0 || !cyst.Def.Identity.IsSiphonCyst ||
+                        cyst.Cyst.ParentMotherId != core.Id) continue;
+                    cyst.Hp = 0;
+                    bodies[j] = cyst;
+                }
             }
+            var owner = core.Owner;
+            int slot = 0;
+            while (slot < seats.Length && seats[slot].SeatIndex != owner.SeatIndex) slot++;
+            if (slot == seats.Length || seats[slot].LiveCores == 0) return;
+            ref var seat = ref seats.ElementAt(slot);
+            if (--seat.LiveCores > 0) return;
+            seat.EliminationTick = match.Tick;
+            seat.LastCoreId = core.Id;
             for (int i = 0; i < bodies.Length; i++)
             {
                 var b = bodies[i];
@@ -197,10 +206,29 @@ namespace RtsDemo.Simulation
             }
             for (int i = 0; i < seats.Length; i++)
                 if (seats[i].TeamIndex == owner.TeamIndex && seats[i].LiveCores > 0) return;
-            if (match.Finished) return;
             match.Finished = true;
-            match.WinningTeam = 1-owner.TeamIndex;
+            match.WinningTeam = 1 - owner.TeamIndex;
         }
+
+        internal static void CancelAtlasWork(in Body dead, DynamicBuffer<SeatState> seats, DynamicBuffer<WorkOrder> work)
+        {
+            // 出局后不会再轮到这个席位结算经济。最后一座核心连同该席其他未完订单一起处理。
+            bool eliminated = false;
+            if (dead.Def.Identity.IsCommandCore)
+                foreach (var seat in seats)
+                    if (seat.SeatIndex == dead.Owner.SeatIndex && seat.LiveCores == 0) eliminated = true;
+
+            for (int i = 0; i < work.Length; i++)
+            {
+                ref var order = ref work.ElementAt(i);
+                if (order.SeatIndex != dead.Owner.SeatIndex || order.Status > WorkStatus.Paused) continue;
+                bool site = dead.Building.IsSite && dead.Building.SiteOrderId == order.Id;
+                bool line = order.ProducerId == dead.Id &&
+                    order.Kind is WorkKind.Production or WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade;
+                if (eliminated || site || line) order.Status = WorkStatus.Canceled;
+            }
+        }
+
         public static void Convert(ref EntityCommandBuffer commands,Body b,DynamicBuffer<SeatLedger> ledger)
         {
             SeatLedger.RecordLoss(ledger, b.Owner.SeatIndex, b.Def);
