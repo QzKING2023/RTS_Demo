@@ -11,7 +11,7 @@ namespace RtsDemo.Simulation
     {
         // 关闭舰载雷达或随动护盾不等于切断免费武器的火力。
         private static bool CanOperate(in Body b) =>
-            b.Hp > 0 && !b.LeavingFactory && !b.Building.IsSite && b.Building.IsDeployed &&
+            b.Hp > 0 && !b.LeavingFactory && !b.GunStowed && !b.Building.IsSite && b.Building.IsDeployed &&
             (!b.SensorsOffline || b.Def.Identity.Faction == Faction.Atlas && !b.Def.Identity.IsStructure);
 
         private static void StepWeaponState(ref Body b, uint tick)
@@ -23,7 +23,7 @@ namespace RtsDemo.Simulation
                 // 炮架转向不打断部署。还要识别在本次移动阶段开始之前发生的推挤或原地转车。
                 bool moved = math.any(b.Pose.Position != b.StartPosition) || state.HasPreviousPose &&
                     (math.any(b.StartPosition != state.PreviousPosition) || b.Pose.HeadingRadians != state.PreviousHeading);
-                state.StillTicks = b.LeavingFactory || moved || b.MovementRequested || b.Building.IsSite
+                state.StillTicks = b.LeavingFactory || moved || b.MovementRequested || b.GunStowed || b.Building.IsSite
                     ? 0 : math.min(weapon.SettleTicks, state.StillTicks + 1);
                 state.PreviousPosition = b.Pose.Position;
             }

@@ -59,6 +59,11 @@ namespace RtsDemo.Simulation
                             }
                             else if (AtlasBuilding.IsEngineer(entry.UnitId))
                                 BuildingGrid.SetDomain(ref placed, site.Space.Band);
+                            else if (def.Identity.WalksOnSeabed && site.Space.Band == HeightBand.Shallow)
+                            {
+                                placed.Identity.Domain = CombatDomain.Submerged;
+                                placed.Space = site.Space;
+                            }
                             var candidate = new UnitOccupancy(placed, site);
                             if (roster.Exists(r => candidate.Conflicts(new UnitOccupancy(r.def, r.pose), cellSize))) continue;
                             best = distance;

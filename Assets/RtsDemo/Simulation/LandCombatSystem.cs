@@ -50,10 +50,19 @@ namespace RtsDemo.Simulation
         private SpatialGrid grid, gridTeam0, gridTeam1, movedGrid;
         private BlobAssetReference<MapBlueprintBlob> fieldMap;
 
-        static void SetEngineerSurface(ref MapBlueprintBlob map, ref Body engineer)
+        static void SetCoastalDomain(ref MapBlueprintBlob map, ref Body unit)
         {
-            if (!MapQuery.TryGetSurfaceHeight(ref map, engineer.Pose.Position, out float ground)) return;
-            BuildingGrid.SetDomain(ref engineer.Def, ground < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
+            if (unit.Def.Identity.WalksOnSeabed)
+            {
+                // 双足贴底。入水先收炮，全身没顶后才成为声呐和鱼雷的目标。
+                unit.GunStowed = unit.BottomY < map.WaterY;
+                bool submerged = unit.TopY <= map.WaterY;
+                unit.Def.Identity.Domain = submerged ? CombatDomain.Submerged : CombatDomain.Land;
+                unit.Def.Space.Band = submerged ? HeightBand.Shallow : HeightBand.Ground;
+            }
+            else if (AtlasBuilding.IsEngineer(unit.Def.Identity.UnitId) &&
+                MapQuery.TryGetSurfaceHeight(ref map, unit.Pose.Position, out float ground))
+                BuildingGrid.SetDomain(ref unit.Def, ground < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
         }
 
         public void OnCreate(ref SystemState state)
@@ -140,8 +149,7 @@ namespace RtsDemo.Simulation
                     b.Building.Apply(ref b.Def, identity.ValueRO);
                     b.Def.Combat.MassCost += b.Building.UpgradeMass;
                 }
-                else if (AtlasBuilding.IsEngineer(identity.ValueRO.UnitId))
-                    SetEngineerSurface(ref map, ref b);
+                else SetCoastalDomain(ref map, ref b);
                 if (departures.TryGetComponent(entity, out b.Egress)) hasDepartures = true;
                 b.StartPosition = b.Pose.Position;
                 b.MovementRequested = b.Order.HasGoal && (math.any(grid.Cell(b.Pose.Position) != b.Order.GoalCell) ||
@@ -327,7 +335,8 @@ namespace RtsDemo.Simulation
                     else b.Pose = proposal;
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
-                bool layered = b.Def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged;
+                bool layered = b.Def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged ||
+                    b.Def.Identity.WalksOnSeabed;
                 if (layered)
                 {
                     // Two crossing paths can miss both endpoints. Compare their
@@ -356,7 +365,7 @@ namespace RtsDemo.Simulation
                 if(b.Owner.TeamIndex==0) gridTeam0.Relocate(i,previous,b.Pose.Position);
                 else gridTeam1.Relocate(i,previous,b.Pose.Position);
                 if (parallel || layered) movedGrid.Add(grid.Cell(b.Pose.Position),i);
-                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId)) SetEngineerSurface(ref map, ref b);
+                SetCoastalDomain(ref map, ref b);
                 bodies[i] = b;
             }
             movement.Dispose();
@@ -520,7 +529,7 @@ namespace RtsDemo.Simulation
                 }
                 else if (rallies.TryGetComponent(b.Entity, out var rally))
                     TrackRally(ref ecb, work, b, rally, match.Tick);
-                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId))
+                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId) || b.Def.Identity.WalksOnSeabed)
                     SystemAPI.SetComponent(b.Entity, b.Def.Identity);
                 if (b.Hp <= 0)
                 {
@@ -660,7 +669,7 @@ namespace RtsDemo.Simulation
             int slot = c.y*map.Size.x+c.x;
             var edges = terrain[slot];
             bool air = b.Def.Identity.Domain == CombatDomain.Air;
-            bool offCenter = !edges.Allowed && (air || b.Def.Identity.Domain == CombatDomain.Submerged);
+            bool offCenter = !edges.Allowed && (air || b.Def.Identity.Domain is CombatDomain.Submerged or CombatDomain.SeaSurface);
             if (offCenter) edges = TraversalCell.Departure(ref map, b.Def, b.Pose.Position);
             if (air)
             {

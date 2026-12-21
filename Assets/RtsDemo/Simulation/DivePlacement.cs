@@ -8,16 +8,17 @@ namespace RtsDemo.Simulation
     internal static class DivePlacement
     {
         internal static void Evaluate(ref MapBlueprintBlob map, in UnitDefinitionBlob def,
-            float2 from, float2 to, ref UnitSite site)
+            float2 from, float2 to, float draft, ref UnitSite site)
         {
+            bool surface = draft > 0;
             bool deep = def.Space.Band == HeightBand.Deep;
-            float minimumDepth = deep ? 2.25f : .875f;
-            site.Center.y = map.WaterY - (deep ? 1.75f : .5f);
+            float minimumDepth = surface ? draft + def.Space.ClearanceBelow : deep ? 10 : 3;
+            site.Center.y = surface ? map.WaterY - draft + def.Space.HalfHeight : map.WaterY - (deep ? 9 : 2.5f);
             site.AvailableBelow = float.PositiveInfinity;
-            site.AvailableAbove = map.WaterY - site.TopY;
+            site.AvailableAbove = surface ? float.PositiveInfinity : map.WaterY - site.TopY;
             float bandLimit = map.WaterY - minimumDepth;
             float bodyLimit = site.BottomY - def.Space.ClearanceBelow;
-            float limit = math.min(bandLimit, bodyLimit);
+            float limit = surface ? bandLimit : math.min(bandLimit, bodyLimit);
             var reason = bandLimit <= bodyLimit ? PlacementBlock.DiveDepth : PlacementBlock.DiveBed;
             float first = float.PositiveInfinity;
             if (site.AvailableAbove < def.Space.ClearanceAbove)

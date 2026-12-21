@@ -19,6 +19,7 @@ namespace RtsDemo.Simulation
         public TeamIntel Intel;
         public float2 StartPosition;
         public bool MovementRequested;
+        public bool GunStowed;
         public bool SensorsOffline;
         // 范围伤害命中核心时先结算存亡，后续连锁爆炸不能重复扣减核心计数。
         public bool CoreLossResolved;
