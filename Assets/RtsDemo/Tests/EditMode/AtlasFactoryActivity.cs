@@ -104,7 +104,7 @@ namespace RtsDemo.Tests
             assignments.Dispose();
         }
 
-        void ReadCommitments()
+        void ReadCommitments(AtlasReplayOrders current)
         {
             Array.Clear(commitments, 0, commitments.Length);
             work.Clear();
@@ -115,22 +115,34 @@ namespace RtsDemo.Tests
             for (int i = 0; i < jobs.Length; i++)
                 if (jobs[i].OrderId != 0 && health[i].Current > 0) assigned.Add(jobs[i].OrderId);
 
-            foreach (var o in manager.GetBuffer<WorkOrder>(match, true))
+            if (current == null)
             {
-                if (o.Status > WorkStatus.Paused || !assigned.Contains(o.Id)) continue;
-                work.Add(o.Id, o);
-                if (o.Kind == WorkKind.Repair || !catalog.Value.TryGetById(o.UnitId, out var d)) continue;
-                var price = WorkCosts.ForUpgrade(o.Kind, o.UpgradeTier, out float mass, out float energy, out _)
-                    ? new float2(mass, energy) : new float2(d.Combat.MassCost, d.Combat.EnergyCost);
-                commitments[o.SeatIndex] += math.max(float2.zero, price - new float2(o.InvestedMass, o.InvestedEnergy));
+                foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
+                    if (order.Status <= WorkStatus.Paused) Commit(order);
+            }
+            else
+            {
+                foreach (var order in current.ActiveOrPaused) Commit(order);
             }
         }
 
-        public void Observe()
+        void Commit(in WorkOrder order)
+        {
+            if (!assigned.Contains(order.Id)) return;
+            work.Add(order.Id, order);
+            if (order.Kind == WorkKind.Repair || !catalog.Value.TryGetById(order.UnitId, out var d)) return;
+            var price = WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out float mass, out float energy, out _)
+                ? new float2(mass, energy) : new float2(d.Combat.MassCost, d.Combat.EnergyCost);
+            commitments[order.SeatIndex] += math.max(float2.zero, price - new float2(order.InvestedMass, order.InvestedEnergy));
+        }
+
+        public void Observe() => Observe(null);
+
+        internal void Observe(AtlasReplayOrders current)
         {
             uint tick = manager.GetComponentData<MatchState>(match).Tick;
             if (tick != ++lastTick) throw new InvalidOperationException($"Expected tick {lastTick}, got {tick}.");
-            ReadCommitments();
+            ReadCommitments(current);
             using var entities = factories.ToEntityArray(Allocator.Temp);
             foreach (var entity in entities)
             {
