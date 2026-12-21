@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // 170–174 are independent art studies. All motions are absolute, with no economy inputs.
     public sealed class AtlasIndustryAppearance : AtlasStructureAppearance
     {
         [Serializable]

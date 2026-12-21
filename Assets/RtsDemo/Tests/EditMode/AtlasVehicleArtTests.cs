@@ -24,10 +24,10 @@ namespace RtsDemo.Tests.EditMode
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             var registered = UnitAppearance.LoadDefaults().Where(p => p.UnitId == id).ToArray();
             var gallery = UnitAppearance.LoadStudies().Where(p => p.UnitId == id).ToArray();
-            Assert.That(registered.Length, Is.EqualTo(study ? 0 : 1));
+            Assert.That(registered.Length, Is.EqualTo(1));
             Assert.That(gallery.Length, Is.EqualTo(study ? 1 : 0));
-            Assert.That(catalog.Definitions.Any(d => d.UnitId == id), Is.EqualTo(!study));
-            var model = (AtlasVehicleAppearance)Object.Instantiate(registered.Concat(gallery).Single());
+            Assert.That(catalog.Definitions.Any(d => d.UnitId == id), Is.True);
+            var model = (AtlasVehicleAppearance)Object.Instantiate(registered.Single());
             try
             {
                 Assert.That(model.transform.localScale, Is.EqualTo(Vector3.one));

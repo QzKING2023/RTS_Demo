@@ -16,13 +16,15 @@ namespace RtsDemo.Tests.EditMode
         static Study Spawn() => Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/122").GetComponent<Study>());
 
         [Test]
-        public void FactoryIsOneIndependentStudyAndDoesNotReplaceTheHistoricalCatalogEntry()
+        public void MatchAndArtWindowUseTheReviewedColossusAtItsOfficialScale()
         {
             Assert.That(UnitAppearance.LoadStudies().OfType<Study>().Single().UnitId, Is.EqualTo(122));
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => a.UnitId == 122), Is.False);
+            var model = UnitAppearance.LoadDefaults().OfType<Study>().Single();
+            Assert.That(model.UnitId, Is.EqualTo(122));
+            Assert.That(model.FinishVersion, Is.EqualTo("v03-p02"));
             Assert.That(Resources.Load<GameObject>("UnitAppearances/122"), Is.Null);
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            Assert.That(catalog.Definitions.Single(d => d.UnitId == 122).Chassis.ChassisRadius, Is.EqualTo(2).Within(.001));
+            Assert.That(catalog.Definitions.Single(d => d.UnitId == 122).Chassis.ChassisRadius, Is.EqualTo(4).Within(.001));
             using var inspector = new UnitArtPreview();
         }
 

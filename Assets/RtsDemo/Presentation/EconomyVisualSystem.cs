@@ -253,6 +253,7 @@ namespace RtsDemo.Presentation
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             var shields = SystemAPI.GetComponentLookup<EnergyShield>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
+            var samples = SystemAPI.GetComponentLookup<UnitPoseSamples>(true);
             var writer = new LayerWriter
             {
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
@@ -268,12 +269,21 @@ namespace RtsDemo.Presentation
                 var layers = links.ValueRO;
                 if (shields.TryGetComponent(entity, out var shield))
                 {
-                    var foot = position;
-                    foot.y = pose.ValueRO.BottomY(catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).Space);
-                    var dome = LocalTransform.FromPositionRotationScale(foot, quaternion.identity, shield.Radius);
                     bool identified = Identified(team, owner.ValueRO.TeamIndex, entity, intel);
-                    writer.Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active ? 1f : 0f);
-                    writer.Apply(layers.Alarm, dome, showEconomy && shield.Mode == ShieldMode.EnergyStalled ? 1f : 0f);
+                    var center = pose.ValueRO;
+                    float alpha = worldAlpha;
+                    if (samples.TryGetComponent(entity, out var sample))
+                    {
+                        if (sample.Detail != UnitDetail.Legacy) alpha = sample.Detail == UnitDetail.Symbol ? 0 : 1;
+                        var yaw = default(UnitTurretYaw);
+                        sample.Interpolate(SystemAPI.Time.ElapsedTime, ref center, ref yaw);
+                    }
+                    var origin = center.Center;
+                    if (identity.ValueRO.UnitId != 139)
+                        origin.y = center.BottomY(catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex).Space);
+                    var dome = LocalTransform.FromPositionRotationScale(origin, quaternion.identity, shield.Radius);
+                    writer.Apply(layers.Dome, dome, identified && shield.Mode == ShieldMode.Active ? alpha : 0);
+                    writer.Apply(layers.Alarm, dome, showEconomy && shield.Mode == ShieldMode.EnergyStalled ? alpha : 0);
                 }
                 bool stalled = identity.ValueRO.IsCommandCore
                     ? (stalledSeats & (1u << owner.ValueRO.SeatIndex)) != 0
@@ -283,7 +293,6 @@ namespace RtsDemo.Presentation
                     showEconomy && badges && stalled ? 1f : 0f);
             }
 
-            var samples = SystemAPI.GetComponentLookup<UnitPoseSamples>(true);
             var fittings = SystemAPI.GetComponentLookup<FactoryAppearanceState>();
             foreach (var (pose, owner, factory, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
                 RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithEntityAccess())
@@ -294,8 +303,14 @@ namespace RtsDemo.Presentation
                 if (samples.TryGetComponent(entity, out var sample) && sample.Detail != UnitDetail.Legacy)
                     bodyAlpha = sample.Detail == UnitDetail.Symbol ? 0f : 1f;
                 var visible = showProduction ? factory.ValueRO : default;
+                // 目视能认出已装挂件和正在改装的动作。订单、目标挂件、进度和告警仍只给本队。
                 if (fittings.HasComponent(entity))
-                    fittings[entity] = new FactoryAppearanceState { Module = visible.ActiveModule, Tier = visible.BaseTier };
+                    fittings[entity] = Identified(team, owner.ValueRO.TeamIndex, entity, intel)
+                        ? new FactoryAppearanceState
+                        {
+                            Module = factory.ValueRO.ActiveModule, Tier = factory.ValueRO.BaseTier,
+                            Retooling = factory.ValueRO.Retooling
+                        } : default;
                 UpdateFactory(pose.ValueRO, visible, links.ValueRO,
                     bodyAlpha, badges && bodyAlpha > 0f, display.CleanView, ref writer);
             }

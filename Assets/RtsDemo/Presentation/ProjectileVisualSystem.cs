@@ -204,9 +204,10 @@ namespace RtsDemo.Presentation
                 uint ticks = tick - shot.LaunchTick;
                 float t = ticks / (float)MatchState.TickRate;
                 if (t >= shot.Lifetime) continue;
-                float3 pos = Ballistics.Position(shot.Origin,shot.Velocity,shot.Gravity,t);
-                float3 origin = trace ? view.Origin(shot.SourceId, shot.LaunchTick, shot.Origin)
-                    : view?.Origin(shot) ?? shot.Origin;
+                // 探测信号的曳光只含本队可以推算的水平轨迹，同样从载机垂直落到入水点。
+                float3 pos = shot.PositionAt(t);
+                float3 origin = trace ? view.Origin(shot.SourceId, shot.LaunchTick, shot.PositionAt(0),
+                    shot.MountIndex, shot.ShotId) : view?.Origin(shot) ?? shot.PositionAt(0);
                 if (ticks == 0 || view != null && view.StartsAtEmitter(shot, trace)) pos = origin;
                 bool model = trace ? view.TeamTracers[i].Model : view != null && view.HasModelEffect(shot.ShotId);
                 if (faction == Faction.Atlas && ticks < 2 && FlashCount < FlashLimit && InView(origin) &&
@@ -215,7 +216,8 @@ namespace RtsDemo.Presentation
                 // A team sees its own muzzle flash, but no tracer outside its optical coverage.
                 if (!InView(pos) || checkSight && !Visible(ref map.Value,pos)) continue;
                 view?.MarkVisible(shot.ShotId, origin);
-                float3 tangent = shot.Velocity - new float3(0,shot.Gravity*t,0);
+                float3 tangent = t < shot.DropSeconds ? new float3(0, -1, 0) :
+                    shot.Velocity - new float3(0, shot.Gravity * (t - shot.DropSeconds), 0);
                 int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
                 Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?
                     new float3(1,0,0) : new float3(0,1,0)),model);

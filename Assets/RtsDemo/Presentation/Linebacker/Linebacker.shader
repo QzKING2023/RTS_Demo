@@ -29,7 +29,7 @@ Shader "RtsDemo/Linebacker"
             TEXTURE2D(_Paints);
             SAMPLER(sampler_Paints);
             float3 _CoastSun, _SeatColor, _Edge, _Ink, _Wreck;
-            float4 _VisualParams;
+            float4 _VisualParams, _PassageMin, _PassageMax;
             float2 _Damage;
 
             struct Attributes
@@ -63,6 +63,12 @@ Shader "RtsDemo/Linebacker"
             half4 Frag(Varyings i) : SV_Target
             {
                 if (_VisualParams.x < 1) clip(_VisualParams.x - Grain(i.position.xy));
+                // 只对有实际离厂通行的建筑生效，保留通道外的墙板和装配台。
+                if (_PassageMin.w > 0)
+                {
+                    float3 outside = max(_PassageMin.xyz - i.world, i.world - _PassageMax.xyz);
+                    clip(max(outside.x, max(outside.y, outside.z)));
+                }
 
                 half index = floor(i.uv.z * 16);
                 half seat = index == 7 || index == 10;

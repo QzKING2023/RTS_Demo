@@ -63,7 +63,7 @@ namespace RtsDemo.Editor
                 Camera.farClipPlane = 450;
                 Camera.fieldOfView = 40;
                 var shadowMaterial = AssetDatabase.LoadAssetAtPath<Material>(path + "UnitDotsUnlit.mat");
-                foreach (var prefab in UnitAppearance.LoadDefaults().Concat(UnitAppearance.LoadStudies()))
+                foreach (var prefab in UnitAppearance.LoadDefaults())
                 {
                     var model = UnityEngine.Object.Instantiate(prefab);
                     preview.AddSingleGO(model.gameObject);

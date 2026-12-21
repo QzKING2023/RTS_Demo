@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // The same local mesh fits an authored square site or the old catalog radius.
-    // Only the art studies apply the design footprint. Matches always use the committed pose.
+    // 每个实例保留共用的分件、席位配色和三档网格。
     public abstract class AtlasStructureAppearance : UnitAppearance
     {
         [Serializable]
@@ -21,6 +20,9 @@ namespace RtsDemo.Presentation
         public float StudyRadius => SiteCells * (2f / 3f);
 
         private static readonly int Damage = Shader.PropertyToID("_Damage");
+        private static readonly int PassageMin = Shader.PropertyToID("_PassageMin");
+        private static readonly int PassageMax = Shader.PropertyToID("_PassageMax");
+        private Bounds? passage;
         private Vector2 damage;
         private MaterialPropertyBlock block;
 
@@ -46,7 +48,23 @@ namespace RtsDemo.Presentation
 
         protected abstract void Articulate(UnitMotion motion);
 
-        // Only a presentation study drives the bay strokes, never a private work order.
+        // 某些墙板与地基共用网格，无法单独旋转。实际出厂时只剖开当前可见车体占用的部分。
+        internal virtual void SetPassage(Bounds? opening)
+        {
+            if (opening.Equals(passage)) return;
+            passage = opening;
+            var bounds = opening.GetValueOrDefault();
+            var min = bounds.min;
+            block ??= new MaterialPropertyBlock();
+            foreach (var region in SeatRegions)
+            {
+                region.GetPropertyBlock(block);
+                block.SetVector(PassageMin, new Vector4(min.x, min.y, min.z, opening.HasValue ? 1 : 0));
+                block.SetVector(PassageMax, bounds.max);
+                region.SetPropertyBlock(block);
+            }
+        }
+
         public virtual void PreviewCycle(float amount) { }
     }
 }

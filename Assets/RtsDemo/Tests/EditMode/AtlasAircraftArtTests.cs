@@ -17,14 +17,14 @@ namespace RtsDemo.Tests.EditMode
             Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/" + id).GetComponent<Aircraft>());
 
         [Test]
-        public void AllSixteenRemainIsolatedIncludingTheExistingPicketAndOspreyIds()
+        public void AllSixteenAircraftUseTheSameModelsInPreviewAndMatches()
         {
             ushort[] batch = { 105, 121, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141 };
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            CollectionAssert.AreEquivalent(new ushort[] { 105, 121 }, catalog.Definitions
+            CollectionAssert.AreEquivalent(batch, catalog.Definitions
                 .Select(d => d.UnitId).Where(id => batch.Contains(id)));
             CollectionAssert.AreEquivalent(batch, UnitAppearance.LoadStudies().OfType<Aircraft>().Select(a => a.UnitId));
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => batch.Contains(a.UnitId)), Is.False);
+            CollectionAssert.AreEquivalent(batch, UnitAppearance.LoadDefaults().Select(m => m.UnitId).Where(batch.Contains));
             foreach (var id in batch)
             {
                 Assert.That(Resources.Load<GameObject>("UnitAppearances/" + id), Is.Null);

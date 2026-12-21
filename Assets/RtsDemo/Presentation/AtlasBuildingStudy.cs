@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // A study owns a separate instance. It cannot switch a match's unit ID, footprint or production state.
+    // 预览与实战共用分件装配，实例不回写建筑身份、占地或生产状态。
     public sealed class AtlasBuildingStudy
     {
         public enum CoreForm { Base, Fortress, Radar }
@@ -14,23 +14,30 @@ namespace RtsDemo.Presentation
 
         public AtlasStructureAppearance Model { get; }
         public Site Location { get; }
+        internal CoreForm Form { get; }
         public int Tier { get; }
         public float HeightOffset => Location switch
         {
-            Site.Water when Model is AtlasDefenseAppearance tower && tower.Waterline =>
-                -(1 + tower.Waterline.localPosition.y) * Model.StudyRadius,
-            Site.Water => (.2965f - .087f) * Model.StudyRadius,
+            Site.Water => WaterOffset(Model) * Model.StudyRadius,
             Site.Flight => 3.033f,
             _ => 0
         };
+
+        internal static float WaterOffset(AtlasStructureAppearance model) =>
+            model is AtlasDefenseAppearance tower && tower.Waterline
+                ? -(1 + tower.Waterline.localPosition.y) : .2965f - .087f;
 
         private readonly Transform turntable;
         private readonly float spin;
         private readonly bool work;
 
         public AtlasBuildingStudy(ushort id, int tier = 0, FactoryModuleKind module = FactoryModuleKind.Land,
-            CoreForm form = CoreForm.Base, Site site = Site.Ground)
+            CoreForm form = CoreForm.Base, Site site = Site.Ground) : this(id, tier, module, form, site, null) { }
+
+        internal AtlasBuildingStudy(ushort id, int tier, FactoryModuleKind module,
+            CoreForm form, Site site, AtlasStructureAppearance source)
         {
+            Form = form;
             int fixedTier = id switch
             {
                 >= 145 and <= 159 => AtlasDefenseAppearance.FixedTier(id),
@@ -54,7 +61,8 @@ namespace RtsDemo.Presentation
                 >= 145 and <= 167 or >= 170 and <= 175 => "UnitArtStudies/" + id,
                 _ => throw new ArgumentOutOfRangeException(nameof(id))
             };
-            var prefab = Resources.Load<GameObject>(path);
+            var prefab = source != null && !((id is 172 or 173) && Tier > 1)
+                ? source.gameObject : Resources.Load<GameObject>(path);
             var library = Resources.Load<AtlasRefitLibrary>("AtlasRefit");
             if (!prefab || !library) throw new InvalidOperationException("Missing Atlas study resources for " + path);
             Location = site;
@@ -90,6 +98,7 @@ namespace RtsDemo.Presentation
                         {
                             Fit("Bastion");
                             turntable = Fit("Keep");
+                            core.EffectOrigin = turntable.Find("Crest");
                             spin = 18;
                         }
                         else
@@ -124,6 +133,14 @@ namespace RtsDemo.Presentation
                 }
             }
             Model.VisualBounds = bounds;
+        }
+
+        internal void Aim(UnitMotion motion, bool powered)
+        {
+            if (!turntable || Location == Site.Flight) return;
+            float yaw = Form == CoreForm.Fortress ? motion.AimDegrees :
+                powered ? spin * motion.Time * Model.MotionAmplitude : 0;
+            turntable.localRotation = Quaternion.Euler(0, yaw, 0);
         }
 
         // The presentation clock is independent of Tick. Keep non-operating fittings stowed during transfer.

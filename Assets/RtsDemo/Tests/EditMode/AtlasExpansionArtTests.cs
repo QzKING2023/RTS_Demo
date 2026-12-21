@@ -20,13 +20,14 @@ namespace RtsDemo.Tests.EditMode
         private static readonly UnitMotion Sample = new() { Time = .721f, GroundNormal = Vector3.up };
 
         [Test]
-        public void ExpansionStaysOutOfTheLaunchCatalogAndHasOneStudyPerId()
+        public void IndustryAndCoreHaveOneDefaultModelPerOfficialDefinition()
         {
             var ids = new ushort[] { 170, 171, 172, 173, 174 };
             var definitions = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            Assert.That(definitions.Definitions.Any(d => ids.Contains(d.UnitId) || d.UnitId == 175), Is.False);
-            Assert.That(definitions.Definitions.Any(d => d.UnitId == 101), Is.True);
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => ids.Contains(a.UnitId) || a.UnitId == 175), Is.False);
+            var expected = ids.Append((ushort)175).ToArray();
+            CollectionAssert.AreEquivalent(expected, definitions.Definitions.Select(d => d.UnitId).Where(expected.Contains));
+            Assert.That(definitions.Definitions.Any(d => d.UnitId == 101), Is.False);
+            CollectionAssert.AreEquivalent(expected, UnitAppearance.LoadDefaults().Select(a => a.UnitId).Where(expected.Contains));
             CollectionAssert.AreEquivalent(ids, UnitAppearance.LoadStudies().OfType<AtlasIndustryAppearance>().Select(a => a.UnitId));
             CollectionAssert.AreEquivalent(new[] { "172-2", "172-3", "173-2", "173-3" },
                 Resources.LoadAll<GameObject>("AtlasVariants").Select(o => o.name));

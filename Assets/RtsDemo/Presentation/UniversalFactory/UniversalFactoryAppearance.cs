@@ -10,6 +10,7 @@ namespace RtsDemo.Presentation
     {
         public FactoryModuleKind Module;
         public TechTier Tier;
+        public bool Retooling;
     }
 
     public sealed class UniversalFactoryAppearance : AtlasStructureAppearance
@@ -17,6 +18,7 @@ namespace RtsDemo.Presentation
         public Transform Gantry, Delivery, Exit, HoistTip;
         public Transform AirDeck, Slipway, DockLift, DockSpine;
         public Slide Rail, Trolley, Hoist;
+        internal bool Retooling;
 
         public void SetConfiguration(FactoryModuleKind module, TechTier tier)
         {
@@ -32,7 +34,18 @@ namespace RtsDemo.Presentation
             if (part != null && part.gameObject.activeSelf != value) part.gameObject.SetActive(value);
         }
 
-        protected override void Articulate(UnitMotion motion) => PreviewCycle(0);
+        protected override void Articulate(UnitMotion motion) =>
+            PreviewCycle(Retooling ? .5f - .5f * Mathf.Cos(2 * Mathf.PI * motion.Time) : 0);
+
+        internal override void SetPassage(Bounds? opening)
+        {
+            base.SetPassage(opening);
+            if (!opening.HasValue) return;
+            // 收起吊钩，把吊车停到装配台后侧，改装动作不能压回通道内。
+            Rail.Offset(Vector3.back * .31f);
+            Trolley.Offset(Vector3.left * .4f);
+            Hoist.Offset(Vector3.up * .15f);
+        }
 
         public override void PreviewCycle(float amount)
         {

@@ -25,6 +25,7 @@ namespace RtsDemo.Presentation
         public const int ProgressFillIndex = 11;
         public const int DigitStartIndex = 12;
         public const int PercentGlyphIndex = DigitStartIndex + 10;
+        private const int SphereIndex = PercentGlyphIndex + 1;
 
         private readonly Mesh[] meshes = BuildMeshes();
         private readonly RenderMeshArray renderMeshes;
@@ -145,7 +146,7 @@ namespace RtsDemo.Presentation
             if (shield || badge)
                 manager.AddComponentData(unit, new EconomyVisualLinks
                 {
-                    Dome = shield ? CreateLayer(manager, 0) : Entity.Null,
+                    Dome = shield ? CreateLayer(manager, identity.UnitId == 139 ? SphereIndex : 0) : Entity.Null,
                     Alarm = shield ? CreateLayer(manager, 1) : Entity.Null,
                     Badge = badge ? CreateLayer(manager, 2) : Entity.Null
                 });
@@ -220,7 +221,8 @@ namespace RtsDemo.Presentation
 
         private static Mesh[] BuildMeshes()
         {
-            var result = new Mesh[PercentGlyphIndex + 1];
+            var result = new Mesh[SphereIndex + 1];
+            result[SphereIndex] = BuildDome(false, true);
             result[0] = BuildDome(false);
             result[1] = BuildDome(true);
             result[2] = BuildBadge();
@@ -362,7 +364,7 @@ namespace RtsDemo.Presentation
             _ => throw new ArgumentOutOfRangeException(nameof(character))
         };
 
-        private static Mesh BuildDome(bool alarm)
+        private static Mesh BuildDome(bool alarm, bool sphere = false)
         {
             const int sectors = 48, bands = 8;
             var vertices = new List<Vector3>();
@@ -377,13 +379,13 @@ namespace RtsDemo.Presentation
                 if (!alarm || i % 4 < 2)
                     Quad(Point(a, .012f), Point(b, .012f), Point(b, .05f), Point(a, .05f), rim);
                 if (alarm) continue;
-                for (int j = 0; j < bands; j++)
+                for (int j = sphere ? -bands : 0; j < bands; j++)
                 {
                     float low = j * (Mathf.PI / (2 * bands)), high = (j + 1) * (Mathf.PI / (2 * bands));
                     Quad(Point(a, low), Point(b, low), Point(b, high), Point(a, high), fill);
                 }
             }
-            var mesh = new Mesh { name = alarm ? "Shield dashed alarm" : "Energy shield dome" };
+            var mesh = new Mesh { name = alarm ? "Shield dashed alarm" : sphere ? "Transport shield" : "Energy shield dome" };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.uv = new Vector2[vertices.Count];

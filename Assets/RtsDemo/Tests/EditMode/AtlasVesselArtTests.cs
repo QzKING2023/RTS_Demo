@@ -18,14 +18,14 @@ namespace RtsDemo.Tests.EditMode
             Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/" + id).GetComponent<T>());
 
         [Test]
-        public void ShipyardIsIsolatedFromLaunchBindingsAndHistoricalRoster()
+        public void ShipyardAndMatchesShareAllEightVessels()
         {
             ushort[] ids = { 114, 117, 142, 143, 144, 119, 104, 120 };
             CollectionAssert.AreEquivalent(ids,
                 UnitAppearance.LoadStudies().OfType<Vessel>().Select(a => a.UnitId));
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => ids.Contains(a.UnitId)), Is.False);
+            CollectionAssert.AreEquivalent(ids, UnitAppearance.LoadDefaults().Select(m => m.UnitId).Where(ids.Contains));
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            CollectionAssert.AreEquivalent(new ushort[] { 114, 117, 119, 104, 120 }, catalog.Definitions
+            CollectionAssert.AreEquivalent(ids, catalog.Definitions
                 .Select(d => d.UnitId).Where(ids.Contains));
             foreach (var id in ids) Assert.That(Resources.Load<GameObject>("UnitAppearances/" + id), Is.Null);
             using var inspector = new UnitArtPreview();
