@@ -52,10 +52,9 @@ namespace RtsDemo.AI
         BlobAssetReference<MapBlueprintBlob> routeMap;
         TerrainRoutes routes;
         int stalledSeats;
-        uint assaultTick, capturedTick;
+        uint assaultTick;
         Entity lastMatch;
         readonly DecisionOrders decisionOrders = new();
-        readonly List<(uint id,float2 position)> wreckSnapshot = new();
         readonly HashSet<(float4, bool)> observers = new();
         readonly HashSet<(int3, bool)> observerCells = new();
         readonly List<IntelQuery.SurfaceSight> surfaceSight = new();
@@ -103,7 +102,9 @@ namespace RtsDemo.AI
                 ? EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.Encounters;
             if (!opening.IsSupported())
                 throw new InvalidOperationException("该阿特拉斯开局已退役，请使用正式开局。");
-            bool captured=false;
+            int snapshotTeam = -1;
+            decisionOrders.Reset();
+            powerChanges.Clear();
             bool large=EntityManager.HasComponent<LargeMatchMacroConfig>(match);
             var macro=large ? EntityManager.GetComponentData<LargeMatchMacroConfig>(match) : default;
             if(large && assaultTick==0 && state.Tick%15==0)
@@ -157,14 +158,11 @@ namespace RtsDemo.AI
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
                 if (atlas.IsSupported()) c.Support = support[seat.TeamIndex];
-                if (!captured)
+                if (snapshotTeam != seat.TeamIndex)
                 {
-                    decisionOrders.Reset();
-                    CaptureUnits();
-                    CaptureWrecks();
+                    CaptureUnits(seat.TeamIndex, snapshotTeam < 0);
                     if (large) snapshot.Sort((a,b) => a.Id.Value.CompareTo(b.Id.Value));
-                    capturedTick = state.Tick;
-                    captured = true;
+                    snapshotTeam = seat.TeamIndex;
                 }
                 c.Orders=decisionOrders;
                 c.Routes=routes;
@@ -241,19 +239,18 @@ namespace RtsDemo.AI
             public UnitSeatTeam Owner;
             public UnitPose Pose;
             public Health Health;
-            public TeamIntel Intel;
+            public IntelEcho Echo;
             public MotherMassState Mother;
             public WarGateState Gate;
             public LatticeConnection Connection;
             public EnergyConsumer Consumer;
-            public UniversalFactoryState Factory;
+            public TechTier FactoryTier;
             public AtlasBuilding Building;
         }
 
-        void CaptureUnits()
+        void CaptureUnits(byte team, bool reserveOrderIds)
         {
             snapshot.Clear();
-            powerChanges.Clear();
             live.CompleteDependency();
             var entityHandle=GetEntityTypeHandle();
             var shieldHandle=GetComponentTypeHandle<EnergyShield>(true);
@@ -287,32 +284,42 @@ namespace RtsDemo.AI
                 var aFactory=chunk.GetNativeArray(ref hFactory);
                 var aBuilding=chunk.GetNativeArray(ref hBuilding);
                 // 跨挂件转产要到改装结束才生成新工单。只在全局编号分配器里保留它的编号。
-                for (int i = 0; i < aFactory.Length; i++)
-                    if (aFactory[i].Retooling) decisionOrders.Reserve(aFactory[i].PendingRetool.NewOrderId);
-                for(int i=0;i<chunk.Count;i++)
+                if (reserveOrderIds)
+                    for (int i = 0; i < aFactory.Length; i++)
+                        if (aFactory[i].Retooling) decisionOrders.Reserve(aFactory[i].PendingRetool.NewOrderId);
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    var owner = aOwner[i];
+                    bool friendly = owner.TeamIndex == team;
+                    var echo = friendly ? default : aIntel[i].ForTeam(team);
+                    if (!friendly && echo.Mask == IntelMask.None) continue;
+                    // 非目视回波只含传感器信号。不能读取目标的真实位置、高度、身份或战果。
+                    if (!friendly && (echo.Mask & IntelMask.Optical) == 0)
+                    {
+                        snapshot.Add(new UnitSnapshot { Owner = new UnitSeatTeam { TeamIndex = owner.TeamIndex }, Echo = echo });
+                        continue;
+                    }
                     snapshot.Add(new UnitSnapshot
                     {
-                        Entity=entities[i], HasShield=shield, HasMother=aMother.Length!=0,
-                        HasGate=aGate.Length!=0, HasConsumer=aConsumer.Length!=0,
-                        Id=aId[i],
-                        Identity=aIdentity[i],
-                        Building=aBuilding.Length==0?default:aBuilding[i],
-                        Owner=aOwner[i],
-                        Pose=aPose[i],
-                        Health=aHealth[i],
-                        Intel=aIntel[i],
-                        Mother=aMother.Length==0?default:aMother[i],
-                        Gate=aGate.Length==0?default:aGate[i],
-                        Connection=aConnection.Length==0?default:aConnection[i],
-                        Consumer=aConsumer.Length==0?default:aConsumer[i],
-                        Factory=aFactory.Length==0?default:aFactory[i],
+                        Entity = friendly ? entities[i] : default,
+                        Owner = owner, Echo = echo, Id = aId[i], Identity = aIdentity[i],
+                        HasShield = shield, HasMother = aMother.Length != 0,
+                        HasGate = friendly && aGate.Length != 0, HasConsumer = friendly && aConsumer.Length != 0,
+                        Building = aBuilding.Length == 0 ? default : aBuilding[i],
+                        Pose = friendly ? aPose[i] : new UnitPose { Position = echo.Position, Elevation = aPose[i].Elevation },
+                        Health = aHealth[i],
+                        Mother = !friendly || aMother.Length == 0 ? default : aMother[i],
+                        Gate = !friendly || aGate.Length == 0 ? default : aGate[i],
+                        Connection = !friendly || aConnection.Length == 0 ? default : aConnection[i],
+                        Consumer = !friendly || aConsumer.Length == 0 ? default : aConsumer[i],
+                        FactoryTier = !friendly || aFactory.Length == 0 ? default : aFactory[i].BaseTier
                     });
+                }
             }
         }
 
-        void CaptureWrecks()
+        void ObserveWrecks(DoctrineContext c)
         {
-            wreckSnapshot.Clear();
             wrecks.CompleteDependency();
             var ids = GetComponentTypeHandle<SimId>(true);
             var poses = GetComponentTypeHandle<UnitPose>(true);
@@ -320,12 +327,8 @@ namespace RtsDemo.AI
             using var chunks = wrecks.ToArchetypeChunkArray(Allocator.Temp);
             foreach (var chunk in chunks)
             {
-                var chunkIds = chunk.GetNativeArray(ref ids);
-                var chunkPoses = chunk.GetNativeArray(ref poses);
-                var chunkMasses = chunk.GetNativeArray(ref masses);
-                for (int i = 0; i < chunk.Count; i++)
-                    if (chunkMasses[i].MassValue > 0)
-                        wreckSnapshot.Add((chunkIds[i].Value,chunkPoses[i].Position));
+                IntelQuery.CollectVisibleWrecks(ref c.Map.Value, surfaceSight, chunk.GetNativeArray(ref ids),
+                    chunk.GetNativeArray(ref poses), chunk.GetNativeArray(ref masses), c.Wrecks);
             }
         }
 
@@ -338,17 +341,15 @@ namespace RtsDemo.AI
             if (c.Large) observerCells.Clear();
             else observers.Clear();
             surfaceSight.Clear();
-            var liveHealth = GetComponentLookup<Health>(true);
             uint homeCore=uint.MaxValue;
             foreach(var row in snapshot)
             {
                 var entity=row.Entity;
-                if (c.Large && c.Tick-1 != capturedTick && !liveHealth.HasComponent(entity)) continue;
                 var owner=row.Owner;
                 if(owner.TeamIndex==c.Seat.TeamIndex && row.Health.Current<=0) continue;
                 if(owner.TeamIndex!=c.Seat.TeamIndex)
                 {
-                    var echo=row.Intel.ForTeam(c.Seat.TeamIndex);
+                    var echo=row.Echo;
                     if (!ValidEcho(c.Map, ref echo, out var terrain)) continue;
                     var contact=new Contact {Echo=echo,Terrain=terrain};
                     if((echo.Mask & IntelMask.Optical)!=0)
@@ -403,7 +404,7 @@ namespace RtsDemo.AI
                         if(u.Id<homeCore) { homeCore=u.Id; o.Home=cell; }
                     }
                     else if(identity.IsUniversalFactory)
-                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.Factory.BaseTier);
+                        o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.FactoryTier);
                     else if(SeatBudget.IsCombat(u.Definition))
                     { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
                 }
@@ -441,16 +442,7 @@ namespace RtsDemo.AI
             o.Deposits.RemoveAll(p => c.DepositOccupied(p) || !c.Large &&
                 (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) || terrain < ElevationTier.Plains));
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];
-            foreach (var wreck in wreckSnapshot)
-            {
-                // 残骸可能恰好落在视野边界两侧，不能拿整格中心代替实际位置。
-                foreach (var sight in surfaceSight)
-                {
-                    if (!sight.Sees(ref c.Map.Value, wreck.position)) continue;
-                    c.Wrecks.Add((wreck.id, c.Cell(wreck.position), wreck.position));
-                    break;
-                }
-            }
+            ObserveWrecks(c);
             c.Wrecks.Sort((a,b)=> {int d=math.distancesq((float2)a.cell,o.Home).CompareTo(math.distancesq((float2)b.cell,o.Home));
                 return d!=0?d:a.id.CompareTo(b.id);});
             if(c.Wrecks.Count>0) o.Wreck=c.Wrecks[0].cell;

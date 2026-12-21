@@ -36,6 +36,24 @@ namespace RtsDemo.Simulation
             range > 0 && math.distancesq(from.xz,to.xz) <= range * range &&
             !MapQuery.IsBallisticPathBlocked(ref map,from,to-from,0,1);
 
+        // 回收只考虑目视可见的残骸。残骸与同格中心可能分处视野边界两侧。
+        public static void CollectVisibleWrecks(ref MapBlueprintBlob map, List<SurfaceSight> observers,
+            NativeArray<SimId> ids, NativeArray<UnitPose> poses, NativeArray<Wreckage> wrecks,
+            List<(uint id, int2 cell, float2 position)> result)
+        {
+            for (int i = 0; i < wrecks.Length; i++)
+            {
+                if (wrecks[i].MassValue <= 0) continue;
+                var position = poses[i].Position;
+                foreach (var sight in observers)
+                {
+                    if (!sight.Sees(ref map, position)) continue;
+                    result.Add((ids[i].Value, (int2)math.floor(position / map.CellSize), position));
+                    break;
+                }
+            }
+        }
+
         // 完工建筑和阿特拉斯机动单位的基础光学不依赖供电。工地没有视野。
         public readonly struct SurfaceSight
         {
