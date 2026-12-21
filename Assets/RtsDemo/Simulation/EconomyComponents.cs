@@ -25,6 +25,10 @@ namespace RtsDemo.Simulation
         public float BaseMassCap, BaseEnergyCap, MassStorageCap, EnergyStorageCap;
         public float MassStored, EnergyStored, MassThrottle, EnergyPoweredSeconds;
         public float MassGeneration, EnergyGeneration, MassDemand, EnergyDemand, PendingRecoveryEnergyDemand;
+        public float CoreMassGeneration, CoreEnergyGeneration, MiningRate, FabricationRate;
+        public double TotalMassMined, TotalMassFabricated, TotalCoreMass, TotalCoreEnergy;
+        public int ActiveExtractors;
+        public bool MassStalled;
         public float MassSpent, EnergySpent;
         public double TotalMassGenerated, TotalMassReclaimed, TotalEnergyGenerated, ShieldDamageIntercepted;
         public double TotalMassRetoolLoss, TotalEnergyRetoolLoss;
@@ -73,7 +77,7 @@ namespace RtsDemo.Simulation
         }
     }
 
-    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade, FactoryUpgrade }
+    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade, FactoryUpgrade, BuildingUpgrade }
     public enum WorkStatus : byte { Active, Paused, Canceled, Complete }
 
     public static class WorkCosts
@@ -94,9 +98,8 @@ namespace RtsDemo.Simulation
             // Atlas prices can be tuned independently of the War-Gate formula.
             switch (target)
             {
-                case TechTier.T2: mass = 140; energy = 480; work = 12; return true;
-                case TechTier.T3: mass = 315; energy = 1080; work = 18; return true;
-                case TechTier.Experimental: mass = 560; energy = 1920; work = 24; return true;
+                case TechTier.T2: mass = 800; energy = 2880; work = 80; return true;
+                case TechTier.T3: mass = 6480; energy = 21600; work = 1080; return true;
                 default: return false;
             }
         }
@@ -106,7 +109,8 @@ namespace RtsDemo.Simulation
     [Serializable]
     public struct WorkOrder : IBufferElementData, IComparable<WorkOrder>
     {
-        public uint Id, TargetId, ProducerId;
+        public uint Id, TargetId, ProducerId, SiteId;
+        // 新建普通核心时指定要直建的阶梯，省略时用目录初始阶梯。
         public TechTier UpgradeTier;
         public byte SeatIndex;
         public WorkKind Kind;
@@ -114,6 +118,7 @@ namespace RtsDemo.Simulation
         public ushort UnitId;
         // Own settlement feedback. No information about the obstacle is exposed.
         public bool ExitBlocked;
+        public bool ResumeRequested;
         public float2 Position;
         public float Progress;
         public float InvestedMass, InvestedEnergy;

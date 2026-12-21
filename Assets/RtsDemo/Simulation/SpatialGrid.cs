@@ -21,6 +21,7 @@ namespace RtsDemo.Simulation
         public bool SensorsOffline;
         public bool Detonated;
         public bool ClearedByElimination;
+        public AtlasBuilding Building;
         public MotherMassState Mother;
         public SiphonCystState Cyst;
         public uint InitialDegenerations;

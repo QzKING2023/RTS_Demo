@@ -24,6 +24,7 @@ namespace RtsDemo.Simulation
             public UnitSeatTeam Owner;
             public UnitDefinitionBlob Definition;
             public WorkAssignment Assignment;
+            public AtlasBuilding Building;
             public bool Alive;
             public LatticeConnection Connection;
         }
@@ -117,6 +118,7 @@ namespace RtsDemo.Simulation
             var assignments = SystemAPI.GetComponentLookup<WorkAssignment>();
             var factories = SystemAPI.GetComponentLookup<UniversalFactoryState>();
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>();
+            var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
 
             bool large=SystemAPI.TryGetSingleton<LargeMatchMacroConfig>(out var macro);
@@ -134,7 +136,14 @@ namespace RtsDemo.Simulation
                     factory.RetoolFlashTicks--;
                     factories[entity] = factory;
                 }
-                var definition = alive ? catalog.Value.GetByIndex(SystemAPI.GetComponent<UnitIdentity>(entity).CatalogIndex) : default;
+                var identity = alive ? SystemAPI.GetComponent<UnitIdentity>(entity) : default;
+                var definition = alive ? catalog.Value.GetByIndex(identity.CatalogIndex) : default;
+                var building = default(AtlasBuilding);
+                if (alive && buildings.TryGetComponent(entity, out building))
+                    building.Apply(ref definition, identity);
+                else if (alive && AtlasBuilding.IsEngineer(identity.UnitId))
+                    BuildingGrid.SetDomain(ref definition, identity.Domain == CombatDomain.SeaSurface
+                        ? HeightBand.SeaSurface : HeightBand.Ground);
                 if (alive && definition.Identity.IsMotherMass)
                 {
                     definition.ChassisRadius = MotherMassRules.Radius(hp.Current);
@@ -145,7 +154,7 @@ namespace RtsDemo.Simulation
                     Connection = connections.TryGetComponent(entity,out var connection) ? connection : default,
                     Id = id.ValueRO.Value, Entity = entity, Pose = pose.ValueRO, Alive = alive,
                     Owner = alive ? SystemAPI.GetComponent<UnitSeatTeam>(entity) : default,
-                    Definition = definition,
+                    Definition = definition, Building = building,
                     Assignment = assignments.TryGetComponent(entity, out var work) ? work : default
                 });
             }
@@ -292,7 +301,7 @@ namespace RtsDemo.Simulation
                 if (!unit.Alive || !unit.Definition.Identity.IsUniversalFactory ||
                     !factories.TryGetComponent(unit.Entity, out var factory))
                 { Reject(receipts, FactoryRetoolRejection.FactoryUnavailable); continue; }
-                if (command.UpgradeBaseTier > TechTier.Experimental || command.TargetModule > FactoryModuleKind.Naval)
+                if (command.UpgradeBaseTier > TechTier.T3 || command.TargetModule > FactoryModuleKind.Naval)
                 { Reject(receipts, FactoryRetoolRejection.InvalidRequest); continue; }
                 int seatSlot = 0;
                 while (seatSlot < seats.Length && seats[seatSlot].SeatIndex != unit.Owner.SeatIndex) seatSlot++;
@@ -338,7 +347,8 @@ namespace RtsDemo.Simulation
                 {
                     if (!catalog.TryGetById(command.TargetUnitId, out target) ||
                         target.Identity.Faction != Faction.Atlas || target.Identity.IsCommandCore ||
-                        target.Identity.IsStructure || target.Identity.Tier > factory.BaseTier || command.NewOrderId == 0)
+                        target.Identity.IsStructure || target.Identity.Tier > TechTier.T3 ||
+                        target.Identity.Tier > factory.BaseTier || command.NewOrderId == 0)
                     { Reject(receipts, FactoryRetoolRejection.InvalidProduct); continue; }
                     if (FindUnsortedOrder(orders, command.NewOrderId) >= 0)
                     { Reject(receipts, FactoryRetoolRejection.DuplicateOrder); continue; }
@@ -347,7 +357,8 @@ namespace RtsDemo.Simulation
                     { Reject(receipts, FactoryRetoolRejection.InvalidPlacement); continue; }
                     if (module == FactoryModuleKind.None)
                         module = UniversalFactoryMath.ModuleForDomain(target.Identity.Domain);
-                    if (!UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain))
+                    if (!AtlasBuilding.IsEngineer(target.Identity.UnitId) &&
+                        !UniversalFactoryMath.ModuleMatchesDomain(module, target.Identity.Domain))
                     { Reject(receipts, FactoryRetoolRejection.ModuleMismatch); continue; }
                 }
                 else if (module == FactoryModuleKind.None)
@@ -755,7 +766,7 @@ namespace RtsDemo.Simulation
             for (int i = placementHeads[y*placementSize.x+x]; i >= 0; i = placementNext[i])
             {
                 var unit = participants[i];
-                if (unit.Alive && candidate.Conflicts(new UnitOccupancy(unit.Definition, unit.Pose))) return false;
+                if (unit.Alive && candidate.Conflicts(new UnitOccupancy(unit.Definition, unit.Pose), map.CellSize)) return false;
             }
             pose = candidate.Pose;
             return true;

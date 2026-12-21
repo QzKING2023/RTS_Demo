@@ -34,6 +34,7 @@ namespace RtsDemo.Tests
             unit.Component<LatticeConnection>(Category.Faction);
             unit.Component<WarGateState>(Category.Faction);
             unit.Component<UniversalFactoryState>(Category.Faction);
+            unit.Component<AtlasBuilding>(Category.Faction);
             unit.Component<EnergyShield>(Category.Combat);
             unit.Component<UnitTurretYaw>(Category.Combat);
             unit.Component<WeaponState>(Category.Combat);

@@ -99,10 +99,10 @@ namespace RtsDemo.Tests
             topology = world.CreateSystem(typeof(LatticeTopologySystem));
             economy = world.CreateSystem(typeof(EconomySystem));
         }
-        public static SeatSetup Seat(byte index,int x,int z,ushort core = 101,int cores = 1,int troops = 1)
+        public static SeatSetup Seat(byte index,int x,int z,ushort core = 175,int cores = 1,int troops = 1)
         {
             var loadout = new[] { new StartingUnit { UnitId = core, Count = cores },
-                new StartingUnit { UnitId = (ushort)(core+1), Count = troops } };
+                new StartingUnit { UnitId = core == 175 ? (ushort)102 : (ushort)(core+1), Count = troops } };
             return new SeatSetup { SeatIndex = index, Faction = (Faction)(core/100-1), Anchor = new int2(x,z),
                 Loadout = troops == 0 ? new[]{loadout[0]} : loadout };
         }

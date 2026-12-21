@@ -11,6 +11,7 @@ namespace RtsDemo.Simulation
         public readonly UnitPose Pose;
         public readonly float Radius;
         public readonly CombatDomain Domain;
+        readonly int buildingSide;
         readonly UnitSpace space;
         readonly FlightProfile flight;
 
@@ -22,6 +23,8 @@ namespace RtsDemo.Simulation
             Pose = pose;
             Radius = def.ChassisRadius;
             Domain = def.Identity.Domain;
+            buildingSide = def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure
+                ? BuildingGrid.Side(def.Identity.UnitId) : 0;
             space = def.Space;
             flight = def.Flight;
         }
@@ -48,6 +51,18 @@ namespace RtsDemo.Simulation
         {
             blockedAt = default;
             if (!DomainMovement.SharesMovementPlane(Domain, other.Domain)) return false;
+            if (other.buildingSide > 0)
+            {
+                float half = other.buildingSide * map.CellSize / 6f;
+                float2 low = other.Pose.Position - half, high = other.Pose.Position + half;
+                float2 normal = Pose.Position - math.clamp(Pose.Position, low, high);
+                if (math.lengthsq(normal) <= Radius * Radius &&
+                    math.dot(normal, destination - Pose.Position) >= 0) return false;
+                float contact = new FootprintSweep(Pose.Position, destination, Radius).Entry(low, high);
+                if (contact >= 1) return false;
+                blockedAt = math.lerp(Pose.Position, destination, contact);
+                return true;
+            }
             float2 delta = (destination - Pose.Position) - (other.Pose.Position - otherStart);
             float2 offset = otherStart - Pose.Position;
             float lengthSq = math.lengthsq(delta), radius = Radius + other.Radius;
@@ -82,8 +97,20 @@ namespace RtsDemo.Simulation
             return true;
         }
 
-        public bool Conflicts(in UnitOccupancy other)
+        public bool Conflicts(in UnitOccupancy other, float cellSize = 4f)
         {
+            if (buildingSide > 0 || other.buildingSide > 0)
+            {
+                var building = buildingSide > 0 ? this : other;
+                var body = buildingSide > 0 ? other : this;
+                float2 distance = math.abs(building.Pose.Position - body.Pose.Position);
+                if (body.buildingSide > 0)
+                    return math.all(distance < (building.buildingSide + body.buildingSide) * cellSize / 6f - .0001f);
+                if (!DomainMovement.SharesMovementPlane(building.Domain, body.Domain) &&
+                    (building.AboveLimit <= body.BelowLimit || body.AboveLimit <= building.BelowLimit)) return false;
+                float2 gap = math.max(0f, distance - building.buildingSide * cellSize / 6f);
+                return math.lengthsq(gap) < body.Radius * body.Radius;
+            }
             float radius = Radius + other.Radius;
             return DomainMovement.SharesMovementPlane(Domain, other.Domain) &&
                 math.distancesq(Pose.Position, other.Pose.Position) < radius * radius && !VerticallySeparated(other);

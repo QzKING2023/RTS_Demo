@@ -14,7 +14,7 @@ namespace RtsDemo.Tests
         public void AutonomousTeamsReachRepeatableTerminalTick(int n)
         {
             var seats = Enumerable.Range(0,2*n).Select(i => CombatTestWorld.Seat(
-                (byte)(i/n*4+i%n), i<n ? 2 : 9, 1+i%n*2, (ushort)(i<n ? 101 : 201))).ToArray();
+                (byte)(i/n*4+i%n), i<n ? 2 : 9, 1+i%n*2, (ushort)(i<n ? 175 : 201))).ToArray();
             MatchState first = default;
             for (int run = 0; run < 2; run++)
             {
