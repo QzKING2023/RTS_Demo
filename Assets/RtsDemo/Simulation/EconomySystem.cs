@@ -386,7 +386,8 @@ namespace RtsDemo.Simulation
                     continue;
                 }
                 if (oldIndex >= 0 && (orders[oldIndex].Kind != WorkKind.Production ||
-                    orders[oldIndex].Status == WorkStatus.Paused && orders[oldIndex].Progress > 0))
+                    orders[oldIndex].Status == WorkStatus.Paused && orders[oldIndex].Progress > 0 ||
+                    orders[oldIndex].Progress >= 1 && orders[oldIndex].UnitId != command.TargetUnitId))
                 { Reject(receipts, FactoryRetoolRejection.LineOccupied); continue; }
 
                 var module = command.TargetModule;

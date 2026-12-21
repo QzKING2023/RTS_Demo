@@ -32,7 +32,7 @@ namespace RtsDemo.Tests
         {
             using var catalog = BakeCatalog(asset =>
             {
-                if (asset.UnitId == 101) asset.Chassis.IsCommandCore = false;
+                if (asset.UnitId == 175) asset.Chassis.IsCommandCore = false;
                 if (asset.UnitId == 301) asset.UnitId = 901;
                 if (asset.UnitId == 211) asset.UnitId = 812;
             });
@@ -92,7 +92,7 @@ namespace RtsDemo.Tests
                     Assert.That(domains, Is.EquivalentTo(Enum.GetValues(typeof(CombatDomain))));
                     Assert.That(roles, Is.EquivalentTo(Enum.GetValues(typeof(TacticalRole))));
                     Assert.That(tiers, Is.EquivalentTo(Enum.GetValues(typeof(TechTier))));
-                    Assert.That(cores[Faction.Atlas], Is.EqualTo("Commander"));
+                    Assert.That(cores[Faction.Atlas], Is.EqualTo("Core Base"));
                     Assert.That(cores[Faction.Lattice], Is.EqualTo("Prime Core"));
                     Assert.That(cores[Faction.Amalgam], Is.EqualTo("Mother-Mass"));
                 }
@@ -112,7 +112,7 @@ namespace RtsDemo.Tests
         [TestCase("missing definition", "Missing unit definition")]
         [TestCase("missing name", "identity")]
         [TestCase("invalid tier", "identity")]
-        [TestCase("invalid radius", "Unit 101 has invalid ChassisRadius")]
+        [TestCase("invalid radius", "Unit 102 has invalid ChassisRadius")]
         [TestCase("invalid stats", "combat")]
         [TestCase("empty catalog", "contain definitions")]
         public void InvalidCatalogIsRejected(string invalidInput, string error)
@@ -144,7 +144,7 @@ namespace RtsDemo.Tests
         }
 
         [TestCase(102, CombatDomain.Land, 3, true)]
-        [TestCase(103, CombatDomain.SeaSurface, 3, true)]
+        [TestCase(114, CombatDomain.SeaSurface, 3, true)]
         [TestCase(104, CombatDomain.Submerged, 0, false)]
         [TestCase(120, CombatDomain.Submerged, 0, false)]
         [TestCase(205, CombatDomain.Air, 14, true)]
@@ -219,7 +219,7 @@ namespace RtsDemo.Tests
         {
             using var fixture = new UnitVisualTestWorld();
             var manager = fixture.Manager;
-            var unit = fixture.Spawn(101, 0, default, 0);
+            var unit = fixture.Spawn(111, 0, default, 0);
             var links = manager.GetComponentData<UnitLayerLinks>(unit);
             var forward = new float3(0, 0, 1);
             foreach (int degrees in new[] { 0, 90, 180, 270, 359, 360, 361, -1 })
