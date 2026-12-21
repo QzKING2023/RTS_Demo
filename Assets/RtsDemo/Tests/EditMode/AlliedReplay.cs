@@ -17,9 +17,14 @@ namespace RtsDemo.Tests
     internal sealed class AlliedReplayFiles : IDisposable
     {
         readonly string root;
+        readonly Func<string, Stream> open;
         readonly Dictionary<string, StreamWriter> tables = new();
 
-        public AlliedReplayFiles(string root) => this.root = root;
+        public AlliedReplayFiles(string root, Func<string, Stream> open = null)
+        {
+            this.root = root;
+            this.open = open;
+        }
 
         public void Row(string name, string header, FormattableString value) =>
             Table(name, header).WriteLine(Invariant(value));
@@ -27,7 +32,8 @@ namespace RtsDemo.Tests
         public StreamWriter Table(string name, string header)
         {
             if (tables.TryGetValue(name, out var existing)) return existing;
-            var stream = File.Open(Path.Combine(root, name + ".csv"), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            var path = Path.Combine(root, name + ".csv");
+            var stream = open?.Invoke(path) ?? File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             var writer = new StreamWriter(stream, new UTF8Encoding(false), 65536);
             tables.Add(name, writer);
             if (header != null) writer.WriteLine(header);

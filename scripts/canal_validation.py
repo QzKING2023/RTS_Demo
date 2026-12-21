@@ -1,0 +1,318 @@
+"""交火运河编辑器专项。只比较本次生成的固定区间，不复用或续跑旧局。"""
+import csv
+from dataclasses import dataclass
+from itertools import zip_longest
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import time
+
+import ai_checks as checks
+import spec_budget
+
+TESTS = ("CanalValidationBenchmark.CheckControlledBattle",)
+PLAN = dict(map="CrossfireCanal", seed=73, scale=3, limit=1200)
+WARMUP = 600
+IMPLEMENTATIONS = ("reference", "optimized")
+ENTRIES = ("ordinary", "batch")
+MAP_BLOB = "e224d78504122d6a9779c849b820e6463eae1623"
+# 旧局约 89 毫秒一刻，另留五分钟给启动、布置与收尾。
+ESTIMATE = 6_000 * .089 + 300
+COMMANDS = {"ConstructionOrdered", "ProductionOrdered", "RepairOrdered", "ReclaimAssigned",
+            "TierRequested", "FactoryRetooled", "DemandPaused", "DemandResumed",
+            "ObjectiveAssigned", "ExitRelocated"}
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+
+
+@dataclass
+class Difference:
+    tick: int
+    table: str
+    left: Path
+    right: Path
+    expected: str
+    actual: str
+
+
+def row_tick(name, header, line):
+    if not line:
+        return PLAN["limit"]
+    fields = line.split(",")
+    if name == "candidate.csv":
+        return int(fields[1]) if fields[0] not in ("config", "seat") else 0
+    for column in ("tick", "accepted", "delivered"):
+        if column in header:
+            value = fields[header.index(column)]
+            return int(value) if value.isdecimal() else 0
+    return PLAN["limit"]
+
+
+def different_rows(left, right):
+    """只有观战表末尾的实耗时间不属于战局。结算表按席位分组，不能假定行按刻排序。"""
+    name = left.name
+    if not left.is_file() or not right.is_file():
+        return Difference(0, name, left.parent, right.parent, str(left.is_file()), str(right.is_file()))
+    if name != "watch.csv":
+        with left.open("rb") as a, right.open("rb") as b:
+            if all(x == y for x, y in zip_longest(iter(lambda: a.read(1 << 20), b""),
+                                                 iter(lambda: b.read(1 << 20), b""))):
+                return None
+    earliest = None
+    with left.open(encoding="utf-8-sig") as a, right.open(encoding="utf-8-sig") as b:
+        header = []
+        for index, (x, y) in enumerate(zip_longest(a, b, fillvalue="")):
+            x, y = x.rstrip("\n"), y.rstrip("\n")
+            if index == 0:
+                header = x.lower().split(",")
+            elif (name == "watch.csv" and header[-1] == "elapsed"
+                  and x.count(",") == y.count(",") == len(header) - 1):
+                x, y = x.rsplit(",", 1)[0], y.rsplit(",", 1)[0]
+            if x == y:
+                continue
+            try:
+                tick = min(row_tick(name, header, row) for row in (x, y)) if index else 0
+            except (ValueError, IndexError):
+                tick = 0
+            if earliest is None or tick < earliest.tick:
+                earliest = Difference(tick, name, left.parent, right.parent, x, y)
+    return earliest
+
+
+def compare_tables(left, right):
+    # observed.csv 是普通入口启用战报时另存的基础状态，单独与未安装观察器的世界核对。
+    names = sorted({p.name for folder in (left, right) for p in folder.glob("*.csv")} - {"observed.csv"})
+    return min((diff for name in names if (diff := different_rows(left / name, right / name))),
+               key=lambda diff: diff.tick, default=None)
+
+
+def save_difference(out, diff):
+    write_json(out / "firstDifference.json", dict(tick=diff.tick, table=diff.table,
+               left=str(diff.left.relative_to(out)), right=str(diff.right.relative_to(out)),
+               expected=diff.expected, actual=diff.actual))
+    for side, folder in (("left", diff.left), ("right", diff.right)):
+        actions = folder / "actions.csv"
+        if not actions.is_file():
+            continue
+        with actions.open(encoding="utf-8-sig") as source, (
+                out / f"{side}Commands.csv").open("w", encoding="utf-8", newline="") as target:
+            reader = csv.DictReader(source)
+            writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
+            writer.writeheader()
+            for row in reader:
+                if abs(int(row["tick"]) - diff.tick) <= 90 and row["event"] in COMMANDS:
+                    writer.writerow(row)
+
+
+def first_difference(root, partial=False):
+    differences = []
+    for implementation in IMPLEMENTATIONS:
+        path = root / implementation
+        off, on = path / "plain/states.csv", path / "ordinary/observed.csv"
+        if not partial or (off.exists() and on.exists()):
+            differences.append(different_rows(off, on))
+        if partial:
+            a, b = path / "ordinary/states.csv", path / "batch/states.csv"
+            if a.exists() and b.exists():
+                differences.append(different_rows(a, b))
+        else:
+            differences.append(compare_tables(path / "ordinary", path / "batch"))
+    if not partial:
+        for entry in ("plain", *ENTRIES):
+            differences.append(compare_tables(root / "reference" / entry, root / "optimized" / entry))
+    return min(filter(None, differences), key=lambda diff: diff.tick, default=None)
+
+
+def audit_tables(path):
+    # 事件表可以为空。逐席收支从第一刻起，阶段账目含第零刻。
+    mandatory = set("states actions candidate account ledger watch summary assets cores facilities shots "
+                    "factory waits activeOptions payments idle delivered egress support supportPositions "
+                    "intel options routes".split())
+    missing = mandatory - {p.stem for p in path.glob("*.csv") if p.stat().st_size}
+    if missing:
+        raise ValueError(f"{path} 战报缺少 {sorted(missing)}")
+    checks.allied_seats(path, PLAN, dict(tick=PLAN["limit"], finished=False, winner=None))
+    seats = {0, 1, 2, 4, 5, 6}
+    for name, start, stride in (("account", 1, 1), ("ledger", 0, 300), ("watch", 0, 300)):
+        expected = {(t, s) for t in range(start, PLAN["limit"] + 1, stride) for s in seats}
+        with (path / f"{name}.csv").open(encoding="utf-8-sig") as stream:
+            for row in csv.DictReader(stream):
+                key = int(row["tick"]), int(row["seat"])
+                if key not in expected or None in row or None in row.values():
+                    raise ValueError(f"{path} 的 {name} 记录不完整、重复或超出范围，时刻和席位为 {key}。")
+                expected.remove(key)
+        if expected:
+            raise ValueError(f"{path} 的 {name} 缺少时刻和席位 {min(expected)}。")
+
+
+def audit_load(load):
+    if (load["InitialMobile"] != 2250 or load["InitialCombatMobile"] != 2244
+            or load["Samples"] != PLAN["limit"] - WARMUP
+            or not 0 <= load["MinMobile"] <= load["MeanMobile"] <= load["MaxMobile"]):
+        raise ValueError("机动部队存活统计或计量长度不符。")
+    eligible = load["MeanMobile"] >= 2000
+    for first, team in ((0, load["Alpha"]), (4, load["Bravo"])):
+        sustained = team["MaxSilentTicks"] < 150 and team["MaxNoDamageTicks"] < 150
+        if (team["Sustained"] != sustained or team["Shots"] < team["DistinctShooters"]
+                or team["DistinctShooters"] != sum(load["ShootersBySeat"][first:first + 3])
+                or sustained and (team["Shots"] <= 0 or team["Hits"] <= 0 or team["Damage"] <= 0)):
+            raise ValueError("开火、伤害或逐席射手数量与报告不符。")
+        eligible &= team["DistinctShooters"] >= 50 and sustained
+    if eligible != load["Qualified"]:
+        raise ValueError("负载判定与明细不符。")
+    return eligible
+
+
+def summarize_pair(pair):
+    entries = [pair["Ordinary"], pair["Batch"]]
+    def total(field):
+        return sum(entry[field] for entry in entries)
+    for entry in entries:
+        parts = ["SimulationMs", "ReplayMs", "DigestMs", "LoadMs", "FlushMs"]
+        if (entry["LastTick"] != PLAN["limit"] or not 0 < entry["WindowMs"] < entry["TotalMs"]
+                or not all(math.isfinite(entry[k]) and entry[k] >= 0 for k in parts)
+                or min(entry["DigestMs"], entry["SimulationMs"], entry["ReplayMs"], entry["WarmupMs"]) <= 0
+                or not math.isclose(sum(entry[k] for k in parts), entry["WindowMs"], abs_tol=.01)
+                or not 0 <= entry["FileMs"] <= entry["WindowMs"]):
+            raise ValueError("计量长度、分项时间或实际用时不符。")
+        stages = {s["Name"]: s["Ms"] for s in entry["Stages"]}
+        if not all(stages.get(k, 0) > 0 for k in ("StrategicAI", "Economy", "LandCombat")):
+            raise ValueError("模拟分项计时缺失。")
+    if pair["PlainMs"] <= 0 or not math.isclose(pair["TotalMs"], pair["PlainMs"] + total("TotalMs"), abs_tol=.01):
+        raise ValueError("两条入口与关闭记录的总耗时不符。")
+    fields = ("SetupMs", "WarmupMs", "WindowMs", "FinishMs", "CloseMs", "SimulationMs",
+              "ReplayMs", "DigestMs", "LoadMs", "FlushMs", "FileMs")
+    summary = {key: total(key) for key in fields}
+    stages = {item["Name"]: item["Ms"] for item in entries[0]["Stages"]}
+    for item in entries[1]["Stages"]:
+        stages[item["Name"]] += item["Ms"]
+    summary.update(PlainMs=pair["PlainMs"], TotalMs=pair["TotalMs"], stages=stages,
+                   ticksPerSecond=2 * (PLAN["limit"] - WARMUP) * 1000 / total("WindowMs"))
+    return summary
+
+
+def audit(root, version):
+    report = json.loads((root / "report.json").read_text(encoding="utf-8-sig"))
+    identity = dict(Unity=version, Map=PLAN["map"], Seed=73, Version=5, Opening="Encounters",
+                    WarmupTicks=WARMUP, LastTick=PLAN["limit"])
+    if any(report[k] != v for k, v in identity.items()):
+        raise ValueError("编辑器、地图、种子、AI 或计量区间与预览不符。")
+    load = report["Reference"]["Ordinary"]["Load"]
+    result = dict(load=load, qualified=audit_load(load))
+    for implementation in IMPLEMENTATIONS:
+        path = root / implementation
+        pair = report[implementation.title()]
+        if json.loads((path / "timing.json").read_text(encoding="utf-8-sig")) != pair:
+            raise ValueError(f"{implementation} 的计时明细和合计报告不符。")
+        checks.check_digests(path / "plain/states.csv", path / "ordinary/observed.csv", WARMUP)
+        checks.check_digests(path / "ordinary/states.csv", path / "batch/states.csv", PLAN["limit"])
+        for entry in ENTRIES:
+            audit_tables(path / entry)
+            if pair[entry.title()]["Load"] != load:
+                raise ValueError(f"{implementation}/{entry} 的实际战斗负载与参考实现不同。")
+        result[implementation] = summarize_pair(pair)
+    result["savedPercent"] = 100 * (1 - result["optimized"]["WindowMs"] / result["reference"]["WindowMs"])
+    result["totalSavedPercent"] = 100 * (1 - result["optimized"]["TotalMs"] / result["reference"]["TotalMs"])
+    return result, report
+
+
+def selection(args):
+    if (args.level or args.seed not in (None, 73) or args.filter != "." or args.limit is not None or
+            args.repeat or args.archive or args.baseline or args.checks or args.reuse):
+        raise ValueError("受控专项固定种子 73 和一个窗口，不接受矩阵筛选、重试、复用或外部基线。")
+    minutes = 15 if args.budget_minutes is None else args.budget_minutes
+    if not 0 < minutes <= 15:
+        raise ValueError("交火运河受控专项最多 15 分钟。")
+    revision = checks.git("rev-parse", "HEAD")
+    map_blob = checks.git("rev-parse", "HEAD:Assets/RtsDemo/Map/CompetitiveMaps.cs")
+    version = (checks.ROOT / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0].split()[-1]
+    out = (args.out or checks.ROOT / "Builds/matrix/canal-validation" / revision[:12]).resolve()
+    plan = dict(profile=args.profile, revision=revision, editor=version, mapBlob=map_blob, **PLAN,
+                opening="Encounters", supportVersion=5, seats=[0, 1, 2, 4, 5, 6],
+                initialMobile=2250, warmup=WARMUP, steps=6000, estimateSeconds=ESTIMATE, budgetSeconds=minutes * 60,
+                changes=checks.git("status", "--porcelain", "--", "Assets", "Packages", "ProjectSettings", "scripts"))
+    return out, plan
+
+
+def describe(result):
+    before, after = result["reference"], result["optimized"]
+    load = result["load"]
+    print(f"平均存活 {load['MeanMobile']:.1f}，双方机动射手 {load['Alpha']['DistinctShooters']} 和 "
+          f"{load['Bravo']['DistinctShooters']}。负载{'达标' if result['qualified'] else '不足'}。")
+    print(f"两条入口各 600 刻合计 {before['WindowMs']/1000:.3f} → {after['WindowMs']/1000:.3f} 秒，"
+          f"节省 {result['savedPercent']:.2f}%。包含预热和记录开关对照节省 {result['totalSavedPercent']:.2f}%。")
+
+
+def inspect(out, meta, save):
+    root = out / "records"
+    failed = meta.get("exit") != 0 or (root / "error.txt").exists() or not (root / "report.json").exists()
+    if not failed or any(root.glob("*/*/difference.txt")):
+        diff = first_difference(root, partial=failed)
+        if diff:
+            if save:
+                save_difference(out, diff)
+            raise ValueError(f"第 {diff.tick} 刻的 {diff.table} 出现差异，不能作性能结论。")
+    if failed:
+        raise ValueError(f"编辑器未完成指定对照。请查阅 {root} 和编辑器日志。")
+    checks.read_report(out / "canal.xml", TESTS)
+    return audit(root, meta["editor"])
+
+
+def run(args):
+    start = time.monotonic()
+    out, plan = selection(args)
+    if args.dry_run or args.list:
+        print("仅预览，交火运河 3v3 原图，六席普通 Atlas，种子 73，受控部署。")
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        print("目录", out, "已存在" if out.exists() else "未占用")
+        print("只读已有结果" if args.report_only else
+              "一个编辑器进程，参考与优化各关闭记录 600 刻、普通观战和固定批量各 1200 刻，计量第 601 至 1200 刻。")
+        print("用例", TESTS[0], "预算包含启动、布置、预热、收尾和离线核对。")
+        return 0
+    if args.report_only:
+        meta = json.loads((out / "run.json").read_text(encoding="utf-8-sig"))
+        if meta["profile"] != args.profile or meta["status"] not in ("measured", "insufficient-load"):
+            raise ValueError("这里没有已完成的交火运河受控专项。")
+        result, _ = inspect(out, meta, False)
+        describe(result)
+        return int(not result["qualified"])
+
+    deadline = spec_budget.require("benchmark")
+    if plan["changes"] or plan["mapBlob"] != MAP_BLOB:
+        raise ValueError("受测代码、配置未提交或交火运河地图文件已改变。")
+    if (checks.ROOT / "Temp/UnityLockfile").exists():
+        raise ValueError("工程正由编辑器占用，未启动专项。")
+    deadline = min(deadline, time.time() + plan["budgetSeconds"] - (time.monotonic() - start))
+    remaining = deadline - time.time()
+    if remaining < ESTIMATE:
+        raise ValueError(f"含启动和收尾预计需 {ESTIMATE:g} 秒，剩余时间不足，专项未测。")
+    out.mkdir(parents=True, exist_ok=False)
+    cmd = checks.command("EditMode", TESTS, out / "canal", os.getenv("UNITY_EDITOR_PATH"), int(remaining) - 5)
+    env = checks.environment("benchmark", "EditMode", out)
+    env["RTS_CANAL_VALIDATION"] = str(out / "records")
+    meta = dict(plan, command=cmd, started=checks.stamp(), status="incomplete")
+    write_json(out / "run.json", meta)
+    print("启动一次交火运河对照，记录目录", out, flush=True)
+    try:
+        then = time.time()
+        with (out / "canal.runner.log").open("wb") as log:
+            meta["exit"] = subprocess.run(cmd, cwd=checks.ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
+        finished = time.time()
+        meta["editorSeconds"] = finished - then
+        result, report = inspect(out, meta, True)
+        meta.update(startupSeconds=report["StartUtcMs"] / 1000 - then,
+                    shutdownSeconds=finished - report["EndUtcMs"] / 1000,
+                    offlineSeconds=time.time() - finished, result=result,
+                    status="measured" if result["qualified"] else "insufficient-load")
+        describe(result)
+        return int(not result["qualified"])
+    except Exception as error:
+        meta.update(status="failed", error=str(error))
+        raise
+    finally:
+        meta.update(ended=checks.stamp(), seconds=time.monotonic() - start, remainingSeconds=deadline - time.time())
+        write_json(out / "run.json", meta)

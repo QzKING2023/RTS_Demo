@@ -82,7 +82,7 @@ namespace RtsDemo.Tests
             }
         }
 
-        static MatchLaunchConfig ReplayConfig(int scale, uint seed)
+        internal static MatchLaunchConfig ReplayConfig(int scale, uint seed)
         {
             Assert.That(scale, Is.InRange(2, 4));
             Assert.That(new[] { 17u, 73u, 42u, 20261218u }, Does.Contain(seed));
@@ -137,19 +137,23 @@ namespace RtsDemo.Tests
             using var files = new AlliedReplayFiles(root);
             var digest = files.Table("ordinary", TickDigest.CsvHeader);
             var history = new TickDigest.BattleHistory();
+            var plainState = new TickDigest.BattleHistory();
             using var record = new AlliedReplay(game.Manager, game.Match, config, limit, files);
             while (true)
             {
                 var state = game.State;
                 record.Sample(state);
+                TickDigest battle;
                 if (state.Tick <= 600)
                 {
                     if (state.Tick != 0) plain.Step();
-                    string difference = TickDigest.FirstDifference(new[] { TickDigest.Capture(plain.Manager, plain.Match) },
-                        new[] { TickDigest.Capture(game.Manager, game.Match) });
+                    var expected = TickDigest.Capture(plain.Manager, plain.Match, plainState);
+                    battle = TickDigest.CaptureBattle(game.Manager, game.Match, history, out var recorded);
+                    string difference = TickDigest.FirstDifference(new[] { expected }, new[] { recorded });
                     if (difference != null) Assert.Fail("记录开关改变了仿真结果。" + difference);
                 }
-                digest.WriteLine(TickDigest.CaptureBattle(game.Manager, game.Match, history).CsvRow());
+                else battle = TickDigest.CaptureBattle(game.Manager, game.Match, history);
+                digest.WriteLine(battle.CsvRow());
                 if (state.Tick % 300 == 0) files.Flush();
                 if (state.Finished || state.Tick == limit)
                 {
