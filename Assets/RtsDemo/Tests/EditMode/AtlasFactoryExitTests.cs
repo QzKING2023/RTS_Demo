@@ -11,6 +11,32 @@ namespace RtsDemo.Tests
     public class AtlasFactoryExitTests
     {
         [Test]
+        public void EngineerCannotWorkOnANearbySiteWhilePassingThroughTheFactory()
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),
+                CombatTestWorld.Funded(4, 13, 3) });
+            var manager = world.Manager;
+            manager.AddBuffer<ProductionDelivery>(world.Match);
+            world.Place(world.Units[1], 22, 14);
+            manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, TargetUnitId = 106, NewOrderId = 1, ExitPosition = new float2(34, 14)
+            });
+            world.StepEconomy(90);
+            var engineer = manager.GetBuffer<ProductionDelivery>(world.Match)[0].Unit;
+            Assert.That(manager.HasComponent<FactoryEgress>(engineer), Is.True);
+            world.Orders.Add(new WorkOrder { Id = 2, Kind = WorkKind.Construction, UnitId = 172,
+                Position = new float2(26, 18) });
+            manager.SetComponentData(engineer, new WorkAssignment { OrderId = 2 });
+            world.StepEconomy(5);
+            Assert.That(world.Orders[1].SiteId, Is.Zero);
+            Assert.That(world.Orders[1].InvestedMass, Is.Zero);
+            world.StepEconomy(20);
+            Assert.That(manager.HasComponent<FactoryEgress>(engineer), Is.False);
+            Assert.That(world.Orders[1].SiteId, Is.Not.Zero);
+        }
+
+        [Test]
         public void NavalModuleRequiresConnectedWaterAndWaitsForThePaidDestroyerToFit()
         {
             var owner = CombatTestWorld.Funded(0, 2, 3, 175, 108, 119);

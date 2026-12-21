@@ -192,7 +192,9 @@ namespace RtsDemo.Simulation
                     Id = id.ValueRO.Value, Entity = entity, Pose = pose.ValueRO, Alive = alive,
                     Owner = alive ? SystemAPI.GetComponent<UnitSeatTeam>(entity) : default,
                     Definition = definition, Building = building,
-                    Assignment = assignments.TryGetComponent(entity, out var work) ? work : default
+                    // 离厂只允许沿出口行进。即使预先写入工单，也要在底盘驶出后才提供工程能力。
+                    Assignment = assignments.TryGetComponent(entity, out var work) &&
+                        !SystemAPI.HasComponent<FactoryEgress>(entity) ? work : default
                 });
             }
             bool sorted = true;
