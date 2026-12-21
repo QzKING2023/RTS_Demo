@@ -165,31 +165,14 @@ namespace RtsDemo.Simulation
                 var site = BuildingGrid.Terrain(ref map, ground, unit.Pose.Position);
                 BuildingGrid.SetDomain(ref ground, site.Space.Band);
                 var column = new UnitOccupancy(ground, site);
-                unit.LandingClaim = site.Allowed && BuildingGrid.FitsDeposit(ref map, identity.UnitId, area);
+                unit.LandingClaim = site.Allowed && BuildingGrid.FitsDeposit(ref map, identity.UnitId, area) &&
+                    AtlasClaimClear(column, area, map.CellSize, unit.Entity);
                 requests.Add(new Request
                 {
                     Landing = true, Producer = i, OrderIndex = -1, Valid = unit.LandingClaim,
                     Position = column.Pose.Position, Pose = column.Pose, Definition = ground
                 });
             }
-
-            // 不合格的建筑会留在空中，可能挡住邻近的降落通道。逐轮剔除，直到剩余申请都有净空。
-            bool removed;
-            do
-            {
-                removed = false;
-                for (int i = 0; i < requests.Length; i++)
-                {
-                    ref var request = ref requests.ElementAt(i);
-                    if (!request.Valid) continue;
-                    ref var unit = ref participants.ElementAt(request.Producer);
-                    var area = BuildingGrid.At(request.Definition.Identity.UnitId, request.Position, map.CellSize);
-                    var column = new UnitOccupancy(request.Definition, request.Pose);
-                    if (AtlasClaimClear(column, area, map.CellSize, unit.Entity)) continue;
-                    unit.LandingClaim = request.Valid = false;
-                    removed = true;
-                }
-            } while (removed);
         }
 
         private void ResolveAtlasLandings(ref AtlasFrame frame, int count)

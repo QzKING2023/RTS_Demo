@@ -37,6 +37,7 @@ namespace RtsDemo.Simulation
         public FactoryModuleKind TargetModule;
         public ushort TargetUnitId;
         public uint NewOrderId;
+        // 沿用旧字段名，指定离厂后的集结目标。实际起步位置由交付时的净空和通路决定。
         public float2 ExitPosition;
         // A tier request is a separate order. Leave both target fields empty and supply a fresh NewOrderId.
         public TechTier UpgradeBaseTier;

@@ -124,7 +124,8 @@ namespace RtsDemo.Simulation
             {
                 if (module == FactoryModuleKind.None || command.NewOrderId != 0)
                     return FactoryRetoolRejection.InvalidRequest;
-                if (prior >= 0 && !AtlasBuilding.IsEngineer(frame.Orders[prior].UnitId) && module != factory.ActiveModule)
+                if (prior >= 0 && frame.Orders[prior].HasInvestment && module != factory.ActiveModule &&
+                    !AtlasBuilding.IsEngineer(frame.Orders[prior].UnitId))
                     return FactoryRetoolRejection.LineOccupied;
             }
 
@@ -185,6 +186,7 @@ namespace RtsDemo.Simulation
                 Id = command.NewOrderId, SeatIndex = seat.SeatIndex, Kind = WorkKind.Production,
                 ProducerId = unit.Id, Status = previous.Status, UnitId = command.TargetUnitId,
                 Position = command.ExitPosition, Progress = result.Progress, CompletedWork = result.RetainedWork,
+                PaidTick = result.Progress >= 1 ? frame.Tick : 0,
                 InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
             };
             StartFactoryOrder(ref frame, ref unit, ref factory, order);

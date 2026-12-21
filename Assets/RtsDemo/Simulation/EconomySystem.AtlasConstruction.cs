@@ -218,9 +218,9 @@ namespace RtsDemo.Simulation
             foreach (var other in participants)
             {
                 if (!other.Alive || other.Entity == self) continue;
-                // 到场、净空合格的降落申请与新建申请同刻争地，不能先用自身低空碰撞体排除竞争者。
-                if (other.LandingClaim && area.Overlaps(BuildingGrid.At(other.Definition.Identity.UnitId,
-                    other.Pose.Position, cellSize))) continue;
+                // 只有新工地与合格的降落申请直接争地。检查降落净空时，其他申请者仍可能悬停在原处。
+                if (self == Entity.Null && other.LandingClaim &&
+                    area.Overlaps(BuildingGrid.At(other.Definition.Identity.UnitId, other.Pose.Position, cellSize))) continue;
                 if (candidate.Conflicts(new UnitOccupancy(other.Definition, other.Pose), cellSize)) return false;
             }
             return true;

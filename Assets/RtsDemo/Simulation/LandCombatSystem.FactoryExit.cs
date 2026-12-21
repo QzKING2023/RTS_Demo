@@ -1,6 +1,7 @@
 using RtsDemo.Map;
 using RtsDemo.Units;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
@@ -88,6 +89,42 @@ namespace RtsDemo.Simulation
             mover.Egress = default;
             mover.ExitGroup = 0;
         }
+
+        private static void RecordDeparture(ref EntityCommandBuffer commands, DynamicBuffer<WorkOrder> orders,
+            in Body mover, in FactoryEgress departure, uint tick)
+        {
+            int index = EconomySystem.FindOrder(orders, departure.OrderId);
+            if (index < 0 || orders[index].DeliveredSimId != mover.Id) return;
+            ref var order = ref orders.ElementAt(index);
+            order.DepartedTick = tick;
+            // 默认出口和受阻后选取的临时空位都不代表抵达订单指定的集结点。
+            if (math.all(order.Position == 0) || math.any(mover.Order.Destination != order.Position)) return;
+            if (AtRally(mover, order.Position)) order.RallyArrivalTick = tick;
+            else if (mover.Hp > 0)
+                commands.AddComponent(mover.Entity, new FactoryRally { OrderId = order.Id, Destination = order.Position });
+        }
+
+        private static void TrackRally(ref EntityCommandBuffer commands, DynamicBuffer<WorkOrder> orders,
+            in Body mover, in FactoryRally rally, uint tick)
+        {
+            bool following = mover.Order.HasGoal && mover.Order.HasDestination &&
+                math.all(mover.Order.Destination == rally.Destination);
+            if (following && orders.IsCreated)
+            {
+                if (AtRally(mover, rally.Destination))
+                {
+                    int index = EconomySystem.FindOrder(orders, rally.OrderId);
+                    if (index >= 0 && orders[index].DeliveredSimId == mover.Id)
+                        orders.ElementAt(index).RallyArrivalTick = tick;
+                }
+                else if (mover.Hp > 0) return;
+            }
+            commands.RemoveComponent<FactoryRally>(mover.Entity);
+        }
+
+        // 与普通移动的最小步长一致，不能仅凭进入目标地形格认定抵达。
+        private static bool AtRally(in Body mover, float2 destination) =>
+            math.distancesq(mover.Pose.Position, destination) <= 1e-10f;
 
         private static bool FreeRally(ref MapBlueprintBlob map, NativeList<Body> bodies, in Body mover, float2 goal)
         {

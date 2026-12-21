@@ -10,8 +10,15 @@ namespace RtsDemo.Simulation
     // 只存在于已经交付、底盘还没驶出厂区的单位上。离厂目标独立于普通调度指令。
     public struct FactoryEgress : IComponentData
     {
-        public uint ProducerId;
+        public uint OrderId, ProducerId;
         public float2 Waypoint, Rally;
+    }
+
+    // 离厂后仅追踪集结任务的实际到达时间，不限制调度或战斗。
+    public struct FactoryRally : IComponentData
+    {
+        public uint OrderId;
+        public float2 Destination;
     }
 
     // 报价只查不可变的地形。交付使用同一套起步位和扫掠，再叠加当前实体与同刻预留位置。
@@ -212,6 +219,10 @@ namespace RtsDemo.Simulation
             return false;
         }
 
+        // 选出口与实际移动共用同一条穿行规则。起降通道始终对空中单位保留。
+        internal static bool MayPass(int group, int otherGroup, bool building, bool reservesLowAir, CombatDomain domain) =>
+            group != 0 && group == otherGroup && building && !(reservesLowAir && domain == CombatDomain.Air);
+
         private static bool Blocked(ref MapBlueprintBlob map, in UnitOccupancy end, float2 from,
             NativeList<Obstacle> obstacles, int group, int self)
         {
@@ -219,8 +230,8 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < obstacles.Length; i++)
             {
                 ref var item = ref obstacles.ElementAt(i);
-                if (i == self || group != 0 && item.Group == group &&
-                    !(item.Body.ReservesLowAir && end.Domain == CombatDomain.Air)) continue;
+                if (i == self || MayPass(group, item.Group, item.Box.Side != 0,
+                    item.Body.ReservesLowAir, end.Domain)) continue;
                 if (end.Conflicts(item.Body, map.CellSize) ||
                     math.any(end.Pose.Position != from) && end.Sweep(ref map, from, item.Body, out _)) return true;
             }

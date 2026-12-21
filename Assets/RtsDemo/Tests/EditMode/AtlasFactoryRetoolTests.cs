@@ -12,12 +12,44 @@ namespace RtsDemo.Tests
         sealed class UseOtherLine : IFactionDoctrine
         {
             public Faction Faction => Faction.Atlas;
+            readonly ushort unitId;
+
+            public UseOtherLine(ushort unitId = 111) => this.unitId = unitId;
 
             public void Apply(in StrategicPlan plan, DoctrineContext context)
             {
                 foreach (var actor in context.Allies)
-                    if (actor.Id == 3 && context.Catalog.Value.TryGetById(111, out var tank))
-                        context.Commands.Retool(actor, tank, new float2(40, 14));
+                    if (actor.Id == 3 && context.Catalog.Value.TryGetById(unitId, out var product))
+                        context.Commands.Retool(actor, product, new float2(40, 14));
+            }
+        }
+
+        [Test]
+        public void AiOrdersEngineersWithoutChangingTheProducingFactoryModule()
+        {
+            foreach (var module in new[] { FactoryModuleKind.Air, FactoryModuleKind.Naval })
+            {
+                using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108, 108),
+                    CombatTestWorld.Funded(4, 13, 3) });
+                world.Place(world.Units[1], 22, 14);
+                world.Place(world.Units[2], 34, 14);
+                world.EnableAi(1, 0);
+                world.Ai.Registry.Register(new UseOtherLine(106));
+                world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+                {
+                    FactorySimId = 3, TargetModule = module
+                });
+                world.StepEconomy(90);
+                world.Ai.Update();
+                var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);
+                Assert.That(commands.Length, Is.EqualTo(1));
+                Assert.That(commands[0].TargetModule, Is.EqualTo(module));
+                world.StepEconomy();
+                var factory = world.Manager.GetComponentData<UniversalFactoryState>(world.Units[2]);
+                Assert.That(factory.ActiveModule, Is.EqualTo(module));
+                Assert.That(factory.Retooling, Is.False);
+                Assert.That(world.Orders[0].UnitId, Is.EqualTo(106));
+                Assert.That(world.Orders[0].InvestedMass, Is.Positive);
             }
         }
 
@@ -142,6 +174,8 @@ namespace RtsDemo.Tests
             world.StepEconomy();
             Assert.That(world.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(world.Orders[1].CompletedWork, Is.EqualTo(20));
+            Assert.That(world.Orders[1].PaidTick, Is.EqualTo(world.State.Tick));
+            Assert.That(world.Orders[1].DeliveredTick, Is.EqualTo(world.State.Tick));
             Assert.That(world.Economy[0].MassSpent, Is.Zero);
             Assert.That(world.Economy[0].EnergySpent, Is.Zero);
             Assert.That(world.Economy[0].TotalEnergyRetoolLoss, Is.EqualTo(32));
@@ -185,6 +219,30 @@ namespace RtsDemo.Tests
             Assert.That(State(world).ActiveModule, Is.EqualTo(FactoryModuleKind.Air));
             Assert.That(world.Orders[2].UnitId, Is.EqualTo(106));
             Assert.That(world.Orders[2].InvestedMass, Is.Positive);
+        }
+
+        [Test]
+        public void ModuleOnlyChangeDropsAnAssignedUnpaidPlanWhenRetoolingFinishes()
+        {
+            using var world = FactoryWorld();
+            // 同一步先指派轻型坦克，再要求只换挂件。生产尚未来得及扣款。
+            Produce(world, 1, 111);
+            world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, TargetModule = FactoryModuleKind.Air
+            });
+            world.StepEconomy();
+            Assert.That(world.Manager.GetBuffer<FactoryRetoolReceipt>(world.Match)[1].Rejection,
+                Is.EqualTo(FactoryRetoolRejection.None));
+            world.StepEconomy(88);
+            Assert.That(State(world).ActiveModule, Is.EqualTo(FactoryModuleKind.Land));
+            Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
+            Assert.That(world.Orders[0].InvestedMass + world.Orders[0].InvestedEnergy, Is.Zero);
+            world.StepEconomy();
+            Assert.That(State(world).ActiveModule, Is.EqualTo(FactoryModuleKind.Air));
+            Assert.That(State(world).ActiveOrderId, Is.Zero);
+            Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
+            Assert.That(world.Orders[0].InvestedMass + world.Orders[0].InvestedEnergy, Is.Zero);
         }
 
         [Test]
