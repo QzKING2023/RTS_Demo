@@ -827,7 +827,6 @@ namespace RtsDemo.AI
             int radius = (int)math.ceil(range * 3 / size);
             float best = float.PositiveInfinity, fallback = float.PositiveInfinity;
             var alternative = default(float2);
-            c.Catalog.Value.TryGetById(111, out var tank);
             for (int ring = 0; ring <= radius; ring++)
             for (int y = -ring; y <= ring; y++)
             for (int x = -ring; x <= ring; x++)
@@ -841,8 +840,7 @@ namespace RtsDemo.AI
                     tier <= ElevationTier.Shallows) score -= range;
                 if (score >= best || !c.Free(product, site)) continue;
                 // 靠岸时尽量仍能生产地面部队。纯水域保留海空生产的备用厂址。
-                if (product.Identity.IsUniversalFactory && tank.Identity.UnitId != 0 &&
-                    !AtlasFactoryExit.CanStart(ref c.Map.Value, product.Identity.UnitId, site, tank))
+                if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, product.Identity.UnitId, site))
                 {
                     if (score < fallback) { fallback = score; alternative = site; }
                     continue;

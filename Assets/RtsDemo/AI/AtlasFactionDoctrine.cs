@@ -163,9 +163,8 @@ namespace RtsDemo.AI
                 }
                 else if (!PowerPending) SetConsumers(false);
 
-                if ((stalled || plan.Recovery) && math.any(Available < -.00003f) ||
-                    math.any(Paused > 0) && ActiveDemand.x == 0)
-                    ResumeAffordableWork();
+                bool shedLoad = (stalled || plan.Recovery) && math.any(Available < -.00003f);
+                if (shedLoad || math.any(Paused > 0)) ResumeAffordableWork(shedLoad);
 
                 var influence = c.Observation.Influence;
                 bool waiting = false;
@@ -180,19 +179,21 @@ namespace RtsDemo.AI
                 influence.AwaitingGeneratorEnergy = waiting;
             }
 
-            void ResumeAffordableWork()
+            void ResumeAffordableWork(bool shedLoad)
             {
-                // 在本席现有订单里只挑一项能做完的。发电、恢复采矿、其他工作依次优先。
+                // 抢救时只保留一项能做完的工作。平时保留所有在做的工作，再尝试恢复一笔能共同负担的订单。
+                // 两种情况下都优先发电，其次恢复采矿，最后考虑其他工作。
                 uint selected = 0;
                 int priority = int.MaxValue;
                 foreach (var job in work.Values)
                 {
+                    if (!shedLoad && job.Status != WorkStatus.Paused) continue;
                     if (job.Id == 0 || job.ExitBlocked || job.Progress >= 1 ||
                         !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
                     int rank = job.Kind != WorkKind.Construction ? 2 :
                         product.Economy.EnergyGeneration > 0 ? 0 : product.Economy.ExtractionRate > 0 ? 1 : 2;
                     if (rank > priority || rank == priority && job.Id >= selected ||
-                        math.any(Balance(job, alone:true) < -.00003f)) continue;
+                        math.any(Balance(job, alone: shedLoad) < -.00003f)) continue;
                     priority = rank;
                     selected = job.Id;
                 }
@@ -200,6 +201,7 @@ namespace RtsDemo.AI
                 foreach (int index in c.Orders.Active)
                 {
                     var job = orders[index];
+                    if (!shedLoad && job.Id != selected) continue;
                     if (job.SeatIndex != c.Seat.SeatIndex || job.Status > WorkStatus.Paused || job.Progress >= 1 ||
                         !work.TryGetValue(job.ProducerId, out var assigned) || assigned.Id != job.Id ||
                         !c.Catalog.Value.TryGetById(job.UnitId, out var product) || Power(job, true, default) <= 0) continue;
