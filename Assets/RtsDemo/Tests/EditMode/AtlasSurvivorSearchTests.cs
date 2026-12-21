@@ -51,6 +51,32 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void BothAlliesSwitchToSeparateSearchAreasAfterTheFirstEnemySeatFalls()
+        {
+            using var g = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 22, 101, 113),
+                CombatTestWorld.Funded(1, 3, 5, 101, 113),
+                CombatTestWorld.Funded(4, 42, 22, 101),
+                CombatTestWorld.Funded(5, 42, 5, 101)
+            }, 48, 28);
+            g.EnableAi(42, 0, 1);
+            g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+            AtlasTacticalTrace.Attach(g.Manager, g.Match);
+            var opening = Decide(g);
+            Assert.That(opening.Select(row => row.Seat), Is.EquivalentTo(new byte[] { 0, 1 }));
+            Assert.That(opening.All(row => row.Reason == AtlasTacticalReason.Search), Is.True);
+
+            g.Kill(4);
+            var orders = Decide(g);
+            Assert.That(g.State.Finished, Is.False);
+            Assert.That(orders.Select(row => row.Seat), Is.EquivalentTo(new byte[] { 0, 1 }));
+            Assert.That(orders.All(row => row.Reason == AtlasTacticalReason.SearchSurvivors &&
+                row.Command.HasGoal && !row.Command.FocusVisibleCore), Is.True);
+            Assert.That(orders.Select(row => row.Command.GoalCell.y / (g.Map.Size.y / 2)), Is.Unique);
+        }
+
+        [Test]
         public void OnlyAnOpposingEliminationStartsSearchAndSettlementEndsIt()
         {
             using var g = Battle();

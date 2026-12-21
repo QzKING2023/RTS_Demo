@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     // 每队每局一份。队友只收到明确发布的请求，不向其他席位传递预算、生产计划或命令队列。
     public sealed partial class AtlasSupport
     {
-        public const int Version = 6;
+        public const int Version = 7;
         public const uint LifetimeTicks = 45 * MatchState.TickRate;
 
         internal AtlasSupport() { }
@@ -166,8 +166,7 @@ namespace RtsDemo.AI
             if (pending.Count == 0) return;
             var c = pending[0].Context;
             var seats = c.Manager.GetBuffer<SeatState>(c.Match, true);
-            // 开局已校验两队人数相同，出局后席位仍保留在名单里。
-            bool multipleFronts = seats.Length >= 6;
+            // 出局后席位仍保留在名单里。先读公开公告，不以开局人数过滤对手出局。
             int live = 0;
             bool opponentEliminated = false;
             foreach (var seat in seats)
@@ -177,8 +176,10 @@ namespace RtsDemo.AI
                     if (seat.LiveCores > 0) live |= 1 << seat.SeatIndex;
                 }
                 // 对手只公开席位出局公告。摧毁一座核心并不等于该席出局。
-                else if (multipleFronts && seat.EliminationTick != 0) opponentEliminated = true;
+                else if (seat.EliminationTick != 0) opponentEliminated = true;
             }
+            // 大队伍从开局就能接应和分流。两人一队时，只在敌方已减员后启用。
+            bool multipleFronts = seats.Length >= 6 || opponentEliminated;
             bool Eliminated(byte seat) => (live & (1 << seat)) == 0;
 
             // 停供可能让一席提前决策。用同一份队伍目视复核其他席位已公开的请求，
