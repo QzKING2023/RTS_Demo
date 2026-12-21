@@ -13,7 +13,7 @@ namespace RtsDemo.AI
         internal FriendlyUnit HomeGuard;
         internal bool GuardingProduction;
         internal bool RecalledHome, HomeAtRisk;
-        internal bool MultipleFronts, OpponentEliminated;
+        internal bool MultipleFronts, OpponentEliminated, CheckingSite;
         internal int LiveAllyMask;
         internal int Defenders;
         internal readonly List<FriendlyUnit> Members = new();

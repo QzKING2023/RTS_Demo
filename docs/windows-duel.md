@@ -30,6 +30,7 @@ python -B -X utf8 scripts/windows_duel.py $out --scale $scale --seed $seed --com
 
 ## 查看原图和账目
 
+- 多人记录默认核对协作版本 7。只读[第七份规格的旧候选包](atlas-specs/windows-delivery.md)时，在上面的离线核对命令末尾加 `--support-version 6`，沿用原构建清单、提交和两局记录。两个版本的结果分别保留。
 - `request.json`、`result.json` 和 `player.log` 保留启动参数、文件摘要、进程和退出信息。候选包启动前和退出后均与原清单比对。`evidence/report.json` 的 `Build` 来自实机。旧版单挑记录可按原格式核对，不能计入新包验收。
 - `evidence/1-*.png` 和 `2-*.png` 分别是首局和再战的原图。打开 `opening`、`mining`、`battle`、`core`、`victory` 可检查开局、采矿进度、双方战损、指挥核心受击和结算画面。`FocusSeat` 为受击时镜头所对席位，从零起算。隐藏窗口可能略过常规相机绘制，验证模式会向同一主相机提交 URP 渲染请求，由原观战面板绘制界面，最后读取同一张原尺寸纹理。
 - `report.json` 中的 `Matches` 包含两局开局、地图坐标指纹、席位账目和核心生命变化。`Events` 按帧记录操作与截图。每张图的 `Tick` 是帧末模拟刻，`HudTick` 和 `Clock` 是界面采样刻和实际时钟。观战界面在当帧模拟推进之前取样，所以两者在运行中可能略有差别。结算时必须一致。

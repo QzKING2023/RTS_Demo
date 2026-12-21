@@ -43,11 +43,12 @@ namespace RtsDemo.Tests
 
         static bool RecordManeuver(AtlasTacticalReason reason) => reason is
             AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors or
-            AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or
+            AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or AtlasTacticalReason.PursueStronghold or
             AtlasTacticalReason.ColossusAdvance or AtlasTacticalReason.EscortColossus or AtlasTacticalReason.AwaitEscort;
 
         bool OnAssault(in AtlasTacticalOption choice) =>
-            choice.FocusVisibleCore || choice.Reason == AtlasTacticalReason.EscortColossus ||
+            choice.FocusVisibleCore ||
+            choice.Reason is (AtlasTacticalReason.EscortColossus or AtlasTacticalReason.PursueStronghold) ||
             choice.Wave > 0 && choice.Task is (AtlasTacticalTask.Advance or AtlasTacticalTask.Regroup) ||
             choice.Task == AtlasTacticalTask.Investigate && choice.Observation.UnitId != 0 &&
                 catalog.Value.TryGetById(choice.Observation.UnitId, out var target) && target.Identity.IsCommandCore;
@@ -131,6 +132,14 @@ namespace RtsDemo.Tests
                     manager.HasComponent<LandOrder>(unit.Entity) && !manager.GetComponentData<LandOrder>(unit.Entity).Equals(d.Command))
                     throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的命令与席位 {d.Seat} 的候选 {c.Ordinal} 或实际下令不符。");
 
+                if (d.Reason == AtlasTacticalReason.PursueStronghold &&
+                    (d.Task != AtlasTacticalTask.Advance || c.Observation.History ||
+                     c.Observation.Seat != d.Seat || c.Observation.ObservedTick != tick - 1 ||
+                     (c.Observation.Mask & IntelMask.Optical) == 0 || c.Observation.Health <= 0 ||
+                     math.lengthsq(c.Observation.Velocity) > .0001f ||
+                     !catalog.Value.TryGetById(c.Observation.UnitId, out var site) ||
+                     !(site.Identity.IsCommandCore || site.Identity.IsUniversalFactory)))
+                    throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 追击的据点没有当前目视依据。");
                 if (d.Command.FocusVisibleCore != c.FocusVisibleCore ||
                     d.Reason == AtlasTacticalReason.PatrolCore && !c.FocusVisibleCore ||
                     d.Command.FocusVisibleCore && (d.Task != AtlasTacticalTask.Advance ||

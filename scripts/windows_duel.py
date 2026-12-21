@@ -24,7 +24,7 @@ MAPS = {
     4: ('SetonsIsthmus', "Seton's Isthmus", 3782265787,
         [(29, 68), (45, 48), (21, 44), (27, 23), (114, 35), (98, 55), (122, 59), (116, 80)]),
 }
-SUPPORT_VERSION = 6
+SUPPORT_VERSION = 7
 
 
 def require(condition, message):
@@ -36,9 +36,9 @@ def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def check_match(match, seed, scale=1):
+def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
     preset, _, fingerprint, anchors = MAPS[scale]
-    version = SUPPORT_VERSION if scale > 1 else 0
+    version = support_version if scale > 1 else 0
     revision = f'encounters-allies-v{version}' if scale > 1 else 'encounters-core-v3'
     require((match['Seed'], match['Map'], match['Coordinates'], match['Scenario'], match['Opening'],
              match['Revision'], match['TickRate'], match.get('SeatsPerTeam', 1), match.get('SupportVersion', 0)) ==
@@ -529,7 +529,7 @@ def verify(args):
             require(all(expected.get(key) == hashes[key] for key in files), '实际运行文件与构建清单不同。')
     require(len(report['Matches']) == 2, '缺少首局或同进程再战。')
     for match in report['Matches']:
-        check_match(match, args.seed, scale)
+        check_match(match, args.seed, scale, getattr(args, 'support_version', SUPPORT_VERSION))
         if getattr(args, 'assaults', False) or any('CoreAttacks' in seat for seat in match['Seats']):
             check_assaults(match)
     check_controls(report)
@@ -545,6 +545,8 @@ def arguments():
     parser.add_argument('directory', type=Path, help='run-windows-duel.ps1 的输出目录')
     parser.add_argument('--seed', type=int, choices=(17, 73), required=True)
     parser.add_argument('--scale', type=int, choices=tuple(MAPS), default=1, help='每队席位数，默认单挑')
+    parser.add_argument('--support-version', type=int, choices=(6, SUPPORT_VERSION), default=SUPPORT_VERSION,
+                        help='预期的多人协作版本。仅核对旧候选包时显式指定 6')
     parser.add_argument('--commit', required=True, help='受测完整提交号')
     parser.add_argument('--build', type=Path, help='同一独立包的 build.json')
     parser.add_argument('--assaults', action='store_true', help='必须含逐席集火、生产与支援记录')
@@ -557,7 +559,7 @@ if __name__ == '__main__':
     try:
         data = verify(options)
         game = data['Matches'][0]
-        print(f"实机记录通过。{game['Map']}，构建 {data['Build']}，种子 {options.seed}，两局均在第 {game['Tick']:,} 刻由"
+        print(f"实机记录通过。{game['Map']}，{game['Revision']}，构建 {data['Build']}，种子 {options.seed}，两局均在第 {game['Tick']:,} 刻由"
               f"{'甲乙'[game['Winner']]}队取胜。")
         if options.scale > 1:
             for seat in game['Seats']:

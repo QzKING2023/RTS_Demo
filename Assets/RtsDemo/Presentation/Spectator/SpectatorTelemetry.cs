@@ -648,6 +648,7 @@ namespace RtsDemo.Presentation
                 AtlasTacticalReason.DivertTraffic => "Bypass congestion",
                 AtlasTacticalReason.ReinforceFront => "Reinforce the front",
                 AtlasTacticalReason.SearchSurvivors => "Search for remaining opponents",
+                AtlasTacticalReason.PursueStronghold => "Advance on visible enemy base",
                 AtlasTacticalReason.OpticalContact => "Enemy in sight",
                 AtlasTacticalReason.AnonymousSignal => "Unidentified contact",
                 AtlasTacticalReason.LastSeen => "Check last position",

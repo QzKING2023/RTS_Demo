@@ -17,7 +17,7 @@ import spec_budget
 
 TESTS = ("CanalValidationBenchmark.CheckConfigurationOrRunSelectedBattle",)
 PLAN = dict(map="CrossfireCanal", seed=73, scale=3, limit=1200)
-SUPPORT_VERSION = 6
+SUPPORT_VERSION = 7
 WARMUP = 600
 IMPLEMENTATIONS = ("reference", "optimized")
 ENTRIES = ("ordinary", "batch")
