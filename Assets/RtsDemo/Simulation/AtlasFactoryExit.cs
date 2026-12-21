@@ -22,7 +22,7 @@ namespace RtsDemo.Simulation
     }
 
     // 报价只查不可变的地形。交付使用同一套起步位和扫掠，再叠加当前实体与同刻预留位置。
-    internal static class AtlasFactoryExit
+    public static class AtlasFactoryExit
     {
         internal struct Obstacle
         {
@@ -69,7 +69,7 @@ namespace RtsDemo.Simulation
         }
 
         // 空的障碍列表只用于开工和部署复查，不能从报价猜出迷雾里的单位。
-        internal static bool CanStart(ref MapBlueprintBlob map, ushort producerType, float2 center,
+        public static bool CanStart(ref MapBlueprintBlob map, ushort producerType, float2 center,
             in UnitDefinitionBlob product)
         {
             var box = BuildingGrid.At(producerType, center, map.CellSize);
