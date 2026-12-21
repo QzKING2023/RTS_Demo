@@ -21,10 +21,6 @@ namespace RtsDemo.Units
                 };
         }
 
-        static partial void ConfigureLand(UnitDefinitionAsset unit);
-        static partial void ConfigureSeaAir(UnitDefinitionAsset unit);
-        static partial void ConfigureDefense(UnitDefinitionAsset unit);
-
         // 从 1 开始连续编号。主武器关闭时，整组武器都不可用（例如未竣工的工地）。
         public static WeaponProfile Additional(in UnitDefinitionBlob unit, int index)
         {
@@ -35,16 +31,11 @@ namespace RtsDemo.Units
             return weapon;
         }
 
-        static partial void SeaAirMount(ushort id, int index, ref WeaponProfile weapon);
-        static partial void DefenseMount(ushort id, TechTier tier, int index, ref WeaponProfile weapon);
-
         public static WeaponProfile AtRange(ushort id, WeaponProfile weapon, float distanceSq)
         {
             SelectLandRound(id, distanceSq, ref weapon);
             return weapon;
         }
-
-        static partial void SelectLandRound(ushort id, float distanceSq, ref WeaponProfile weapon);
 
         private static WeaponProfile Shot(CombatDomainMask targets, float range, float speed, float damage,
             int reloadTicks, float turnDegrees, float splashRadius = 0, float gravity = 0,

@@ -17,7 +17,7 @@ namespace RtsDemo.Units
             unitId == 117 && mountIndex == 2 && (shotCount & 1) == 0
                 ? weapon.ReloadTicks - 1 : weapon.ReloadTicks;
 
-        static partial void ConfigureSeaAir(UnitDefinitionAsset unit)
+        private static void ConfigureSeaAir(UnitDefinitionAsset unit)
         {
             if (unit.Domain is not (CombatDomain.Air or CombatDomain.SeaSurface or CombatDomain.Submerged)) return;
             ushort id = unit.UnitId;
@@ -85,7 +85,7 @@ namespace RtsDemo.Units
             Shot(Surface, max, speed, damage, reloadTicks, turnDegrees, radius, 16,
                 minRange: min, halfArc: 20, muzzle: .1f, horizontalSpeed: true, requiresPass: true);
 
-        static partial void SeaAirMount(ushort id, int index, ref WeaponProfile weapon)
+        private static void SeaAirMount(ushort id, int index, ref WeaponProfile weapon)
         {
             weapon = (id, index) switch
             {

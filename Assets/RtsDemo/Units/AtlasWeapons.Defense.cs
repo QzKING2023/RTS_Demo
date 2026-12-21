@@ -4,7 +4,7 @@ namespace RtsDemo.Units
 {
     public static partial class AtlasWeapons
     {
-        static partial void ConfigureDefense(UnitDefinitionAsset unit)
+        private static void ConfigureDefense(UnitDefinitionAsset unit)
         {
             bool first = unit.Tier == TechTier.T1;
             bool second = unit.Tier == TechTier.T2;
@@ -66,7 +66,7 @@ namespace RtsDemo.Units
         private static WeaponProfile ColossusMain() =>
             Shot(Surface, 56, 60, 1800, 72, 36, salvo: 3, muzzle: 5);
 
-        static partial void DefenseMount(ushort id, TechTier tier, int index, ref WeaponProfile weapon)
+        private static void DefenseMount(ushort id, TechTier tier, int index, ref WeaponProfile weapon)
         {
             // 巨像的四座三联装主炮和两座防空炮分别瞄准和装填。
             if (id == 122)

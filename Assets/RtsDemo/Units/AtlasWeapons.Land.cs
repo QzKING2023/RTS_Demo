@@ -2,7 +2,7 @@ namespace RtsDemo.Units
 {
     public static partial class AtlasWeapons
     {
-        static partial void ConfigureLand(UnitDefinitionAsset unit)
+        private static void ConfigureLand(UnitDefinitionAsset unit)
         {
             switch (unit.UnitId)
             {
@@ -30,7 +30,7 @@ namespace RtsDemo.Units
 
         public static bool UsesAirDefenseMissile(float distanceSq) => distanceSq > 24 * 24;
 
-        static partial void SelectLandRound(ushort id, float distanceSq, ref WeaponProfile weapon)
+        private static void SelectLandRound(ushort id, float distanceSq, ref WeaponProfile weapon)
         {
             if (id == 127 && weapon.Mode != WeaponMode.None)
                 weapon = AdvancedAirDefense(UsesAirDefenseMissile(distanceSq));

@@ -136,12 +136,29 @@ namespace RtsDemo.Tests
             Assert.That(manager.HasComponent<FactoryEgress>(tank), Is.True);
             Assert.That(manager.GetComponentData<TeamIntel>(target).Team0.Mask, Is.EqualTo(IntelMask.None));
             Assert.That(manager.GetComponentData<WeaponState>(tank).ShotCount, Is.Zero);
+            using var view = new EditMode.AtlasBattlefieldAppearanceTests.View(world, 0);
+            view.Attach(world.Units[1]);
+            view.Attach(tank);
+            view.Draw();
+            var firstModel = view.Model(tank);
+            Assert.That(firstModel, Is.Not.Null);
+            Assert.That(firstModel.UnitId, Is.EqualTo(111));
+            float exitX = firstModel.transform.position.x;
             uint shot = 0, contact = 0;
             for (int i = 0; i < 150; i++)
             {
                 world.StepEconomy();
                 if (contact == 0 && (manager.GetComponentData<TeamIntel>(target).Team0.Mask & IntelMask.Optical) != 0)
                     contact = world.State.Tick;
+                if (shot == 0 && manager.GetComponentData<WeaponState>(tank).ShotCount > 0)
+                {
+                    view.Draw();
+                    var firing = view.Model(tank);
+                    Assert.That(firing, Is.SameAs(firstModel));
+                    Assert.That(firing.transform.position.x, Is.GreaterThan(exitX));
+                    Assert.That(firing.transform.position.x,
+                        Is.EqualTo(manager.GetComponentData<UnitPose>(tank).Position.x).Within(.001f));
+                }
                 foreach (var record in manager.GetBuffer<ProjectileEvidence>(world.Match))
                 {
                     if (record.Source != id) continue;
