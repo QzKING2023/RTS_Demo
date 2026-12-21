@@ -36,7 +36,7 @@ namespace RtsDemo.Presentation.UI
         private readonly SeatCardRefs[] bravoCards = new SeatCardRefs[WingSlots];
         private readonly SeatRowRefs[] modalRows = new SeatRowRefs[TotalSeats];
 
-        private MatchLaunchConfig draftConfig;
+        private MatchLaunchConfig activeConfig, draftConfig;
         private SpectatorPlaybackState activePlayback;
         // UI Toolkit retains text meshes across panel destruction. Share these
         // three atlases for the play session so cached materials stay alive.
@@ -191,7 +191,7 @@ namespace RtsDemo.Presentation.UI
             panelRenderer = GetComponent<PanelRenderer>();
             activePlayback = bootstrap != null ? bootstrap.PlaybackState : new SpectatorPlaybackState();
             benchmark = Array.IndexOf(Environment.GetCommandLineArgs(), "-benchmark4v4") >= 0;
-            draftConfig = MatchLaunchConfig.CreateDefault();
+            draftConfig = MatchLaunchConfig.CreateAtlasMatch(4, 42);
         }
 
         private void OnEnable()
@@ -289,7 +289,7 @@ namespace RtsDemo.Presentation.UI
                 bootstrap.ActiveWorld.IsCreated)
             {
                 telemetryCollector.Sample(bootstrap.ActiveWorld.EntityManager, bootstrap.ActiveMatch,
-                    bootstrap.CurrentConfig, snapshot);
+                    activeConfig, snapshot);
                 ApplySnapshot(snapshot);
             }
         }
@@ -483,7 +483,7 @@ namespace RtsDemo.Presentation.UI
 
             ApplyPlaybackState(activePlayback);
             RefreshModalFromDraft();
-            if (bootstrap != null && bootstrap.CurrentConfig != null)
+            if (bootstrap != null && bootstrap.ActiveMatch != Entity.Null)
                 SyncFromBootstrap();
             else
                 ApplySnapshot(snapshot);
@@ -875,35 +875,41 @@ namespace RtsDemo.Presentation.UI
         {
             if (bootstrap == null) return;
             activePlayback = bootstrap.PlaybackState;
-            if (bootstrap.CurrentConfig != null)
-                draftConfig = bootstrap.CurrentConfig.Clone();
+            activeConfig = bootstrap.CurrentConfig;
+            if (activeConfig != null)
+                draftConfig = activeConfig.Clone();
             ApplyPlaybackState(activePlayback);
             RefreshModalFromDraft();
             if (bootstrap.ActiveWorld != null && bootstrap.ActiveWorld.IsCreated)
             {
                 telemetryCollector.Sample(bootstrap.ActiveWorld.EntityManager, bootstrap.ActiveMatch,
-                    bootstrap.CurrentConfig, snapshot);
+                    activeConfig, snapshot);
                 ApplySnapshot(snapshot);
             }
         }
 
-        private void OnBootstrapMatchStarted(MatchLaunchConfig config, Entity match)
+        private void OnBootstrapMatchStarted(MatchLaunchConfig _, Entity match)
         {
-            complete = null;
+            if (bootstrap == null || bootstrap.ActiveMatch != match) return;
+            complete = displayed = null;
+            displayedMatchToken = null;
+            displayedTeam = -1;
             focusedEvent = null;
+            eventFocus = default;
+            if (selection != null)
+            {
+                selection.style.display = DisplayStyle.None;
+                selection.EnableInClassList("following", false);
+                followMode.style.display = DisplayStyle.None;
+                details.style.display = DisplayStyle.None;
+                details.text = string.Empty;
+            }
             if (diagnosticsOpen) SetDiagnostics(false);
             telemetryCollector.ResetMatchTelemetry();
             analyticsDrawerView?.ResetFilters();
             analyticsDrawerView?.SetState(AnalyticsState);
             bootstrap.PlaybackState.AnalyticsDrawerOpen = false;
-            draftConfig = config.Clone();
-            ApplyPlaybackState(bootstrap.PlaybackState);
-            RefreshModalFromDraft();
-            if (bootstrap.ActiveWorld != null && bootstrap.ActiveWorld.IsCreated)
-            {
-                telemetryCollector.Sample(bootstrap.ActiveWorld.EntityManager, match, config, snapshot);
-                ApplySnapshot(snapshot);
-            }
+            SyncFromBootstrap();
         }
 
         public void ResetState()
@@ -922,7 +928,7 @@ namespace RtsDemo.Presentation.UI
             activePlayback.ObserverTeamIndex = -1;
             activePlayback.MatchmakerOpen = false;
             activePlayback.AnalyticsDrawerOpen = false;
-            draftConfig = MatchLaunchConfig.CreateDefault();
+            draftConfig = MatchLaunchConfig.CreateAtlasMatch(4, 42);
             pulseDimmed = false;
 
             ApplyPlaybackState(activePlayback);
@@ -1440,8 +1446,8 @@ namespace RtsDemo.Presentation.UI
 
         public void OpenMatchmaker()
         {
-            if (bootstrap != null && bootstrap.CurrentConfig != null)
-                draftConfig = bootstrap.CurrentConfig.Clone();
+            if (bootstrap != null && bootstrap.CurrentConfig is { } current)
+                draftConfig = current;
             activePlayback.MatchmakerOpen = true;
             RefreshModalFromDraft();
             ApplyPlaybackState(activePlayback);
@@ -1522,10 +1528,14 @@ namespace RtsDemo.Presentation.UI
 
         public void SetDraftSeatsPerTeam(int seatsPerTeam)
         {
-            draftConfig.SetSeatsPerTeam(seatsPerTeam);
-            // Picking a team size starts an ordinary draft. Rematch keeps the full launch config.
-            draftConfig.Scenario = null;
-            draftConfig.MapPreset = MapPresetSpec.RecommendedCompetitiveForSeats(seatsPerTeam);
+            // 从规模验证切回普通对局时，不沿用验证场景的阵营或开局策略。
+            if (draftConfig.Scenario != null)
+                draftConfig = MatchLaunchConfig.CreateAtlasMatch(seatsPerTeam, draftConfig.Seed);
+            else
+            {
+                draftConfig.SetSeatsPerTeam(seatsPerTeam);
+                draftConfig.MapPreset = MapPresetSpec.RecommendedCompetitiveForSeats(seatsPerTeam);
+            }
             RefreshModalFromDraft();
         }
 
@@ -1565,12 +1575,9 @@ namespace RtsDemo.Presentation.UI
 
         private void LaunchRematch()
         {
-            if (bootstrap == null || bootstrap.CurrentConfig == null || bootstrap.ActiveMatch == Entity.Null ||
-                LatestSnapshot.Match != bootstrap.ActiveMatch || !LatestSnapshot.HasWinner) return;
-
-            // 保留观众选择的队伍和倍速，启动新局时恢复计时。
-            bootstrap.PlaybackState.IsPaused = false;
-            LaunchConfiguredMatch(bootstrap.CurrentConfig);
+            if (bootstrap == null || IsMatchmakerOpen || !LatestSnapshot.HasWinner ||
+                !bootstrap.TryRematch(LatestSnapshot.Match)) return;
+            MatchLaunchRequested?.Invoke(bootstrap.CurrentConfig);
         }
 
         private void LaunchConfiguredMatch(MatchLaunchConfig config)

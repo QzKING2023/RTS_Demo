@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -30,22 +29,14 @@ namespace RtsDemo.Tests
         }
     }
 
-    // EditMode cannot launch the MonoBehaviour. Bind the same internal runtime entry methods
-    // called by SpectatorBootstrap, without changing the runtime assembly's public surface.
+    // EditMode 复用观战入口的对局生命周期，只省略相机和渲染资源。
     internal sealed class SpectatorEntryFixture : IDisposable
     {
-        delegate void InstallMap(EntityManager manager,MapBlueprint map,ref BlobAssetReference<MapBlueprintBlob> blob,ref Entity entity);
-        delegate void InstallCatalog(EntityManager manager,UnitCatalogAsset catalog,ref BlobAssetReference<UnitCatalogBlob> blob,ref Entity entity);
-        delegate void StartMatch(EntityManager manager,MatchSetup setup,MatchLaunchConfig config,ref Entity match);
-        static T Bind<T>(string method) where T:Delegate =>
-            (T)typeof(SpectatorBootstrap).Assembly.GetType("RtsDemo.Presentation.SpectatorMatchRuntime",true)
-                .GetMethod(method,BindingFlags.Static|BindingFlags.NonPublic).CreateDelegate(typeof(T));
-
         readonly World world=new World("Spectator entry parity");
         readonly FixedStepSimulationSystemGroup group;
-        BlobAssetReference<MapBlueprintBlob> mapBlob;
-        BlobAssetReference<UnitCatalogBlob> catalogBlob;
-        public Entity Match { get; }
+        readonly SpectatorMatchRuntime runtime;
+        public Entity Match => runtime.Match;
+        public MatchLaunchConfig CurrentConfig => runtime.CurrentConfig;
         public EntityManager Manager=>world.EntityManager;
         public MatchState State=>Manager.GetComponentData<MatchState>(Match);
 
@@ -53,12 +44,8 @@ namespace RtsDemo.Tests
         {
             try
             {
-                var map=config.BuildMap();
-                Entity mapEntity=default,catalogEntity=default,match=default;
-                Bind<InstallMap>("InstallMap")(Manager,map,ref mapBlob,ref mapEntity);
-                Bind<InstallCatalog>("InstallCatalog")(Manager,catalog,ref catalogBlob,ref catalogEntity);
-                Bind<StartMatch>("Start")(Manager,config.BuildMatchSetup(map,catalogBlob),config,ref match);
-                Match=match;
+                runtime = new SpectatorMatchRuntime(world, catalog);
+                runtime.Launch(config);
                 group=world.GetOrCreateSystemManaged<FixedStepSimulationSystemGroup>();
                 group.RateManager=null;
                 group.AddSystemToUpdateList(world.CreateSystem(typeof(LatticeTopologySystem)));
@@ -69,6 +56,14 @@ namespace RtsDemo.Tests
                 group.SortSystems();
             }
             catch { Dispose(); throw; }
+        }
+
+        public bool TryRematch(Entity reviewed)
+        {
+            // MatchSpawner 会给现有的固定步长组设置步长，随后仍由 Step 手动推进。
+            group.RateManager = new RateUtils.FixedRateCatchUpManager(1f / MatchState.TickRate);
+            try { return runtime.TryRematch(reviewed); }
+            finally { group.RateManager = null; }
         }
 
         public void Replay(int speed, List<TickDigest> trace)
@@ -108,14 +103,109 @@ namespace RtsDemo.Tests
 
         public void Dispose()
         {
+            runtime?.Dispose();
             world.Dispose();
-            if(mapBlob.IsCreated) mapBlob.Dispose();
-            if(catalogBlob.IsCreated) catalogBlob.Dispose();
         }
     }
 
     public class MatchEntryParityTests
     {
+        [Test]
+        public void SettledSpectatorRestartsOriginalAtlasMatchInSameWorld()
+        {
+            var draft = MatchLaunchConfig.CreateAtlasMatch(1, 17);
+            draft.SetSeatTeam(0, 1);
+            draft.SetSeatTeam(4, 0);
+            draft.Elevations = new MapElevations(-12, -4, 3, 4, 6);
+            var originalSeats = (SeatLaunchSpec[])draft.Seats.Clone();
+            using var game = new SpectatorEntryFixture(draft);
+            var manager = game.Manager;
+            var oldMatch = game.Match;
+            using var units = manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity));
+            using var originals = units.ToEntityArray(Allocator.Temp);
+            Assert.That(game.TryRematch(oldMatch), Is.False, "尚未结算时不能重开。");
+
+            // 先让甲队实际收到敌方核心的光学情报，再用受控战损触发仿真的胜负结算。
+            var cores = originals.ToArray().Where(e => manager.GetComponentData<UnitIdentity>(e).IsCommandCore).ToArray();
+            var core = cores.Single(e => manager.GetComponentData<UnitSeatTeam>(e).TeamIndex == 1);
+            var survivor = cores.Single(e => manager.GetComponentData<UnitSeatTeam>(e).TeamIndex == 0);
+            manager.SetComponentData(core, new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = manager.GetComponentData<UnitPose>(core).Position }
+            });
+            AtlasTacticalTrace.Attach(manager, oldMatch);
+            game.Step();
+            Assert.That(manager.GetBuffer<AtlasTacticalObservation>(oldMatch).Length, Is.Positive);
+            manager.SetComponentData(core, new Health());
+            game.Step();
+            game.AssertAssassination();
+            Assert.That(game.State.WinningTeam, Is.Zero);
+            uint producer = manager.GetComponentData<SimId>(survivor).Value;
+            manager.GetBuffer<WorkOrder>(oldMatch).Add(new WorkOrder
+            {
+                Id = 900, SeatIndex = 4, ProducerId = producer, Kind = WorkKind.Production, UnitId = 106
+            });
+            manager.GetBuffer<AtlasRelocationCommand>(oldMatch).Add(new AtlasRelocationCommand
+            {
+                SeatIndex = 4, BuildingId = producer, Action = AtlasFlightAction.TakeOff
+            });
+            manager.GetBuffer<SeatEconomy>(oldMatch).ElementAt(1).MassStored = 1;
+
+            // 草稿和对外发布的开局信息都可以被调用方修改。
+            draft.SetSeatsPerTeam(2);
+            draft.Seed = 73;
+            var published = game.CurrentConfig;
+            published.MapPreset = MapPreset.SplitBasin;
+            published.SetSeatFaction(4, Faction.Lattice);
+            published.Elevations = MapElevations.Default;
+            Assert.That(game.TryRematch(oldMatch), Is.True);
+            var match = game.Match;
+            Assert.That(game.TryRematch(oldMatch), Is.False, "同一份结算不能重复触发。");
+            Assert.That(game.Match, Is.EqualTo(match));
+            Assert.That(manager.Exists(oldMatch), Is.False);
+            foreach (var entity in originals) Assert.That(manager.Exists(entity), Is.False);
+
+            var launch = game.CurrentConfig;
+            CollectionAssert.AreEqual(originalSeats, launch.Seats);
+            Assert.That(launch.MapPreset, Is.EqualTo(MapPreset.CanisFjord));
+            Assert.That(launch.Seed, Is.EqualTo(17));
+            Assert.That(launch.Elevations.SeabedY, Is.EqualTo(-12));
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            Assert.That(maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.Elevations.SeabedY, Is.EqualTo(-12));
+            Assert.That(manager.HasComponent<LargeMatchMacroConfig>(match), Is.False);
+            Assert.That(manager.GetComponentData<AtlasOpeningPolicy>(match).Version, Is.EqualTo(AtlasOpeningVersion.Encounters));
+            CollectionAssert.AreEqual(new byte[] { 0, 4 }, manager.GetBuffer<AiControlledSeat>(match)
+                .AsNativeArray().ToArray().Select(s => s.SeatIndex));
+            Assert.That(game.State.Seed, Is.EqualTo(17));
+            Assert.That(manager.GetComponentData<StrategicAiSeed>(match).Value, Is.EqualTo(17));
+            Assert.That(game.State.Tick, Is.Zero);
+            Assert.That(game.State.Finished, Is.False);
+            Assert.That(game.State.WinningTeam, Is.EqualTo(-1));
+            Assert.That(manager.GetBuffer<WorkOrder>(match).Length, Is.Zero);
+            Assert.That(manager.GetBuffer<AtlasRelocationCommand>(match).Length, Is.Zero);
+            Assert.That(manager.GetBuffer<AtlasDepositIntel>(match).Length, Is.Zero);
+            Assert.That(manager.GetBuffer<AiDoctrineEvent>(match).Length, Is.Zero);
+            foreach (var seat in manager.GetBuffer<SeatEconomy>(match))
+            {
+                Assert.That(seat.MassStored, Is.EqualTo(210));
+                Assert.That(seat.EnergyStored, Is.EqualTo(720));
+                Assert.That(seat.TotalMassGenerated, Is.Zero);
+            }
+            using var fresh = units.ToEntityArray(Allocator.Temp);
+            CollectionAssert.AreEquivalent(new ushort[] { 175, 106, 175, 106 },
+                fresh.ToArray().Select(e => manager.GetComponentData<UnitIdentity>(e).UnitId));
+            foreach (var entity in fresh)
+            {
+                var owner = manager.GetComponentData<UnitSeatTeam>(entity);
+                Assert.That(owner.TeamIndex, Is.EqualTo(originalSeats[owner.SeatIndex].TeamIndex));
+                Assert.That(manager.GetComponentData<LandOrder>(entity).HasGoal, Is.False);
+                Assert.That(manager.GetComponentData<TeamIntel>(entity).ForTeam(1 - owner.TeamIndex).Mask, Is.EqualTo(IntelMask.None));
+            }
+            AtlasTacticalTrace.Attach(manager, match);
+            game.Step();
+            Assert.That(manager.GetBuffer<AtlasTacticalObservation>(match).Length, Is.Zero, "新局不能追查上局的敌情。");
+        }
+
         internal sealed class Evidence
         {
             readonly HashSet<byte> harvested=new();
