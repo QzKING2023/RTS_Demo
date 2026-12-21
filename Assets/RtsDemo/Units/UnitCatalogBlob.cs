@@ -39,6 +39,15 @@ namespace RtsDemo.Units
     {
         private BlobArray<UnitDefinitionBlob> definitions;
 
+        // 副炮配置由整份目录共享，不随每步仿真中的单位副本复制。
+        private struct MountRange
+        {
+            public int Offset, Count;
+            public bool ByTier;
+        }
+        private BlobArray<MountRange> mounts;
+        private BlobArray<WeaponProfile> additionalWeapons;
+
         private BlobArray<int> commandCores;
         private BlobArray<int> subCores;
 
@@ -59,6 +68,17 @@ namespace RtsDemo.Units
         public int Count => definitions.Length;
 
         public UnitDefinitionBlob GetByIndex(int index) => definitions[index];
+
+        // 炮位从 1 开始。工地、转移中的要塞和未专精的普通核心都没有可用主武器。
+        public WeaponProfile GetAdditionalWeapon(in UnitDefinitionBlob unit, int index)
+        {
+            if (unit.Weapon.Mode == WeaponMode.None || index < 1) return default;
+            var range = mounts[unit.Identity.CatalogIndex];
+            if (index > range.Count) return default;
+            int group = range.ByTier ? (int)unit.Identity.Tier - 1 : 0;
+            if ((uint)group >= 3) return default;
+            return additionalWeapons[range.Offset + group * range.Count + index - 1];
+        }
 
         public bool TryGetById(ushort unitId, out UnitDefinitionBlob definition)
         {
@@ -98,16 +118,21 @@ namespace RtsDemo.Units
                 throw new ArgumentException("HighY must be finite.", nameof(flight));
 
             var sorted = (UnitDefinitionAsset[])catalog.Definitions.Clone();
+            int mountCount = 0;
             for (int i = 0; i < sorted.Length; i++)
             {
                 if (sorted[i] == null)
                     throw new ArgumentException($"Missing unit definition at catalog slot {i}.", nameof(catalog));
+                mountCount += sorted[i].AdditionalWeapons?.Length ?? 0;
             }
             Array.Sort(sorted, (left, right) => left.UnitId.CompareTo(right.UnitId));
 
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<UnitCatalogBlob>();
             var entries = builder.Allocate(ref root.definitions, sorted.Length);
+            var mounts = builder.Allocate(ref root.mounts, sorted.Length);
+            var additional = builder.Allocate(ref root.additionalWeapons, mountCount);
+            int offsetInWeapons = 0;
             int factionCount = Enum.GetValues(typeof(Core.Faction)).Length;
             var commandCores = builder.Allocate(ref root.commandCores, factionCount);
             var subCores = builder.Allocate(ref root.subCores, factionCount);
@@ -138,13 +163,13 @@ namespace RtsDemo.Units
                 if (asset.Turret.HasTurret)
                     flags |= UnitIdentity.TurretFlag;
                 Vector3 offset = asset.Turret.TurretOffset;
-                var weapon = asset.Weapon;
-                if (weapon.Mode != WeaponMode.None && weapon.TargetDomains == 0)
+                var weapons = asset.AdditionalWeapons ?? Array.Empty<WeaponProfile>();
+                mounts[i] = new MountRange
                 {
-                    weapon.Waterborne = asset.Role == Core.TacticalRole.AntiSub;
-                    weapon.TargetDomains = asset.Role == Core.TacticalRole.AAInterceptor ? Core.CombatDomainMask.Air :
-                        Core.CombatDomainMask.SeaSurface | (weapon.Waterborne ? Core.CombatDomainMask.Submerged : Core.CombatDomainMask.Land);
-                }
+                    Offset = offsetInWeapons, ByTier = asset.AdditionalWeaponsByTier,
+                    Count = asset.AdditionalWeaponsByTier ? weapons.Length / 3 : weapons.Length
+                };
+                foreach (var weapon in weapons) additional[offsetInWeapons++] = BakeWeapon(asset, weapon);
                 entries[i] = new UnitDefinitionBlob
                 {
                     Identity = new UnitIdentity
@@ -157,7 +182,7 @@ namespace RtsDemo.Units
                     Space = asset.Space,
                     Flight = profile,
                     TurretOffset = asset.Turret.HasTurret ? new float3(offset.x, offset.y, offset.z) : default,
-                    Weapon = weapon, WreckageFraction = asset.WreckageFraction,
+                    Weapon = BakeWeapon(asset, asset.Weapon), WreckageFraction = asset.WreckageFraction,
                     Combat = asset.Combat, Economy = asset.Economy
                 };
             }
@@ -165,6 +190,29 @@ namespace RtsDemo.Units
         }
 
         private static bool NonNegative(float4 values) => math.all(math.isfinite(values) & (values >= 0));
+
+        private static WeaponProfile BakeWeapon(UnitDefinitionAsset asset, WeaponProfile weapon)
+        {
+            if (weapon.Mode != WeaponMode.None && weapon.TargetDomains == 0)
+            {
+                weapon.Waterborne = asset.Role == Core.TacticalRole.AntiSub;
+                weapon.TargetDomains = asset.Role == Core.TacticalRole.AAInterceptor ? Core.CombatDomainMask.Air :
+                    Core.CombatDomainMask.SeaSurface | (weapon.Waterborne ? Core.CombatDomainMask.Submerged : Core.CombatDomainMask.Land);
+            }
+            return weapon;
+        }
+
+        private static bool ValidWeapon(in WeaponProfile weapon) =>
+            Enum.IsDefined(typeof(WeaponMode), weapon.Mode) &&
+            (weapon.Mode == WeaponMode.None ||
+             weapon.ReloadTicks > (weapon.ShortenEvenReload ? 1 : 0) &&
+             math.all(math.isfinite(new float4(weapon.Range, weapon.Speed, weapon.Gravity, weapon.Damage))) &&
+             math.all(math.isfinite(new float3(weapon.TurnRate, weapon.MuzzleHeight, weapon.SplashRadius))) &&
+             math.isfinite(weapon.MinRange) && weapon.MinRange >= 0 && weapon.MinRange <= weapon.Range &&
+             math.isfinite(weapon.HalfArcDegrees) && weapon.HalfArcDegrees >= 0 && weapon.HalfArcDegrees <= 180 &&
+             weapon.Salvo >= 0 && weapon.SettleTicks >= 0 && weapon.Range > 0 &&
+             (weapon.Mode == WeaponMode.Beam ? math.isfinite(weapon.EnergyPerShot) && weapon.EnergyPerShot > 0 : weapon.Speed > 0) &&
+             weapon.Gravity >= 0 && weapon.Damage > 0 && weapon.TurnRate > 0 && weapon.MuzzleHeight > 0 && weapon.SplashRadius >= 0);
 
         private static void Validate(UnitDefinitionAsset asset)
         {
@@ -199,18 +247,16 @@ namespace RtsDemo.Units
             if (!compatible)
                 throw new ArgumentException($"Unit {asset.UnitId} has incompatible Domain {asset.Domain} and Band {space.Band}.", nameof(asset));
 
-            var weapon = asset.Weapon;
-            if (!(asset.WreckageFraction >= 0 && asset.WreckageFraction <= 1) ||
-                !Enum.IsDefined(typeof(WeaponMode), weapon.Mode) ||
-                (weapon.Mode != WeaponMode.None && (!(weapon.ReloadTicks > 0) ||
-                !math.all(math.isfinite(new float4(weapon.Range, weapon.Speed, weapon.Gravity, weapon.Damage))) ||
-                !math.all(math.isfinite(new float3(weapon.TurnRate, weapon.MuzzleHeight, weapon.SplashRadius))) ||
-                !math.isfinite(weapon.MinRange) || weapon.MinRange < 0 || weapon.MinRange > weapon.Range ||
-                !math.isfinite(weapon.HalfArcDegrees) || weapon.HalfArcDegrees < 0 || weapon.HalfArcDegrees > 180 ||
-                weapon.Salvo < 0 || weapon.SettleTicks < 0 ||
-                weapon.Range <= 0 || (weapon.Mode == WeaponMode.Beam ? !math.isfinite(weapon.EnergyPerShot) || weapon.EnergyPerShot <= 0 : weapon.Speed <= 0) || weapon.Gravity < 0 || weapon.Damage <= 0 ||
-                weapon.TurnRate <= 0 || weapon.MuzzleHeight <= 0 || weapon.SplashRadius < 0)))
+            if (!(asset.WreckageFraction >= 0 && asset.WreckageFraction <= 1) || !ValidWeapon(asset.Weapon))
                 throw new ArgumentException($"Unit {asset.UnitId} has invalid weapon or wreckage data.", nameof(asset));
+            var weapons = asset.AdditionalWeapons ?? Array.Empty<WeaponProfile>();
+            int groups = asset.AdditionalWeaponsByTier ? 3 : 1;
+            // WeaponState.Additional 使用 FixedList128Bytes，最多容纳六个独立炮位。
+            if (weapons.Length % groups != 0 || weapons.Length / groups > 6)
+                throw new ArgumentException($"Unit {asset.UnitId} has an invalid additional weapon count.", nameof(asset));
+            foreach (var weapon in weapons)
+                if (weapon.Mode is not (WeaponMode.Direct or WeaponMode.Indirect) || !ValidWeapon(weapon))
+                    throw new ArgumentException($"Unit {asset.UnitId} has an invalid additional weapon.", nameof(asset));
             var economy = asset.Economy;
             if (!NonNegative(new float4(economy.BuildPower, economy.WorkRange, economy.ReclaimRate, economy.ExtractionRate)) ||
                 !NonNegative(new float4(economy.EnergyGeneration, economy.MassStorage, economy.EnergyStorage, economy.EnergyUpkeep)) ||

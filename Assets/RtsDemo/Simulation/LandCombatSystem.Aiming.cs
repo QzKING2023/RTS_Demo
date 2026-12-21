@@ -23,14 +23,14 @@ namespace RtsDemo.Simulation
             }
             Aim result = Aim.None;
             result.Target = Acquire(ref map, opponents, targets, shooter, focusIndex, rules, assigned,
-                out result.Origin, out result.Velocity, out result.Time);
+                out result.Origin, out result.Velocity, out result.Time, out result.Destination);
             // 优先打击当前射界内的目标。没有合法目标时才为原地转身查询射界外的接触。
             if (!result.Valid && shooter.Def.Identity.WalksOnSeabed && !shooter.MovementRequested)
             {
                 var turning = shooter;
                 turning.Def.Weapon.HalfArcDegrees = 0;
                 result.Target = Acquire(ref map, opponents, targets, turning, focusIndex, rules, assigned,
-                    out result.Origin, out result.Velocity, out result.Time);
+                    out result.Origin, out result.Velocity, out result.Time, out result.Destination);
                 result.TurnHull = result.Target >= 0;
             }
             return result;
@@ -61,35 +61,41 @@ namespace RtsDemo.Simulation
             if (MapQuery.TryGetBallisticTerrainHit(ref map, aim.Origin, aim.Velocity, weapon.Gravity,
                 aim.Time, out float hit) && hit < aim.Time - .0001f) return Aim.None;
             aim.Point = true;
+            aim.Destination = point;
             return aim;
         }
 
-        private static float DropDuration(in UnitDefinitionBlob unit, in UnitPose pose, float3 origin) =>
-            unit.Identity.Domain == CombatDomain.Air && unit.Weapon.Waterborne
-                ? math.max(0, pose.BottomY(unit.Space) - origin.y) / unit.Weapon.Speed : 0;
+        private static float DropDuration(in Body b, in WeaponProfile weapon, float3 origin) =>
+            b.Def.Identity.Domain == CombatDomain.Air && weapon.Waterborne
+                ? math.max(0, b.BottomY - origin.y) / weapon.Speed : 0;
 
         private static bool TryAim(ref MapBlueprintBlob map, in Body b, in Body enemy, float distanceSq,
-            float3 origin, out float3 velocity, out float time)
+            float3 origin, out float3 velocity, out float time, out float2 point)
         {
             velocity = default;
             time = 0;
             var contact = enemy.Intel.ForTeam(b.Owner.TeamIndex);
+            point = contact.Position;
             var weapon = b.Def.Weapon;
             if (!IsCandidate(b.Def, enemy.Def, distanceSq, contact.Mask) ||
                 !InsideArc(weapon, b.Pose, contact.Position)) return false;
 
-            // 水平信息来自同队的本步观测。只有底层弹道使用实际高度，信号和指令里均不回填。
-            float3 aim = new(contact.Position.x, enemy.Pose.Elevation, contact.Position.y);
-            if (weapon.Waterborne && enemy.Def.Identity.Domain == CombatDomain.SeaSurface) aim.y = map.WaterY;
+            // 仅凭回波时，水平预判、射界和脱离点都不受隐藏高度影响。
             if (b.Def.Identity.Faction == Faction.Atlas && math.any(contact.Velocity != 0))
             {
-                float drop = DropDuration(b.Def, b.Pose, origin);
-                if (!Predict(aim - origin, contact.Velocity, drop, weapon, out float lead)) return false;
-                float2 point = contact.Position + contact.Velocity * lead;
+                float height = origin.y;
+                if ((contact.Mask & IntelMask.Optical) != 0)
+                    height = weapon.Waterborne && enemy.Def.Identity.Domain == CombatDomain.SeaSurface
+                        ? map.WaterY : enemy.Pose.Elevation;
+                float3 observed = new(point.x, height, point.y);
+                float drop = DropDuration(b, weapon, origin);
+                if (!Predict(observed - origin, contact.Velocity, drop, weapon, out float lead)) return false;
+                point += contact.Velocity * lead;
                 if (!InRange(weapon, math.distancesq(origin.xz, point)) || !InsideArc(weapon, b.Pose, point))
                     return false;
-                aim.xz = point;
             }
+            // 确定水平瞄准点后，才用真实高度校验三维弹道和遮挡。
+            float3 aim = new(point.x, enemy.Pose.Elevation, point.y);
             return TryAim(ref map, b.Def, enemy.Def, distanceSq, contact.Mask, origin, aim, out velocity, out time);
         }
 

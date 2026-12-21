@@ -10,16 +10,18 @@ namespace RtsDemo.Tests
 {
     public class AtlasSeaAirCombatTests
     {
-        static CombatTestWorld Waterway(int side, bool peninsula, params SeatSetup[] seats)
+        static CombatTestWorld Waterway(int side, bool peninsula, params SeatSetup[] seats) =>
+            new(WaterwayMap(side, peninsula), new MatchSetup { Seats = seats });
+
+        static MapBlueprint WaterwayMap(int side, bool peninsula)
         {
             var cells = new MapCell[side * side];
             for (int z = 0; z < side; z++)
             for (int x = 0; x < side; x++)
                 cells[z * side + x] = new MapCell(x < 3 || x >= side - 3 || peninsula && x == 10 && z <= 8
                     ? ElevationTier.Plains : ElevationTier.Seabed);
-            var map = new MapBlueprint(new int2(side), 4, MapElevations.Default, MapSymmetry.MirrorX,
+            return new MapBlueprint(new int2(side), 4, MapElevations.Default, MapSymmetry.MirrorX,
                 cells, System.Array.Empty<int2>());
-            return new CombatTestWorld(map, new MatchSetup { Seats = seats });
         }
 
         [Test]
@@ -75,6 +77,53 @@ namespace RtsDemo.Tests
             world.StepEconomy();
             Assert.That(manager.GetComponentData<TeamIntel>(submarine).Team0.Mask, Is.EqualTo(IntelMask.Sonar));
             Assert.That(manager.GetComponentData<WeaponState>(destroyer).ShotCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SonarLeadAndBreakawayPointIgnoreDepthButTheTorpedoDivesToTheTarget()
+        {
+            static (float2 point, float yaw, float dive) Launch(HeightBand band)
+            {
+                using var world = new CombatTestWorld(WaterwayMap(24, false), new MatchSetup { Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 1, 2, 175, 136),
+                    CombatTestWorld.Funded(1, 1, 20, 175, 117),
+                    CombatTestWorld.Funded(4, 22, 20, 175, 104),
+                    CombatTestWorld.Funded(5, 22, 2, 175)
+                } }, unit => { if (unit.UnitId == 104) unit.Space.Band = band; });
+                var manager = world.Manager;
+                var bomber = world.Units[1];
+                var sub = world.Units[5];
+                world.Place(bomber, 30, 30);
+                world.Place(world.Units[3], 55, 45);
+                world.Place(sub, 30, 45);
+                var pose = world.Pose(5);
+                pose.HeadingRadians = math.PI / 2;
+                manager.SetComponentData(sub, pose);
+                manager.SetComponentData(sub, new WeaponState
+                {
+                    HasPreviousPose = true, PreviousPosition = new float2(29.9f, 45)
+                });
+                manager.SetComponentData(sub, new LandOrder
+                {
+                    HasGoal = true, GoalCell = new int2(8, 11), HasDestination = true, Destination = new float2(34, 45)
+                });
+                world.StepEconomy();
+                var echo = manager.GetComponentData<TeamIntel>(sub).Team0;
+                Assert.That(echo.Mask, Is.EqualTo(IntelMask.Sonar));
+                Assert.That(echo.Velocity.x, Is.Positive);
+                var shot = manager.GetBuffer<Projectile>(world.Match)[0];
+                Assert.That(shot.SourceId, Is.EqualTo(manager.GetComponentData<SimId>(bomber).Value));
+                var pass = manager.GetComponentData<WeaponState>(bomber).PassOrigin;
+                float lead = (pass.x - echo.Position.x) / echo.Velocity.x;
+                Assert.That(lead, Is.EqualTo(shot.DropSeconds + math.distance(shot.Origin.xz, pass) / 32).Within(.0001f));
+                return (pass, manager.GetComponentData<UnitTurretYaw>(bomber).WorldYawRadians, shot.Velocity.y);
+            }
+            var shallow = Launch(HeightBand.Shallow);
+            var deep = Launch(HeightBand.Deep);
+            Assert.That(deep.point, Is.EqualTo(shallow.point));
+            Assert.That(deep.yaw, Is.EqualTo(shallow.yaw));
+            Assert.That(deep.dive, Is.LessThan(shallow.dive));
         }
 
         [Test]

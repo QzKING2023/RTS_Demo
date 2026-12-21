@@ -19,7 +19,7 @@ namespace RtsDemo.Presentation
         public uint Tick, ShotTick, HitTick, ShotNumber;
         public float Time, Speed, Travel, Turn, AimDegrees, Fire, Hit, Death;
         public Vector3 GroundNormal;
-        public bool Battlefield, Tracking, Missile, Working, Offline, TransportPose, ShieldActive;
+        public bool Battlefield, Tracking, Missile, Working, Offline, RadarPaused, TransportPose, ShieldActive;
         public float Deployment, TurnRadians;
         public uint MissileNumber;
         public FixedList128Bytes<MountMotion> Additional;

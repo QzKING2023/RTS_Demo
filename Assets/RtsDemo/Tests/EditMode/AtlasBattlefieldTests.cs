@@ -54,6 +54,37 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void AdditionalMountsRejectInvalidProfilesAndFireTheAuthoredRounds()
+        {
+            Assert.That(() =>
+            {
+                using var invalid = UnitCatalogAndVisualTests.BakeCatalog(unit =>
+                {
+                    if (unit.UnitId == 122) unit.AdditionalWeapons[0].Speed = float.NaN;
+                });
+            }, Throws.ArgumentException.With.Message.Contains("weapon"));
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 2, 175, 122),
+                CombatTestWorld.Funded(4, 19, 19)
+            }, 24, 24, configure: unit =>
+            {
+                if (unit.UnitId == 122) unit.AdditionalWeapons[0].Damage = 1234;
+            });
+            world.Place(world.Units[1], 42, 22);
+            world.Place(world.Units[2], 42, 50);
+            world.Step();
+            int rounds = 0;
+            foreach (var shot in world.Manager.GetBuffer<Projectile>(world.Match))
+            {
+                if (shot.MountIndex != 1) continue;
+                Assert.That(shot.Damage, Is.EqualTo(1234));
+                rounds++;
+            }
+            Assert.That(rounds, Is.EqualTo(3));
+        }
+
+        [Test]
         public void FourTurretsLaunchTwelveIndependentRoundsWhileBothAirGunsFire()
         {
             using var world = new CombatTestWorld(new[]
@@ -92,6 +123,7 @@ namespace RtsDemo.Tests
             }, 24, 24);
             var manager = world.Manager;
             var gun = world.Units[1];
+            manager.AddBuffer<ProjectileEvidence>(world.Match);
             world.Place(gun, 22, 18);
             world.Place(world.Units[2], 22, 62);
             world.Step();
@@ -101,9 +133,27 @@ namespace RtsDemo.Tests
             Assert.That(world.State.NextShotId, Is.EqualTo(1));
             Assert.That(manager.GetComponentData<WeaponState>(gun).TargetId, Is.Zero);
             var shot = manager.GetBuffer<Projectile>(world.Match)[0];
+            var launch = manager.GetBuffer<ProjectileEvidence>(world.Match)[0];
+            Assert.That(launch.Kind, Is.EqualTo(ProjectileEvent.Launch));
+            Assert.That(launch.Target, Is.Zero);
+            Assert.That(launch.Position, Is.EqualTo(new float2(22, 62)));
+            Assert.That(launch.Contact, Is.EqualTo(IntelMask.None));
+            Assert.That(launch.Destroyed, Is.False);
             Assert.That(shot.AimDuration, Is.EqualTo(2).Within(.001));
             Assert.That(shot.PositionAt(2).y, Is.EqualTo(world.Pose(2).Elevation - 3.3f).Within(.001));
-            world.Step(61);
+            bool hit = false;
+            for (int step = 0; step < 61 && !hit; step++)
+            {
+                world.Step();
+                foreach (var record in manager.GetBuffer<ProjectileEvidence>(world.Match))
+                {
+                    if (record.Kind != ProjectileEvent.Hit || record.Shot != launch.Shot) continue;
+                    Assert.That(record.Target, Is.EqualTo(manager.GetComponentData<SimId>(world.Units[2]).Value));
+                    Assert.That(record.Destroyed, Is.False);
+                    hit = true;
+                }
+            }
+            Assert.That(hit, Is.True);
             Assert.That(manager.GetComponentData<Health>(world.Units[2]).Current, Is.EqualTo(1850));
             Assert.That(manager.GetComponentData<TeamIntel>(world.Units[2]).Team0.Mask, Is.EqualTo(IntelMask.None));
         }
