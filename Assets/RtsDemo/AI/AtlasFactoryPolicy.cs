@@ -28,13 +28,20 @@ namespace RtsDemo.AI
         internal static FactoryModuleKind InitialModule(DoctrineContext c, StrategicPlan plan,
             UnitDefinitionBlob factory, float2 site)
         {
-            bool CanLaunch(ushort id) => c.Catalog.Value.TryGetById(id, out var product) &&
-                AtlasFactoryExit.CanStart(ref c.Map.Value, factory.Identity.UnitId, site, product);
-            if (plan.UrgentNeed(TacticalRole.AAInterceptor) > 0 && CanLaunch(105)) return FactoryModuleKind.Air;
-            bool land = CanLaunch(111);
-            if ((!land || NavalThreat(c)) && CanLaunch(114)) return FactoryModuleKind.Naval;
+            ushort id = factory.Identity.UnitId;
+            if (plan.UrgentNeed(TacticalRole.AAInterceptor) > 0 && CanLaunchAt(c, id, site, 105)) return FactoryModuleKind.Air;
+            bool land = HasLandExit(c, id, site);
+            if ((!land || NavalThreat(c)) && CanLaunchAt(c, id, site, 114)) return FactoryModuleKind.Naval;
             return land ? FactoryModuleKind.Land : FactoryModuleKind.Air;
         }
+
+        // 厂址和初始挂件都按 T1 轻型坦克（111）能否驶出厂区判断。
+        internal static bool HasLandExit(DoctrineContext c, ushort factoryId, float2 site) =>
+            CanLaunchAt(c, factoryId, site, 111);
+
+        static bool CanLaunchAt(DoctrineContext c, ushort factoryId, float2 site, ushort productId) =>
+            c.Catalog.Value.TryGetById(productId, out var product) &&
+            AtlasFactoryExit.CanStart(ref c.Map.Value, factoryId, site, product);
 
         // 每局各席只缓存不可变的地形判定。实体占位、集结点和订单状态每轮重新读取。
         internal static bool CanLaunch(DoctrineContext c, FriendlyUnit line, UnitDefinitionBlob product)
@@ -137,7 +144,7 @@ namespace RtsDemo.AI
                 Offer(new AtlasFactoryOption { Action = AtlasFactoryAction.Keep });
                 if (order.Status == WorkStatus.Paused || order.Id != c.Assignment(actor).OrderId)
                     return AtlasFactoryTask.Policy;
-                // 支付完毕后不能转产。暂时受阻继续等候，持续受阻才考虑带成品转移。
+                // 支付完毕后不能转产。出口受阻时，只要有合法落点就能选择带成品转移。
                 if (order.Progress >= 1)
                 {
                     if (order.ExitBlocked && order.PaidTick > 0) OfferTakeoff(actor, order);
@@ -185,19 +192,18 @@ namespace RtsDemo.AI
 
         void OfferTakeoff(FriendlyUnit actor, WorkOrder order)
         {
-            // 对同一成品最多主动搬一次。起飞遭拒或落地后仍受阻，不循环起降。
-            if (c.Observation.Influence.FactoryFlights.TryGetValue(actor.Id, out var previous) &&
-                previous.order == order.Id) return;
+            if (!LandingSite(actor, order.UnitId, actor.Pose.Position, out var site)) return;
             float waited = (c.Tick - order.PaidTick) / (float)MatchState.TickRate;
-            if (waited < 2 * AtlasBuilding.FactoryVerticalSeconds ||
-                !LandingSite(actor, order.UnitId, actor.Pose.Position, out var site)) return;
             float seconds = 2 * AtlasBuilding.FactoryVerticalSeconds +
                 math.distance(actor.Pose.Position, site) / AtlasBuilding.FactoryFlightSpeed;
+            var risk = waited < seconds ? AtlasFactoryRisk.TooLate :
+                CanSuspend(actor, seconds) ? AtlasFactoryRisk.None : AtlasFactoryRisk.Defence;
+            // 起飞遭拒或落地后仍受阻时，规则策略不会为同一订单再次起飞。
+            if (c.Observation.Influence.FactoryFlights.TryGetValue(actor.Id, out var previous) &&
+                previous.order == order.Id) risk |= AtlasFactoryRisk.AlreadyCommitted;
             Offer(new AtlasFactoryOption
             {
-                Action = AtlasFactoryAction.Relocate, Product = order.UnitId, Position = site, Seconds = seconds,
-                Risk = waited < seconds ? AtlasFactoryRisk.TooLate :
-                    CanSuspend(actor, seconds) ? AtlasFactoryRisk.None : AtlasFactoryRisk.Defence
+                Action = AtlasFactoryAction.Relocate, Product = order.UnitId, Position = site, Seconds = seconds, Risk = risk
             });
         }
 

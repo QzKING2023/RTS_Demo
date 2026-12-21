@@ -43,12 +43,23 @@ namespace RtsDemo.Tests
             Assert.That(world.Economy[0].EnergyGeneration, Is.EqualTo(16));
             Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(paid));
 
-            // 电厂的持续产出仍低于产线负荷，库存能补足剩余工期的差额时应主动恢复原订单。
+            // 普通核心基地（175）正在生产 T1 两栖工程兵（106）。库存只够这笔工作时，原订单继续等待。
+            world.Orders.Add(new WorkOrder { Id = 3, ProducerId = 1, Kind = WorkKind.Production, UnitId = 106 });
+            world.Manager.SetComponentData(world.Units[0], new WorkAssignment { OrderId = 3 });
+            world.Economy.ElementAt(0).EnergyStored = 100;
+            world.StepAiFull();
+            Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(world.Orders[2].InvestedMass, Is.Positive);
+
+            // 电厂的持续产出仍低于产线负荷，库存能补足两笔余款时应主动恢复原订单。
+            world.StepEconomy(74);
+            var engineerPaid = world.Orders[2].InvestedMass;
             world.Economy.ElementAt(0).EnergyStored = 250;
             world.StepAiFull();
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
             Assert.That(world.Orders[0].InvestedMass, Is.GreaterThan(paid));
             Assert.That(world.Manager.GetComponentData<WorkAssignment>(world.Units[3]).OrderId, Is.EqualTo(1));
+            Assert.That(world.Orders[2].InvestedMass, Is.GreaterThan(engineerPaid));
         }
 
         [Test]

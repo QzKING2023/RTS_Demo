@@ -3,6 +3,7 @@ using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.Tests
@@ -70,16 +71,20 @@ namespace RtsDemo.Tests
             Assert.That(Decision(game).Tier, Is.EqualTo(TechTier.T1));
             Assert.That(game.Manager.GetBuffer<FactoryRetoolReceipt>(game.Match).Length, Is.Zero);
 
-            // 同一厂址，直接设置成品已受阻三十秒的受控快照。不能用改派订单绕过占线。
+            // 同一厂址有合法落点，成品刚受阻时先等待，不能用改派订单绕过占线。
             using var blocked = SecuredFactory();
-            var state = blocked.State;
-            state.Tick = 30 * MatchState.TickRate;
-            blocked.Manager.SetComponentData(blocked.Match, state);
             blocked.Orders.Add(new WorkOrder { Id = 1, ProducerId = 2, Kind = WorkKind.Production, UnitId = 111,
                 Position = new float2(50, 34), Progress = 1, CompletedWork = 20, InvestedMass = 120,
                 InvestedEnergy = 400, ExitBlocked = true, PaidTick = 1 });
             var factory = blocked.Units[1];
             blocked.Manager.SetComponentData(factory, new WorkAssignment { OrderId = 1 });
+            var deployed = blocked.Manager.GetComponentData<AtlasBuilding>(factory);
+            var identity = blocked.Manager.GetComponentData<UnitIdentity>(factory);
+            ExpectWait(AtlasFactoryRisk.TooLate);
+
+            var state = blocked.State;
+            state.Tick = 30 * MatchState.TickRate;
+            blocked.Manager.SetComponentData(blocked.Match, state);
             blocked.StepAiFull();
             Assert.That(Decision(blocked).Choice.Action, Is.EqualTo(AtlasFactoryAction.Relocate));
             Assert.That(blocked.Manager.GetBuffer<FactoryRetoolReceipt>(blocked.Match).Length, Is.Zero);
@@ -91,6 +96,26 @@ namespace RtsDemo.Tests
             Assert.That(flight.LandingRequested, Is.True);
             Assert.That(flight.Destination, Is.Not.EqualTo(flight.FlightOrigin));
             Assert.That(blocked.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
+
+            // 模拟落地后原订单仍然受阻。保留转移选项，同一订单不再主动起飞。
+            blocked.Manager.SetComponentData(factory, deployed);
+            blocked.Manager.SetComponentData(factory, identity);
+            blocked.Place(factory, flight.Destination.x, flight.Destination.y);
+            state = blocked.State;
+            state.Tick = 60 * MatchState.TickRate;
+            blocked.Manager.SetComponentData(blocked.Match, state);
+            ExpectWait(AtlasFactoryRisk.AlreadyCommitted);
+
+            void ExpectWait(AtlasFactoryRisk reason)
+            {
+                blocked.Ai.Update();
+                var waiting = Decision(blocked);
+                Assert.That(waiting.Choice.Action, Is.EqualTo(AtlasFactoryAction.Keep));
+                Assert.That(blocked.Manager.GetBuffer<AtlasRelocationCommand>(blocked.Match).Length, Is.Zero);
+                var move = blocked.Manager.GetBuffer<AtlasFactoryOption>(blocked.Match).AsNativeArray().ToArray()
+                    .Skip(waiting.Start).Take(waiting.CandidateCount).Single(o => o.Action == AtlasFactoryAction.Relocate);
+                Assert.That(move.Risk.HasFlag(reason), Is.True);
+            }
         }
 
         [Test]
