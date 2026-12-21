@@ -104,7 +104,7 @@ namespace RtsDemo.AI
             {
                 if ((t.Mask & IntelMask.Optical) == 0 || t.Health <= 0 || math.lengthsq(t.Velocity) > .0001f ||
                     !wave.Covers(c.Cell(t.Position)) ||
-                    !c.Catalog.Value.TryGetById(t.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                    !t.TryTarget(c, out var enemy) || enemy.Weapon.Damage <= 0) continue;
                 float strength = t.Health / enemy.Combat.MaxHealth;
                 if (defence.TryGetValue(t.Position, out float atStart))
                 {
@@ -232,15 +232,18 @@ namespace RtsDemo.AI
             // A lost contact is a fixed place to revisit. It cannot justify a
             // new attack order for the main force or a claim of enemy losses.
             if (d.Contacts.Count != 0 || d.Memory.LastSeen is not { } last) return;
+            bool substitute = AtlasVanguard.NeedsSubstitute(d);
             foreach (var unit in d.Members)
             {
-                if (!d.Available(unit) || unit.Definition.Identity.Role != TacticalRole.ReconSensor) continue;
+                if (!d.Available(unit) || !substitute && unit.Definition.Identity.Role != TacticalRole.ReconSensor) continue;
                 var goal = DoctrinePlanning.ReachableGoal(c, unit, c.Cell(last.Position));
                 bool reachable = math.distance(c.Center(goal), last.Position) <= unit.Definition.Combat.OpticalRange;
                 var option = d.Offer(unit, AtlasTacticalTask.Investigate,
                     reachable ? AtlasTacticalReason.LastSeen : AtlasTacticalReason.Unreachable, goal, last,
                     eligible: reachable);
-                if (d.Assign(unit, option)) return;
+                if (!d.Assign(unit, option)) continue;
+                if (substitute) d.CheckingSite = true;
+                return;
             }
             CheckLostSite(d, last);
         }

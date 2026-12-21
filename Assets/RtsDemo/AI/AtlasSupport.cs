@@ -82,8 +82,7 @@ namespace RtsDemo.AI
                 u.Definition.Identity.IsUniversalFactory || u.Definition.Economy.ExtractionRate > 0);
             foreach (var target in d.Contacts)
             {
-                if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
-                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Damage <= 0)
+                if (!target.TryTarget(c, out var enemy) || enemy.Weapon.Damage <= 0)
                     continue;
 
                 // 同一敌人只触发一处请求。先救已经在射程内的设施，再看五秒内可能遭遇攻击的地点。
@@ -404,7 +403,7 @@ namespace RtsDemo.AI
                 d.RecalledHome = true;
                 return Withdraw(AtlasTacticalReason.InsufficientSupport);
             }
-            if (!request.Threat.History && c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy) &&
+            if (request.Threat.TryTarget(c, out var enemy) &&
                 !LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, request.Threat.Mask))
                 return Withdraw(AtlasTacticalReason.Incompatible);
             var route = request.CheckRoute(c, unit, out var goal, out float seconds);
@@ -547,7 +546,7 @@ namespace RtsDemo.AI
         {
             var c = d.Context;
             var call = request.Call;
-            c.Catalog.Value.TryGetById(request.Threat.UnitId, out var enemy);
+            request.Threat.TryTarget(c, out var enemy);
             var target = request.Threat;
             target.Seat = c.Seat.SeatIndex;
             call.Tick = c.Tick;

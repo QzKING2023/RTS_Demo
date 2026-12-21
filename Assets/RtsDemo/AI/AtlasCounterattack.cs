@@ -113,7 +113,7 @@ namespace RtsDemo.AI
                     if ((observation.Mask & IntelMask.Optical) == 0 || observation.Health <= 0 ||
                         d.Memory.GuardedTargets.Contains(c.Cell(observation.Position)) ||
                         math.distance(scout.Pose.Position, observation.Position) > scout.Definition.Combat.OpticalRange ||
-                        !c.Catalog.Value.TryGetById(observation.UnitId, out var enemy)) continue;
+                        !observation.TryTarget(c, out var enemy)) continue;
                     int count = 0;
                     foreach (var unit in available)
                     {
@@ -186,7 +186,7 @@ namespace RtsDemo.AI
                     foreach (var target in targets)
                     {
                         var goal = DoctrinePlanning.ReachableGoal(c, u, c.Cell(target.Position));
-                        c.Catalog.Value.TryGetById(target.UnitId, out var enemy);
+                        if (!target.TryTarget(c, out var enemy)) continue;
                         bool canFight = LandCombatSystem.IsCandidate(u.Definition, enemy,
                             math.distancesq(c.Center(goal), target.Position), target.Mask);
                         var reason = canFight ? AtlasTacticalReason.RouteConfirmed :

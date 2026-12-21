@@ -226,8 +226,7 @@ namespace RtsDemo.AI
                 if (wave.Engaged) continue;
                 foreach (var contact in d.Contacts)
                 {
-                    if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 || !wave.Covers(c.Cell(contact.Position)) ||
-                        !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
+                    if (!wave.Covers(c.Cell(contact.Position)) || !contact.TryTarget(c, out var enemy)) continue;
                     if (!LandCombatSystem.IsCandidate(member.Definition, enemy,
                         math.distancesq(member.Pose.Position, contact.Position), contact.Mask)) continue;
                     wave.Engaged = true;
@@ -312,8 +311,8 @@ namespace RtsDemo.AI
                 bool optical = (point.Mask & IntelMask.Optical) != 0;
                 if (optical ? point.Health <= 0 : math.lengthsq(point.Velocity) > .0001f) continue;
                 front.RecentSites.Add(d.Context.Cell(point.Position));
-                if (d.Context.AlliedOperations && optical &&
-                    d.Context.Catalog.Value.TryGetById(point.UnitId, out var def) && StationaryFacility(point, def))
+                if (d.Context.AlliedOperations &&
+                    point.TryTarget(d.Context, out var def) && StationaryFacility(point, def))
                     front.VisibleFacilities.Add(point.Position);
             }
             // 已经出发的后援先续领原任务，避免刚进入射程就被查探队调走。
@@ -343,21 +342,33 @@ namespace RtsDemo.AI
             var alternatives = new List<AtlasTacticalObservation>();
             foreach (var contact in d.Contacts)
             {
-                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
-                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
+                if (!contact.TryTarget(c, out var enemy)) continue;
                 var cell = c.Cell(contact.Position);
                 if (front.Active == null && d.Memory.PursuitProgress?.Paused(cell, c.Tick) == true) continue;
                 var capable = new List<FriendlyUnit>();
                 foreach (var unit in fighters)
                 {
                     var goal = DoctrinePlanning.ReachableGoal(c, unit, cell);
+                    // 火炮已在合法射程时可留在原处，不能用目标所在格与自身的零距离排除它。
                     bool canFight = LandCombatSystem.IsCandidate(unit.Definition, enemy,
-                        math.distancesq(c.Center(goal), contact.Position), contact.Mask);
+                        math.distancesq(c.Center(goal), contact.Position), contact.Mask) ||
+                        unit.Definition.Weapon.MinRange > 0 && contact.CanFocus(c, unit);
                     if (canFight && !d.Memory.GuardedTargets.Contains(cell)) capable.Add(unit);
                     else d.Offer(unit, AtlasTacticalTask.Advance, canFight ? AtlasTacticalReason.Covered :
                         LandCombatSystem.IsCandidate(unit.Definition, enemy, 0, contact.Mask)
                             ? AtlasTacticalReason.Unreachable : AtlasTacticalReason.Incompatible,
                         goal, contact, eligible: false);
+                }
+                // 本队已经目视确认核心时，单名射手也能接战；没有本席侦察员也能借队友视野靠近。
+                // 这次命令不建立集结队，下一次决策仍须重新取得目视。
+                if (capable.Count > 0 && (capable.Count == 1 || front.Scout == 0) &&
+                    front.Active == null && d.Memory.Assault.Paused == null && !d.HomeAtRisk && !d.RecalledHome &&
+                    d.Plan.Objective == AiObjectiveKind.Assault && math.all(cell == d.Plan.ObjectiveCell) &&
+                    enemy.Identity.IsCommandCore)
+                {
+                    Advance(d, capable, contact, AtlasVanguard.NearbyMine(c, contact.Position), alternatives);
+                    advancing = contact;
+                    return;
                 }
                 if (capable.Count < 2)
                 {
@@ -607,7 +618,7 @@ namespace RtsDemo.AI
             {
                 var candidate = alternatives[i];
                 if (!visible.Contains(candidate.Position) || AtlasWave.SameFront(c.Cell(candidate.Position), c.Cell(target.Position)) ||
-                    !c.Catalog.Value.TryGetById(candidate.UnitId, out var enemy) || !StationaryFacility(candidate, enemy)) continue;
+                    !candidate.TryTarget(c, out var enemy) || !StationaryFacility(candidate, enemy)) continue;
                 var pose = new UnitPose { Position = candidate.Position, Elevation = candidate.Elevation };
                 if (!team.TrueForAll(unit => LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value,
                     unit.Definition, unit.Pose, enemy, pose, candidate.Mask))) continue;
@@ -634,8 +645,9 @@ namespace RtsDemo.AI
             List<AtlasTacticalObservation> alternatives)
         {
             var c = d.Context;
-            int wave = d.Memory.Front.Active.Number;
-            var traffic = d.MultipleFronts ? (d.Memory.Traffic ??= new AtlasTraffic()) : null;
+            var active = d.Memory.Front.Active;
+            int wave = active?.Number ?? 0;
+            var traffic = d.MultipleFronts && active != null ? (d.Memory.Traffic ??= new AtlasTraffic()) : null;
             traffic?.Observe(c, team, wave, target.Position);
             var chosen = new AtlasTacticalOption[team.Count];
             for (int i = 0; i < team.Count; i++)
@@ -646,7 +658,7 @@ namespace RtsDemo.AI
                 // 失去目视仍走整队撤回逻辑。真正开火与命中由武器系统决定。
                 float2? destination = null;
                 bool focus = target.CanFocus(c, unit);
-                if (focus || c.Catalog.Value.TryGetById(target.UnitId, out var def) &&
+                if (focus || target.TryTarget(c, out var def) &&
                     !def.Identity.IsCommandCore && StationaryFacility(target, def) &&
                     LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, unit.Definition, unit.Pose, def,
                         new UnitPose { Position = target.Position, Elevation = target.Elevation }, target.Mask))
@@ -654,7 +666,7 @@ namespace RtsDemo.AI
                     goal = c.Cell(unit.Pose.Position);
                     destination = unit.Pose.Position;
                 }
-                var reason = d.Memory.Front.Active.CoreInRange ? AtlasTacticalReason.CoreInRange : AtlasTacticalReason.Ready;
+                var reason = (active?.CoreInRange ?? focus) ? AtlasTacticalReason.CoreInRange : AtlasTacticalReason.Ready;
                 if (traffic != null && traffic.Turn(c, unit, goal, destination.HasValue, out var point))
                 {
                     reason = AtlasTacticalReason.DivertTraffic;
@@ -668,7 +680,7 @@ namespace RtsDemo.AI
             // still assembling cannot provide support to a different target.
             foreach (var contact in alternatives)
             {
-                if (!c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
+                if (!contact.TryTarget(c, out var enemy)) continue;
                 var goals = new List<(int index, int2 goal)>();
                 for (int i = 0; i < team.Count; i++)
                 {

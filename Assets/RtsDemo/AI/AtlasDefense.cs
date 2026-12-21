@@ -39,10 +39,9 @@ namespace RtsDemo.AI
 
             foreach (var target in d.Contacts)
             {
-                if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
-                    d.Memory.GuardedTargets.Contains(c.Cell(target.Position)) ||
+                if (d.Memory.GuardedTargets.Contains(c.Cell(target.Position)) ||
                     !StrategicCommander.NearHome(c.Cell(target.Position), c.Observation.Home) ||
-                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Mode == WeaponMode.None)
+                    !target.TryTarget(c, out var enemy) || enemy.Weapon.Mode == WeaponMode.None)
                     continue;
 
                 var candidates = d.Members.FindAll(d.Available);
@@ -80,8 +79,7 @@ namespace RtsDemo.AI
             for (int i = 0; i < d.Contacts.Count; i++)
             {
                 var target = d.Contacts[i];
-                if ((target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
-                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                if (!target.TryTarget(c, out var enemy) || enemy.Weapon.Damage <= 0) continue;
 
                 // 一名敌人可能覆盖多处矿点，只以最早可能被摧毁的采矿机为防守目标。
                 // 只用当前目视和公开武器参数，按敌军已经装填估计。

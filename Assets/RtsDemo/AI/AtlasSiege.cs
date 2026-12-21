@@ -46,7 +46,7 @@ namespace RtsDemo.AI
                 foreach (var contact in c.Observation.Contacts)
                 {
                     if ((contact.Echo.Mask & IntelMask.Optical) == 0 || contact.Health <= 0) continue;
-                    var enemy = c.Catalog.Value.GetByIndex(contact.CatalogIndex);
+                    var enemy = contact.Optical.Definition(c);
                     if (enemy.Weapon.Damage > 0 && LandCombatSystem.IsCandidate(enemy, unit.Definition, 0, contact.Echo.Mask) &&
                         math.distance(contact.Echo.Position, unit.Pose.Position) <=
                             enemy.Weapon.Range + 5 * enemy.Combat.MoveSpeed) return true;
