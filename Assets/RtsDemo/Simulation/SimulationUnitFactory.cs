@@ -8,10 +8,10 @@ namespace RtsDemo.Simulation
     {
         public static Entity Create(EntityCommandBuffer commands, UnitDefinitionBlob definition,
             UnitPose pose, UnitSeatTeam owner, uint id, float splitMass = 0, SiphonCystState cyst = default,
-            AtlasBuilding site = default)
+            AtlasBuilding site = default, bool pendingSupply = false)
         {
             var unit = commands.CreateEntity();
-            if (definition.Identity.Faction == Faction.Atlas && definition.Identity.IsStructure)
+            if (definition.Identity.Faction == Faction.Atlas && (definition.Identity.IsStructure || site.IsSite))
             {
                 if (site.IsSite) site.Apply(ref definition, definition.Identity);
                 else site = AtlasBuilding.From(definition, site.InitialModule);
@@ -32,12 +32,12 @@ namespace RtsDemo.Simulation
             commands.AddComponent(unit, new LandOrder());
             commands.AddComponent(unit, new WeaponState());
             if (site.IsSite) return unit;
-            AddCapabilities(commands, unit, definition, site.InitialModule);
+            AddCapabilities(commands, unit, definition, site.InitialModule, pendingSupply);
             return unit;
         }
 
         internal static void AddCapabilities(EntityCommandBuffer commands, Entity unit, in UnitDefinitionBlob definition,
-            FactoryModuleKind initialModule)
+            FactoryModuleKind initialModule, bool pendingSupply)
         {
             var kind = definition.Identity.NodeKind;
             if (kind != LatticeNodeKind.None)
@@ -55,12 +55,15 @@ namespace RtsDemo.Simulation
                     BaseTier = definition.Identity.Tier, ActiveModule = initialModule
                 });
             if (definition.Identity.Faction == Faction.Amalgam) return;
+            // 生产或施工完成当步尚未支付运行费。下一步结算供电之后才可启用主动设备。
             if (profile.EnergyUpkeep > 0)
-                commands.AddComponent(unit, new EnergyConsumer());
+                commands.AddComponent(unit, new EnergyConsumer { Suspended = pendingSupply });
             if (profile.ShieldHealth > 0)
                 commands.AddComponent(unit, new EnergyShield
                 {
-                    Current = profile.ShieldHealth, Max = profile.ShieldHealth, Radius = profile.ShieldRadius,
+                    // 新建区域护盾从零充能。预置成品和重型运输机初始满盾。
+                    Current = pendingSupply && definition.Identity.IsStructure ? 0 : profile.ShieldHealth,
+                    Max = profile.ShieldHealth, Radius = profile.ShieldRadius,
                     RechargeRate = profile.ShieldRecharge, CooldownTicks = (uint)profile.ShieldCooldownTicks
                 });
         }
