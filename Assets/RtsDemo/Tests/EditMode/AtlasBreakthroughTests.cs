@@ -140,8 +140,9 @@ namespace RtsDemo.Tests
 
             public int BlockedShells(uint before)
             {
+                uint core = Id(Core);
                 var aimed = Fire.Where(e => e.Kind == ProjectileEvent.Launch && Guns.Contains(e.Source) &&
-                    e.Target == Id(Core) && e.Tick >= 16).Select(e => e.Shot).ToHashSet();
+                    e.Target == core && e.Tick >= 16 && e.Tick < before).Select(e => e.Shot).ToHashSet();
                 return Fire.Count(e => e.Kind == ProjectileEvent.Intercepted && e.Damage > 0 &&
                     e.Tick < before && aimed.Contains(e.Shot));
             }
@@ -159,7 +160,8 @@ namespace RtsDemo.Tests
                         $"实验级候选 {option.Preference}/{option.Risk}，可用 {d.Available}，" +
                         $"留守 {d.HomeGuards} 人，预留 {d.ReinforcementReserve}，预计行军 {d.TravelSeconds:F1} 秒";
                 });
-                var latest = Tasks.Where(t => t.Tick == Tasks.Last().Tick).GroupBy(t => t.Reason)
+                uint last = Tasks.LastOrDefault().Tick;
+                var latest = Tasks.Where(t => t.Tick == last).GroupBy(t => t.Reason)
                     .Select(g => $"{g.Key} {g.Count()} 人");
                 return $"第 {Tick} 刻，核心剩余生命 {Health}，常规炮击被拦截 {BlockedShells(Tick + 1)} 发，" +
                     $"集火命令 {Tasks.Count(d => d.Command.FocusVisibleCore)} 次，最近一轮 {string.Join("、", latest)}。" +
@@ -248,7 +250,15 @@ namespace RtsDemo.Tests
             Assert.That(upgrade.UpgradeTick, Is.Positive);
             Assert.That(battle.Game.Manager.GetComponentData<UniversalFactoryState>(battle.Factory).BaseTier,
                 Is.EqualTo(TechTier.Experimental));
-            Assert.That(battle.BlockedShells(upgrade.AcceptedTick), Is.GreaterThanOrEqualTo(3));
+            int blocked = battle.BlockedShells(upgrade.AcceptedTick);
+            Assert.That(blocked, Is.GreaterThanOrEqualTo(3));
+            var launches = battle.Fire.Where(e => e.Kind == ProjectileEvent.Launch && battle.Guns.Contains(e.Source) &&
+                e.Tick >= 16 && e.Tick < upgrade.AcceptedTick && e.Target == battle.Id(battle.Core))
+                .Select(e => e.Tick).Distinct().ToArray();
+            Assert.That(launches.Length, Is.GreaterThanOrEqualTo(3));
+            Assert.That(upgrade.AcceptedTick - launches.Min(), Is.GreaterThanOrEqualTo(6 * MatchState.TickRate));
+            TestContext.WriteLine($"升级前，T2 机动火炮（115）在 {launches.Length} 个时刻向核心开火，" +
+                $"其中 {blocked} 发被护盾拦截。");
             Assert.That(battle.Tasks.Where(d => d.Tick < upgrade.AcceptedTick && d.Command.FocusVisibleCore &&
                 d.Choice.Wave > 0 && battle.Guns.Contains(d.Actor)).Select(d => d.Actor).Distinct(),
                 Is.EquivalentTo(battle.Guns));
@@ -260,13 +270,20 @@ namespace RtsDemo.Tests
         public void AnUnscoutedGapBeyondTheFreeExitDefersTheUpgrade()
         {
             using var battle = new Canal(distantFactory: true);
-            while (battle.Tick < 601 && battle.Health > 0) battle.Step();
+            // 停在已确认出口空闲但通路未知的决策刻。后续侦察可能改变本席掌握的路线。
+            AtlasFactoryRecord deferred = null;
+            while (battle.Tick < 601 && battle.Health > 0 && deferred == null)
+            {
+                battle.Step();
+                deferred = battle.Seat.Decisions.LastOrDefault(d => d.Decision.Tick == battle.Tick &&
+                    d.Decision.Factory == battle.FactoryId && d.Candidates.Any(o =>
+                        o.Action == AtlasFactoryAction.Upgrade && o.Tier == TechTier.Experimental &&
+                        o.Risk == AtlasFactoryRisk.NoRoute && math.all(d.Decision.Available >= o.Cost)));
+            }
             Assert.That(battle.BlockedShells(battle.Tick), Is.GreaterThanOrEqualTo(3), battle.Diagnosis());
-            Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Factory == battle.FactoryId &&
-                d.Candidates.Any(o => o.Action == AtlasFactoryAction.Upgrade && o.Tier == TechTier.Experimental &&
-                    o.Risk.HasFlag(AtlasFactoryRisk.NoRoute) && math.all(d.Decision.Available >= o.Cost))),
-                Is.True, battle.Diagnosis());
+            Assert.That(deferred, Is.Not.Null, battle.Diagnosis());
             Assert.That(battle.Seat.Decisions.Any(d => Experimental(d.Decision.Choice)), Is.False);
+            TestContext.WriteLine($"第 {battle.Tick} 刻，出口空闲但没有已探明的通路，母厂选择 {deferred.Decision.Choice.Action}。");
         }
 
         static AtlasFactoryRecord Reconsider(Canal battle, Action<Canal> change)
