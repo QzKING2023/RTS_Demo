@@ -22,7 +22,7 @@ namespace RtsDemo.Tests
         {
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             using var blob = UnitCatalogBlob.Create(catalog, Allocator.Persistent);
-            Assert.That(blob.Value.Count, Is.EqualTo(49));
+            Assert.That(blob.Value.Count, Is.EqualTo(98));
             var rows = new List<string>
             {
                 "UnitId,DisplayName,Domain,Band,ChassisRadius,BodyHeight,ClearanceAbove,ClearanceBelow,ExcludedTargetBands"
@@ -36,7 +36,7 @@ namespace RtsDemo.Tests
             }
             Directory.CreateDirectory("Logs");
             File.WriteAllLines("Logs/unit-space.csv", rows);
-            CollectionAssert.AreEqual(File.ReadAllLines("docs/unit-space-v1.csv"), rows);
+            CollectionAssert.AreEqual(File.ReadAllLines("docs/unit-space-v2.csv"), rows);
         }
 
         [Test]
@@ -167,7 +167,7 @@ namespace RtsDemo.Tests
                 Assert.That(() =>
                 {
                     using var unexpected = UnitCatalogBlob.Create(damaged, Allocator.Persistent);
-                }, Throws.ArgumentException.With.Message.Contains("Unit 101").And.Message.Contains(field));
+                }, Throws.ArgumentException.With.Message.Contains("Unit 102").And.Message.Contains(field));
             }
             finally { AssetDatabase.DeleteAsset(path); }
         }
@@ -182,8 +182,8 @@ namespace RtsDemo.Tests
         [TestCase(105, "ClearanceBelow", -.01f)]
         [TestCase(105, "Band", (float)HeightBand.Shallow)]
         [TestCase(104, "Band", (float)HeightBand.HighAir)]
-        [TestCase(101, "Band", (float)HeightBand.SeaSurface)]
-        [TestCase(103, "Band", (float)HeightBand.Ground)]
+        [TestCase(175, "Band", (float)HeightBand.SeaSurface)]
+        [TestCase(114, "Band", (float)HeightBand.Ground)]
         [TestCase(108, "Band", (float)HeightBand.Unspecified)]
         [TestCase(105, "ExcludedTargetBands", 128f)]
         public void InvalidSpaceIdentifiesIdAndField(int id, string field, float value)
@@ -213,13 +213,13 @@ namespace RtsDemo.Tests
             try
             {
                 using var blob = UnitCatalogBlob.Create(roster, Allocator.Persistent);
-                Assert.That(blob.Value.Count, Is.EqualTo(49));
+                Assert.That(blob.Value.Count, Is.EqualTo(98));
                 foreach (var unit in roster.Definitions)
                 {
                     var expected = unit.UnitId switch
                     {
-                        105 or 309 => HeightBand.LowAir,
-                        121 or 205 or 305 => HeightBand.HighAir,
+                        105 or 128 or 129 or 130 or 132 or 133 or 135 or 136 or 138 or 139 or 140 or 141 or 309 => HeightBand.LowAir,
+                        121 or 131 or 134 or 137 or 205 or 305 => HeightBand.HighAir,
                         104 or 304 => HeightBand.Shallow,
                         120 or 204 or 310 => HeightBand.Deep,
                         _ => unit.Domain == CombatDomain.Land ? HeightBand.Ground : HeightBand.SeaSurface
@@ -231,7 +231,8 @@ namespace RtsDemo.Tests
                 }
                 int[] Ids(CombatDomain domain) => roster.Definitions.Where(u => u.Domain == domain)
                     .Select(u => (int)u.UnitId).ToArray();
-                CollectionAssert.AreEquivalent(new[] { 105, 121, 205, 305, 309 }, Ids(CombatDomain.Air));
+                CollectionAssert.AreEquivalent(new[] { 105, 121, 128, 129, 130, 131, 132, 133, 134, 135, 136,
+                    137, 138, 139, 140, 141, 205, 305, 309 }, Ids(CombatDomain.Air));
                 CollectionAssert.AreEquivalent(new[] { 104, 120, 204, 304, 310 }, Ids(CombatDomain.Submerged));
                 int[] Sources(CombatDomainMask mask) => roster.Definitions.Where(u =>
                     u.Weapon.Mode != WeaponMode.None && (u.Weapon.TargetDomains & mask) != 0)
