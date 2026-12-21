@@ -6,7 +6,7 @@
 
 ## 从这里继续
 
-**2026 年 12 月 20 日 · [普通 Atlas AI 残局追击与持续施压](docs/atlas-specs/endgame-pursuit.md)单独实施。** 本地 `codex/134-integration` 从 `codex/132-integration` 的 `016c623` 接手。旧版 2v2 不会在一名对手出局后启动分区搜索。本席没有侦察车时，即使队友看见核心，主力也难以发起新一轮推进。协作版本 7 让有余力的陆军主动查探，凭队伍目视接敌、补员，失联时只复查旧地点。详见[父规格](https://github.com/QzKING2023/RTS_Demo/issues/134)。
+**2026 年 12 月 20 日 · [普通 Atlas AI 残局追击与持续施压](docs/atlas-specs/endgame-pursuit.md)已定稿，等待设计者审阅。** 本地 `codex/134-integration` 从 `codex/132-integration` 的 `016c623` 接手。受测提交 `4251090`，协作版本 7，十项短测全部通过。旧版 2v2 在对手出局后不会启动分区搜索。现在本席没有侦察车时也能派空闲陆军查探，凭队友目视进攻并补员。受控 2v2 中，第二席第 105 刻获得目视，第 106 刻出发，第 299 刻由 T2 主战坦克（102）命中核心，造成 95 点伤害。原图追击是否提速仍未测。详见[审查与受控结果](docs/atlas-specs/endgame-pursuit.md#受控检查与交接)和[父规格](https://github.com/QzKING2023/RTS_Demo/issues/134)。
 
 **设计者已认可第七份规格的[伊西斯火山口湾 Windows 战例](https://github.com/QzKING2023/RTS_Demo/issues/133)。** 候选包由 `6cea461` 构建，连同清单、战报、日志与画面保存在 `Builds/Candidates/20261221-031521-6cea4611/`。两局均在第 62,095 刻结束，模拟时间 34 分 29 秒。四席均未生产实验级巨像（122）。乙队第五席出局后，过了 19 分 58 秒，第六席的核心才首次受损，约 33 秒后被摧毁。[第七份规格](https://github.com/QzKING2023/RTS_Demo/issues/132)保留原候选包与所有缺项。等设计者审阅本次修复后再决定如何复验，不续跑旧局，不混用不同构建的结果。
 
