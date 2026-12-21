@@ -32,6 +32,7 @@ namespace RtsDemo.Tests
             public readonly HashSet<uint> Guns = new();
             public readonly List<ProjectileEvidence> Fire = new();
             public readonly List<AtlasTacticalDecision> Tasks = new();
+            public readonly Dictionary<uint, float2> HomeAtDecision = new();
             public uint Tick => Game.State.Tick;
             public Entity Core => Game.Units[0];
             public float Health => Game.Manager.HasComponent<Health>(Core) ?
@@ -130,10 +131,13 @@ namespace RtsDemo.Tests
 
             public void Step()
             {
+                var home = Game.Manager.GetComponentData<UnitPose>(Home).Position;
                 Game.StepAiFull();
                 Settlement.Observe(Game.Manager, Game.Match);
+                int prior = Tasks.Count;
                 foreach (var d in Game.Manager.GetBuffer<AtlasTacticalDecision>(Game.Match, true))
                     if (d.Seat == 6) Tasks.Add(d);
+                if (prior != Tasks.Count) HomeAtDecision.Add(Tick, home);
                 foreach (var e in Game.Manager.GetBuffer<ProjectileEvidence>(Game.Match, true))
                     if (e.Seat == 6) Fire.Add(e);
             }
@@ -323,24 +327,52 @@ namespace RtsDemo.Tests
         [Test]
         public void LosingSightDuringUpgradeMakesTwoHiddenDestinationsIndistinguishable()
         {
-            static (AtlasFactoryRecord Factory, AtlasTacticalDecision[] Tasks) Lost(float2 hidden)
+            static (AtlasFactoryRecord[] Factories, AtlasTacticalDecision[] Tasks) Lost(float2 hidden)
             {
                 using var battle = new Canal();
                 var next = Reconsider(battle, b => b.Station(b.Core, hidden));
-                Assert.That(battle.Game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask, Is.EqualTo(IntelMask.None));
-                Assert.That(next.Candidates.Any(o => o.Product == 122 && o.Risk.HasFlag(AtlasFactoryRisk.NoStalledFront)
-                    && math.all(next.Decision.Available >= o.Cost)), Is.True, battle.Diagnosis());
-                var tasks = battle.Tasks.Where(d => d.Tick == next.Decision.Tick).ToArray();
-                Assert.That(tasks, Is.Not.Empty);
-                Assert.That(tasks.Any(d => d.Command.FocusVisibleCore), Is.False);
-                Assert.That(tasks.Any(d => d.Task is AtlasTacticalTask.Investigate or AtlasTacticalTask.Scout), Is.True);
-                return (next, tasks);
+                // 刚升级完时可能还缺物质。保留当时的决定，等自然收入足以支付巨像和增援再复核一次。
+                var records = new List<AtlasFactoryRecord>();
+                var tasks = new List<AtlasTacticalDecision>();
+                while (true)
+                {
+                    Assert.That(battle.Game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask,
+                        Is.EqualTo(IntelMask.None));
+                    var giant = next.Candidates.Single(o => o.Product == 122);
+                    Assert.That(giant.Risk.HasFlag(AtlasFactoryRisk.NoStalledFront), Is.True, battle.Diagnosis());
+                    Assert.That(next.Decision.Choice.Product, Is.Not.EqualTo(122));
+                    records.Add(next);
+                    var orders = battle.Tasks.Where(d => d.Tick == next.Decision.Tick).ToArray();
+                    Assert.That(orders, Is.Not.Empty);
+                    Assert.That(orders.Any(d => d.Command.FocusVisibleCore), Is.False);
+                    Assert.That(orders.Any(d => d.Task is AtlasTacticalTask.Investigate or AtlasTacticalTask.Scout), Is.True);
+                    tasks.AddRange(orders);
+                    if (math.all(next.Decision.Available >= giant.Cost + next.Decision.ReinforcementReserve) &&
+                        !giant.Risk.HasFlag(AtlasFactoryRisk.Budget)) break;
+                    next = null;
+                    while (battle.Tick < 1440 && next == null)
+                    {
+                        battle.Step();
+                        next = battle.Seat.Decisions.LastOrDefault(d => d.Decision.Tick == battle.Tick &&
+                            d.Decision.Factory == battle.FactoryId && d.Decision.CurrentOrder == 0);
+                    }
+                    Assert.That(next, Is.Not.Null, battle.Diagnosis());
+                }
+                Assert.That(battle.Seat.Orders.Any(o => o.Order.UnitId == 122), Is.False);
+                TestContext.WriteLine($"失联后第 {records[0].Decision.Tick} 刻可用 {records[0].Decision.Available}，" +
+                    $"第 {next.Decision.Tick} 刻可用 {next.Decision.Available}，预留 {next.Decision.ReinforcementReserve}，" +
+                    $"实验级巨像（122）暂缓原因 {next.Candidates.Single(o => o.Product == 122).Risk}。");
+                return (records.ToArray(), tasks.ToArray());
             }
-            var first = Lost(new float2(62, 250));
-            var second = Lost(new float2(70, 246));
-            CollectionAssert.AreEqual(first.Factory.Candidates, second.Factory.Candidates);
-            CollectionAssert.AreEqual(first.Factory.Excluded, second.Factory.Excluded);
-            Assert.That(first.Factory.Decision, Is.EqualTo(second.Factory.Decision));
+            var first = Lost(new float2(42, 182));
+            var second = Lost(new float2(30, 210));
+            Assert.That(first.Factories.Length, Is.EqualTo(second.Factories.Length));
+            for (int i = 0; i < first.Factories.Length; i++)
+            {
+                CollectionAssert.AreEqual(first.Factories[i].Candidates, second.Factories[i].Candidates);
+                CollectionAssert.AreEqual(first.Factories[i].Excluded, second.Factories[i].Excluded);
+                Assert.That(first.Factories[i].Decision, Is.EqualTo(second.Factories[i].Decision));
+            }
             CollectionAssert.AreEqual(first.Tasks, second.Tasks);
         }
 
@@ -370,11 +402,15 @@ namespace RtsDemo.Tests
             Assert.That(battle.Settlement.RejectedCommands, Is.Empty);
             var parallel = battle.Seat.CombatDeliveries.Count(o => o.Order.ProducerId == battle.RearFactoryId &&
                 o.AcceptedTick >= upgrade.AcceptedTick && o.DeliveryTick <= production.DeliveryTick);
-            var home = game.Manager.GetComponentData<UnitPose>(battle.Home).Position;
             int Guards(uint tick) => battle.Tasks.Count(d => d.Tick == tick && d.Task == AtlasTacticalTask.Hold &&
-                math.distance(d.Position, home) <= 6 * game.Map.CellSize && d.Actor != battle.Id(battle.Scout));
+                math.distance(d.Position, battle.HomeAtDecision[tick]) <= 6 * game.Map.CellSize &&
+                d.Actor != battle.Id(battle.Scout));
+            int AssignedGuards(uint tick) => battle.Tasks.Count(d => d.Tick == tick && d.Task == AtlasTacticalTask.Hold &&
+                d.Reason == AtlasTacticalReason.HomeGuard &&
+                math.distance(d.Position, battle.HomeAtDecision[tick]) <= 6 * game.Map.CellSize);
             TestContext.WriteLine($"升级和制造期间，后方母厂另交付 {parallel} 名常规作战成员。" +
-                $"两次决定时基地附近待命人数为 {Guards(upgrade.AcceptedTick)}、{Guards(production.AcceptedTick)}。");
+                $"两次决定时基地附近待命人数为 {Guards(upgrade.AcceptedTick)}、{Guards(production.AcceptedTick)}，" +
+                $"其中专门留守 {AssignedGuards(upgrade.AcceptedTick)}、{AssignedGuards(production.AcceptedTick)} 人。");
             var giant = game.Find(production.UnitSimId);
             Assert.That(giant, Is.Not.EqualTo(Entity.Null));
             Assert.That(game.Manager.GetComponentData<UnitIdentity>(giant).UnitId, Is.EqualTo(122));
@@ -385,11 +421,13 @@ namespace RtsDemo.Tests
             CheckAttack(battle, giant, production, exit, target);
             AtlasStorageAudit.Check(battle.Seat);
             var end = battle.Seat.End;
-            TestContext.WriteLine($"首次有效命中时本席库存 {end.MassStored:F2} 物质、{end.EnergyStored:F2} 能量，" +
+            TestContext.WriteLine($"核实集火命中时本席库存 {end.MassStored:F2} 物质、{end.EnergyStored:F2} 能量，" +
                 $"物质受限 {end.MassStallTicks} 刻，缺电 {end.EnergyStallTicks} 刻。");
             Assert.That(parallel, Is.Positive);
             Assert.That(Guards(upgrade.AcceptedTick), Is.Positive);
             Assert.That(Guards(production.AcceptedTick), Is.Positive);
+            Assert.That(AssignedGuards(upgrade.AcceptedTick), Is.Positive);
+            Assert.That(AssignedGuards(production.AcceptedTick), Is.Positive);
             CheckRetasking(battle, production.UnitSimId);
             Assert.That(battle.Seat.Orders.Count(o => o.Order.UpgradeTier == TechTier.Experimental), Is.EqualTo(1));
             Assert.That(battle.Seat.Orders.Count(o => o.Order.UnitId == 122), Is.EqualTo(1));
@@ -416,7 +454,7 @@ namespace RtsDemo.Tests
                 Assert.Fail($"巨像实例 {id} 在视野改变后没有收到新任务。" + battle.Diagnosis());
                 return default;
             }
-            var lost = ReactTo(new float2(62, 250));
+            var lost = ReactTo(new float2(42, 182));
             Assert.That(game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask, Is.EqualTo(IntelMask.None));
             Assert.That(lost.Reason, Is.EqualTo(AtlasTacticalReason.LostContact));
             Assert.That(battle.Tasks.Any(d => d.Tick == lost.Tick &&

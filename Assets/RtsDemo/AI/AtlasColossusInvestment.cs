@@ -66,16 +66,9 @@ namespace RtsDemo.AI
 
         int CountHomeGuards()
         {
-            // 生产先于本轮调度，只统计上轮已在附近待命、本轮仍能守家的成员。
-            var home = c.Center(c.Observation.Home);
             int count = 0;
             foreach (var unit in c.Allies)
-            {
-                if (AtlasSiege.LandFighter(c, unit) &&
-                    math.distance(home, unit.Pose.Position) <= 6 * c.Map.Value.CellSize &&
-                    c.Movement.TryGetValue(unit.Id, out var prior) && prior.Task == AtlasTacticalTask.Hold)
-                    count++;
-            }
+                if (AtlasSiege.AtHomeOnStandby(c, unit)) count++;
             return count;
         }
 

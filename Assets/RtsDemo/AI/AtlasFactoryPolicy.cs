@@ -17,6 +17,7 @@ namespace RtsDemo.AI
         readonly AtlasFactionDoctrine.Budget budget;
         readonly List<AtlasFactoryOption> legal = new();
         readonly List<AtlasFactoryOption> excluded;
+        internal bool BreakthroughInProgress { get; private set; }
 
         internal AtlasFactoryPolicy(StrategicPlan plan, DoctrineContext context)
         {
@@ -44,6 +45,11 @@ namespace RtsDemo.AI
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             int index = commands.Length;
             Submit(actor, choice);
+            // 新指令要到调度之后才结算。开工当轮与后续有在办订单的各轮都要留下守军。
+            if (commands.Length > index && choice.Preference == AtlasFactoryPreference.Breakthrough ||
+                active && (order.Kind == WorkKind.FactoryUpgrade && order.UpgradeTier == TechTier.Experimental ||
+                           order.Kind == WorkKind.Production && order.UnitId == AtlasColossusRoute.Product))
+                BreakthroughInProgress = true;
             if (commands.Length > index && commands[index].TargetUnitId == AtlasColossusRoute.Product &&
                 choice.Action is (AtlasFactoryAction.Produce or AtlasFactoryAction.ChangeExit) &&
                 decision.SiegeObservedTick != 0)

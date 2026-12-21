@@ -218,7 +218,8 @@ namespace RtsDemo.AI
             }
 
             foreach (var d in pending)
-                if (requests.Exists(r => r.End == AtlasTacticalReason.None && r.CanRespond(d.Context.Seat.SeatIndex)))
+                if (d.HomeGuard.Id == 0 &&
+                    requests.Exists(r => r.End == AtlasTacticalReason.None && r.CanRespond(d.Context.Seat.SeatIndex)))
                     d.HomeGuard = Reserve(d);
             foreach (var request in requests)
             {
@@ -293,11 +294,11 @@ namespace RtsDemo.AI
             requests.Clear();
         }
 
-        bool KeepsGuard(AtlasDispatch d) => d.HomeGuard.Id != 0 && (d.RecalledHome ||
+        bool KeepsGuard(AtlasDispatch d) => d.HomeGuard.Id != 0 && (d.GuardingProduction || d.RecalledHome ||
             requests.Exists(r => r.Members.Exists(m => m.Accepted.Seat == d.Context.Seat.SeatIndex)));
 
         // 给本席留下能够接战的守军。先留基地旁的人，已有本土任务不再参与抽调。
-        static FriendlyUnit Reserve(AtlasDispatch d)
+        internal static FriendlyUnit Reserve(AtlasDispatch d, bool localStandbyOnly = false)
         {
             var c = d.Context;
             var home = c.Center(c.Observation.Home);
@@ -308,11 +309,12 @@ namespace RtsDemo.AI
                     !c.Movement.TryGetValue(unit.Id, out var last) || last.Task == AtlasTacticalTask.Support,
                     math.distancesq(unit.Pose.Position, home), unit.Id);
             foreach (var unit in d.Members)
-                if (d.Available(unit) && (guard.Id == 0 || Rank(unit).CompareTo(Rank(guard)) < 0)) guard = unit;
+                if (d.Available(unit) && (!localStandbyOnly || AtlasSiege.AtHomeOnStandby(c, unit)) &&
+                    (guard.Id == 0 || Rank(unit).CompareTo(Rank(guard)) < 0)) guard = unit;
             return guard;
         }
 
-        static void KeepGuard(AtlasDispatch d)
+        internal static void KeepGuard(AtlasDispatch d)
         {
             var c = d.Context;
             var unit = d.HomeGuard;

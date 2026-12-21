@@ -31,6 +31,12 @@ namespace RtsDemo.AI
             unit.Definition.Identity.Role != TacticalRole.ReconSensor && SeatBudget.IsCombat(unit.Definition) &&
             (unit.Definition.Weapon.TargetDomains & CombatDomainMask.Land) != 0;
 
+        // 生产先于本轮调度。两处只认上轮待命且此刻仍在本席核心附近的对地作战成员。
+        internal static bool AtHomeOnStandby(DoctrineContext c, FriendlyUnit unit) =>
+            LandFighter(c, unit) && c.Movement.TryGetValue(unit.Id, out var prior) &&
+            prior.Task == AtlasTacticalTask.Hold &&
+            math.distance(c.Center(c.Observation.Home), unit.Pose.Position) <= 6 * c.Map.Value.CellSize;
+
         // 与队伍求援一致，按目视敌军在五秒内能否威胁本席任一核心判断。
         internal static bool HomeThreat(DoctrineContext c)
         {

@@ -11,6 +11,7 @@ namespace RtsDemo.AI
         internal readonly StrategicPlan Plan;
         internal readonly AtlasTacticalMemory Memory;
         internal FriendlyUnit HomeGuard;
+        internal bool GuardingProduction;
         internal bool RecalledHome, HomeAtRisk;
         internal bool MultipleFronts, OpponentEliminated;
         internal int LiveAllyMask;
@@ -49,15 +50,22 @@ namespace RtsDemo.AI
             }
         }
 
-        internal static void Run(DoctrineContext c, StrategicPlan plan)
+        internal static void Run(DoctrineContext c, StrategicPlan plan, bool breakthroughInProgress)
         {
             var d = new AtlasDispatch(c, plan);
             AtlasDefense.Assign(d);
+            // 先应对已经发生的袭击。求援、接应和巡逻共用同一名留守者，避免重复抽调。
+            if (breakthroughInProgress)
+            {
+                d.HomeGuard = AtlasSupport.Reserve(d, localStandbyOnly: true);
+                d.GuardingProduction = d.HomeGuard.Id != 0;
+            }
             if (c.AlliedOperations) c.Support.Publish(d);
             else
             {
                 // 没有队友求援流程时，主力、护卫和查探队仍按同一个本土威胁判断行动。
                 d.HomeAtRisk = AtlasSiege.HomeThreat(c);
+                if (d.GuardingProduction) AtlasSupport.KeepGuard(d);
                 Complete(d);
             }
         }

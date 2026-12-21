@@ -165,7 +165,8 @@ namespace RtsDemo.AI
                 observation.Influence.AwaitingMineFunds = waiting;
             }
             if (c.AtlasReinforcementsEnabled) ((Budget)c.Budget).ReportFactoryWait(plan.Recovery || restoringPower);
-            if (c.AtlasOpening == AtlasOpeningVersion.Encounters) AtlasDispatch.Run(c, plan);
+            if (c.AtlasOpening == AtlasOpeningVersion.Encounters)
+                AtlasDispatch.Run(c, plan, policy?.BreakthroughInProgress == true);
             // Track the seat even if it has no live factories or a later builder took the task.
             c.FirstOrders?.TrackRecovery(c, recovery, restoringPower);
         }
