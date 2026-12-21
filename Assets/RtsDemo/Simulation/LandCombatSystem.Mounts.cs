@@ -130,7 +130,7 @@ namespace RtsDemo.Simulation
                 weapon = AtlasWeapons.AtRange(b.Def.Identity.UnitId, weapon, dist);
                 if (b.Def.Identity.UnitId == 127)
                 {
-                    b.Weapon.LastMissile = dist > 24 * 24;
+                    b.Weapon.LastMissile = AtlasWeapons.UsesAirDefenseMissile(dist);
                     if (b.Weapon.LastMissile) b.Weapon.MissileCount++;
                 }
             }

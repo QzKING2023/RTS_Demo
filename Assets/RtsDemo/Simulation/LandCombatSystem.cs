@@ -397,7 +397,6 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var b = bodies[i];
-                StepWeaponState(ref b, match.Tick);
                 var aim = aims[i];
                 // 光束可能先改变了另一具躯体或令一席出局，不能沿用失效的瞄准结果。
                 bool refresh = seatEliminated || beamKilledAny && aim.Target >= 0 && bodies[aim.Target].Hp <= 0;
@@ -412,6 +411,14 @@ namespace RtsDemo.Simulation
                 else if (refresh)
                     aim = SelectAim(ref map, opponents, bodies.AsArray(), b, focusIndex, targetingRules);
 
+                if (aim.TurnHull)
+                {
+                    // 机甲只能靠双足转身把敌人带入射界，转身也必须重新停稳。
+                    Aligned(b.Def.Weapon, b.Def.Identity, aim.Velocity, ref b.Pose.HeadingRadians);
+                    b.MovementRequested = true;
+                    aim = Aim.None;
+                }
+                StepWeaponState(ref b, match.Tick);
                 if (b.Def.Weapon.Mode == WeaponMode.Beam)
                 {
                     b.Weapon.TargetId = aim.Target < 0 ? 0 : bodies[aim.Target].Id;
@@ -813,7 +820,7 @@ namespace RtsDemo.Simulation
         private struct Aim
         {
             public int Target;
-            public bool Point;
+            public bool Point, TurnHull;
             public float3 Origin, Velocity;
             public float Time;
             public readonly bool Valid => Target >= 0 || Point;
