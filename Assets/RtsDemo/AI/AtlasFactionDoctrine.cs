@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
 using static RtsDemo.AI.DoctrinePlanning;
 using RtsDemo.Map;
@@ -19,8 +20,12 @@ namespace RtsDemo.AI
             internal bool NeedsFactoryRebuild => c.AtlasOpening.IsSupported() &&
                 c.Observation.Influence.HadFactory && Producers == 0 && !ProducerPending;
             internal Budget(DoctrineContext context) : base(context) { }
-            // 席位账本已计入邻接、核心自产及耗电制造。只有实际工作的提取器才算恢复采矿。
-            internal override float2 Generation => new(c.Observation.Economy.MassGeneration, c.Observation.Economy.EnergyGeneration);
+            // 第一轮决策早于首次结算。核心按本席实际形态计一次，其余收入只取已经结算的金额。
+            float2 generation;
+            internal override float2 Generation => generation;
+            internal override float2 Available => Balance();
+            internal override bool WaitingForPower => PausedUpkeep > 0 ||
+                Paused.y > 0 && Balance(includePaused: true).y < -.00003f;
             internal override bool HasMiningIncome => c.Observation.Economy.ActiveExtractors > 0;
             internal override bool CanBuildShield => false;
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
@@ -29,7 +34,8 @@ namespace RtsDemo.AI
             protected override bool Eligible(FriendlyUnit actor, UnitDefinitionBlob product)
             {
                 if (actor.Definition.Identity.IsCommandCore)
-                    return AtlasBuilding.IsEngineer(product.Identity.UnitId) &&
+                    return c.Manager.GetComponentData<AtlasBuilding>(actor.Entity).CoreForm == AtlasCoreForm.Ordinary &&
+                        AtlasBuilding.IsEngineer(product.Identity.UnitId) &&
                         product.Identity.Tier <= actor.Definition.Identity.Tier;
                 if (!Producer(actor.Definition.Identity)) return true;
                 var factory = c.Factory(actor);
@@ -45,10 +51,14 @@ namespace RtsDemo.AI
                         ? c.Allies.Find(a => a.Id == job.TargetId).Pose.Position : job.Position, mobileOnly:true);
                 var line = builders.Find(u => u.Id == job.ProducerId);
                 if (line.Id == 0 || line.IsSite || !line.Definition.Identity.IsStructure) return 0;
+                var building = c.Manager.GetComponentData<AtlasBuilding>(line.Entity);
+                if (!building.IsDeployed || job.Id != 0 && line.Definition.Identity.IsUniversalFactory &&
+                    c.Factory(line).Retooling) return 0;
                 float power = line.Definition.Economy.BuildPower;
                 float total = power + math.min(power, DirectPower(job, restart, proposal, line.Pose.Position, mobileOnly:true));
                 var id = line.Definition.Identity;
-                if (!id.IsCommandCore && !id.IsUniversalFactory) return total;
+                if (!id.IsCommandCore && !id.IsUniversalFactory || job.Kind == WorkKind.CoreSpecialization ||
+                    building.CoreForm != AtlasCoreForm.Ordinary) return total;
                 float size = c.Map.Value.CellSize;
                 var box = BuildingGrid.At(id.UnitId, line.Pose.Position, size);
                 float edges = 0;
@@ -70,39 +80,191 @@ namespace RtsDemo.AI
                 return true;
             }
 
+            readonly List<(float seconds, float2 rate)> payments = new();
+
+            // 各项工作同时扣费，某项完成后总支出才会下降。逐一核对这些时点，
+            // 可以算出整段工期的最低库存，同一秒的收入只算一次。
+            float2 Balance(WorkOrder proposal = default, bool alone = false, bool includePaused = false)
+            {
+                var economy = c.Observation.Economy;
+                var stock = new float2(economy.MassStored, economy.EnergyStored);
+                var supply = Generation - new float2(0, Upkeep);
+                bool found = proposal.ProducerId == 0;
+                payments.Clear();
+                foreach (var actor in builders)
+                {
+                    if (!Assigned(actor, proposal, out var job) || job.ProducerId != actor.Id ||
+                        actor.Id != proposal.ProducerId && (alone || !includePaused && job.Status != WorkStatus.Active) ||
+                        !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
+                    if (actor.Id == proposal.ProducerId) found = true;
+                    if (job.Progress >= 1) continue;
+                    float power = Power(job, true, proposal);
+                    var cost = QuoteCosts(job, product, out float workTime, out float fraction);
+                    if (power <= 0 || workTime <= 0)
+                    {
+                        if (actor.Id == proposal.ProducerId) return new float2(float.NegativeInfinity);
+                        continue;
+                    }
+                    if (actor.Definition.Identity.IsCommandCore && job.IsBuildingChange && !job.HasInvestment &&
+                        c.Manager.GetComponentData<AtlasBuilding>(actor.Entity).CoreForm == AtlasCoreForm.Ordinary)
+                        supply -= AtlasBuilding.CoreGeneration(actor.Definition.Identity.Tier);
+                    payments.Add((workTime * fraction / power, cost * (power / workTime)));
+                }
+                if (!found) return new float2(float.NegativeInfinity);
+                var minimum = stock;
+                foreach (var due in payments)
+                {
+                    float2 balance = stock + supply * due.seconds;
+                    foreach (var payment in payments)
+                        balance -= payment.rate * math.min(payment.seconds, due.seconds);
+                    minimum = math.min(minimum, balance);
+                }
+                return minimum;
+            }
+
+            internal override void ManagePower(StrategicPlan plan, ushort generatorId)
+            {
+                var economy = c.Observation.Economy;
+                bool stalled = economy.EnergyStalled || economy.MassStalled;
+                if (economy.EnergyStalled || plan.Recovery && ActiveDemand.y > Generation.y)
+                {
+                    SetConsumers(true);
+                    // 制造器停机后，上一轮账本中的合成物质不能用来安排复工。
+                    generation.x -= economy.FabricationRate;
+                }
+                else if (!PowerPending) SetConsumers(false);
+
+                if ((stalled || plan.Recovery) && math.any(Available < -.00003f) ||
+                    math.any(Paused > 0) && ActiveDemand.x == 0)
+                    ResumeAffordableWork();
+
+                var influence = c.Observation.Influence;
+                bool waiting = false;
+                if (!PowerPending && (plan.Recovery || !Generator) && c.Catalog.Value.TryGetById(generatorId, out var plant))
+                {
+                    var worker = builders.Find(b => AtlasBuilding.IsEngineer(b.Definition.Identity.UnitId) &&
+                        !work.ContainsKey(b.Id) && !c.Manager.HasComponent<FactoryEgress>(b.Entity));
+                    waiting = worker.Id != 0 && Balance(Quote(worker, plant, WorkKind.Construction).Order).y < -.00003f;
+                    if (waiting && !influence.AwaitingGeneratorEnergy)
+                        c.Commands.Emit(AiEventKind.GeneratorAwaitingEnergy, def:plant);
+                }
+                influence.AwaitingGeneratorEnergy = waiting;
+            }
+
+            void ResumeAffordableWork()
+            {
+                // 在本席现有订单里只挑一项能做完的。发电、恢复采矿、其他工作依次优先。
+                uint selected = 0;
+                int priority = int.MaxValue;
+                foreach (var job in work.Values)
+                {
+                    if (job.Id == 0 || job.ExitBlocked || job.Progress >= 1 ||
+                        !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
+                    int rank = job.Kind != WorkKind.Construction ? 2 :
+                        product.Economy.EnergyGeneration > 0 ? 0 : product.Economy.ExtractionRate > 0 ? 1 : 2;
+                    if (rank > priority || rank == priority && job.Id >= selected ||
+                        math.any(Balance(job, alone:true) < -.00003f)) continue;
+                    priority = rank;
+                    selected = job.Id;
+                }
+                var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+                foreach (int index in c.Orders.Active)
+                {
+                    var job = orders[index];
+                    if (job.SeatIndex != c.Seat.SeatIndex || job.Status > WorkStatus.Paused || job.Progress >= 1 ||
+                        !work.TryGetValue(job.ProducerId, out var assigned) || assigned.Id != job.Id ||
+                        !c.Catalog.Value.TryGetById(job.UnitId, out var product) || Power(job, true, default) <= 0) continue;
+                    SetPaused(ref orders.ElementAt(index), job.Id != selected, Remaining(job, product));
+                }
+            }
+
+            internal override void ResumeWork(StrategicPlan plan)
+            {
+                // 供给不足触发的停摆需要整组请求复工，包含本轮才交给工程兵的新订单。
+                var economy = c.Observation.Economy;
+                if (!(economy.MassStalled || economy.EnergyStalled) || math.any(Available < -.00003f)) return;
+                var orders = c.Manager.GetBuffer<WorkOrder>(c.Match);
+                c.Orders.Refresh(orders);
+                foreach (int index in c.Orders.Active)
+                {
+                    var job = orders[index];
+                    if (job.SeatIndex == c.Seat.SeatIndex && job.Status == WorkStatus.Active &&
+                        work.TryGetValue(job.ProducerId, out var assigned) && job.Id == assigned.Id)
+                        orders.ElementAt(index).ResumeRequested = true;
+                }
+            }
+
+            bool CanStart(in WorkQuote quote)
+            {
+                if (!CanSubmit(quote)) return false;
+                var order = quote.Order;
+                var actor = builders.Find(b => b.Id == order.ProducerId);
+                if (actor.Id == 0 || c.Manager.HasComponent<FactoryEgress>(actor.Entity)) return false;
+                var id = actor.Definition.Identity;
+                if (order.Kind is WorkKind.Construction or WorkKind.Repair)
+                    return AtlasBuilding.IsEngineer(id.UnitId) && (order.Kind == WorkKind.Repair ||
+                        AtlasBuilding.CanConstruct(order.UnitId) && quote.Product.Identity.Tier <= id.Tier &&
+                        order.UpgradeTier <= id.Tier);
+                if (!id.IsStructure) return false;
+                var building = c.Manager.GetComponentData<AtlasBuilding>(actor.Entity);
+                if (!building.IsDeployed) return false;
+                if (id.IsCommandCore)
+                    return building.CoreForm == AtlasCoreForm.Ordinary && (order.Kind == WorkKind.CoreSpecialization ||
+                        order.Kind == WorkKind.Production && Eligible(actor, quote.Product));
+                if (!id.IsUniversalFactory || c.Factory(actor).Retooling) return false;
+                var tier = Tier(actor);
+                return order.Kind == WorkKind.FactoryUpgrade ? order.UpgradeTier == tier + 1 && tier < TechTier.T3 :
+                    order.Kind == WorkKind.Production && !quote.Product.Identity.IsStructure &&
+                    quote.Product.Identity.Tier <= tier;
+            }
+
             internal override bool CanFund(in WorkQuote quote) =>
-                base.CanFund(quote) && (quote.Order.Kind != WorkKind.Repair &&
-                    quote.Order.Kind != WorkKind.FactoryUpgrade &&
-                    !(quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107) ||
+                CanStart(quote) && math.all(Balance(quote.Order) >= -.00003f) &&
+                (quote.Order.Kind is not (WorkKind.Repair or WorkKind.FactoryUpgrade or WorkKind.CoreSpecialization) ||
                     ProtectIncome(quote));
 
             internal AtlasFactoryRisk FactoryRisk(in WorkQuote quote) =>
-                !base.CanFund(quote) ? AtlasFactoryRisk.Budget :
+                !CanStart(quote) || math.any(Balance(quote.Order) < -.00003f) ? AtlasFactoryRisk.Budget :
                 ProtectIncome(quote) ? AtlasFactoryRisk.None : AtlasFactoryRisk.MineReserve;
 
-            // Re-evaluate the gap each decision. Travel and accepted work both enter
-            // Committed, so once either starts there is no second hold.
+            // 工程兵赴矿和现场开工都会占用预算。已有安排时，不再为同一座提取器另留一笔钱。
             internal bool ProtectIncome(in WorkQuote quote)
             {
-                if (!c.AtlasOpening.IsSupported() || HasMiningIncome) return true;
-                var economy = c.Observation.Economy;
-                var stored = new float2(economy.MassStored, economy.EnergyStored);
-                float2 required = Required(quote);
-                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107 && !IncomePending)
-                    return math.all(Remaining(quote.Order, quote.Product) <= stored + .00003f);
-                if (IncomePending) return math.all(required <= stored + .00003f);
-
+                if (HasMiningIncome || IncomePending || quote.Product.Identity.UnitId == 107) return true;
+                float2 required = default;
                 if (c.Catalog.Value.TryGetById(107, out var mine))
                     required += new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
                 if (!Worker && !(quote.Order.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(quote.Product.Identity.UnitId)) &&
                     c.Catalog.Value.TryGetById(106, out var engineer))
                     required += new float2(engineer.Combat.MassCost, engineer.Combat.EnergyCost);
-                return math.all(required <= stored + .00003f);
+                return math.all(required <= Balance(quote.Order) + .00003f);
             }
 
             internal override void Prepare()
             {
                 base.Prepare();
+                var economy = c.Observation.Economy;
+                generation = new float2(economy.MassGeneration - economy.CoreMassGeneration,
+                    economy.EnergyGeneration - economy.CoreEnergyGeneration);
+                foreach (var actor in builders)
+                {
+                    if (actor.Definition.Identity.IsUniversalFactory)
+                    {
+                        var state = c.Factory(actor);
+                        var pending = state.PendingRetool;
+                        if (state.Retooling && c.Catalog.Value.TryGetById(pending.TargetUnitId, out var product))
+                        {
+                            // 改装期间仿真尚未生成新工单。只预留折算后的余款，避免被其他产线重复使用。
+                            Reserve(Quote(actor, product));
+                            c.ReserveSite(product, pending.ExitPosition, pending.NewOrderId);
+                        }
+                    }
+                    if (!actor.Definition.Identity.IsCommandCore) continue;
+                    var core = c.Manager.GetComponentData<AtlasBuilding>(actor.Entity);
+                    if (!core.IsDeployed || core.CoreForm != AtlasCoreForm.Ordinary ||
+                        work.TryGetValue(actor.Id, out var job) && job.IsBuildingChange && job.HasInvestment) continue;
+                    generation += AtlasBuilding.CoreGeneration(actor.Definition.Identity.Tier);
+                }
                 // A factory can be built and destroyed between two observations.
                 // Its owner's completed construction order survives both events.
                 if (c.AtlasOpening.IsSupported() && !c.Observation.Influence.HadFactory)
@@ -213,13 +375,18 @@ namespace RtsDemo.AI
         static void ReplaceWorker(DoctrineContext c, FriendlyUnit core)
         {
             if (Active(c, core, out _) || (c.Large ? c.Planned(106) >= 6 : c.Budget.Worker)) return;
+            if (!c.Large)
+            {
+                var building = c.Manager.GetComponentData<AtlasBuilding>(core.Entity);
+                if (!building.IsDeployed || building.CoreForm != AtlasCoreForm.Ordinary) return;
+            }
             if (c.Catalog.Value.TryGetById(106, out var worker) && Site(c, core, worker, out var exit))
                 c.Commands.Work(core, WorkKind.Production, worker, exit);
         }
 
         static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
         {
-            if(Active(c,u,out _)) return;
+            if(Active(c,u,out _) || !c.Large && c.Manager.HasComponent<FactoryEgress>(u.Entity)) return;
             var econ=c.Observation.Economy;
             ushort id=0;
             var deposit=p.Deposit;
@@ -239,17 +406,19 @@ namespace RtsDemo.AI
             {
                 bool collect = DepositPlanning.Select(c, u, 107, true, out var target, out var approach,
                     c.AtlasOpening.IsSupported() ? SafeToExpand : null);
-                if (c.AtlasOpening.IsSupported() && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
+                if (p.EstablishIncome && !collect && !c.Budget.IncomePending &&
                     !p.Recovery && c.Wrecks.Count == 0)
                 {
                     DepositPlanning.Travel(c, u, 107, default, null);
                     c.Commands.Move(u, c.Routes.ScoutNearHome(c, u), AiObjectiveKind.Scout);
                     return;
                 }
-                var need = p.NextBuild(u, false, collect, collect);
-                if (c.AtlasOpening.IsSupported() && p.Expand && c.Planned(107) == 1 &&
+                bool explore = false;
+                var need = p.Recovery ? BuildNeed.None : c.Budget.FactorySupply(collect, out explore);
+                if (need == BuildNeed.None) need = p.NextBuild(u, false, collect, collect);
+                if ((explore || p.Expand && c.Planned(107) == 1) &&
                     !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
-                    need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
+                    need is BuildNeed.None or BuildNeed.Income && (!collect || approach.HasValue))
                 {
                     // A scout may have found a distant deposit while the approaches to home
                     // are still unexplored. Search the closer gap before committing to the trip.
@@ -266,7 +435,7 @@ namespace RtsDemo.AI
                 }
                 // A reachable site may be worth waiting for, but only funded travel
                 // commits the site and its cost. Reclaim is still useful while waiting.
-                if (c.AtlasOpening.IsSupported() && need == BuildNeed.Income &&
+                if (need == BuildNeed.Income &&
                     c.Catalog.Value.TryGetById(107, out var mine) && !c.Budget.CanFund(u, mine, WorkKind.Construction))
                 {
                     ((Budget)c.Budget).UnfundedMine = true;
@@ -287,6 +456,9 @@ namespace RtsDemo.AI
             }
             if(id!=0 && c.Catalog.Value.TryGetById(id,out var def))
             {
+                // 没有开工预算时，无须遍历所有建筑格。重建母厂仍需分辨场地和资金两种阻碍。
+                if (!c.Large && id != 107 && !(id == 108 && ((Budget)c.Budget).NeedsFactoryRebuild) &&
+                    !c.Budget.CanFund(u, def, WorkKind.Construction)) return;
                 float2 pos;
                 if(id==107)
                 {
@@ -302,7 +474,7 @@ namespace RtsDemo.AI
                 {
                     if (c.AtlasOpening.IsSupported() && def.Identity.IsUniversalFactory)
                         ((Budget)c.Budget).FactorySiteAvailable ??= false;
-                    if(c.Large && def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
+                    if(def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
                     return;
                 }
                 if(!c.Free(def,pos))
@@ -328,10 +500,10 @@ namespace RtsDemo.AI
                         return;
                     }
                 }
-                c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend);
+                c.Commands.Move(u,c.Cell(u.Pose.Position),AiObjectiveKind.Defend,c.Large ? null : u.Pose.Position);
                 float draw=def.Combat.EnergyCost*u.Definition.Economy.BuildPower/def.Combat.BuildTime;
                 if(c.Large) draw*=c.Macro.BuildPowerMultiplier;
-                bool defer=id==109 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
+                bool defer=c.Large && id==109 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
                 c.Commands.Work(u,def.Identity.IsStructure?WorkKind.Construction:WorkKind.Production,def,pos,
                     status:defer?WorkStatus.Paused:WorkStatus.Active,
                     beforeOrder:emergencyPower ? AiEventKind.EmergencyPowerThenRetryMine : null);
@@ -339,6 +511,7 @@ namespace RtsDemo.AI
             }
             foreach(var ally in c.Allies)
                 if(ally.Seat==u.Seat && ally.Id != u.Id && !ally.IsSite && ally.Health<ally.Definition.Combat.MaxHealth &&
+                    (c.Large || ally.Definition.Identity.IsStructure || ally.Definition.Identity.Domain != CombatDomain.Air) &&
                     math.distance(ally.Pose.Position,u.Pose.Position)<=u.Definition.Economy.WorkRange)
                 { c.Commands.Work(u,WorkKind.Repair,ally.Definition,ally.Pose.Position,ally.Id); return; }
             if(c.Wrecks.Count>0)

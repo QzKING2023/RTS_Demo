@@ -13,8 +13,7 @@ namespace RtsDemo.AI
         protected readonly Dictionary<uint, WorkOrder> work = new();
         readonly HashSet<uint> submitted = new();
         readonly HashSet<uint> repairs = new();
-        // One unassisted T1 production cycle at Build Power 2. This income is shared
-        // across the entire seat, never credited separately to each producer.
+        // 其他阵营保留原有的短期预算。阿特拉斯单独核算每笔订单到完工前的库存缺口。
         const float FundingSeconds = 3;
         float2 generation;
         internal virtual float2 Generation => generation;
@@ -22,7 +21,7 @@ namespace RtsDemo.AI
         internal virtual bool CanBuildShield => true;
         internal float Upkeep { get; private set; }
         internal float PausedUpkeep { get; private set; }
-        internal float2 Available => FundingLimit - Committed;
+        internal virtual float2 Available => FundingLimit - Committed;
         float2 FundingLimit => c.Observation.Economy.UsesEnergy ?
             new float2(c.Observation.Economy.MassStored, c.Observation.Economy.EnergyStored) +
             FundingSeconds * (Generation - new float2(0, Upkeep + PausedUpkeep)) : float2.zero;
@@ -75,7 +74,8 @@ namespace RtsDemo.AI
                 Count(unit.Definition, false);
                 var profile = unit.Definition.Economy;
                 if (profile.BuildPower > 0) builders.Add(unit);
-                generation += new float2(Extraction(unit), profile.EnergyGeneration);
+                if (!c.AtlasOpening.IsSupported())
+                    generation += new float2(Extraction(unit), profile.EnergyGeneration);
                 if (profile.EnergyUpkeep > 0 && c.Manager.HasComponent<EnergyConsumer>(unit.Entity))
                 {
                     if (c.Manager.GetComponentData<EnergyConsumer>(unit.Entity).Paused) PausedUpkeep += profile.EnergyUpkeep;
@@ -173,9 +173,16 @@ namespace RtsDemo.AI
             return 0;
         }
 
-        float2 QuoteCosts(WorkOrder order, UnitDefinitionBlob product, out float time, out float remaining)
+        protected float2 QuoteCosts(WorkOrder order, UnitDefinitionBlob product, out float time, out float remaining)
         {
             remaining = 1 - order.Progress;
+            if (order.Kind == WorkKind.CoreSpecialization)
+            {
+                var line = builders.Find(b => b.Id == order.ProducerId);
+                float3 cost = AtlasBuilding.SpecializationCost(order.Specialization, line.Definition.Identity.Tier);
+                time = cost.z;
+                return cost.xy;
+            }
             if (WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out var mass, out var energy, out time) ||
                 order.Kind == WorkKind.BuildingUpgrade &&
                 AtlasBuilding.QuoteUpgrade(order.UnitId, order.UpgradeTier, out mass, out energy, out time))
@@ -212,10 +219,12 @@ namespace RtsDemo.AI
         }
 
         internal WorkQuote Quote(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production,
-            uint target = 0, WorkStatus status = WorkStatus.Active, TechTier upgrade = 0)
+            uint target = 0, WorkStatus status = WorkStatus.Active, TechTier upgrade = 0,
+            AtlasCoreForm specialization = AtlasCoreForm.Ordinary)
         {
             var order = new WorkOrder { Kind = kind, UnitId = product.Identity.UnitId, ProducerId = actor.Id,
-                Position = actor.Pose.Position, TargetId = target, UpgradeTier = upgrade, Status = status };
+                Position = actor.Pose.Position, TargetId = target, UpgradeTier = upgrade, Status = status,
+                Specialization = specialization };
             bool available = !work.TryGetValue(actor.Id, out var prior) || Replace(actor, prior, product, ref order);
             return new WorkQuote(order, product, available);
         }
@@ -223,13 +232,15 @@ namespace RtsDemo.AI
         internal bool CanFund(FriendlyUnit actor, UnitDefinitionBlob product, WorkKind kind = WorkKind.Production) =>
             CanFund(Quote(actor, product, kind));
 
+        protected bool CanSubmit(in WorkQuote quote) =>
+            quote.Available && !submitted.Contains(quote.Order.ProducerId) &&
+            (quote.Order.Kind != WorkKind.Repair || !repairs.Contains(quote.Order.TargetId));
+
         internal virtual bool CanFund(in WorkQuote quote)
         {
             var order = quote.Order;
-            if (!quote.Available || submitted.Contains(order.ProducerId) ||
-                order.Kind == WorkKind.Repair && repairs.Contains(order.TargetId)) return false;
-            return Covers(Required(quote)) || CanRestoreIncome(order.Kind, quote.Product) ||
-                CanRestorePower(order.Kind, quote.Product);
+            if (!CanSubmit(quote)) return false;
+            return Covers(Required(quote)) || CanRestoreIncome(order.Kind, quote.Product);
         }
 
         protected float2 Required(in WorkQuote quote)
@@ -249,12 +260,7 @@ namespace RtsDemo.AI
         {
             var order = quote.Order;
             var product = quote.Product;
-            if (CanRestorePower(order.Kind, product))
-            {
-                SetConsumers(true);
-                ChangeWork(true);
-            }
-            else if (CanRestoreIncome(order.Kind, product)) ChangeWork(true);
+            if (!c.AtlasOpening.IsSupported() && CanRestoreIncome(order.Kind, product)) ChangeWork(true);
             if (work.TryGetValue(order.ProducerId, out var prior) && c.Catalog.Value.TryGetById(prior.UnitId, out var previous))
             {
                 var released = Remaining(prior, previous);
