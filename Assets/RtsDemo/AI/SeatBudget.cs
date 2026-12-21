@@ -16,7 +16,10 @@ namespace RtsDemo.AI
         // One unassisted T1 production cycle at Build Power 2. This income is shared
         // across the entire seat, never credited separately to each producer.
         const float FundingSeconds = 3;
-        internal float2 Generation { get; private set; }
+        float2 generation;
+        internal virtual float2 Generation => generation;
+        internal virtual bool HasMiningIncome => Generation.x > 0;
+        internal virtual bool CanBuildShield => true;
         internal float Upkeep { get; private set; }
         internal float PausedUpkeep { get; private set; }
         internal float2 Available => FundingLimit - Committed;
@@ -72,16 +75,13 @@ namespace RtsDemo.AI
                 Count(unit.Definition, false);
                 var profile = unit.Definition.Economy;
                 if (profile.BuildPower > 0) builders.Add(unit);
-                Generation += new float2(Extraction(unit), profile.EnergyGeneration);
+                generation += new float2(Extraction(unit), profile.EnergyGeneration);
                 if (profile.EnergyUpkeep > 0 && c.Manager.HasComponent<EnergyConsumer>(unit.Entity))
                 {
                     if (c.Manager.GetComponentData<EnergyConsumer>(unit.Entity).Paused) PausedUpkeep += profile.EnergyUpkeep;
                     else Upkeep += profile.EnergyUpkeep;
                 }
             }
-            // 上一步的席位账本已计入邻接、核心自产及耗电制造，不从目录再加一遍。
-            if (c.Seat.Faction == Faction.Atlas)
-                Generation = new float2(c.Observation.Economy.MassGeneration, c.Observation.Economy.EnergyGeneration);
             ReleaseInvalidWork();
             foreach (var unit in c.Allies)
             {
@@ -173,25 +173,29 @@ namespace RtsDemo.AI
             return 0;
         }
 
-        float2 Remaining(WorkOrder order, UnitDefinitionBlob product)
+        float2 QuoteCosts(WorkOrder order, UnitDefinitionBlob product, out float time, out float remaining)
         {
-            float remaining = 1 - order.Progress;
-            if (WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out var mass, out var energy, out _))
-                return remaining * new float2(mass, energy);
-            if (order.Kind == WorkKind.BuildingUpgrade &&
-                AtlasBuilding.QuoteUpgrade(order.UnitId, order.UpgradeTier, out mass, out energy, out _))
-                return remaining * new float2(mass, energy);
+            remaining = 1 - order.Progress;
+            if (WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out var mass, out var energy, out time) ||
+                order.Kind == WorkKind.BuildingUpgrade &&
+                AtlasBuilding.QuoteUpgrade(order.UnitId, order.UpgradeTier, out mass, out energy, out time))
+                return new float2(mass, energy);
             if (order.Kind == WorkKind.Construction && product.Identity.Faction == Faction.Atlas)
                 AtlasBuilding.QuoteConstruction(ref product, order.UpgradeTier);
+            float factor = 1;
             if (order.Kind == WorkKind.Repair)
             {
                 var target = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == order.TargetId);
                 if (target.Id != 0) product = target.Definition;
                 remaining = target.Id == 0 ? 0 : math.saturate(1 - target.Health / product.Combat.MaxHealth);
-                if (c.Seat.Faction == Faction.Atlas) remaining *= .5f;
+                if (c.Seat.Faction == Faction.Atlas) factor = .5f;
             }
-            return new float2(product.Combat.MassCost, product.Combat.EnergyCost) * remaining;
+            time = product.Combat.BuildTime;
+            return new float2(product.Combat.MassCost, product.Combat.EnergyCost) * factor;
         }
+
+        protected float2 Remaining(WorkOrder order, UnitDefinitionBlob product) =>
+            QuoteCosts(order, product, out _, out float remaining) * remaining;
 
         internal readonly struct WorkQuote
         {

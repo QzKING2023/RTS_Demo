@@ -19,6 +19,10 @@ namespace RtsDemo.AI
             internal bool NeedsFactoryRebuild => c.AtlasReinforcementsEnabled &&
                 c.Observation.Influence.HadFactory && Producers == 0 && !ProducerPending;
             internal Budget(DoctrineContext context) : base(context) { }
+            // 席位账本已计入邻接、核心自产及耗电制造。只有实际工作的提取器才算恢复采矿。
+            internal override float2 Generation => new(c.Observation.Economy.MassGeneration, c.Observation.Economy.EnergyGeneration);
+            internal override bool HasMiningIncome => c.Observation.Economy.ActiveExtractors > 0;
+            internal override bool CanBuildShield => false;
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
             protected override TechTier Tier(FriendlyUnit actor) => c.Factory(actor).BaseTier;
 
@@ -80,12 +84,12 @@ namespace RtsDemo.AI
             // Committed, so once either starts there is no second hold.
             internal bool ProtectIncome(in WorkQuote quote)
             {
-                if (!c.AtlasBudgetEnabled || c.Observation.Economy.ActiveExtractors > 0) return true;
+                if (!c.AtlasBudgetEnabled || HasMiningIncome) return true;
                 var economy = c.Observation.Economy;
                 var stored = new float2(economy.MassStored, economy.EnergyStored);
                 float2 required = Required(quote);
-                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107)
-                    return math.all(required <= stored + .00003f);
+                if (quote.Order.Kind == WorkKind.Construction && quote.Product.Identity.UnitId == 107 && !IncomePending)
+                    return math.all(Remaining(quote.Order, quote.Product) <= stored + .00003f);
                 if (IncomePending) return math.all(required <= stored + .00003f);
 
                 if (c.Catalog.Value.TryGetById(107, out var mine))

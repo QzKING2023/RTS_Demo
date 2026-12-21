@@ -120,13 +120,16 @@ namespace RtsDemo.AI
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
+            uint id=NextId();
             if (!c.Large)
             {
                 var quote = c.Budget.Quote(actor, def, kind, target, status, upgrade);
                 if (status == WorkStatus.Paused ? c.Budget.Available.x < def.Combat.MassCost : !c.Budget.CanFund(quote)) return;
-                c.Budget.Reserve(quote);
+                var order = quote.Order;
+                order.Id = id;
+                order.Position = pos;
+                c.Budget.Reserve(new SeatBudget.WorkQuote(order, def, quote.Available));
             }
-            uint id=NextId();
             if (beforeOrder.HasValue) Emit(beforeOrder.Value, actor.Id, id, def, pos);
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
                 UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});

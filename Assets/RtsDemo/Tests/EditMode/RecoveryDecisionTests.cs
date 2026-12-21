@@ -178,18 +178,20 @@ namespace RtsDemo.Tests
             Assert.That(w.Economy[0].MassStored, Is.EqualTo(0).Within(.002));
         }
 
-        [TestCase(Faction.Atlas, 35, true)]
-        [TestCase(Faction.Atlas, 34, false)]
+        [TestCase(Faction.Atlas, 36, true)]
+        [TestCase(Faction.Atlas, 35, false)]
         [TestCase(Faction.Lattice, 35, true)]
         [TestCase(Faction.Lattice, 34, false)]
         public void LastExtractorCanDeferExistingWorkThenFeedBothLinesProportionally(
             Faction faction, int mass, bool recoverable)
         {
-            bool atlas = faction == Faction.Atlas;
-            ushort extractor = (ushort)(atlas ? 107 : 207);
-            ushort product = (ushort)(atlas ? 111 : 214);
-            var seat = CombatTestWorld.Funded(0, 4, 4, atlas ? new ushort[] { 101, 108, 108, 109 }
-                : new ushort[] { 201, 208, 208, 209 });
+            if (faction == Faction.Atlas)
+            {
+                RestoreAtlasExtractorBeforeRestartingOneLine(mass, recoverable);
+                return;
+            }
+            const ushort extractor = 207, product = 214;
+            var seat = CombatTestWorld.Funded(0, 4, 4, 201, 208, 208, 209);
             seat.Faction = faction;
             var deposit = new int2(4, 3);
             using var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 28, 4) }, 32, 10,
@@ -232,6 +234,77 @@ namespace RtsDemo.Tests
             }
             Assert.That(w.Economy[0].TotalMassGenerated + mass + 2 * paid - w.Economy[0].MassStored,
                 Is.EqualTo(105).Within(.002));
+        }
+
+        static void RestoreAtlasExtractorBeforeRestartingOneLine(int mass, bool recoverable)
+        {
+            var home = CombatTestWorld.Funded(0, 2, 3, 175, 108, 108, 171, 106);
+            home.StartingMass = .4f;
+            using var w = new CombatTestWorld(new[] { home, CombatTestWorld.Funded(4, 28, 4) }, 32, 10,
+                deposits: new[] { new int2(5, 3) });
+            w.Place(w.Units[1], 30, 10);
+            w.Place(w.Units[2], 30, 26);
+            w.Place(w.Units[3], 46, 18);
+            w.Place(w.Units[4], 18, 14);
+            Produce(w, 1, 1, 111, new float2(36, 10));
+            Produce(w, 2, 2, 111, new float2(36, 26));
+            w.StepFull(15);
+            float paid = w.Orders[0].InvestedMass;
+            Assert.That(paid, Is.Positive);
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(paid));
+            Assert.That(w.Economy[0].MassStalled, Is.True);
+            Assert.That(w.Economy[0].EnergyStalled, Is.False);
+            double generated = w.Economy[0].TotalMassGenerated;
+            w.Economy.ElementAt(0).MassStored = mass;
+            w.EnableAi(42, 0);
+            w.StepAiFull();
+            Assert.That(w.Orders.Length, Is.EqualTo(recoverable ? 3 : 2));
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(paid));
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(paid));
+            Assert.That(w.Economy[0].EnergyStallTicks, Is.Zero);
+            if (!recoverable)
+            {
+                Assert.That(w.Economy[0].MassSpent, Is.Zero);
+                Assert.That(w.Economy[0].MassStored, Is.GreaterThan(mass));
+                Assert.That(w.Events.Any(e => e.EventKind == AiEventKind.DemandResumed), Is.False);
+                return;
+            }
+
+            Assert.That(w.Orders[2].UnitId, Is.EqualTo(107));
+            Assert.That(w.Orders[2].InvestedMass, Is.Positive);
+            w.StepEconomy(179);
+            Assert.That(w.Orders[2].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Orders[2].InvestedMass, Is.EqualTo(36));
+            Assert.That(w.Orders[2].InvestedEnergy, Is.EqualTo(120));
+            // 矿点和基地每秒合计 5 物质。一条产线每秒消耗 12，积累 71 物质只够补齐一条。
+            w.StepEconomy(390);
+            Assert.That(w.Economy[0].MassGeneration, Is.EqualTo(5));
+            Assert.That(w.Economy[0].MassStored, Is.EqualTo(71).Within(.002));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(paid));
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(paid));
+            w.StepAiFull();
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Active));
+            Assert.That(w.Orders[0].InvestedMass, Is.GreaterThan(paid));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(paid));
+            w.StepEconomy(299);
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(120));
+            Assert.That(w.Orders[0].InvestedEnergy, Is.EqualTo(400));
+            Assert.That(w.Economy[0].EnergyStallTicks, Is.Zero);
+            Assert.That(w.Economy[0].TotalMassGenerated - generated + mass + paid - w.Economy[0].MassStored,
+                Is.EqualTo(156).Within(.002));
+            w.StepEconomy(420);
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(paid));
+            w.StepAiFull();
+            w.StepEconomy(299);
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(w.Orders[1].InvestedMass, Is.EqualTo(120));
+            Assert.That(w.Orders[1].InvestedEnergy, Is.EqualTo(400));
+            Assert.That(w.Economy[0].TotalMassGenerated - generated + mass + 2 * paid - w.Economy[0].MassStored,
+                Is.EqualTo(276).Within(.003));
         }
 
         [TestCase(Faction.Atlas, 3)]
