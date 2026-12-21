@@ -50,14 +50,19 @@ namespace RtsDemo.Tests
     {
         internal const string ActionFields = "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy";
 
-        internal static string ActionRow(AiDoctrineEvent e) =>
-            Invariant($"{e.Tick},{e.SeatIndex},{e.TeamIndex},{e.EventKind},{e.ActorSimId},{e.UnitId},{e.OrderId},{e.Position.x:R},{e.Position.y:R},{e.Task},{e.Reason},{e.Wave},{e.Route},{e.TargetCell.x},{e.TargetCell.y}");
+        static FormattableString ActionValues(in AiDoctrineEvent e) =>
+            $"{e.Tick},{e.SeatIndex},{e.TeamIndex},{e.EventKind},{e.ActorSimId},{e.UnitId},{e.OrderId},{e.Position.x:R},{e.Position.y:R},{e.Task},{e.Reason},{e.Wave},{e.Route},{e.TargetCell.x},{e.TargetCell.y}";
+
+        internal static string ActionRow(AiDoctrineEvent e) => Invariant(ActionValues(e));
 
         readonly EntityManager manager;
         readonly Entity match;
         readonly MatchLaunchConfig config;
         readonly AlliedReplayFiles files;
+        readonly bool reference;
         readonly AtlasSettlementObserver settlement = new();
+        readonly AtlasReplayOrders currentOrders;
+        readonly ReplayFormat format;
         readonly StreamWriter candidate, actions;
         readonly int limit;
         readonly float size;
@@ -66,13 +71,17 @@ namespace RtsDemo.Tests
         readonly Dictionary<uint, (Entity Entity, byte Seat, UnitIdentity Type)> roster = new();
         uint nextId;
 
-        public AlliedReplay(EntityManager manager, Entity match, MatchLaunchConfig config, int limit, AlliedReplayFiles files)
+        public AlliedReplay(EntityManager manager, Entity match, MatchLaunchConfig config, int limit, AlliedReplayFiles files,
+            bool reference = false)
         {
             this.manager = manager;
             this.match = match;
             this.config = config;
             this.limit = limit;
             this.files = files;
+            this.reference = reference;
+            currentOrders = reference ? null : new AtlasReplayOrders();
+            format = reference ? null : new ReplayFormat();
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             size = maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.CellSize;
             settlement.Attach(manager, match);
@@ -116,7 +125,7 @@ namespace RtsDemo.Tests
 
         public void Sample(MatchState state)
         {
-            if (state.Tick > 0) settlement.Observe(manager, match);
+            if (state.Tick > 0) settlement.Observe(manager, match, currentOrders);
             Births(state);
             if (state.Tick > 0) Supply(state);
             Tactics(state.Tick);
@@ -136,7 +145,7 @@ namespace RtsDemo.Tests
             {
                 var e = events[emitted++];
                 if (e.EventKind != AiEventKind.TacticalAssignment)
-                    actions.WriteLine(ActionRow(e));
+                    actions.WriteLine(Csv(ActionValues(e)));
             }
         }
 
