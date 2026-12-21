@@ -205,6 +205,14 @@ namespace RtsDemo.Tests
             Assert.That(record.Decision.Choice.Risk, Is.EqualTo(AtlasFactoryRisk.None));
             Assert.That(record.Decision.HomeGuards, Is.Positive);
             Assert.That(record.Decision.TravelSeconds, Is.Positive);
+            Assert.That(record.Decision.SiegeObservedTick, Is.EqualTo(record.Decision.Tick - 1));
+            Assert.That(record.Decision.SiegePosition, Is.EqualTo(new float2(62, 294)));
+            // 通用母厂的建造效率为 2，两道工序各需 12 秒，另留 3 秒等候护卫。
+            float factorySeconds = outcome.Order.Kind == WorkKind.FactoryUpgrade ? 24 : 12;
+            Assert.That(record.Decision.ArrivalSeconds,
+                Is.EqualTo(factorySeconds + 3 + record.Decision.TravelSeconds).Within(.001f));
+            Assert.That(record.Decision.SupportSeconds == 0 ||
+                record.Decision.ArrivalSeconds < record.Decision.SupportSeconds, Is.True);
             Assert.That(math.all(record.Decision.ReinforcementReserve >= new float2(35, 120)), Is.True);
             Assert.That(record.Decision.Choice.Position, Is.EqualTo(outcome.Order.Position));
             Assert.That(record.Decision.Choice.Cost, Is.EqualTo(new float2(560, 1920)));
@@ -229,6 +237,9 @@ namespace RtsDemo.Tests
             }
             TestContext.WriteLine($"母厂实例 {battle.FactoryId} 的订单 {outcome.Order.Id} 在第 {outcome.AcceptedTick} 刻受理，" +
                 $"第 {outcome.Payments[0].Tick} 至 {outcome.PaidTick} 刻实付 {mass:F2} 物质、{energy:F2} 能量，第 {completed} 刻完成。");
+            TestContext.WriteLine($"本次决策可用 {record.Decision.Available}，预留 {record.Decision.ReinforcementReserve}，" +
+                $"从 {record.Decision.ColossusExit} 出发预计行军 {record.Decision.TravelSeconds:F1} 秒，" +
+                $"连同工期和等候预计 {record.Decision.ArrivalSeconds:F1} 秒到达。");
         }
 
         static FactoryOrderOutcome ReachUpgrade(Canal battle, Action<Canal> beforeCompletion = null)
