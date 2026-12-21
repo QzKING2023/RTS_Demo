@@ -132,7 +132,9 @@ namespace RtsDemo.AI
             }
             if (beforeOrder.HasValue) Emit(beforeOrder.Value, actor.Id, id, def, pos);
             c.Manager.GetBuffer<WorkOrder>(c.Match).Add(new WorkOrder {Id=id,SeatIndex=actor.Seat,Kind=kind,
-                UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status});
+                UpgradeTier=upgrade,TargetId=target,ProducerId=actor.Id,UnitId=def.Identity.UnitId,Position=pos,Status=status,
+                InitialModule = kind == WorkKind.Construction && def.Identity.IsUniversalFactory
+                    ? FactoryModuleKind.Land : FactoryModuleKind.None });
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {OrderId=id});
             if (!c.Large) c.Assigned.Add((actor.Seat, id));
             Emit(kind==WorkKind.GateUpgrade?AiEventKind.TierRequested:kind==WorkKind.Construction?AiEventKind.ConstructionOrdered:kind==WorkKind.Repair?
