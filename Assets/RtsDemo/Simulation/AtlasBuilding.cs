@@ -35,7 +35,7 @@ namespace RtsDemo.Simulation
         public FactoryModuleKind InitialModule;
         public AtlasFlightPhase FlightPhase;
         public int FlightTicksRemaining;
-        public float2 Destination;
+        public float2 FlightOrigin, Destination;
         public bool LandingRequested, LandingBlocked;
         // 停工时产线的即时需求归零。保留起飞前的短缺状态，复工仍按实际供给裁定。
         public bool2 FlightStalls;

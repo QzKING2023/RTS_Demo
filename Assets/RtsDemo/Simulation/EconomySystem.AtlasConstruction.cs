@@ -200,18 +200,29 @@ namespace RtsDemo.Simulation
             for (int i = requests.Length - 1; i >= 0; i--)
             {
                 ref readonly var earlier = ref requests.ElementAt(i);
-                if (frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
+                if (earlier.Landing || frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
                 if (!earlier.FirstSite) continue;
                 var prior = BuildingGrid.At(earlier.Definition.Identity.UnitId, earlier.Position, map.CellSize);
                 if (prior.Side == area.Side && math.all(prior.Min == area.Min)) return false;
             }
             BuildingGrid.SetDomain(ref request.Definition, terrain.Space.Band);
             var candidate = new UnitOccupancy(request.Definition, terrain);
-            foreach (var other in participants)
-                if (other.Alive && candidate.Conflicts(new UnitOccupancy(other.Definition, other.Pose), map.CellSize))
-                    return false;
+            if (!AtlasClaimClear(candidate, area, map.CellSize, Entity.Null)) return false;
             request.Pose = candidate.Pose;
             order.ExitBlocked = false;
+            return true;
+        }
+
+        private bool AtlasClaimClear(in UnitOccupancy candidate, BuildingFootprint area, float cellSize, Entity self)
+        {
+            foreach (var other in participants)
+            {
+                if (!other.Alive || other.Entity == self) continue;
+                // 到场、净空合格的降落申请与新建申请同刻争地，不能先用自身低空碰撞体排除竞争者。
+                if (other.LandingClaim && area.Overlaps(BuildingGrid.At(other.Definition.Identity.UnitId,
+                    other.Pose.Position, cellSize))) continue;
+                if (candidate.Conflicts(new UnitOccupancy(other.Definition, other.Pose), cellSize)) return false;
+            }
             return true;
         }
 
@@ -285,7 +296,7 @@ namespace RtsDemo.Simulation
         {
             int count = 0;
             foreach (var request in requests)
-                if (request.Valid && request.FirstSite && request.Paid > 0) count++;
+                if (request.ClaimsLand) count++;
             if (count < 2) return;
 
             using var claims = new NativeList<AtlasClaim>(count, Allocator.Temp);
@@ -294,10 +305,12 @@ namespace RtsDemo.Simulation
             {
                 var request = requests[i];
                 // 零支付的申请不参选，仍保留在本席的复工需求中。
-                if (!request.Valid || !request.FirstSite || request.Paid <= 0) continue;
+                if (!request.ClaimsLand) continue;
                 claims.Add(new AtlasClaim
                 {
-                    RequestIndex = i, Seat = frame.Orders[request.OrderIndex].SeatIndex, Group = -1,
+                    RequestIndex = i, Group = -1,
+                    Seat = request.Landing ? participants[request.Producer].Owner.SeatIndex
+                        : frame.Orders[request.OrderIndex].SeatIndex,
                     Area = BuildingGrid.At(request.Definition.Identity.UnitId, request.Position, frame.CellSize)
                 });
             }
@@ -335,17 +348,18 @@ namespace RtsDemo.Simulation
                     int draw = random.NextInt(left);
                     int seat = seats[draw];
                     seats[draw] = seats[left - 1];
-                    // 此处按原请求顺序遍历，同一席位内按订单编号决定优先顺序。
+                    // 同席先按实体编号处理降落，再按订单编号处理新工地。重复申请不增加席位签数。
                     for (int i = start; i < claims.Length; i++)
                     {
                         var claim = claims[i];
                         if (claim.Group != start || claim.Seat != seat) continue;
-                        bool blocked = false;
+                        bool blocked = false, lostToLanding = false;
                         for (int j = 0; j < group.Length; j++)
                         {
                             var earlier = claims[group[j]];
                             if (!earlier.Granted || !claim.Area.Overlaps(earlier.Area)) continue;
                             blocked = true;
+                            lostToLanding = requests[earlier.RequestIndex].Landing;
                             break;
                         }
                         if (!blocked)
@@ -356,7 +370,10 @@ namespace RtsDemo.Simulation
                         ref var loser = ref requests.ElementAt(claim.RequestIndex);
                         loser.Valid = false;
                         loser.Paid = 0;
-                        frame.Orders.ElementAt(loser.OrderIndex).ExitBlocked = true;
+                        if (loser.Landing) continue;
+                        ref var order = ref frame.Orders.ElementAt(loser.OrderIndex);
+                        order.ExitBlocked = true;
+                        if (lostToLanding) order.Status = WorkStatus.Canceled;
                     }
                 }
             }
