@@ -8,6 +8,8 @@ namespace RtsDemo.Simulation
     // 同阶直建与逐阶升级的最终性能相同，维修和残骸价值却不同。
     public struct AtlasBuilding : IComponentData
     {
+        // 现阶段使用产线近旁空位交付。与工程兵作业距离分开，产线本身不能外出施工。
+        public const float ExitRange = 8;
         public uint SiteOrderId;
         public float Mass, Energy, Work;
         public float UpgradeMass;
