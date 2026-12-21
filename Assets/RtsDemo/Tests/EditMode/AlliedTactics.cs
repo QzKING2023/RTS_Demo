@@ -34,7 +34,7 @@ namespace RtsDemo.Tests
         void OpenTactics()
         {
             support = files.Table("support", "tick,team,requester,seat,id,parent,kind,phase,reason,role,needed,available,retained,n,opened,seen,expires,est,actor,pt,sx,sy,x,y,ox,oy,gx,gy,seconds,previous_owner");
-            options = files.Table("options", "tick,seat,n,actor,task,reason,eligible,wave,route,seconds,gx,gy,precise,dx,dy,observed,mask,history,ix,iy,vx,vy,unit,hp,height,mine,mx,my");
+            options = files.Table("options", "tick,seat,n,actor,task,reason,eligible,wave,route,seconds,gx,gy,precise,dx,dy,observed,mask,history,ix,iy,vx,vy,unit,hp,height,mine,mx,my,focus");
             routes = files.Table("routes", "tick,seat,actor,wave,task,reason,x,y,gx,gy,ux,uy,observed,ix,iy,seconds,route,written,eligible,n,goal,precise,dx,dy,old,ox,oy,oldPrecise,odx,ody,focus,fx,fy,oldFocus,ofx,ofy");
             intel = files.Table("intel", "tick,seat,when,mask,unit,x,y,vx,vy,hp");
             positions = files.Table("supportPositions", "tick,team,id,seat,actor,accepted,x,y,fromOrigin,fromSite,inside,alive");
@@ -75,7 +75,7 @@ namespace RtsDemo.Tests
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute &&
                     !RecordManeuver(o.Reason) && !o.FocusVisibleCore) continue;
                 var a = o.Observation;
-                options.WriteLine(Csv($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
+                options.WriteLine(Csv($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.FocusVisibleCore}"));
             }
             var calls = Rows<AtlasSupportEvent>();
             countedRetained = false;
@@ -116,7 +116,8 @@ namespace RtsDemo.Tests
                 if (d.Command.FocusVisibleCore != c.FocusVisibleCore ||
                     d.Reason == AtlasTacticalReason.PatrolCore && !c.FocusVisibleCore ||
                     d.Command.FocusVisibleCore && (d.Task != AtlasTacticalTask.Advance ||
-                        c.Observation.History || c.Observation.ObservedTick != tick - 1 ||
+                        c.Observation.History || c.Observation.ObservedTick != tick - 1 || c.Observation.Seat != d.Seat ||
+                        !catalog.Value.TryGetById(c.Observation.UnitId, out var core) || !core.Identity.IsCommandCore ||
                         (c.Observation.Mask & IntelMask.Optical) == 0 || !d.Command.CorePosition.Equals(c.Observation.Position)))
                     throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的集火命令与当前目视不符。");
                 bool assigned = serving.TryGetValue(d.Actor, out var member);
