@@ -380,8 +380,7 @@ namespace RtsDemo.AI
                 else alternatives.Add(contact);
             }
 
-            if (target.StationaryCore(c) && (d.HomeAtRisk || d.RecalledHome ||
-                !c.AlliedOperations && AtlasSiege.HomeThreat(c)))
+            if (target.StationaryCore(c) && (d.HomeAtRisk || d.RecalledHome))
             {
                 if (front.Active != null)
                 {

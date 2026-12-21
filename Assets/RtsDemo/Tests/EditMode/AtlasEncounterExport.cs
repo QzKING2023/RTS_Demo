@@ -89,19 +89,24 @@ namespace RtsDemo.Tests
 
         const string Intel = "observed,mask,history,ix,iy,vx,vy,unit,hp,height";
 
+        internal const string InvestmentColumns = "colossusExitX,colossusExitY,travelSeconds,reserveMass,reserveEnergy,homeGuards";
+
+        internal static string Investment(in AtlasFactoryDecision d) =>
+            Invariant($"{d.ColossusExit.x:R},{d.ColossusExit.y:R},{d.TravelSeconds:R},{d.ReinforcementReserve.x:R},{d.ReinforcementReserve.y:R},{d.HomeGuards}");
+
         void Factory(EntityManager manager, Entity match)
         {
             if (!manager.HasBuffer<AtlasFactoryDecision>(match)) return;
             var options = manager.GetBuffer<AtlasFactoryOption>(match, true);
             foreach (var f in manager.GetBuffer<AtlasFactoryDecision>(match, true))
             {
-                Row("factory", "tick,seat,id,order,task,action,unit,committedMass,committedEnergy,availableMass,availableEnergy,legal,excluded,command",
-                    $"{f.Tick},{f.Seat},{f.Factory},{f.CurrentOrder},{f.Task},{f.Choice.Action},{f.Choice.Product},{f.Committed.x:R},{f.Committed.y:R},{f.Available.x:R},{f.Available.y:R},{f.CandidateCount},{f.ExcludedCount},{f.CommandIndex}");
+                Row("factory", "tick,seat,id,order,task,action,unit,committedMass,committedEnergy,availableMass,availableEnergy,legal,excluded,command," + InvestmentColumns,
+                    $"{f.Tick},{f.Seat},{f.Factory},{f.CurrentOrder},{f.Task},{f.Choice.Action},{f.Choice.Product},{f.Committed.x:R},{f.Committed.y:R},{f.Available.x:R},{f.Available.y:R},{f.CandidateCount},{f.ExcludedCount},{f.CommandIndex},{Investment(f)}");
                 for (int i = 0; i < f.CandidateCount + f.ExcludedCount; i++)
                 {
                     var option = options[f.Start + i];
-                    Row("factoryOptions", "tick,seat,id,n,action,unit,exclusion,risk,preference,utility,x,y",
-                        $"{f.Tick},{f.Seat},{f.Factory},{i},{option.Action},{option.Product},{option.Exclusion},{(byte)option.Risk},{option.Preference},{option.Utility},{option.Position.x:R},{option.Position.y:R}");
+                    Row("factoryOptions", "tick,seat,id,n,action,unit,exclusion,risk,preference,utility,x,y,tier,costMass,costEnergy",
+                        $"{f.Tick},{f.Seat},{f.Factory},{i},{option.Action},{option.Product},{option.Exclusion},{(byte)option.Risk},{option.Preference},{option.Utility},{option.Position.x:R},{option.Position.y:R},{option.Tier},{option.Cost.x:R},{option.Cost.y:R}");
                 }
             }
         }
@@ -123,16 +128,16 @@ namespace RtsDemo.Tests
         public void Tactics(EntityManager manager, Entity match, uint t, bool duel)
         {
             foreach (var o in manager.GetBuffer<AtlasTacticalOption>(match, true))
-                Row("options", "tick,seat,n,id,task,reason,eligible,route,wave,seconds,mine,mx,my,gx,gy,precise,dx,dy," + Intel,
-                    $"{t},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Route},{o.Wave},{o.TravelSeconds:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{Observation(o.Observation)}");
-            const string commands = "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy";
+                Row("options", "tick,seat,n,id,task,reason,eligible,route,wave,seconds,mine,mx,my,gx,gy,precise,dx,dy," + Intel + ",focus",
+                    $"{t},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Route},{o.Wave},{o.TravelSeconds:R},{o.HasMine},{o.Mine.x},{o.Mine.y},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{Observation(o.Observation)},{o.FocusVisibleCore}");
+            const string commands = "tick,seat,n,id,x,y,written,old,ox,oy,oldPrecise,odx,ody,goal,gx,gy,precise,dx,dy,focus,fx,fy,oldFocus,ofx,ofy";
             foreach (var d in manager.GetBuffer<AtlasTacticalDecision>(match, true))
             {
                 // 绕路时实际命令可能只到中间路点。候选目标按序号回查，不能拿实际指令覆盖。
                 var choice = d.Choice;
                 string detail = duel ? Invariant($",{d.Task},{d.Reason},{choice.Route},{choice.Wave},{Observation(choice.Observation)}") : "";
                 Row("orders", duel ? commands + ",task,reason,route,wave," + Intel : commands,
-                    $"{t},{d.Seat},{choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)}{detail}");
+                    $"{t},{d.Seat},{choice.Ordinal},{d.Actor},{d.Position.x:R},{d.Position.y:R},{d.Written},{Order(d.Previous)},{Order(d.Command)},{d.Command.FocusVisibleCore},{d.Command.CorePosition.x:R},{d.Command.CorePosition.y:R},{d.Previous.FocusVisibleCore},{d.Previous.CorePosition.x:R},{d.Previous.CorePosition.y:R}{detail}");
             }
         }
 

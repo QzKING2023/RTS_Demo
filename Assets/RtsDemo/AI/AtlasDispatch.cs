@@ -54,7 +54,12 @@ namespace RtsDemo.AI
             var d = new AtlasDispatch(c, plan);
             AtlasDefense.Assign(d);
             if (c.AlliedOperations) c.Support.Publish(d);
-            else Complete(d);
+            else
+            {
+                // 没有队友求援流程时，主力、护卫和查探队仍按同一个本土威胁判断行动。
+                d.HomeAtRisk = AtlasSiege.HomeThreat(c);
+                Complete(d);
+            }
         }
 
         internal static void Complete(AtlasDispatch d)
