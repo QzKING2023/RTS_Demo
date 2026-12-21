@@ -403,6 +403,47 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void RetoolingCarriesPaidWorkOnlyAndCannotDeliverAnUnfundedOrder()
+        {
+            var seats = new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108), CombatTestWorld.Funded(4, 13, 3) };
+            using var world = new CombatTestWorld(seats);
+            world.Place(world.Units[1], 22, 14);
+            var exit = new float2(28, 14);
+            world.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Production, ProducerId = 2, UnitId = 111, Position = exit, Progress = .5f
+            });
+            Assign(world, 1, 1);
+            world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, NewOrderId = 2, TargetUnitId = 113, ExitPosition = exit
+            });
+            world.StepEconomy();
+            Assert.That(world.Orders[1].CompletedWork, Is.EqualTo(2d / 30).Within(.00001));
+            Assert.That(world.Orders[1].InvestedMass, Is.EqualTo(.4).Within(.00001));
+            Assert.That(world.Orders[1].InvestedEnergy, Is.EqualTo(4d / 3).Within(.00001));
+            Assert.That(world.State.NextSimId, Is.EqualTo(3));
+
+            world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(new FactoryRetoolCommand
+            {
+                FactorySimId = 2, NewOrderId = 3, TargetUnitId = 111, ExitPosition = exit
+            });
+            world.StepEconomy();
+            Assert.That(world.Orders[2].CompletedWork, Is.EqualTo(4d / 30).Within(.00001));
+            Assert.That(world.Orders[2].InvestedMass, Is.EqualTo(.8).Within(.00001));
+            Assert.That(world.Orders[2].InvestedEnergy, Is.EqualTo(8d / 3).Within(.00001));
+            world.Orders.Add(new WorkOrder
+            {
+                Id = 4, Kind = WorkKind.Production, ProducerId = 1, UnitId = 106,
+                Position = world.Pose(0).Position + new float2(0, 6), Progress = 1
+            });
+            Assign(world, 0, 4);
+            world.StepEconomy();
+            Assert.That(world.Orders[3].Status, Is.EqualTo(WorkStatus.Canceled));
+            Assert.That(world.State.NextSimId, Is.EqualTo(3));
+        }
+
+        [Test]
         public void FactoryTierAndDurabilityChangeTogetherAfterTheLastPayment()
         {
             var seats = new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108), CombatTestWorld.Funded(4, 13, 3) };

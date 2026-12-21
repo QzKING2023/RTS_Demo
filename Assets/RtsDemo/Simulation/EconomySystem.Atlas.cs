@@ -62,7 +62,10 @@ namespace RtsDemo.Simulation
         {
             ref var order = ref frame.Orders.ElementAt(index);
             if (order.Status > WorkStatus.Paused) return;
-            if (order.Id == 0 || !math.all(math.isfinite(order.Position)))
+            // 维修进度表示目标当前生命比例。其余工单的已完成工作必须有实际投入。
+            bool unpaid = order.Kind != WorkKind.Repair && (order.Progress > 0 || order.CompletedWork > 0) &&
+                (order.CompletedWork <= 0 || order.InvestedMass <= 0 && order.InvestedEnergy <= 0);
+            if (order.Id == 0 || !math.all(math.isfinite(order.Position)) || unpaid)
             {
                 order.Status = WorkStatus.Canceled;
                 return;
@@ -94,8 +97,6 @@ namespace RtsDemo.Simulation
             }
             else
             {
-                if (order.CompletedWork == 0 && order.Progress > 0)
-                    order.CompletedWork = (double)order.Progress * price.BuildTime;
                 double remaining = math.max(0d, price.BuildTime - order.CompletedWork);
                 if (work + 1e-8 >= remaining)
                 {

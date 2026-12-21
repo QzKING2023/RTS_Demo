@@ -61,9 +61,8 @@ namespace RtsDemo.AI
             protected override bool Replace(FriendlyUnit actor, WorkOrder prior, UnitDefinitionBlob product, ref WorkOrder quote)
             {
                 if (!Producer(actor.Definition.Identity) || prior.Kind != WorkKind.Production ||
-                    prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production ||
-                    !c.Catalog.Value.TryGetById(prior.UnitId, out var previous)) return false;
-                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, previous, product, c.Observation.Economy.UsesEnergy).Progress;
+                    prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production) return false;
+                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, product, c.Observation.Economy.UsesEnergy).Progress;
                 return true;
             }
 
