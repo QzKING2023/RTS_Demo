@@ -10,7 +10,7 @@ namespace RtsDemo.AI
     // A seat reuses this scratch space for its factories in decision order.
     // The simulation permits an instant module change with the requested C0
     // product. A busy line can exchange paid work, but cannot start an upgrade.
-    internal sealed class AtlasFactoryPolicy
+    internal sealed partial class AtlasFactoryPolicy
     {
         readonly StrategicPlan plan;
         readonly DoctrineContext c;
@@ -34,25 +34,26 @@ namespace RtsDemo.AI
             var state = c.Factory(actor);
             bool active = CurrentOrder(actor, state, out var order);
             var task = Build(actor, state, active, order, restoringPower);
-            var choice = Choose(actor, state, order);
-            var committed = budget.Committed;
-            var available = budget.Available;
+            var decision = new AtlasFactoryDecision
+            {
+                Seat = actor.Seat, Factory = actor.Id, Tick = c.Tick, Tier = state.BaseTier, Module = state.ActiveModule,
+                CurrentOrder = active ? order.Id : 0, Committed = budget.Committed, Available = budget.Available,
+                Task = task, CandidateCount = legal.Count
+            };
+            var choice = Choose(actor, state, order, ref decision);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             int index = commands.Length;
             Submit(actor, choice);
             if (excluded == null) return;
             var options = c.Manager.GetBuffer<AtlasFactoryOption>(c.Match);
-            int start = options.Length;
+            decision.Start = options.Length;
             foreach (var option in legal) options.Add(option);
             foreach (var option in excluded) options.Add(option);
-            c.Manager.GetBuffer<AtlasFactoryDecision>(c.Match).Add(new AtlasFactoryDecision
-            {
-                Seat = actor.Seat, Factory = actor.Id, Tick = c.Tick, Tier = state.BaseTier, Module = state.ActiveModule,
-                CurrentOrder = active ? order.Id : 0, Committed = committed, Available = available,
-                Task = task, Start = start, CandidateCount = legal.Count, ExcludedCount = excluded.Count,
-                Choice = choice, CommandIndex = commands.Length > index ? index : -1,
-                Command = commands.Length > index ? commands[index] : default
-            });
+            decision.ExcludedCount = excluded.Count;
+            decision.Choice = choice;
+            decision.CommandIndex = commands.Length > index ? index : -1;
+            decision.Command = commands.Length > index ? commands[index] : default;
+            c.Manager.GetBuffer<AtlasFactoryDecision>(c.Match).Add(decision);
         }
 
         bool CurrentOrder(FriendlyUnit actor, UniversalFactoryState state, out WorkOrder order)
@@ -149,7 +150,8 @@ namespace RtsDemo.AI
 
         // Prices, committed spending and role priorities enter only after all
         // legal actions are known. Preserve catalog order for equal rankings.
-        AtlasFactoryOption Choose(FriendlyUnit actor, UniversalFactoryState state, WorkOrder order)
+        AtlasFactoryOption Choose(FriendlyUnit actor, UniversalFactoryState state, WorkOrder order,
+            ref AtlasFactoryDecision decision)
         {
             for (int i = 0; i < legal.Count; i++)
             {
@@ -161,16 +163,20 @@ namespace RtsDemo.AI
                         option.Preference = AtlasFactoryPreference.Hold;
                         break;
                     case AtlasFactoryAction.ChangeExit:
-                        option.Preference = AtlasFactoryPreference.Deliver;
+                        if (c.AtlasOpening == AtlasOpeningVersion.Encounters && option.Product == AtlasColossusRoute.Product)
+                            RankColossusExit(actor, order, ref option, ref decision);
+                        else option.Preference = AtlasFactoryPreference.Deliver;
                         break;
                     case AtlasFactoryAction.Upgrade:
                         var proposal = budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: option.Tier);
                         option.Risk = budget.FactoryRisk(proposal);
-                        if (budget.PrefersUpgrade(plan, actor, state.BaseTier, proposal) && option.Risk == AtlasFactoryRisk.None)
+                        if (c.AtlasOpening == AtlasOpeningVersion.Encounters && option.Tier == TechTier.Experimental)
+                            RankBreakthrough(actor, ref option, ref decision);
+                        else if (budget.PrefersUpgrade(plan, actor, state.BaseTier, proposal) && option.Risk == AtlasFactoryRisk.None)
                             option.Preference = AtlasFactoryPreference.Upgrade;
                         break;
                     default:
-                        RankProduction(ref option, actor, state, order);
+                        RankProduction(ref option, actor, state, order, ref decision);
                         break;
                 }
                 legal[i] = option;
@@ -187,10 +193,26 @@ namespace RtsDemo.AI
             return utility != 0 ? utility : a.Ordinal.CompareTo(b.Ordinal);
         }
 
-        void RankProduction(ref AtlasFactoryOption option, FriendlyUnit actor, UniversalFactoryState state, WorkOrder order)
+        void RankProduction(ref AtlasFactoryOption option, FriendlyUnit actor, UniversalFactoryState state, WorkOrder order,
+            ref AtlasFactoryDecision decision)
         {
             c.Catalog.Value.TryGetById(option.Product, out var product);
             option.Risk |= budget.FactoryRisk(budget.Quote(actor, product));
+            if (c.AtlasOpening == AtlasOpeningVersion.Encounters)
+            {
+                // 转产仍是合法选项，但不占用正在补兵的产线造巨像，也不丢掉已投入的巨像进度。
+                if (option.Action == AtlasFactoryAction.ChangeProduct &&
+                    (option.Product == AtlasColossusRoute.Product || order.UnitId == AtlasColossusRoute.Product))
+                {
+                    option.Risk |= AtlasFactoryRisk.AlreadyCommitted;
+                    return;
+                }
+                if (option.Product == AtlasColossusRoute.Product)
+                {
+                    RankBreakthrough(actor, ref option, ref decision);
+                    return;
+                }
+            }
             var role = product.Identity.Role;
             bool covered = role == TacticalRole.ReconSensor &&
                 c.Observation.RoleCounts[(int)role] + budget.PendingRoles[(int)role] > 0;
