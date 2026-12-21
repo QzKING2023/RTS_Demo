@@ -188,9 +188,10 @@ namespace RtsDemo.AI
             float supply = Generation.y;
             if (c.AtlasOpening.IsSupported())
             {
-                if (economy.MassStalled && !economy.EnergyStalled)
+                // 已有工单在等待库存时，发电厂也要参与同一次选择，不能在下次决策中成批复工。
+                if (!economy.EnergyStalled && (economy.MassStalled || Paused.x > 0))
                 {
-                    if (math.any(ActiveDemand > Generation)) ChangeWork(true);
+                    if (economy.MassStalled && math.any(ActiveDemand > Generation)) ChangeWork(true);
                     return;
                 }
                 // A queued generator produces nothing. With no source to recharge it,

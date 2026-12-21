@@ -307,6 +307,41 @@ namespace RtsDemo.Tests
                 Is.EqualTo(276).Within(.003));
         }
 
+        [Test]
+        public void AGeneratorTakesPriorityOverStorageAndOnlyOneGeneratorRestarts()
+        {
+            var home = CombatTestWorld.Funded(0, 1, 3, 175, 106, 106, 106, 171);
+            home.StartingMass = .1f;
+            using var w = new CombatTestWorld(new[] { home, CombatTestWorld.Funded(4, 14, 3) });
+            w.Place(w.Units[4], 38, 14);
+            for (int i = 1; i <= 3; i++)
+            {
+                w.Place(w.Units[i], 14, 6 + i * 4);
+                w.Orders.Add(new WorkOrder
+                {
+                    Id = (uint)i, Kind = WorkKind.Construction, UnitId = i == 1 ? (ushort)172 : (ushort)109,
+                    ProducerId = (uint)i + 1, Position = new float2(18, 6 + i * 4)
+                });
+                StreamingEconomyTests.Assign(w, i, (uint)i);
+            }
+            w.StepEconomy(15);
+            Assert.That(w.Economy[0].MassStalled, Is.True);
+            Assert.That(w.Economy[0].EnergyStalled, Is.False);
+            float storage = w.Orders[0].InvestedMass;
+            float plant = w.Orders[1].InvestedMass;
+            w.Economy.ElementAt(0).MassStored = 29;
+            w.EnableAi(42, 0);
+            w.StepAiFull();
+            Assert.That(w.Orders[1].InvestedMass, Is.GreaterThan(plant));
+            w.StepEconomy(14);
+            w.StepAiFull();
+            Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(w.Orders[0].InvestedMass, Is.EqualTo(storage));
+            Assert.That(w.Orders[1].Status, Is.EqualTo(WorkStatus.Active));
+            Assert.That(w.Orders[2].Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(w.Orders[2].InvestedMass, Is.EqualTo(plant));
+        }
+
         [TestCase(Faction.Atlas, 3)]
         [TestCase(Faction.Lattice, 6)]
         public void RecoveryBuildsEnoughGenerationBeforeResumingInterruptedProduction(Faction faction, int added)
