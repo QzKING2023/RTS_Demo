@@ -80,13 +80,10 @@ namespace RtsDemo.Presentation
                 var command = manager.GetComponentData<LandOrder>(entity);
                 if (!command.FocusVisibleCore || math.any(command.CorePosition != new float2(row.X, row.Z))) continue;
                 var weapon = manager.GetComponentData<WeaponState>(entity);
-                // 开局核心编号与 Seats 顺序在构造函数中逐一核过。只有本刻重新装填并实际瞄准
-                // 集火位置上的敌方核心才记录开火。炮弹是否被拦截、伤害归属均不能从这里推断。
+                // 只记录本刻实际开火、瞄准集火位置上的敌方已建成核心的事件。
                 if (reload == 0 || weapon.NextFireTick != Tick + reload ||
-                    weapon.TargetId == 0 || weapon.TargetId > Seats.Length) continue;
-                var target = Seats[(int)weapon.TargetId - 1];
-                if (target.Team == team || !manager.HasComponent<UnitPose>(target.Core) ||
-                    math.any(manager.GetComponentData<UnitPose>(target.Core).Position != command.CorePosition)) continue;
+                    !liveCores.TryGetValue(weapon.TargetId, out var target) || target.team == team ||
+                    math.any(target.position != command.CorePosition)) continue;
                 if (row.Fires++ == 0)
                 {
                     row.FirstFire = Tick;

@@ -211,6 +211,7 @@
                                 <ui:Label text="SHIELD BLK" class="ledger-hdr-cell ledger-col-shield ledger-cat-exchange" />
                                 <ui:Label text="K/L RATIO" class="ledger-hdr-cell ledger-col-kl ledger-cat-exchange" />
                                 <ui:Label text="MASS ACQ (RCL)" class="ledger-hdr-cell ledger-col-mass ledger-cat-economy" />
+                                <ui:Label text="CORE / MINE / FAB" class="ledger-hdr-cell ledger-col-sources ledger-cat-economy" />
                                 <ui:Label text="LOSS (RT/OVF)" class="ledger-hdr-cell ledger-col-loss ledger-cat-economy" />
                                 <ui:Label text="ENERGY GEN" class="ledger-hdr-cell ledger-col-energy ledger-cat-economy" />
                                 <ui:Label text="STALL / DEGEN" class="ledger-hdr-cell ledger-col-stall ledger-cat-economy" />

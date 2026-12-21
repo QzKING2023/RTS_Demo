@@ -1225,6 +1225,16 @@
     border-left-color: var(--palette-ui-border-subtle);
 }
 
+.ledger-col-sources {
+    display: none;
+    flex-grow: 1.75;
+    flex-basis: 174px;
+}
+
+.ledger-table--cat-economy .ledger-col-sources {
+    display: flex;
+}
+
 .ledger-col-loss {
     flex-grow: 1.25;
     flex-basis: 108px;

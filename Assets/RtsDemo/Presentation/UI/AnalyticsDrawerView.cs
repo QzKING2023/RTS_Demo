@@ -298,6 +298,7 @@ namespace RtsDemo.Presentation.UI
                 var kl = CreateCell($"ledger-row-{i}-kl", "ledger-col-kl", "ledger-cat-exchange", "ledger-cell--primary");
 
                 var mass = CreateCell($"ledger-row-{i}-mass", "ledger-col-mass", "ledger-cat-economy", "ledger-cell--mass");
+                var sources = CreateCell($"ledger-row-{i}-sources", "ledger-col-sources", "ledger-cat-economy", "ledger-cell--mass");
                 var loss = CreateCell($"ledger-row-{i}-loss", "ledger-col-loss", "ledger-cat-economy", null);
                 var energy = CreateCell($"ledger-row-{i}-energy", "ledger-col-energy", "ledger-cat-economy", "ledger-cell--energy");
                 var stall = CreateCell($"ledger-row-{i}-stall", "ledger-col-stall", "ledger-cat-economy", null);
@@ -312,6 +313,7 @@ namespace RtsDemo.Presentation.UI
                 row.Add(shield);
                 row.Add(kl);
                 row.Add(mass);
+                row.Add(sources);
                 row.Add(loss);
                 row.Add(energy);
                 row.Add(stall);
@@ -333,6 +335,7 @@ namespace RtsDemo.Presentation.UI
                     ShieldLabel = shield,
                     KlLabel = kl,
                     MassLabel = mass,
+                    SourcesLabel = sources,
                     LossLabel = loss,
                     EnergyLabel = energy,
                     StallLabel = stall,
@@ -496,6 +499,9 @@ namespace RtsDemo.Presentation.UI
                 string totalMass = SpectatorFormatters.FormatMass(econ.TotalMassAcquired);
                 string reclaimed = SpectatorFormatters.FormatMass(econ.TotalMassReclaimed);
                 row.MassLabel.text = FormattableString.Invariant($"{totalMass} ({reclaimed})");
+                row.SourcesLabel.text = expandedEconomy && seat.Faction == Faction.Atlas
+                    ? $"{SpectatorFormatters.FormatMass(econ.TotalCoreMass)} / {SpectatorFormatters.FormatMass(econ.TotalMassMined)} / {SpectatorFormatters.FormatMass(econ.TotalMassFabricated)}"
+                    : "—";
 
                 string totalLoss = SpectatorFormatters.FormatMass(econ.TotalMassRetoolAndOverflowLoss);
                 row.LossLabel.text = expandedEconomy
@@ -731,6 +737,7 @@ namespace RtsDemo.Presentation.UI
             public Label ShieldLabel;
             public Label KlLabel;
             public Label MassLabel;
+            public Label SourcesLabel;
             public Label LossLabel;
             public Label EnergyLabel;
             public Label StallLabel;

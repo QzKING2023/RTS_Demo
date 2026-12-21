@@ -28,11 +28,13 @@ namespace RtsDemo.Presentation
         public sealed class Seat
         {
             internal Entity Core;
+            internal uint FocusId;
             public int Index, Team, Unit, LiveCores, Built, Killed, Lost;
             public string Faction;
             public uint Id, FirstIncome, OpeningHit, FirstDamage, FirstLoss, Eliminated, WreckTick;
             public float X, Z, InitialMass, InitialEnergy;
-            public double Mined, Damage;
+            public double Mined, Damage, CoreMass, CoreEnergy, Fabricated, Reclaimed, MassOverflow, EnergyOverflow;
+            public float EngineerX, EngineerZ;
             public List<CoreSample> Health = new();
             public uint MassStallTicks, EnergyStallTicks;
             public int ExperimentalBuilt;
@@ -44,6 +46,9 @@ namespace RtsDemo.Presentation
         readonly EntityManager manager;
         readonly Entity match;
         readonly Dictionary<Entity, float> openingHealth = new();
+        readonly Dictionary<uint, (int team, float2 position)> liveCores = new();
+        readonly double[] coreHealth = new double[MatchLaunchConfig.SeatCount];
+        readonly int[] coreCount = new int[MatchLaunchConfig.SeatCount];
         public string Match, Scenario, Map, Opening;
         public string Revision;
         public int SeatsPerTeam, SupportVersion;
@@ -66,7 +71,8 @@ namespace RtsDemo.Presentation
             SeatsPerTeam = config.SeatsPerTeam;
             Seats = new Seat[2 * SeatsPerTeam];
             SupportVersion = SeatsPerTeam == 1 ? 0 : AtlasSupport.Version;
-            Revision = SeatsPerTeam == 1 ? MatchLaunchConfig.AtlasDuelRevision : $"encounters-allies-v{SupportVersion}";
+            Revision = SeatsPerTeam == 1 ? MatchLaunchConfig.AtlasDuelRevision :
+                $"{MatchLaunchConfig.AtlasDuelRevision}-allies-v{SupportVersion}";
             var start = manager.GetComponentData<MatchState>(match);
             var controlled = manager.GetBuffer<AiControlledSeat>(match, true);
             if (!config.Validate(out _) || config.Seed != Seed || config.AtlasOpening != opening ||
@@ -74,7 +80,8 @@ namespace RtsDemo.Presentation
                 !config.Elevations.Equals(MapElevations.Default) ||
                 !MapPresetSpec.TryGetCompetitiveDefinition(config.MapPreset, out var original) ||
                 original.SeatsPerTeam != SeatsPerTeam ||
-                start.Tick != 0 || start.Finished || start.WinningTeam != -1 || start.NextSimId != Seats.Length ||
+                start.Tick != 0 || start.Seed != Seed || start.Finished || start.WinningTeam != -1 ||
+                start.NextSimId != 2 * Seats.Length ||
                 start.NextShotId != 0 || controlled.Length != Seats.Length ||
                 manager.HasComponent<LargeMatchMacroConfig>(match) ||
                 manager.GetBuffer<AiDoctrineEvent>(match, true).Length != 0)
@@ -95,7 +102,8 @@ namespace RtsDemo.Presentation
             CheckMap(ref map, original.BuildBlueprint());
             using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<SimId>());
             using var units = query.ToEntityArray(Allocator.Temp);
-            if (units.Length != Seats.Length) throw new InvalidOperationException("开局实体数与参战席位不符。");
+            if (units.Length != 2 * Seats.Length) throw new InvalidOperationException("开局实体数与参战席位不符。");
+            var engineers = new float2?[Seats.Length];
             foreach (var entity in units)
             {
                 var owner = manager.GetComponentData<UnitSeatTeam>(entity);
@@ -104,15 +112,25 @@ namespace RtsDemo.Presentation
                 uint id = manager.GetComponentData<SimId>(entity).Value;
                 int slot = owner.SeatIndex % 4;
                 int index = owner.TeamIndex * SeatsPerTeam + slot;
-                if (!identity.IsCommandCore || identity.UnitId != 101 || identity.Faction != Faction.Atlas ||
+                if (identity.Faction != Faction.Atlas || identity.Tier != TechTier.T1 ||
                     owner.TeamIndex > 1 || owner.SeatIndex / 4 != owner.TeamIndex || slot >= SeatsPerTeam ||
-                    Seats[index] != null || id != index + 1 || controlled[index].SeatIndex != owner.SeatIndex ||
-                    math.any(position != ((float2)original.SeatAnchors[slot].ForTeam(owner.TeamIndex) + .5f) * map.CellSize))
+                    controlled[index].SeatIndex != owner.SeatIndex)
+                    throw new InvalidOperationException("开局席位、阵营或阶梯有误。");
+                if (identity.UnitId == 106 && identity.IsAmphibious && !identity.IsCommandCore && !identity.IsStructure &&
+                    id == 2 * index + 2 && !engineers[index].HasValue &&
+                    manager.GetComponentData<Health>(entity).Current == 140)
+                {
+                    engineers[index] = position;
+                    continue;
+                }
+                float2 anchor = ((float2)original.SeatAnchors[slot].ForTeam(owner.TeamIndex) + .5f) * map.CellSize;
+                if (!identity.IsCommandCore || identity.UnitId != 175 || !identity.IsStructure ||
+                    Seats[index] != null || id != 2 * index + 1 || math.distancesq(position, anchor) > .000001f)
                     throw new InvalidOperationException("开局席位或指挥核心有误。");
                 Seats[index] = new Seat
                 {
                     Index = owner.SeatIndex, Team = owner.TeamIndex, Faction = identity.Faction.ToString(),
-                    Core = entity, Id = id, Unit = identity.UnitId,
+                    Id = id, Unit = identity.UnitId,
                     X = position.x, Z = position.y
                 };
             }
@@ -121,7 +139,12 @@ namespace RtsDemo.Presentation
             for (int slot = 0; slot < SeatsPerTeam; slot++)
             for (int team = 0; team < 2; team++)
             {
-                var seat = Seats[team * SeatsPerTeam + slot];
+                int index = team * SeatsPerTeam + slot;
+                var seat = Seats[index];
+                if (seat == null || engineers[index] is not { } worker)
+                    throw new InvalidOperationException("开局缺少普通核心基地或两栖工程兵。");
+                seat.EngineerX = worker.x;
+                seat.EngineerZ = worker.y;
                 Add((int2)math.floor(new float2(seat.X, seat.Z) / map.CellSize));
             }
             for (int i = 0; i < map.MassDeposits.Length; i++) Add(map.MassDeposits[i]);
@@ -154,7 +177,8 @@ namespace RtsDemo.Presentation
                 var b = Seats[i];
                 if (a.Index != b.Index || a.Team != b.Team || a.Faction != b.Faction || a.Id != b.Id ||
                     a.Unit != b.Unit || a.X != b.X || a.Z != b.Z || a.InitialMass != b.InitialMass ||
-                    a.InitialEnergy != b.InitialEnergy || a.Health[0].Health != b.Health[0].Health)
+                    a.InitialEnergy != b.InitialEnergy || a.Health[0].Health != b.Health[0].Health ||
+                    a.EngineerX != b.EngineerX || a.EngineerZ != b.EngineerZ)
                     throw new InvalidOperationException($"重开改变了 S{a.Index + 1} 的开局。");
             }
         }
@@ -188,9 +212,51 @@ namespace RtsDemo.Presentation
             if (Tick == 60 * MatchState.TickRate) openingHealth.Clear();
         }
 
+        // 只在内部复核时汇总真正建成的核心。开局基地可以先于其余核心被摧毁。
+        void ReadCores()
+        {
+            liveCores.Clear();
+            Array.Clear(coreHealth, 0, coreHealth.Length);
+            Array.Clear(coreCount, 0, coreCount.Length);
+            foreach (var seat in Seats)
+            {
+                seat.Core = Entity.Null;
+                seat.FocusId = uint.MaxValue;
+            }
+            using var query = manager.CreateEntityQuery(typeof(AtlasBuilding), typeof(UnitIdentity), typeof(Health));
+            using var buildings = query.ToEntityArray(Allocator.Temp);
+            foreach (var entity in buildings)
+            {
+                if (!manager.GetComponentData<UnitIdentity>(entity).IsCommandCore ||
+                    manager.GetComponentData<AtlasBuilding>(entity).IsSite) continue;
+                var owner = manager.GetComponentData<UnitSeatTeam>(entity);
+                float hp = manager.GetComponentData<Health>(entity).Current;
+                if (!(hp > 0)) continue;
+                coreHealth[owner.SeatIndex] += hp;
+                coreCount[owner.SeatIndex]++;
+                uint id = manager.GetComponentData<SimId>(entity).Value;
+                liveCores.Add(id, (owner.TeamIndex, manager.GetComponentData<UnitPose>(entity).Position));
+                var seat = Owner(owner.SeatIndex);
+                if (id >= seat.FocusId) continue;
+                seat.FocusId = id;
+                seat.Core = entity;
+            }
+        }
+
+        bool HasWreck(uint lastCoreId)
+        {
+            if (lastCoreId == 0) return false;
+            using var query = manager.CreateEntityQuery(typeof(Wreckage), typeof(SimId));
+            using var wrecks = query.ToComponentDataArray<SimId>(Allocator.Temp);
+            foreach (var id in wrecks)
+                if (id.Value == lastCoreId) return true;
+            return false;
+        }
+
         void Sample(MatchState state)
         {
             Tick = state.Tick;
+            ReadCores();
             if (SeatsPerTeam > 1) ObserveOpeningHits();
             Shots = state.NextShotId;
             Finished = state.Finished;
@@ -215,7 +281,13 @@ namespace RtsDemo.Presentation
                     seat.InitialMass = economy.MassStored;
                     seat.InitialEnergy = economy.EnergyStored;
                 }
-                seat.Mined = economy.TotalMassGenerated;
+                seat.Mined = economy.TotalMassMined;
+                seat.CoreMass = economy.TotalCoreMass;
+                seat.CoreEnergy = economy.TotalCoreEnergy;
+                seat.Fabricated = economy.TotalMassFabricated;
+                seat.Reclaimed = economy.TotalMassReclaimed;
+                seat.MassOverflow = economy.TotalMassOverflowLoss;
+                seat.EnergyOverflow = economy.TotalEnergyOverflowLoss;
                 seat.MassStallTicks = economy.MassStallTicks;
                 seat.EnergyStallTicks = economy.EnergyStallTicks;
                 seat.ExperimentalBuilt = ledger.Experimental.Built;
@@ -228,21 +300,23 @@ namespace RtsDemo.Presentation
                 if (seat.FirstIncome == 0 && seat.Mined > 0) seat.FirstIncome = Tick;
                 if (seat.FirstDamage == 0 && seat.Damage > 0) seat.FirstDamage = Tick;
                 if (seat.FirstLoss == 0 && seat.Lost > 0) seat.FirstLoss = Tick;
-                float hp = manager.Exists(seat.Core) && manager.HasComponent<Health>(seat.Core)
-                    ? manager.GetComponentData<Health>(seat.Core).Current : 0;
-                if (Tick == 0 && (seat.InitialMass != 210 || seat.InitialEnergy != 720 || hp != 2240 ||
+                float hp = (float)coreHealth[seat.Index];
+                if (coreCount[seat.Index] != seat.LiveCores)
+                    throw new InvalidOperationException("已建成核心数量与席位存亡记录不符。");
+                if (Tick == 0 && (seat.InitialMass != 210 || seat.InitialEnergy != 720 || hp != 3200 ||
+                    economy.MassStorageCap != 210 || economy.EnergyStorageCap != 720 ||
                     seat.Mined != 0 || seat.Built != 0 || seat.Killed != 0 || seat.Lost != 0 || seat.Damage != 0))
                     throw new InvalidOperationException("开局资源、核心生命或战报初值错误。");
                 if (seat.Eliminated == 0)
                 {
-                    if (seat.WreckTick != 0 || seat.LiveCores != 1 || !(hp > 0))
+                    if (seat.WreckTick != 0 || seat.LiveCores <= 0 || !(hp > 0))
                         throw new InvalidOperationException("存活席位的核心状态错误。");
                     alive |= 1 << seat.Team;
                 }
                 else
                 {
                     // 残骸可以被回收，必须在出局当刻核对，不能只在整队战败时查找。
-                    if (seat.Eliminated == Tick && manager.HasComponent<Wreckage>(seat.Core))
+                    if (seat.Eliminated == Tick && HasWreck(status.LastCoreId))
                     {
                         seat.WreckTick = Tick;
                         defeated |= 1 << seat.Team;

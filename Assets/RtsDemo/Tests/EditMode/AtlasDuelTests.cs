@@ -170,7 +170,7 @@ namespace RtsDemo.Tests
             Assert.That(record.Finished, Is.True);
             Assert.That(record.Winner, Is.EqualTo(1));
             Assert.That(record.Seats.Select(s => s.Eliminated), Is.EqualTo(new uint[] { 1, 3, 4, 0, 0, 2 }));
-            Assert.That(record.Seats[0].Health.Select(s => s.Health), Is.EqualTo(new float[] { 2240, 0, 0 }));
+            Assert.That(record.Seats[0].Health.Select(s => s.Health), Is.EqualTo(new float[] { 3200, 0, 0 }));
         }
 
         [Test]
@@ -284,9 +284,11 @@ namespace RtsDemo.Tests
                 Assert.That(seat.Anchor, Is.EqualTo(map.SeatAnchors[0].ForTeam(seat.TeamIndex)));
                 Assert.That(seat.StartingMass, Is.EqualTo(210));
                 Assert.That(seat.StartingEnergy, Is.EqualTo(720));
-                Assert.That(seat.Loadout, Has.Length.EqualTo(1));
-                Assert.That(seat.Loadout[0].UnitId, Is.EqualTo(101));
+                Assert.That(seat.Loadout, Has.Length.EqualTo(2));
+                Assert.That(seat.Loadout[0].UnitId, Is.EqualTo(175));
                 Assert.That(seat.Loadout[0].Count, Is.EqualTo(1));
+                Assert.That(seat.Loadout[1].UnitId, Is.EqualTo(106));
+                Assert.That(seat.Loadout[1].Count, Is.EqualTo(1));
             }
         }
     }

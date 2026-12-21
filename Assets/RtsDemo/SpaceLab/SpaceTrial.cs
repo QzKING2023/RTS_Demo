@@ -87,13 +87,14 @@ namespace RtsDemo.SpaceLab
                 Start = ramp ? new int2(6, 4) : scenario == LabCase.Shoal ? new int2(1, 0) : DiveChannel.Start;
                 Goal = ramp ? new int2(10, 4) : coast ? new int2(14, 1) :
                     scenario == LabCase.Shoal ? new int2(5, 0) : DiveChannel.Goal;
-                ushort[] roster = ramp ? new ushort[] { 101 } : coast ? new ushort[] { 101, 105, 121 } : new ushort[] { 101, 104 };
+                // 实验目标先入场，保证起点不被新基地挤走。坡道由能实际移动的两栖工程兵通过。
+                ushort[] roster = ramp ? new ushort[] { 106, 175 } : coast ? new ushort[] { 105, 121, 175 } : new ushort[] { 104, 175 };
                 if (Encounter)
                 {
                     bool air = scenario == LabCase.AirPair;
                     ushort first = (ushort)(air ? 105 : 104);
                     ushort second = options.HasFlag(LabOptions.Same) ? first : (ushort)(air ? 121 : 120);
-                    roster = new ushort[] { 101, first, second, 108 };
+                    roster = new ushort[] { first, second, 108, 175 };
                     Goal = new int2(6, 3);
                     Start = Spawn ? Goal : new int2(5, 3);
                 }
@@ -112,8 +113,8 @@ namespace RtsDemo.SpaceLab
                 foreach (var unit in units)
                 {
                     uint id = manager.GetComponentData<SimId>(unit).Value;
-                    if (id == (ramp ? 1 : 2)) subject = unit;
-                    if ((coast || Encounter) && id == 3) partner = unit;
+                    if (id == 1) subject = unit;
+                    if ((coast || Encounter) && id == 2) partner = unit;
                 }
                 definition = Definition(subject);
                 if (HasPartner) other = Definition(partner);
