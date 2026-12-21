@@ -364,8 +364,12 @@ namespace RtsDemo.AI
                         }
                         contact.Health=row.Health.Current;
                         contact.Elevation=row.Pose.Elevation;
-                        var def = c.Catalog.Value.GetByIndex(id.CatalogIndex);
-                        def.Identity = id;
+                        contact.Optical = new OpticalUnit
+                        {
+                            Identity = id, CoreForm = row.Building.CoreForm, FlightPhase = row.Building.FlightPhase,
+                            IsSite = row.Building.IsSite
+                        };
+                        var def = contact.Optical.Definition(c);
                         if (row.HasMother) def.ChassisRadius = MotherMassRules.Radius(row.Health.Current);
                         contact.Occupancy = new UnitOccupancy(def, new UnitPose
                             { Position = echo.Position, Elevation = contact.Elevation });

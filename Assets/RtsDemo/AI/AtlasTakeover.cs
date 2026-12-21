@@ -120,8 +120,7 @@ namespace RtsDemo.AI
             var c = d.Context;
             foreach (var contact in d.Contacts)
             {
-                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
-                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage < unit.Health) continue;
+                if (!contact.TryTarget(c, out var enemy) || enemy.Weapon.Damage < unit.Health) continue;
                 var pose = new UnitPose { Position = contact.Position, Elevation = contact.Elevation };
                 if (LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, enemy, pose,
                     unit.Definition, unit.Pose, contact.Mask)) return true;
@@ -143,8 +142,7 @@ namespace RtsDemo.AI
             float nearest = float.PositiveInfinity;
             foreach (var contact in observer.Contacts)
             {
-                if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
-                    !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) || enemy.Weapon.Damage <= 0) continue;
+                if (!contact.TryTarget(c, out var enemy) || enemy.Weapon.Damage <= 0) continue;
                 float distance = math.distance(contact.Position, call.Site);
                 if (distance >= nearest || distance > enemy.Weapon.Range + AtlasSupportRoutes.Radius * c.Map.Value.CellSize)
                     continue;

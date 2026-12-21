@@ -30,8 +30,9 @@ namespace RtsDemo.AI
             Memory = c.Observation.Influence.Tactics;
             foreach (var unit in c.Allies)
             {
-                if (unit.Seat != c.Seat.SeatIndex || unit.Definition.Combat.MoveSpeed <= 0 ||
-                    unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition)) continue;
+                if (unit.Seat != c.Seat.SeatIndex || unit.IsSite || unit.Definition.Combat.MoveSpeed <= 0 ||
+                    unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition) ||
+                    c.Manager.HasComponent<FactoryEgress>(unit.Entity)) continue;
                 Members.Add(unit);
                 available.Add(unit.Id);
             }

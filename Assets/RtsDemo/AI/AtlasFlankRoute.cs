@@ -97,7 +97,7 @@ namespace RtsDemo.AI
                 float radius = 5 * c.Map.Value.CellSize;
                 if ((contact.Mask & IntelMask.Optical) != 0)
                 {
-                    if (!c.Catalog.Value.TryGetById(contact.UnitId, out var enemy) ||
+                    if (!contact.TryTarget(c, out var enemy) ||
                         !LandCombatSystem.IsCandidate(enemy, scout.Definition, 0, contact.Mask)) continue;
                     radius = enemy.Weapon.Range + c.Map.Value.CellSize;
                 }

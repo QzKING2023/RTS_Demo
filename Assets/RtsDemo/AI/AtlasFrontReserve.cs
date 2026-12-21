@@ -120,7 +120,7 @@ namespace RtsDemo.AI
             {
                 var site = c.Cell(target.Position);
                 if (progress.Paused(site, c.Tick) ||
-                    !c.Catalog.Value.TryGetById(target.UnitId, out var enemy)) continue;
+                    !target.TryTarget(c, out var enemy)) continue;
                 bool same = previous.HasValue && math.all(previous.Value == site);
                 var candidates = new List<Pursuer>();
                 for (int i = 0; i < reserve.Count; i++)
@@ -200,8 +200,7 @@ namespace RtsDemo.AI
             var c = d.Context;
             var front = d.Memory.Front;
             if (d.HomeAtRisk || front.Active is not { } wave || wave.Started == c.Tick ||
-                (target.Mask & IntelMask.Optical) == 0 || target.Health <= 0 ||
-                !c.Catalog.Value.TryGetById(target.UnitId, out var enemy)) return;
+                !target.TryTarget(c, out var enemy)) return;
             bool departing = d.Memory.ReinforcedWave != wave.Number;
             if (departing && !wave.Engaged && (wave.Progress < c.Map.Value.CellSize ||
                 c.Tick - wave.LastProgress >= 2 * MatchState.TickRate)) return;

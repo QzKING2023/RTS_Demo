@@ -123,11 +123,18 @@ namespace RtsDemo.AI
 
     internal static class AtlasVanguard
     {
+        // 侦察车尚未出厂或已损失时，派一名空闲成员探路。目视发现敌人后交还作战调度。
+        internal static bool NeedsSubstitute(AtlasDispatch d) =>
+            d.Plan.Objective == AiObjectiveKind.Scout && !d.OpponentEliminated && !d.HomeAtRisk && !d.RecalledHome &&
+            d.Memory.Front.Active == null && d.Memory.Assault.Paused == null &&
+            !d.Members.Exists(u => u.Definition.Identity.Role == TacticalRole.ReconSensor);
+
         internal static void Assign(AtlasDispatch d)
         {
             var c = d.Context;
             var scout = d.Members.Find(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role == TacticalRole.ReconSensor);
+            if (scout.Id == 0 && !d.CheckingSite && NeedsSubstitute(d)) scout = d.Members.Find(d.Available);
             d.Memory.Front.Scout = scout.Id;
             if (scout.Id == 0)
             {
@@ -187,7 +194,7 @@ namespace RtsDemo.AI
         {
             float sight = scout.Definition.Combat.OpticalRange;
             var away = scout.Pose.Position - target.Position;
-            if (!c.Catalog.Value.TryGetById(target.UnitId, out var enemy) || enemy.Weapon.Range >= sight ||
+            if (!target.TryTarget(c, out var enemy) || enemy.Weapon.Range >= sight ||
                 !LandCombatSystem.IsCandidate(enemy, scout.Definition, math.lengthsq(away), IntelMask.Optical))
                 return null;
             var point = target.Position + math.normalizesafe(away) * ((sight + enemy.Weapon.Range) * .5f);

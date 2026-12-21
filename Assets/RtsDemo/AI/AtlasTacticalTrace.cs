@@ -32,6 +32,7 @@ namespace RtsDemo.AI
         public bool History;
         public ushort UnitId;
         public float Health, Elevation;
+        internal OpticalUnit Optical;
 
         internal static AtlasTacticalObservation From(DoctrineContext c, Contact contact)
         {
@@ -42,7 +43,8 @@ namespace RtsDemo.AI
             };
             if ((observed.Mask & IntelMask.Optical) != 0)
             {
-                observed.UnitId = c.Catalog.Value.GetByIndex(contact.CatalogIndex).Identity.UnitId;
+                observed.Optical = contact.Optical;
+                observed.UnitId = contact.Optical.Identity.UnitId;
                 observed.Health = contact.Health;
                 observed.Elevation = contact.Elevation;
             }
@@ -51,12 +53,20 @@ namespace RtsDemo.AI
 
         internal readonly bool StationaryCore(DoctrineContext c) => TryCore(c, out _);
 
+        internal readonly bool TryTarget(DoctrineContext c, out UnitDefinitionBlob target)
+        {
+            target = default;
+            if (History || ObservedTick != c.Tick - 1 || (Mask & IntelMask.Optical) == 0 ||
+                Health <= 0 || Optical.Identity.UnitId == 0) return false;
+            target = Optical.Definition(c);
+            return true;
+        }
+
         internal readonly bool TryStronghold(DoctrineContext c, out UnitDefinitionBlob site)
         {
             site = default;
-            return !History && ObservedTick == c.Tick - 1 && Seat == c.Seat.SeatIndex &&
-                (Mask & IntelMask.Optical) != 0 && Health > 0 && math.lengthsq(Velocity) <= .0001f &&
-                c.Catalog.Value.TryGetById(UnitId, out site) &&
+            return Seat == c.Seat.SeatIndex && math.lengthsq(Velocity) <= .0001f &&
+                TryTarget(c, out site) &&
                 (site.Identity.IsCommandCore || site.Identity.IsUniversalFactory);
         }
 

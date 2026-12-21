@@ -6,10 +6,42 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
+    // 目视时只留可见形态。建筑的实际造价、工单、目的地和起降剩余时间都不进入敌方观测。
+    internal struct OpticalUnit
+    {
+        internal UnitIdentity Identity;
+        internal AtlasCoreForm CoreForm;
+        internal AtlasFlightPhase FlightPhase;
+        internal bool IsSite;
+
+        internal readonly UnitDefinitionBlob Definition(DoctrineContext c)
+        {
+            var def = c.Catalog.Value.GetByIndex(Identity.CatalogIndex);
+            def.Identity = Identity;
+            if (Identity.Faction != Faction.Atlas) return def;
+            if (Identity.IsStructure)
+            {
+                var building = new AtlasBuilding { CoreForm = CoreForm, FlightPhase = FlightPhase };
+                building.Apply(ref def, Identity);
+                if (IsSite)
+                {
+                    def.Weapon = default;
+                    def.Combat.MoveSpeed = 0;
+                }
+            }
+            else if (AtlasBuilding.IsEngineer(Identity.UnitId))
+                def.Space.Band = Identity.Domain == CombatDomain.SeaSurface ? HeightBand.SeaSurface : HeightBand.Ground;
+            else if (Identity.WalksOnSeabed)
+                def.Space.Band = Identity.Domain == CombatDomain.Submerged ? HeightBand.Shallow : HeightBand.Ground;
+            return def;
+        }
+    }
+
     public struct Contact
     {
         public IntelEcho Echo;
         internal int CatalogIndex;
+        internal OpticalUnit Optical;
         internal UnitOccupancy Occupancy;
         public ElevationTier Terrain;
         public CombatDomain Domain;
@@ -25,8 +57,9 @@ namespace RtsDemo.AI
             if(order!=0) return order;
             order=((byte)a.Domain,(byte)a.Role,(byte)a.Tier,a.Structure,a.Core,a.Shield)
                 .CompareTo(((byte)b.Domain,(byte)b.Role,(byte)b.Tier,b.Structure,b.Core,b.Shield));
-            return order!=0 ? order : ((byte)a.Terrain,a.Health,a.Elevation)
-                .CompareTo(((byte)b.Terrain,b.Health,b.Elevation));
+            return order!=0 ? order : ((byte)a.Terrain,a.Health,a.Elevation,a.Optical.Identity.UnitId,
+                a.Optical.IsSite,a.Optical.CoreForm,a.Optical.FlightPhase).CompareTo(((byte)b.Terrain,b.Health,b.Elevation,
+                b.Optical.Identity.UnitId,b.Optical.IsSite,b.Optical.CoreForm,b.Optical.FlightPhase));
         }
     }
 
