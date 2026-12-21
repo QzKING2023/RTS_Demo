@@ -1,0 +1,386 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using RtsDemo.Units;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace RtsDemo.Tests
+{
+    public class AtlasBreakthroughTests
+    {
+        // 交火运河原图的局部防线。甲队核心西侧的护盾能覆盖从西方落下的炮弹，
+        // 东侧留有射界。对照只把两辆机动火炮从西侧换到东侧。
+        sealed class Canal : IDisposable
+        {
+            static readonly int2[] Mines =
+            {
+                new(111, 78), new(111, 68), new(102, 73), new(92, 70), new(88, 84),
+                new(110, 52), new(99, 51), new(99, 43), new(89, 47), new(80, 73)
+            };
+
+            public readonly CombatTestWorld Game;
+            public readonly AtlasSettlementObserver Settlement = new();
+            public AtlasSeatTimeline Seat => Settlement.Seats[6];
+            public readonly Entity Factory, Home, Scout;
+            public readonly uint FactoryId, RearFactoryId;
+            public readonly HashSet<uint> Guns = new();
+            public readonly List<ProjectileEvidence> Fire = new();
+            public readonly List<AtlasTacticalDecision> Tasks = new();
+            public uint Tick => Game.State.Tick;
+            public Entity Core => Game.Units[0];
+            public float Health => Game.Manager.HasComponent<Health>(Core) ?
+                Game.Manager.GetComponentData<Health>(Core).Current : 0;
+            public uint Id(Entity entity) => Game.Manager.GetComponentData<SimId>(entity).Value;
+
+            public Canal(bool openSide = false, bool distantFactory = false)
+            {
+                var defence = new ushort[] { 101 }.Concat(Enumerable.Repeat((ushort)110, 8))
+                    .Concat(Enumerable.Repeat((ushort)109, 8)).ToArray();
+                var force = new ushort[] { 101, 113, 115, 115, 108, 108, 111, 111, 111, 111, 106 }
+                    .Concat(Enumerable.Repeat((ushort)107, Mines.Length))
+                    .Concat(Enumerable.Repeat((ushort)109, 16)).ToArray();
+                var attacker = CombatTestWorld.Funded(6, 108, 73, force);
+                // 模拟成熟基地的库存。沿用普通席位的基础仓容，额外仓容由场上矿电设施提供。
+                attacker.StartingMass = 1210;
+                attacker.StartingEnergy = 2640;
+                var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3);
+                Game = new CombatTestWorld(map.BuildBlueprint(), new MatchSetup { Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 15, 73, defence),
+                    CombatTestWorld.Funded(1, 28, 42, 101),
+                    CombatTestWorld.Funded(2, 15, 16, 101),
+                    CombatTestWorld.Funded(4, 108, 16, 101),
+                    CombatTestWorld.Funded(5, 95, 47, 101),
+                    attacker
+                } });
+                Game.EnableAi(73, 6);
+                Game.Manager.AddComponentData(Game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
+                // 只有其余五席的指挥官驻守原位，照常索敌开火。乙队 S7 从未收到脚本指令。
+                int first = Game.Units.Length - force.Length;
+                for (int i = 0; i < first; i++)
+                    if (Game.Manager.GetComponentData<UnitIdentity>(Game.Units[i]).IsCommandCore)
+                        Station(Game.Units[i], Game.Pose(i).Position);
+                for (int i = 0; i < 8; i++)
+                {
+                    float angle = (i - 3.5f) * .20f;
+                    var point = Game.Pose(0).Position + 7.52f * new float2(-math.cos(angle), math.sin(angle));
+                    Game.Place(Game.Units[1 + i], point.x, point.y);
+                    Game.Place(Game.Units[9 + i], 38 + i * 4, 330);
+                }
+                Entity Place(int offset, float x, float y)
+                {
+                    var unit = Game.Units[first + offset];
+                    Game.Place(unit, x, y);
+                    return unit;
+                }
+                Home = Game.Units[first];
+                Scout = Place(1, 78, 298);
+                Guns.Add(Id(Place(2, openSide ? 86 : 38, 290)));
+                Guns.Add(Id(Place(3, openSide ? 86 : 38, 298)));
+                Factory = Place(4, distantFactory ? 174 : 102, 294);
+                FactoryId = Id(Factory);
+                RearFactoryId = Id(Place(5, 422, 286));
+                var factory = Game.Manager.GetComponentData<UniversalFactoryState>(Factory);
+                factory.BaseTier = TechTier.T3;
+                Game.Manager.SetComponentData(Factory, factory);
+                for (int i = 0; i < 4; i++) Place(6 + i, 438 + i * 4, 302);
+                Place(10, 442, 290);
+                for (int i = 0; i < Mines.Length; i++)
+                {
+                    var point = ((float2)Mines[i] + .5f) * Game.Map.CellSize;
+                    Place(11 + i, point.x, point.y);
+                }
+                for (int i = 0; i < 16; i++) Place(11 + Mines.Length + i, 402 + 4 * (i % 8), 314 + 4 * (i / 8));
+                Settlement.Attach(Game.Manager, Game.Match);
+                AtlasEncounterExport.Attach(Game.Manager, Game.Match);
+                // 先让传感器、采矿与供电结算；第一次决策从已有真实目视的第 16 刻开始。
+                while (Tick < 15)
+                {
+                    Game.StepEconomy();
+                    Settlement.Observe(Game.Manager, Game.Match);
+                }
+            }
+
+            public void LosePowerPlants()
+            {
+                // 原有两座发电厂继续供电，但仓容不足以支付第二笔费用。
+                for (int i = Game.Units.Length - 14; i < Game.Units.Length; i++) Game.Kill(i);
+            }
+
+            public void Station(Entity entity, float2 point)
+            {
+                Game.Place(entity, point.x, point.y);
+                Game.Manager.SetComponentData(entity, new LandOrder
+                {
+                    HasGoal = true, GoalCell = (int2)math.floor(point / Game.Map.CellSize),
+                    HasDestination = true, Destination = point
+                });
+            }
+
+            public void Step()
+            {
+                Game.StepAiFull();
+                Settlement.Observe(Game.Manager, Game.Match);
+                foreach (var d in Game.Manager.GetBuffer<AtlasTacticalDecision>(Game.Match, true))
+                    if (d.Seat == 6) Tasks.Add(d);
+                foreach (var e in Game.Manager.GetBuffer<ProjectileEvidence>(Game.Match, true))
+                    if (e.Seat == 6) Fire.Add(e);
+            }
+
+            public int BlockedShells(uint before)
+            {
+                var aimed = Fire.Where(e => e.Kind == ProjectileEvent.Launch && Guns.Contains(e.Source) &&
+                    e.Target == Id(Core) && e.Tick >= 16).Select(e => e.Shot).ToHashSet();
+                return Fire.Count(e => e.Kind == ProjectileEvent.Intercepted && e.Damage > 0 &&
+                    e.Tick < before && aimed.Contains(e.Shot));
+            }
+
+            public void Dispose() => Game.Dispose();
+
+            public string Diagnosis()
+            {
+                var attempts = Seat.Decisions.Where(r => r.Decision.Factory == FactoryId &&
+                    r.Decision.CurrentOrder == 0).Reverse().Take(9).Reverse().Select(r =>
+                {
+                    var d = r.Decision;
+                    var option = r.Candidates.FirstOrDefault(Experimental);
+                    return $"第 {d.Tick} 刻 {d.Tier} {d.Choice.Action}/{d.Choice.Product}，" +
+                        $"实验级候选 {option.Preference}/{option.Risk}，可用 {d.Available}";
+                });
+                return $"第 {Tick} 刻，核心剩余生命 {Health}，常规炮击被拦截 {BlockedShells(Tick + 1)} 发，" +
+                    $"集火命令 {Tasks.Count(d => d.Command.FocusVisibleCore)} 次。{string.Join("。", attempts)}";
+            }
+        }
+
+        static bool Experimental(AtlasFactoryOption o) =>
+            o.Action == AtlasFactoryAction.Upgrade && o.Tier == TechTier.Experimental || o.Product == 122;
+
+        [Test]
+        public void ArtilleryMakingProgressKeepsBothLinesSupplyingTheFront()
+        {
+            using var battle = new Canal(openSide: true);
+            while (battle.Tick < 421 && battle.Health > 0) battle.Step();
+            var hits = battle.Fire.Where(e => e.Kind == ProjectileEvent.Hit && battle.Guns.Contains(e.Source) &&
+                e.Target == battle.Id(battle.Core) && e.Damage > 0).ToArray();
+            TestContext.WriteLine($"东侧两辆 T2 机动火炮（115）命中核心 {hits.Length} 次，核心剩余生命 {battle.Health}。");
+            Assert.That(hits.Select(e => e.Tick).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
+            Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Tick > hits[0].Tick &&
+                d.Candidates.Any(o => Experimental(o) && math.all(d.Decision.Available >= o.Cost))), Is.True,
+                battle.Diagnosis());
+            Assert.That(battle.Seat.Decisions.Any(d => Experimental(d.Decision.Choice)), Is.False);
+            foreach (uint factory in new[] { battle.FactoryId, battle.RearFactoryId })
+                Assert.That(battle.Seat.CombatDeliveries.Any(o => o.Order.ProducerId == factory), Is.True);
+        }
+
+        static void CheckPayment(Canal battle, FactoryOrderOutcome outcome, uint completed)
+        {
+            var record = battle.Seat.Decisions.Single(r => r.Outcome == outcome);
+            Assert.That(record.Receipt?.Rejection, Is.EqualTo(FactoryRetoolRejection.None));
+            Assert.That(record.Decision.Factory, Is.EqualTo(battle.FactoryId));
+            Assert.That(record.Decision.Command.NewOrderId, Is.EqualTo(outcome.Order.Id));
+            Assert.That(record.Decision.Choice, Is.EqualTo(record.Candidates.First()));
+            Assert.That(outcome.Order.ProducerId, Is.EqualTo(battle.FactoryId));
+            Assert.That(outcome.Order.Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(outcome.TransferredMass, Is.Zero);
+            Assert.That(outcome.TransferredEnergy, Is.Zero);
+            Assert.That(outcome.Payments, Is.Not.Empty);
+            Assert.That(outcome.Payments[0].Tick, Is.GreaterThanOrEqualTo(outcome.AcceptedTick));
+            Assert.That(outcome.PaidTick, Is.InRange(outcome.Payments.Last().Tick, completed));
+            double mass = outcome.Payments.Sum(p => (double)p.Mass);
+            double energy = outcome.Payments.Sum(p => (double)p.Energy);
+            Assert.That(mass, Is.EqualTo(560).Within(.012));
+            Assert.That(energy, Is.EqualTo(1920).Within(.04));
+            foreach (var payment in outcome.Payments)
+            {
+                var row = battle.Seat.Ticks[(int)payment.Tick - 1];
+                Assert.That(row.MassSpent + .001, Is.GreaterThanOrEqualTo(payment.Mass));
+                Assert.That(row.EnergySpent + .001, Is.GreaterThanOrEqualTo(payment.Energy));
+            }
+            TestContext.WriteLine($"母厂实例 {battle.FactoryId} 的订单 {outcome.Order.Id} 在第 {outcome.AcceptedTick} 刻受理，" +
+                $"第 {outcome.Payments[0].Tick} 至 {outcome.PaidTick} 刻实付 {mass:F2} 物质、{energy:F2} 能量，第 {completed} 刻完成。");
+        }
+
+        static FactoryOrderOutcome ReachUpgrade(Canal battle, Action<Canal> beforeCompletion = null)
+        {
+            FactoryOrderOutcome upgrade = null;
+            while (battle.Tick < 960 && battle.Health > 0 && (upgrade == null || upgrade.UpgradeTick == 0))
+            {
+                battle.Step();
+                upgrade ??= battle.Seat.Orders.FirstOrDefault(o => o.Order.Kind == WorkKind.FactoryUpgrade &&
+                    o.Order.UpgradeTier == TechTier.Experimental);
+                if (beforeCompletion != null && upgrade != null && upgrade.Order.Progress >= .90f)
+                {
+                    beforeCompletion(battle);
+                    beforeCompletion = null;
+                }
+            }
+            TestContext.WriteLine(battle.Diagnosis());
+            Assert.That(upgrade, Is.Not.Null, "受阻后没有母厂自主升级。");
+            Assert.That(upgrade.UpgradeTick, Is.Positive);
+            Assert.That(battle.Game.Manager.GetComponentData<UniversalFactoryState>(battle.Factory).BaseTier,
+                Is.EqualTo(TechTier.Experimental));
+            Assert.That(battle.BlockedShells(upgrade.AcceptedTick), Is.GreaterThanOrEqualTo(3));
+            Assert.That(battle.Tasks.Where(d => d.Tick < upgrade.AcceptedTick && d.Command.FocusVisibleCore &&
+                d.Choice.Wave > 0 && battle.Guns.Contains(d.Actor)).Select(d => d.Actor).Distinct(),
+                Is.EquivalentTo(battle.Guns));
+            CheckPayment(battle, upgrade, upgrade.UpgradeTick);
+            return upgrade;
+        }
+
+        [Test]
+        public void AnUnscoutedGapBeyondTheFreeExitDefersTheUpgrade()
+        {
+            using var battle = new Canal(distantFactory: true);
+            while (battle.Tick < 601 && battle.Health > 0) battle.Step();
+            Assert.That(battle.BlockedShells(battle.Tick), Is.GreaterThanOrEqualTo(3), battle.Diagnosis());
+            Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Tick > 240 && d.Decision.Factory == battle.FactoryId &&
+                d.Candidates.Any(o => o.Action == AtlasFactoryAction.Upgrade && o.Tier == TechTier.Experimental &&
+                    math.all(d.Decision.Available >= o.Cost))), Is.True, battle.Diagnosis());
+            Assert.That(battle.Seat.Decisions.Any(d => Experimental(d.Decision.Choice)), Is.False);
+        }
+
+        static AtlasFactoryRecord Reconsider(Canal battle, Action<Canal> change)
+        {
+            var upgrade = ReachUpgrade(battle, change);
+            while (battle.Tick < upgrade.UpgradeTick + 16) battle.Step();
+            var decision = battle.Seat.Decisions.FirstOrDefault(d => d.Decision.Factory == battle.FactoryId &&
+                d.Decision.Tick > upgrade.UpgradeTick && d.Decision.CurrentOrder == 0);
+            Assert.That(decision, Is.Not.Null, battle.Diagnosis());
+            Assert.That(battle.Seat.Orders.Any(o => o.Order.UnitId == 122), Is.False);
+            return decision;
+        }
+
+        [Test]
+        public void LossOfPowerCapacityDuringUpgradeChangesTheNextPurchase()
+        {
+            using var battle = new Canal();
+            var next = Reconsider(battle, b => b.LosePowerPlants());
+            var giant = next.Candidates.Single(o => o.Product == 122);
+            Assert.That(next.Decision.Available.y, Is.LessThan(giant.Cost.y));
+            Assert.That(giant.Risk.HasFlag(AtlasFactoryRisk.Budget), Is.True);
+            Assert.That(next.Decision.Choice.Product, Is.Not.EqualTo(122));
+            TestContext.WriteLine($"供电设施损失后实际可用能量 {next.Decision.Available.y:F1}，母厂选择 {next.Decision.Choice.Action}。");
+        }
+
+        [Test]
+        public void LosingSightDuringUpgradeMakesTwoHiddenDestinationsIndistinguishable()
+        {
+            static (AtlasFactoryRecord Factory, AtlasTacticalDecision[] Tasks) Lost(float2 hidden)
+            {
+                using var battle = new Canal();
+                var next = Reconsider(battle, b => b.Station(b.Core, hidden));
+                Assert.That(battle.Game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask, Is.EqualTo(IntelMask.None));
+                Assert.That(next.Candidates.Any(o => o.Product == 122 && math.all(next.Decision.Available >= o.Cost)), Is.True);
+                var tasks = battle.Tasks.Where(d => d.Tick == next.Decision.Tick).ToArray();
+                Assert.That(tasks, Is.Not.Empty);
+                Assert.That(tasks.Any(d => d.Command.FocusVisibleCore), Is.False);
+                Assert.That(tasks.Any(d => d.Task is AtlasTacticalTask.Investigate or AtlasTacticalTask.Scout), Is.True);
+                return (next, tasks);
+            }
+            var first = Lost(new float2(62, 250));
+            var second = Lost(new float2(70, 246));
+            CollectionAssert.AreEqual(first.Factory.Candidates, second.Factory.Candidates);
+            Assert.That(first.Factory.Decision, Is.EqualTo(second.Factory.Decision));
+            CollectionAssert.AreEqual(first.Tasks, second.Tasks);
+        }
+
+        [Test]
+        public void StalledGunsLeadToTwoPaidOrdersAndTheDeliveredColossusHitsTheCore()
+        {
+            using var battle = new Canal();
+            var game = battle.Game;
+            var upgrade = ReachUpgrade(battle);
+            FactoryOrderOutcome production = null;
+            while (battle.Tick < 1440 && battle.Health > 0 && (production == null || production.DeliveryTick == 0))
+            {
+                battle.Step();
+                production ??= battle.Seat.Orders.FirstOrDefault(o => o.Order.Kind == WorkKind.Production &&
+                    o.Order.UnitId == 122);
+            }
+            Assert.That(production, Is.Not.Null, battle.Diagnosis());
+            Assert.That(production.DeliveryTick, Is.Positive, battle.Diagnosis());
+            Assert.That(production.AcceptedTick, Is.GreaterThan(upgrade.UpgradeTick));
+            Assert.That(production.Order.Id, Is.Not.EqualTo(upgrade.Order.Id));
+            Assert.That(production.ProductTier, Is.EqualTo(TechTier.Experimental));
+            CheckPayment(battle, production, production.DeliveryTick);
+            Assert.That(battle.Seat.Decisions.Count(r => Experimental(r.Decision.Choice)), Is.EqualTo(2));
+            Assert.That(battle.Settlement.RejectedCommands, Is.Empty);
+            var parallel = battle.Seat.CombatDeliveries.Count(o => o.Order.ProducerId == battle.RearFactoryId &&
+                o.AcceptedTick >= upgrade.AcceptedTick && o.DeliveryTick <= production.DeliveryTick);
+            var home = game.Manager.GetComponentData<UnitPose>(battle.Home).Position;
+            int Guards(uint tick) => battle.Tasks.Count(d => d.Tick == tick && d.Task == AtlasTacticalTask.Hold &&
+                math.distance(d.Position, home) <= 6 * game.Map.CellSize && d.Actor != battle.Id(battle.Scout));
+            TestContext.WriteLine($"升级和制造期间，后方母厂另交付 {parallel} 名常规作战成员。" +
+                $"两次决定时基地附近待命人数为 {Guards(upgrade.AcceptedTick)}、{Guards(production.AcceptedTick)}。");
+            Assert.That(parallel, Is.Positive);
+            Assert.That(Guards(upgrade.AcceptedTick), Is.Positive);
+            Assert.That(Guards(production.AcceptedTick), Is.Positive);
+            var giant = game.Find(production.UnitSimId);
+            Assert.That(giant, Is.Not.EqualTo(Entity.Null));
+            Assert.That(game.Manager.GetComponentData<UnitIdentity>(giant).UnitId, Is.EqualTo(122));
+            var exit = game.Manager.GetComponentData<UnitPose>(giant).Position;
+            Assert.That(exit, Is.EqualTo(production.Order.Position));
+            var target = game.Manager.GetComponentData<UnitPose>(battle.Core);
+            Assert.That(math.distance(exit, target.Position), Is.GreaterThan(22));
+            CheckAttack(battle, giant, production, exit, target);
+        }
+
+        static void CheckAttack(Canal battle, Entity giant, FactoryOrderOutcome order, float2 exit, UnitPose target)
+        {
+            var game = battle.Game;
+            game.Catalog.TryGetById(122, out var def);
+            game.Catalog.TryGetById(101, out var core);
+            var launched = new Dictionary<uint, uint>();
+            uint arrived = 0, aimed = 0;
+            float2 post = exit;
+            while (battle.Tick < 1800 && battle.Health > 0 && game.Manager.HasComponent<Health>(giant))
+            {
+                float before = battle.Health;
+                battle.Step();
+                if (game.Manager.HasComponent<WeaponState>(giant) && game.Manager.HasComponent<TeamIntel>(battle.Core))
+                {
+                    var pose = game.Manager.GetComponentData<UnitPose>(giant);
+                    var mask = game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask;
+                    if (arrived == 0 && LandCombatSystem.CanAimAtVisibleTarget(ref game.Map, def, pose, core, target, mask))
+                    {
+                        arrived = battle.Tick;
+                        post = pose.Position;
+                    }
+                    if (arrived > 0 && aimed == 0 && game.Manager.GetComponentData<WeaponState>(giant).TargetId == battle.Id(battle.Core))
+                        aimed = battle.Tick;
+                }
+                foreach (var e in game.Manager.GetBuffer<ProjectileEvidence>(game.Match, true))
+                {
+                    if (e.Source != order.UnitSimId || e.Target != battle.Id(battle.Core)) continue;
+                    if (e.Kind == ProjectileEvent.Launch && (e.Contact & IntelMask.Optical) != 0 &&
+                        game.Manager.GetComponentData<LandOrder>(giant).FocusVisibleCore)
+                        launched.Add(e.Shot, e.Tick);
+                    if (e.Kind != ProjectileEvent.Hit || e.Impact != ProjectileImpact.Body || e.Splash ||
+                        e.Damage <= 0 || !launched.TryGetValue(e.Shot, out uint fired)) continue;
+                    TestContext.WriteLine($"实验级巨像（122）实例 {order.UnitSimId} 从 {exit} 出厂，在第 {arrived} 刻到达 {post}，" +
+                        $"第 {aimed} 刻瞄准，第 {fired} 刻发射的炮弹 {e.Shot} 在第 {e.Tick} 刻命中核心，" +
+                        $"造成 {e.Damage} 点直接伤害，核心生命从 {before} 降至 {battle.Health}。");
+                    Assert.That(arrived, Is.GreaterThan(order.DeliveryTick));
+                    Assert.That(math.distance(exit, post), Is.GreaterThanOrEqualTo(game.Map.CellSize));
+                    Assert.That(aimed, Is.InRange(arrived, fired));
+                    Assert.That(before - battle.Health, Is.GreaterThanOrEqualTo(e.Damage));
+                    Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= arrived &&
+                        d.Reason == AtlasTacticalReason.ColossusAdvance && !d.Command.FocusVisibleCore), Is.True);
+                    Assert.That(battle.Tasks.Any(d => d.Tick >= order.DeliveryTick && d.Reason == AtlasTacticalReason.EscortColossus),
+                        Is.True, "出厂后没有护卫接应。");
+                    Assert.That(battle.Tasks.Any(d => d.Actor == order.UnitSimId && d.Tick <= fired &&
+                        d.Command.FocusVisibleCore && d.Command.CorePosition.Equals(target.Position)), Is.True);
+                    return;
+                }
+            }
+            Assert.Fail($"同一台巨像未直接伤到核心。出厂位置 {exit}，到位刻 {arrived}，瞄准刻 {aimed}，发射 {launched.Count} 发。" +
+                battle.Diagnosis());
+        }
+    }
+}

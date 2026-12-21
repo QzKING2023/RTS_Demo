@@ -17,6 +17,7 @@ import spec_budget
 
 TESTS = ("CanalValidationBenchmark.CheckConfigurationOrRunSelectedBattle",)
 PLAN = dict(map="CrossfireCanal", seed=73, scale=3, limit=1200)
+SUPPORT_VERSION = 6
 WARMUP = 600
 IMPLEMENTATIONS = ("reference", "optimized")
 ENTRIES = ("ordinary", "batch")
@@ -334,7 +335,7 @@ def summarize_pair(pair):
 
 def audit(root, version):
     report = json.loads((root / "report.json").read_text(encoding="utf-8-sig"))
-    identity = dict(Unity=version, Map=PLAN["map"], Seed=73, Version=5, Opening="Encounters",
+    identity = dict(Unity=version, Map=PLAN["map"], Seed=73, Version=SUPPORT_VERSION, Opening="Encounters",
                     WarmupTicks=WARMUP, LastTick=PLAN["limit"])
     if any(report[k] != v for k, v in identity.items()):
         raise ValueError("编辑器、地图、种子、AI 或计量区间与预览不符。")
@@ -370,7 +371,7 @@ def selection(args):
     version = (checks.ROOT / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0].split()[-1]
     out = (args.out or checks.ROOT / "Builds/matrix/canal-validation" / revision[:12]).resolve()
     plan = dict(profile=args.profile, revision=revision, editor=version, mapBlob=map_blob, **PLAN,
-                opening="Encounters", supportVersion=5, seats=[0, 1, 2, 4, 5, 6],
+                opening="Encounters", supportVersion=SUPPORT_VERSION, seats=[0, 1, 2, 4, 5, 6],
                 initialMobile=2250, warmup=WARMUP, steps=6000, estimateSeconds=ESTIMATE, budgetSeconds=minutes * 60,
                 changes=checks.git("status", "--porcelain", "--", "Assets", "Packages", "ProjectSettings", "scripts"))
     return out, plan

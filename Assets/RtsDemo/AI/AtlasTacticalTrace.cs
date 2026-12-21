@@ -49,13 +49,18 @@ namespace RtsDemo.AI
             return observed;
         }
 
-        internal readonly bool StationaryCore(DoctrineContext c) =>
-            !History && ObservedTick == c.Tick - 1 && Seat == c.Seat.SeatIndex &&
-            (Mask & IntelMask.Optical) != 0 && Health > 0 && math.lengthsq(Velocity) <= .0001f &&
-            c.Catalog.Value.TryGetById(UnitId, out var core) && core.Identity.IsCommandCore;
+        internal readonly bool StationaryCore(DoctrineContext c) => TryCore(c, out _);
+
+        readonly bool TryCore(DoctrineContext c, out UnitDefinitionBlob core)
+        {
+            core = default;
+            return !History && ObservedTick == c.Tick - 1 && Seat == c.Seat.SeatIndex &&
+                (Mask & IntelMask.Optical) != 0 && Health > 0 && math.lengthsq(Velocity) <= .0001f &&
+                c.Catalog.Value.TryGetById(UnitId, out core) && core.Identity.IsCommandCore;
+        }
 
         internal readonly bool CanFocus(DoctrineContext c, FriendlyUnit unit) =>
-            StationaryCore(c) && c.Catalog.Value.TryGetById(UnitId, out var core) &&
+            TryCore(c, out var core) &&
             LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, unit.Definition, unit.Pose, core,
                 new UnitPose { Position = Position, Elevation = Elevation }, Mask);
     }
