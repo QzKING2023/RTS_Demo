@@ -60,7 +60,10 @@ namespace RtsDemo.Simulation
 
         static float CenterY(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 point) =>
             def.Space.Band == HeightBand.HighAir ? def.Flight.HighY :
-                Follow(ref map, point, def.Flight.MaxSlope) + def.Flight.LowOffset;
+                LowCenterY(ref map, def.Flight, point);
+
+        internal static float LowCenterY(ref MapBlueprintBlob map, in FlightProfile flight, float2 point) =>
+            Follow(ref map, point, flight.MaxSlope) + flight.LowOffset;
 
         // Invert Follow over the interval where the disks overlap. A point of
         // height h contributes above the ceiling inside a square of half-width

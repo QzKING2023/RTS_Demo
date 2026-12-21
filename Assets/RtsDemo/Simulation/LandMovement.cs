@@ -58,7 +58,8 @@ namespace RtsDemo.Simulation
                 if (j == index) continue;
                 var other = bodies[j];
                 if (b.LeavingFactory && b.ExitGroup != 0 && b.ExitGroup == other.ExitGroup &&
-                    other.Def.Identity.IsStructure) continue;
+                    other.Def.Identity.IsStructure &&
+                    !(other.Def.ReservesLowAir && b.Def.Identity.Domain == CombatDomain.Air)) continue;
                 if (other.Hp <= 0 || !mover.Sweep(ref map, end, new UnitOccupancy(other.Def, other.Pose), out var contact)) continue;
                 step = math.min(step, math.distance(start, contact) - .0001f);
                 if (step <= .00001f) return false;

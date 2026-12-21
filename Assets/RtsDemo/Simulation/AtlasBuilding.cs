@@ -22,7 +22,7 @@ namespace RtsDemo.Simulation
     // 同阶直建与逐阶升级的最终性能相同，维修和残骸价值却不同。
     public struct AtlasBuilding : IComponentData
     {
-        // 现阶段使用产线近旁空位交付。与工程兵作业距离分开，产线本身不能外出施工。
+        // 供现有调度器在厂旁选集结点。实际起步位和离厂通路由产线在交付时裁定。
         public const float ExitRange = 8;
         public static float DeliveryRange(in UnitDefinitionBlob actor) =>
             actor.Identity.Faction == Faction.Atlas &&
@@ -39,6 +39,7 @@ namespace RtsDemo.Simulation
         public bool LandingRequested, LandingBlocked;
         public readonly bool IsDeployed => FlightPhase == AtlasFlightPhase.Deployed;
         public readonly bool IsAirborne => FlightPhase == AtlasFlightPhase.Airborne;
+        public readonly bool InVerticalTransit => FlightPhase is AtlasFlightPhase.TakingOff or AtlasFlightPhase.Landing;
         public readonly bool IsSite => SiteOrderId != 0;
 
         internal static AtlasBuilding From(in UnitDefinitionBlob definition, FactoryModuleKind initialModule) => new()
@@ -182,11 +183,27 @@ namespace RtsDemo.Simulation
             def.Economy.BuildPower = second ? 6 : 20;
         }
 
+        // 收拢后保留建筑身份和原有光学，移动只由转移指令驱动。沿用目录的低空随地形飞行曲线。
+        internal static void SetAirborne(ref UnitDefinitionBlob def)
+        {
+            bool core = def.Identity.IsCommandCore;
+            def.Identity.Domain = CombatDomain.Air;
+            def.Space.Band = HeightBand.LowAir;
+            def.Space.BodyHeight = core ? 1.1f : .9f;
+            def.Space.ClearanceAbove = .1f;
+            def.Space.ClearanceBelow = .2f;
+            def.ChassisRadius = core ? 1.4f : 1.1f;
+            def.Combat.MoveSpeed = core ? 1 : 2;
+            def.ReservesLowAir = false;
+        }
+
         public readonly void Apply(ref UnitDefinitionBlob def, UnitIdentity identity)
         {
             def.Identity = identity;
-            BuildingGrid.SetDomain(ref def, identity.Domain == CombatDomain.SeaSurface
-                ? HeightBand.SeaSurface : HeightBand.Ground);
+            def.ReservesLowAir = InVerticalTransit;
+            if (IsAirborne) SetAirborne(ref def);
+            else BuildingGrid.SetDomain(ref def, identity.Domain == CombatDomain.SeaSurface
+                    ? HeightBand.SeaSurface : HeightBand.Ground);
             ApplyTier(ref def, CoreForm);
             def.Combat.MassCost = Mass;
             def.Combat.EnergyCost = Energy;

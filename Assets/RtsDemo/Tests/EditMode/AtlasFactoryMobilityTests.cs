@@ -11,6 +11,47 @@ namespace RtsDemo.Tests
     public class AtlasFactoryMobilityTests
     {
         [Test]
+        public void LaunchReservesLowAirOnlyAfterTheColumnIsClear()
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 3, 3, 175, 108, 105),
+                CombatTestWorld.Funded(4, 13, 3) });
+            var manager = world.Manager;
+            manager.AddBuffer<AiControlledSeat>(world.Match).Add(new AiControlledSeat { SeatIndex = 0 });
+            var factory = world.Units[1];
+            var plane = world.Units[2];
+            AtlasBuilding Building() => manager.GetComponentData<AtlasBuilding>(factory);
+            void Launch() => manager.GetBuffer<AtlasRelocationCommand>(world.Match).Add(
+                new AtlasRelocationCommand { BuildingId = 2, SeatIndex = 0, Action = AtlasFlightAction.TakeOff });
+            world.Place(factory, 26, 14);
+            world.Place(plane, 26, 14);
+            Launch();
+            world.StepEconomy();
+            Assert.That(Building().IsDeployed, Is.True);
+
+            world.Place(plane, 34, 14);
+            Launch();
+            world.StepEconomy();
+            Assert.That(Building().FlightPhase, Is.EqualTo(AtlasFlightPhase.TakingOff));
+            manager.SetComponentData(plane, new LandOrder { HasGoal = true, GoalCell = new int2(6, 3),
+                HasDestination = true, Destination = new float2(26, 14) });
+            world.StepEconomy(178);
+            Assert.That(Building().FlightPhase, Is.EqualTo(AtlasFlightPhase.TakingOff));
+            var area = BuildingGrid.At(108, world.Pose(1).Position, world.Map.CellSize);
+            Assert.That(area.Intersects(world.Pose(2).Position, .55f, world.Map.CellSize), Is.False);
+            world.StepEconomy();
+            Assert.That(Building().IsAirborne, Is.True);
+            var identity = manager.GetComponentData<UnitIdentity>(factory);
+            var def = world.Catalog.GetByIndex(identity.CatalogIndex);
+            Building().Apply(ref def, identity);
+            Assert.That(def.Space.Band, Is.EqualTo(HeightBand.LowAir));
+            Assert.That(def.ChassisRadius, Is.LessThan(2));
+            Assert.That(def.ChassisRadius, Is.GreaterThan(.55f));
+            Assert.That(new UnitOccupancy(def, world.Pose(1)).Conflicts(
+                new UnitOccupancy(world.Catalog.GetByIndex(manager.GetComponentData<UnitIdentity>(plane).CatalogIndex),
+                    world.Pose(2))), Is.False);
+        }
+
+        [Test]
         public void RetooledTankCrossesTheSeaRejectsADepositAndDeliversExactlyOnce()
         {
             var owner = CombatTestWorld.Funded(0, 2, 3, 175, 108);

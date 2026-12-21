@@ -11,6 +11,7 @@ namespace RtsDemo.Simulation
         public readonly UnitPose Pose;
         public readonly float Radius;
         public readonly CombatDomain Domain;
+        public readonly bool ReservesLowAir;
         readonly int buildingSide;
         readonly UnitSpace space;
         readonly FlightProfile flight;
@@ -23,7 +24,8 @@ namespace RtsDemo.Simulation
             Pose = pose;
             Radius = def.ChassisRadius;
             Domain = def.Identity.Domain;
-            buildingSide = def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure
+            ReservesLowAir = def.ReservesLowAir;
+            buildingSide = def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure && Domain != CombatDomain.Air
                 ? BuildingGrid.Side(def.Identity.UnitId) : 0;
             space = def.Space;
             flight = def.Flight;
@@ -50,7 +52,19 @@ namespace RtsDemo.Simulation
             float2 otherStart, out float2 blockedAt)
         {
             blockedAt = default;
-            if (!DomainMovement.SharesMovementPlane(Domain, other.Domain)) return false;
+            if (!DomainMovement.SharesMovementPlane(Domain, other.Domain))
+            {
+                if (Domain != CombatDomain.Air || other.buildingSide == 0) return false;
+                // 低空机不能钻进已经锁定的起降通道。其余时间只避让实际高度相交的建筑。
+                if (!other.ReservesLowAir || space.Band != HeightBand.LowAir)
+                {
+                    float endY = space.Band == HeightBand.LowAir
+                        ? FlightPlacement.LowCenterY(ref map, flight, destination) : Pose.Elevation;
+                    if (other.AboveLimit <= math.min(BelowLimit, endY - space.HalfHeight - space.ClearanceBelow) ||
+                        other.BelowLimit >= math.max(AboveLimit, endY + space.HalfHeight + space.ClearanceAbove))
+                        return false;
+                }
+            }
             if (other.buildingSide > 0)
             {
                 float half = other.buildingSide * map.CellSize / 6f;
@@ -106,7 +120,8 @@ namespace RtsDemo.Simulation
                 float2 distance = math.abs(building.Pose.Position - body.Pose.Position);
                 if (body.buildingSide > 0)
                     return math.all(distance < (building.buildingSide + body.buildingSide) * cellSize / 6f - .0001f);
-                if (!DomainMovement.SharesMovementPlane(building.Domain, body.Domain) &&
+                if (!(building.ReservesLowAir && body.space.Band == HeightBand.LowAir) &&
+                    !DomainMovement.SharesMovementPlane(building.Domain, body.Domain) &&
                     (building.AboveLimit <= body.BelowLimit || body.AboveLimit <= building.BelowLimit)) return false;
                 float2 gap = math.max(0f, distance - building.buildingSide * cellSize / 6f);
                 return math.lengthsq(gap) < body.Radius * body.Radius;

@@ -198,7 +198,8 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < obstacles.Length; i++)
             {
                 ref var item = ref obstacles.ElementAt(i);
-                if (i == self || group != 0 && item.Group == group) continue;
+                if (i == self || group != 0 && item.Group == group &&
+                    !(item.Body.ReservesLowAir && end.Domain == CombatDomain.Air)) continue;
                 if (end.Conflicts(item.Body, map.CellSize) ||
                     math.any(end.Pose.Position != from) && end.Sweep(ref map, from, item.Body, out _)) return true;
             }
