@@ -271,7 +271,8 @@ namespace RtsDemo.Simulation
                 deliveries.Clear();
                 deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
             }
-            Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated);
+            Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated,
+                ref map, consumers);
             var frame = new AtlasFrame
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Deposits = deposits,
