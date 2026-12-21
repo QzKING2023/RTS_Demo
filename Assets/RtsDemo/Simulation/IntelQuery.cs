@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Units;
@@ -11,6 +12,26 @@ namespace RtsDemo.Simulation
 {
     public static class IntelQuery
     {
+        // 决策先于本刻的经济更新。补入此刻目视的矿点，同时保留两次决策间本队曾看见的矿点。
+        // 地图中的未探索位置与其他队伍的发现都不进入返回值，矿点情报也不包含占用状态。
+        public static void CollectDeposits(ref MapBlueprintBlob map, System.ReadOnlySpan<uint> lastSeen,
+            uint tick, DynamicBuffer<AtlasDepositIntel> history, int team, List<int2> result)
+        {
+            for (int i = 0; i < map.MassDeposits.Length; i++)
+            {
+                var cell = map.MassDeposits[i];
+                if (lastSeen[cell.y * map.Size.x + cell.x] == tick) result.Add(cell);
+            }
+            if (!history.IsCreated) return;
+            int mask = 1 << team;
+            foreach (var entry in history)
+            {
+                if ((entry.TeamMask & mask) == 0) continue;
+                var cell = entry.Cell;
+                if (lastSeen[cell.y * map.Size.x + cell.x] != tick) result.Add(cell);
+            }
+        }
+
         public static bool OpticalVisible(ref MapBlueprintBlob map, float3 from, float3 to, float range) =>
             range > 0 && math.distancesq(from.xz,to.xz) <= range * range &&
             !MapQuery.IsBallisticPathBlocked(ref map,from,to-from,0,1);

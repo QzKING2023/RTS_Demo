@@ -4,11 +4,38 @@ using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
     public class AtlasFormalPolicyTests
     {
+        [Test]
+        public void OnlyOurBriefSightingBetweenDecisionsReachesTheEngineer()
+        {
+            var ours = new int2(9, 3);
+            var theirs = new int2(10, 5);
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 106),
+                CombatTestWorld.Funded(4, 13, 3, 175)
+            }, deposits: new[] { theirs, ours });
+            var known = world.Manager.GetBuffer<AtlasDepositIntel>(world.Match);
+            known.Add(new AtlasDepositIntel { Cell = theirs, TeamMask = 2 });
+            known.Add(new AtlasDepositIntel { Cell = ours, TeamMask = 1 });
+            world.EnableAi(17, 0);
+            world.Ai.Update();
+
+            int discoveries = 0;
+            foreach (var decision in world.Events)
+            {
+                if (decision.EventKind != AiEventKind.DepositDiscovered) continue;
+                Assert.That(decision.TargetCell, Is.EqualTo(ours));
+                discoveries++;
+            }
+            Assert.That(discoveries, Is.EqualTo(1));
+        }
+
         [Test]
         public void FormalFactoryCannotBeOverriddenOrUpgradedPastTierThree()
         {
