@@ -6,6 +6,7 @@ using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using static RtsDemo.Tests.CanalValidationBenchmark;
 
 namespace RtsDemo.Tests
 {
@@ -58,7 +59,6 @@ namespace RtsDemo.Tests
     // 只读取逐刻结算结果。前 600 刻不计入负载，第 600 刻的位置是第一步移动的起点。
     internal sealed class CanalLoad : IDisposable
     {
-        const int Warmup = 600, Duration = 600;
         readonly EntityManager manager;
         readonly Entity match;
         readonly EntityQuery bodies, wrecks;
@@ -99,7 +99,7 @@ namespace RtsDemo.Tests
 
         internal void Sample(MatchState state)
         {
-            if (state.Tick != nextTick || state.Tick > Warmup + Duration)
+            if (state.Tick != nextTick || state.Tick > Last)
                 throw new InvalidOperationException($"交火运河需要从第零刻连续取样。应为第 {nextTick} 刻，实际为第 {state.Tick} 刻。");
             nextTick++;
             if (state.Tick > 0 && state.Tick < Warmup && state.NextSimId == lastId) return;
@@ -205,7 +205,7 @@ namespace RtsDemo.Tests
                 report.MeanCombatMobile = (double)combatTotal / report.Samples;
                 report.MeanMoved = (double)movedTotal / report.Samples;
             }
-            report.Qualified = report.Samples == Duration && report.MeanMobile >= 2000 &&
+            report.Qualified = report.Samples == Last - Warmup && report.MeanMobile >= 2000 &&
                 report.Alpha.DistinctShooters >= 50 && report.Bravo.DistinctShooters >= 50 &&
                 report.Alpha.Sustained && report.Bravo.Sustained;
             return report;

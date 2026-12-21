@@ -1,4 +1,5 @@
 import csv
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,6 +8,111 @@ import canal_validation as canal
 
 
 class CanalComparisonTests(unittest.TestCase):
+    def test_exception_before_the_full_command_window_preserves_the_recorded_difference(self):
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            root = out / "records/reference"
+            for name in ("ordinary", "batch"):
+                folder = root / name
+                folder.mkdir(parents=True)
+                (folder / "actions.csv").write_text("tick,seat,team,event\n30,1,0,RepairOrdered\n")
+                (folder / "states.csv").write_text("Tick,Match\n0,x\n")
+            # 状态流未完全写盘时，已落盘的分歧标记仍能定位命令。
+            (root / "batch/difference.txt").write_text("31")
+            (out / "records/error.txt").write_text("early victory")
+            with self.assertRaisesRegex(ValueError, "31.*early victory"):
+                canal.inspect(out, {"exit": 1}, True)
+            for side in ("left", "right"):
+                self.assertIn("RepairOrdered", (out / f"{side}Commands.csv").read_text())
+
+    def test_aborted_battle_keeps_the_earliest_shared_evidence_and_both_command_windows(self):
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            root = out / "records"
+            a, b, c = (root / name for name in ("reference/ordinary", "optimized/ordinary", "optimized/batch"))
+            for folder in (a, b, c):
+                folder.mkdir(parents=True)
+                (folder / "actions.csv").write_text(
+                    "tick,seat,team,event\n90,0,0,ObjectiveAssigned\n300,1,0,ProductionOrdered\n")
+                (folder / "account.csv").write_text("tick,seat,storedMass\n50,1,12\n")
+                if folder != c:
+                    (folder / "payments.csv").write_text("tick,seat,order,mass,energy\n3,0,1,3,1\n")
+                    (folder / "summary.csv").write_text("seat,tick\n0,1200\n")
+                    (folder / "losses.csv").write_text("tick,seat,id,x,y,mass\n700,1,3,2,8,7\n")
+            (a / "states.csv").write_text("Tick,Match\n0,x\n100,x\n400,x\n1200,x\n")
+            (b / "states.csv").write_text("Tick,Match\n0,x\n100,y\n400,x\n1200,x\n")
+            (c / "states.csv").write_text("Tick,Match\n0,x\n100,y\n400,z\n")
+            (c / "payments.csv").write_text("tick,seat,order,mass,energy\n")
+            (c / "difference.txt").write_text("400")
+            (root / "error.txt").write_text("original failure")
+            with self.assertRaisesRegex(ValueError, "100.*states.csv"):
+                canal.inspect(out, {"exit": 1}, True)
+            diff = json.loads((out / "firstDifference.json").read_text(encoding="utf-8"))
+            self.assertEqual((Path(diff["left"]), Path(diff["right"])), (a.relative_to(out), b.relative_to(out)))
+            for side in ("left", "right"):
+                with (out / f"{side}Commands.csv").open() as stream:
+                    self.assertEqual([row["tick"] for row in csv.DictReader(stream)], ["90"])
+            (c / "account.csv").write_text("tick,seat,storedMass\n50,1,11\n")
+            with self.assertRaisesRegex(ValueError, "50.*account.csv"):
+                canal.inspect(out, {"exit": 1}, True)
+            self.assertEqual((root / "error.txt").read_text(), "original failure")
+
+    def test_missing_event_table_and_shifted_seat_groups_keep_the_actual_first_tick(self):
+        with TemporaryDirectory() as directory:
+            left, right = Path(directory) / "left", Path(directory) / "right"
+            left.mkdir()
+            right.mkdir()
+            (right / "losses.csv").write_text("tick,seat,id,x,y,mass\n810,1,3,2,8,7\n")
+            diff = canal.compare_tables(left, right)
+            self.assertEqual((diff.tick, diff.expected, diff.actual), (810, "", "810,1,3,2,8,7"))
+            header = "tick,seat,order,mass,energy\n"
+            common = "20,1,11,2,1\n20,1,12,1,1\n"
+            (left / "payments.csv").write_text(header + "700,0,8,1,2\n" + common)
+            (right / "payments.csv").write_text(header + common)
+            self.assertEqual(canal.compare_tables(left, right).tick, 700)
+            (right / "payments.csv").write_text(header + "700,0,8,1,2\n20,1,12,1,1\n20,1,11,2,1\n")
+            self.assertEqual(canal.compare_tables(left, right).tick, 20)
+
+    def test_plain_actions_are_checked_against_observed_commands_through_warmup(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            header = "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy\n"
+            command = ",0,0,ObjectiveAssigned,5,111,0,94,18,ScoutRoute,Search,0,0,23,4\n"
+            for impl in ("reference", "optimized"):
+                for entry in ("plain", "ordinary", "batch"):
+                    folder = root / impl / entry
+                    folder.mkdir(parents=True)
+                    (folder / "states.csv").write_text("Tick,Match\n0,x\n")
+                    (folder / "actions.csv").write_text(header + ("600" + command if entry == "plain"
+                                                                  else "601" + command))
+                (root / impl / "ordinary/observed.csv").write_text("Tick,Match\n0,x\n")
+            diff = canal.first_difference(root)
+            self.assertEqual((diff.tick, diff.table), (600, "actions.csv"))
+            self.assertEqual(diff.actual, "")
+            for impl in ("reference", "optimized"):
+                (root / impl / "plain/actions.csv").write_text(header)
+            self.assertIsNone(canal.first_difference(root))
+            for impl in ("reference", "optimized"):
+                for entry in ("ordinary", "batch"):
+                    (root / impl / entry / "actions.csv").write_text(header + "30" + command)
+            self.assertEqual(canal.first_difference(root).tick, 30)
+
+    def test_plain_runs_must_keep_a_complete_action_table_even_if_no_commands_were_issued(self):
+        with TemporaryDirectory() as directory:
+            folders = [Path(directory) / impl / "plain" for impl in ("reference", "optimized")]
+            for folder in folders:
+                folder.mkdir(parents=True)
+            header = "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy\n"
+            for content in (None, "", "tick,seat,team,event\n", header + "10,1,0,ObjectiveAssigned\n"):
+                if content is not None:
+                    for folder in folders:
+                        (folder / "actions.csv").write_text(content)
+                with self.subTest(content=content), self.assertRaisesRegex(ValueError, "actions.csv"):
+                    canal.compare_tables(*folders)
+            for folder in folders:
+                (folder / "actions.csv").write_text(header)
+            self.assertIsNone(canal.compare_tables(*folders))
+
     def test_load_checks_mobile_fire_by_seat_and_damage_at_impact_against_the_replay(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)

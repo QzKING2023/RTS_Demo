@@ -1,5 +1,6 @@
 """交火运河编辑器专项。只比较本次生成的固定区间，不复用或续跑旧局。"""
 from collections import Counter
+from contextlib import nullcontext
 import csv
 from dataclasses import dataclass
 from itertools import pairwise, zip_longest
@@ -14,7 +15,7 @@ import time
 import ai_checks as checks
 import spec_budget
 
-TESTS = ("CanalValidationBenchmark.CheckControlledBattle",)
+TESTS = ("CanalValidationBenchmark.CheckConfigurationOrRunSelectedBattle",)
 PLAN = dict(map="CrossfireCanal", seed=73, scale=3, limit=1200)
 WARMUP = 600
 IMPLEMENTATIONS = ("reference", "optimized")
@@ -25,6 +26,9 @@ ESTIMATE = 6_000 * .089 + 300
 COMMANDS = {"ConstructionOrdered", "ProductionOrdered", "RepairOrdered", "ReclaimAssigned",
             "TierRequested", "FactoryRetooled", "DemandPaused", "DemandResumed",
             "ObjectiveAssigned", "ExitRelocated"}
+ACTION_HEADER = "tick,seat,team,event,actor,unit,order,x,y,task,reason,wave,route,gx,gy"
+# payments 在开局就创建表头，但这些表的数据都由 AlliedReplay.Finish 写出。
+FINISH_TABLES = {"payments.csv", "orderEvents.csv", "work.csv", "income.csv", "egress.csv", "summary.csv"}
 
 
 def write_json(path, data):
@@ -54,41 +58,99 @@ def row_tick(name, header, line):
     return PLAN["limit"]
 
 
-def different_rows(left, right):
+def different_rows(left, right, through=None):
     """只有观战表末尾的实耗时间不属于战局。结算表按席位分组，不能假定行按刻排序。"""
     name = left.name
-    if not left.is_file() or not right.is_file():
-        return Difference(0, name, left.parent, right.parent, str(left.is_file()), str(right.is_file()))
-    if name != "watch.csv":
+    both = left.is_file() and right.is_file()
+    if both and name != "watch.csv":
         with left.open("rb") as a, right.open("rb") as b:
             if all(x == y for x, y in zip_longest(iter(lambda: a.read(1 << 20), b""),
                                                  iter(lambda: b.read(1 << 20), b""))):
                 return None
+
+    def stream(path):
+        return path.open(encoding="utf-8-sig") if path.is_file() else nullcontext(iter(()))
+
+    def tick_of(line):
+        try:
+            return row_tick(name, header, line.rstrip("\n"))
+        except (ValueError, IndexError):
+            return 0
+
     earliest = None
-    with left.open(encoding="utf-8-sig") as a, right.open(encoding="utf-8-sig") as b:
-        header = []
-        for index, (x, y) in enumerate(zip_longest(a, b, fillvalue="")):
+    with stream(left) as a, stream(right) as b:
+        h1, h2 = next(a, "").rstrip("\n"), next(b, "").rstrip("\n")
+        if both and h1 != h2:
+            return Difference(0, name, left.parent, right.parent, h1, h2)
+        header = (h1 or h2).lower().split(",")
+        if name in FINISH_TABLES:
+            # 某一席少一行不应错报下一席的早期订单。同刻保持原顺序，纯跨刻重排也要报告。
+            a, b = list(a), list(b)
+            ordered_a, ordered_b = sorted(a, key=tick_of), sorted(b, key=tick_of)
+            if ordered_a != ordered_b:
+                a, b = ordered_a, ordered_b
+        for x, y in zip_longest(a, b, fillvalue=""):
             x, y = x.rstrip("\n"), y.rstrip("\n")
-            if index == 0:
-                header = x.lower().split(",")
-            elif (name == "watch.csv" and header[-1] == "elapsed"
-                  and x.count(",") == y.count(",") == len(header) - 1):
+            if x == y:
+                continue
+            if through is not None:
+                # 逐刻写出的表按时间排列。越过共同区间的记录不属于这次分歧。
+                if tick_of(x) > through or (name == "candidate.csv" and x.startswith("end,")):
+                    x = ""
+                if tick_of(y) > through or (name == "candidate.csv" and y.startswith("end,")):
+                    y = ""
+                if not x and not y:
+                    break
+            if (name == "watch.csv" and header[-1] == "elapsed"
+                    and x.count(",") == y.count(",") == len(header) - 1):
                 x, y = x.rsplit(",", 1)[0], y.rsplit(",", 1)[0]
             if x == y:
                 continue
-            try:
-                tick = min(row_tick(name, header, row) for row in (x, y)) if index else 0
-            except (ValueError, IndexError):
-                tick = 0
+            tick = min(tick_of(x), tick_of(y))
             if earliest is None or tick < earliest.tick:
                 earliest = Difference(tick, name, left.parent, right.parent, x, y)
+    if not both and not earliest and through is None:
+        return Difference(0, name, left.parent, right.parent, h1, h2)
     return earliest
 
 
-def compare_tables(left, right):
+def check_plain_actions(path):
+    if not path.is_file():
+        raise ValueError(f"缺少命令表 {path}。")
+    with path.open(encoding="utf-8-sig") as stream:
+        if stream.readline().rstrip("\n") != ACTION_HEADER:
+            raise ValueError(f"{path} 的命令表头不完整。")
+        width = len(ACTION_HEADER.split(","))
+        for row in csv.reader(stream):
+            if len(row) != width or not all(row) or not row[0].isdecimal() or int(row[0]) > WARMUP:
+                raise ValueError(f"{path} 的命令记录不完整或超出预热区间。")
+
+
+def common_tick(left, right):
+    """状态行在本刻的战报写完后才生成。中止时不比较另一侧后续的记录。"""
+    last = []
+    for path in (left, right):
+        if not path.is_file():
+            return -1
+        with path.open(encoding="utf-8-sig") as stream:
+            ticks = (line.partition(",")[0] for line in stream)
+            last.append(max((int(t) for t in ticks if t.isdecimal()), default=-1))
+    return min(last)
+
+
+def compare_tables(left, right, partial=False):
+    if not partial and left.name == right.name == "plain":
+        for folder in (left, right):
+            check_plain_actions(folder / "actions.csv")
     # observed.csv 是普通入口启用战报时另存的基础状态，单独与未安装观察器的世界核对。
-    names = sorted({p.name for folder in (left, right) for p in folder.glob("*.csv")} - {"observed.csv"})
-    return min((diff for name in names if (diff := different_rows(left / name, right / name))),
+    names = {p.name for folder in (left, right) for p in folder.glob("*.csv")} - {"observed.csv"}
+    through = None
+    if partial and not all((p / "summary.csv").is_file() for p in (left, right)):
+        through = common_tick(left / "states.csv", right / "states.csv")
+        if through < 0:
+            return None
+        names -= FINISH_TABLES
+    return min((diff for name in sorted(names) if (diff := different_rows(left / name, right / name, through))),
                key=lambda diff: diff.tick, default=None)
 
 
@@ -103,9 +165,13 @@ def save_difference(out, diff):
         with actions.open(encoding="utf-8-sig") as source, (
                 out / f"{side}Commands.csv").open("w", encoding="utf-8", newline="") as target:
             reader = csv.DictReader(source)
+            if not {"tick", "event"}.issubset(reader.fieldnames or []):
+                continue
             writer = csv.DictWriter(target, fieldnames=reader.fieldnames)
             writer.writeheader()
             for row in reader:
+                if None in row or None in row.values() or not row["tick"].isdecimal():
+                    continue
                 if abs(int(row["tick"]) - diff.tick) <= 90 and row["event"] in COMMANDS:
                     writer.writerow(row)
 
@@ -115,17 +181,22 @@ def first_difference(root, partial=False):
     for implementation in IMPLEMENTATIONS:
         path = root / implementation
         off, on = path / "plain/states.csv", path / "ordinary/observed.csv"
-        if not partial or (off.exists() and on.exists()):
-            differences.append(different_rows(off, on))
-        if partial:
-            a, b = path / "ordinary/states.csv", path / "batch/states.csv"
-            if a.exists() and b.exists():
-                differences.append(different_rows(a, b))
-        else:
-            differences.append(compare_tables(path / "ordinary", path / "batch"))
-    if not partial:
-        for entry in ("plain", *ENTRIES):
-            differences.append(compare_tables(root / "reference" / entry, root / "optimized" / entry))
+        through = common_tick(off, on) if partial else None
+        if through is None or through >= 0:
+            differences.append(different_rows(off, on, through))
+            differences.append(different_rows(off.with_name("actions.csv"), on.with_name("actions.csv"),
+                                              through if partial else WARMUP))
+        differences.append(compare_tables(path / "ordinary", path / "batch", partial))
+    for entry in ("plain", *ENTRIES):
+        differences.append(compare_tables(root / "reference" / entry, root / "optimized" / entry, partial))
+    if partial:
+        # 异常发生在刷新状态流之前时，保留编辑器首次看到的分歧和已写出的命令。
+        for marker in root.glob("*/*/difference.txt"):
+            tick = marker.read_text(encoding="utf-8-sig").strip()
+            if tick.isdecimal():
+                right = marker.parent
+                left = right.parent / ("ordinary" if right.name == "batch" else "plain")
+                differences.append(Difference(int(tick), "states.csv", left, right, "", tick))
     return min(filter(None, differences), key=lambda diff: diff.tick, default=None)
 
 
@@ -316,15 +387,17 @@ def describe(result):
 
 def inspect(out, meta, save):
     root = out / "records"
-    failed = meta.get("exit") != 0 or (root / "error.txt").exists() or not (root / "report.json").exists()
-    if not failed or any(root.glob("*/*/difference.txt")):
-        diff = first_difference(root, partial=failed)
-        if diff:
-            if save:
-                save_difference(out, diff)
-            raise ValueError(f"第 {diff.tick} 刻的 {diff.table} 出现差异，不能作性能结论。")
+    error = root / "error.txt"
+    failed = (meta.get("exit") != 0 or error.exists() or not (root / "report.json").exists()
+              or any(root.glob("*/*/difference.txt")))
+    detail = error.read_text(encoding="utf-8-sig") if error.exists() else ""
+    diff = first_difference(root, partial=failed)
+    if diff:
+        if save:
+            save_difference(out, diff)
+        raise ValueError(f"第 {diff.tick} 刻的 {diff.table} 出现差异，不能作性能结论。{detail}")
     if failed:
-        raise ValueError(f"编辑器未完成指定对照。请查阅 {root} 和编辑器日志。")
+        raise ValueError(f"编辑器未完成指定对照。请查阅 {root} 和编辑器日志。{detail}")
     checks.read_report(out / "canal.xml", TESTS)
     return audit(root, meta["editor"])
 

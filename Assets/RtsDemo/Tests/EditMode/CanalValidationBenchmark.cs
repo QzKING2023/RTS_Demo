@@ -18,7 +18,7 @@ namespace RtsDemo.Tests
         internal static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
 
         [Test, Timeout(900000)]
-        public void CheckControlledBattle()
+        public void CheckConfigurationOrRunSelectedBattle()
         {
             var started = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var config = AtlasAlliedReplayTests.ReplayConfig(3, 73);
@@ -82,7 +82,7 @@ namespace RtsDemo.Tests
 
             var ordinary = Folder("ordinary");
             using (var game = new SpectatorEntryFixture(config, catalog))
-            using (var run = new CanalEntry(ordinary, config, reference, pair.Ordinary, plain, false))
+            using (var run = new CanalEntry(ordinary, config, reference, pair.Ordinary, plain, batch: false))
             {
                 run.Start(game.Manager, game.Match);
                 for (int i = 0; i < Last; i++)
@@ -96,7 +96,7 @@ namespace RtsDemo.Tests
             var batchPath = Folder("batch");
             var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed);
             using (var batch = BatchMatchRunner.Start(request, Path.Combine(batchPath, "batch.json"), catalog))
-            using (var run = new CanalEntry(batchPath, config, reference, pair.Batch, ordinary, true))
+            using (var run = new CanalEntry(batchPath, config, reference, pair.Batch, ordinary, batch: true))
             {
                 batch.MatchStarted += run.Start;
                 batch.TickCompleted += run.Sample;
