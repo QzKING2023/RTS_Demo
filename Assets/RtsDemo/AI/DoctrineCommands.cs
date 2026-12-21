@@ -10,6 +10,8 @@ namespace RtsDemo.AI
         readonly DoctrineContext c;
         internal DoctrineCommands(DoctrineContext context) { c=context; }
         uint NextId() => c.Orders.NextId(c);
+        bool CanAssign(FriendlyUnit actor) =>
+            actor.Seat == c.Seat.SeatIndex && !c.Manager.HasComponent<FactoryEgress>(actor.Entity);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
             float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null,
             float2? destination = null, uint target = 0, WorkStatus status = WorkStatus.Active,
@@ -49,7 +51,7 @@ namespace RtsDemo.AI
         internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination,
             int supportRequest = 0, float2? visibleCore = null)
         {
-            if(actor.Seat!=c.Seat.SeatIndex || c.Manager.HasComponent<FactoryEgress>(actor.Entity)) return false;
+            if (!CanAssign(actor)) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
             bool route = actor.Definition.Combat.MoveSpeed > 0 && actor.Definition.Identity.Domain != CombatDomain.Air;
             bool reassigned = false;
@@ -119,7 +121,7 @@ namespace RtsDemo.AI
         public void Work(FriendlyUnit actor,WorkKind kind,UnitDefinitionBlob def,float2 pos,uint target=0,
             WorkStatus status=WorkStatus.Active,TechTier upgrade=0,AiEventKind? beforeOrder=null)
         {
-            if(actor.Seat!=c.Seat.SeatIndex) return;
+            if (!CanAssign(actor)) return;
             uint id=NextId();
             if (!c.Large)
             {
@@ -173,7 +175,7 @@ namespace RtsDemo.AI
         }
         public void Reclaim(FriendlyUnit actor,uint wreck,int2 cell)
         {
-            if(actor.Seat!=c.Seat.SeatIndex || c.Assignment(actor).WreckId==wreck) return;
+            if (!CanAssign(actor) || c.Assignment(actor).WreckId==wreck) return;
             c.Manager.SetComponentData(actor.Entity,new WorkAssignment {WreckId=wreck});
             Emit(AiEventKind.ReclaimAssigned,actor.Id,pos:c.Center(cell),target:wreck);
         }

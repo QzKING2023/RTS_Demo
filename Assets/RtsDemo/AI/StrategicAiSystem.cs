@@ -289,6 +289,9 @@ namespace RtsDemo.AI
                 var aConsumer=chunk.GetNativeArray(ref hConsumer);
                 var aFactory=chunk.GetNativeArray(ref hFactory);
                 var aBuilding=chunk.GetNativeArray(ref hBuilding);
+                // 跨挂件转产要到改装结束才生成新工单。只在全局编号分配器里保留它的编号。
+                for (int i = 0; i < aFactory.Length; i++)
+                    if (aFactory[i].Retooling) decisionOrders.Reserve(aFactory[i].PendingRetool.NewOrderId);
                 for(int i=0;i<chunk.Count;i++)
                     snapshot.Add(new UnitSnapshot
                     {

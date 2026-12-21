@@ -32,7 +32,7 @@ namespace RtsDemo.Simulation
                 Body = new UnitOccupancy(def, pose);
                 Group = 0;
                 Box = def.Identity.IsStructure && def.Identity.Faction == Faction.Atlas &&
-                      def.Identity.Domain != CombatDomain.Air && seat != byte.MaxValue
+                      def.Identity.Domain != CombatDomain.Air
                     ? BuildingGrid.At(def.Identity.UnitId, pose.Position, cellSize) : default;
             }
         }
@@ -92,7 +92,8 @@ namespace RtsDemo.Simulation
                 {
                     float2 normal = math.normalizesafe(new float2(math.abs(x) > edge ? x : 0, math.abs(z) > edge ? z : 0));
                     float2 shore = start - normal * ((ring - edge - .5f) * scale - .001f);
-                    if (!MapQuery.TryGetSurfaceHeight(ref map, shore, out float bed) || bed >= map.WaterY) continue;
+                    if (!MapQuery.TryGetSurfaceHeight(ref map, shore, out float bed) || bed >= map.WaterY ||
+                        !DomainMovement.Clear(ref map, shore, start, 0, CombatDomain.SeaSurface)) continue;
                 }
                 var site = UnitPlacement.At(ref map, product, start);
                 if (!site.Allowed || !Supported(product, site, map.WaterY)) continue;
@@ -157,7 +158,8 @@ namespace RtsDemo.Simulation
                     seen.TryAdd(offset, 0);
                     float2 first = node.Depth == 0 ? to : node.First;
                     // 找到厂区外围后还须有一段普通通行空间。静态报价同样会排除孤立泊位。
-                    if (outside && node.Outside && math.any(to < min | to > max))
+                    if (outside && node.Outside && math.any(to < min | to > max) &&
+                        LeadsOutside(obstacles, candidate, map.CellSize))
                     {
                         if (group == 0) return true;
                         float score = math.distancesq(to, rally);
@@ -173,6 +175,25 @@ namespace RtsDemo.Simulation
                 }
             }
             return best != int.MaxValue;
+        }
+
+        // 独立围墙与工厂之间可能隔着空地。四向都还被建筑遮住时继续沿普通通路搜索，
+        // 直到找到通往外围的开口，或把院子里的格子全部走完。移动单位仍按每段实际扫掠处理。
+        private static bool LeadsOutside(NativeList<Obstacle> obstacles, in UnitOccupancy body, float cellSize)
+        {
+            if (!obstacles.IsCreated || body.Domain is CombatDomain.Air or CombatDomain.Submerged) return true;
+            bool2 negative = default, positive = default;
+            for (int i = 0; i < obstacles.Length; i++)
+            {
+                ref var item = ref obstacles.ElementAt(i);
+                if (item.Box.Side == 0) continue;
+                float2 delta = item.Body.Pose.Position - body.Pose.Position;
+                bool2 across = math.abs(delta.yx) < item.Box.Side * cellSize / 6f + body.Radius;
+                negative |= across & (delta < 0);
+                positive |= across & (delta > 0);
+                if (math.all(negative & positive)) return false;
+            }
+            return true;
         }
 
         private static bool Supported(in UnitDefinitionBlob product, in UnitSite site, float water) =>

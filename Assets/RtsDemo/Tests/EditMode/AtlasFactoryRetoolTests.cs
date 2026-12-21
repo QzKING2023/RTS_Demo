@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -8,6 +9,42 @@ namespace RtsDemo.Tests
 {
     public class AtlasFactoryRetoolTests
     {
+        sealed class UseOtherLine : IFactionDoctrine
+        {
+            public Faction Faction => Faction.Atlas;
+
+            public void Apply(in StrategicPlan plan, DoctrineContext context)
+            {
+                foreach (var actor in context.Allies)
+                    if (actor.Id == 3 && context.Catalog.Value.TryGetById(111, out var tank))
+                        context.Commands.Retool(actor, tank, new float2(40, 14));
+            }
+        }
+
+        [Test]
+        public void CommandsOnAnotherLineCannotReuseTheIdHeldByAPendingConversion()
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108, 108),
+                CombatTestWorld.Funded(4, 13, 3) });
+            world.Place(world.Units[1], 22, 14);
+            world.Place(world.Units[2], 34, 14);
+            world.EnableAi(1, 0);
+            world.Ai.Registry.Register(new UseOtherLine());
+            Produce(world, 1, 105);
+            world.StepEconomy(15);
+            Assert.That(world.Orders.Length, Is.Zero);
+
+            // 指令已经从缓冲区取走，改装中的新订单还没有插入全局工单表。
+            world.Ai.Update();
+            var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);
+            Assert.That(commands.Length, Is.EqualTo(1));
+            Assert.That(commands[0].NewOrderId, Is.EqualTo(2));
+            world.StepEconomy(75);
+            Assert.That(world.Orders.Length, Is.EqualTo(2));
+            Assert.That(world.Orders[0].ProducerId, Is.EqualTo(2));
+            Assert.That(world.Orders[1].ProducerId, Is.EqualTo(3));
+        }
+
         static CombatTestWorld FactoryWorld(TechTier tier = TechTier.T1, bool secondFactory = false)
         {
             var seat = CombatTestWorld.Funded(0, 2, 3, 175, 108);
