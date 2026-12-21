@@ -122,6 +122,8 @@ namespace RtsDemo.Simulation
         public float2 Position;
         public float Progress;
         public float InvestedMass, InvestedEnergy;
+        // 长工期逐步累积时避免单精度进度在最后一步多扣一笔或迟一拍完工。
+        public double CompletedWork;
         public int CompareTo(WorkOrder other) => Id.CompareTo(other.Id);
     }
 
