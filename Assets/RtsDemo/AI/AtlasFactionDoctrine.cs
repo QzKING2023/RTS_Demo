@@ -24,10 +24,38 @@ namespace RtsDemo.AI
 
             protected override bool Eligible(FriendlyUnit actor, UnitDefinitionBlob product)
             {
+                if (actor.Definition.Identity.IsCommandCore)
+                    return AtlasBuilding.IsEngineer(product.Identity.UnitId) &&
+                        product.Identity.Tier <= actor.Definition.Identity.Tier;
                 if (!Producer(actor.Definition.Identity)) return true;
                 var factory = c.Factory(actor);
-                return product.Identity.Tier <= factory.BaseTier && (factory.ActiveModule == FactoryModuleKind.None ||
+                return product.Identity.Tier <= factory.BaseTier && (AtlasBuilding.IsEngineer(product.Identity.UnitId) ||
+                    factory.ActiveModule == FactoryModuleKind.None ||
                     UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, product.Identity.Domain));
+            }
+
+            protected override float Power(WorkOrder job, bool restart, WorkOrder proposal)
+            {
+                if (job.Kind is WorkKind.Construction or WorkKind.Repair)
+                    return DirectPower(job, restart, proposal, job.Kind == WorkKind.Repair
+                        ? c.Allies.Find(a => a.Id == job.TargetId).Pose.Position : job.Position, mobileOnly:true);
+                var line = builders.Find(u => u.Id == job.ProducerId);
+                if (line.Id == 0 || line.IsSite || !line.Definition.Identity.IsStructure) return 0;
+                float power = line.Definition.Economy.BuildPower;
+                float total = power + math.min(power, DirectPower(job, restart, proposal, line.Pose.Position, mobileOnly:true));
+                var id = line.Definition.Identity;
+                if (!id.IsCommandCore && !id.IsUniversalFactory) return total;
+                float size = c.Map.Value.CellSize;
+                var box = BuildingGrid.At(id.UnitId, line.Pose.Position, size);
+                float edges = 0;
+                foreach (var ally in c.Allies)
+                {
+                    var neighbor = ally.Definition.Identity;
+                    if (ally.Seat != line.Seat || ally.IsSite || ally.Definition.Economy.EnergyGeneration <= 0) continue;
+                    edges += box.SharedEdges(BuildingGrid.At(neighbor.UnitId, ally.Pose.Position, size)) *
+                        EconomySystem.AtlasEdgeWeight(neighbor.Tier, id.Tier);
+                }
+                return total * EconomySystem.AtlasAdjacencyMultiplier(edges, box.Side * 4);
             }
 
             protected override bool Replace(FriendlyUnit actor, WorkOrder prior, UnitDefinitionBlob product, ref WorkOrder quote)
@@ -53,7 +81,7 @@ namespace RtsDemo.AI
             // Committed, so once either starts there is no second hold.
             internal bool ProtectIncome(in WorkQuote quote)
             {
-                if (!c.AtlasBudgetEnabled || Generation.x > 0) return true;
+                if (!c.AtlasBudgetEnabled || c.Observation.Economy.ActiveExtractors > 0) return true;
                 var economy = c.Observation.Economy;
                 var stored = new float2(economy.MassStored, economy.EnergyStored);
                 float2 required = Required(quote);
@@ -63,7 +91,7 @@ namespace RtsDemo.AI
 
                 if (c.Catalog.Value.TryGetById(107, out var mine))
                     required += new float2(mine.Combat.MassCost, mine.Combat.EnergyCost);
-                if (!Worker && !(quote.Order.Kind == WorkKind.Production && quote.Product.Identity.UnitId == 106) &&
+                if (!Worker && !(quote.Order.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(quote.Product.Identity.UnitId)) &&
                     c.Catalog.Value.TryGetById(106, out var engineer))
                     required += new float2(engineer.Combat.MassCost, engineer.Combat.EnergyCost);
                 return math.all(required <= stored + .00003f);
@@ -133,7 +161,7 @@ namespace RtsDemo.AI
             AtlasFactoryPolicy policy = null;
             foreach (var unit in c.Budget?.ExecutionOrder(plan) ?? c.Allies)
             {
-                if (unit.Seat != c.Seat.SeatIndex) continue;
+                if (unit.Seat != c.Seat.SeatIndex || unit.IsSite) continue;
                 var id = unit.Definition.Identity;
                 if (id.IsUniversalFactory)
                 {
@@ -145,8 +173,9 @@ namespace RtsDemo.AI
                     else if (!restoringPower) Produce(plan, c, unit, factorySlot);
                     factorySlot++;
                 }
+                else if (id.IsCommandCore) ReplaceWorker(c, unit);
+                else if (AtlasBuilding.IsEngineer(id.UnitId)) { if(c.Large || !restoringPower) Build(plan,c,unit); }
                 else if (c.Endgame && !id.IsStructure) c.Maneuver(unit,plan);
-                else if (id.IsCommandCore || id.UnitId == 106) { if(c.Large || !restoringPower) Build(plan,c,unit); }
                 else if (!id.IsStructure)
                 {
                     if(c.Large) { c.Maneuver(unit,plan); continue; }
@@ -177,7 +206,7 @@ namespace RtsDemo.AI
         static bool SafeToExpand(DoctrineContext c, float2 site)
         {
             var memory = c.Observation.Influence.Tactics;
-            if (memory.Assault.Paused is not { } wave || c.Budget.Generation.x <= 0 || c.Planned(107) < 2)
+            if (memory.Assault.Paused is not { } wave || c.Observation.Economy.ActiveExtractors == 0 || c.Planned(107) < 2)
                 return true;
             int2 cell = c.Cell(site);
             if ((!wave.Mine.HasValue || math.any(wave.Mine.Value != cell)) &&
@@ -191,6 +220,14 @@ namespace RtsDemo.AI
             return false;
         }
 
+        // 核心只在缺少工程兵时补员。开矿、施工、维修和回收全部交给现场工程兵。
+        static void ReplaceWorker(DoctrineContext c, FriendlyUnit core)
+        {
+            if (Active(c, core, out _) || (c.Large ? c.Planned(106) >= 6 : c.Budget.Worker)) return;
+            if (c.Catalog.Value.TryGetById(106, out var worker) && Site(c, core, worker, out var exit))
+                c.Commands.Work(core, WorkKind.Production, worker, exit);
+        }
+
         static void Build(StrategicPlan p,DoctrineContext c,FriendlyUnit u)
         {
             if(Active(c,u,out _)) return;
@@ -200,39 +237,28 @@ namespace RtsDemo.AI
             if(c.Large)
             {
                 deposit=c.Expansion(u,107);
-                if(u.Definition.Identity.IsCommandCore && deposit.HasValue &&
-                    math.distance(c.Center(deposit.Value),u.Pose.Position)>u.Definition.Economy.WorkRange)
-                    deposit=null;
                 int factories=c.Planned(108);
                 int generators=c.Planned(109);
                 if(generators==0 || (p.Recovery || econ.EnergyGeneration<math.max(36, econ.EnergyDemand+24)) &&
                     !Pending(c,109)) id=109;
-                else if(c.OwnedTypes.Contains(108) && c.OwnedTypes.Contains(107) &&
-                    CanFundShield(p,c,u,110)) id=110;
-                else if(c.Planned(106)==0 && u.Definition.Identity.IsCommandCore) id=106;
                 else if(!p.Recovery && factories==0 && c.Planned(107)>0) id=108;
-                else if(c.Planned(106)<6 && u.Definition.Identity.IsCommandCore) id=106;
                 else if(deposit.HasValue && c.Planned(107)<6) id=107;
                 else if(!p.Recovery && factories<c.Macro.FactoriesPerSeat) id=108;
                 else if(!Pending(c,109) && generators<2+factories) id=109;
             }
             else
             {
-                bool core = u.Definition.Identity.IsCommandCore;
-                bool collect = DepositPlanning.Select(c, u, 107, !core, out var target, out var approach,
+                bool collect = DepositPlanning.Select(c, u, 107, true, out var target, out var approach,
                     c.AtlasOpening == AtlasOpeningVersion.Encounters ? SafeToExpand : null);
-                if (c.AtlasSearchEnabled && !core && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
+                if (c.AtlasSearchEnabled && p.EstablishIncome && !collect && !c.Budget.IncomePending &&
                     !p.Recovery && c.Wrecks.Count == 0)
                 {
                     DepositPlanning.Travel(c, u, 107, default, null);
                     c.Commands.Move(u, c.Routes.ScoutNearHome(c, u), AiObjectiveKind.Scout);
                     return;
                 }
-                // With mining intact the core can replace the lost line itself.
-                // Do not tie it up training a worker first. Power still takes priority.
-                bool trainWorker = core && (p.EstablishIncome || !((Budget)c.Budget).NeedsFactoryRebuild);
-                var need = p.NextBuild(u, trainWorker, collect, collect && !core);
-                if (c.AtlasReinforcementsEnabled && !core && p.Expand && c.Planned(107) == 1 &&
+                var need = p.NextBuild(u, false, collect, collect);
+                if (c.AtlasReinforcementsEnabled && p.Expand && c.Planned(107) == 1 &&
                     !c.Budget.IncomePending && c.Wrecks.Count == 0 &&
                     need is BuildNeed.None or BuildNeed.Income or BuildNeed.Power && (!collect || approach.HasValue))
                 {
@@ -255,10 +281,10 @@ namespace RtsDemo.AI
                     c.Catalog.Value.TryGetById(107, out var mine) && !c.Budget.CanFund(u, mine, WorkKind.Construction))
                 {
                     ((Budget)c.Budget).UnfundedMine = true;
-                    if (core || c.Wrecks.Count == 0)
+                    if (c.Wrecks.Count == 0)
                     {
                         DepositPlanning.Travel(c, u, 107, default, null);
-                        if (!core) c.Commands.Move(u, c.Cell(u.Pose.Position), AiObjectiveKind.Defend);
+                        c.Commands.Move(u, c.Cell(u.Pose.Position), AiObjectiveKind.Defend);
                         return;
                     }
                     need = BuildNeed.None;
@@ -267,8 +293,7 @@ namespace RtsDemo.AI
                 deposit = target;
                 id = need switch
                 {
-                    BuildNeed.Power => 109, BuildNeed.Worker => 106, BuildNeed.Production => 108,
-                    BuildNeed.Income => 107, BuildNeed.Shield => 110, _ => (ushort)0
+                    BuildNeed.Power => 109, BuildNeed.Production => 108, BuildNeed.Income => 107, _ => (ushort)0
                 };
             }
             if(id!=0 && c.Catalog.Value.TryGetById(id,out var def))
@@ -279,14 +304,8 @@ namespace RtsDemo.AI
                     pos=c.Center(deposit.Value);
                     if(math.distance(pos,u.Pose.Position)>u.Definition.Economy.WorkRange)
                     {
-                        if(!u.Definition.Identity.IsCommandCore)
-                        {
-                            var stance=ReachableGoal(c,u,deposit.Value+new int2(1,0));
-                            c.Commands.Move(u,stance,AiObjectiveKind.Contest);
-                            return;
-                        }
-                        if(!Has(c,106) && c.Catalog.Value.TryGetById(106,out var engineer) && Site(c,u,engineer,out var exit))
-                            c.Commands.Work(u,WorkKind.Production,engineer,exit);
+                        var stance=ReachableGoal(c,u,deposit.Value+new int2(1,0));
+                        c.Commands.Move(u,stance,AiObjectiveKind.Contest);
                         return;
                     }
                 }
@@ -330,10 +349,9 @@ namespace RtsDemo.AI
                 return;
             }
             foreach(var ally in c.Allies)
-                if(ally.Seat==u.Seat && ally.Health<ally.Definition.Combat.MaxHealth &&
+                if(ally.Seat==u.Seat && ally.Id != u.Id && !ally.IsSite && ally.Health<ally.Definition.Combat.MaxHealth &&
                     math.distance(ally.Pose.Position,u.Pose.Position)<=u.Definition.Economy.WorkRange)
                 { c.Commands.Work(u,WorkKind.Repair,ally.Definition,ally.Pose.Position,ally.Id); return; }
-            if(u.Definition.Identity.UnitId!=106) return;
             if(c.Wrecks.Count>0)
             {
                 var wreck=c.Wrecks[0];
@@ -342,23 +360,11 @@ namespace RtsDemo.AI
             }
             else if (!c.Large)
             {
-                if (c.Budget.Generation.x <= 0 && !c.Budget.IncomePending)
+                if (econ.ActiveExtractors == 0 && !c.Budget.IncomePending)
                     c.Commands.Move(u, c.Routes.Explore(c, u, c.Observation.Search), AiObjectiveKind.Scout);
             }
-            else if(econ.MassGeneration==0 && c.Map.Value.MassDeposits.Length>0)
-            {
-                int2 nearest=c.Observation.Search;
-                float best=float.MaxValue;
-                for(int i=0;i<c.Map.Value.MassDeposits.Length;i++)
-                {
-                    var cell=c.Map.Value.MassDeposits[i];
-                    if(c.Observation.Influence.Visible(cell,c.Tick) ||
-                        !DomainMovement.CanOccupy(ref c.Map.Value,cell,CombatDomain.Land)) continue;
-                    float d=math.distancesq(c.Center(cell),u.Pose.Position);
-                    if(d<best) { best=d; nearest=cell; }
-                }
-                c.Commands.Move(u,ReachableGoal(c,u,nearest),AiObjectiveKind.Scout);
-            }
+            else if(econ.ActiveExtractors == 0)
+                c.Commands.Move(u,ReachableGoal(c,u,c.Observation.Search),AiObjectiveKind.Scout);
         }
 
         // Walk to a legal work stance when all sites within the builder's current reach are full.
@@ -427,7 +433,7 @@ namespace RtsDemo.AI
             if(p.Recovery || c.Large && c.MobileCount>=c.ProductionLimit) return;
             var state=c.Factory(u);
             var targetTier=c.Large ? (factorySlot==7?TechTier.T3:factorySlot==4?TechTier.T2:TechTier.T1) : p.TargetTier;
-            if(c.Endgame) targetTier=TechTier.Experimental;
+            if(c.Endgame) targetTier=TechTier.T3;
             bool active=Active(c,u,out var order);
             if(active && order.Kind==WorkKind.FactoryUpgrade) return;
             if(active && order.Progress>=1 && c.Catalog.Value.TryGetById(order.UnitId,out var blocked))
@@ -466,7 +472,6 @@ namespace RtsDemo.AI
                 if(id.Faction!=Faction.Atlas || id.IsCommandCore || id.IsStructure ||
                     (c.Large ? def.Weapon.Mode == WeaponMode.None : !SeatBudget.IsCombat(def)) ||
                     id.Tier>state.BaseTier) continue;
-                if(c.Endgame && id.UnitId!=122) continue;
                 if (!c.Large && active && !p.Needs.Confirmed(id.Role)) continue;
                 var e=c.Observation.Economy;
                 if (c.Large ? def.Combat.MassCost>e.MassStored+10*e.MassGeneration ||

@@ -67,7 +67,7 @@ namespace RtsDemo.AI
             var counted = new HashSet<uint>();
             foreach (var unit in c.Allies)
             {
-                if (unit.Seat != c.Seat.SeatIndex) continue;
+                if (unit.Seat != c.Seat.SeatIndex || unit.IsSite) continue;
                 if (!Online(unit)) continue;
                 Count(unit.Definition, false);
                 var profile = unit.Definition.Economy;
@@ -79,6 +79,9 @@ namespace RtsDemo.AI
                     else Upkeep += profile.EnergyUpkeep;
                 }
             }
+            // 上一步的席位账本已计入邻接、核心自产及耗电制造，不从目录再加一遍。
+            if (c.Seat.Faction == Faction.Atlas)
+                Generation = new float2(c.Observation.Economy.MassGeneration, c.Observation.Economy.EnergyGeneration);
             ReleaseInvalidWork();
             foreach (var unit in c.Allies)
             {
@@ -102,7 +105,7 @@ namespace RtsDemo.AI
             if (order.ProducerId != 0 && order.ProducerId != actor.Id)
                 actor = c.Allies.Find(u => u.Id == order.ProducerId && u.Seat == c.Seat.SeatIndex);
             if (actor.Id == 0 || product.Identity.Faction != c.Seat.Faction || !Eligible(actor, product) ||
-                math.distance(actor.Pose.Position, order.Position) > actor.Definition.Economy.WorkRange ||
+                math.distance(actor.Pose.Position, order.Position) > AtlasBuilding.DeliveryRange(actor.Definition) ||
                 !UnitPlacement.At(ref c.Map.Value, product, order.Position).Allowed) return false;
             return order.Progress < 1 || !order.ExitBlocked && c.Free(product, order.Position, order.Id) ||
                 DoctrinePlanning.Site(c, actor, product, out _);
@@ -110,12 +113,13 @@ namespace RtsDemo.AI
 
         bool OccupiedConstructionSite(WorkOrder order)
         {
-            if (order.Kind != WorkKind.Construction || !c.Catalog.Value.TryGetById(order.UnitId, out var product))
+            if (order.Kind != WorkKind.Construction || order.SiteId != 0 ||
+                !c.Catalog.Value.TryGetById(order.UnitId, out var product))
                 return false;
             // Extractors need the deposit itself. Elsewhere only overlapping
             // footprints of allied or optically identified buildings count.
             bool mine = product.Economy.ExtractionRate > 0;
-            if (mine && c.Structures.Contains(c.Cell(order.Position))) return true;
+            if (mine && c.DepositOccupied(c.Cell(order.Position))) return true;
             bool rebuild = c.AtlasReinforcementsEnabled &&
                 (product.Identity.IsUniversalFactory || product.Economy.EnergyGeneration > 0);
             return (mine || rebuild) && !c.Free(product, order.Position, structuresOnly: true);
@@ -132,7 +136,9 @@ namespace RtsDemo.AI
                 if (order.Kind == WorkKind.Repair)
                 {
                     var target = c.Allies.Find(u => u.Seat == order.SeatIndex && u.Id == order.TargetId);
-                    if (target.Id != 0 && builders.Exists(b => c.Assignment(b).OrderId == order.Id &&
+                    if (target.Id != 0 && !target.IsSite && builders.Exists(b => b.Id != target.Id &&
+                        (c.Seat.Faction != Faction.Atlas || AtlasBuilding.IsEngineer(b.Definition.Identity.UnitId)) &&
+                        c.Assignment(b).OrderId == order.Id &&
                         math.distance(b.Pose.Position, target.Pose.Position) <= b.Definition.Economy.WorkRange))
                         continue;
                 }
@@ -172,10 +178,17 @@ namespace RtsDemo.AI
             float remaining = 1 - order.Progress;
             if (WorkCosts.ForUpgrade(order.Kind, order.UpgradeTier, out var mass, out var energy, out _))
                 return remaining * new float2(mass, energy);
+            if (order.Kind == WorkKind.BuildingUpgrade &&
+                AtlasBuilding.QuoteUpgrade(order.UnitId, order.UpgradeTier, out mass, out energy, out _))
+                return remaining * new float2(mass, energy);
+            if (order.Kind == WorkKind.Construction && product.Identity.Faction == Faction.Atlas)
+                AtlasBuilding.QuoteConstruction(ref product, order.UpgradeTier);
             if (order.Kind == WorkKind.Repair)
             {
                 var target = c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Id == order.TargetId);
+                if (target.Id != 0) product = target.Definition;
                 remaining = target.Id == 0 ? 0 : math.saturate(1 - target.Health / product.Combat.MaxHealth);
+                if (c.Seat.Faction == Faction.Atlas) remaining *= .5f;
             }
             return new float2(product.Combat.MassCost, product.Combat.EnergyCost) * remaining;
         }

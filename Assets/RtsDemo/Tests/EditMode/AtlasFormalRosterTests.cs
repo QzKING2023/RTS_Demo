@@ -200,6 +200,8 @@ namespace RtsDemo.Tests
             var source = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>(CatalogPath);
             using var game = new SpectatorEntryFixture(config, source);
             var manager = game.Manager;
+            var record = new DuelMatchRecord(manager, game.Match, config);
+            Assert.That(record.Seats.All(seat => seat.LiveCores == 1 && seat.Mined == 0), Is.True);
             using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
             var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
             var setup = config.BuildMatchSetup(map, catalog);

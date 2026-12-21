@@ -30,7 +30,7 @@ namespace RtsDemo.AI
             return new FirstOrderRecovery
             {
                 Reasons = plan.Recovery ? FirstOrderRecoveryReason.PowerDeficit : FirstOrderRecoveryReason.None,
-                HadIncome = economy.TotalMassGenerated > 0, Generation = c.Budget.Generation,
+                HadIncome = economy.TotalMassMined > 0, Generation = c.Budget.Generation,
                 EnergyStored = economy.EnergyStored, EnergyStalled = economy.EnergyStalled,
                 WaitingForPower = c.Budget.WaitingForPower, ActiveDemand = c.Budget.ActiveDemand.y,
                 RecoveryDemand = c.Budget.RecoveryDemand.y

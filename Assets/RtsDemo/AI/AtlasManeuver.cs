@@ -87,7 +87,7 @@ namespace RtsDemo.AI
         }
 
         static bool OwnsMine(DoctrineContext c, AtlasWave wave) =>
-            wave.Mine is { } cell && c.Observation.Economy.MassGeneration > 0 &&
+            wave.Mine is { } cell && c.Observation.Economy.ActiveExtractors > 0 &&
             c.Allies.Exists(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0 &&
                 math.all(c.Cell(u.Pose.Position) == cell));
 

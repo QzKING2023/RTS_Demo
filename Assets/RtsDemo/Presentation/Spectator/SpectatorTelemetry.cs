@@ -403,7 +403,7 @@ namespace RtsDemo.Presentation
             {
                 ref var seat = ref seats[economy.SeatIndex];
                 seat.Economy = economy;
-                if (economy.MassDemand > 0 && economy.MassThrottle < 1f)
+                if (economy.MassStalled || economy.MassDemand > 0 && economy.MassThrottle < 1f)
                     seat.Anomalies |= SeatAnomalyFlags.MassStall;
                 if (economy.UsesEnergy && economy.EnergyStalled)
                     seat.Anomalies |= SeatAnomalyFlags.EnergyStall;

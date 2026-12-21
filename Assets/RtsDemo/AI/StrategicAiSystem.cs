@@ -10,26 +10,16 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    // Preserve the serialized versions, including the reserved value for the full Atlas rules.
+    // 保留枚举数值以便拒绝历史启动配置。普通开局只有一套正式规则。
     public enum AtlasOpeningVersion : byte { LegacyC0, SearchOnly, BudgetOnly, Spectator, FutureAtlas, Reinforcements, Encounters }
 
     public static class AtlasOpeningVersions
     {
-        public static bool Reinforces(this AtlasOpeningVersion version) =>
-            version is AtlasOpeningVersion.Reinforcements or AtlasOpeningVersion.Encounters;
-
-        public static bool TracksMineIncome(this AtlasOpeningVersion version) =>
-            version == AtlasOpeningVersion.Spectator || version.Reinforces();
-
-        public static bool SearchesDeposits(this AtlasOpeningVersion version) =>
-            version == AtlasOpeningVersion.SearchOnly || version.TracksMineIncome();
-
-        public static bool ReservesMineFunds(this AtlasOpeningVersion version) =>
-            version == AtlasOpeningVersion.BudgetOnly || version.TracksMineIncome();
-
-        public static bool IsSupported(this AtlasOpeningVersion version) =>
-            version is AtlasOpeningVersion.LegacyC0 or AtlasOpeningVersion.SearchOnly or AtlasOpeningVersion.BudgetOnly ||
-            version.TracksMineIncome();
+        public static bool IsSupported(this AtlasOpeningVersion version) => version == AtlasOpeningVersion.Encounters;
+        public static bool Reinforces(this AtlasOpeningVersion version) => version.IsSupported();
+        public static bool TracksMineIncome(this AtlasOpeningVersion version) => version.IsSupported();
+        public static bool SearchesDeposits(this AtlasOpeningVersion version) => version.IsSupported();
+        public static bool ReservesMineFunds(this AtlasOpeningVersion version) => version.IsSupported();
     }
 
     public struct AtlasOpeningPolicy : IComponentData
@@ -114,8 +104,10 @@ namespace RtsDemo.AI
             var catalog=SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             uint seed=SystemAPI.GetSingleton<StrategicAiSeed>().Value;
             if(routes==null || routeMap!=map) { routes=new TerrainRoutes(map); routeMap=map; }
-            var opening = FirstOrders == null && EntityManager.HasComponent<AtlasOpeningPolicy>(match)
-                ? EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.LegacyC0;
+            var opening = EntityManager.HasComponent<AtlasOpeningPolicy>(match)
+                ? EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.Encounters;
+            if (!opening.IsSupported())
+                throw new InvalidOperationException("该阿特拉斯开局已退役，请使用正式开局。");
             bool captured=false;
             bool large=EntityManager.HasComponent<LargeMatchMacroConfig>(match);
             var macro=large ? EntityManager.GetComponentData<LargeMatchMacroConfig>(match) : default;
@@ -134,7 +126,6 @@ namespace RtsDemo.AI
                 }
                 if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
             }
-            var lossRules = new FactoryLossRules();
             var targetingRules = new ContactTargetingRules();
             bool sampled = false;
             for(int i=0;i<seats.Length;i++)
@@ -145,8 +136,7 @@ namespace RtsDemo.AI
                 if(!enabled || seat.LiveCores==0 || !Registry.TryGet(seat.Faction,out var doctrine)) continue;
                 var economy=economies[i];
                 int bit=1<<seat.SeatIndex;
-                var atlas = !large && seat.Faction == Faction.Atlas ? opening : AtlasOpeningVersion.LegacyC0;
-                if (atlas.Reinforces()) lossRules.CancelProductionSeats |= (byte)bit;
+                var atlas = !large && seat.Faction == Faction.Atlas ? opening : default;
                 bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
@@ -213,10 +203,6 @@ namespace RtsDemo.AI
             // 先收齐各席的公开请求，避免先决策的一方看不到同轮求援。
             foreach (var team in support) team?.Resolve();
             // The simulation settles every tick, including those between decisions.
-            if (EntityManager.HasComponent<FactoryLossRules>(match))
-                EntityManager.SetComponentData(match, lossRules);
-            else if (lossRules.CancelProductionSeats != 0)
-                EntityManager.AddComponentData(match, lossRules);
             if (EntityManager.HasComponent<ContactTargetingRules>(match))
                 EntityManager.SetComponentData(match, targetingRules);
             else if (targetingRules.AnonymousTieSeats != 0)
@@ -267,6 +253,7 @@ namespace RtsDemo.AI
             public LatticeConnection Connection;
             public EnergyConsumer Consumer;
             public UniversalFactoryState Factory;
+            public AtlasBuilding Building;
         }
 
         void CaptureUnits()
@@ -287,6 +274,7 @@ namespace RtsDemo.AI
             var hConnection=GetComponentTypeHandle<LatticeConnection>(true);
             var hConsumer=GetComponentTypeHandle<EnergyConsumer>(true);
             var hFactory=GetComponentTypeHandle<UniversalFactoryState>(true);
+            var hBuilding=GetComponentTypeHandle<AtlasBuilding>(true);
             using var chunks=live.ToArchetypeChunkArray(Allocator.Temp);
             foreach(var chunk in chunks)
             {
@@ -303,6 +291,7 @@ namespace RtsDemo.AI
                 var aConnection=chunk.GetNativeArray(ref hConnection);
                 var aConsumer=chunk.GetNativeArray(ref hConsumer);
                 var aFactory=chunk.GetNativeArray(ref hFactory);
+                var aBuilding=chunk.GetNativeArray(ref hBuilding);
                 for(int i=0;i<chunk.Count;i++)
                     snapshot.Add(new UnitSnapshot
                     {
@@ -310,6 +299,7 @@ namespace RtsDemo.AI
                         HasGate=aGate.Length!=0, HasConsumer=aConsumer.Length!=0,
                         Id=aId[i],
                         Identity=aIdentity[i],
+                        Building=aBuilding.Length==0?default:aBuilding[i],
                         Owner=aOwner[i],
                         Pose=aPose[i],
                         Health=aHealth[i],
@@ -377,6 +367,7 @@ namespace RtsDemo.AI
                         contact.Health=row.Health.Current;
                         contact.Elevation=row.Pose.Elevation;
                         var def = c.Catalog.Value.GetByIndex(id.CatalogIndex);
+                        def.Identity = id;
                         if (row.HasMother) def.ChassisRadius = MotherMassRules.Radius(row.Health.Current);
                         contact.Occupancy = new UnitOccupancy(def, new UnitPose
                             { Position = echo.Position, Elevation = contact.Elevation });
@@ -389,7 +380,10 @@ namespace RtsDemo.AI
                 var identity=row.Identity;
                 var u=new FriendlyUnit {Entity=entity,Id=row.Id.Value,
                     Definition=c.Catalog.Value.GetByIndex(identity.CatalogIndex),Seat=owner.SeatIndex,
-                    Pose=row.Pose,Health=row.Health.Current};
+                    Pose=row.Pose,Health=row.Health.Current,IsSite=row.Building.IsSite};
+                if (identity.Faction == Faction.Atlas && identity.IsStructure)
+                    row.Building.Apply(ref u.Definition, identity);
+                else u.Definition.Identity = identity;
                 if(row.HasMother)
                     u.Definition.ChassisRadius=MotherMassRules.Radius(u.Health);
                 c.Allies.Add(u);
@@ -443,7 +437,7 @@ namespace RtsDemo.AI
                 if (!influence.Visible(p, c.Tick)) continue;
                 if (c.AtlasSearchEnabled && influence.KnownDeposits.Add(p))
                     c.Commands.Emit(AiEventKind.DepositDiscovered, pos:c.Center(p));
-                if (c.Structures.Contains(p)) continue;
+                if (c.DepositOccupied(p)) continue;
                 if (!c.Large && (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) ||
                     terrain < ElevationTier.Plains)) continue;
                 o.Deposits.Add(p);
@@ -451,7 +445,7 @@ namespace RtsDemo.AI
             // Remember locations only. Recheck occupancy through this decision's visible footprints.
             if (c.AtlasSearchEnabled)
                 foreach (var known in influence.KnownDeposits)
-                    if (!influence.Visible(known, c.Tick) && !c.Structures.Contains(known) &&
+                    if (!influence.Visible(known, c.Tick) && !c.DepositOccupied(known) &&
                         MapQuery.TryGetElevationTier(ref c.Map.Value, known, out var tier) && tier >= ElevationTier.Plains)
                         o.Deposits.Add(known);
             o.Deposits.Sort((a,b)=> (math.distancesq((float2)a,o.Home),a.y,a.x).CompareTo((math.distancesq((float2)b,o.Home),b.y,b.x)));

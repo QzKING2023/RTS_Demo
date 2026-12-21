@@ -41,6 +41,7 @@ namespace RtsDemo.AI
         public UnitPose Pose;
         public float Health;
         public byte Seat;
+        public bool IsSite;
     }
     internal struct MoveProgress
     {
@@ -282,7 +283,7 @@ namespace RtsDemo.AI
                     homeCores.Add(u.Seat,u);
                     if(u.Seat==Seat.SeatIndex) HomeCoreId=u.Id;
                 }
-                if(u.Seat==Seat.SeatIndex)
+                if(u.Seat==Seat.SeatIndex && !u.IsSite)
                 {
                     OwnedTypes.Add(identity.UnitId);
                     CountProduct(identity.UnitId);
@@ -317,7 +318,7 @@ namespace RtsDemo.AI
                     if (product || Large) pendingTypes.Add(o.UnitId);
                     if (product) CountProduct(o.UnitId);
                 }
-                if ((product || Large && o.Kind != WorkKind.Repair) && alliedSeats.Contains(o.SeatIndex) &&
+                if (o.SiteId == 0 && (product || Large && o.Kind != WorkKind.Repair) && alliedSeats.Contains(o.SeatIndex) &&
                     Catalog.Value.TryGetById(o.UnitId, out var def)) ReserveSite(def, o.Position, o.Id);
             }
         }
@@ -340,10 +341,22 @@ namespace RtsDemo.AI
             return false;
         }
 
+        // 储仓可与提取器落在同一地形格。只查本队眼下可见的建筑是否覆盖矿心。
+        internal bool DepositOccupied(int2 cell) =>
+            Seat.Faction == Faction.Atlas && Catalog.Value.TryGetById(107, out var mine)
+                ? !Free(mine, Center(cell), structuresOnly:true) : Structures.Contains(cell);
+
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0,bool structuresOnly=false)
         {
             var site = UnitPlacement.At(ref Map.Value, def, pos);
             if (!site.Allowed) return false;
+            if (def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure && def.Identity.UnitId != 107 &&
+                Observation?.Influence != null)
+            {
+                var area = BuildingGrid.At(def.Identity.UnitId, site.Center.xz, Map.Value.CellSize);
+                foreach (var known in Observation.Influence.KnownDeposits)
+                    if (area.Contains(known * 3 + 1)) return false;
+            }
             var candidate = new UnitOccupancy(def, site);
             if (!structuresOnly) IndexOrders();
             float reach=def.ChassisRadius+maxRadius;
@@ -357,7 +370,7 @@ namespace RtsDemo.AI
                 {
                     if (structuresOnly && !item.Structure) continue;
                     if(ignoreActor!=0 && item.Actor==ignoreActor || ignoreOrder!=0 && item.Order==ignoreOrder) continue;
-                    if (candidate.Conflicts(item.Body)) return false;
+                    if (candidate.Conflicts(item.Body, Map.Value.CellSize)) return false;
                 }
             }
             return true;
@@ -732,6 +745,7 @@ namespace RtsDemo.AI
                 }
                 if(!pause && (resumed || economy.EnergyStored<40 && economy.EnergyGeneration<=economy.PendingRecoveryEnergyDemand)) continue;
                 order.Status=pause?WorkStatus.Paused:WorkStatus.Active;
+                order.ResumeRequested = !pause && c.Seat.Faction == Faction.Atlas;
                 orders[i]=order;
                 c.Commands.Emit(pause?AiEventKind.DemandPaused:AiEventKind.DemandResumed,order:order.Id);
                 resumed=!pause;
@@ -760,7 +774,7 @@ namespace RtsDemo.AI
         {
             position=default;
             float best=float.MaxValue;
-            float range=actor.Definition.Economy.WorkRange;
+            float range=AtlasBuilding.DeliveryRange(actor.Definition);
             int radius=(int)math.ceil(range/c.Map.Value.CellSize);
             for(int y=-radius;y<=radius;y++)
             for(int x=-radius;x<=radius;x++)
@@ -779,7 +793,7 @@ namespace RtsDemo.AI
                 {
                     if (!OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;
                     else if (SeatBudget.IsCombat(product) &&
-                        c.Observation.Influence.Tactics?.Front.PreferForwardExit(c.Observation.Economy.MassGeneration) == true)
+                        c.Observation.Influence.Tactics?.Front.PreferForwardExit(c.Observation.Economy.MiningRate) == true)
                     {
                         // 首次外出和沿途增援尽量不绕母厂。差值仍在工作距离内，封闭出口始终排在最后。
                         var search = c.Center(c.Observation.Search);

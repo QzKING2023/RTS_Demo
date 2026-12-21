@@ -136,7 +136,7 @@ namespace RtsDemo.AI
                 forward = null;
                 return;
             }
-            if (!scoutedFromBase && Scout != 0 && d.Contacts.Count == 0 && c.Observation.Economy.MassGeneration > 0)
+            if (!scoutedFromBase && Scout != 0 && d.Contacts.Count == 0 && c.Observation.Economy.ActiveExtractors > 0)
             {
                 var scout = d.Members.Find(u => u.Id == Scout);
                 scoutedFromBase = scout.Definition.Identity.Domain == CombatDomain.Land &&

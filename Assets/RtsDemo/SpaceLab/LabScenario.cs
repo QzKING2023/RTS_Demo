@@ -27,7 +27,7 @@ namespace RtsDemo.SpaceLab
                 return new MapBlueprint(new int2(16, 8), 4, MapElevations.Default, MapSymmetry.MirrorX,
                     strait, Array.Empty<int2>());
             }
-            if (scenario == LabCase.Channel) return DiveChannel.Create(!options.HasFlag(LabOptions.Closed));
+            if (scenario == LabCase.Channel) return WithBaseLand(DiveChannel.Create(!options.HasFlag(LabOptions.Closed)));
             if (scenario == LabCase.Shoal)
             {
                 bool shoal = !options.HasFlag(LabOptions.Flat);
@@ -41,8 +41,8 @@ namespace RtsDemo.SpaceLab
                         4 when shoal => new MapCell(ElevationTier.Seabed, RampDirection.NegativeX),
                         _ => new MapCell(ElevationTier.Seabed)
                     };
-                return new MapBlueprint(new int2(7, 1), 4, MapElevations.Default, MapSymmetry.MirrorX,
-                    strip, Array.Empty<int2>());
+                return WithBaseLand(new MapBlueprint(new int2(7, 1), 4, MapElevations.Default, MapSymmetry.MirrorX,
+                    strip, Array.Empty<int2>()));
             }
             var cells = new MapCell[16 * 3];
             for (int i = 0; i < cells.Length; i++)
@@ -57,6 +57,18 @@ namespace RtsDemo.SpaceLab
                 };
             return new MapBlueprint(new int2(16, 3), 4, MapElevations.Default, MapSymmetry.MirrorX,
                 cells, Array.Empty<int2>());
+        }
+
+        // 单行浅滩和狭水道都放不下完整基地。在水道外补平地，不改变原水深和潜艇路线。
+        static MapBlueprint WithBaseLand(MapBlueprint source)
+        {
+            var size = source.Size + new int2(0, 3);
+            var cells = new MapCell[size.x * size.y];
+            source.Cells.CopyTo(cells);
+            for (int i = source.Cells.Length; i < cells.Length; i++)
+                cells[i] = new MapCell(ElevationTier.Plains);
+            return new MapBlueprint(size, source.CellSize, source.Elevations, source.Symmetry,
+                cells, source.MassDeposits.ToArray());
         }
 
         static MapBlueprint Ramp(float rise)
@@ -86,7 +98,7 @@ namespace RtsDemo.SpaceLab
                 for (int i = 0; i < copy.Definitions.Length; i++)
                 {
                     var id = copy.Definitions[i].UnitId;
-                    if (id is not (101 or 104 or 105 or 120 or 121 or 201)) continue;
+                    if (id is not (175 or 104 or 105 or 120 or 121 or 201)) continue;
                     var unit = copy.Definitions[i] = Object.Instantiate(copy.Definitions[i]);
                     clones.Add(unit);
                     unit.Weapon = default;
@@ -97,7 +109,7 @@ namespace RtsDemo.SpaceLab
                             unit.Space.ClearanceBelow = id == 104 ? .7f : 4;
                         continue;
                     }
-                    unit.Combat.MoveSpeed = id is 101 or 201 ? 0 : id == 104 ? 30 : 7.5f;
+                    unit.Combat.MoveSpeed = id is 175 or 201 ? 0 : id == 104 ? 30 : 7.5f;
                     if (id == 104)
                     {
                         unit.Chassis.ChassisRadius = .5f;
