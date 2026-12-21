@@ -69,13 +69,15 @@ namespace RtsDemo.AI
             maximum = 0;
         }
 
+        internal void Reserve(uint orderId) => maximum = math.max(maximum, orderId);
+
         internal void Refresh(DynamicBuffer<WorkOrder> orders)
         {
             while (ordersRead < orders.Length)
             {
                 int index = ordersRead++;
                 var order = orders[index];
-                maximum = math.max(maximum, order.Id);
+                Reserve(order.Id);
                 if (order.Status <= WorkStatus.Paused) Active.Add(index);
             }
         }
@@ -85,7 +87,7 @@ namespace RtsDemo.AI
             Refresh(c.Manager.GetBuffer<WorkOrder>(c.Match));
             var retools = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             while (retoolsRead < retools.Length)
-                maximum = math.max(maximum, retools[retoolsRead++].NewOrderId);
+                Reserve(retools[retoolsRead++].NewOrderId);
             return checked(maximum + 1);
         }
     }
