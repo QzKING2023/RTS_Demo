@@ -125,7 +125,7 @@ namespace RtsDemo.AI
             {
                 var product = c.Catalog.Value.GetByIndex(i);
                 var id = product.Identity;
-                if (id.Faction != Faction.Atlas || id.IsStructure || id.IsCommandCore) continue;
+                if (id.Faction != Faction.Atlas || id.IsStructure || id.IsCommandCore || id.Tier > TechTier.T3) continue;
                 var option = new AtlasFactoryOption
                 {
                     Action = active ? AtlasFactoryAction.ChangeProduct : AtlasFactoryAction.Produce,

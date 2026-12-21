@@ -18,8 +18,8 @@ namespace RtsDemo.AI
         {
             int seat = economy.SeatIndex;
             double before = mined[seat];
-            mined[seat] = economy.TotalMassGenerated;
-            bool increased = economy.TotalMassGenerated > before;
+            mined[seat] = economy.TotalMassMined;
+            bool increased = economy.TotalMassMined > before;
             if (earning[seat] == increased) return null;
             earning[seat] = increased;
             if (!increased) return AiEventKind.MineIncomeInterrupted;

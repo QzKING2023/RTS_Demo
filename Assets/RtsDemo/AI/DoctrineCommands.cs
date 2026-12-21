@@ -70,7 +70,7 @@ namespace RtsDemo.AI
                 }
                 else if (reassigned) c.Movement[actor.Id] = progress;
                 if (route && (progress.Detour || LeavingFactory(actor, goal) ||
-                    c.AtlasSearchEnabled && actor.Definition.Identity.UnitId == 106 &&
+                    c.AtlasSearchEnabled && AtlasBuilding.IsEngineer(actor.Definition.Identity.UnitId) &&
                     objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
                 {
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);

@@ -54,9 +54,7 @@ namespace RtsDemo.Presentation
                 throw new ArgumentOutOfRangeException(nameof(policy));
             if (NeedsTarget && policy != FirstOrderPolicy.C0)
                 throw new InvalidOperationException("Resolve FirstPair before launching a branch.");
-            var config = MatchLaunchConfig.CreateDefault(1, MapPreset.TwinStraits, (uint)Seed);
-            config.AtlasOpening = AtlasOpeningVersion.LegacyC0;
-            return config;
+            throw new InvalidOperationException("旧版首单实验已封存，正式开局不再启动该实验。");
         }
 
         internal AtlasFirstOrders Attach(EntityManager manager, Entity match, FirstOrderPolicy policy) =>

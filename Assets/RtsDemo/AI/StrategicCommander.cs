@@ -29,7 +29,7 @@ namespace RtsDemo.AI
             if (Recovery) return BuildNeed.None;
             if (canTrainWorker && !Budget.Worker) return BuildNeed.Worker;
             if (Budget.Producers == 0 && !Budget.ProducerPending && !Budget.CapacityPending) return BuildNeed.Production;
-            if (Shield && !Budget.Shield) return BuildNeed.Shield;
+            if (Shield && !Budget.Shield && Budget is not AtlasFactionDoctrine.Budget) return BuildNeed.Shield;
             if (Expand && canExpand && !Budget.IncomePending) return BuildNeed.Income;
             if (Power && !Budget.PowerPending) return BuildNeed.Power;
             return Budget.DevelopmentBuild(this, builder);
@@ -60,12 +60,13 @@ namespace RtsDemo.AI
             // The last settlement can still report a stall after supply or assignments changed.
             bool recovery = e.UsesEnergy && (e.EnergyStalled && o.Budget == null ||
                 deficit > 0 && (e.EnergyStalled || e.EnergyStored <= deficit * 2 || o.Budget?.WaitingForPower == true));
+            bool mining = o.Budget is AtlasFactionDoctrine.Budget ? e.ActiveExtractors > 0 : e.MassGeneration > 0;
             var p = new StrategicPlan { TargetTier = o.Budget != null || o.FactoryTier == 0 ? TechTier.T1 : o.FactoryTier,
                 Domains = CombatDomainMask.Land, Recovery = recovery, Power = e.UsesEnergy &&
                 (recovery || e.EnergyGeneration <= e.EnergyDemand), Deposit = o.Deposit, Wreck = o.Wreck,
                 Storage = e.MassStorageCap > 0 && e.MassStored >= .9f * e.MassStorageCap,
-                ObjectiveCell = o.Search, Budget = o.Budget, EstablishIncome = e.MassGeneration <= 0,
-                Expand = !recovery && e.MassGeneration > 0 && o.CombatCount != 0 };
+                ObjectiveCell = o.Search, Budget = o.Budget, EstablishIncome = !mining,
+                Expand = !recovery && mining && o.CombatCount != 0 };
             if (o.Budget != null)
             {
                 p.Needs = new RoleNeeds(o);

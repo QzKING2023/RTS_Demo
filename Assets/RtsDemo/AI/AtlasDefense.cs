@@ -23,7 +23,7 @@ namespace RtsDemo.AI
             memory.GuardedTargets.Clear();
             (memory.MineGuards, memory.PreviousGuards) = (memory.PreviousGuards, memory.MineGuards);
             memory.MineGuards.Clear();
-            if (c.Observation.Economy.MassGeneration > 0)
+            if (c.Observation.Economy.ActiveExtractors > 0)
             {
                 var mines = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0 &&
                     c.Observation.Influence.KnownDeposits.Contains(c.Cell(u.Pose.Position)));

@@ -17,7 +17,7 @@ namespace RtsDemo.AI
             site = default;
             if ((d.Memory.Front.Patrol == null && !d.OpponentEliminated) || d.Memory.Assault.Paused != null ||
                 d.Members.Exists(x => x.Definition.Identity.Role == TacticalRole.ReconSensor) ||
-                c.Observation.Economy.MassGeneration <= 0 || d.Memory.MineGuards.Count != 0) return default;
+                c.Observation.Economy.ActiveExtractors == 0 || d.Memory.MineGuards.Count != 0) return default;
             var sites = c.Allies.FindAll(u => u.Seat == c.Seat.SeatIndex && u.Definition.Economy.ExtractionRate > 0);
             if (sites.Count != 1) return default;
             site = c.Cell(sites[0].Pose.Position);
@@ -183,7 +183,7 @@ namespace RtsDemo.AI
                     pairs = OnlyGuardingDistantMines() ? math.min(pairs, math.max(0, searching - observers) / 2) : 0;
                 observers += 2 * pairs;
             }
-            if (needsPair && reserves.Count >= (c.Observation.Economy.MassGeneration > 0 ? 3 : 2))
+            if (needsPair && reserves.Count >= (c.Observation.Economy.ActiveExtractors > 0 ? 3 : 2))
                 observers = math.max(2, observers);
             if (observers <= 0) return;
             if (c.AlliedOperations) front.PreviousSearch = search;

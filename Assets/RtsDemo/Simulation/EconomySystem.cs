@@ -255,8 +255,7 @@ namespace RtsDemo.Simulation
                 ProcessRetools(match.Tick + 1, retools, seats, economy, orders, ref catalog.Value, ref map,
                     assignments, factories, receipts);
             }
-            SystemAPI.TryGetSingleton<FactoryLossRules>(out var lossRules);
-            IndexSeatOrders(orders, lossRules);
+            IndexSeatOrders(orders);
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             var reclaimedBySeat = new FixedList64Bytes<float>();
@@ -362,9 +361,7 @@ namespace RtsDemo.Simulation
                 if (seatSlot == seats.Length || seatSlot >= economy.Length || seats[seatSlot].LiveCores == 0)
                 { Reject(receipts, FactoryRetoolRejection.SeatUnavailable); continue; }
                 var seat = economy[seatSlot];
-                int oldIndex = FindPendingOrder(orders, factory.ActiveOrderId, seat.SeatIndex);
-                if (oldIndex < 0 && unit.Assignment.OrderId != factory.ActiveOrderId)
-                    oldIndex = FindPendingOrder(orders, unit.Assignment.OrderId, seat.SeatIndex);
+                int oldIndex = FindFactoryOrder(orders, unit, factory.ActiveOrderId);
                 if (command.UpgradeBaseTier != 0)
                 {
                     if (oldIndex >= 0)
@@ -474,13 +471,23 @@ namespace RtsDemo.Simulation
             return -1;
         }
 
-        private static int FindPendingOrder(DynamicBuffer<WorkOrder> orders, uint id, byte seat)
+        private static bool FactoryOrder(in WorkOrder order, in Participant factory) =>
+            order.SeatIndex == factory.Owner.SeatIndex && order.ProducerId == factory.Id &&
+            order.Kind is WorkKind.Production or WorkKind.FactoryUpgrade;
+
+        private static int FindFactoryOrder(DynamicBuffer<WorkOrder> orders, in Participant factory, uint activeId)
         {
-            if (id == 0) return -1;
-            int i = FindUnsortedOrder(orders, id);
-            if (i < 0) return -1;
-            var order = orders[i];
-            return order.SeatIndex == seat && order.Status <= WorkStatus.Paused ? i : -1;
+            // 本步的新指令还没有排序。改派工程兵或更换指针不能越过已经付费的在制单。
+            int selected = -1;
+            for (int i = 0; i < orders.Length; i++)
+            {
+                var order = orders[i];
+                if (!FactoryOrder(order, factory) || order.Status > WorkStatus.Paused) continue;
+                if (order.InvestedMass > 0 || order.InvestedEnergy > 0 || order.Progress >= 1) return i;
+                if (order.Id == activeId || selected < 0 && order.Id == factory.Assignment.OrderId)
+                    selected = i;
+            }
+            return selected;
         }
 
         private void SyncFactories(DynamicBuffer<WorkOrder> orders, ComponentLookup<UniversalFactoryState> factories)
@@ -491,13 +498,20 @@ namespace RtsDemo.Simulation
                     !factories.TryGetComponent(unit.Entity, out var factory)) continue;
                 uint orderId = unit.Assignment.OrderId;
                 int i = orderId == 0 ? -1 : FindOrder(orders, orderId);
+                for (int entry = firstOrder[unit.Owner.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
+                {
+                    var pending = orders[seatOrders[entry].x];
+                    if (!FactoryOrder(pending, unit) || pending.Status > WorkStatus.Paused ||
+                        pending.InvestedMass <= 0 && pending.InvestedEnergy <= 0 && pending.Progress < 1) continue;
+                    i = seatOrders[entry].x;
+                    break;
+                }
                 factory.ActiveOrderId = 0;
                 factory.RetoolProgress = 0;
                 if (i >= 0)
                 {
                     var order = orders[i];
-                    if (order.SeatIndex == unit.Owner.SeatIndex &&
-                        (order.Kind == WorkKind.Production || order.Kind == WorkKind.FactoryUpgrade))
+                    if (FactoryOrder(order, unit))
                     {
                         if (order.Status <= WorkStatus.Paused)
                         {
@@ -512,7 +526,7 @@ namespace RtsDemo.Simulation
             }
         }
 
-        private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders, FactoryLossRules lossRules)
+        private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders)
         {
             for (int i = 1; i < orders.Length; i++)
                 if (orders[i].Id < orders[i - 1].Id)
@@ -529,14 +543,6 @@ namespace RtsDemo.Simulation
                 var order = orders[i];
                 if (order.SeatIndex >= firstOrder.Length ||
                     (order.Status != WorkStatus.Active && order.Status != WorkStatus.Paused)) continue;
-                // A paid order can spawn without build power. If the producer was already
-                // lost before settlement, do not let a newly cleared exit deliver it.
-                if (lossRules.CancelsOnLoss(order) && order.ProducerId != 0 &&
-                    (!byId.TryGetValue(order.ProducerId, out int producer) || !BelongsTo(participants[producer], order.SeatIndex)))
-                {
-                    orders.ElementAt(i).Status = WorkStatus.Canceled;
-                    continue;
-                }
                 seatOrders.Add(new int2(i, firstOrder[order.SeatIndex]));
                 firstOrder[order.SeatIndex] = seatOrders.Length - 1;
             }
@@ -774,17 +780,6 @@ namespace RtsDemo.Simulation
             }
             pose = candidate.Pose;
             return true;
-        }
-
-        internal static void CancelFactoryWork(DynamicBuffer<WorkOrder> orders, uint id, uint producerId,
-            FactoryLossRules lossRules)
-        {
-            int index = FindOrder(orders, id);
-            if (index < 0) return;
-            ref var order = ref orders.ElementAt(index);
-            if (order.ProducerId == producerId && order.Status <= WorkStatus.Paused &&
-                (order.Kind == WorkKind.FactoryUpgrade || lossRules.CancelsOnLoss(order)))
-                order.Status = WorkStatus.Canceled;
         }
 
         private static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)

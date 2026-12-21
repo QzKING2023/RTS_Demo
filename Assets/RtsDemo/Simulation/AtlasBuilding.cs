@@ -10,6 +10,10 @@ namespace RtsDemo.Simulation
     {
         // 现阶段使用产线近旁空位交付。与工程兵作业距离分开，产线本身不能外出施工。
         public const float ExitRange = 8;
+        public static float DeliveryRange(in UnitDefinitionBlob actor) =>
+            actor.Identity.Faction == Faction.Atlas &&
+            (actor.Identity.IsCommandCore || actor.Identity.IsUniversalFactory)
+                ? ExitRange : actor.Economy.WorkRange;
         public uint SiteOrderId;
         public float Mass, Energy, Work;
         public float UpgradeMass;
@@ -27,7 +31,7 @@ namespace RtsDemo.Simulation
         public static bool CanConstruct(ushort id) => id is 107 or 108 or 109 or >= 170 and <= 175;
 
         // 直接建造只有普通基地可指定阶梯。储仓、提取器和母厂从 T1 逐阶升级。
-        internal static bool QuoteConstruction(ref UnitDefinitionBlob definition, TechTier requested)
+        public static bool QuoteConstruction(ref UnitDefinitionBlob definition, TechTier requested)
         {
             ushort id = definition.Identity.UnitId;
             if (!CanConstruct(id)) return false;

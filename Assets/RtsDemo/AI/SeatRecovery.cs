@@ -11,9 +11,10 @@ namespace RtsDemo.AI
         protected readonly List<FriendlyUnit> builders = new();
         internal bool CapacityPending { get; private protected set; }
         protected virtual bool RestoringCapacity => false;
+        bool NoMine => c.Seat.Faction == Faction.Atlas ? c.Observation.Economy.ActiveExtractors == 0 : Generation.x == 0;
         internal bool NeedsRecovery => c.Observation.Economy.UsesEnergy &&
-            (c.Observation.Economy.EnergyStalled || WaitingForPower || Available.x < 0 ||
-             Generation.x == 0 && IncomePending || RestoringCapacity);
+            (c.Observation.Economy.EnergyStalled || c.Observation.Economy.MassStalled || WaitingForPower ||
+             Available.x < 0 || NoMine && IncomePending || RestoringCapacity);
 
         internal float2 ActiveDemand => Demand(false);
         internal float2 RecoveryDemand => Demand(true);
@@ -61,12 +62,24 @@ namespace RtsDemo.AI
         {
             if (!c.Catalog.Value.TryGetById(job.UnitId, out var product)) return default;
             float power = Power(job, restart, proposal);
-            if (!WorkCosts.ForUpgrade(job.Kind, job.UpgradeTier, out var mass, out var energy, out var time))
+            if (!WorkCosts.ForUpgrade(job.Kind, job.UpgradeTier, out var mass, out var energy, out var time) &&
+                !(job.Kind == WorkKind.BuildingUpgrade &&
+                    AtlasBuilding.QuoteUpgrade(job.UnitId, job.UpgradeTier, out mass, out energy, out time)))
             {
-                mass = product.Combat.MassCost;
-                energy = product.Combat.EnergyCost;
+                bool repair = job.Kind == WorkKind.Repair && c.Seat.Faction == Faction.Atlas;
+                if (repair)
+                {
+                    var target = c.Allies.Find(a => a.Id == job.TargetId && a.Seat == c.Seat.SeatIndex);
+                    if (target.Id == 0) return default;
+                    product = target.Definition;
+                }
+                if (job.Kind == WorkKind.Construction && c.Seat.Faction == Faction.Atlas)
+                    AtlasBuilding.QuoteConstruction(ref product, job.UpgradeTier);
+                mass = product.Combat.MassCost * (repair ? .5f : 1);
+                energy = product.Combat.EnergyCost * (repair ? .5f : 1);
                 time = product.Combat.BuildTime;
             }
+            if (time <= 0) return default;
             return math.min(Remaining(job, product) * MatchState.TickRate, new float2(mass, energy) * (power / time));
         }
 
@@ -77,7 +90,7 @@ namespace RtsDemo.AI
         // first. The displaced work stays committed and keeps its paid progress.
         bool CanRestoreIncome(WorkKind kind, UnitDefinitionBlob product) =>
             kind == WorkKind.Construction && product.Economy.ExtractionRate > 0 &&
-            Generation.x == 0 && !IncomePending && !PowerPending &&
+            NoMine && !IncomePending && !PowerPending &&
             product.Combat.MassCost > Available.x && product.Combat.MassCost <= FundingLimit.x &&
             product.Combat.EnergyCost <= FundingLimit.y;
 
@@ -135,7 +148,7 @@ namespace RtsDemo.AI
         {
             if (protectedGenerator != 0 ||
                 c.AtlasReinforcementsEnabled && Generation.y == 0 && PowerPending && Available.y < 0) return;
-            if (!plan.Recovery && math.any(Paused > 0) && !(Generation.x == 0 && IncomePending && Available.x < 0))
+            if (!plan.Recovery && math.any(Paused > 0) && !(NoMine && IncomePending && Available.x < 0))
                 ChangeWork(false);
         }
 
@@ -216,6 +229,7 @@ namespace RtsDemo.AI
                 }
                 else if (generatorId != 0) continue;
                 order.Status = suspend ? WorkStatus.Paused : WorkStatus.Active;
+                order.ResumeRequested = !suspend && c.Seat.Faction == Faction.Atlas;
                 orders[index] = order;
                 foreach (var actor in builders)
                     if (work.TryGetValue(actor.Id, out var prior) && prior.Id == order.Id) work[actor.Id] = order;
