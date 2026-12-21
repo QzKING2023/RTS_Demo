@@ -23,6 +23,24 @@ namespace RtsDemo.Simulation
             var producer = participants[index];
             if (!producer.Building.IsDeployed) return false;
             var identity = producer.Definition.Identity;
+            if (identity.IsUniversalFactory &&
+                frame.Factories.TryGetComponent(producer.Entity, out var factory) && factory.Retooling)
+                return false;
+            bool ownsLine = OwnsAtlasLine(frame.Orders, order);
+            if (identity.IsUniversalFactory && ownsLine && !producer.RetoolFinished &&
+                !order.HasInvestment && order.Status == WorkStatus.Active && FactoryOrder(order, producer) &&
+                producer.Assignment.OrderId != order.Id)
+            {
+                // 先执行明确指定的任务。原任务已结束时，按工单顺序选择首个可开工计划。
+                int assigned = FindOrder(frame.Orders, producer.Assignment.OrderId);
+                if (assigned < 0 || frame.Orders[assigned].Status > WorkStatus.Paused ||
+                    !FactoryOrder(frame.Orders[assigned], producer))
+                {
+                    producer.Assignment = new WorkAssignment { OrderId = order.Id };
+                    participants[index] = producer;
+                    frame.Assignments[producer.Entity] = producer.Assignment;
+                }
+            }
             bool production = order.Kind == WorkKind.Production;
             bool allowed = production
                 ? catalog.TryGetById(order.UnitId, out request.Definition) &&
@@ -34,7 +52,9 @@ namespace RtsDemo.Simulation
                 return false;
             }
 
-            if (!OwnsAtlasLine(frame.Orders, order)) return false;
+            // 改装最后一步只折算投入。若已足额，仍可在这一步直接交付。
+            if (producer.RetoolFinished && order.Progress < 1) return false;
+            if (!ownsLine) return false;
             if (!production && order.InvestedMass > 0)
             {
                 // 主动暂停、缺资源或被临时改派都不能恢复升级前的经营收入。
@@ -116,8 +136,8 @@ namespace RtsDemo.Simulation
             {
                 if (!line.IsUniversalFactory || !frame.Factories.TryGetComponent(producer.Entity, out var factory) ||
                     factory.BaseTier != line.Tier) return false;
-                if (!engineer && factory.ActiveModule != FactoryModuleKind.None &&
-                    !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, unit.Domain)) return false;
+                if (factory.ActiveModule == FactoryModuleKind.None || factory.ActiveModule > FactoryModuleKind.Naval ||
+                    !engineer && !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, unit.Domain)) return false;
             }
 
             // 待产计划轮到首次扣费才查地形。已付清的货物即使迁到异地也要保留。
