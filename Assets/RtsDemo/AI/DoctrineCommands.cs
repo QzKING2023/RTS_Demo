@@ -153,7 +153,9 @@ namespace RtsDemo.AI
             bool relocated, bool requireFunding)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
-            var module=def.Identity.UnitId==0?FactoryModuleKind.None:UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
+            var module = def.Identity.UnitId == 0 ? FactoryModuleKind.None
+                : AtlasBuilding.IsEngineer(def.Identity.UnitId) ? c.Factory(actor).ActiveModule
+                : UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);
             if (!c.Large && tier != 0)
             {
                 var quote = c.Budget.Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: tier);

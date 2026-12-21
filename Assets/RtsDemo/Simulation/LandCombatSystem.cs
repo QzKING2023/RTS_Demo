@@ -112,6 +112,7 @@ namespace RtsDemo.Simulation
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>(true);
             var departures = SystemAPI.GetComponentLookup<FactoryEgress>();
+            var rallies = SystemAPI.GetComponentLookup<FactoryRally>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
             var cysts = SystemAPI.GetComponentLookup<SiphonCystState>(true);
@@ -511,15 +512,19 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[i];
                 poses[b.Entity] = b.Pose;
-                if (hasDepartures && departures.HasComponent(b.Entity))
+                if (hasDepartures && departures.TryGetComponent(b.Entity, out var departure))
                 {
                     if (b.Hp > 0 && b.LeavingFactory) departures[b.Entity] = b.Egress;
                     else
                     {
                         ecb.RemoveComponent<FactoryEgress>(b.Entity);
                         if (b.Hp > 0) ecb.SetComponent(b.Entity, b.Order);
+                        if (!b.LeavingFactory && work.IsCreated)
+                            RecordDeparture(ref ecb, work, b, departure, match.Tick);
                     }
                 }
+                else if (rallies.TryGetComponent(b.Entity, out var rally))
+                    TrackRally(ref ecb, work, b, rally, match.Tick);
                 if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId))
                     SystemAPI.SetComponent(b.Entity, b.Def.Identity);
                 if (b.Hp <= 0)

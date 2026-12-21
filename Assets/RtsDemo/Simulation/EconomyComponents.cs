@@ -126,6 +126,8 @@ namespace RtsDemo.Simulation
         public float InvestedMass, InvestedEnergy;
         // 长工期逐步累积时避免单精度进度在最后一步多扣一笔或迟一拍完工。
         public double CompletedWork;
+        // 阿特拉斯生产订单保留各次事件的实际仿真步。零表示尚未发生，交付后不再占用产线。
+        public uint PaidTick, DeliveredTick, DeliveredSimId, DepartedTick, RallyArrivalTick;
         public readonly bool HasInvestment => InvestedMass > 0 || InvestedEnergy > 0 || Progress >= 1;
         public readonly bool IsBuildingChange =>
             Kind is WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade or WorkKind.CoreSpecialization;

@@ -175,6 +175,7 @@ namespace RtsDemo.Simulation
             }
 
             if (order.Progress < 1) return;
+            if (delta > 0) order.PaidTick = frame.Tick;
             var producer = participants[request.Producer];
             var product = request.Definition;
             var box = BuildingGrid.At(producer.Definition.Identity.UnitId, producer.Pose.Position, map.CellSize);
@@ -200,9 +201,11 @@ namespace RtsDemo.Simulation
             if (AtlasBuilding.IsEngineer(product.Identity.UnitId))
                 BuildingGrid.SetDomain(ref product, UnitPlacement.At(ref map, product, pose.Position).Space.Band);
             var spawned = SimulationUnitFactory.Create(frame.Commands, product, pose, owner, ++match.NextSimId);
+            order.DeliveredTick = frame.Tick;
+            order.DeliveredSimId = match.NextSimId;
             frame.Commands.AddComponent(spawned, new FactoryEgress
             {
-                ProducerId = producer.Id, Waypoint = waypoint, Rally = rally
+                OrderId = order.Id, ProducerId = producer.Id, Waypoint = waypoint, Rally = rally
             });
             ReserveAtlasPose(product, pose);
             if (frame.DeliveryLog != Entity.Null)

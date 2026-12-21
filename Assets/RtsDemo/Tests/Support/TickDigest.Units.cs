@@ -27,6 +27,7 @@ namespace RtsDemo.Tests
             unit.Component<UnitPose>(Category.Movement);
             unit.Component<LandOrder>(Category.Movement);
             unit.Component<FactoryEgress>(Category.Movement);
+            unit.Component<FactoryRally>(Category.Movement);
             unit.Component<TeamIntel>(Category.Intel);
             unit.Component<WorkAssignment>(Category.Orders);
             unit.Component<EnergyConsumer>(Category.Economy);

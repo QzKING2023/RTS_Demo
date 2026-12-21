@@ -138,6 +138,41 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void SimultaneousLandingsCompeteOnlyWhenBothDescentColumnsAreClear()
+        {
+            int CountLandings(bool cores, float spacing)
+            {
+                using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),
+                    CombatTestWorld.Funded(4, 18, 3, 175, 108) }, 22, 9);
+                int first = cores ? 0 : 1, second = first + 2;
+                world.Place(world.Units[first], 30, 14);
+                world.Place(world.Units[second], 38, 14);
+                Fly(world, (uint)first + 1, AtlasFlightAction.TakeOff);
+                Fly(world, (uint)second + 1, AtlasFlightAction.TakeOff, seat: 4);
+                world.StepEconomy(300);
+                float x = 30 + spacing;
+                Fly(world, (uint)second + 1, AtlasFlightAction.Move, x, seat: 4);
+                world.StepEconomy(90);
+                Assert.That(world.Pose(second).Position.x, Is.EqualTo(x).Within(.001f));
+                Fly(world, (uint)first + 1, AtlasFlightAction.Land, 30);
+                Fly(world, (uint)second + 1, AtlasFlightAction.Land, x, seat: 4);
+                world.StepEconomy();
+                int landing = 0;
+                foreach (int index in new[] { first, second })
+                {
+                    var building = world.Manager.GetComponentData<AtlasBuilding>(world.Units[index]);
+                    if (building.FlightPhase == AtlasFlightPhase.Landing) landing++;
+                    else Assert.That(building.IsAirborne && building.LandingBlocked, Is.True);
+                }
+                return landing;
+            }
+
+            // 两组都只重叠一列建筑格。母厂收拢后仍侵入对方的降落通道，核心基地则有足够的净空。
+            Assert.That(CountLandings(false, 8f / 3), Is.Zero);
+            Assert.That(CountLandings(true, 16f / 3), Is.EqualTo(1));
+        }
+
+        [Test]
         public void AnIneligibleLandingStillOccupiesTheNearbyCoresDescentColumn()
         {
             using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),

@@ -37,11 +37,20 @@ namespace RtsDemo.Tests
             });
             world.StepEconomy(300);
             Assert.That(world.Orders[0].ExitBlocked, Is.True);
+            uint paid = world.State.Tick;
+            Assert.That(world.Orders[0].PaidTick, Is.EqualTo(paid));
+            world.StepEconomy(2);
+            Assert.That(world.Orders[0].PaidTick, Is.EqualTo(paid));
+            Assert.That(world.Orders[0].DeliveredTick, Is.Zero);
+            Assert.That(world.Orders[0].DeliveredSimId, Is.Zero);
             Assert.That(manager.GetBuffer<SeatLedger>(world.Match)[0].Land.Built, Is.Zero);
             world.Kill(door);
             world.StepEconomy();
             Assert.That(manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.EqualTo(1));
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(world.Orders[0].PaidTick, Is.EqualTo(paid));
+            Assert.That(world.Orders[0].DeliveredTick, Is.EqualTo(world.State.Tick));
+            Assert.That(world.Orders[0].DepartedTick, Is.Zero);
         }
 
         [Test]
@@ -87,6 +96,12 @@ namespace RtsDemo.Tests
             world.StepEconomy(20);
             Assert.That(manager.HasComponent<FactoryEgress>(engineer), Is.False);
             Assert.That(world.Orders[1].SiteId, Is.Not.Zero);
+            Assert.That(world.Orders[0].DepartedTick, Is.Positive);
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.Zero);
+            manager.SetComponentData(engineer, new LandOrder { HasGoal = true, GoalCell = new int2(7, 3),
+                HasDestination = true, Destination = new float2(30, 14) });
+            world.StepEconomy(60);
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.Zero, "途中改派不能算作抵达原集结点");
         }
 
         [Test]
@@ -176,6 +191,12 @@ namespace RtsDemo.Tests
             Assert.That(deliveries.Length, Is.EqualTo(1));
             var tank = deliveries[0].Unit;
             Assert.That(deliveries[0].OrderId, Is.EqualTo(1));
+            uint delivered = world.State.Tick;
+            Assert.That(world.Orders[0].PaidTick, Is.EqualTo(delivered));
+            Assert.That(world.Orders[0].DeliveredTick, Is.EqualTo(delivered));
+            Assert.That(world.Orders[0].DeliveredSimId, Is.EqualTo(deliveries[0].SimId));
+            Assert.That(world.Orders[0].DepartedTick, Is.Zero);
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.Zero);
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(manager.GetComponentData<UnitIdentity>(tank).UnitId, Is.EqualTo(111));
             Assert.That(math.distance(manager.GetComponentData<UnitPose>(tank).Position, new float2(22)),
@@ -187,11 +208,21 @@ namespace RtsDemo.Tests
             Assert.That(manager.HasComponent<FactoryEgress>(tank), Is.False);
             var pose = manager.GetComponentData<UnitPose>(tank);
             Assert.That(pose.Position.x, Is.GreaterThan(25.93f));
+            uint departed = world.Orders[0].DepartedTick;
+            Assert.That(departed, Is.InRange(delivered + 1, world.State.Tick));
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.Zero);
+            for (int i = 0; i < 40 && world.Orders[0].RallyArrivalTick == 0; i++) world.StepEconomy();
+            Assert.That(math.distance(manager.GetComponentData<UnitPose>(tank).Position, new float2(30, 22)),
+                Is.LessThan(.001f));
+            uint arrived = world.State.Tick;
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.EqualTo(arrived));
             manager.SetComponentData(tank, new LandOrder { HasGoal = true, GoalCell = new int2(5, 5),
                 HasDestination = true, Destination = new float2(22) });
             world.StepEconomy(40);
             pose = manager.GetComponentData<UnitPose>(tank);
             Assert.That(pose.Position.x, Is.GreaterThanOrEqualTo(25.93f));
+            Assert.That(world.Orders[0].DepartedTick, Is.EqualTo(departed));
+            Assert.That(world.Orders[0].RallyArrivalTick, Is.EqualTo(arrived));
             Assert.That(world.State.NextSimId, Is.EqualTo(before + 1));
             Assert.That(manager.GetBuffer<SeatLedger>(world.Match)[0].Land.Built, Is.EqualTo(1));
             Assert.That(manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.Zero);

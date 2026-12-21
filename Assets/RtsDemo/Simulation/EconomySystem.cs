@@ -672,7 +672,7 @@ namespace RtsDemo.Simulation
             return true;
         }
 
-        private static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)
+        internal static int FindOrder(DynamicBuffer<WorkOrder> orders, uint id)
         {
             int lo = 0, hi = orders.Length - 1;
             while (lo <= hi)
