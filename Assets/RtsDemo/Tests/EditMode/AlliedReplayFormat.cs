@@ -15,13 +15,13 @@ namespace RtsDemo.Tests
         {
             const int Slots = 4096;
             const uint Mask = Slots - 1;
-            static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+            readonly CultureInfo invariant = CultureInfo.InvariantCulture;
             readonly Dictionary<Enum, string> labels = new();
             readonly (uint Key, string Text)[] integers = new (uint, string)[Slots];
             readonly (uint Bits, string Text)[] floats = new (uint, string)[Slots];
 
             public object GetFormat(Type type) =>
-                type == typeof(ICustomFormatter) ? this : Invariant.GetFormat(type);
+                type == typeof(ICustomFormatter) ? this : invariant.GetFormat(type);
 
             public string Label(Enum value)
             {
@@ -36,7 +36,7 @@ namespace RtsDemo.Tests
                     // 坐标、速度等在多张表里重复出现。按原始位区分正负零，冲突时覆盖旧值。
                     uint bits = math.asuint(number);
                     ref var slot = ref floats[(int)((bits ^ bits >> 12 ^ bits >> 21) & Mask)];
-                    if (slot.Text == null || slot.Bits != bits) slot = (bits, number.ToString("R", Invariant));
+                    if (slot.Text == null || slot.Bits != bits) slot = (bits, number.ToString("R", invariant));
                     return slot.Text;
                 }
                 // 返回 null 时由标准格式化器按原格式处理，包括所有双精度账目和其他精度要求。
@@ -52,7 +52,7 @@ namespace RtsDemo.Tests
                 };
                 if (key == uint.MaxValue) return null;
                 ref var entry = ref integers[(int)(key & Mask)];
-                if (entry.Text == null || entry.Key != key) entry = (key, key.ToString(Invariant));
+                if (entry.Text == null || entry.Key != key) entry = (key, key.ToString(invariant));
                 return entry.Text;
             }
         }

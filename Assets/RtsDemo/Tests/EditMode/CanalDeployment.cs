@@ -21,7 +21,7 @@ namespace RtsDemo.Tests
         delegate Entity Spawn(EntityCommandBuffer commands, UnitDefinitionBlob definition, UnitPose pose,
             UnitSeatTeam owner, uint id, float splitMass, SiphonCystState cyst);
 
-        static readonly Spawn Create = (Spawn)typeof(MatchSpawner).Assembly
+        static Spawn BindFactory() => (Spawn)typeof(MatchSpawner).Assembly
             .GetType("RtsDemo.Simulation.SimulationUnitFactory", true)
             .GetMethod("Create", BindingFlags.Static | BindingFlags.Public).CreateDelegate(typeof(Spawn));
 
@@ -52,6 +52,7 @@ namespace RtsDemo.Tests
                     manager.GetComponentData<UnitPose>(entity)));
             }
 
+            var createUnit = BindFactory();
             using var commands = new EntityCommandBuffer(Allocator.Temp);
             // 甲队的北路、运河西岸和南路在三段平原接敌。旋转半圈后交换攻守方，保留原图的高地与水道。
             var fronts = new[] { new int2(39, 68), new int2(48, 35), new int2(48, 3) };
@@ -127,7 +128,7 @@ namespace RtsDemo.Tests
                 var owner = new UnitSeatTeam { SeatIndex = (byte)seat, TeamIndex = (byte)(seat / 4) };
                 var pose = body.Pose;
                 pose.HeadingRadians = owner.TeamIndex == 0 ? math.PI / 2 : -math.PI / 2;
-                var unit = Create(commands, def, pose, owner, ++state.NextSimId, 0, default);
+                var unit = createUnit(commands, def, pose, owner, ++state.NextSimId, 0, default);
                 // 只调整开局朝向。正对前方的成员可先射击，其他成员按原有转速完成瞄准。
                 float offset = (index % 8) * .2f * (index % 2 == 0 ? 1 : -1);
                 commands.SetComponent(unit, new UnitTurretYaw { WorldYawRadians = pose.HeadingRadians + offset });
