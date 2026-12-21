@@ -133,14 +133,18 @@ namespace RtsDemo.Tests
             Assert.That(world.Pose(1).Position.x, Is.EqualTo(36).Within(.1));
             Assert.That(manager.GetComponentData<UnitIdentity>(factory).Domain, Is.EqualTo(CombatDomain.Air));
             Assert.That(world.Orders[2].SiteId, Is.Not.Zero);
-            world.StepEconomy(280);
+            world.StepEconomy(269);
+            Assert.That(Building().LandingBlocked, Is.False, "抵达矿心之前不提前报告受阻");
+            world.StepEconomy();
             Assert.That(Building().IsAirborne, Is.True);
             Assert.That(Building().LandingBlocked, Is.True);
             Assert.That(world.Pose(1).Position.x, Is.EqualTo(54).Within(.1));
             CheckSpend(60, 200);
 
             Fly(AtlasFlightAction.Land, 62);
-            for (int i = 0; i < 130 && Building().IsAirborne; i++) world.StepEconomy();
+            world.StepEconomy(119);
+            Assert.That(Building().IsAirborne, Is.True);
+            world.StepEconomy();
             Assert.That(Building().FlightPhase, Is.EqualTo(AtlasFlightPhase.Landing));
             Assert.That(manager.GetComponentData<UnitIdentity>(factory).Domain, Is.EqualTo(CombatDomain.Land));
             Claim(4, 4, 62);
