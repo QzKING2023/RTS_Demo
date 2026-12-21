@@ -2,7 +2,7 @@
 
 [建造与生产](construction.md#四面围满时的出厂规则) · [生产队列](construction.md#生产队列) · [地图通行验证](../map-reachability.md)
 
-**2026-12-13 · 离厂与交付规则已定稿（历史讨论归档见[阶段 02 逐题讨论历史归档](../archive/gameplay-q-history.md#一阶段-02a-全局玩法框架逐题归档q1q245)）。** 单位在厂内完工，独立生成即完成交付，随后沿指定路线自行驶离厂区并前往集结点。[ADR-0017](../adr/0017-factory-egress-and-delivery.md) 记录了建筑内部通行例外与交付边界。目前已做独立二维几何推演，尚待在 Unity 中实装验证。
+**2026-12-13 · 离厂与交付规则已定稿（历史讨论归档见[阶段 02 逐题讨论历史归档](../archive/gameplay-q-history.md#一阶段-02a-全局玩法框架逐题归档q1q245)）。** 单位在厂内完工，独立生成即完成交付，随后沿指定路线自行驶离厂区并前往集结点。[ADR-0017](../adr/0017-factory-egress-and-delivery.md) 记录了建筑内部通行例外与交付边界。下文保留独立二维几何推演。[阿特拉斯生产与转移](../atlas-specs/atlas-factory-mobility.md)已接入固定步长仿真，本次交接只覆盖该阵营。
 
 ## 出厂方式的取舍
 

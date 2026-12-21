@@ -13,7 +13,7 @@
 
 **2026 年 12 月 21 日 · [阿特拉斯正式开局与基地经济](docs/atlas-specs/atlas-base-economy.md)** 已在本地分支 `codex/atlas-base-economy` 集成，代码版本 `f7db364`。[父规格 #137](https://github.com/QzKING2023/RTS_Demo/issues/137) 覆盖正式目录、开局、现场工程、收支和多核心斩首。一次 Unity EditMode 短测通过 10 项，覆盖受控开局建矿、发电贴仓、短缺复工和最后一座核心被毁时的结算。维修、残骸回收等分支及正式对局仍未测。
 
-下一份《核心专精、母厂转产与建筑转移》尚未启动。继续工作前请看[本次证据与缺口](docs/atlas-specs/atlas-base-economy.md)和[观战版规格顺序](docs/atlas-specs/README.md#spectator)。
+**2026 年 12 月 21 日 · [核心专精、母厂转产与建筑转移](docs/atlas-specs/atlas-factory-mobility.md)**　本地分支 `codex/atlas-factory-mobility` 已集成至 `b7d948d`。10 项受控短测通过。通用母厂（108）跨挂件转产后低空跨海，在矿心上方拒绝降落，改降后只补剩余投入，只交付一辆 T1 轻型坦克（111）。完整对局仍未测。 [父规格 #142](https://github.com/QzKING2023/RTS_Demo/issues/142) 的未测范围见[交接记录](docs/atlas-specs/atlas-factory-mobility.md)。下一份按[观战版规格顺序](docs/atlas-specs/README.md#spectator)接续常规军团、防御和模型接入，本次未启动。
 
 - **三项待决资产与武器细则已拍板落定**：① **实验级巨像（122）** 的 `v03-p02` 三维模型直接随全系 71 项资产接入实战画面，并在实机对局中完成终审；② [陆军第 1 批五款车型的动作与火力细化方案](docs/gameplay/atlas/land.md#第-1-批五款造型与玩法提案)（T2 机动火炮（115）与 T3 重型机动火炮（126）停稳展开液压驻锄开火、T2 自行防空系统（116）对空近炸爆点、T3 高级移动防空系统（127）按距离自动切换机炮与防空导弹）直接实装；③ **T3 重型对地攻击炮艇（140）** 本周直接按 [空军分册](docs/gameplay/atlas/air.md) 现行双管重机炮参数落地，不因火箭齐射扩展阻塞目录接入。
 - **玩法设计已确认，阿特拉斯正式规则率先实装**：[全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。阿特拉斯重工从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号（退役旧版机动指挥官（101）、间接支援舰（103）、旧护盾建筑（110）与轮式突袭车（112））。晶格网络与融聚母群的兵种、补充规则和视觉规范保留在[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)，待毕业设计实验闭环后启动实装与建模。
