@@ -20,6 +20,10 @@ namespace RtsDemo.AI
         internal bool HadFactory;
         internal AiEventKind? FactoryRebuildWait;
         internal AtlasTacticalMemory Tactics;
+        internal readonly System.Collections.Generic.Dictionary<uint, (uint order, ushort product, float2 site, uint tick)>
+            FactoryFlights = new();
+        internal readonly System.Collections.Generic.Dictionary<(ushort producer, float2 site, ushort product), bool>
+            FactoryExits = new();
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
         internal bool Explored(int2 cell) => lastSeen[Index(cell)] != 0;
         internal uint LastSeen(int2 cell) => lastSeen[Index(cell)];
