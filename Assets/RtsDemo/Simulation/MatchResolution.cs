@@ -223,8 +223,7 @@ namespace RtsDemo.Simulation
                 ref var order = ref work.ElementAt(i);
                 if (order.SeatIndex != dead.Owner.SeatIndex || order.Status > WorkStatus.Paused) continue;
                 bool site = dead.Building.IsSite && dead.Building.SiteOrderId == order.Id;
-                bool line = order.ProducerId == dead.Id &&
-                    order.Kind is WorkKind.Production or WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade;
+                bool line = order.ProducerId == dead.Id && order.IsAtlasLineWork;
                 if (eliminated || site || line) order.Status = WorkStatus.Canceled;
             }
         }

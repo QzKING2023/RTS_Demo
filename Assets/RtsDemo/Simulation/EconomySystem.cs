@@ -597,7 +597,7 @@ namespace RtsDemo.Simulation
                     request.Position = target.Pose.Position;
                     request.Definition = target.Definition;
                 }
-                else if (order.Kind is WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade)
+                else if (order.IsBuildingChange)
                 {
                     orders.ElementAt(i).Status = WorkStatus.Canceled;
                     continue;

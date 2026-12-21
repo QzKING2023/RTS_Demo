@@ -57,9 +57,9 @@ namespace RtsDemo.Simulation
             {
                 var held = orders[seatOrders[entry].x];
                 if (held.ProducerId != order.ProducerId || held.Status > WorkStatus.Paused ||
-                    held.Kind is not (WorkKind.Production or WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade))
+                    !held.IsAtlasLineWork)
                     continue;
-                if (held.InvestedMass > 0 || held.InvestedEnergy > 0 || held.Progress >= 1)
+                if (held.HasInvestment)
                     return held.Id == order.Id;
             }
             return true;

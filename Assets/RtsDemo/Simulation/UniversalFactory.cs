@@ -14,6 +14,10 @@ namespace RtsDemo.Simulation
         public uint ActiveOrderId, LastHotSwapTick;
         public float RetoolProgress;
         public byte RetoolFlashTicks;
+        // 旧挂件、原订单和已付进度在改装结束之前仍然有效。
+        public FactoryRetoolCommand PendingRetool;
+        public byte RetoolTicksRemaining;
+        public readonly bool Retooling => RetoolTicksRemaining > 0;
     }
 
     public struct UniversalFactoryVisualLinks : IComponentData

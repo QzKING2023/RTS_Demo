@@ -122,6 +122,7 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<WorkOrder>(match);
             manager.AddBuffer<AtlasDepositIntel>(match);
             manager.AddBuffer<FactoryRetoolCommand>(match);
+            manager.AddBuffer<AtlasRelocationCommand>(match);
             using (var commands = new EntityCommandBuffer(Unity.Collections.Allocator.Temp))
             {
                 uint id = 0;

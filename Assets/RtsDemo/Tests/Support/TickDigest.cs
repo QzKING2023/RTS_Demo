@@ -226,6 +226,7 @@ namespace RtsDemo.Tests
             digest.Buffer<AtlasDepositIntel>(manager,match,Category.Intel);
             digest.Buffer<WorkOrder>(manager,match,Category.Orders);
             digest.Buffer<FactoryRetoolCommand>(manager,match,Category.Orders);
+            digest.Buffer<AtlasRelocationCommand>(manager,match,Category.Orders);
             digest.Buffer<DeploySubCoreCommand>(manager,match,Category.Orders);
             digest.Buffer<AmalgamFissionCommand>(manager,match,Category.Orders);
             digest.Buffer<LatticeLink>(manager,match,Category.Faction);

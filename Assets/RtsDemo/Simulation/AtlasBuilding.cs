@@ -1,9 +1,23 @@
 using RtsDemo.Core;
 using RtsDemo.Units;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
+    public enum AtlasCoreForm : byte { Ordinary, Fortress, Radar }
+    public enum AtlasFlightPhase : byte { Deployed, TakingOff, Airborne, Landing }
+    public enum AtlasFlightAction : byte { TakeOff, Move, Hold, Land }
+
+    // 指令只描述本席的意图。目标地块要到建筑抵达并开始降落时才作现场裁定。
+    public struct AtlasRelocationCommand : IBufferElementData
+    {
+        public uint BuildingId;
+        public byte SeatIndex;
+        public AtlasFlightAction Action;
+        public float2 Target;
+    }
+
     // 阶梯和水陆归属存在 UnitIdentity。实体另记实际建设路线的成本，
     // 同阶直建与逐阶升级的最终性能相同，维修和残骸价值却不同。
     public struct AtlasBuilding : IComponentData
@@ -17,6 +31,14 @@ namespace RtsDemo.Simulation
         public uint SiteOrderId;
         public float Mass, Energy, Work;
         public float UpgradeMass;
+        public AtlasCoreForm CoreForm;
+        public FactoryModuleKind InitialModule;
+        public AtlasFlightPhase FlightPhase;
+        public int FlightTicksRemaining;
+        public float2 Destination;
+        public bool LandingRequested, LandingBlocked;
+        public readonly bool IsDeployed => FlightPhase == AtlasFlightPhase.Deployed;
+        public readonly bool IsAirborne => FlightPhase == AtlasFlightPhase.Airborne;
         public readonly bool IsSite => SiteOrderId != 0;
 
         internal static AtlasBuilding From(in UnitDefinitionBlob definition) => new()

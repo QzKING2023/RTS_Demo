@@ -77,7 +77,7 @@ namespace RtsDemo.Simulation
         }
     }
 
-    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade, FactoryUpgrade, BuildingUpgrade }
+    public enum WorkKind : byte { Construction, Production, Repair, GateUpgrade, FactoryUpgrade, BuildingUpgrade, CoreSpecialization }
     public enum WorkStatus : byte { Active, Paused, Canceled, Complete }
 
     public static class WorkCosts
@@ -112,6 +112,8 @@ namespace RtsDemo.Simulation
         public uint Id, TargetId, ProducerId, SiteId;
         // 新建普通核心时指定要直建的阶梯，省略时用目录初始阶梯。
         public TechTier UpgradeTier;
+        public AtlasCoreForm Specialization;
+        public FactoryModuleKind InitialModule;
         public byte SeatIndex;
         public WorkKind Kind;
         public WorkStatus Status;
@@ -124,6 +126,10 @@ namespace RtsDemo.Simulation
         public float InvestedMass, InvestedEnergy;
         // 长工期逐步累积时避免单精度进度在最后一步多扣一笔或迟一拍完工。
         public double CompletedWork;
+        public readonly bool HasInvestment => InvestedMass > 0 || InvestedEnergy > 0 || Progress >= 1;
+        public readonly bool IsBuildingChange =>
+            Kind is WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade or WorkKind.CoreSpecialization;
+        public readonly bool IsAtlasLineWork => Kind == WorkKind.Production || IsBuildingChange;
         public int CompareTo(WorkOrder other) => Id.CompareTo(other.Id);
     }
 
