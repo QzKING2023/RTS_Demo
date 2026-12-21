@@ -293,12 +293,18 @@ namespace RtsDemo.AI
         {
             Observe(d);
             Regroup(d);
+            if (d.OpponentEliminated && (d.HomeAtRisk || d.RecalledHome)) AtlasFrontReserve.ReturnHome(d);
             var fighters = d.Members.FindAll(unit => d.Available(unit) &&
                 unit.Definition.Identity.Role != TacticalRole.ReconSensor);
-            d.Memory.Front.ReviewPosts(d, fighters);
-            d.Memory.Front.RecordApproach(d);
-            Deploy(d, fighters, out var advancing);
             var front = d.Memory.Front;
+            front.ReviewPosts(d, fighters);
+            front.RecordApproach(d);
+            // 仍在推进的主力先领命。没有侦察车或已有追击队时，不让旧集结点把射手调回后方。
+            bool pursuitFirst = d.OpponentEliminated && front.Active == null &&
+                (front.Scout == 0 || d.Memory.PursuedSite.HasValue);
+            bool pursuing = pursuitFirst && AtlasFrontReserve.Pursue(d);
+            AtlasTacticalObservation advancing = default;
+            if (!pursuing) Deploy(d, fighters, out advancing);
             front.RecentSites.Clear();
             front.VisibleFacilities.Clear();
             foreach (var point in d.Contacts)
@@ -315,8 +321,9 @@ namespace RtsDemo.AI
             bool continuing = d.MultipleFronts && front.Active?.Number == d.Memory.ReinforcedWave &&
                 advancing.StationaryCore(d.Context);
             if (continuing) AtlasFrontReserve.Assign(d, advancing);
-            AtlasMineWatch.Assign(d);
-            if (d.MultipleFronts && !continuing) AtlasFrontReserve.Assign(d, advancing);
+            if (d.OpponentEliminated && !pursuitFirst) pursuing = AtlasFrontReserve.Pursue(d);
+            AtlasMineWatch.Assign(d, pursuing);
+            if (d.MultipleFronts && !continuing && !pursuing) AtlasFrontReserve.Assign(d, advancing);
             ClearExits(d);
             d.Memory.Siege.RecordOrders(d, advancing);
         }
@@ -339,6 +346,7 @@ namespace RtsDemo.AI
                 if ((contact.Mask & IntelMask.Optical) == 0 || contact.Health <= 0 ||
                     !c.Catalog.Value.TryGetById(contact.UnitId, out var enemy)) continue;
                 var cell = c.Cell(contact.Position);
+                if (front.Active == null && d.Memory.PursuitProgress?.Paused(cell, c.Tick) == true) continue;
                 var capable = new List<FriendlyUnit>();
                 foreach (var unit in fighters)
                 {
@@ -398,6 +406,14 @@ namespace RtsDemo.AI
                 foreach (var unit in selected)
                     if (CanEngageHere(c, scout, unit, target) && ++gunners >= 2) break;
                 supported = gunners >= 2;
+            }
+            // 本席侦察车离开后，队友仍能维持目视。已有同伴且能继续开火的主力不必撤回再集结。
+            if (d.OpponentEliminated && front.Active != null && !supported && selected.Count >= 2 &&
+                target.StationaryCore(c) && selected.Exists(unit => target.CanFocus(c, unit)))
+            {
+                Advance(d, selected, target, AtlasVanguard.NearbyMine(c, target.Position), alternatives);
+                advancing = target;
+                return;
             }
             if (front.Active != null && (selected.Count == 0 || !supported))
             {

@@ -62,7 +62,8 @@ namespace RtsDemo.AI
             if (math.any(start < 0) || math.any(start >= c.Map.Value.Size)) return false;
             float step = c.Map.Value.CellSize;
             if (math.distance(position, center) <= Radius * step) return true;
-            if (checkedTick != c.Tick)
+            // 同一轮可能先评估一座无法接近的核心，再改看另一座据点。
+            if (checkedTick != c.Tick || math.any(center != site))
             {
                 checkedTick = c.Tick;
                 if (math.any(center != site) || !structures.SetEquals(c.Structures))
