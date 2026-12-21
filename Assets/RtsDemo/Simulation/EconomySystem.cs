@@ -72,6 +72,7 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<WorkOrder> Orders;
             public DynamicBuffer<SeatLedger> Ledger;
             public DynamicBuffer<DepositSettlement> Deposits;
+            public DynamicBuffer<AtlasDepositIntel> KnownDeposits;
             public ComponentLookup<Health> Health;
             public ComponentLookup<UnitIdentity> Identities;
             public ComponentLookup<AtlasBuilding> Buildings;
@@ -151,6 +152,7 @@ namespace RtsDemo.Simulation
             var factories = SystemAPI.GetComponentLookup<UniversalFactoryState>();
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>();
             var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>();
+            var identities = SystemAPI.GetComponentLookup<UnitIdentity>();
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
 
             bool large=SystemAPI.TryGetSingleton<LargeMatchMacroConfig>(out var macro);
@@ -168,11 +170,19 @@ namespace RtsDemo.Simulation
                     factory.RetoolFlashTicks--;
                     factories[entity] = factory;
                 }
-                var identity = alive ? SystemAPI.GetComponent<UnitIdentity>(entity) : default;
+                var identity = alive ? identities[entity] : default;
                 var definition = alive ? catalog.Value.GetByIndex(identity.CatalogIndex) : default;
                 var building = default(AtlasBuilding);
                 if (alive && buildings.TryGetComponent(entity, out building))
+                {
+                    // 仅仍在制的升级会在本步报价时恢复这笔投入。撤单不增加将来的残骸价值。
+                    if (building.UpgradeMass > 0)
+                    {
+                        building.UpgradeMass = 0;
+                        buildings[entity] = building;
+                    }
                     building.Apply(ref definition, identity);
+                }
                 else if (alive && AtlasBuilding.IsEngineer(identity.UnitId))
                     BuildingGrid.SetDomain(ref definition, identity.Domain == CombatDomain.SeaSurface
                         ? HeightBand.SeaSurface : HeightBand.Ground);
@@ -255,6 +265,7 @@ namespace RtsDemo.Simulation
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             SystemAPI.TryGetSingletonBuffer<DoctrineOutcome>(out var outcomes);
             if (SystemAPI.TryGetSingletonBuffer<DepositSettlement>(out var deposits)) deposits.Clear();
+            SystemAPI.TryGetSingletonBuffer<AtlasDepositIntel>(out var knownDeposits);
             Entity deliveryLog = Entity.Null;
             if (SystemAPI.TryGetSingletonBuffer<ProductionDelivery>(out var deliveries))
             {
@@ -262,10 +273,21 @@ namespace RtsDemo.Simulation
                 deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
             }
             Reclaim(wrecks, commands, ref reclaimedBySeat, economy, match.Tick + 1, outcomes.IsCreated);
+            var frame = new AtlasFrame
+            {
+                Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Deposits = deposits,
+                KnownDeposits = knownDeposits,
+                Health = health, Identities = identities, Buildings = buildings, Factories = factories,
+                Consumers = consumers, Assignments = assignments, Shields = shields,
+                Commands = commands, DeliveryLog = deliveryLog, CellSize = map.CellSize,
+                Extraction = extraction, Generation = generation, BuildPower = buildPower,
+                Seed = match.Seed, Tick = match.Tick + 1
+            };
+            ProcessAtlas(ref frame, ref match, ref catalog.Value, ref map, reclaimedBySeat);
             for (int i = 0; i < economy.Length; i++)
             {
                 var seat = economy[i];
-                if (seats[i].LiveCores == 0) continue;
+                if (seats[i].LiveCores == 0 || seats[i].Faction == Faction.Atlas) continue;
                 seat.MassGeneration = seat.EnergyGeneration = seat.MassSpent = seat.EnergySpent = 0;
                 seat.MassStorageCap = seat.BaseMassCap;
                 seat.EnergyStorageCap = seat.UsesEnergy ? seat.BaseEnergyCap : 0;
@@ -303,10 +325,10 @@ namespace RtsDemo.Simulation
                 seat.TotalEnergyGenerated += seat.EnergyGeneration * Step;
                 float mass = seat.MassStored + seat.MassGeneration * Step + reclaimed;
 
-                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, factories, gates, ref map, buildPower);
+                PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, gates, ref map, buildPower);
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
-                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, factories, ledger, outcomes,
+                FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes,
                     deliveryLog, deposits);
                 economy[i] = seat;
             }
@@ -365,11 +387,9 @@ namespace RtsDemo.Simulation
                     participants[index] = unit;
                     continue;
                 }
-                if (oldIndex >= 0 && orders[oldIndex].Kind != WorkKind.Production)
+                if (oldIndex >= 0 && (orders[oldIndex].Kind != WorkKind.Production ||
+                    orders[oldIndex].Status == WorkStatus.Paused && orders[oldIndex].Progress > 0))
                 { Reject(receipts, FactoryRetoolRejection.LineOccupied); continue; }
-                // A paused order occupies the line for upgrades, but only active
-                // production is canceled and exchanged for retool credit.
-                if (oldIndex >= 0 && orders[oldIndex].Status != WorkStatus.Active) oldIndex = -1;
 
                 var module = command.TargetModule;
                 var target = default(UnitDefinitionBlob);
@@ -384,7 +404,7 @@ namespace RtsDemo.Simulation
                     { Reject(receipts, FactoryRetoolRejection.InvalidProduct); continue; }
                     if (FindUnsortedOrder(orders, command.NewOrderId) >= 0)
                     { Reject(receipts, FactoryRetoolRejection.DuplicateOrder); continue; }
-                    if (math.distancesq(unit.Pose.Position, exit) > unit.Definition.Economy.WorkRange * unit.Definition.Economy.WorkRange ||
+                    if (math.distancesq(unit.Pose.Position, exit) > AtlasBuilding.ExitRange * AtlasBuilding.ExitRange ||
                         !UnitPlacement.TryPlace(ref map, target, exit, out _))
                     { Reject(receipts, FactoryRetoolRejection.InvalidPlacement); continue; }
                     if (module == FactoryModuleKind.None)
@@ -492,35 +512,6 @@ namespace RtsDemo.Simulation
             }
         }
 
-        private void Reclaim(ComponentLookup<Wreckage> wrecks, EntityCommandBuffer commands,
-            ref FixedList64Bytes<float> reclaimedBySeat, DynamicBuffer<SeatEconomy> economies, uint tick, bool trackSpike)
-        {
-            foreach (var unit in participants)
-            {
-                var profile = unit.Definition.Economy;
-                if (!unit.Alive || profile.ReclaimRate <= 0 || unit.Assignment.OrderId != 0 ||
-                    !byId.TryGetValue(unit.Assignment.WreckId, out int index)) continue;
-                var target = participants[index];
-                if (target.Alive || math.distancesq(unit.Pose.Position, target.Pose.Position) > profile.WorkRange * profile.WorkRange ||
-                    !wrecks.TryGetComponent(target.Entity, out var wreck) || wreck.MassValue <= 0) continue;
-                float amount = math.min(wreck.MassValue, profile.ReclaimRate * Step);
-                wreck.MassValue -= amount;
-                reclaimedBySeat[unit.Owner.SeatIndex] += amount;
-                if (trackSpike)
-                {
-                    for (int i = 0; i < economies.Length; i++)
-                    {
-                        ref var row = ref economies.ElementAt(i);
-                        if (row.SeatIndex != unit.Owner.SeatIndex) continue;
-                        row.ReclaimSpike.Record(tick, amount, target.Pose.Position);
-                        break;
-                    }
-                }
-                wrecks[target.Entity] = wreck;
-                if (wreck.MassValue <= 0) commands.DestroyEntity(target.Entity);
-            }
-        }
-
         private void IndexSeatOrders(DynamicBuffer<WorkOrder> orders, FactoryLossRules lossRules)
         {
             for (int i = 1; i < orders.Length; i++)
@@ -552,7 +543,7 @@ namespace RtsDemo.Simulation
         }
 
         private void PrepareOrders(SeatEconomy seat, Core.Faction faction, DynamicBuffer<WorkOrder> orders, ref UnitCatalogBlob catalog,
-            ComponentLookup<Health> health, ComponentLookup<UniversalFactoryState> factories,
+            ComponentLookup<Health> health,
             ComponentLookup<WarGateState> gates, ref MapBlueprintBlob map, float buildPower)
         {
             requests.Clear();
@@ -599,18 +590,10 @@ namespace RtsDemo.Simulation
                     request.Position = target.Pose.Position;
                     request.Definition = target.Definition;
                 }
-                else if (order.Kind == WorkKind.FactoryUpgrade)
+                else if (order.Kind is WorkKind.FactoryUpgrade or WorkKind.BuildingUpgrade)
                 {
-                    if (order.Id == 0 || faction != Faction.Atlas || !byId.TryGetValue(order.ProducerId, out int index) ||
-                        !BelongsTo(participants[index], seat.SeatIndex) || participants[index].Assignment.OrderId != order.Id ||
-                        !factories.TryGetComponent(participants[index].Entity, out var factory) ||
-                        factory.ActiveOrderId != order.Id || factory.BaseTier + 1 != order.UpgradeTier ||
-                        !PrepareUpgrade(order, participants[index], ref request))
-                    {
-                        order.Status = WorkStatus.Canceled;
-                        orders[i] = order;
-                        continue;
-                    }
+                    orders.ElementAt(i).Status = WorkStatus.Canceled;
+                    continue;
                 }
                 else if (order.Kind == WorkKind.GateUpgrade || faction == Faction.Lattice && order.Kind == WorkKind.Production)
                 {
@@ -671,10 +654,6 @@ namespace RtsDemo.Simulation
                 if (request.Subnet != 0 && unit.Definition.Identity.IsStructure) continue;
                 if (!request.Valid || math.distancesq(unit.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
-                if (orders[i].Kind == WorkKind.Production && unit.Definition.Identity.IsUniversalFactory &&
-                    factories.TryGetComponent(unit.Entity, out var factory) &&
-                    (request.Definition.Identity.Tier > factory.BaseTier || factory.ActiveModule != FactoryModuleKind.None &&
-                    !UniversalFactoryMath.ModuleMatchesDomain(factory.ActiveModule, request.Definition.Identity.Domain))) continue;
                 if (request.Definition.Identity.IsSiphonCyst)
                 {
                     if (!unit.Definition.Identity.IsMotherMass) continue;
@@ -713,13 +692,6 @@ namespace RtsDemo.Simulation
                 request.Progress = math.min(remaining, request.Power * buildPower * Step / stats.BuildTime);
                 request.Mass = request.Progress * stats.MassCost;
                 request.Energy = seat.UsesEnergy ? request.Progress * stats.EnergyCost : 0;
-                // Float accumulation can leave a few millionths after 360 ticks. Charge the exact balance.
-                if (orders[i].Kind == WorkKind.FactoryUpgrade && request.Power > 0 && remaining - request.Progress < 5e-6f)
-                {
-                    request.Progress = remaining;
-                    request.Mass = math.max(0, stats.MassCost - orders[i].InvestedMass);
-                    request.Energy = math.max(0, stats.EnergyCost - orders[i].InvestedEnergy);
-                }
                 requests[slot] = request;
             }
         }
@@ -939,7 +911,7 @@ namespace RtsDemo.Simulation
 
         private void FinishOrders(byte seat, ref MapBlueprintBlob map, DynamicBuffer<WorkOrder> orders,
             EntityCommandBuffer commands, DynamicBuffer<SeatState> seats, int seatSlot, ref MatchState match, ComponentLookup<WarGateState> gates,
-            ComponentLookup<UniversalFactoryState> factories, DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes,
+            DynamicBuffer<SeatLedger> ledger, DynamicBuffer<DoctrineOutcome> outcomes,
             Entity deliveryLog, DynamicBuffer<DepositSettlement> deposits)
         {
             for (int i = 0; i < requests.Length; i++)
@@ -948,16 +920,9 @@ namespace RtsDemo.Simulation
                 var order = orders[request.OrderIndex];
                 if (!request.Valid || order.Kind == WorkKind.Repair || order.Status != WorkStatus.Active || order.Progress < 1)
                     continue;
-                if (order.Kind == WorkKind.GateUpgrade || order.Kind == WorkKind.FactoryUpgrade)
+                if (order.Kind == WorkKind.GateUpgrade)
                 {
-                    if (order.Kind == WorkKind.GateUpgrade)
-                        gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
-                    else
-                    {
-                        var factory = factories[request.Target];
-                        factory.BaseTier = order.UpgradeTier;
-                        factories[request.Target] = factory;
-                    }
+                    gates[request.Target] = new WarGateState { Tier = order.UpgradeTier };
                     order.Status = WorkStatus.Complete;
                     orders[request.OrderIndex] = order;
                     continue;

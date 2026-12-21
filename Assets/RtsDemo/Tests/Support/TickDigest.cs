@@ -225,6 +225,7 @@ namespace RtsDemo.Tests
             if (manager.HasComponent<ContactTargetingRules>(match))
                 digest.Append(Category.Seats, manager.GetComponentData<ContactTargetingRules>(match));
             digest.Buffer<SeatEconomy>(manager,match,Category.Economy);
+            digest.Buffer<AtlasDepositIntel>(manager,match,Category.Intel);
             digest.Buffer<WorkOrder>(manager,match,Category.Orders);
             digest.Buffer<FactoryRetoolCommand>(manager,match,Category.Orders);
             digest.Buffer<DeploySubCoreCommand>(manager,match,Category.Orders);
