@@ -31,14 +31,11 @@ namespace RtsDemo.Presentation
         [SerializeField] private bool playAssassination;
         [SerializeField, Range(1,4)] private int seatsPerTeam = 1;
         [SerializeField] private MatchSetup matchSetup;
-        private Entity match;
+        private SpectatorMatchRuntime runtime;
+        private Entity match => runtime?.Match ?? Entity.Null;
         private EntityQuery unrenderedWrecks, unrenderedUnits;
         private readonly List<Entity> buildingSites = new();
         private World world;
-        private Entity mapEntity;
-        private BlobAssetReference<MapBlueprintBlob> blob;
-        private Entity catalogEntity;
-        private BlobAssetReference<UnitCatalogBlob> catalogBlob;
         private UnitMeshLibrary meshLibrary;
         private UnitAppearanceSystem appearanceSystem;
         private EconomyVisualMeshLibrary economyMeshes;
@@ -51,7 +48,7 @@ namespace RtsDemo.Presentation
         public World ActiveWorld => world;
         internal UnitCatalogAsset AuthoredCatalog => unitCatalog;
         public Entity ActiveMatch => match;
-        public MatchLaunchConfig CurrentConfig { get; private set; }
+        public MatchLaunchConfig CurrentConfig => runtime?.CurrentConfig;
         public SpectatorPlaybackState PlaybackState { get; } = new();
         public event Action<MatchLaunchConfig, Entity> MatchStarted;
 
@@ -134,13 +131,14 @@ namespace RtsDemo.Presentation
 
             if (playAssassination)
             {
-                var config = MatchLaunchConfig.CreateDefault(seatsPerTeam, seed: seed);
                 if (matchSetup?.Seats == null || matchSetup.Seats.Length == 0)
                 {
                     string evidence;
+                    MatchLaunchConfig ordinary;
                     try
                     {
-                        config = ParseAtlasDuel(Environment.GetCommandLineArgs(), out evidence) ?? config;
+                        ordinary = ParseAtlasDuel(Environment.GetCommandLineArgs(), out evidence) ??
+                            MatchLaunchConfig.CreateAtlasMatch(seatsPerTeam, seed);
                     }
                     catch (ArgumentException invalid)
                     {
@@ -148,14 +146,14 @@ namespace RtsDemo.Presentation
                         Application.Quit(2);
                         return;
                     }
-                    LaunchMatch(config);
+                    LaunchMatch(ordinary);
                     if (evidence != null)
                         StartCoroutine(new DuelPlayerEvidence(this, evidence).Run());
                     return;
                 }
 
                 var setup = new MatchSetup { Seats = (SeatSetup[])matchSetup.Seats.Clone(), Seed = seed };
-                config.SetSeatsPerTeam(setup.Seats.Length / 2);
+                var config = MatchLaunchConfig.CreateDefault(setup.Seats.Length / 2, seed: seed);
                 for (int i = 0; i < config.Seats.Length; i++)
                     config.Seats[i].Enabled = false;
                 for (int i = 0; i < setup.Seats.Length; i++)
@@ -187,7 +185,6 @@ namespace RtsDemo.Presentation
             if (!Application.IsPlaying(gameObject) || !isActiveAndEnabled)
                 throw new InvalidOperationException("Match launch requires an active Play Mode bootstrap.");
 
-            config = config.Clone();
             if (!config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
             var map = config.BuildMap();
             LaunchRuntime(config, map, setup, appearances);
@@ -202,62 +199,85 @@ namespace RtsDemo.Presentation
 
             ReleaseRuntime();
             world = runtimeWorld;
-            bool initialized = false;
+            runtime = new SpectatorMatchRuntime(world, unitCatalog);
+            runtime.Releasing += ReleasePresentation;
             try
             {
-                battlefield = GetComponent<BattlefieldRenderer>();
-                battlefield.Build(map);
-                atlasObserverTeams = 0;
-                var manager = world.EntityManager;
-                SpectatorMatchRuntime.InstallMap(manager, map, ref blob, ref mapEntity);
-                manager.AddComponent<IntelObserverSingleton>(mapEntity);
-                manager.AddComponent<SpectatorDisplay>(mapEntity);
-                ApplyDisplay();
-                PlaybackState.ApplyObserverIntel(manager);
-
-                SpectatorMatchRuntime.InstallCatalog(manager, unitCatalog, ref catalogBlob, ref catalogEntity);
-                if (config != null) setup ??= config.BuildMatchSetup(map, catalogBlob);
-                meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
-                appearanceSystem = world.GetOrCreateSystemManaged<UnitAppearanceSystem>();
-                appearanceSystem.Bind(appearances ?? UnitAppearance.LoadDefaults());
-
-                var camera = Camera.main;
-                if (camera != null)
-                {
-                    if (!camera.TryGetComponent(out zoomController))
-                        zoomController = camera.gameObject.AddComponent<StrategicZoomController>();
-                    ConfigureCameraBounds(zoomController, map);
-                    zoomController.enabled = true;
-                    world.GetExistingSystemManaged<UnitMotionSystem>().Observed += zoomController.RevalidateSelection;
-                }
-
-                if (setup != null)
-                {
-                    StartMatch(manager, setup, config);
-                    if (config != null && manager.HasComponent<AtlasOpeningPolicy>(match) &&
-                        manager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported())
-                        foreach (var seat in config.Seats)
-                            if (seat.Enabled && seat.Faction == Faction.Atlas)
-                                atlasObserverTeams |= 1 << seat.TeamIndex;
-                    PlaybackState.ApplyTimeScale();
-                    CurrentConfig = config;
-                }
-                else SpawnShowcase(manager, map);
-                initialized = true;
+                runtime.Launch(config, map, setup);
+                BindPresentation(config, appearances);
             }
-            finally
+            catch
             {
-                if (!initialized) ReleaseRuntime();
+                ReleaseRuntime();
+                throw;
+            }
+            if (config != null) MatchStarted?.Invoke(CurrentConfig, match);
+        }
+
+        internal bool TryRematch(Entity reviewed)
+        {
+            if (runtime == null || !Application.IsPlaying(gameObject) || !isActiveAndEnabled) return false;
+            try
+            {
+                if (!runtime.TryRematch(reviewed)) return false;
+                PlaybackState.IsPaused = false;
+                PlaybackState.MatchmakerOpen = false;
+                BindPresentation(CurrentConfig, null);
+            }
+            catch
+            {
+                ReleaseRuntime();
+                throw;
+            }
+            MatchStarted?.Invoke(CurrentConfig, match);
+            return true;
+        }
+
+        private void BindPresentation(MatchLaunchConfig config, UnitAppearance[] appearances)
+        {
+            var map = runtime.Map;
+            battlefield = GetComponent<BattlefieldRenderer>();
+            battlefield.Build(map);
+            atlasObserverTeams = 0;
+            var manager = world.EntityManager;
+            manager.AddComponent<IntelObserverSingleton>(runtime.MapEntity);
+            manager.AddComponent<SpectatorDisplay>(runtime.MapEntity);
+            ApplyDisplay();
+            PlaybackState.ApplyObserverIntel(manager);
+            meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
+            appearanceSystem = world.GetOrCreateSystemManaged<UnitAppearanceSystem>();
+            appearanceSystem.Bind(appearances ?? UnitAppearance.LoadDefaults());
+
+            var camera = Camera.main;
+            if (camera != null)
+            {
+                if (!camera.TryGetComponent(out zoomController))
+                    zoomController = camera.gameObject.AddComponent<StrategicZoomController>();
+                ConfigureCameraBounds(zoomController, map);
+                zoomController.enabled = true;
+                world.GetExistingSystemManaged<UnitMotionSystem>().Observed += zoomController.RevalidateSelection;
             }
 
-            if (setup != null)
-                MatchStarted?.Invoke(config, match);
+            if (config == null)
+            {
+                SpawnShowcase(manager, map);
+                return;
+            }
+            BindMatchVisuals(manager, config);
+            if (manager.HasComponent<AtlasOpeningPolicy>(match) &&
+                manager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported())
+                foreach (var seat in config.Seats)
+                    if (seat.Enabled && seat.Faction == Faction.Atlas)
+                        atlasObserverTeams |= 1 << seat.TeamIndex;
+            // 保留队伍视角时，在第一帧显示前就隐藏这局尚未发现的矿点。
+            UpdateDepositVisibility(manager);
+            PlaybackState.ApplyTimeScale();
         }
 
         internal void ApplyDisplay()
         {
             if (world == null || !world.IsCreated) return;
-            world.EntityManager.SetComponentData(mapEntity, PlaybackState.Display);
+            world.EntityManager.SetComponentData(runtime.MapEntity, PlaybackState.Display);
             battlefield.SetMarkersVisible(!PlaybackState.CleanView);
         }
 
@@ -298,10 +318,8 @@ namespace RtsDemo.Presentation
             return fallbackMaterial;
         }
 
-        private void StartMatch(EntityManager manager, MatchSetup setup, MatchLaunchConfig config)
+        private void BindMatchVisuals(EntityManager manager, MatchLaunchConfig config)
         {
-            SpectatorMatchRuntime.Start(manager, setup, config, ref match);
-            SimulationStepTimingUtility.ResetPeak(manager, match);
             unrenderedWrecks = manager.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Wreckage>() },
@@ -342,7 +360,7 @@ namespace RtsDemo.Presentation
             foreach (var unit in units)
             {
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
-                var definition = catalogBlob.Value.GetByIndex(identity.CatalogIndex);
+                var definition = runtime.CatalogBlob.Value.GetByIndex(identity.CatalogIndex);
                 UnitPresentationSpawner.Attach(manager, unit, definition, meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
                 if (identity.IsStructure && zoomController != null)
                     zoomController.RegisterStructure(unit, definition.ChassisRadius);
@@ -356,23 +374,26 @@ namespace RtsDemo.Presentation
                     appearanceSystem?.Find(identity.UnitId) is UniversalFactoryAppearance);
         }
 
+        private void UpdateDepositVisibility(EntityManager manager)
+        {
+            if (atlasObserverTeams == 0 || !manager.HasBuffer<AiDoctrineEvent>(match)) return;
+            int team = PlaybackState.ObserverTeamIndex;
+            if (team >= 0 && (atlasObserverTeams & (1 << team)) == 0) team = -1;
+            battlefield.ShowDeposits(team, manager.GetBuffer<AiDoctrineEvent>(match, true));
+        }
+
         private void LateUpdate()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
             battlefield.SetMatchTime((float)manager.GetComponentData<MatchState>(match).MatchElapsedSeconds);
-            if (atlasObserverTeams != 0 && manager.HasBuffer<AiDoctrineEvent>(match))
-            {
-                int team = PlaybackState.ObserverTeamIndex;
-                if (team >= 0 && (atlasObserverTeams & (1 << team)) == 0) team = -1;
-                battlefield.ShowDeposits(team, manager.GetBuffer<AiDoctrineEvent>(match, true));
-            }
+            UpdateDepositVisibility(manager);
             AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
             foreach (var wreck in wrecks)
-                AttachWreck(manager, wreck, catalogBlob, meshLibrary);
+                AttachWreck(manager, wreck, runtime.CatalogBlob, meshLibrary);
         }
 
         public static void AttachWreck(EntityManager manager, Entity wreck, BlobAssetReference<UnitCatalogBlob> catalogBlob, UnitMeshLibrary meshLibrary)
@@ -403,6 +424,8 @@ namespace RtsDemo.Presentation
 
         private void SpawnShowcase(EntityManager manager, MapBlueprint map)
         {
+            var catalogBlob = runtime.CatalogBlob;
+            var blob = runtime.MapBlob;
             ref var catalog = ref catalogBlob.Value;
             var occupied = new HashSet<int2>();
             for (int i = 0; i < catalog.Count; i++)
@@ -429,6 +452,7 @@ namespace RtsDemo.Presentation
 
         private int2 FindShowcaseCell(MapBlueprint map, float2 target, HashSet<int2> occupied, bool naval, UnitDefinitionBlob def)
         {
+            var blob = runtime.MapBlob;
             int2 best = (int2)target;
             float bestScore = float.PositiveInfinity;
             for (int z = 0; z < map.Size.y; z++)
@@ -458,61 +482,33 @@ namespace RtsDemo.Presentation
             Time.timeScale = 1f;
         }
 
-        private void ReleaseMatchEntities(EntityManager manager)
+        private void ReleaseRuntime()
         {
-            manager.CompleteAllTrackedJobs();
-            if (hasRenderQueries)
-            {
-                unrenderedWrecks.Dispose();
-                unrenderedUnits.Dispose();
-            }
-
-            world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null, null);
-            world.GetExistingSystemManaged<AmalgamOverlaySystem>()?.Bind(Entity.Null, null, null);
-
-            using var query = manager.CreateEntityQuery(new EntityQueryDesc
-            {
-                Any = new[] { ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<UnitLayerLinks>(),
-                    ComponentType.ReadOnly<Wreckage>() },
-                Options = EntityQueryOptions.IncludeDisabledEntities | EntityQueryOptions.IncludePrefab
-            });
-            using var entities = query.ToEntityArray(Allocator.Temp);
-            foreach (var entity in entities)
-            {
-                EconomyVisualMeshLibrary.Detach(manager, entity);
-                UnitPresentationSpawner.DestroyUnit(manager, entity);
-            }
-
-            if (match != Entity.Null && manager.Exists(match))
-                manager.DestroyEntity(match);
-            SimulationStepTimingUtility.ResetPeak(manager, Entity.Null);
+            runtime?.Dispose();
+            runtime = null;
+            world = null;
         }
 
-        private void ReleaseRuntime()
+        private void ReleasePresentation()
         {
             if (zoomController != null)
                 zoomController.enabled = false;
             if (world != null && world.IsCreated)
             {
-                var manager = world.EntityManager;
                 if (zoomController != null)
                     world.GetExistingSystemManaged<UnitMotionSystem>().Observed -= zoomController.RevalidateSelection;
                 appearanceSystem?.Clear();
                 world.GetExistingSystemManaged<ProjectileVisualSystem>()?.Unbind();
-                ReleaseMatchEntities(manager);
-                if (catalogEntity != Entity.Null && manager.Exists(catalogEntity))
-                    manager.DestroyEntity(catalogEntity);
-                if (mapEntity != Entity.Null && manager.Exists(mapEntity))
-                    manager.DestroyEntity(mapEntity);
+                world.GetExistingSystemManaged<LatticeOverlaySystem>()?.Bind(Entity.Null, null);
+                world.GetExistingSystemManaged<AmalgamOverlaySystem>()?.Bind(Entity.Null, null, null);
+                if (hasRenderQueries)
+                {
+                    unrenderedWrecks.Dispose();
+                    unrenderedUnits.Dispose();
+                }
             }
             hasRenderQueries = false;
             buildingSites.Clear();
-            match = Entity.Null;
-            CurrentConfig = null;
-            if (catalogBlob.IsCreated)
-                catalogBlob.Dispose();
-            if (blob.IsCreated)
-                blob.Dispose();
             meshLibrary?.Dispose();
             economyMeshes?.Dispose();
             economyMeshes = null;
@@ -520,14 +516,9 @@ namespace RtsDemo.Presentation
                 Destroy(fallbackMaterial);
 
             zoomController = null;
-            catalogEntity = Entity.Null;
-            catalogBlob = default;
             meshLibrary = null;
             appearanceSystem = null;
             fallbackMaterial = null;
-            blob = default;
-            mapEntity = Entity.Null;
-            world = null;
         }
     }
 }
