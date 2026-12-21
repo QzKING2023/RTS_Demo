@@ -47,7 +47,7 @@ namespace RtsDemo.AI
                         unit.Definition, unit.Pose, core, pose, sight.Mask)) continue;
                     var here = unit.Pose.Position;
                     ready.Add((unit, d.Offer(unit, AtlasTacticalTask.Advance, AtlasTacticalReason.PatrolCore,
-                        c.Cell(here), sight, destination: here)));
+                        c.Cell(here), sight, destination: here, focusVisibleCore: true)));
                 }
                 if (ready.Count < 2) continue;
                 if (engagement != null)

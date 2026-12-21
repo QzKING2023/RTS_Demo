@@ -36,17 +36,7 @@ namespace RtsDemo.AI
             }
             foreach (var contact in c.Observation.Contacts)
             {
-                var observed = new AtlasTacticalObservation
-                {
-                    Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = c.Tick - 1,
-                    Mask = contact.Echo.Mask, Position = contact.Echo.Position, Velocity = contact.Echo.Velocity
-                };
-                if ((observed.Mask & IntelMask.Optical) != 0)
-                {
-                    observed.UnitId = c.Catalog.Value.GetByIndex(contact.CatalogIndex).Identity.UnitId;
-                    observed.Health = contact.Health;
-                    observed.Elevation = contact.Elevation;
-                }
+                var observed = AtlasTacticalObservation.From(c, contact);
                 Contacts.Add(observed);
                 if (tracing) c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match).Add(observed);
             }
@@ -83,7 +73,8 @@ namespace RtsDemo.AI
 
         internal AtlasTacticalOption Offer(FriendlyUnit unit, AtlasTacticalTask task, AtlasTacticalReason reason,
             int2 goal, AtlasTacticalObservation observation = default, int2? mine = null, float2? destination = null,
-            bool eligible = true, int route = 0, int wave = 0, float travelSeconds = 0)
+            bool eligible = true, int route = 0, int wave = 0, float travelSeconds = 0,
+            bool focusVisibleCore = false)
         {
             var option = new AtlasTacticalOption
             {
@@ -91,7 +82,7 @@ namespace RtsDemo.AI
                 Task = task, Reason = reason, Goal = goal, Observation = observation,
                 HasMine = mine.HasValue, Mine = mine.GetValueOrDefault(), Eligible = eligible && Available(unit),
                 HasDestination = destination.HasValue, Destination = destination.GetValueOrDefault(),
-                Route = route, Wave = wave, TravelSeconds = travelSeconds
+                Route = route, Wave = wave, TravelSeconds = travelSeconds, FocusVisibleCore = focusVisibleCore
             };
             if (tracing) Context.Manager.GetBuffer<AtlasTacticalOption>(Context.Match).Add(option);
             return option;
@@ -115,7 +106,7 @@ namespace RtsDemo.AI
             bool written = c.Commands.MoveIfChanged(unit, choice.Goal, objective,
                 choice.HasDestination ? choice.Destination : null,
                 choice.Task == AtlasTacticalTask.Support ? choice.Wave : 0,
-                choice.Reason == AtlasTacticalReason.PatrolCore ? choice.Observation.Position : null);
+                choice.FocusVisibleCore ? choice.Observation.Position : null);
             if (tracing)
                 c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
                 {

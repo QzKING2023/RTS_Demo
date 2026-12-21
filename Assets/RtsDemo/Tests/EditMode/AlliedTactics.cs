@@ -42,7 +42,8 @@ namespace RtsDemo.Tests
 
         static bool RecordManeuver(AtlasTacticalReason reason) => reason is
             AtlasTacticalReason.DivertTraffic or AtlasTacticalReason.ReinforceFront or AtlasTacticalReason.SearchSurvivors or
-            AtlasTacticalReason.PatrolCore;
+            AtlasTacticalReason.PatrolCore or AtlasTacticalReason.CoreInRange or
+            AtlasTacticalReason.ColossusAdvance or AtlasTacticalReason.EscortColossus or AtlasTacticalReason.AwaitEscort;
 
         void Tactics(uint tick)
         {
@@ -72,7 +73,7 @@ namespace RtsDemo.Tests
                 }
                 // 全部候选参与逐刻比较。分流、接应和残局搜索也能按序号查回当时的选择。
                 if (o.Task != AtlasTacticalTask.Support && o.Task != AtlasTacticalTask.ScoutRoute &&
-                    !RecordManeuver(o.Reason)) continue;
+                    !RecordManeuver(o.Reason) && !o.FocusVisibleCore) continue;
                 var a = o.Observation;
                 options.WriteLine(Csv($"{tick},{o.Seat},{o.Ordinal},{o.Actor},{o.Task},{o.Reason},{o.Eligible},{o.Wave},{o.Route},{o.TravelSeconds:R},{o.Goal.x},{o.Goal.y},{o.HasDestination},{o.Destination.x:R},{o.Destination.y:R},{a.ObservedTick},{(byte)a.Mask},{a.History},{a.Position.x:R},{a.Position.y:R},{a.Velocity.x:R},{a.Velocity.y:R},{a.UnitId},{a.Health:R},{a.Elevation:R},{o.HasMine},{o.Mine.x},{o.Mine.y}"));
             }
@@ -112,8 +113,10 @@ namespace RtsDemo.Tests
                     manager.HasComponent<LandOrder>(unit.Entity) && !manager.GetComponentData<LandOrder>(unit.Entity).Equals(d.Command))
                     throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的命令与席位 {d.Seat} 的候选 {c.Ordinal} 或实际下令不符。");
 
-                if (d.Command.FocusVisibleCore != (d.Reason == AtlasTacticalReason.PatrolCore) ||
-                    d.Command.FocusVisibleCore && (c.Observation.History || c.Observation.ObservedTick != tick - 1 ||
+                if (d.Command.FocusVisibleCore != c.FocusVisibleCore ||
+                    d.Reason == AtlasTacticalReason.PatrolCore && !c.FocusVisibleCore ||
+                    d.Command.FocusVisibleCore && (d.Task != AtlasTacticalTask.Advance ||
+                        c.Observation.History || c.Observation.ObservedTick != tick - 1 ||
                         (c.Observation.Mask & IntelMask.Optical) == 0 || !d.Command.CorePosition.Equals(c.Observation.Position)))
                     throw new InvalidDataException($"第 {tick} 刻成员 {d.Actor} 的集火命令与当前目视不符。");
                 bool assigned = serving.TryGetValue(d.Actor, out var member);

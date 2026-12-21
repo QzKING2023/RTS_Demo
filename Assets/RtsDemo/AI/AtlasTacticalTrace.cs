@@ -17,7 +17,8 @@ namespace RtsDemo.AI
         RouteUnconfirmed, RouteBlocked, RouteRisk, RouteConfirmed, Unreachable, Incompatible, TooLate,
         Covered, NoThreat, Released, ClearingPassage, WatchMine, OtherFront, ConfirmSight, CoreInRange,
         Intercepted, ResponderEliminated, RequesterEliminated, Expired, SiteLost, FactoryThreat, HomeGuard,
-        MatchFinished, DivertTraffic, ReinforceFront, SearchSurvivors, PatrolCore
+        MatchFinished, DivertTraffic, ReinforceFront, SearchSurvivors, PatrolCore,
+        ColossusAdvance, EscortColossus, AwaitEscort
     }
 
     // Signals and historical observations deliberately carry no entity key.
@@ -31,6 +32,32 @@ namespace RtsDemo.AI
         public bool History;
         public ushort UnitId;
         public float Health, Elevation;
+
+        internal static AtlasTacticalObservation From(DoctrineContext c, Contact contact)
+        {
+            var observed = new AtlasTacticalObservation
+            {
+                Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = c.Tick - 1,
+                Mask = contact.Echo.Mask, Position = contact.Echo.Position, Velocity = contact.Echo.Velocity
+            };
+            if ((observed.Mask & IntelMask.Optical) != 0)
+            {
+                observed.UnitId = c.Catalog.Value.GetByIndex(contact.CatalogIndex).Identity.UnitId;
+                observed.Health = contact.Health;
+                observed.Elevation = contact.Elevation;
+            }
+            return observed;
+        }
+
+        internal readonly bool StationaryCore(DoctrineContext c) =>
+            !History && ObservedTick == c.Tick - 1 && Seat == c.Seat.SeatIndex &&
+            (Mask & IntelMask.Optical) != 0 && Health > 0 && math.lengthsq(Velocity) <= .0001f &&
+            c.Catalog.Value.TryGetById(UnitId, out var core) && core.Identity.IsCommandCore;
+
+        internal readonly bool CanFocus(DoctrineContext c, FriendlyUnit unit) =>
+            StationaryCore(c) && c.Catalog.Value.TryGetById(UnitId, out var core) &&
+            LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, unit.Definition, unit.Pose, core,
+                new UnitPose { Position = Position, Elevation = Elevation }, Mask);
     }
 
     [InternalBufferCapacity(0)]
@@ -43,7 +70,7 @@ namespace RtsDemo.AI
         public int Ordinal, Route, Wave;
         public AtlasTacticalObservation Observation;
         public int2 Goal, Mine;
-        public bool Eligible, HasMine, HasDestination;
+        public bool Eligible, HasMine, HasDestination, FocusVisibleCore;
         public float2 Destination;
         public float TravelSeconds;
     }
