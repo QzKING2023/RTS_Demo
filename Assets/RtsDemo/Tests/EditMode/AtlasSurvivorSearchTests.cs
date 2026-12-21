@@ -86,12 +86,14 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(1, 3, 5, 101),
                 CombatTestWorld.Funded(4, 42, 22, 101),
                 CombatTestWorld.Funded(5, 42, 5, 101)
-            }, 48, 28, (x, _) => new MapCell(x == water ? ElevationTier.Seabed : ElevationTier.Plains));
+            }, 48, 28, (x, y) => new MapCell(x == water || math.max(x, y) == 2
+                ? ElevationTier.Seabed : ElevationTier.Plains));
             g.EnableAi(42, 0, 1);
             g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasTacticalTrace.Attach(g.Manager, g.Match);
-            // 隔岸的车离目标更近，只有同岸的两辆车能一起前往第一席负责的半区。
-            for (int i = 1; i <= 5; i++) g.Place(g.Units[i], 42 + (i - 1) * 12, 90);
+            // 第一辆车在已经看完的小岛上。隔岸的车离目标更近，只有同岸的两辆车能结伴前往。
+            g.Place(g.Units[1], 6, 6);
+            for (int i = 2; i <= 5; i++) g.Place(g.Units[i], 42 + (i - 2) * 12, 90);
             g.Place(g.Units[6], 22, 90);
             var opening = Decide(g);
             Assert.That(opening.Count(row => row.Task == AtlasTacticalTask.Hold), Is.EqualTo(6));
@@ -99,6 +101,7 @@ namespace RtsDemo.Tests
             var orders = Decide(g);
             var party = orders.Where(row => row.Reason == AtlasTacticalReason.SearchSurvivors).ToArray();
             Assert.That(party, Has.Length.EqualTo(2));
+            CollectionAssert.AreEquivalent(new[] { g.Units[2], g.Units[6] }, party.Select(row => g.Find(row.Actor)));
             Assert.That(orders.Count(row => row.Task == AtlasTacticalTask.Hold), Is.EqualTo(4));
             var goal = party[0].Goal;
             Assert.That(goal.x, Is.LessThan(water));

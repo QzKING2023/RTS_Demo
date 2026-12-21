@@ -72,23 +72,32 @@ namespace RtsDemo.Tests
         {
             using var g = Battle();
             Assert.That(Decide(g).Any(Pursuing), Is.False);
+            // 先头成员已经在射程内，其余人还要走六秒以上。先头成员阵亡后，后队仍在靠近。
+            Station(g, 1, 27, 19);
+            g.Manager.SetComponentData(g.Units[1], new WeaponState { NextFireTick = uint.MaxValue });
+            for (int i = 2; i <= 8; i++) Station(g, i, 17, 6 + 3 * i);
             g.Kill(Fallen);
             var orders = Decide(g);
             var first = orders.Where(Pursuing).ToArray();
             var core = g.Pose(Core).Position;
             Assert.That(first, Has.Length.EqualTo(8));
+            Assert.That(first.Count(row => row.Command.FocusVisibleCore), Is.EqualTo(1));
+            var options = Rows<AtlasTacticalOption>(g).Where(o => o.Eligible &&
+                o.Reason == AtlasTacticalReason.PursueStronghold).ToArray();
+            Assert.That(options.Select(o => o.Actor).Distinct().Count(), Is.GreaterThan(first.Length));
             foreach (var row in first)
             {
                 Assert.That(row.Choice.Observation.Position, Is.EqualTo(core));
                 Assert.That(row.Choice.Observation.Mask.HasFlag(IntelMask.Optical), Is.True);
-                Assert.That(row.Written && row.Command.HasGoal && !row.Command.FocusVisibleCore, Is.True);
+                Assert.That(options, Does.Contain(row.Choice));
+                Assert.That(row.Written && row.Command.HasGoal, Is.True);
                 Assert.That(row.Command, Is.EqualTo(g.Manager.GetComponentData<LandOrder>(g.Find(row.Actor))));
             }
 
             // 前方损失一人，另有两辆车赶到更近的位置。只有一个空位，不能挤掉在途成员。
             g.Kill(1);
-            Station(g, 9, 25, 18);
-            Station(g, 10, 24, 22);
+            Station(g, 9, 19, 18);
+            Station(g, 10, 19, 22);
             orders = Decide(g);
             var next = orders.Where(Pursuing).ToArray();
             Assert.That(orders.Select(row => row.Actor), Is.Unique);
@@ -100,14 +109,21 @@ namespace RtsDemo.Tests
             Assert.That(orders.Count(row => row.Task == AtlasTacticalTask.Hold), Is.AtLeast(4));
 
             float hp = g.Manager.GetComponentData<Health>(g.Units[Core]).Current;
-            for (int turn = 0; turn < 12 && g.Manager.GetComponentData<Health>(g.Units[Core]).Current >= hp; turn++)
+            for (int turn = 0; turn < 23 && g.Manager.GetComponentData<Health>(g.Units[Core]).Current >= hp; turn++)
+            {
                 orders = Decide(g);
+                Assert.That(orders.Count(Pursuing), Is.EqualTo(8), $"后队第 {g.State.Tick} 刻中断推进");
+            }
             Assert.That(g.Manager.GetComponentData<Health>(g.Units[Core]).Current, Is.LessThan(hp));
             Assert.That(orders.Any(row => Pursuing(row) && row.Command.FocusVisibleCore &&
                 row.Command.CorePosition.Equals(core) && row.Command.Destination.Equals(row.Position)), Is.True);
 
+            // 敌车在下一轮决策前刚进入视野，避免守军已把它击毁。
+            g.Step(14);
             Station(g, Raider, 6, 20);
-            orders = Decide(g);
+            g.Step();
+            g.Ai.Update();
+            orders = Rows<AtlasTacticalDecision>(g);
             Assert.That(orders.Any(row => row.Task == AtlasTacticalTask.Defend &&
                 row.Reason == AtlasTacticalReason.HomeThreat), Is.True);
             Assert.That(orders.Any(row => Pursuing(row) || row.Command.FocusVisibleCore), Is.False);
@@ -179,9 +195,8 @@ namespace RtsDemo.Tests
             // 本席原先有巡逻队，侦察车损失后由队友维持目视。
             Assert.That(Decide(g).Any(row => row.Task == AtlasTacticalTask.Scout), Is.True);
             g.Kill(LocalScout);
-            Station(g, 1, 27, 19);
-            Station(g, 2, 27, 21);
-            // 两辆车已经能瞄准，推迟装填来复现持续目视、始终没有打掉生命值的局面。
+            // 八名射手和一名替补都在射程内。推迟装填，保证无人赶路且目标没有掉血。
+            for (int i = 1; i <= 9; i++) Station(g, i, i <= 5 ? 27 : 28, 18 + (i - 1) % 5);
             for (int i = 1; i <= 13; i++)
                 g.Manager.SetComponentData(g.Units[i], new WeaponState { NextFireTick = uint.MaxValue });
             g.Kill(Fallen);
@@ -189,9 +204,9 @@ namespace RtsDemo.Tests
             Assert.That(original, Has.Length.EqualTo(8));
             for (int turn = 1; turn < 12; turn++)
             {
-                if (turn == 9) g.Kill(3);
+                if (turn == 9) g.Manager.SetComponentData(g.Find(original[0]), new Health());
                 var orders = Decide(g);
-                Assert.That(orders.Any(row => Pursuing(row) && row.Command.FocusVisibleCore), Is.True);
+                Assert.That(orders.Count(row => Pursuing(row) && row.Command.FocusVisibleCore), Is.EqualTo(8));
                 if (turn == 9)
                     Assert.That(orders.Count(row => Pursuing(row) && !original.Contains(row.Actor)), Is.EqualTo(1));
             }

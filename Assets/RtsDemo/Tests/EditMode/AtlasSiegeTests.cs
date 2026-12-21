@@ -86,12 +86,18 @@ namespace RtsDemo.Tests
             using var game = Pursuit(66, out var site);
             var column = Rows<AtlasTacticalDecision>(game)
                 .Where(o => o.Reason == AtlasTacticalReason.PursueStronghold).Select(o => o.Actor).ToArray();
-            Assert.That(column, Has.Length.AtLeast(2));
+            Assert.That(column.Length, Is.AtLeast(2));
             game.Kill(1);
             Station(game, game.Units.Length - 1, new float2(154, 82));
             while (game.State.Tick < 31) game.StepAiFull();
             var orders = Rows<AtlasTacticalDecision>(game).Where(o => o.Seat == 1).ToArray();
             var check = orders.Single(o => o.Reason == AtlasTacticalReason.LastSeen);
+            var options = Rows<AtlasTacticalOption>(game).Where(o => o.Seat == 1 && o.Eligible &&
+                o.Reason == AtlasTacticalReason.LastSeen).ToArray();
+            CollectionAssert.AreEquivalent(column, options.Select(o => o.Actor));
+            var nearest = orders.Where(o => column.Contains(o.Actor))
+                .OrderBy(o => math.distancesq(o.Position, site)).ThenBy(o => o.Actor).First();
+            Assert.That(check.Actor, Is.EqualTo(nearest.Actor));
             Assert.That(check.Task, Is.EqualTo(AtlasTacticalTask.Investigate));
             Assert.That(column, Does.Contain(check.Actor));
             Assert.That(check.Choice.Observation.History, Is.True);
@@ -163,7 +169,8 @@ namespace RtsDemo.Tests
                         shells.Add(shot.Shot);
                     }
                     if (shot.Kind != ProjectileEvent.Hit || !shells.Contains(shot.Shot) || shot.Damage <= 0) continue;
-                    Assert.That(radar, Is.Positive.And.LessThan(sight));
+                    Assert.That(radar, Is.Positive);
+                    Assert.That(radar, Is.LessThan(sight));
                     Assert.That(column.Count, Is.GreaterThanOrEqualTo(2));
                     TestContext.WriteLine($"第二席第 {radar} 刻收到回波，第 {sight} 刻获得目视，" +
                         $"第 {departing} 刻开始追击。第 {shot.Tick} 刻，T2 主战坦克（102）的炮弹打掉核心 {shot.Damage} 点生命。");
