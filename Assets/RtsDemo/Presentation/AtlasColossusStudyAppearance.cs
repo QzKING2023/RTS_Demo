@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // Standalone 122 art study. A caller supplies a fully observed, absolute pose.
-    // No orders, costs, projectiles, terrain or production events are produced here.
+    // 造型预览与实战共用炮架、舱门和履带。实战分件只跟随已观察到的事件。
     public sealed class AtlasColossusStudyAppearance : UnitAppearance
     {
         public enum Study { Operation, Formation, Assembly, Launch, Sealed }
@@ -120,19 +119,49 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
-            // AtlasModelBuilder poses at t=0 while checking the exact authored pivots.
-            Apply(default, Detail == UnitDetail.Legacy ? UnitDetail.Lod0 : Detail);
+            var input = new PoseInput();
+            if (motion.Battlefield)
+            {
+                input.Travel = motion.Travel;
+                input.TurnRadians = motion.TurnRadians;
+                input.FL = Turret(0);
+                input.FR = Turret(1);
+                input.RL = Turret(2);
+                input.RR = Turret(3);
+                input.LeftAA = Turret(4);
+                input.RightAA = Turret(5);
+            }
+            Apply(input, Detail == UnitDetail.Legacy ? UnitDetail.Lod0 : Detail);
+
+            Aim Turret(int index)
+            {
+                var state = motion.Mount(index);
+                bool antiAir = index >= 4;
+                bool active = state.Tracking || state.Fire > 0;
+                float yaw = !active && index is 2 or 3 ? 180 : state.AimDegrees;
+                bool second = antiAir && (state.ShotNumber & 1) == 0;
+                return new Aim(yaw, active ? antiAir ? 38 : 8 : 0, second ? 0 : state.Fire, second ? state.Fire : 0);
+            }
+        }
+
+        public override Transform Muzzle(int mountIndex, uint shotId)
+        {
+            var mount = mountIndex switch
+            {
+                0 => FrontLeft, 1 => FrontRight, 2 => RearLeft, 3 => RearRight,
+                4 => LeftAA, 5 => RightAA, _ => default
+            };
+            if (mount.Muzzles == null || mount.Muzzles.Length == 0) return null;
+            // 主炮的三枚弹体连续编号，防空炮同一炮位的两管交替。
+            uint index = mountIndex < 4 ? shotId : Motion.Mount(mountIndex).ShotNumber;
+            return mount.Muzzles[index == 0 ? 0 : (int)((index - 1) % (uint)mount.Muzzles.Length)];
         }
 
         public void Apply(in PoseInput p, UnitDetail detail)
         {
             if (detail is not (UnitDetail.Lod0 or UnitDetail.Lod1 or UnitDetail.Lod2))
                 throw new ArgumentOutOfRangeException(nameof(detail));
-            if (Detail != detail)
-            {
-                ReleaseBelts();
-                SetDetail(detail);
-            }
+            SetDetail(detail);
 
             var aft = new Aim(180, 0);
             SetMount(FrontLeft, p.Sealed ? default : p.FL);
@@ -179,6 +208,7 @@ namespace RtsDemo.Presentation
             if (twin) mount.OtherSlide.localPosition = mount.OtherRest + Vector3.back * (stroke * aim.OtherRecoil);
         }
 
+        protected override void BeforeDetailChange() => ReleaseBelts();
         void OnDestroy() => ReleaseBelts();
 
         void ReleaseBelts()

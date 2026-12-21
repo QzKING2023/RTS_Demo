@@ -33,6 +33,7 @@ namespace RtsDemo.Presentation
         [SerializeField] private MatchSetup matchSetup;
         private Entity match;
         private EntityQuery unrenderedWrecks, unrenderedUnits;
+        private readonly List<Entity> buildingSites = new();
         private World world;
         private Entity mapEntity;
         private BlobAssetReference<MapBlueprintBlob> blob;
@@ -322,6 +323,18 @@ namespace RtsDemo.Presentation
 
         private void AttachNewUnits(EntityManager manager)
         {
+            // 工地绑定时还没有挂件、耗能和护盾组件。等原实体竣工后补上这些可见层。
+            for (int i = buildingSites.Count - 1; i >= 0; --i)
+            {
+                var site = buildingSites[i];
+                if (manager.HasComponent<Health>(site))
+                {
+                    if (manager.HasComponent<AtlasBuilding>(site) &&
+                        manager.GetComponentData<AtlasBuilding>(site).IsSite) continue;
+                    AttachEconomy(site, manager.GetComponentData<UnitIdentity>(site));
+                }
+                buildingSites.RemoveAt(i);
+            }
             if (unrenderedUnits.IsEmptyIgnoreFilter) return;
             using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
             int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
@@ -333,9 +346,14 @@ namespace RtsDemo.Presentation
                 UnitPresentationSpawner.Attach(manager, unit, definition, meshLibrary, team, appearanceSystem, PlaybackState.CommonColor);
                 if (identity.IsStructure && zoomController != null)
                     zoomController.RegisterStructure(unit, definition.ChassisRadius);
+                if (manager.HasComponent<AtlasBuilding>(unit) && manager.GetComponentData<AtlasBuilding>(unit).IsSite)
+                    buildingSites.Add(unit);
+                else AttachEconomy(unit, identity);
+            }
+
+            void AttachEconomy(Entity unit, UnitIdentity identity) =>
                 economyMeshes.Attach(manager, unit, identity, identity.IsUniversalFactory &&
                     appearanceSystem?.Find(identity.UnitId) is UniversalFactoryAppearance);
-            }
         }
 
         private void LateUpdate()
@@ -488,6 +506,7 @@ namespace RtsDemo.Presentation
                     manager.DestroyEntity(mapEntity);
             }
             hasRenderQueries = false;
+            buildingSites.Clear();
             match = Entity.Null;
             CurrentConfig = null;
             if (catalogBlob.IsCreated)

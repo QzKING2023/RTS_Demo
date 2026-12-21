@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -57,14 +58,42 @@ namespace RtsDemo.Presentation
         {
             public Entity Unit, Chassis;
             public uint Source;
+            public byte Seat;
             public float MoveSpeed;
+            public int SettleTicks;
             public UnitAppearance Prefab, Instance;
+            public AtlasBuildingStudy Structure;
             private UnitPose last;
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
             private float health;
             private bool known;
             private int historyTeams;
+
+            public UnitAppearance EnsureModel(in UnitIdentity identity, in AtlasBuilding building)
+            {
+                if (Prefab is not AtlasStructureAppearance source)
+                {
+                    if (Instance == null) Instance = Object.Instantiate(Prefab);
+                    return Instance;
+                }
+
+                var form = building.CoreForm switch
+                {
+                    AtlasCoreForm.Fortress => AtlasBuildingStudy.CoreForm.Fortress,
+                    AtlasCoreForm.Radar => AtlasBuildingStudy.CoreForm.Radar,
+                    _ => AtlasBuildingStudy.CoreForm.Base
+                };
+                var site = !building.IsDeployed ? AtlasBuildingStudy.Site.Flight :
+                    identity.Domain == CombatDomain.SeaSurface || AtlasDefenseAppearance.IsMarine(identity.UnitId)
+                        ? AtlasBuildingStudy.Site.Water : AtlasBuildingStudy.Site.Ground;
+                if (Instance != null && Structure.Location == site && Structure.Form == form &&
+                    Structure.Tier == (int)identity.Tier) return Instance;
+                Hide();
+                Structure = new AtlasBuildingStudy(identity.UnitId, (int)identity.Tier, FactoryModuleKind.Land,
+                    form, site, source);
+                return Instance = Structure.Model;
+            }
 
             public void Observe(EntityManager manager, uint tick, int team)
             {
@@ -88,8 +117,8 @@ namespace RtsDemo.Presentation
                 if (known && motion.Tick == tick) return motion;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
                 float yaw = manager.GetComponentData<UnitTurretYaw>(Unit).WorldYawRadians;
-                uint cooldown = manager.HasComponent<WeaponState>(Unit)
-                    ? manager.GetComponentData<WeaponState>(Unit).NextFireTick : 0;
+                var weapon = manager.HasComponent<WeaponState>(Unit)
+                    ? manager.GetComponentData<WeaponState>(Unit) : default;
                 float hp = manager.HasComponent<Health>(Unit) ? manager.GetComponentData<Health>(Unit).Current : 0;
                 previous = motion;
                 bool adjacent = known && tick == motion.Tick + 1;
@@ -100,17 +129,40 @@ namespace RtsDemo.Presentation
                     motion.Speed = math.saturate(distance * MatchState.TickRate / math.max(.001f, MoveSpeed));
                     float turn = Mathf.DeltaAngle(math.degrees(last.HeadingRadians), math.degrees(pose.HeadingRadians));
                     motion.Turn = math.clamp(motion.Turn * .72f + turn / 90, -1f, 1f);
-                    // Only a successful shot advances cooldown, including energy-funded beams.
-                    if (cooldown > nextFire)
+                    motion.TurnRadians += math.radians(turn);
+                    // 仅消费本次连续目视中实际发生的发射。恢复目视不补演之前的动作。
+                    if (weapon.LastFireTick == tick && weapon.ShotCount > 0 ||
+                        weapon.LastFireTick == 0 && Prefab.UnitId >= 200 && weapon.NextFireTick > nextFire)
                     {
                         motion.ShotTick = tick;
-                        motion.ShotNumber++;
+                        motion.ShotNumber = weapon.ShotCount > 0 ? weapon.ShotCount : motion.ShotNumber + 1;
+                        motion.Missile = weapon.LastMissile;
+                        motion.MissileNumber = weapon.MissileCount;
                     }
                     if (hp < health) motion.HitTick = tick;
                 }
                 health = hp;
-                nextFire = cooldown;
-                motion.Fire = motion.ShotTick == 0 ? 0 : math.saturate(1 - (tick - motion.ShotTick) / 5f);
+                nextFire = weapon.NextFireTick;
+                motion.Battlefield = true;
+                motion.Deployment = SettleTicks == 0 ? 0 : math.saturate(weapon.StillTicks / (float)SettleTicks);
+                motion.Tracking = weapon.TargetId != 0;
+                motion.Fire = Recoil(tick, motion.ShotTick);
+                motion.Additional.Clear();
+                for (int i = 0; i < weapon.Additional.Length; ++i)
+                {
+                    var state = weapon.Additional[i];
+                    var mount = adjacent ? previous.Mount(i + 1) : default;
+                    if (adjacent && state.LastFireTick == tick && state.ShotCount != 0)
+                    {
+                        mount.ShotTick = tick;
+                        mount.ShotNumber = state.ShotCount;
+                    }
+                    mount.Tracking = state.TargetId != 0;
+                    mount.AimDegrees = Mathf.DeltaAngle(math.degrees(pose.HeadingRadians),
+                        math.degrees(state.WorldYawRadians));
+                    mount.Fire = Recoil(tick, mount.ShotTick);
+                    motion.Additional.Add(mount);
+                }
                 motion.Hit = motion.HitTick == 0 ? 0 : math.saturate(1 - (tick - motion.HitTick) / 6f);
                 motion.AimDegrees = Mathf.DeltaAngle(math.degrees(pose.HeadingRadians), math.degrees(yaw));
                 motion.Tick = tick;
@@ -121,6 +173,9 @@ namespace RtsDemo.Presentation
                 return motion;
             }
 
+            private static float Recoil(uint tick, uint shotTick) =>
+                shotTick == 0 ? 0 : math.saturate(1 - (tick - shotTick) / 5f);
+
             public UnitMotion Pose(EntityManager manager, uint tick, MapBlueprintSingleton map, LocalTransform body, double time)
             {
                 var frame = Sample(manager, tick);
@@ -130,6 +185,15 @@ namespace RtsDemo.Presentation
                 frame.Speed = math.lerp(previous.Speed, motion.Speed, t);
                 frame.Travel = math.lerp(previous.Travel, motion.Travel, t);
                 frame.Turn = math.lerp(previous.Turn, motion.Turn, t);
+                frame.TurnRadians = math.lerp(previous.TurnRadians, motion.TurnRadians, t);
+                for (int i = 0; i < frame.Additional.Length && i < previous.Additional.Length; ++i)
+                {
+                    var mount = frame.Additional[i];
+                    var prior = previous.Additional[i];
+                    mount.AimDegrees = Mathf.LerpAngle(prior.AimDegrees, mount.AimDegrees, t);
+                    if (mount.ShotTick == prior.ShotTick) mount.Fire = math.lerp(prior.Fire, mount.Fire, t);
+                    frame.Additional[i] = mount;
+                }
                 var pose = last;
                 var yaw = manager.GetComponentData<UnitTurretYaw>(Unit);
                 samples.Interpolate(time, ref pose, ref yaw);
@@ -148,10 +212,14 @@ namespace RtsDemo.Presentation
                 var pose = manager.GetComponentData<UnitPose>(Unit);
                 byte seat = manager.GetComponentData<UnitSeatTeam>(Unit).SeatIndex;
                 Instance.SetColors(UnitSeatColor.FromSeat(seat, commonColor).Value, new Vector4(1, 0, 0, 0));
-                Instance.transform.SetPositionAndRotation(pose.Center, quaternion.RotateY(pose.HeadingRadians));
+                var center = pose.Center;
+                center.y = Instance.transform.position.y;
+                Instance.transform.SetPositionAndRotation(center, quaternion.RotateY(pose.HeadingRadians));
+                if (Instance is AtlasStructureAppearance structure) structure.SetPassage(null);
                 motion.Tick = tick;
                 motion.Time = tick / (float)MatchState.TickRate;
                 motion.Speed = motion.Fire = motion.Hit = 0;
+                motion.Additional.Clear();
                 motion.Death = (tick - deathTick + 1) / 6f;
                 Instance.Pose(motion);
                 return true;
@@ -173,15 +241,19 @@ namespace RtsDemo.Presentation
                 if (Instance == null) return;
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
                 Instance.gameObject.SetActive(false);
-                Object.Destroy(Instance.gameObject);
+                if (Application.isPlaying) Object.Destroy(Instance.gameObject);
+                else Object.DestroyImmediate(Instance.gameObject);
                 Instance = null;
+                Structure = null;
             }
         }
 
         private readonly Dictionary<ushort, UnitAppearance> definitions = new();
         private readonly List<Binding> bindings = new();
+        private readonly List<(byte Seat, Bounds Body)> departures = new();
+        private readonly List<(byte Seat, AtlasStructureAppearance Model)> structures = new();
 
-        internal void Bind(IEnumerable<UnitAppearance> appearances)
+        public void Bind(IEnumerable<UnitAppearance> appearances)
         {
             Clear();
             foreach (var prefab in appearances)
@@ -191,12 +263,17 @@ namespace RtsDemo.Presentation
 
         internal UnitAppearance Find(ushort id) => definitions.GetValueOrDefault(id);
 
-        internal UnitAppearance VisibleModel(uint source) =>
+        public UnitAppearance VisibleModel(uint source) =>
             emitters.TryGetValue(source, out var binding) ? binding.Instance : null;
 
-        internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, float moveSpeed)
+        internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, in UnitDefinitionBlob definition)
         {
-            var binding = new Binding { Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = moveSpeed };
+            var binding = new Binding
+            {
+                Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = definition.Combat.MoveSpeed,
+                Seat = EntityManager.GetComponentData<UnitSeatTeam>(unit).SeatIndex,
+                SettleTicks = definition.Weapon.SettleTicks
+            };
             bindings.Add(binding);
             if (!EntityManager.HasComponent<SimId>(unit)) return;
             binding.Source = EntityManager.GetComponentData<SimId>(unit).Value;
@@ -233,8 +310,9 @@ namespace RtsDemo.Presentation
             else if (allowed.TryGetValue(shot.ShotId, out var state)) first = state.FirstVisibleTick;
             else return false;
             if (first != 0 && first != observedTick) return false;
-            return emitters.TryGetValue(shot.SourceId, out var binding) && binding.Instance != null &&
-                binding.Instance.Motion.Fire > 0 && binding.Instance.Motion.ShotTick == shot.LaunchTick;
+            if (!emitters.TryGetValue(shot.SourceId, out var binding) || binding.Instance == null) return false;
+            var weapon = binding.Instance.Motion.Mount(shot.MountIndex);
+            return weapon.Fire > 0 && weapon.ShotTick == shot.LaunchTick;
         }
 
         internal void MarkVisible(uint id, float3 origin)
@@ -254,10 +332,10 @@ namespace RtsDemo.Presentation
             if (allowed.TryGetValue(shot.ShotId, out var state) &&
                 state.FirstVisibleTick != 0 && state.FirstVisibleTick != observedTick)
                 return state.Emission;
-            return Origin(shot.SourceId, shot.LaunchTick, shot.Origin);
+            return Origin(shot.SourceId, shot.LaunchTick, shot.PositionAt(0), shot.MountIndex, shot.ShotId);
         }
 
-        internal float3 Origin(uint source, uint tick, float3 fallback)
+        internal float3 Origin(uint source, uint tick, float3 fallback, int mountIndex = 0, uint shotId = 0)
         {
             if (!emitters.TryGetValue(source, out var binding))
             {
@@ -265,11 +343,11 @@ namespace RtsDemo.Presentation
                 return sources.TryGetValue(source, out var entry) && SpectatorMotion.TryGetPose(EntityManager, entry.Unit, out var pose, out _)
                     ? pose.Center : fallback;
             }
-            if (binding.Instance == null ||
-                binding.Instance.Motion.Fire <= 0 || binding.Instance.Motion.ShotTick != tick ||
-                binding.Instance.EffectOrigin == null)
-                return fallback;
-            return binding.Instance.EffectOrigin.position;
+            if (binding.Instance == null) return fallback;
+            var weapon = binding.Instance.Motion.Mount(mountIndex);
+            if (weapon.Fire <= 0 || weapon.ShotTick != tick) return fallback;
+            var muzzle = binding.Instance.Muzzle(mountIndex, shotId);
+            return muzzle != null ? (float3)muzzle.position : fallback;
         }
 
         internal void Observe(Entity match, int team)
@@ -337,9 +415,15 @@ namespace RtsDemo.Presentation
                 if (!sources.TryGetValue(shot.SourceId, out var source)) return;
                 var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
                 var id = EntityManager.GetComponentData<UnitIdentity>(source.Unit);
-                var weapon = catalog.Value.GetByIndex(id.CatalogIndex).Weapon;
+                var definition = catalog.Value.GetByIndex(id.CatalogIndex);
+                if (EntityManager.HasComponent<AtlasBuilding>(source.Unit))
+                    EntityManager.GetComponentData<AtlasBuilding>(source.Unit).Apply(ref definition, id);
+                var weapon = shot.MountIndex == 0 ? definition.Weapon : AtlasWeapons.Additional(definition, shot.MountIndex);
                 float2 delta = shot.AimPosition - shot.Origin.xz;
+                if (id.Faction == Faction.Atlas)
+                    weapon = AtlasWeapons.AtRange(id.UnitId, weapon, math.lengthsq(delta));
                 if (!Ballistics.Solve(new float3(delta.x, 0, delta.y), weapon, out velocity, out duration)) return;
+                duration += shot.DropSeconds;
             }
             else
             {
@@ -351,6 +435,7 @@ namespace RtsDemo.Presentation
             {
                 ShotId = shot.ShotId,
                 Team = shot.Team, SourceSeat = shot.SourceSeat, SourceId = shot.SourceId, LaunchTick = shot.LaunchTick,
+                MountIndex = shot.MountIndex, LaunchHeight = shot.LaunchHeight, DropSeconds = shot.DropSeconds,
                 Origin = shot.Origin, Velocity = velocity, Gravity = shot.Gravity, Lifetime = duration
             }, emitters.ContainsKey(shot.SourceId)));
         }
@@ -358,14 +443,17 @@ namespace RtsDemo.Presentation
         protected override void OnUpdate()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
-            if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) &&
-                SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel))
+            bool hasObserver = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel);
+            if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) && hasObserver)
                 Observe(match, intel.TeamIndex);
             // No further Tick will retire a destruction pose after the last assassination.
             bool playDeaths = match != Entity.Null && !EntityManager.GetComponentData<MatchState>(match).Finished &&
                 (!SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f);
             SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
+            SystemAPI.TryGetSingleton<UnitCatalogSingleton>(out var catalog);
             SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            departures.Clear();
+            structures.Clear();
             // Consume only the pose, visibility and palette already authorized for this view.
             for (int i = bindings.Count - 1; i >= 0; i--)
             {
@@ -389,20 +477,91 @@ namespace RtsDemo.Presentation
                 }
                 var pose = EntityManager.GetComponentData<LocalTransform>(chassis);
                 var color = EntityManager.GetComponentData<UnitSeatColor>(chassis).Value;
-                if (binding.Instance == null)
-                    binding.Instance = Object.Instantiate(binding.Prefab);
-                var model = binding.Instance;
+                var identity = EntityManager.GetComponentData<UnitIdentity>(binding.Unit);
+                var building = EntityManager.HasComponent<AtlasBuilding>(binding.Unit)
+                    ? EntityManager.GetComponentData<AtlasBuilding>(binding.Unit) : default;
+                var model = binding.EnsureModel(identity, building);
+                if (identity.Faction == Faction.Atlas && catalog.Catalog.IsCreated)
+                    AtlasModelPose.Align(ref pose, model, identity, catalog.Catalog.Value.GetByIndex(identity.CatalogIndex),
+                        building, map);
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
-                model.SetDetail(EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail);
+                var detail = EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail;
+                model.SetDetail(detail == UnitDetail.Legacy && model is AtlasColossusStudyAppearance ? UnitDetail.Lod0 : detail);
                 model.SetColors(color, visual);
                 if (model is UniversalFactoryAppearance factory)
                 {
                     var state = EntityManager.HasComponent<FactoryAppearanceState>(binding.Unit)
                         ? EntityManager.GetComponentData<FactoryAppearanceState>(binding.Unit) : default;
                     factory.SetConfiguration(state.Module, state.Tier);
+                    factory.Retooling = state.Retooling;
                 }
-                model.Pose(binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime));
+                bool own = intel.TeamIndex < 0 ||
+                    EntityManager.GetComponentData<UnitSeatTeam>(binding.Unit).TeamIndex == intel.TeamIndex;
+                bool powered = !building.IsSite && building.IsDeployed &&
+                    (!own || !EntityManager.HasComponent<EnergyConsumer>(binding.Unit) ||
+                     !EntityManager.GetComponentData<EnergyConsumer>(binding.Unit).Offline);
+                if (model is AtlasDefenseAppearance tower) tower.Powered = powered;
+                if (model is AtlasStrategicAppearance battery) battery.Powered = powered;
+                var motion = binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime);
+                motion.Offline = !powered;
+                motion.ShieldActive = model is AtlasStrategicAppearance &&
+                    EntityManager.HasComponent<EnergyShield>(binding.Unit) &&
+                    EntityManager.GetComponentData<EnergyShield>(binding.Unit).Mode == ShieldMode.Active;
+                bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
+                motion.TransportPose = leaving ||
+                    identity.UnitId == 118 && map.Blueprint.IsCreated &&
+                    pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
+                if (AtlasBuilding.IsEngineer(identity.UnitId) && !motion.TransportPose &&
+                    own && EntityManager.HasComponent<WorkAssignment>(binding.Unit))
+                {
+                    var work = EntityManager.GetComponentData<WorkAssignment>(binding.Unit);
+                    motion.Working = work.OrderId != 0 || work.WreckId != 0;
+                }
+                if (identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air) motion.GroundNormal = Vector3.up;
+                model.Pose(motion);
+                binding.Structure?.Aim(motion, powered);
+                if (model is AtlasStructureAppearance structure && building.IsDeployed)
+                    structures.Add((binding.Seat, structure));
+                else if (leaving && identity.Faction == Faction.Atlas && VisibleBounds(model) is Bounds box)
+                    departures.Add((binding.Seat, box));
+            }
+            OpenPassages();
+        }
+
+        private static Bounds? VisibleBounds(UnitAppearance model)
+        {
+            Bounds? body = null;
+            foreach (var part in model.SeatRegions)
+            {
+                if (!part.enabled || !part.gameObject.activeInHierarchy) continue;
+                var bounds = part.bounds;
+                if (body.HasValue) bounds.Encapsulate(body.Value);
+                body = bounds;
+            }
+            return body;
+        }
+
+        // 两边都已通过本视角的目视与缩放判定。沿途的相邻建筑也要给同席单位让出通道。
+        private void OpenPassages()
+        {
+            foreach (var (seat, model) in structures)
+            {
+                Bounds? passage = null;
+                foreach (var (owner, body) in departures)
+                {
+                    if (seat != owner) continue;
+                    var box = body;
+                    box.Expand(.06f);
+                    foreach (var part in model.SeatRegions)
+                    {
+                        if (!part.enabled || !part.gameObject.activeInHierarchy || !part.bounds.Intersects(box)) continue;
+                        if (passage.HasValue) box.Encapsulate(passage.Value);
+                        passage = box;
+                        break;
+                    }
+                }
+                model.SetPassage(passage);
             }
         }
 
@@ -411,6 +570,8 @@ namespace RtsDemo.Presentation
             foreach (var binding in bindings)
                 binding.Release();
             bindings.Clear();
+            departures.Clear();
+            structures.Clear();
             definitions.Clear();
             emitters.Clear();
             observedTick = 0;

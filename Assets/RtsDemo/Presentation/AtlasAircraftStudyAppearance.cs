@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // Prefabs in UnitArtStudies only. This timeline describes a turntable, independent of the match.
+    // 实战姿态和美术预览共用已经导入的关节、弹舱与发射挂点。
     public sealed class AtlasAircraftStudyAppearance : UnitAppearance
     {
         public enum Curve { Stroke, Swing, First, Second, Spin, Open, Drop, Shutter, Transfer, Lower, Vector }
@@ -26,6 +26,7 @@ namespace RtsDemo.Presentation
         public Transform[] Muzzles, Releases, Transfers, Hooks, Feet;
         public Renderer Indicator;
         public Gesture[] Gestures;
+        private string[] parts;
         public bool Powered { get; private set; } = true;
         public float Landing { get; private set; }
 
@@ -41,6 +42,14 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
+            if (motion.Battlefield)
+            {
+                Powered = !motion.Offline;
+                Landing = 0;
+                if (Indicator) Indicator.enabled = Powered;
+                BattlePose(motion);
+                return;
+            }
             if (Indicator) Indicator.enabled = Powered;
             float phase = Mathf.Repeat(motion.Time / 8, 1);
             float angle = phase * (2 * Mathf.PI);
@@ -68,6 +77,56 @@ namespace RtsDemo.Presentation
                     _ => stroke
                 };
                 g.Part.SetLocalPositionAndRotation(g.Rest + g.Offset * value, Quaternion.Euler(g.Rotation * value));
+            }
+        }
+
+        private void BattlePose(UnitMotion motion)
+        {
+            parts ??= Array.ConvertAll(Gestures, g => g.Part.name);
+            var emitters = Muzzles.Length != 0 ? Muzzles : Releases;
+            int tube = motion.ShotNumber == 0 ? 0 : (int)((motion.ShotNumber - 1) % (uint)Mathf.Max(1, emitters.Length));
+            EffectOrigin = emitters.Length == 0 ? null : emitters[tube];
+            bool aiming = motion.Tracking || motion.Fire > 0;
+            float bank = Mathf.Clamp(-motion.Turn * 2, -1, 1);
+            float thrust = 1 - motion.Speed;
+            for (int i = 0; i < Gestures.Length; ++i)
+            {
+                var g = Gestures[i];
+                var angles = g.Rotation;
+                float t;
+                switch (parts[i])
+                {
+                    case "Crown": case "MountL": case "MountR":
+                        angles = Vector3.up * motion.AimDegrees;
+                        t = aiming ? 1 : 0;
+                        break;
+                    case "Pitch": case "GimbalL": case "GimbalR":
+                        t = aiming ? .75f + .25f * motion.Fire : 0;
+                        break;
+                    case "Cannon": case "CannonL": case "CannonR":
+                    case "Tube": case "TubeL": case "TubeR":
+                        t = EffectOrigin && EffectOrigin.parent == g.Part ? motion.Fire : 0;
+                        break;
+                    case "VectorL1": case "VectorL2": case "VectorL3":
+                    case "VectorR1": case "VectorR2": case "VectorR3":
+                        t = thrust;
+                        break;
+                    case "Optic":
+                        t = Mathf.Sin(motion.Time * 1.5f);
+                        break;
+                    default:
+                        t = g.Channel switch
+                        {
+                            Curve.Swing => bank,
+                            Curve.Spin => Powered ? Mathf.Repeat(motion.Time / 2, 1) : 0,
+                            Curve.Open => Mathf.Clamp01(motion.Fire * 2),
+                            Curve.Drop => motion.Fire,
+                            // 运输机舱门、吊具和炮艇火箭舱均不随战斗时间自动动作。
+                            _ => 0
+                        };
+                        break;
+                }
+                g.Part.SetLocalPositionAndRotation(g.Rest + g.Offset * t, Quaternion.Euler(angles * t));
             }
         }
 

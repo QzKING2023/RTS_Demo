@@ -10,7 +10,8 @@ namespace RtsDemo.Presentation
         {
             // Travel and impact settle back to the transport pose. No invented work orders.
             float settle = (.75f * m.Speed * Mathf.Sin(11 * m.Time) + 2 * m.Hit) * MotionAmplitude;
-            PoseTool(0, settle, m.Death);
+            float work = m.Working && !m.TransportPose ? .7f - .3f * Mathf.Cos(4 * m.Time) : 0;
+            PoseTool(work, settle, m.Death);
         }
 
         // Explicit studio pose for checking articulation before the full construction animation pass.

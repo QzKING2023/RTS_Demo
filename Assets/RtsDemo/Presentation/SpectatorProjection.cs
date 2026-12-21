@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Collections;
@@ -36,6 +38,8 @@ namespace RtsDemo.Presentation
             using var displays = manager.CreateEntityQuery(typeof(SpectatorDisplay));
             if (catalogs.IsEmptyIgnoreFilter || displays.IsEmptyIgnoreFilter) return;
             var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            var terrain = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
             var display = displays.GetSingleton<SpectatorDisplay>();
             var appearances = publishedWorld.GetExistingSystemManaged<UnitAppearanceSystem>();
             bool legacyIcons = !display.CleanView && StrategicZoomMath.ComputeWeights(zoomPercent).TacticalIconAlpha > .001f;
@@ -55,8 +59,19 @@ namespace RtsDemo.Presentation
                     visual.VisualScale *= MotherMassRules.Scale(manager.GetComponentData<MotherMassState>(unit).CurrentMass);
                 var body = new UnitLayerPose(definition, pose, default, visual, default, default);
                 var frame = body.Get(UnitLayerKind.Chassis).Transform;
+                uint source = manager.GetComponentData<SimId>(unit).Value;
+                var prefab = appearances?.VisibleModel(source) ?? appearances?.Find(identity.UnitId);
+                if (prefab != null && identity.Faction == Faction.Atlas)
+                {
+                    var building = manager.HasComponent<AtlasBuilding>(unit)
+                        ? manager.GetComponentData<AtlasBuilding>(unit) : default;
+                    AtlasModelPose.Align(ref frame, prefab, identity, definition, building, terrain);
+                    if (building.IsAirborne) definition.Space.Band = HeightBand.LowAir;
+                    else if (identity.Domain == CombatDomain.SeaSurface) definition.Space.Band = HeightBand.SeaSurface;
+                    else if (identity.Domain == CombatDomain.Submerged && definition.Space.Band == HeightBand.Ground)
+                        definition.Space.Band = HeightBand.Shallow;
+                }
                 var scale = Vector3.one * frame.Scale;
-                var prefab = appearances?.Find(identity.UnitId);
                 Bounds bounds;
                 if (prefab != null) bounds = prefab.VisualBounds;
                 else
@@ -69,7 +84,7 @@ namespace RtsDemo.Presentation
                 var item = new SpectatorProjection
                 {
                     Anchor = center, DisplayCenter = center, Band = definition.Space.Band,
-                    SimId = manager.GetComponentData<SimId>(unit).Value, Continuity = continuity,
+                    SimId = source, Continuity = continuity,
                     ModelPixels = Mathf.Max(model.width, model.height)
                 };
                 bool icons = legacyIcons;

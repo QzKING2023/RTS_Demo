@@ -14,12 +14,12 @@ namespace RtsDemo.Tests.EditMode
     public sealed class AtlasStrategicArtTests
     {
         [Test]
-        public void AllEightRemainIndependentLandStudies()
+        public void StrategicBuildingsUseTheEightReviewedLandModels()
         {
             var ids = Enumerable.Range(160, 8).Select(i => (ushort)i).ToArray();
             var roster = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            Assert.That(roster.Definitions.Any(d => ids.Contains(d.UnitId)), Is.False);
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => ids.Contains(a.UnitId)), Is.False);
+            CollectionAssert.AreEquivalent(ids, roster.Definitions.Select(d => d.UnitId).Where(ids.Contains));
+            CollectionAssert.AreEquivalent(ids, UnitAppearance.LoadDefaults().Select(m => m.UnitId).Where(ids.Contains));
             var studies = UnitAppearance.LoadStudies().Where(a => ids.Contains(a.UnitId)).ToArray();
             CollectionAssert.AreEquivalent(ids, studies.Select(a => a.UnitId));
             Assert.That(studies.All(a => a is AtlasStrategicAppearance));

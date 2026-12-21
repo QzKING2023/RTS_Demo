@@ -1,16 +1,33 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
     public enum UnitDetail : byte { Legacy, Lod0, Lod1, Lod2, Symbol }
 
+    public struct MountMotion
+    {
+        public uint ShotTick, ShotNumber;
+        public float AimDegrees, Fire;
+        public bool Tracking;
+    }
+
     public struct UnitMotion
     {
         public uint Tick, ShotTick, HitTick, ShotNumber;
         public float Time, Speed, Travel, Turn, AimDegrees, Fire, Hit, Death;
         public Vector3 GroundNormal;
+        public bool Battlefield, Tracking, Missile, Working, Offline, TransportPose, ShieldActive;
+        public float Deployment, TurnRadians;
+        public uint MissileNumber;
+        public FixedList128Bytes<MountMotion> Additional;
+
+        public readonly MountMotion Mount(int index) => index == 0 ? new MountMotion
+        {
+            ShotTick = ShotTick, ShotNumber = ShotNumber, AimDegrees = AimDegrees, Fire = Fire, Tracking = Tracking
+        } : index > 0 && index <= Additional.Length ? Additional[index - 1] : default;
     }
 
     // The prefab owns all meshes, materials and pivots. Author +Z forward, with the
@@ -55,6 +72,7 @@ namespace RtsDemo.Presentation
         internal void SetDetail(UnitDetail next)
         {
             if (Detail == next) return;
+            BeforeDetailChange();
             foreach (var part in Details)
             {
                 part.Original ??= part.Filter.sharedMesh;
@@ -69,6 +87,8 @@ namespace RtsDemo.Presentation
             Detail = next;
         }
 
+        protected virtual void BeforeDetailChange() { }
+
         public UnitMotion Motion { get; private set; }
 
         public void Pose(UnitMotion motion)
@@ -76,6 +96,9 @@ namespace RtsDemo.Presentation
             Motion = motion;
             OnMotion(motion);
         }
+
+        // 一次齐射可从同一炮位的不同炮口发出。没有已制作的挂点时使用仿真发射坐标。
+        public virtual Transform Muzzle(int mountIndex, uint shotId) => mountIndex == 0 ? EffectOrigin : null;
 
         // Absolute local poses also support a paused view and editor scrubbing.
         protected virtual void OnMotion(UnitMotion motion)
@@ -88,9 +111,15 @@ namespace RtsDemo.Presentation
             }
         }
 
-        public static IEnumerable<UnitAppearance> LoadDefaults() => LoadFolder("UnitAppearances");
+        // 保留原有资源路径，实战和美术预览共用同一份预制体。后续试做模型仍须明确接入。
+        public static IEnumerable<UnitAppearance> LoadDefaults()
+        {
+            foreach (var model in LoadFolder("UnitAppearances")) yield return model;
+            foreach (var model in LoadStudies())
+                if (model.UnitId is 102 or 104 or 105 or >= 114 and <= 175)
+                    yield return model;
+        }
 
-        // Deliberately excluded from the launch bindings. These models have no gameplay entry yet.
         public static IEnumerable<UnitAppearance> LoadStudies() => LoadFolder("UnitArtStudies");
 
         private static IEnumerable<UnitAppearance> LoadFolder(string folder)

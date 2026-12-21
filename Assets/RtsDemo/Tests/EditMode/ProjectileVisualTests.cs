@@ -12,6 +12,52 @@ namespace RtsDemo.Tests
     public class ProjectileVisualTests
     {
         [Test]
+        public void AirLaunchedTorpedoDropsBeforeItsHorizontalRun()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3), CombatTestWorld.Funded(4, 13, 3)
+            });
+            var manager = game.Manager;
+            var system = manager.World.GetOrCreateSystemManaged<ProjectileVisualSystem>();
+            var material = new Material(Shader.Find(SpectatorBootstrap.UnitShaderName));
+            var view = new GameObject("Torpedo test camera");
+            try
+            {
+                var camera = view.AddComponent<Camera>();
+                camera.orthographic = true;
+                camera.orthographicSize = 64;
+                camera.transform.SetPositionAndRotation(new Vector3(32, 80, 16), Quaternion.Euler(90, 0, 0));
+                system.Bind(game.Match, MatchLaunchConfig.CreateDefault(), camera, material);
+                manager.GetBuffer<Projectile>(game.Match).Add(new Projectile
+                {
+                    Origin = new float3(10, 0, 14), LaunchHeight = 8, DropSeconds = 1, Waterborne = true,
+                    Velocity = new float3(12, 0, 0), Lifetime = 2, Team = 1
+                });
+                Assert.That(Position(0), Is.EqualTo(new Vector3(10, 8, 14)));
+                Assert.That(Position(15), Is.EqualTo(new Vector3(10, 4, 14)));
+                Assert.That(Position(30), Is.EqualTo(new Vector3(10, 0, 14)));
+                Assert.That(Position(45), Is.EqualTo(new Vector3(16, 0, 14)));
+
+                Vector3 Position(uint tick)
+                {
+                    var state = game.State;
+                    state.Tick = tick;
+                    manager.SetComponentData(game.Match, state);
+                    system.Update();
+                    Assert.That(system.TracerCount, Is.EqualTo(1));
+                    return system.BodyMatrix(0, 0).MultiplyPoint3x4(Vector3.zero);
+                }
+            }
+            finally
+            {
+                system.Unbind();
+                Object.DestroyImmediate(view);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
         public void InstancedShotsFollowBallisticsVisibilityAndLifetime()
         {
             using var world = new CombatTestWorld(new[] { StreamingEconomyTests.Seat(0), StreamingEconomyTests.Seat(4) },

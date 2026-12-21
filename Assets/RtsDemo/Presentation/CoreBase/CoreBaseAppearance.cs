@@ -18,6 +18,12 @@ namespace RtsDemo.Presentation
             }
         }
 
+        internal override void SetPassage(Bounds? opening)
+        {
+            base.SetPassage(opening);
+            if (opening.HasValue && WestDoor.Part.gameObject.activeSelf) PreviewCycle(1);
+        }
+
         public override void PreviewCycle(float amount)
         {
             float t = Mathf.Clamp01(amount);

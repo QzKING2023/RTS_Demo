@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -41,7 +42,14 @@ namespace RtsDemo.Tests.PlayMode
             var zoom = game.View.GetComponent<StrategicZoomController>();
             var body = game.Manager.GetComponentData<UnitPose>(game.Left);
             Assert.That(model.UnitId, Is.EqualTo(id));
-            Assert.That(model.transform.localScale.x, Is.EqualTo(.6f).Within(.001f));
+            using var maps = game.Manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            using var catalogs = game.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            var map = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+            var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            Assert.That(catalog.Value.TryGetById(id, out var definition), Is.True);
+            float radius = BuildingGrid.Side(id) * map.Value.CellSize / 6;
+            Assert.That(model.SiteCells, Is.EqualTo(BuildingGrid.Side(id)));
+            Assert.That(model.transform.localScale.x, Is.EqualTo(radius).Within(.001f));
             var point = game.View.WorldToScreenPoint((Vector3)body.Center + Vector3.down * .22f);
             yield return input.Click(point);
             Assert.That(zoom.SelectedUnit, Is.EqualTo(game.Left));
@@ -59,7 +67,9 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(zoom.FollowedUnit, Is.EqualTo(game.Left));
             Assert.That(model.Motion.Travel, Is.Zero);
             Assert.That(model.Motion.Fire, Is.Zero);
-            Assert.That(model.transform.position, Is.EqualTo((Vector3)body.Center));
+            var expected = body.Center;
+            expected.y = body.BottomY(definition.Space) + radius;
+            Assert.That(model.transform.position, Is.EqualTo((Vector3)expected));
             if (model is UniversalFactoryAppearance factory)
                 Assert.That(factory.Hoist.Part.localPosition, Is.EqualTo(factory.Hoist.Rest));
             else
@@ -116,27 +126,40 @@ namespace RtsDemo.Tests.PlayMode
             playback.ApplyObserverIntel(manager);
             yield return null;
             yield return null;
-            Assert.That(Body().Gantry.gameObject.activeInHierarchy, Is.False);
-            Assert.That(Body().DockSpine.gameObject.activeInHierarchy || Body().DockLift.gameObject.activeInHierarchy, Is.False);
+            Assert.That(Body().UnitId, Is.EqualTo(108));
+            Assert.That(Body().Gantry.gameObject.activeInHierarchy, Is.True);
+            Assert.That(Body().DockSpine.gameObject.activeInHierarchy && Body().DockLift.gameObject.activeInHierarchy, Is.True);
             Assert.That(Alpha(links.GantryLand), Is.Zero);
             foreach (var module in new[] { FactoryModuleKind.Air, FactoryModuleKind.Naval })
             {
                 state.ActiveModule = module;
+                state.ActiveOrderId = 8;
+                state.RetoolProgress = .72f;
+                state.RetoolFlashTicks = 1;
                 manager.SetComponentData(unit, state);
                 yield return null;
-                Assert.That(Body().AirDeck.gameObject.activeInHierarchy || Body().Slipway.gameObject.activeInHierarchy, Is.False);
+                Assert.That(Body().AirDeck.gameObject.activeInHierarchy, Is.EqualTo(module == FactoryModuleKind.Air));
+                Assert.That(Body().Slipway.gameObject.activeInHierarchy, Is.EqualTo(module == FactoryModuleKind.Naval));
                 Assert.That(Alpha(links.GantryAir) + Alpha(links.GantryNaval), Is.Zero);
+                Assert.That(Alpha(links.ProgressRing) + Alpha(links.ProgressFill) + Alpha(links.PercentGlyph), Is.Zero);
             }
             manager.SetComponentData(unit, default(TeamIntel));
             playback.ApplyObserverIntel(manager);
             yield return null;
             yield return null;
             Assert.That(Body(), Is.Null);
+            manager.SetComponentData(unit, new TeamIntel { Team1 = new IntelEcho
+                { Mask = IntelMask.Radar, Position = pose.Position } });
+            state.ActiveModule = FactoryModuleKind.Air;
+            manager.SetComponentData(unit, state);
+            yield return null;
+            Assert.That(Body(), Is.Null);
+            Assert.That(Alpha(links.GantryAir) + Alpha(links.ProgressFill), Is.Zero);
             playback.ObserverTeamIndex = -1;
             playback.ApplyObserverIntel(manager);
             yield return null;
             yield return null;
-            Assert.That(Body().Slipway.gameObject.activeInHierarchy, Is.True);
+            Assert.That(Body().AirDeck.gameObject.activeInHierarchy, Is.True);
             Assert.That(Body().DockSpine.gameObject.activeInHierarchy, Is.True);
         }
 

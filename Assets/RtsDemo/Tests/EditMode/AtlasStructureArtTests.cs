@@ -22,11 +22,11 @@ namespace RtsDemo.Tests.EditMode
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             var live = UnitAppearance.LoadDefaults().OfType<AtlasStructureAppearance>().ToArray();
             var studies = UnitAppearance.LoadStudies().OfType<AtlasStructureAppearance>().ToArray();
-            Assert.That(live.Any(p => p.UnitId == 101 || p.UnitId == 175), Is.False);
-            Assert.That(live.Count(p => p.UnitId == id), Is.EqualTo(id == 175 ? 0 : 1));
+            Assert.That(live.Any(p => p.UnitId == 101), Is.False);
+            Assert.That(live.Count(p => p.UnitId == id), Is.EqualTo(1));
             Assert.That(studies.Count(p => p.UnitId == id), Is.EqualTo(id == 175 ? 1 : 0));
-            Assert.That(catalog.Definitions.Any(d => d.UnitId == id), Is.EqualTo(id != 175));
-            var model = Object.Instantiate(live.Concat(studies).Single(p => p.UnitId == id));
+            Assert.That(catalog.Definitions.Any(d => d.UnitId == id), Is.True);
+            var model = Object.Instantiate(live.Single(p => p.UnitId == id));
             try
             {
                 Assert.That(model.SiteCells, Is.EqualTo(cells));

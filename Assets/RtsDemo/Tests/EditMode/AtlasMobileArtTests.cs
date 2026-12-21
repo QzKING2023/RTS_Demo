@@ -16,12 +16,12 @@ namespace RtsDemo.Tests.EditMode
         private static readonly ushort[] Batch = { 102, 115, 116, 118, 125, 126, 127, 168, 169 };
 
         [Test]
-        public void StableIdsStayInTheStudyFolderEvenWhenTheCatalogAlreadyUsesAnId()
+        public void PreviewAndMatchesShareAllNineGroundModels()
         {
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            CollectionAssert.AreEquivalent(new ushort[] { 102, 115, 116, 118 },
+            CollectionAssert.AreEquivalent(Batch,
                 catalog.Definitions.Select(d => d.UnitId).Where(id => Batch.Contains(id)));
-            Assert.That(UnitAppearance.LoadDefaults().Any(m => Batch.Contains(m.UnitId)), Is.False);
+            CollectionAssert.AreEquivalent(Batch, UnitAppearance.LoadDefaults().Select(m => m.UnitId).Where(Batch.Contains));
             CollectionAssert.AreEquivalent(Batch, UnitAppearance.LoadStudies().OfType<Study>().Select(m => m.UnitId));
             foreach (var id in Batch)
             {

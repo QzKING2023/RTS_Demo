@@ -16,12 +16,12 @@ namespace RtsDemo.Tests.EditMode
         private static readonly UnitMotion Sample = new() { AimDegrees = 43, Time = .725f, GroundNormal = Vector3.up };
 
         [Test]
-        public void M1cUsesOnlyStudyBindingsAndRejectsInvalidSitesOrTiers()
+        public void DefenseModelsAreRegisteredAndRejectInvalidSitesOrTiers()
         {
             var ids = Enumerable.Range(145, 15).Select(i => (ushort)i).ToArray();
             var roster = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
-            Assert.That(roster.Definitions.Any(d => ids.Contains(d.UnitId)), Is.False);
-            Assert.That(UnitAppearance.LoadDefaults().Any(a => ids.Contains(a.UnitId)), Is.False);
+            CollectionAssert.AreEquivalent(ids, roster.Definitions.Select(d => d.UnitId).Where(ids.Contains));
+            CollectionAssert.AreEquivalent(ids, UnitAppearance.LoadDefaults().Select(m => m.UnitId).Where(ids.Contains));
             var studies = UnitAppearance.LoadStudies().Where(a => ids.Contains(a.UnitId)).ToArray();
             CollectionAssert.AreEquivalent(ids, studies.Select(a => a.UnitId));
             Assert.That(studies.All(a => a is AtlasDefenseAppearance));

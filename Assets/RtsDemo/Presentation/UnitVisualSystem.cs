@@ -73,7 +73,8 @@ namespace RtsDemo.Presentation
             var initial = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom, map);
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, prefab switch
             {
-                LinebackerAppearance => UnitMeshLibrary.TreadShadow,
+                LinebackerAppearance or AtlasMobileStudyAppearance or AtlasColossusStudyAppearance
+                    => UnitMeshLibrary.TreadShadow,
                 AtlasVehicleAppearance => UnitMeshLibrary.LightVehicleShadow,
                 AtlasStructureAppearance => UnitMeshLibrary.StructureShadow,
                 _ => UnitMeshLibrary.GetShadowIndex(identity.Faction)
@@ -81,7 +82,7 @@ namespace RtsDemo.Presentation
             CreateLayer(ref layers.ChassisEntity, UnitLayerKind.Chassis,
                 UnitMeshLibrary.GetChassisIndex(identity));
             if (prefab != null)
-                appearances.Track(unit, layers.ChassisEntity, prefab, definition.Combat.MoveSpeed);
+                appearances.Track(unit, layers.ChassisEntity, prefab, definition);
             else if (identity.HasTurret)
                 CreateLayer(ref layers.TurretEntity, UnitLayerKind.Turret, UnitMeshLibrary.GetTurretIndex(identity.Faction));
             CreateLayer(ref layers.IconEntity, UnitLayerKind.TacticalIcon,
@@ -281,6 +282,7 @@ namespace RtsDemo.Presentation
                 Zoom = zoom,
                 Transforms = SystemAPI.GetComponentLookup<LocalTransform>(),
                 WorldTransforms = SystemAPI.GetComponentLookup<LocalToWorld>(),
+                Meshes = SystemAPI.GetComponentLookup<MaterialMeshInfo>(),
                 Colors = SystemAPI.GetComponentLookup<UnitSeatColor>(),
                 VisualParams = SystemAPI.GetComponentLookup<UnitVisualParams>()
             };
@@ -324,6 +326,8 @@ namespace RtsDemo.Presentation
                 in UnitTurretYaw turret, in UnitVisualState visual, in UnitLayerLinks links, ref UnitPoseSamples samples)
             {
                 var definition = catalog.Value.GetByIndex(identity.CatalogIndex);
+                // 升阶、起降和潜入水下都发生在同一实体上，目录只记录出厂时的形态。
+                definition.Identity = identity;
                 intel.TryGetComponent(entity, out var contacts);
                 int teams = Observation.Teams(seat.TeamIndex, contacts);
                 bool identified = Observation.Allows(teams, team);
@@ -356,6 +360,8 @@ namespace RtsDemo.Presentation
                     color, dormant, layerPose.HullDepth);
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
+                if (identified && identity.Faction == Faction.Atlas && localZoom.TacticalIconAlpha > .001f)
+                    writer.UpdateSymbol(layers.IconEntity, identity);
                 writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default,
                     color, billboard: true, anchor: layerPose.IconAnchor);
                 bool sonar = !cleanView && !identified && (echo.Mask & IntelMask.Sonar) != 0;
@@ -391,6 +397,15 @@ namespace RtsDemo.Presentation
             [NativeDisableParallelForRestriction] public ComponentLookup<LocalToWorld> WorldTransforms;
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitSeatColor> Colors;
             [NativeDisableParallelForRestriction] public ComponentLookup<UnitVisualParams> VisualParams;
+            [NativeDisableParallelForRestriction] public ComponentLookup<MaterialMeshInfo> Meshes;
+
+            public void UpdateSymbol(Entity icon, in UnitIdentity identity)
+            {
+                var shape = TacticalIconClassifier.Classify(identity.Domain, identity.Role, identity.IsCommandCore);
+                int index = UnitMeshLibrary.GetTacticalIconIndex(shape, identity.Tier, identity.Faction);
+                var next = UnitMeshLibrary.GetMaterialMeshInfo(index);
+                if (Meshes[icon].Mesh != next.Mesh) Meshes[icon] = next;
+            }
 
             public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color,
                 bool dormant = false, float hullDepth = 0, bool billboard = false, float3 anchor = default)

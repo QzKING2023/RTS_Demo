@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RtsDemo.Presentation
 {
-    // M1d poses are authored display states. No match, order or inventory data is read here.
     public sealed class AtlasStrategicAppearance : AtlasStructureAppearance
     {
         public Transform Crown, Spine, Halo, Beacon;
@@ -16,9 +15,16 @@ namespace RtsDemo.Presentation
         {
             if (Beacon.gameObject.activeSelf != Powered) Beacon.gameObject.SetActive(Powered);
             float phase = Powered ? motion.Time * MotionAmplitude : 0;
-            if (Crown) Crown.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(phase * Mathf.PI / 4), 0);
+            if (Crown)
+            {
+                float yaw = motion.Battlefield ? motion.AimDegrees : 26 * Mathf.Sin(phase * Mathf.PI / 4);
+                Crown.localRotation = Quaternion.Euler(0, yaw, 0);
+            }
             if (Halo) Halo.localRotation = Quaternion.AngleAxis(-45 * phase, HaloAxis);
-            PreviewCycle(0);
+            // 发射井尚未接入战略武器，不能用预览循环伪造发射。
+            float stroke = Spine ? (motion.Tracking ? .7f : 0) + .3f * motion.Fire :
+                Lantern.Part && motion.ShieldActive ? 1 : 0;
+            PreviewCycle(motion.Battlefield ? stroke : 0);
         }
 
         public override void PreviewCycle(float amount)
