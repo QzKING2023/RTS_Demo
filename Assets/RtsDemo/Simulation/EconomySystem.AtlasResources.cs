@@ -134,12 +134,7 @@ namespace RtsDemo.Simulation
             }
             if (id.UnitId == 175 && unit.Building.CoreForm == AtlasCoreForm.Ordinary)
             {
-                supply.Core += id.Tier switch
-                {
-                    TechTier.T2 => new float2(2.5f, 10),
-                    TechTier.T3 => new float2(6, 24),
-                    _ => new float2(1, 4)
-                };
+                supply.Core += AtlasBuilding.CoreGeneration(id.Tier);
                 return;
             }
             if (id.UnitId != 107) return;

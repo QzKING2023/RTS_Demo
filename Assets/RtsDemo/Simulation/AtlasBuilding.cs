@@ -75,8 +75,23 @@ namespace RtsDemo.Simulation
             return true;
         }
 
+        // 经营预算与逐步结算共用同一份数值。普通核心开始改造后不再自产。
+        public static float2 CoreGeneration(TechTier tier) => tier switch
+        {
+            TechTier.T2 => new float2(2.5f, 10),
+            TechTier.T3 => new float2(6, 24),
+            _ => new float2(1, 4)
+        };
+
+        public static float CoreUpkeep(AtlasCoreForm form, TechTier tier) => form switch
+        {
+            AtlasCoreForm.Fortress => tier == TechTier.T1 ? 12 : tier == TechTier.T2 ? 48 : 120,
+            AtlasCoreForm.Radar => tier == TechTier.T1 ? 8 : tier == TechTier.T2 ? 36 : 90,
+            _ => 0
+        };
+
         // 三项分别为追加物质、能量和工作量。专精不改变已完成的阶梯。
-        internal static float3 SpecializationCost(AtlasCoreForm form, TechTier tier)
+        public static float3 SpecializationCost(AtlasCoreForm form, TechTier tier)
         {
             if (form == AtlasCoreForm.Fortress)
                 return tier switch
@@ -154,12 +169,12 @@ namespace RtsDemo.Simulation
                     def.Identity.Flags |= UnitIdentity.TurretFlag;
                     def.Weapon = AtlasWeapons.FortressMain(tier);
                     def.Combat.MaxHealth = tier == TechTier.T1 ? 4800 : second ? 12000 : 28800;
-                    def.Economy.EnergyUpkeep = tier == TechTier.T1 ? 12 : second ? 48 : 120;
+                    def.Economy.EnergyUpkeep = CoreUpkeep(form, tier);
                 }
                 else if (form == AtlasCoreForm.Radar)
                 {
                     def.Combat.RadarRange = tier == TechTier.T1 ? 96 : second ? 144 : 192;
-                    def.Economy.EnergyUpkeep = tier == TechTier.T1 ? 8 : second ? 36 : 90;
+                    def.Economy.EnergyUpkeep = CoreUpkeep(form, tier);
                 }
                 return;
             }
