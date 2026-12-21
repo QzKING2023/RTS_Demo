@@ -76,11 +76,26 @@ namespace RtsDemo.AI
             {
                 if (!Producer(actor.Definition.Identity) || prior.Kind != WorkKind.Production ||
                     prior.Status != WorkStatus.Active || quote.Kind != WorkKind.Production) return false;
-                quote.Progress = UniversalFactoryMath.QuoteRetool(prior, product, c.Observation.Economy.UsesEnergy).Progress;
+                var retained = UniversalFactoryMath.QuoteRetool(prior, product, c.Observation.Economy.UsesEnergy);
+                quote.Progress = retained.Progress;
+                quote.InvestedMass = retained.RetainedMass;
+                quote.InvestedEnergy = retained.RetainedEnergy;
+                quote.CompletedWork = retained.RetainedWork;
                 return true;
             }
 
-            readonly List<(float seconds, float2 rate)> payments = new();
+            readonly List<(float start, float end, float2 rate)> payments = new();
+
+            float RetoolDelay(FriendlyUnit actor, WorkOrder job, UnitDefinitionBlob product)
+            {
+                if (!actor.Definition.Identity.IsUniversalFactory || job.Kind != WorkKind.Production || job.Id != 0)
+                    return 0;
+                var line = c.Factory(actor);
+                if (line.Retooling) return line.RetoolTicksRemaining / (float)MatchState.TickRate;
+                return AtlasBuilding.IsEngineer(product.Identity.UnitId) ||
+                    UniversalFactoryMath.ModuleMatchesDomain(line.ActiveModule, product.Identity.Domain)
+                    ? 0 : UniversalFactoryMath.RetoolSeconds;
+            }
 
             // 各项工作同时扣费，某项完成后总支出才会下降。逐一核对这些时点，
             // 可以算出整段工期的最低库存，同一秒的收入只算一次。
@@ -108,18 +123,32 @@ namespace RtsDemo.AI
                     if (actor.Definition.Identity.IsCommandCore && job.IsBuildingChange && !job.HasInvestment &&
                         c.Manager.GetComponentData<AtlasBuilding>(actor.Entity).CoreForm == AtlasCoreForm.Ordinary)
                         supply -= AtlasBuilding.CoreGeneration(actor.Definition.Identity.Tier);
-                    payments.Add((workTime * fraction / power, cost * (power / workTime)));
+                    float delay = RetoolDelay(actor, job, product);
+                    payments.Add((delay, delay + workTime * fraction / power, cost * (power / workTime)));
                 }
                 if (!found) return new float2(float.NegativeInfinity);
                 var minimum = stock;
-                foreach (var due in payments)
+                // 改装阶段只收取其他订单的费用。按每笔支出的起止时刻分段，溢出的收入不能留到下一段。
+                var capacity = new float2(economy.MassStorageCap, economy.EnergyStorageCap);
+                float elapsed = 0;
+                while (true)
                 {
-                    float2 balance = stock + supply * due.seconds;
+                    float next = float.PositiveInfinity;
+                    float2 rate = supply;
                     foreach (var payment in payments)
-                        balance -= payment.rate * math.min(payment.seconds, due.seconds);
-                    minimum = math.min(minimum, balance);
+                    {
+                        if (payment.start > elapsed) next = math.min(next, payment.start);
+                        else if (payment.end > elapsed)
+                        {
+                            rate -= payment.rate;
+                            next = math.min(next, payment.end);
+                        }
+                    }
+                    if (!math.isfinite(next)) return minimum;
+                    stock = math.min(capacity, stock + rate * (next - elapsed));
+                    minimum = math.min(minimum, stock);
+                    elapsed = next;
                 }
-                return minimum;
             }
 
             internal override void ManagePower(StrategicPlan plan, ushort generatorId)
@@ -215,7 +244,7 @@ namespace RtsDemo.AI
                 var tier = Tier(actor);
                 return order.Kind == WorkKind.FactoryUpgrade ? order.UpgradeTier == tier + 1 && tier < TechTier.T3 :
                     order.Kind == WorkKind.Production && !quote.Product.Identity.IsStructure &&
-                    quote.Product.Identity.Tier <= tier;
+                    quote.Product.Identity.Tier <= tier && AtlasFactoryPolicy.CanLaunch(c, actor, quote.Product);
             }
 
             internal override bool CanFund(in WorkQuote quote) =>
@@ -226,6 +255,56 @@ namespace RtsDemo.AI
             internal AtlasFactoryRisk FactoryRisk(in WorkQuote quote) =>
                 !CanStart(quote) || math.any(Balance(quote.Order) < -.00003f) ? AtlasFactoryRisk.Budget :
                 ProtectIncome(quote) ? AtlasFactoryRisk.None : AtlasFactoryRisk.MineReserve;
+
+            internal float FactorySeconds(in WorkQuote quote)
+            {
+                var order = quote.Order;
+                float rate = Power(order, true, order);
+                QuoteCosts(order, quote.Product, out float time, out float remaining);
+                var actor = builders.Find(b => b.Id == order.ProducerId);
+                return rate > 0 ? RetoolDelay(actor, order, quote.Product) + time * remaining / rate :
+                    float.PositiveInfinity;
+            }
+
+            internal bool UpgradingFactory()
+            {
+                foreach (var job in work.Values)
+                    if (job.Kind == WorkKind.FactoryUpgrade) return true;
+                return false;
+            }
+
+            // 常规生产、供电与矿区建设先占预算。专精会永久损失自产和补充工程兵的能力。
+            internal void ConsiderFortress()
+            {
+                if (!Worker || !HasMiningIncome || Producers == 0 || NeedsRecovery ||
+                    c.Observation.Contacts.Count == 0 || !c.Catalog.Value.TryGetById(106, out var engineer)) return;
+                foreach (var job in work.Values)
+                    if (job.Kind == WorkKind.CoreSpecialization) return;
+                if (!builders.Exists(line => line.Definition.Identity.IsUniversalFactory &&
+                    (!work.TryGetValue(line.Id, out var active) || active.Kind == WorkKind.Production &&
+                        active.Status == WorkStatus.Active && !active.ExitBlocked) &&
+                    c.Manager.GetComponentData<AtlasBuilding>(line.Entity).IsDeployed &&
+                    !c.Factory(line).Retooling && AtlasFactoryPolicy.CanLaunch(c, line, engineer))) return;
+
+                foreach (var core in builders)
+                {
+                    var id = core.Definition.Identity;
+                    if (!id.IsCommandCore || work.ContainsKey(core.Id) || core.Health >= core.Definition.Combat.MaxHealth ||
+                        !CoreAvailable(c, core)) continue;
+                    // 只在基地受损且附近目视确认有对地或对海火力时，才牺牲经营能力换驻防。
+                    if (!c.Observation.Contacts.Exists(contact => (contact.Echo.Mask & IntelMask.Optical) != 0 &&
+                        math.distance(contact.Echo.Position, core.Pose.Position) <= core.Definition.Combat.OpticalRange &&
+                        (contact.Optical.Definition(c).Weapon.TargetDomains &
+                            (CombatDomainMask)(1 << (int)id.Domain)) != 0)) continue;
+                    const AtlasCoreForm form = AtlasCoreForm.Fortress;
+                    float externalPower = Generation.y - AtlasBuilding.CoreGeneration(id.Tier).y;
+                    if (externalPower < RecoveryDemand.y + AtlasBuilding.CoreUpkeep(form, id.Tier) ||
+                        !CanFund(Quote(core, core.Definition, WorkKind.CoreSpecialization, specialization: form))) continue;
+                    c.Commands.Work(core, WorkKind.CoreSpecialization, core.Definition, core.Pose.Position,
+                        specialization: form);
+                    return;
+                }
+            }
 
             // 工程兵赴矿和现场开工都会占用预算。已有安排时，不再为同一座提取器另留一笔钱。
             internal bool ProtectIncome(in WorkQuote quote)
@@ -346,6 +425,7 @@ namespace RtsDemo.AI
                     c.Commands.Emit(AiEventKind.MineAwaitingFunds, def:mine);
                 observation.Influence.AwaitingMineFunds = waiting;
                 budget.ReportFactoryWait(plan.Recovery || restoringPower);
+                if (!plan.Recovery && !restoringPower) budget.ConsiderFortress();
                 // 实验级巨像由工程兵在厂外施工，守卫任务只认本席确实存在的施工计划。
                 AtlasDispatch.Run(c, plan, c.Pending(AtlasColossusRoute.Product));
             }
@@ -371,16 +451,29 @@ namespace RtsDemo.AI
             return false;
         }
 
-        // 核心只在缺少工程兵时补员。开矿、施工、维修和回收全部交给现场工程兵。
+        static bool CoreAvailable(DoctrineContext c, FriendlyUnit core)
+        {
+            var building = c.Manager.GetComponentData<AtlasBuilding>(core.Entity);
+            if (!building.IsDeployed || building.CoreForm != AtlasCoreForm.Ordinary) return false;
+            foreach (var pending in c.Manager.GetBuffer<AtlasRelocationCommand>(c.Match, true))
+                if (pending.SeatIndex == core.Seat && pending.BuildingId == core.Id) return false;
+            var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
+            foreach (int index in c.Orders.Active)
+            {
+                var job = orders[index];
+                if (job.SeatIndex == core.Seat && job.ProducerId == core.Id && job.IsAtlasLineWork &&
+                    job.Status <= WorkStatus.Paused && job.HasInvestment) return false;
+            }
+            return true;
+        }
+
+        // 开矿、施工、维修和回收全部交给现场工程兵。
         static void ReplaceWorker(DoctrineContext c, FriendlyUnit core)
         {
             if (Active(c, core, out _) || (c.Large ? c.Planned(106) >= 6 : c.Budget.Worker)) return;
-            if (!c.Large)
-            {
-                var building = c.Manager.GetComponentData<AtlasBuilding>(core.Entity);
-                if (!building.IsDeployed || building.CoreForm != AtlasCoreForm.Ordinary) return;
-            }
-            if (c.Catalog.Value.TryGetById(106, out var worker) && Site(c, core, worker, out var exit))
+            if (!c.Large && !CoreAvailable(c, core)) return;
+            if (c.Catalog.Value.TryGetById(106, out var worker) &&
+                (c.Large || AtlasFactoryPolicy.CanLaunch(c, core, worker)) && Site(c, core, worker, out var exit))
                 c.Commands.Work(core, WorkKind.Production, worker, exit);
         }
 
@@ -506,7 +599,9 @@ namespace RtsDemo.AI
                 bool defer=c.Large && id==109 && p.Recovery && econ.PendingRecoveryEnergyDemand+draw>econ.EnergyGeneration;
                 c.Commands.Work(u,def.Identity.IsStructure?WorkKind.Construction:WorkKind.Production,def,pos,
                     status:defer?WorkStatus.Paused:WorkStatus.Active,
-                    beforeOrder:emergencyPower ? AiEventKind.EmergencyPowerThenRetryMine : null);
+                    beforeOrder:emergencyPower ? AiEventKind.EmergencyPowerThenRetryMine : null,
+                    initialModule: !c.Large && def.Identity.IsUniversalFactory
+                        ? AtlasFactoryPolicy.InitialModule(c, p, def, pos) : FactoryModuleKind.Land);
                 return;
             }
             foreach(var ally in c.Allies)

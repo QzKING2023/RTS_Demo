@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    public enum AtlasFactoryAction : byte { None, Produce, Upgrade, ChangeProduct, ChangeExit, Wait, Keep }
+    public enum AtlasFactoryAction : byte { None, Produce, Upgrade, ChangeProduct, ChangeExit, Wait, Keep, Relocate }
     public enum AtlasFactoryTask : byte { Policy, PowerRecovery, PausedConsumers, Queued, Occupied, NoCandidates }
     public enum AtlasFactoryExclusion : byte { None, Tier, Module, Terrain, Occupied, MaximumTier, NoAlternateExit }
     public enum AtlasFactoryPreference : byte { Reserve, Deferred, Hold, Reinforce, Upgrade, Deliver, Breakthrough }
@@ -26,7 +26,8 @@ namespace RtsDemo.AI
         public TechTier Tier;
         public FactoryModuleKind Module;
         public float2 Position, Cost;
-        public float Work;
+        // Work 为目录中的总工作量。Seconds 按本厂实际速率和已经保留的进度估计。
+        public float Work, Seconds, ArrivalSeconds;
         public AtlasFactoryExclusion Exclusion;
         public AtlasFactoryRisk Risk;
         public AtlasFactoryPreference Preference;
@@ -51,5 +52,6 @@ namespace RtsDemo.AI
         public AtlasFactoryOption Choice;
         public int CommandIndex;
         public FactoryRetoolCommand Command;
+        public AtlasRelocationCommand Relocation;
     }
 }

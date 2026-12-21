@@ -104,8 +104,12 @@ namespace RtsDemo.AI
         {
             if (order.ProducerId != 0 && order.ProducerId != actor.Id)
                 actor = c.Allies.Find(u => u.Id == order.ProducerId && u.Seat == c.Seat.SeatIndex);
-            if (actor.Id == 0 || product.Identity.Faction != c.Seat.Faction || !Eligible(actor, product) ||
-                math.distance(actor.Pose.Position, order.Position) > AtlasBuilding.DeliveryRange(actor.Definition) ||
+            if (actor.Id == 0 || product.Identity.Faction != c.Seat.Faction || !Eligible(actor, product)) return false;
+            // 正式母厂记录的是集结点。能否离厂取决于厂区地形和本席收到的交付结果。
+            if (c.AtlasOpening.IsSupported() && actor.Definition.Identity.IsUniversalFactory)
+                return !order.ExitBlocked && c.Manager.GetComponentData<AtlasBuilding>(actor.Entity).IsDeployed &&
+                    AtlasFactoryPolicy.CanLaunch(c, actor, product);
+            if (math.distance(actor.Pose.Position, order.Position) > AtlasBuilding.DeliveryRange(actor.Definition) ||
                 !UnitPlacement.At(ref c.Map.Value, product, order.Position).Allowed) return false;
             return order.Progress < 1 || !order.ExitBlocked && c.Free(product, order.Position, order.Id) ||
                 DoctrinePlanning.Site(c, actor, product, out _);
