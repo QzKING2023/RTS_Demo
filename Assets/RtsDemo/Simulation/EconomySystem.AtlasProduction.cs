@@ -20,6 +20,7 @@ namespace RtsDemo.Simulation
             }
 
             var producer = participants[index];
+            if (!producer.Building.IsDeployed) return false;
             var identity = producer.Definition.Identity;
             bool production = order.Kind == WorkKind.Production;
             bool allowed = production
@@ -70,7 +71,19 @@ namespace RtsDemo.Simulation
         {
             quote = producer.Definition;
             var line = quote.Identity;
-            if (line.UnitId != order.UnitId || line.Tier + 1 != order.UpgradeTier) return false;
+            if (line.UnitId != order.UnitId) return false;
+            ref var price = ref quote.Combat;
+            if (order.Kind == WorkKind.CoreSpecialization)
+            {
+                if (line.UnitId != 175 || !line.IsCommandCore || producer.Building.CoreForm != AtlasCoreForm.Ordinary ||
+                    order.UpgradeTier != 0 && order.UpgradeTier != line.Tier) return false;
+                float3 cost = AtlasBuilding.SpecializationCost(order.Specialization, line.Tier);
+                price.MassCost = cost.x;
+                price.EnergyCost = cost.y;
+                price.BuildTime = cost.z;
+                return cost.z > 0;
+            }
+            if (line.Tier + 1 != order.UpgradeTier) return false;
             if (line.IsUniversalFactory)
             {
                 if (order.Kind != WorkKind.FactoryUpgrade ||
@@ -79,9 +92,8 @@ namespace RtsDemo.Simulation
             }
             else if (order.Kind != WorkKind.BuildingUpgrade) return false;
 
-            ref var price = ref quote.Combat;
             return AtlasBuilding.QuoteUpgrade(line.UnitId, order.UpgradeTier,
-                out price.MassCost, out price.EnergyCost, out price.BuildTime);
+                out price.MassCost, out price.EnergyCost, out price.BuildTime, producer.Building.CoreForm);
         }
 
         private static bool CanProduceAtlasUnit(ref AtlasFrame frame, in Participant producer, float2 exit,
@@ -97,7 +109,8 @@ namespace RtsDemo.Simulation
             bool engineer = AtlasBuilding.IsEngineer(unit.UnitId);
             if (line.UnitId == 175)
             {
-                if (!line.IsCommandCore || !engineer) return false;
+                if (!line.IsCommandCore || producer.Building.CoreForm != AtlasCoreForm.Ordinary || !engineer)
+                    return false;
             }
             else
             {
@@ -173,8 +186,14 @@ namespace RtsDemo.Simulation
 
             // 同一步的维修先于升级完成，按此刻的实际生命比例换算新上限。
             var upgraded = request.Definition;
-            upgraded.Identity.Tier = order.UpgradeTier;
-            AtlasBuilding.ApplyTier(ref upgraded);
+            if (order.Kind == WorkKind.CoreSpecialization)
+            {
+                building.CoreForm = order.Specialization;
+                // 完工当步只支付施工费。下一步开始按新形态结算供电，避免断电时白得一次探测。
+                frame.Commands.AddComponent(entity, new EnergyConsumer { Suspended = true });
+            }
+            else upgraded.Identity.Tier = order.UpgradeTier;
+            AtlasBuilding.ApplyTier(ref upgraded, building.CoreForm);
             float fraction = math.saturate(frame.Health[entity].Current / request.Definition.Combat.MaxHealth);
             frame.Health[entity] = new Health { Current = fraction * upgraded.Combat.MaxHealth };
             frame.Identities[entity] = upgraded.Identity;

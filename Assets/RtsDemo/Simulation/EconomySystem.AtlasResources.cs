@@ -113,7 +113,7 @@ namespace RtsDemo.Simulation
             {
                 ref var request = ref requests.ElementAt(i);
                 if (request.Valid && request.Producer == producer &&
-                    frame.Orders[request.OrderIndex].Kind == WorkKind.BuildingUpgrade)
+                    frame.Orders[request.OrderIndex].IsBuildingChange)
                     return true;
             }
             return false;
@@ -123,7 +123,16 @@ namespace RtsDemo.Simulation
         {
             ref var unit = ref participants.ElementAt(index);
             var id = unit.Definition.Identity;
-            if (id.UnitId == 175)
+            var profile = unit.Definition.Economy;
+            if (id.UnitId is 109 or 170 or 171)
+                supply.Generation += profile.EnergyGeneration * frame.Generation * AtlasAdjacency(index, frame.CellSize);
+            if (profile.EnergyUpkeep > 0 && frame.Consumers.TryGetComponent(unit.Entity, out var consumer) &&
+                !consumer.Paused)
+            {
+                supply.Upkeep += profile.EnergyUpkeep;
+                if (id.UnitId == 174) supply.Fabrication += 4;
+            }
+            if (id.UnitId == 175 && unit.Building.CoreForm == AtlasCoreForm.Ordinary)
             {
                 supply.Core += id.Tier switch
                 {
@@ -158,22 +167,15 @@ namespace RtsDemo.Simulation
                 if (!unit.Alive || unit.Building.IsSite) continue;
                 var profile = unit.Definition.Economy;
                 supply.Capacity += new float2(profile.MassStorage, profile.EnergyStorage);
-                if (unit.Upgrading) continue;
+                if (unit.Upgrading || !unit.Building.IsDeployed) continue;
                 var id = unit.Definition.Identity;
-                if (id.UnitId is 175 or 107)
+                if (id.UnitId is 175 or 107 && StartsAtlasUpgrade(ref frame, i, start, end))
                 {
-                    // 假设本步能付第一笔升级费，先扣除停收产量。新升级不能依靠自己停收的收入开工。
-                    if (StartsAtlasUpgrade(ref frame, i, start, end)) supply.Withheld = true;
-                    else CreditAtlasProducer(ref frame, i, ref supply, commit);
+                    // 先按本步能付首款估算。已开工的升阶和改造不再产生原来的收入或运行耗电。
+                    supply.Withheld = true;
+                    continue;
                 }
-                if (id.UnitId is 109 or 170 or 171)
-                    supply.Generation += profile.EnergyGeneration * frame.Generation * AtlasAdjacency(i, frame.CellSize);
-                if (profile.EnergyUpkeep > 0 && frame.Consumers.TryGetComponent(unit.Entity, out var consumer) &&
-                    !consumer.Paused)
-                {
-                    supply.Upkeep += profile.EnergyUpkeep;
-                    if (id.UnitId == 174) supply.Fabrication += 4;
-                }
+                CreditAtlasProducer(ref frame, i, ref supply, commit);
             }
             return supply;
         }
@@ -265,14 +267,15 @@ namespace RtsDemo.Simulation
             float2 duration = AtlasRunningTime(seat, supply, demand, reclaimed);
             if (supply.Withheld && math.cmin(duration) <= 0)
             {
-                // 升级都是双资源订单。无法支付首笔时仍按原阶经营，已经扣过款的升级继续停产。
+                // 还付不了首款时保留原有业务，包括专精核心的运行耗电。
                 for (int i = start; i < end; i++)
                 {
                     ref var request = ref requests.ElementAt(i);
                     if (request.Valid && request.Producer >= 0 && !participants[request.Producer].Upgrading &&
-                        frame.Orders[request.OrderIndex].Kind == WorkKind.BuildingUpgrade)
+                        frame.Orders[request.OrderIndex].Kind is WorkKind.BuildingUpgrade or WorkKind.CoreSpecialization)
                         CreditAtlasProducer(ref frame, request.Producer, ref supply, commit);
                 }
+                demand = GetAtlasDemand(ref frame, start, end, supply.Upkeep);
             }
             // 缺物质导致本步完全无法施工时，只核对仍需电力的负荷。纯耗电设施可单独复电。
             if (duration.x <= 0 && demand.SingleResource.y > 0)
@@ -292,6 +295,8 @@ namespace RtsDemo.Simulation
                 // 预估时无钱开工的订单保留停摆需求，但没有参与争地，不能在本步补扣开工。
                 if (commit && request.FirstSite && request.Paid <= 0) continue;
                 request.Paid = math.min(request.Mass > 0 ? fraction.x : 1, request.Energy > 0 ? fraction.y : 1);
+                if (commit && request.Paid > 0 && request.Producer >= 0 && frame.Orders[request.OrderIndex].IsBuildingChange)
+                    participants.ElementAt(request.Producer).Upgrading = true;
                 seat.MassSpent += request.Paid * request.Mass;
                 seat.EnergySpent += request.Paid * request.Energy;
             }
