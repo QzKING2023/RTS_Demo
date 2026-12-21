@@ -151,7 +151,8 @@ namespace RtsDemo.Tests
                     var d = r.Decision;
                     var option = r.Candidates.FirstOrDefault(Experimental);
                     return $"第 {d.Tick} 刻 {d.Tier} {d.Choice.Action}/{d.Choice.Product}，" +
-                        $"实验级候选 {option.Preference}/{option.Risk}，可用 {d.Available}";
+                        $"实验级候选 {option.Preference}/{option.Risk}，可用 {d.Available}，" +
+                        $"留守 {d.HomeGuards} 人，预留 {d.ReinforcementReserve}，预计行军 {d.TravelSeconds:F1} 秒";
                 });
                 var latest = Tasks.Where(t => t.Tick == Tasks.Last().Tick).GroupBy(t => t.Reason)
                     .Select(g => $"{g.Key} {g.Count()} 人");
@@ -189,8 +190,15 @@ namespace RtsDemo.Tests
             Assert.That(record.Decision.Factory, Is.EqualTo(battle.FactoryId));
             Assert.That(record.Decision.Command.NewOrderId, Is.EqualTo(outcome.Order.Id));
             Assert.That(record.Decision.Choice, Is.EqualTo(record.Candidates.First()));
+            Assert.That(record.Decision.Choice.Preference, Is.EqualTo(AtlasFactoryPreference.Breakthrough));
+            Assert.That(record.Decision.Choice.Risk, Is.EqualTo(AtlasFactoryRisk.None));
+            Assert.That(record.Decision.HomeGuards, Is.Positive);
+            Assert.That(record.Decision.TravelSeconds, Is.Positive);
+            Assert.That(math.all(record.Decision.ReinforcementReserve >= new float2(35, 120)), Is.True);
             Assert.That(record.Decision.Choice.Position, Is.EqualTo(outcome.Order.Position));
             Assert.That(record.Decision.Choice.Cost, Is.EqualTo(new float2(560, 1920)));
+            if (outcome.Order.Kind == WorkKind.Production)
+                Assert.That(record.Decision.ColossusExit, Is.EqualTo(outcome.Order.Position));
             Assert.That(outcome.Order.ProducerId, Is.EqualTo(battle.FactoryId));
             Assert.That(outcome.Order.Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(outcome.TransferredMass, Is.Zero);
@@ -245,9 +253,10 @@ namespace RtsDemo.Tests
             using var battle = new Canal(distantFactory: true);
             while (battle.Tick < 601 && battle.Health > 0) battle.Step();
             Assert.That(battle.BlockedShells(battle.Tick), Is.GreaterThanOrEqualTo(3), battle.Diagnosis());
-            Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Tick > 240 && d.Decision.Factory == battle.FactoryId &&
+            Assert.That(battle.Seat.Decisions.Any(d => d.Decision.Factory == battle.FactoryId &&
                 d.Candidates.Any(o => o.Action == AtlasFactoryAction.Upgrade && o.Tier == TechTier.Experimental &&
-                    math.all(d.Decision.Available >= o.Cost))), Is.True, battle.Diagnosis());
+                    o.Risk.HasFlag(AtlasFactoryRisk.NoRoute) && math.all(d.Decision.Available >= o.Cost))),
+                Is.True, battle.Diagnosis());
             Assert.That(battle.Seat.Decisions.Any(d => Experimental(d.Decision.Choice)), Is.False);
         }
 
@@ -282,7 +291,8 @@ namespace RtsDemo.Tests
                 using var battle = new Canal();
                 var next = Reconsider(battle, b => b.Station(b.Core, hidden));
                 Assert.That(battle.Game.Manager.GetComponentData<TeamIntel>(battle.Core).Team1.Mask, Is.EqualTo(IntelMask.None));
-                Assert.That(next.Candidates.Any(o => o.Product == 122 && math.all(next.Decision.Available >= o.Cost)), Is.True);
+                Assert.That(next.Candidates.Any(o => o.Product == 122 && o.Risk.HasFlag(AtlasFactoryRisk.NoStalledFront)
+                    && math.all(next.Decision.Available >= o.Cost)), Is.True, battle.Diagnosis());
                 var tasks = battle.Tasks.Where(d => d.Tick == next.Decision.Tick).ToArray();
                 Assert.That(tasks, Is.Not.Empty);
                 Assert.That(tasks.Any(d => d.Command.FocusVisibleCore), Is.False);

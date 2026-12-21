@@ -42,7 +42,8 @@ namespace RtsDemo.Tests
             const string optionFields = "tick,seat,factory,active,tier,task,choice,product,mass,committed,action,unit,preference,utility,excluded,risk,x,y,energy,committedEnergy,costMass,costEnergy,n,legal,excludedCount,module,optionTier,optionModule,work,rank,selected";
             waits = files.Table("waits", optionFields);
             activeOptions = files.Table("activeOptions", optionFields);
-            production = files.Table("factory", "tick,seat,factory,active,tier,task,choice,product,legal,excluded,n,submitted,order,rejection");
+            production = files.Table("factory", "tick,seat,factory,active,tier,task,choice,product,legal,excluded,n,submitted,order,rejection," +
+                AtlasEncounterExport.InvestmentColumns);
             payments = files.Table("payments", "tick,seat,order,mass,energy");
         }
 
@@ -141,7 +142,7 @@ namespace RtsDemo.Tests
         void Factory(AtlasFactoryRecord record)
         {
             var d = record.Decision;
-            production.WriteLine($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.CandidateCount},{d.ExcludedCount},{d.Choice.Ordinal},{d.CommandIndex},{d.Command.NewOrderId},{record.Receipt?.Rejection}");
+            production.WriteLine($"{d.Tick},{d.Seat},{d.Factory},{d.CurrentOrder},{d.Tier},{d.Task},{d.Choice.Action},{d.Choice.Product},{d.CandidateCount},{d.ExcludedCount},{d.Choice.Ordinal},{d.CommandIndex},{d.Command.NewOrderId},{record.Receipt?.Rejection},{AtlasEncounterExport.Investment(d)}");
             // 沿用空闲和变更出口的原表。其余在制决策另表保存，同样保留策略次序和全部排除项。
             var table = d.CurrentOrder != 0 && d.Choice.Action != AtlasFactoryAction.ChangeExit ? activeOptions : waits;
             for (int i = 0; i < record.Candidates.Length; i++) Write(record.Candidates[i], i);
