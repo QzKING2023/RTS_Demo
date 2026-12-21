@@ -12,6 +12,7 @@ namespace RtsDemo.Simulation
         public readonly float Radius;
         public readonly CombatDomain Domain;
         public readonly bool ReservesLowAir;
+        readonly bool walksOnSeabed;
         readonly int buildingSide;
         readonly UnitSpace space;
         readonly FlightProfile flight;
@@ -24,6 +25,7 @@ namespace RtsDemo.Simulation
             Pose = pose;
             Radius = def.ChassisRadius;
             Domain = def.Identity.Domain;
+            walksOnSeabed = def.Identity.WalksOnSeabed;
             ReservesLowAir = def.ReservesLowAir;
             buildingSide = def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure && Domain != CombatDomain.Air
                 ? BuildingGrid.Side(def.Identity.UnitId) : 0;
@@ -35,16 +37,18 @@ namespace RtsDemo.Simulation
         // exact boundary is legal. Band order stays fixed even on high terrain.
         public bool VerticallySeparated(in UnitOccupancy other)
         {
-            if (AircraftAndSurface(other)) return AboveLimit <= other.BelowLimit || other.AboveLimit <= BelowLimit;
+            if (CheckVerticalOverlap(other)) return AboveLimit <= other.BelowLimit || other.AboveLimit <= BelowLimit;
             if (Domain is not (CombatDomain.Air or CombatDomain.Submerged) ||
                 space.Band == other.space.Band) return false;
             bool lower = space.Band is HeightBand.LowAir or HeightBand.Deep;
             return lower ? AboveLimit <= other.BelowLimit : other.AboveLimit <= BelowLimit;
         }
 
-        bool AircraftAndSurface(in UnitOccupancy other) =>
-            Domain == CombatDomain.Air && other.Domain is CombatDomain.Land or CombatDomain.SeaSurface ||
-            other.Domain == CombatDomain.Air && Domain is CombatDomain.Land or CombatDomain.SeaSurface;
+        // 海床机甲即使进入深水仍算浅潜。交会时比较真实高度，不能按探测所属层放行或阻挡。
+        bool CheckVerticalOverlap(in UnitOccupancy other) =>
+            walksOnSeabed || other.walksOnSeabed ||
+            Domain != other.Domain && (Domain is CombatDomain.Air or CombatDomain.Submerged ||
+                other.Domain is CombatDomain.Air or CombatDomain.Submerged);
 
         // 巨像工地和成品都按圆形底盘判定。无论谁移动，都要比较两端的实际高度和净空。
         float ElevationAt(ref MapBlueprintBlob map, float2 position)
@@ -53,7 +57,8 @@ namespace RtsDemo.Simulation
             if (Domain == CombatDomain.Air)
                 return space.Band == HeightBand.LowAir
                     ? FlightPlacement.LowCenterY(ref map, flight, position) : Pose.Elevation;
-            if (Domain == CombatDomain.SeaSurface || !MapQuery.TryGetSurfaceHeight(ref map, position, out float terrain))
+            if (Domain == CombatDomain.SeaSurface || Domain == CombatDomain.Submerged && !walksOnSeabed ||
+                !MapQuery.TryGetSurfaceHeight(ref map, position, out float terrain))
                 return Pose.Elevation;
             return terrain + space.HalfHeight;
         }
@@ -69,7 +74,7 @@ namespace RtsDemo.Simulation
             float2 otherStart, out float2 blockedAt)
         {
             blockedAt = default;
-            bool crossDomain = AircraftAndSurface(other);
+            bool crossDomain = CheckVerticalOverlap(other);
             if (!DomainMovement.SharesMovementPlane(Domain, other.Domain) && !crossDomain) return false;
             if (crossDomain && !(other.ReservesLowAir && space.Band == HeightBand.LowAir))
             {
@@ -104,7 +109,8 @@ namespace RtsDemo.Simulation
                 exit = math.min(1, t + span);
                 if (enter >= exit) return false;
                 // Existing same-plane overlaps may separate.
-                if (t <= 0 && (crossDomain || space.Band == other.space.Band || Domain != CombatDomain.Air)) return false;
+                if (t <= 0 && (crossDomain ? !VerticallySeparated(other) :
+                    space.Band == other.space.Band || Domain != CombatDomain.Air)) return false;
             }
             else if (math.lengthsq(offset) >= radius * radius) return false;
 
@@ -140,7 +146,7 @@ namespace RtsDemo.Simulation
                 return math.lengthsq(gap) < body.Radius * body.Radius;
             }
             float radius = Radius + other.Radius;
-            return (DomainMovement.SharesMovementPlane(Domain, other.Domain) || AircraftAndSurface(other)) &&
+            return (DomainMovement.SharesMovementPlane(Domain, other.Domain) || CheckVerticalOverlap(other)) &&
                 math.distancesq(Pose.Position, other.Pose.Position) < radius * radius && !VerticallySeparated(other);
         }
     }

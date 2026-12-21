@@ -107,8 +107,8 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 1.4
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -124,18 +124,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 3
-    Waterborne: 0
+    TargetDomains: 4
+    Waterborne: 1
     Mode: 1
     EnergyPerShot: 0
-    Range: 18
-    Speed: 42
+    Range: 14
+    Speed: 24
     Gravity: 0
-    Damage: 60
+    Damage: 80
     SplashRadius: 0
-    TurnRate: 1.3089969158172607
+    TurnRate: 3.1415927410125732
     MuzzleHeight: 0.7
-    ReloadTicks: 30
+    ReloadTicks: 60
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -144,7 +151,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 2
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -286,6 +293,13 @@ MonoBehaviour:
     TurnRate: 0.9599310755729675
     MuzzleHeight: 0.7
     ReloadTicks: 108
+    MinRange: 11
+    HalfArcDegrees: 0
+    SettleTicks: 30
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -407,8 +421,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 0.6
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -434,8 +448,15 @@ MonoBehaviour:
     Damage: 30
     SplashRadius: 0
     TurnRate: 2.6179938316345215
-    MuzzleHeight: 0.7
+    MuzzleHeight: 0.3
     ReloadTicks: 12
+    MinRange: 0
+    HalfArcDegrees: 35
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -482,8 +503,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 0.9
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -519,7 +540,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 15
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -557,8 +578,8 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 2.8
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -583,9 +604,16 @@ MonoBehaviour:
     Gravity: 0
     Damage: 6400
     SplashRadius: 0
-    TurnRate: 0.4363323152065277
-    MuzzleHeight: 0.7
+    TurnRate: 0.6981316804885864
+    MuzzleHeight: 2.2
     ReloadTicks: 60
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1036,6 +1064,13 @@ MonoBehaviour:
     TurnRate: 1.919862151145935
     MuzzleHeight: 0.7
     ReloadTicks: 36
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1186,6 +1221,13 @@ MonoBehaviour:
     TurnRate: 1.0471975803375244
     MuzzleHeight: 0.7
     ReloadTicks: 90
+    MinRange: 0
+    HalfArcDegrees: 60
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -1194,7 +1236,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 8
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -1261,6 +1303,13 @@ MonoBehaviour:
     TurnRate: 2.6179938316345215
     MuzzleHeight: 0.7
     ReloadTicks: 30
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2272,6 +2321,13 @@ MonoBehaviour:
     TurnRate: 1.3089969158172607
     MuzzleHeight: 0.7
     ReloadTicks: 90
+    MinRange: 0
+    HalfArcDegrees: 60
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2280,7 +2336,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 4
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -2420,8 +2476,15 @@ MonoBehaviour:
     Damage: 1800
     SplashRadius: 0
     TurnRate: 0.6283185482025146
-    MuzzleHeight: 0.7
+    MuzzleHeight: 5
     ReloadTicks: 72
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 3
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -2797,6 +2860,13 @@ MonoBehaviour:
     TurnRate: 3.665191411972046
     MuzzleHeight: 0.7
     ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3095,8 +3165,15 @@ MonoBehaviour:
     Damage: 3600
     SplashRadius: 0
     TurnRate: 0.7853981852531433
-    MuzzleHeight: 0.7
+    MuzzleHeight: 2
     ReloadTicks: 150
+    MinRange: 0
+    HalfArcDegrees: 60
+    SettleTicks: 30
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3143,8 +3220,8 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 1.8
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 1
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
@@ -3169,9 +3246,16 @@ MonoBehaviour:
     Gravity: 0
     Damage: 440
     SplashRadius: 0
-    TurnRate: 1.0471975803375244
+    TurnRate: 3.1415927410125732
     MuzzleHeight: 0.7
     ReloadTicks: 60
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3180,7 +3264,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 10
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -3521,8 +3605,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 4
     MaxHealth: 140
@@ -3535,18 +3619,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 36
+    Speed: 28
+    Gravity: 16
+    Damage: 90
+    SplashRadius: 1.5
+    TurnRate: 1.3089969158172607
+    MuzzleHeight: 0.7
+    ReloadTicks: 90
+    MinRange: 8
+    HalfArcDegrees: 0
+    SettleTicks: 15
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3596,8 +3687,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 5.5
     MaxHealth: 175
@@ -3610,18 +3701,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 18
+    Speed: 65
     Gravity: 0
-    Damage: 0
+    Damage: 10
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 4.188790321350098
+    MuzzleHeight: 0.7
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3671,8 +3769,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 3.5
     MaxHealth: 6400
@@ -3685,18 +3783,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 22
+    Speed: 52
     Gravity: 0
-    Damage: 0
+    Damage: 480
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.7
+    ReloadTicks: 18
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3746,8 +3851,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 2.8
     MaxHealth: 3200
@@ -3760,18 +3865,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 64
+    Speed: 40
+    Gravity: 16
+    Damage: 2880
+    SplashRadius: 3
+    TurnRate: 0.6981316804885864
+    MuzzleHeight: 0.7
+    ReloadTicks: 144
+    MinRange: 14
+    HalfArcDegrees: 0
+    SettleTicks: 45
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3821,8 +3933,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 3.8
     MaxHealth: 3800
@@ -3835,18 +3947,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 30
+    Speed: 95
     Gravity: 0
-    Damage: 0
+    Damage: 200
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 0.7
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3893,8 +4012,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 0.8
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -3910,18 +4029,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 6
+    Speed: 30
+    Gravity: 16
+    Damage: 120
+    SplashRadius: 1.6
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.1
+    ReloadTicks: 150
+    MinRange: 0
+    HalfArcDegrees: 20
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 1
+    RequiresPass: 1
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -3968,8 +4094,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.1
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4043,8 +4169,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 0.5
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4118,8 +4244,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 0.8
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4135,18 +4261,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 21
+    Speed: 100
     Gravity: 0
-    Damage: 0
+    Damage: 165
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 2.356194496154785
+    MuzzleHeight: 0.4
+    ReloadTicks: 12
+    MinRange: 0
+    HalfArcDegrees: 35
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4193,8 +4326,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 1
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4210,18 +4343,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 24
+    Speed: 36
+    Gravity: 16
+    Damage: 660
+    SplashRadius: 2.6
+    TurnRate: 1.3089969158172607
+    MuzzleHeight: 0.1
+    ReloadTicks: 180
+    MinRange: 12
+    HalfArcDegrees: 20
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 1
+    RequiresPass: 1
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4268,11 +4408,11 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.4
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: -0.19999998807907104, z: 0.1}
   Combat:
     MoveSpeed: 11
     MaxHealth: 1200
@@ -4285,18 +4425,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 9
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 10
+    Speed: 65
     Gravity: 0
-    Damage: 0
+    Damage: 12
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 2.6179938316345215
+    MuzzleHeight: 0.5
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4343,8 +4490,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 0.7
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4380,7 +4527,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 6
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -4418,11 +4565,11 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.1
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: -0.3500000238418579, z: 0.1}
   Combat:
     MoveSpeed: 8
     MaxHealth: 480
@@ -4435,18 +4582,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 15
+    Speed: 60
     Gravity: 0
-    Damage: 0
+    Damage: 110
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 0.2
+    ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4493,8 +4647,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 0.9
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4510,18 +4664,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 18
+    Speed: 32
     Gravity: 0
-    Damage: 0
+    Damage: 920
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.7
+    ReloadTicks: 150
+    MinRange: 5
+    HalfArcDegrees: 20
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 1
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4568,8 +4729,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 1
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4585,18 +4746,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 26
+    Speed: 120
     Gravity: 0
-    Damage: 0
+    Damage: 680
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 2.094395160675049
+    MuzzleHeight: 0.5
+    ReloadTicks: 12
+    MinRange: 0
+    HalfArcDegrees: 35
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4643,8 +4811,8 @@ MonoBehaviour:
     Band: 4
     ExcludedTargetBands: 0
     BodyHeight: 1.3
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4660,18 +4828,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 30
+    Speed: 42
+    Gravity: 16
+    Damage: 2640
+    SplashRadius: 3.6
+    TurnRate: 1.0471975803375244
+    MuzzleHeight: 0.1
+    ReloadTicks: 210
+    MinRange: 16
+    HalfArcDegrees: 20
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 1
+    RequiresPass: 1
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4718,11 +4893,11 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.8
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: -0.2999999523162842, z: 0.1}
   Combat:
     MoveSpeed: 12
     MaxHealth: 4800
@@ -4735,18 +4910,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 9
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 12
+    Speed: 80
     Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Damage: 75
+    SplashRadius: 1.6
+    TurnRate: 2.094395160675049
+    MuzzleHeight: 0.6
+    ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 1
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4755,11 +4937,11 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
+    EnergyUpkeep: 24
+    ShieldRadius: 2
+    ShieldHealth: 2400
+    ShieldRecharge: 30
+    ShieldCooldownTicks: 300
   WreckageFraction: 0.5
 --- !u!114 &8900100000000000140
 MonoBehaviour:
@@ -4793,11 +4975,11 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.4
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: -0.5, z: 0.1}
   Combat:
     MoveSpeed: 9
     MaxHealth: 1950
@@ -4810,18 +4992,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 19
+    Speed: 72
     Gravity: 0
-    Damage: 0
+    Damage: 450
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 0.2
+    ReloadTicks: 9
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4868,8 +5057,8 @@ MonoBehaviour:
     Band: 3
     ExcludedTargetBands: 0
     BodyHeight: 1.1
-    ClearanceAbove: 0.1
-    ClearanceBelow: 0.2
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
     HasTurret: 0
     TurretOffset: {x: 0, y: 0, z: 0}
@@ -4885,18 +5074,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 23
+    Speed: 40
     Gravity: 0
-    Damage: 0
+    Damage: 3740
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.3089969158172607
+    MuzzleHeight: 0.7
+    ReloadTicks: 180
+    MinRange: 7
+    HalfArcDegrees: 20
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 1
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4943,11 +5139,11 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 2.2
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 5
     MaxHealth: 12000
@@ -4960,18 +5156,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 4
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 26
+    Speed: 38
     Gravity: 0
-    Damage: 0
+    Damage: 1920
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 0.7
+    ReloadTicks: 60
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -4980,7 +5183,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 23
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -5018,11 +5221,11 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 2
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 4
     MaxHealth: 3400
@@ -5035,18 +5238,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 32
+    Speed: 90
     Gravity: 0
-    Damage: 0
+    Damage: 120
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 1.6
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5093,11 +5303,11 @@ MonoBehaviour:
     Band: 2
     ExcludedTargetBands: 0
     BodyHeight: 2.5
-    ClearanceAbove: 0
-    ClearanceBelow: 0
+    ClearanceAbove: 0.25
+    ClearanceBelow: 0.25
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 3.5
     MaxHealth: 15000
@@ -5110,18 +5320,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 40
+    Speed: 105
     Gravity: 0
-    Damage: 0
+    Damage: 520
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 6
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5171,8 +5388,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 540
@@ -5185,18 +5402,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 22
+    Speed: 36
     Gravity: 0
-    Damage: 0
+    Damage: 60
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.7453292608261108
+    MuzzleHeight: 2
+    ReloadTicks: 30
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5246,8 +5470,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 2700
@@ -5260,18 +5484,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 28
+    Speed: 44
     Gravity: 0
-    Damage: 0
+    Damage: 320
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.3962633609771729
+    MuzzleHeight: 2
+    ReloadTicks: 36
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5321,8 +5552,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 10800
@@ -5335,18 +5566,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 38
+    Speed: 52
     Gravity: 0
-    Damage: 0
+    Damage: 1100
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.0471975803375244
+    MuzzleHeight: 3
+    ReloadTicks: 45
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5396,8 +5634,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 320
@@ -5410,18 +5648,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 26
+    Speed: 65
     Gravity: 0
-    Damage: 0
+    Damage: 36
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 1
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5471,8 +5716,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 1600
@@ -5485,18 +5730,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 36
+    Speed: 80
     Gravity: 0
-    Damage: 0
+    Damage: 170
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5546,8 +5798,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 6400
@@ -5560,18 +5812,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 8
     Waterborne: 0
-    Mode: 0
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 46
+    Speed: 95
     Gravity: 0
-    Damage: 0
+    Damage: 540
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 3.1415927410125732
+    MuzzleHeight: 2
+    ReloadTicks: 15
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5621,8 +5880,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 440
@@ -5635,18 +5894,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 20
+    Speed: 26
     Gravity: 0
-    Damage: 0
+    Damage: 80
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.7
+    ReloadTicks: 120
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5696,8 +5962,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 2200
@@ -5710,18 +5976,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 26
+    Speed: 32
     Gravity: 0
-    Damage: 0
+    Damage: 360
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.7
+    ReloadTicks: 120
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5771,8 +6044,8 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 8800
@@ -5785,18 +6058,25 @@ MonoBehaviour:
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
-    Waterborne: 0
-    Mode: 0
+    TargetDomains: 6
+    Waterborne: 1
+    Mode: 1
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
+    Range: 32
+    Speed: 38
     Gravity: 0
-    Damage: 0
+    Damage: 1200
     SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    TurnRate: 1.5707963705062866
+    MuzzleHeight: 0.7
+    ReloadTicks: 120
+    MinRange: 0
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 0
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -5855,7 +6135,7 @@ MonoBehaviour:
     EnergyCost: 200
     BuildTime: 10
     OpticalRange: 14
-    RadarRange: 0
+    RadarRange: 64
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
@@ -5880,7 +6160,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 3
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -5930,7 +6210,7 @@ MonoBehaviour:
     EnergyCost: 1080
     BuildTime: 45
     OpticalRange: 18
-    RadarRange: 0
+    RadarRange: 96
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
@@ -5955,7 +6235,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 12
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6005,7 +6285,7 @@ MonoBehaviour:
     EnergyCost: 3600
     BuildTime: 200
     OpticalRange: 22
-    RadarRange: 0
+    RadarRange: 128
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
@@ -6030,7 +6310,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 30
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6081,7 +6361,7 @@ MonoBehaviour:
     BuildTime: 10
     OpticalRange: 14
     RadarRange: 0
-    SonarRange: 0
+    SonarRange: 36
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -6105,7 +6385,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 2
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6156,7 +6436,7 @@ MonoBehaviour:
     BuildTime: 45
     OpticalRange: 18
     RadarRange: 0
-    SonarRange: 0
+    SonarRange: 52
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -6180,7 +6460,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 6
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6231,7 +6511,7 @@ MonoBehaviour:
     BuildTime: 200
     OpticalRange: 22
     RadarRange: 0
-    SonarRange: 0
+    SonarRange: 72
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
@@ -6255,7 +6535,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 15
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6296,32 +6576,39 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 2400
     MassCost: 1800
     EnergyCost: 6480
     BuildTime: 270
-    OpticalRange: 10
+    OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 88
+    Speed: 22
+    Gravity: 16
+    Damage: 1350
+    SplashRadius: 3
+    TurnRate: 0.5235987901687622
+    MuzzleHeight: 3
+    ReloadTicks: 180
+    MinRange: 24
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 1
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -6330,7 +6617,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 24
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6371,32 +6658,39 @@ MonoBehaviour:
     ClearanceAbove: 0
     ClearanceBelow: 0
   Turret:
-    HasTurret: 0
-    TurretOffset: {x: 0, y: 0, z: 0}
+    HasTurret: 1
+    TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
     MaxHealth: 9600
     MassCost: 12960
     EnergyCost: 43200
     BuildTime: 1800
-    OpticalRange: 10
+    OpticalRange: 22
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
     DetonationRadius: 0
   Weapon:
-    TargetDomains: 0
+    TargetDomains: 3
     Waterborne: 0
-    Mode: 0
+    Mode: 2
     EnergyPerShot: 0
-    Range: 0
-    Speed: 0
-    Gravity: 0
-    Damage: 0
-    SplashRadius: 0
-    TurnRate: 0
-    MuzzleHeight: 0
-    ReloadTicks: 0
+    Range: 176
+    Speed: 22
+    Gravity: 16
+    Damage: 5400
+    SplashRadius: 5
+    TurnRate: 0.3490658402442932
+    MuzzleHeight: 5
+    ReloadTicks: 240
+    MinRange: 36
+    HalfArcDegrees: 0
+    SettleTicks: 0
+    Salvo: 0
+    HorizontalSpeed: 1
+    RequiresPass: 0
+    GroundSplashOnly: 0
   Economy:
     BuildPower: 0
     WorkRange: 0
@@ -6405,7 +6699,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 120
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -6754,7 +7048,7 @@ MonoBehaviour:
     MassCost: 1200
     EnergyCost: 4320
     BuildTime: 180
-    OpticalRange: 10
+    OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -6780,11 +7074,11 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
+    EnergyUpkeep: 36
+    ShieldRadius: 12
+    ShieldHealth: 2400
+    ShieldRecharge: 120
+    ShieldCooldownTicks: 240
   WreckageFraction: 0.5
 --- !u!114 &8900100000000000167
 MonoBehaviour:
@@ -6829,7 +7123,7 @@ MonoBehaviour:
     MassCost: 4320
     EnergyCost: 14400
     BuildTime: 900
-    OpticalRange: 10
+    OpticalRange: 22
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -6855,11 +7149,11 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
-    ShieldRadius: 0
-    ShieldHealth: 0
-    ShieldRecharge: 0
-    ShieldCooldownTicks: 0
+    EnergyUpkeep: 144
+    ShieldRadius: 20
+    ShieldHealth: 9600
+    ShieldRecharge: 480
+    ShieldCooldownTicks: 360
   WreckageFraction: 0.5
 --- !u!114 &8900100000000000168
 MonoBehaviour:

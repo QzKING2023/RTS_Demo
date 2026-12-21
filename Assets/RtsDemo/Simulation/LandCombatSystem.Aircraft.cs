@@ -15,7 +15,7 @@ namespace RtsDemo.Simulation
         private static bool NeedsSeaAirContact(in Body b) =>
             b.Hp > 0 && !b.LeavingFactory && b.Def.Identity.Faction == Faction.Atlas &&
             !b.Def.Identity.IsStructure && (b.Def.Identity.Domain == CombatDomain.Air ||
-                b.Def.Identity.UnitId is 104 or 120);
+                SteersIndependently(b.Def.Identity.UnitId));
 
         private bool PlanSeaAir(ref MapBlueprintBlob map, int index, in Body b,
             DynamicBuffer<TraversalProfile> profiles, NativeArray<TraversalCell> traversal)
