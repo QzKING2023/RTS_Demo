@@ -24,7 +24,7 @@ MAPS = {
     4: ('SetonsIsthmus', "Seton's Isthmus", 3782265787,
         [(29, 68), (45, 48), (21, 44), (27, 23), (114, 35), (98, 55), (122, 59), (116, 80)]),
 }
-SUPPORT_VERSION = 5
+SUPPORT_VERSION = 6
 
 
 def require(condition, message):
@@ -39,7 +39,7 @@ def read(path):
 def check_match(match, seed, scale=1):
     preset, _, fingerprint, anchors = MAPS[scale]
     version = SUPPORT_VERSION if scale > 1 else 0
-    revision = f'encounters-allies-v{version}' if scale > 1 else 'encounters-core-v2'
+    revision = f'encounters-allies-v{version}' if scale > 1 else 'encounters-core-v3'
     require((match['Seed'], match['Map'], match['Coordinates'], match['Scenario'], match['Opening'],
              match['Revision'], match['TickRate'], match.get('SeatsPerTeam', 1), match.get('SupportVersion', 0)) ==
             (seed, preset, fingerprint, 'Ordinary', 'Encounters', revision, 30, scale, version),
