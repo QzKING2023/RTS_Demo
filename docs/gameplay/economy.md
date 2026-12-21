@@ -113,7 +113,7 @@
 
 **两条复工途径。** 当持续收入回升至足以覆盖恢复后的完整每秒负荷时，停摆工作自动复工；当持续收入仍不足以覆盖全部停摆项目时，对战 AI 可主动暂停低优先级订单以积攒库存，再手动唤醒当前储备足以支撑的关键项目（优先恢复基础采集与发电设施）。库存单纯回升不会自动唤醒全部停摆工作；AI 评估复工负荷时，须按拟恢复的订单组合重新计算算力与邻接加速后的实际每秒消耗。
 
-**需同步改写的现行测试判例。** 当前代码中的[能量耗尽测试](../../Assets/RtsDemo/Tests/EditMode/EnergyShieldTests.cs#L124)保留了库存付清的最后一步；[恢复采集测试](../../Assets/RtsDemo/Tests/EditMode/RecoveryDecisionTests.cs#L181)仍允许每秒 `4` 物质收入让两条产线同时按比例慢速运转。按新定稿规则，若库存耗尽且两条产线合计超支，应先进入停摆，再验证主动削减负荷或集中积攒库存后能否恢复选定工作。详细规则差异对照见 [ADR-0005](../adr/0005-simulation-determinism-and-rule-equivalence.md#02a-经济规则变更)。
+**阿特拉斯的停摆判例。** [库存付清最后一步的供电](../../Assets/RtsDemo/Tests/EditMode/EnergyShieldTests.cs)与[双线停摆后的复工](../../Assets/RtsDemo/Tests/EditMode/RecoveryDecisionTests.cs)按正式开局调整。[基地收支测试](../../Assets/RtsDemo/Tests/EditMode/AtlasResourcesTests.cs)另列双资源停扣、主动复工和持续收入足够后的自动恢复。执行情况见[正式开局与基地经济交接](../atlas-specs/atlas-base-economy.md)。晶格网络的正式规则仍待后续实施。
 
 ## 经济增长与投资回收
 
