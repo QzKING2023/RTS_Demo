@@ -131,6 +131,7 @@ namespace RtsDemo.Tests
                 if (unit.UnitId != 166) return;
                 unit.Economy.EnergyUpkeep = 10;
                 unit.Economy.ShieldHealth = 30;
+                unit.Economy.ShieldRecharge = 30;
                 unit.Economy.ShieldRadius = 8;
             });
             f.Place(f.Units[0], 22, 14);
