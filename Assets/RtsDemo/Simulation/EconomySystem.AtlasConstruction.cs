@@ -86,7 +86,7 @@ namespace RtsDemo.Simulation
                 {
                     Entity = site.Entity, Id = site.Id, Owner = site.Owner, Def = site.Definition,
                     Building = site.Building
-                }, default);
+                }, site.Definition.Identity.UnitId == 122 ? frame.Ledger : default);
                 frame.Commands.RemoveComponent<AtlasBuilding>(site.Entity);
                 site.Alive = false;
                 participants[i] = site;
@@ -139,7 +139,9 @@ namespace RtsDemo.Simulation
                     order.Status = WorkStatus.Canceled;
                     return false;
                 }
-                request.Position = BuildingGrid.At(order.UnitId, order.Position, map.CellSize).Center(map.CellSize);
+                // 巨像以成品圆形底盘原地交付，不吸附到方形建筑格。
+                request.Position = request.Definition.Identity.IsStructure
+                    ? BuildingGrid.At(order.UnitId, order.Position, map.CellSize).Center(map.CellSize) : order.Position;
             }
             else
             {
@@ -152,10 +154,11 @@ namespace RtsDemo.Simulation
                 }
                 // 首次扣费后，工地本身锁定位置、型号、阶梯和挂件，接手者不必是当初的建造者。
                 var site = participants[index];
+                order.UnitId = site.Definition.Identity.UnitId;
                 order.InitialModule = site.Building.InitialModule;
                 var identity = site.Definition.Identity;
                 request.Target = site.Entity;
-                request.Position = site.Pose.Position;
+                order.Position = request.Position = site.Pose.Position;
                 request.Definition = catalog.GetByIndex(identity.CatalogIndex);
                 if (!AtlasBuilding.QuoteConstruction(ref request.Definition, identity.Tier))
                 {
@@ -168,6 +171,8 @@ namespace RtsDemo.Simulation
 
             byte team = 0;
             bool qualified = !request.FirstSite;
+            var required = request.Definition.Identity.Tier;
+            if (required == TechTier.Experimental) required = TechTier.T3;
             for (int i = firstMember[order.SeatIndex]; i >= 0; i = nextMember[i])
             {
                 var engineer = participants[i];
@@ -178,8 +183,9 @@ namespace RtsDemo.Simulation
                     math.distancesq(engineer.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
                 team = engineer.Owner.TeamIndex;
+                if (request.BuilderId == 0) request.BuilderId = engineer.Id;
                 request.Power += profile.BuildPower;
-                if (profile.BuildPower > 0 && engineer.Definition.Identity.Tier >= request.Definition.Identity.Tier)
+                if (profile.BuildPower > 0 && engineer.Definition.Identity.Tier >= required)
                     qualified = true;
             }
             if (!qualified || request.Power <= 0) return false;
@@ -189,7 +195,22 @@ namespace RtsDemo.Simulation
             var area = BuildingGrid.At(order.UnitId, request.Position, map.CellSize);
             var terrain = UnitPlacement.At(ref map, request.Definition, order.Position);
             order.ExitBlocked = true;
-            if (!terrain.Allowed || !BuildingGrid.FitsDeposit(ref map, order.UnitId, area)) return false;
+            if (!terrain.Allowed) return false;
+            bool colossus = order.UnitId == 122;
+            if (colossus)
+            {
+                if (!BuildingGrid.FitsColossus(ref map, terrain)) return false;
+                foreach (var other in participants)
+                {
+                    if (!other.Alive || other.Definition.Identity.Domain != CombatDomain.Air) continue;
+                    var space = other.Definition.Space;
+                    if (other.Pose.BottomY(space) - space.ClearanceBelow >= terrain.TopY + terrain.Space.ClearanceAbove ||
+                        other.Pose.TopY(space) + space.ClearanceAbove <= terrain.BottomY - terrain.Space.ClearanceBelow) continue;
+                    float radius = terrain.Radius + other.Definition.ChassisRadius;
+                    if (math.distancesq(request.Position, other.Pose.Position) < radius * radius) return false;
+                }
+            }
+            else if (!BuildingGrid.FitsDeposit(ref map, order.UnitId, area)) return false;
             if (order.UnitId == 107)
             {
                 if (!frame.KnownDeposits.IsCreated) return false;
@@ -202,8 +223,8 @@ namespace RtsDemo.Simulation
                 ref readonly var earlier = ref requests.ElementAt(i);
                 if (earlier.Landing || frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
                 if (!earlier.FirstSite) continue;
-                var prior = BuildingGrid.At(earlier.Definition.Identity.UnitId, earlier.Position, map.CellSize);
-                if (prior.Side == area.Side && math.all(prior.Min == area.Min)) return false;
+                if (math.all(earlier.Position == request.Position) &&
+                    BuildingGrid.Side(earlier.Definition.Identity.UnitId) == area.Side) return false;
             }
             BuildingGrid.SetDomain(ref request.Definition, terrain.Space.Band);
             var candidate = new UnitOccupancy(request.Definition, terrain);
@@ -248,13 +269,14 @@ namespace RtsDemo.Simulation
                 Mass = order.InvestedMass, Energy = order.InvestedEnergy, Work = (float)order.CompletedWork
             };
             float health = building.IsSite ? stats.MaxHealth * (building.Work / stats.BuildTime) : stats.MaxHealth;
+            Entity delivered = request.Target;
             if (request.FirstSite)
             {
                 order.SiteId = ++match.NextSimId;
                 order.Position = request.Position;
                 var owner = new UnitSeatTeam { SeatIndex = order.SeatIndex, TeamIndex = frame.Seats[slot].TeamIndex };
-                SimulationUnitFactory.Create(frame.Commands, request.Definition, request.Pose, owner, order.SiteId,
-                    splitMass: health, site: building);
+                delivered = SimulationUnitFactory.Create(frame.Commands, request.Definition, request.Pose, owner, order.SiteId,
+                    splitMass: health, site: building, pendingSupply: true);
                 ReserveAtlasPose(request.Definition, request.Pose);
             }
             else
@@ -267,14 +289,37 @@ namespace RtsDemo.Simulation
                 if (!building.IsSite)
                 {
                     frame.Identities[request.Target] = request.Definition.Identity;
+                    if (!request.Definition.Identity.IsStructure)
+                    {
+                        frame.Commands.RemoveComponent<AtlasBuilding>(request.Target);
+                        // 工地不能预存行军指令。巨像从原址开始接收机动单位的调度。
+                        frame.Commands.SetComponent(request.Target, new LandOrder());
+                    }
                     SimulationUnitFactory.AddCapabilities(frame.Commands, request.Target, request.Definition,
-                        building.InitialModule);
+                        building.InitialModule, pendingSupply: true);
                 }
             }
             if (building.IsSite) return;
 
             order.Status = WorkStatus.Complete;
             SeatLedger.RecordBuilt(frame.Ledger, order.SeatIndex, request.Definition.Identity);
+            if (SeatLedger.IsExperimental(request.Definition.Identity))
+            {
+                // 工地与成品共享编号和既有战损，不进入厂区穿行阶段。
+                order.DeliveredSimId = order.SiteId;
+                order.PaidTick = order.DeliveredTick = frame.Tick;
+                if (frame.DeliveryLog != Entity.Null)
+                    frame.Commands.AppendToBuffer(frame.DeliveryLog, new ProductionDelivery
+                    {
+                        OrderId = order.Id, SimId = order.SiteId, Unit = delivered, Tier = request.Definition.Identity.Tier
+                    });
+                if (frame.Outcomes.IsCreated)
+                    frame.Outcomes.Add(new DoctrineOutcome
+                    {
+                        Kind = DoctrineOutcomeKind.ExperimentalCompleted, Actor = request.BuilderId,
+                        Seat = order.SeatIndex, Product = order.UnitId, Position = request.Position
+                    });
+            }
             if (request.Definition.Identity.IsCommandCore) frame.Seats.ElementAt(slot).LiveCores++;
             if (frame.Deposits.IsCreated && request.Definition.Economy.ExtractionRate > 0)
                 frame.Deposits.Add(new DepositSettlement
@@ -286,7 +331,8 @@ namespace RtsDemo.Simulation
 
         private struct AtlasClaim
         {
-            public BuildingFootprint Area;
+            public UnitOccupancy Body;
+            public int2 Origin;
             public int RequestIndex, Group;
             public byte Seat;
             public bool Granted;
@@ -311,7 +357,10 @@ namespace RtsDemo.Simulation
                     RequestIndex = i, Group = -1,
                     Seat = request.Landing ? participants[request.Producer].Owner.SeatIndex
                         : frame.Orders[request.OrderIndex].SeatIndex,
-                    Area = BuildingGrid.At(request.Definition.Identity.UnitId, request.Position, frame.CellSize)
+                    Body = new UnitOccupancy(request.Definition, request.Pose),
+                    Origin = request.Definition.Identity.IsStructure
+                        ? BuildingGrid.At(request.Definition.Identity.UnitId, request.Position, frame.CellSize).Min
+                        : (int2)math.floor((request.Position - request.Definition.ChassisRadius) * (3f / frame.CellSize))
                 });
             }
 
@@ -323,15 +372,15 @@ namespace RtsDemo.Simulation
                 group.Add(start);
                 claims.ElementAt(start).Group = start;
                 int mask = 0;
-                int2 origin = claims[start].Area.Min;
+                int2 origin = claims[start].Origin;
                 for (int head = 0; head < group.Length; head++)
                 {
                     var current = claims[group[head]];
-                    origin = math.min(origin, current.Area.Min);
+                    origin = math.min(origin, current.Origin);
                     mask |= 1 << current.Seat;
                     for (int i = start + 1; i < claims.Length; i++)
                     {
-                        if (claims[i].Group != -1 || !current.Area.Overlaps(claims[i].Area)) continue;
+                        if (claims[i].Group != -1 || !current.Body.Conflicts(claims[i].Body, frame.CellSize)) continue;
                         claims.ElementAt(i).Group = start;
                         group.Add(i);
                     }
@@ -357,7 +406,7 @@ namespace RtsDemo.Simulation
                         for (int j = 0; j < group.Length; j++)
                         {
                             var earlier = claims[group[j]];
-                            if (!earlier.Granted || !claim.Area.Overlaps(earlier.Area)) continue;
+                            if (!earlier.Granted || !claim.Body.Conflicts(earlier.Body, frame.CellSize)) continue;
                             blocked = true;
                             lostToLanding = requests[earlier.RequestIndex].Landing;
                             break;

@@ -1,5 +1,6 @@
 using System;
 using RtsDemo.Core;
+using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -144,7 +145,28 @@ namespace RtsDemo.Simulation
     {
         // 手动关闭与升阶、转移造成的停工分别记录，恢复部署时保留原先的开关。
         public bool Paused, Stalled, Suspended;
+        public bool RadarPaused, SonarPaused;
         public float PoweredSeconds;
         public readonly bool Offline => Paused || Suspended || Stalled && PoweredSeconds <= 0;
+
+        // 只裁剪本步仿真副本的主动探测半径。基础光学、常规武器均可独立工作。
+        public readonly void ApplySensors(ref UnitDefinitionBlob definition)
+        {
+            if (Offline || RadarPaused) definition.Combat.RadarRange = 0;
+            if (Offline || SonarPaused) definition.Combat.SonarRange = 0;
+        }
+
+        internal readonly float AtlasUpkeep(in UnitDefinitionBlob definition)
+        {
+            float total = definition.Economy.EnergyUpkeep;
+            if (!RadarPaused && !SonarPaused) return total;
+            bool radar = definition.Combat.RadarRange > 0;
+            bool sonar = definition.Combat.SonarRange > 0;
+            if (!radar || !sonar)
+                return radar && RadarPaused || sonar && SonarPaused ? 0 : total;
+            // 两阶驱逐舰同时搭载雷达与声呐，关掉其中一台只减去相应的运行费用。
+            float radarCost = AtlasWeapons.RadarUpkeep(definition.Identity.UnitId);
+            return (RadarPaused ? 0 : radarCost) + (SonarPaused ? 0 : total - radarCost);
+        }
     }
 }

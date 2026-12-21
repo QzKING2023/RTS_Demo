@@ -129,7 +129,7 @@ namespace RtsDemo.Simulation
             if (profile.EnergyUpkeep > 0 && frame.Consumers.TryGetComponent(unit.Entity, out var consumer) &&
                 !consumer.Paused)
             {
-                supply.Upkeep += profile.EnergyUpkeep;
+                supply.Upkeep += consumer.AtlasUpkeep(unit.Definition);
                 if (id.UnitId == 174) supply.Fabrication += 4;
             }
             if (id.UnitId == 175 && unit.Building.CoreForm == AtlasCoreForm.Ordinary)
