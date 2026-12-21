@@ -889,8 +889,10 @@ namespace RtsDemo.Simulation
             {
                 var unit = participants[j];
                 if (!consumers.TryGetComponent(unit.Entity, out var consumer)) continue;
-                consumer.Stalled = !unit.Connection.Disconnected && !consumer.Paused && seat.EnergyStalled;
-                consumer.PoweredSeconds = unit.Connection.Disconnected || consumer.Paused ? 0 : seat.EnergyPoweredSeconds;
+                consumer.Suspended = unit.Upgrading || !unit.Building.IsDeployed;
+                bool running = !unit.Connection.Disconnected && !consumer.Paused && !consumer.Suspended;
+                consumer.Stalled = running && seat.EnergyStalled;
+                consumer.PoweredSeconds = running ? seat.EnergyPoweredSeconds : 0;
                 consumers[unit.Entity] = consumer;
                 if (!shields.TryGetComponent(unit.Entity, out var shield)) continue;
 

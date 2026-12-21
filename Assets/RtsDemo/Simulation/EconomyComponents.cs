@@ -140,8 +140,9 @@ namespace RtsDemo.Simulation
 
     public struct EnergyConsumer : IComponentData
     {
-        public bool Paused, Stalled;
+        // 手动关闭与升阶、转移造成的停工分别记录，恢复部署时保留原先的开关。
+        public bool Paused, Stalled, Suspended;
         public float PoweredSeconds;
-        public readonly bool Offline => Paused || Stalled && PoweredSeconds <= 0;
+        public readonly bool Offline => Paused || Suspended || Stalled && PoweredSeconds <= 0;
     }
 }

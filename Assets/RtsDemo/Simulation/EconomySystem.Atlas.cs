@@ -65,7 +65,8 @@ namespace RtsDemo.Simulation
             // 维修进度表示目标当前生命比例。其余工单的已完成工作必须有实际投入。
             bool unpaid = order.Kind != WorkKind.Repair && (order.Progress > 0 || order.CompletedWork > 0) &&
                 (order.CompletedWork <= 0 || order.InvestedMass <= 0 && order.InvestedEnergy <= 0);
-            if (order.Id == 0 || !math.all(math.isfinite(order.Position)) || unpaid)
+            if (order.Id == 0 || !math.all(math.isfinite(order.Position)) || unpaid ||
+                order.Kind != WorkKind.CoreSpecialization && order.Specialization != AtlasCoreForm.Ordinary)
             {
                 order.Status = WorkStatus.Canceled;
                 return;
@@ -76,7 +77,8 @@ namespace RtsDemo.Simulation
                 ? PrepareAtlasField(ref frame, ref order, ref request, ref catalog, ref map)
                 : PrepareAtlasLine(ref frame, ref order, ref request, ref catalog, ref map);
             if (!valid || order.Status != WorkStatus.Active) return;
-            if (!field)
+            if (!field && order.Kind != WorkKind.CoreSpecialization &&
+                participants[request.Producer].Building.CoreForm == AtlasCoreForm.Ordinary)
                 request.Power *= AtlasLineMultiplier(request.Producer, frame.CellSize);
             request.Power *= frame.BuildPower;
             var price = request.Definition.Combat;
