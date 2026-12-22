@@ -15,6 +15,16 @@ namespace RtsDemo.AI
             new ushort[] { 118, 125, 118, 127, 118, 126 }
         };
 
+        static readonly ushort[] ArtilleryFirst = { 111, 113, 111, 123, 111, 124 };
+
+        static bool OpensWithArtillery(DoctrineContext c)
+        {
+            // 用席位混入对局种子，取乘法散列的最高位，不消耗其他决策的随机序列。
+            const uint multiplier = 0x9E3779B9u;
+            uint key = unchecked(c.Seed ^ (c.Seat.SeatIndex * multiplier));
+            return unchecked(key * multiplier) >= 0x80000000u;
+        }
+
         static readonly ushort[][] Air =
         {
             new ushort[] { 105, 128, 105, 130 },
@@ -47,6 +57,10 @@ namespace RtsDemo.AI
             if (table == null || line.BaseTier < TechTier.T1 || line.BaseTier > TechTier.T3) return false;
             var cycle = table[(int)line.BaseTier - 1];
             if (line.Retooling) return false;
+            var positions = c.Observation.Influence.FactoryRotation;
+            positions.TryGetValue(factory.Id, out var cursor);
+            if (cycle == Land[0] && cursor.cycle != Land[0] && OpensWithArtillery(c))
+                cycle = ArtilleryFirst;
             // 暂时解除指派的订单仍占用产线，尤其是已付清但尚未出厂的成品。
             var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
             c.Orders.Refresh(orders);
@@ -60,8 +74,7 @@ namespace RtsDemo.AI
             }
             if (line.ActiveOrderId != 0 || DoctrinePlanning.Active(c, factory, out _)) return false;
 
-            var positions = c.Observation.Influence.FactoryRotation;
-            int start = positions.TryGetValue(factory.Id, out var cursor) && cursor.cycle == cycle ? cursor.next : 0;
+            int start = cursor.cycle == cycle ? cursor.next : 0;
             for (int offset = 0; offset < cycle.Length; offset++)
             {
                 int index = (start + offset) % cycle.Length;
@@ -74,7 +87,12 @@ namespace RtsDemo.AI
                 if (!DoctrinePlanning.Site(c, factory, product, out var rally)) rally = factory.Pose.Position;
                 c.Commands.Retool(factory, product, rally);
                 Observe(c, factory, line, cycle, default, product);
-                if (!needEngineer) positions[factory.Id] = (cycle, (index + 1) % cycle.Length);
+                if (!needEngineer)
+                {
+                    int next = (index + 1) % cycle.Length;
+                    // 首轮结束后恢复常规配比表。临时补工程兵不推进轮转。
+                    positions[factory.Id] = (cycle == ArtilleryFirst && next == 0 ? Land[0] : cycle, next);
+                }
                 return true;
             }
             return false;

@@ -84,6 +84,56 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void LandOpeningDependsOnSeedAndSeatAndReturnsToNormalAfterOneCycle()
+        {
+            ushort[] artilleryFirst = { 111, 113, 111, 123, 111, 124, 111, 113, 111, 124 };
+            ushort[] defenseFirst = { 111, 113, 111, 124, 111, 123, 111, 113, 111, 124 };
+            Check(17, 0, artilleryFirst);
+            Check(73, 0, defenseFirst);
+            Check(17, 4, defenseFirst);
+            Check(73, 4, artilleryFirst);
+            Check(17, 0, artilleryFirst);
+
+            static void Check(uint seed, byte seat, ushort[] expected)
+            {
+                var owner = CombatTestWorld.Funded(seat, 2, 3, 175, 108);
+                owner.StartingMass = owner.MassStorageCap = 2000;
+                owner.StartingEnergy = owner.EnergyStorageCap = 8000;
+                var opponent = CombatTestWorld.Funded((byte)(seat ^ 4), 29, 3);
+                using var world = new CombatTestWorld(new[] { owner, opponent }, 32, 12, configure: unit =>
+                {
+                    if (unit.UnitId == 175)
+                    {
+                        unit.Economy.MassStorage = 2000;
+                        unit.Economy.EnergyStorage = 8000;
+                    }
+                    if (unit.UnitId == 108) unit.Economy.BuildPower = 100;
+                });
+                // 出生单位按席位排序，母厂始终放在同一坐标。
+                world.Place(world.Units[seat == 0 ? 1 : 2], 22, 22);
+                world.EnableAi(seed, seat);
+                world.Ai.Registry.Register(new FactoryOnly());
+                for (int i = 0; i < expected.Length; i++)
+                {
+                    string label = $"种子 {seed}，席位 {seat}，第 {i + 1} 单";
+                    world.Ai.Update();
+                    var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);
+                    Assert.That(commands.Length, Is.EqualTo(1), label);
+                    var command = commands[0];
+                    Assert.That(command.TargetUnitId, Is.EqualTo(expected[i]), label);
+                    world.StepEconomy(15);
+                    var order = world.Orders[i];
+                    Assert.That(order.Id, Is.EqualTo(command.NewOrderId), label);
+                    Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete), label);
+                    var unit = world.Find(order.DeliveredSimId);
+                    Assert.That(world.Manager.GetComponentData<UnitIdentity>(unit).UnitId, Is.EqualTo(expected[i]), label);
+                    // 将成品移走，避免出口拥堵影响下一单。
+                    world.Place(unit, 40 + i * 5, 38);
+                }
+            }
+        }
+
+        [Test]
         public void EachFactoryRotatesIndependentlyAndUsesItsInstalledModule()
         {
             var owner = CombatTestWorld.Funded(0, 2, 3, 175, 108, 108);
