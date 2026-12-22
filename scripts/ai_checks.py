@@ -167,6 +167,8 @@ def stages(profile):
         return [("early", "EditMode", EARLY), ("maps", "EditMode", MAPS)]
     if profile == "probe":
         return [("probe", "EditMode", ("AtlasMatchProbe.CompareOrdinaryMatch",))]
+    if profile == "diversity":
+        return [("diversity", "EditMode", ("AtlasDiversitySweepTests.RunDiversitySweep",))]
     return [(mode, mode, ()) for mode in ("EditMode", "PlayMode") if profile in ("full", mode)]
 
 
@@ -189,7 +191,8 @@ def environment(profile, mode, folder):
     env = os.environ.copy()
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
                 "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT",
-                "RTS_CANAL_VALIDATION"):
+                "RTS_CANAL_VALIDATION", "RTS_DIVERSITY_OUT", "RTS_DIVERSITY_SEEDS", "RTS_DIVERSITY_BASELINE_SEEDS",
+                "RTS_DIVERSITY_LIMIT"):
         env.pop(key, None)
     if mode == "PlayMode" and profile != "focus":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))
@@ -197,6 +200,8 @@ def environment(profile, mode, folder):
         env["RTS_ATLAS_REPLAY_DIR"] = str(folder / "records")
     elif profile == "probe":
         env["RTS_ATLAS_PROBE"] = str(folder)
+    elif profile == "diversity":
+        env["RTS_DIVERSITY_OUT"] = str(folder)
     return env
 
 
@@ -232,9 +237,9 @@ def run(args):
         plan = dict(map=ALLIED_MAPS[args.scale], scale=args.scale, seed=args.seed, limit=limit)
         purpose = "正式验证" if limit == ALLIED_LIMIT else "诊断"
         print(f"{purpose} {plan['map']} {args.scale}v{args.scale}，种子 {args.seed}，上限 {limit} 刻。", flush=True)
-    elif args.profile != "probe" and any(getattr(args, key) is not None for key in
+    elif args.profile not in ("probe", "diversity") and any(getattr(args, key) is not None for key in
                                          ("case", "seed", "ticks", "baseline", "candidate")):
-        raise ValueError("请使用 probe 或 allies 指定单局参数，不能改写固定回归配置。")
+        raise ValueError("请使用 probe、allies 或 diversity 指定单局参数，不能改写固定回归配置。")
     if args.profile == "probe":
         args.case = args.case or "basin"
         args.seed = 42 if args.seed is None else args.seed
@@ -281,6 +286,11 @@ def run(args):
                 env.update(RTS_ALLIES_OUT=str(folder / "records"), RTS_ALLIES_SCALE=str(args.scale),
                            RTS_ALLIES_SEED=str(args.seed), RTS_ALLIES_LIMIT=str(limit))
                 save()
+            elif args.profile == "diversity":
+                if args.ticks is not None:
+                    env["RTS_DIVERSITY_LIMIT"] = str(args.ticks)
+                if args.seed is not None:
+                    env["RTS_DIVERSITY_SEEDS"] = str(args.seed)
             with prefix.with_suffix(".runner.log").open("wb") as log:
                 rc = subprocess.run(cmd, cwd=ROOT, env=env,
                                     stdout=log, stderr=subprocess.STDOUT).returncode
@@ -306,6 +316,19 @@ def run(args):
             from ai_probe import compare
             result = compare(folder)
             meta["match_finished"] = {name: result[name]["finished"] for name in ("baseline", "candidate")}
+        elif args.profile == "diversity":
+            from ai_diversity_report import generate_report
+            result = generate_report(folder)
+            meta["diversity"] = {
+                g["name"]: {
+                    "matches": g["matches"],
+                    "finished": g["finished"],
+                    "unique_trajectories": g["unique_trajectories"],
+                    "alpha_wins": g["alpha_wins"],
+                    "bravo_wins": g["bravo_wins"],
+                }
+                for g in result["groups"]
+            }
         meta["passed"] = True
     finally:
         meta["ended"] = stamp()

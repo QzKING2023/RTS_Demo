@@ -22,7 +22,7 @@ HANDOFF = 10 * 60
 CHECKS = TOTAL - IMPLEMENT - HANDOFF
 SHORT = ("focus", "quick")
 SHORT_LIMIT = 5 * 60
-AI = (*SHORT, "key", "probe", "allies", "full", "EditMode", "PlayMode")
+AI = (*SHORT, "key", "probe", "allies", "diversity", "full", "EditMode", "PlayMode")
 POWERSHELL = {"build": "build-windows", "duel": "run-windows-duel",
               "suite": "run-tests", "bench4v4": "benchmark-4v4"}
 SPECIAL = (*AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance")

@@ -59,7 +59,7 @@ python -B -X utf8 scripts/spec_budget.py $spec close
 | `quick` | 仅当现有的 11 项独立交战、出口、扩矿与情报反例正好覆盖改动时使用。与 `focus` 共用两次机会。 |
 | `key`、`probe`、`allies` | 指定的历史回归、策略诊断或单场双入口对照。先查[已有对局](ai-verification.md)。 |
 | `full`、`EditMode`、`PlayMode`、`suite` | 完整测试或旧版 Unity 测试入口。放不进时限就不启动。 |
-| `build`、`duel`、`benchmark`、`bench4v4` | Windows 构建、指定一种规模和一个种子的独立包复验、性能检查。参见[Windows 复验](../windows-duel.md)。 |
+| `build`、`duel`、`benchmark`、`bench4v4` | Windows 构建、[单种子观战复验](../windows-duel.md)或[天狼星峡湾两种子对照](ai-verification.md#ai-迭代的实机对照)、性能检查。 |
 | `art`、`clearance`、`prototype` | 指定的模型取景、巨像工具检查和旧原型复现。`art` 后先写取景目录名，再写原脚本参数。 |
 
 专项在首次 `start` 时附加 `--allow 入口=分钟数 --reason '设计者指定的目标和依据'`，若需构建再加 `--allow build=分钟数`。定稿后使用 `run 入口` 加原参数。预览参数用 `ai_checks.py --dry-run` 或 `benchmark.py --dry-run`，只读历史报告无需启动验证。命令放不进剩余时间、没有明确依据或预估不可靠时，不开专项。

@@ -12,6 +12,7 @@ namespace RtsDemo.Presentation
     [Serializable]
     public sealed class BatchMatchRecord
     {
+        public bool TimedOut;
         public int Ordinal, SeatsPerTeam, WinningTeam;
         public MapPreset MapPreset;
         // Earlier archives omit this field and deserialize to LegacyC0.
@@ -24,8 +25,29 @@ namespace RtsDemo.Presentation
     }
 
     [Serializable]
+    public struct BatchSeatMacroFingerprint
+    {
+        public byte Archetype, LandT1Pattern, LandT2Pattern, SecondaryDomain, CoreSpecForm;
+        public int ExtraFactoryMineLead;
+        public float TechHoldSeconds;
+        public uint FirstMineTick, SecondMineTick, ThirdMineTick;
+        public uint FirstFactoryTick, SecondFactoryTick;
+        public uint FirstAirModuleTick, FirstNavalModuleTick;
+        public uint FirstTier2Tick, FirstTier3Tick;
+        public uint FirstSpecializeTick, FirstColossusTick, FirstDamageTick;
+        public int FirstDamageQuadrant;
+        public int LandBuilt, AirBuilt, SeaSurfaceBuilt, SubmergedBuilt, ExperimentalBuilt;
+        public int Tier2Built, Tier3Built, DefenseBuilt, ShieldBuilt, RetoolCount;
+        public int SettleArtilleryBuilt, SettleArtilleryFired;
+        public double MassAcquiredAt180s, MassAcquiredAt360s;
+        public int UnitsLostAt180s, UnitsLostAt360s;
+        public uint FirstThreeMinesHash, FirstFourOrdersHash, FirstSearchGoalHash;
+    }
+
+    [Serializable]
     public struct BatchSeatRecord
     {
+        public BatchSeatMacroFingerprint Macro;
         public byte SeatIndex, TeamIndex, SpawnSide;
         public Faction Faction;
         public int SpawnSlot, SpawnAnchorX, SpawnAnchorZ, LiveCoresRemaining;
@@ -91,6 +113,7 @@ namespace RtsDemo.Presentation
             var positions = new Dictionary<(MapPreset, int, byte, int), BatchSpawnStats>();
             foreach (var record in records)
             {
+                if (record.TimedOut) continue;
                 string first = Composition(record.Seats, 0);
                 string second = Composition(record.Seats, 1);
                 bool swap = string.CompareOrdinal(first, second) > 0;

@@ -16,18 +16,21 @@ namespace RtsDemo.Presentation
     public sealed class BatchMatchRequest
     {
         private readonly MatchLaunchConfig config;
+        public uint MaxTicks { get; }
         public int MatchCount { get; }
         public BatchSeedStrategy SeedStrategy { get; }
         public BatchMapStrategy MapStrategy { get; }
 
         public BatchMatchRequest(MatchLaunchConfig config, int matchCount,
-            BatchSeedStrategy seedStrategy = BatchSeedStrategy.Incrementing, BatchMapStrategy mapStrategy = BatchMapStrategy.Fixed)
+            BatchSeedStrategy seedStrategy = BatchSeedStrategy.Incrementing, BatchMapStrategy mapStrategy = BatchMapStrategy.Fixed,
+            uint maxTicks = 0)
         {
             this.config = (config ?? throw new ArgumentNullException(nameof(config))).Clone();
             if (!this.config.Validate(out string error)) throw new ArgumentException(error, nameof(config));
             if (matchCount <= 0) throw new ArgumentOutOfRangeException(nameof(matchCount), "Enter a positive match count.");
             if (!Enum.IsDefined(typeof(BatchSeedStrategy), seedStrategy)) throw new ArgumentOutOfRangeException(nameof(seedStrategy));
             if (!Enum.IsDefined(typeof(BatchMapStrategy), mapStrategy)) throw new ArgumentOutOfRangeException(nameof(mapStrategy));
+            MaxTicks = maxTicks;
             MatchCount = matchCount;
             SeedStrategy = seedStrategy;
             MapStrategy = mapStrategy;
@@ -59,6 +62,7 @@ namespace RtsDemo.Presentation
         private StrategicAiSystem ai;
         private DoctrineOutcomeSystem outcomes;
         private BatchMatchRecord pending;
+        private BatchMacroObserver observer;
         private BatchResources resources;
         private FirstOrderExperiment experiment;
         private FirstOrderPolicy branch;
@@ -118,10 +122,12 @@ namespace RtsDemo.Presentation
                     outcomes.Update();
                     var state = manager.GetComponentData<MatchState>(match);
                     CurrentTick = state.Tick;
+                    bool timedOut = !state.Finished && request.MaxTicks > 0 && CurrentTick >= request.MaxTicks;
+                    observer.Sample(manager, match, CurrentTick, state.Finished || timedOut);
 #if UNITY_EDITOR
                     TickCompleted?.Invoke(manager, match);
 #endif
-                    if (!state.Finished)
+                    if (!state.Finished && !timedOut)
                     {
                         if (CurrentTick % 128 == 0) resources.Peak.Include(MemorySample.Read());
                         continue;
@@ -131,7 +137,7 @@ namespace RtsDemo.Presentation
                     resources.End = MemorySample.Read();
                     resources.Peak.Include(resources.End);
 
-                    pending = Capture(manager, state);
+                    pending = Capture(manager, state, timedOut);
                     ReleaseMatch();
                     resources.Released(CurrentTick);
                     pending.Resources = resources;
@@ -187,17 +193,21 @@ namespace RtsDemo.Presentation
             combat = world.CreateSystem(typeof(LandCombatSystem));
             outcomes = world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
             manager.AddComponentData(match, new FlowFieldMetrics());
+            observer = new BatchMacroObserver(manager, setup, mapBlob.Value.Size, mapBlob.Value.CellSize, catalogBlob);
             resources.Ready();
 #if UNITY_EDITOR
             MatchStarted?.Invoke(manager, match);
 #endif
         }
 
-        private BatchMatchRecord Capture(EntityManager manager, MatchState state)
+        private BatchMatchRecord Capture(EntityManager manager, MatchState state, bool timedOut)
         {
             var seats = manager.GetBuffer<SeatState>(match, true);
             var ledgers = manager.GetBuffer<SeatLedger>(match, true);
             var economies = manager.GetBuffer<SeatEconomy>(match, true);
+            var policy = manager.HasComponent<AtlasProfilePolicy>(match)
+                ? manager.GetComponentData<AtlasProfilePolicy>(match)
+                : new AtlasProfilePolicy { DefaultMode = config.AtlasProfileMode, SeatModeOverrides = config.SeatProfileOverrides };
             var rows = new BatchSeatRecord[setup.Seats.Length];
             var slots = new int[2];
             for (int i = 0; i < rows.Length; i++)
@@ -217,7 +227,8 @@ namespace RtsDemo.Presentation
                     SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, Faction = seat.Faction,
                     SpawnSide = start.TeamIndex, SpawnSlot = slots[start.TeamIndex]++,
                     SpawnAnchorX = start.Anchor.x, SpawnAnchorZ = start.Anchor.y,
-                    Won = seat.TeamIndex == state.WinningTeam, Eliminated = seat.LiveCores == 0,
+                    Macro = observer.Capture(config.Seed, seat, policy, ledger),
+                    Won = !timedOut && seat.TeamIndex == state.WinningTeam, Eliminated = seat.LiveCores == 0,
                     EliminationTick = seat.EliminationTick, LiveCoresRemaining = seat.LiveCores,
                     UnitsBuilt = ledger.UnitsBuilt,
                     UnitsLost = ledger.Lost, UnitsKilled = ledger.Killed, TotalDamageDealt = ledger.TotalDamageDealt,
@@ -234,7 +245,8 @@ namespace RtsDemo.Presentation
                     ? manager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.LegacyC0,
                 Ordinal = Completed, Scenario = config.ScenarioName, SeatsPerTeam = config.SeatsPerTeam,
                 MapPreset = config.MapPreset, MapId = preset.DisplayName,
-                LaunchSeed = config.Seed, EffectiveMapSeed = config.Seed ^ preset.SeedSalt, WinningTeam = state.WinningTeam,
+                LaunchSeed = config.Seed, EffectiveMapSeed = config.Seed ^ preset.SeedSalt,
+                TimedOut = timedOut, WinningTeam = timedOut ? -1 : state.WinningTeam,
                 DurationTicks = state.Tick, DurationSeconds = state.MatchElapsedSeconds, Seats = rows
             };
         }
@@ -251,6 +263,7 @@ namespace RtsDemo.Presentation
             }
             finally
             {
+                observer = null;
                 world = null;
                 ai = null;
                 outcomes = null;
