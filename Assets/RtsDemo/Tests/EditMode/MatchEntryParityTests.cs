@@ -12,6 +12,7 @@ using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Core;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace RtsDemo.Tests
 {
@@ -208,6 +209,134 @@ namespace RtsDemo.Tests
             AtlasTacticalTrace.Attach(manager, match);
             game.Step();
             Assert.That(manager.GetBuffer<AtlasTacticalObservation>(match).Length, Is.Zero, "新局不能追查上局的敌情。");
+        }
+
+        // 天狼星峡湾西岸。工程兵距离首矿两格，只有这处矿点能立即施工。
+        // 普通开局还没有母厂和战车，三次首轮决策都补入相同的通用母厂和 T1 轻型坦克。
+        static (Entity worker, Entity tank, Entity enemyCore, Entity obstacle) PrepareMiningTurn(
+            SpectatorEntryFixture game, bool obstruct)
+        {
+            var manager = game.Manager;
+            using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            using var catalogs = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            var map = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+            var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+            using var query = manager.CreateEntityQuery(typeof(UnitIdentity), typeof(SimId));
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            var initial = entities.ToArray();
+            Entity Find(byte seat, ushort id) => initial.Single(e =>
+                manager.GetComponentData<UnitSeatTeam>(e).SeatIndex == seat &&
+                manager.GetComponentData<UnitIdentity>(e).UnitId == id);
+            var worker = Find(0, 106);
+            var enemyCore = Find(4, 175);
+            var state = game.State;
+            float2 Center(int x, int y) => (new float2(x, y) + .5f) * map.Value.CellSize;
+            var pose = manager.GetComponentData<UnitPose>(worker);
+            pose.Position = Center(11, 20);
+            manager.SetComponentData(worker, pose);
+
+            Entity Add(ushort id, Entity owner, float2 position)
+            {
+                Assert.That(catalog.Value.TryGetById(id, out var def), Is.True);
+                var site = UnitPlacement.At(ref map.Value, def, position);
+                Assert.That(site.Allowed, Is.True);
+                var entity = manager.Instantiate(worker);
+                manager.SetComponentData(entity, new SimId { Value = ++state.NextSimId });
+                manager.SetComponentData(entity, manager.GetComponentData<UnitSeatTeam>(owner));
+                manager.SetComponentData(entity, def.Identity);
+                manager.SetComponentData(entity, new UnitPose { Position = site.Center.xz, Elevation = site.Center.y });
+                manager.SetComponentData(entity, new Health { Current = def.Combat.MaxHealth });
+                if (def.Identity.IsStructure)
+                    manager.AddComponentData(entity, new AtlasBuilding
+                    {
+                        Mass = def.Combat.MassCost, Energy = def.Combat.EnergyCost, Work = def.Combat.BuildTime,
+                        InitialModule = def.Identity.IsUniversalFactory ? FactoryModuleKind.Land : FactoryModuleKind.None
+                    });
+                if (def.Identity.IsUniversalFactory)
+                    manager.AddComponentData(entity, new UniversalFactoryState
+                        { BaseTier = TechTier.T1, ActiveModule = FactoryModuleKind.Land });
+                if (def.Economy.BuildPower == 0) manager.RemoveComponent<WorkAssignment>(entity);
+                return entity;
+            }
+
+            Add(108, worker, Center(18, 38));
+            var tank = Add(111, worker, Center(10, 45));
+            var obstacle = obstruct ? Add(107, enemyCore, Center(11, 22)) : Entity.Null;
+            manager.SetComponentData(game.Match, state);
+            game.Step();
+            Assert.That(game.State.Tick, Is.EqualTo(1));
+            return (worker, tank, enemyCore, obstacle);
+        }
+
+        static WorkOrder FirstMine(SpectatorEntryFixture game) => game.Manager.GetBuffer<WorkOrder>(game.Match)
+            .AsNativeArray().ToArray().Single(o => o.SeatIndex == 0 && o.Kind == WorkKind.Construction && o.UnitId == 107);
+
+        static (WorkOrder mine, WorkOrder production, uint tankId, LandOrder search) ReadOpening(SpectatorEntryFixture game)
+        {
+            var turn = PrepareMiningTurn(game, false);
+            var mine = FirstMine(game);
+            Assert.That(mine.Position, Is.EqualTo(new float2(46, 90)));
+            Assert.That(mine.HasInvestment, Is.True);
+            var production = game.Manager.GetBuffer<WorkOrder>(game.Match).AsNativeArray().ToArray()
+                .Single(o => o.SeatIndex == 0 && o.Kind == WorkKind.Production);
+            Assert.That(production.UnitId, Is.EqualTo(111));
+            Assert.That(production.Status, Is.EqualTo(WorkStatus.Active));
+            var tankId = game.Manager.GetComponentData<SimId>(turn.tank).Value;
+            var search = game.Manager.GetComponentData<LandOrder>(turn.tank);
+            Assert.That(search.HasGoal, Is.True);
+            Assert.That(game.Manager.GetBuffer<AiDoctrineEvent>(game.Match).AsNativeArray().ToArray().Any(e =>
+                e.ActorSimId == tankId && e.EventKind == AiEventKind.ObjectiveAssigned &&
+                e.Objective == AiObjectiveKind.Scout && e.TargetCell.Equals(search.GoalCell)), Is.True);
+            return (mine, production, tankId, search);
+        }
+
+        [Test]
+        public void RematchAfterBlockedMineRepeatsFreshMiningProductionAndSearch()
+        {
+            var config = MatchLaunchConfig.CreateAtlasMatch(1, 17);
+            using var fresh = new SpectatorEntryFixture(config);
+            var expected = ReadOpening(fresh);
+            using var game = new SpectatorEntryFixture(config);
+            var turn = PrepareMiningTurn(game, true);
+            var blocked = FirstMine(game);
+            Assert.That(blocked.Position, Is.EqualTo(expected.mine.Position));
+            Assert.That(blocked.ExitBlocked, Is.True);
+            Assert.That(blocked.HasInvestment, Is.False);
+
+            // 下一轮决策前移除对方提取器。此时原址可用，只有上一轮施工失败的记录会让工程兵绕开它。
+            while (game.State.Tick < 15) game.Step();
+            var manager = game.Manager;
+            manager.DestroyEntity(turn.obstacle);
+            manager.SetComponentData(turn.enemyCore, new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = IntelMask.Optical,
+                    Position = manager.GetComponentData<UnitPose>(turn.enemyCore).Position }
+            });
+            game.Step();
+            Assert.That(FirstMine(game).Status, Is.EqualTo(WorkStatus.Canceled));
+            var diversion = manager.GetComponentData<LandOrder>(turn.worker);
+            Assert.That(diversion.HasGoal, Is.True);
+            Assert.That(diversion.GoalCell, Is.Not.EqualTo(new int2(11, 20)));
+            var workerId = manager.GetComponentData<SimId>(turn.worker).Value;
+            Assert.That(manager.GetBuffer<AiDoctrineEvent>(game.Match).AsNativeArray().ToArray().Any(e =>
+                e.Tick == game.State.Tick && e.ActorSimId == workerId && e.EventKind == AiEventKind.ObjectiveAssigned &&
+                e.Objective == AiObjectiveKind.Contest && e.TargetCell.Equals(diversion.GoalCell)), Is.True);
+            var assault = manager.GetComponentData<LandOrder>(turn.tank);
+            Assert.That(assault.FocusVisibleCore, Is.True);
+            Assert.That(assault.GoalCell, Is.Not.EqualTo(expected.search.GoalCell));
+
+            manager.SetComponentData(turn.enemyCore, new Health());
+            game.Step();
+            game.AssertAssassination();
+            Assert.That(game.TryRematch(game.Match), Is.True);
+            CollectionAssert.AreEqual(fresh.CurrentConfig.Seats, game.CurrentConfig.Seats);
+            Assert.That(game.CurrentConfig.MapPreset, Is.EqualTo(fresh.CurrentConfig.MapPreset));
+            Assert.That(game.State.Seed, Is.EqualTo(fresh.State.Seed));
+            var restarted = ReadOpening(game);
+            Assert.That(restarted.mine, Is.EqualTo(expected.mine));
+            Assert.That(restarted.production, Is.EqualTo(expected.production));
+            Assert.That(restarted.tankId, Is.EqualTo(expected.tankId));
+            Assert.That(restarted.search, Is.EqualTo(expected.search));
         }
 
         internal sealed class Evidence
