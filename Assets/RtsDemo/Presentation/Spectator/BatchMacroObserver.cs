@@ -16,7 +16,9 @@ namespace RtsDemo.Presentation
         {
             public BatchSeatMacroFingerprint Data = new() { FirstDamageQuadrant = -1 };
             public readonly HashSet<uint> Completed = new(), Mines = new(), Products = new();
-            public readonly HashSet<uint> Artillery = new(), Fired = new(), SeenEngineers = new();
+            public readonly HashSet<uint> Artillery = new(), ArtilleryDeployed = new(), Fired = new(), SeenEngineers = new();
+            public readonly HashSet<uint> AssistedOrders = new(), FactoryUpgradeAssisted = new();
+            public readonly Dictionary<uint, int> EngineerAssignments = new();
             public readonly Dictionary<uint, UniversalFactoryState> Factories = new();
             public readonly Dictionary<uint, uint> LastModuleChangeTick = new();
             public int LiveFactories, LiveEngineers;
@@ -29,6 +31,7 @@ namespace RtsDemo.Presentation
         readonly float2 center;
         readonly float cellSize;
         readonly Dictionary<uint, AiDoctrineEvent> scouts = new();
+        readonly HashSet<uint> activeFactoryUpgrades = new();
         int eventIndex, searchesRemaining;
 
         public BatchMacroObserver(EntityManager manager, MatchSetup setup, int2 size, float cellSize,
@@ -59,22 +62,25 @@ namespace RtsDemo.Presentation
                 if (tick == 5400 || final && tick < 5400) data.UnitsLostAt180s = ledger.Lost;
                 if (tick == 10800 || final && tick < 10800) data.UnitsLostAt360s = ledger.Lost;
             }
-            if (tick == 5400 || tick == 10800 || final && tick < 10800)
+            if (full)
                 foreach (var eco in manager.GetBuffer<SeatEconomy>(match, true))
                 {
                     ref var data = ref seats[eco.SeatIndex].Data;
-                    if (tick <= 5400) data.MassAcquiredAt180s = eco.TotalMassAcquired;
-                    if (tick == 10800 || final) data.MassAcquiredAt360s = eco.TotalMassAcquired;
+                    if (eco.TotalMassReclaimed > 0 && data.FirstReclaimTick == 0) data.FirstReclaimTick = tick;
+                    if (tick == 5400 || final && tick < 5400) data.MassAcquiredAt180s = eco.TotalMassAcquired;
+                    if (tick == 10800 || final && tick < 10800) data.MassAcquiredAt360s = eco.TotalMassAcquired;
                 }
 
             if (!full && tick % 5 != 0) return;
             if (full)
             {
+                activeFactoryUpgrades.Clear();
                 for (int i = 0; i < seats.Length; i++)
                 {
                     if (seats[i] == null) continue;
                     seats[i].LiveFactories = 0;
                     seats[i].LiveEngineers = 0;
+                    seats[i].EngineerAssignments.Clear();
                 }
                 // EconomySystem.IndexSeatOrders 已按 Id 排序，直接读取，不能在原缓冲区排序。
                 foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
@@ -97,7 +103,13 @@ namespace RtsDemo.Presentation
                     if (manager.HasComponent<WeaponState>(entity))
                     {
                         var weapon = manager.GetComponentData<WeaponState>(entity);
-                        if (weapon.ShotCount > 0 || weapon.LastFireTick > 0) seat.Fired.Add(id);
+                        int settleTicks = catalog.Value.GetByIndex(identity.CatalogIndex).Weapon.SettleTicks;
+                        if (settleTicks > 0 && weapon.StillTicks >= settleTicks) seat.ArtilleryDeployed.Add(id);
+                        if (weapon.ShotCount > 0 || weapon.LastFireTick > 0)
+                        {
+                            seat.Fired.Add(id);
+                            seat.ArtilleryDeployed.Add(id);
+                        }
                     }
                 }
                 if (!full) continue;
@@ -105,6 +117,15 @@ namespace RtsDemo.Presentation
                 {
                     seat.SeenEngineers.Add(id);
                     seat.LiveEngineers++;
+                    if (manager.HasComponent<WorkAssignment>(entity))
+                    {
+                        var work = manager.GetComponentData<WorkAssignment>(entity);
+                        if (work.OrderId != 0 && work.WreckId == 0)
+                        {
+                            seat.EngineerAssignments.TryGetValue(work.OrderId, out int count);
+                            seat.EngineerAssignments[work.OrderId] = count + 1;
+                        }
+                    }
                 }
                 if (!identity.IsStructure && scouts.TryGetValue(id, out var assignment) &&
                     assignment.Sequence < seat.SearchSequence && manager.HasComponent<LandOrder>(entity))
@@ -134,8 +155,18 @@ namespace RtsDemo.Presentation
             {
                 for (int i = 0; i < seats.Length; i++)
                 {
-                    if (seats[i] == null) continue;
-                    seats[i].Data.MaxFactories = math.max(seats[i].Data.MaxFactories, seats[i].LiveFactories);
+                    var seat = seats[i];
+                    if (seat == null) continue;
+                    seat.Data.MaxFactories = math.max(seat.Data.MaxFactories, seat.LiveFactories);
+                    foreach (var pair in seat.EngineerAssignments)
+                    {
+                        if (pair.Value >= 2) seat.AssistedOrders.Add(pair.Key);
+                        if (pair.Value >= 1 && activeFactoryUpgrades.Contains(pair.Key))
+                        {
+                            seat.AssistedOrders.Add(pair.Key);
+                            seat.FactoryUpgradeAssisted.Add(pair.Key);
+                        }
+                    }
                 }
             }
         }
@@ -161,9 +192,18 @@ namespace RtsDemo.Presentation
         {
             var seat = seats[order.SeatIndex];
             ref var data = ref seat.Data;
+            bool liveOrInvested = order.Status != WorkStatus.Canceled || order.HasInvestment;
             if (order.UnitId == 122 && data.FirstColossusTick == 0) data.FirstColossusTick = tick;
-            if (order.Kind == WorkKind.Construction && order.UnitId == 107 &&
-                (order.Status != WorkStatus.Canceled || order.HasInvestment) &&
+            if (order.Kind == WorkKind.FactoryUpgrade && liveOrInvested)
+            {
+                if (order.UpgradeTier == TechTier.T2 && data.FirstTier2StartTick == 0) data.FirstTier2StartTick = tick;
+                else if (order.UpgradeTier == TechTier.T3 && data.FirstTier3StartTick == 0) data.FirstTier3StartTick = tick;
+                if (order.Status == WorkStatus.Active) activeFactoryUpgrades.Add(order.Id);
+            }
+            if (order.Kind == WorkKind.Construction && order.UnitId is 160 or 161 && liveOrInvested &&
+                data.FirstLongRangeArtilleryTick == 0)
+                data.FirstLongRangeArtilleryTick = tick;
+            if (order.Kind == WorkKind.Construction && order.UnitId == 107 && liveOrInvested &&
                 seat.Mines.Count < 3 && seat.Mines.Add(order.Id))
             {
                 if (seat.Mines.Count == 1) data.FirstMineTick = tick;
@@ -183,8 +223,10 @@ namespace RtsDemo.Presentation
                     if (data.FirstFactoryTick == 0) data.FirstFactoryTick = tick;
                     else if (data.SecondFactoryTick == 0) data.SecondFactoryTick = tick;
                 }
-                if (order.UnitId is 145 or 148 or 151 or 154 or 157) data.DefenseBuilt++;
-                if (order.UnitId == 166) data.ShieldBuilt++;
+                if (order.UnitId is >= 145 and <= 159) data.DefenseBuilt++;
+                if (order.UnitId is 160 or 161) data.LongRangeArtilleryBuilt++;
+                if (order.UnitId is 166 or 167) data.ShieldBuilt++;
+                if (order.UnitId == 167) data.Tier3ShieldBuilt++;
             }
             if (order.Kind == WorkKind.BuildingUpgrade && order.UnitId == 107)
             {
@@ -269,7 +311,10 @@ namespace RtsDemo.Presentation
             data.SubmergedBuilt = ledger.Submerged.Built;
             data.ExperimentalBuilt = ledger.Experimental.Built;
             data.SettleArtilleryBuilt = history.Artillery.Count;
+            data.SettleArtilleryDeployed = history.ArtilleryDeployed.Count;
             data.SettleArtilleryFired = history.Fired.Count;
+            data.AssistedOrders = history.AssistedOrders.Count;
+            data.FactoryUpgradeAssisted = history.FactoryUpgradeAssisted.Count;
             data.EngineersLost = math.max(0, history.SeenEngineers.Count - history.LiveEngineers);
             return data;
         }

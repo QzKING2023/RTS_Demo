@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using RtsDemo.AI;
+using RtsDemo.Core;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using UnityEditor;
 using UnityEngine;
@@ -165,6 +167,156 @@ namespace RtsDemo.Tests
             finally
             {
                 File.Delete(path);
+            }
+        }
+
+        [Test]
+        public void MacroObserverTracksS3DiagnosticBucketsWithoutSimulationDrift()
+        {
+            var config = Duel(AtlasProfileMode.Seeded);
+            var expected = Trace(config, null, 30);
+            var actual = new List<TickDigest>(30);
+            string driftPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            string samplePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                using (var driftRunner = BatchMatchRunner.Start(new BatchMatchRequest(config, 1, maxTicks: 30), driftPath))
+                {
+                    driftRunner.TickCompleted += (manager, match) => actual.Add(TickDigest.Capture(manager, match));
+                    Finish(driftRunner);
+                    Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
+                }
+
+                using var runner = BatchMatchRunner.Start(new BatchMatchRequest(config, 1, maxTicks: 14), samplePath);
+                runner.TickCompleted += (manager, match) =>
+                {
+                    if (runner.CurrentTick != 13) return;
+                    using var catalogs = manager.CreateEntityQuery(ComponentType.ReadOnly<UnitCatalogSingleton>());
+                    var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
+                    Assert.That(catalog.Value.TryGetById(108, out var factoryDef), Is.True);
+                    Assert.That(catalog.Value.TryGetById(106, out var engineerDef), Is.True);
+                    Assert.That(catalog.Value.TryGetById(123, out var artilleryDef), Is.True);
+                    Assert.That(artilleryDef.Weapon.SettleTicks, Is.Positive);
+
+                    UnitPose seatPose = default;
+                    using (var poseQuery = manager.CreateEntityQuery(
+                        ComponentType.ReadOnly<UnitSeatTeam>(), ComponentType.ReadOnly<UnitPose>()))
+                    using (var existing = poseQuery.ToEntityArray(Allocator.Temp))
+                    {
+                        foreach (var candidate in existing)
+                        {
+                            if (manager.GetComponentData<UnitSeatTeam>(candidate).SeatIndex != 0) continue;
+                            seatPose = manager.GetComponentData<UnitPose>(candidate);
+                            break;
+                        }
+                    }
+
+                    var state = manager.GetComponentData<MatchState>(match);
+                    var owner = new UnitSeatTeam { SeatIndex = 0, TeamIndex = config.Seats[0].TeamIndex };
+                    const uint upgradeOrderId = 900001u;
+                    const uint assistedOrderId = 900005u;
+
+                    uint factoryId = ++state.NextSimId;
+                    var factory = manager.CreateEntity(
+                        typeof(AtlasBuilding), typeof(UnitIdentity), typeof(UnitPose), typeof(TeamIntel),
+                        typeof(UnitSeatTeam), typeof(Health), typeof(SimId), typeof(UnitTurretYaw),
+                        typeof(LandOrder), typeof(WeaponState), typeof(WorkAssignment),
+                        typeof(UniversalFactoryState), typeof(EnergyConsumer));
+                    manager.SetComponentData(factory, new AtlasBuilding
+                    {
+                        InitialModule = FactoryModuleKind.Land,
+                        Mass = factoryDef.Combat.MassCost,
+                        Energy = factoryDef.Combat.EnergyCost,
+                        Work = factoryDef.Combat.BuildTime
+                    });
+                    manager.SetComponentData(factory, factoryDef.Identity);
+                    manager.SetComponentData(factory, seatPose);
+                    manager.SetComponentData(factory, owner);
+                    manager.SetComponentData(factory, new Health { Current = factoryDef.Combat.MaxHealth });
+                    manager.SetComponentData(factory, new SimId { Value = factoryId });
+                    manager.SetComponentData(factory, new WorkAssignment { OrderId = upgradeOrderId });
+                    manager.SetComponentData(factory, new UniversalFactoryState
+                    {
+                        BaseTier = TechTier.T1, ActiveModule = FactoryModuleKind.Land, ActiveOrderId = upgradeOrderId
+                    });
+
+                    // 缺少 Health 的观察样本不会进入下一刻的经济或战斗改写。
+                    void AddEngineer(uint orderId)
+                    {
+                        var engineer = manager.CreateEntity(typeof(SimId), typeof(UnitIdentity),
+                            typeof(UnitSeatTeam), typeof(UnitPose), typeof(WorkAssignment));
+                        manager.SetComponentData(engineer, new SimId { Value = ++state.NextSimId });
+                        manager.SetComponentData(engineer, engineerDef.Identity);
+                        manager.SetComponentData(engineer, owner);
+                        manager.SetComponentData(engineer, seatPose);
+                        manager.SetComponentData(engineer, new WorkAssignment { OrderId = orderId });
+                    }
+
+                    AddEngineer(upgradeOrderId);
+                    AddEngineer(assistedOrderId);
+                    AddEngineer(assistedOrderId);
+
+                    var artillery = manager.CreateEntity(typeof(SimId), typeof(UnitIdentity),
+                        typeof(UnitSeatTeam), typeof(UnitPose), typeof(WeaponState));
+                    manager.SetComponentData(artillery, new SimId { Value = ++state.NextSimId });
+                    manager.SetComponentData(artillery, artilleryDef.Identity);
+                    manager.SetComponentData(artillery, owner);
+                    manager.SetComponentData(artillery, seatPose);
+                    manager.SetComponentData(artillery, new WeaponState { StillTicks = artilleryDef.Weapon.SettleTicks });
+
+                    var orders = manager.GetBuffer<WorkOrder>(match);
+                    orders.Add(new WorkOrder
+                    {
+                        Id = upgradeOrderId, SeatIndex = 0, ProducerId = factoryId,
+                        Kind = WorkKind.FactoryUpgrade, Status = WorkStatus.Active,
+                        UnitId = 108, UpgradeTier = TechTier.T2
+                    });
+                    orders.Add(new WorkOrder
+                    {
+                        Id = 900002u, SeatIndex = 0, Kind = WorkKind.Construction,
+                        Status = WorkStatus.Complete, UnitId = 160
+                    });
+                    orders.Add(new WorkOrder
+                    {
+                        Id = 900003u, SeatIndex = 0, Kind = WorkKind.Construction,
+                        Status = WorkStatus.Complete, UnitId = 167
+                    });
+                    orders.Add(new WorkOrder
+                    {
+                        Id = 900004u, SeatIndex = 0, Kind = WorkKind.Construction,
+                        Status = WorkStatus.Complete, UnitId = 146
+                    });
+
+                    var economies = manager.GetBuffer<SeatEconomy>(match);
+                    for (int i = 0; i < economies.Length; i++)
+                    {
+                        if (economies[i].SeatIndex != 0) continue;
+                        var eco = economies[i];
+                        eco.TotalMassReclaimed += 50;
+                        economies[i] = eco;
+                    }
+
+                    manager.SetComponentData(match, state);
+                };
+                Finish(runner);
+                var macro = Array.Find(runner.Ledger.Records[0].Seats, seat => seat.SeatIndex == 0).Macro;
+                Assert.That(macro.FirstTier2StartTick, Is.EqualTo(14u));
+                Assert.That(macro.FirstLongRangeArtilleryTick, Is.EqualTo(14u));
+                Assert.That(macro.LongRangeArtilleryBuilt, Is.EqualTo(1));
+                Assert.That(macro.ShieldBuilt, Is.EqualTo(1));
+                Assert.That(macro.Tier3ShieldBuilt, Is.EqualTo(1));
+                Assert.That(macro.DefenseBuilt, Is.GreaterThanOrEqualTo(1));
+                Assert.That(macro.AssistedOrders, Is.EqualTo(2));
+                Assert.That(macro.FactoryUpgradeAssisted, Is.EqualTo(1));
+                Assert.That(macro.FirstReclaimTick, Is.EqualTo(14u));
+                Assert.That(macro.SettleArtilleryBuilt, Is.EqualTo(1));
+                Assert.That(macro.SettleArtilleryDeployed, Is.EqualTo(1));
+                Assert.That(macro.SettleArtilleryFired, Is.Zero);
+            }
+            finally
+            {
+                if (File.Exists(driftPath)) File.Delete(driftPath);
+                if (File.Exists(samplePath)) File.Delete(samplePath);
             }
         }
 

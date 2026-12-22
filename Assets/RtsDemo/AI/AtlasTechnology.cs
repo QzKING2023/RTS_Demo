@@ -51,29 +51,34 @@ namespace RtsDemo.AI
                 factoryUpgrading |= command.UpgradeBaseTier != 0;
             }
 
-            bool canAdvance = !factoryUpgrading && !b.NeedsPower && !e.MassStalled && !e.EnergyStalled &&
-                (b.Producers >= 2 || c.AtlasProfile.Archetype == AtlasProfileMode.Tech && e.ActiveExtractors >= 3);
-            if (!canAdvance) memory.PendingFactoryUpgrade = memory.FactorySurplusSince = 0;
+            if (factoryUpgrading || b.NeedsPower || e.EnergyStalled)
+                memory.PendingFactoryUpgrade = memory.FactorySurplusSince = 0;
             else if (PlanFactory(c, busy, spare, hold))
             {
+                b.FactoryUpgrading = true;
                 // 偏好母厂的席位先等一次结算，其余席位按新订单的消耗判断能否同时升级提取器。
                 if (c.AtlasProfile.PreferFactoryUpgradeFirst) return;
                 surplus = Surplus(c, out spare);
             }
 
-            if (!surplus)
+            if (!surplus && candidate.Id == 0)
             {
                 memory.SurplusSince = 0;
                 return;
             }
             if (memory.SurplusSince == 0) memory.SurplusSince = c.Tick;
-            if (c.Tick - memory.SurplusSince < hold) return;
-            if (candidate.Id != 0 && Siege(c, spare) && TryColossus(c, busy, candidate))
+            if (c.Tick - memory.SurplusSince < hold)
+            {
+                if (candidate.Id != 0)
+                    c.Commands.Move(candidate, c.Cell(candidate.Pose.Position), AiObjectiveKind.Defend, candidate.Pose.Position);
+                return;
+            }
+            if (candidate.Id != 0 && Siege(c, spare) && TryColossus(c, candidate))
             {
                 memory.SurplusSince = 0;
                 return;
             }
-            if (mineUpgrading || e.ActiveExtractors < 2) return;
+            if (!surplus || mineUpgrading || e.ActiveExtractors < 2) return;
             for (var tier = TechTier.T1; tier < TechTier.T3; tier++)
             foreach (var actor in c.Allies)
             {
@@ -92,44 +97,82 @@ namespace RtsDemo.AI
         static bool PlanFactory(DoctrineContext c, HashSet<uint> busy, float2 spare, uint hold)
         {
             var memory = c.Observation.Influence;
-            FriendlyUnit idle = default, producing = default;
-            for (var tier = TechTier.T1; tier < TechTier.T3; tier++)
-            foreach (var actor in c.Allies)
+            var b = (AtlasFactionDoctrine.Budget)c.Budget;
+            var e = c.Observation.Economy;
+            bool multiple = b.Producers >= 2 ||
+                c.AtlasProfile.Archetype == AtlasProfileMode.Tech && e.ActiveExtractors >= 3;
+            bool Eligible(FriendlyUnit actor, float2 released)
             {
-                if (!AtlasFactoryPolicy.Deployed(c, actor) || busy.Contains(actor.Id)) continue;
-                var line = c.Factory(actor);
-                if (line.BaseTier != tier || line.Retooling) continue;
-                if (Active(c, actor, out var job))
-                {
-                    if (job.Kind != WorkKind.Production || job.Status != WorkStatus.Active || job.Progress >= 1 ||
-                        !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
-                    var draw = new float2(product.Combat.MassCost, product.Combat.EnergyCost) *
-                        (actor.Definition.Economy.BuildPower / product.Combat.BuildTime);
-                    if ((producing.Id == 0 || actor.Id == memory.PendingFactoryUpgrade) &&
-                        CanUpgrade(c, actor, spare, draw)) producing = actor;
-                }
-                else if (line.ActiveOrderId == 0 && (idle.Id == 0 || actor.Id == memory.PendingFactoryUpgrade) &&
-                    CanUpgrade(c, actor, spare, float2.zero)) idle = actor;
+                var tier = c.Factory(actor).BaseTier;
+                if (multiple && !e.MassStalled && CanUpgrade(c, actor, spare, released)) return true;
+                if (b.FactoryTier > tier) return false;
+                return tier == TechTier.T1
+                    ? multiple && e.MassGeneration >= 16 && e.EnergyGeneration >= 60
+                    : e.MassGeneration >= 32 && e.EnergyGeneration >= 132;
             }
 
-            if (idle.Id == 0 && producing.Id == 0)
+            FriendlyUnit selected = default;
+            if (memory.PendingFactoryUpgrade != 0)
             {
-                memory.PendingFactoryUpgrade = memory.FactorySurplusSince = 0;
-                return false;
+                selected = c.Allies.Find(u => u.Id == memory.PendingFactoryUpgrade);
+                if (selected.Id == 0 || !AtlasFactoryPolicy.Deployed(c, selected) ||
+                    c.Factory(selected).Retooling || c.Factory(selected).BaseTier != memory.PendingFactoryUpgradeTier ||
+                    c.Tick - memory.PendingFactoryUpgradeSince >= 60 * MatchState.TickRate)
+                {
+                    memory.PendingFactoryUpgrade = memory.FactorySurplusSince = 0;
+                    return false;
+                }
             }
-            if (memory.PendingFactoryUpgrade != idle.Id && memory.PendingFactoryUpgrade != producing.Id)
-                memory.PendingFactoryUpgrade = 0;
-            if (memory.FactorySurplusSince == 0) memory.FactorySurplusSince = c.Tick;
-            if (c.Tick - memory.FactorySurplusSince < hold) return false;
-            if (idle.Id == 0)
+            else
             {
-                memory.PendingFactoryUpgrade = producing.Id;
-                return false;
+                // 优先让最高阶母厂解锁下一阶。同阶优先空闲产线。
+                for (var tier = TechTier.T2; tier >= TechTier.T1 && selected.Id == 0; tier--)
+                foreach (var actor in c.Allies)
+                {
+                    if (!AtlasFactoryPolicy.Deployed(c, actor) || busy.Contains(actor.Id)) continue;
+                    var line = c.Factory(actor);
+                    if (line.BaseTier != tier || line.Retooling) continue;
+                    if (!Active(c, actor, out var job))
+                    {
+                        if (line.ActiveOrderId != 0 || !Eligible(actor, float2.zero)) continue;
+                        selected = actor;
+                        break;
+                    }
+                    if (selected.Id != 0 || job.Kind != WorkKind.Production || job.Status != WorkStatus.Active ||
+                        job.Progress >= 1 || !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
+                    var draw = new float2(product.Combat.MassCost, product.Combat.EnergyCost) *
+                        (actor.Definition.Economy.BuildPower / product.Combat.BuildTime);
+                    if (Eligible(actor, draw)) selected = actor;
+                }
+                if (selected.Id == 0)
+                {
+                    memory.FactorySurplusSince = 0;
+                    return false;
+                }
+                if (memory.FactorySurplusSince == 0) memory.FactorySurplusSince = c.Tick;
+                if (c.Tick - memory.FactorySurplusSince < hold) return false;
+                memory.PendingFactoryUpgrade = selected.Id;
+                memory.PendingFactoryUpgradeSince = c.Tick;
+                memory.PendingFactoryUpgradeTier = c.Factory(selected).BaseTier;
             }
-            c.Commands.Retool(idle, default, idle.Pose.Position, c.Factory(idle).BaseTier + 1);
-            busy.Add(idle.Id);
+            if (busy.Contains(selected.Id) || c.Factory(selected).ActiveOrderId != 0 ||
+                Active(c, selected, out _) || e.MassStalled || !Eligible(selected, float2.zero)) return false;
+            c.Commands.Retool(selected, default, selected.Pose.Position, c.Factory(selected).BaseTier + 1);
+            busy.Add(selected.Id);
             memory.PendingFactoryUpgrade = memory.FactorySurplusSince = 0;
             return true;
+        }
+
+        internal static bool ShouldThrottleProduction(DoctrineContext c)
+        {
+            var b = (AtlasFactionDoctrine.Budget)c.Budget;
+            if (!b.FactoryUpgrading && !b.BuildingColossus && c.Observation.Influence.PendingFactoryUpgrade == 0)
+                return false;
+            var e = c.Observation.Economy;
+            float reserve = b.BuildingColossus ? 25 : b.FactoryTier >= TechTier.T2 ? 36 : 20;
+            return e.MassStalled || e.EnergyStalled ||
+                e.MassStored < 180 && e.MassGeneration - e.MassDemand < reserve ||
+                e.EnergyStored < 540 && e.EnergyGeneration - e.EnergyDemand < reserve * 3.6f;
         }
 
         static bool CanUpgrade(DoctrineContext c, FriendlyUnit actor, float2 spare, float2 releasedDraw)
@@ -151,27 +194,59 @@ namespace RtsDemo.AI
 
         static bool Siege(DoctrineContext c, float2 spare)
         {
-            if (math.any(spare < new float2(18, 60)) || c.Observation.Economy.ActiveExtractors < 2 ||
-                Has(c, 122) || c.Allies.Exists(u => u.Seat == c.Seat.SeatIndex && u.Definition.Identity.UnitId == 122))
-                return false;
+            var b = (AtlasFactionDoctrine.Budget)c.Budget;
+            var e = c.Observation.Economy;
+            bool gross = e.ActiveExtractors >= 3 && e.MassGeneration >= 36 && e.EnergyGeneration >= 150;
+            if (b.NeedsPower || e.EnergyStalled || e.ActiveExtractors < 2 ||
+                !gross && (e.MassStalled || math.any(spare < new float2(18, 60))) ||
+                Has(c, 122) || b.BuildingColossus ||
+                c.Allies.Exists(u => u.Seat == c.Seat.SeatIndex && u.Definition.Identity.UnitId == 122)) return false;
             foreach (var enemy in c.Observation.Contacts)
-                if ((enemy.Echo.Mask & IntelMask.Optical) != 0 && enemy.Health > 0 &&
+                if ((enemy.Echo.Mask & IntelMask.Radar) != 0 ||
+                    (enemy.Echo.Mask & IntelMask.Optical) != 0 && enemy.Health > 0 &&
                     (enemy.Core || enemy.Structure && enemy.Tier >= TechTier.T2)) return true;
             return false;
         }
 
-        internal static bool CanConsiderColossus(DoctrineContext c, FriendlyUnit worker) =>
-            worker.Definition.Identity.UnitId == 169 && Surplus(c, out var spare) && Siege(c, spare);
+        internal static bool CanConsiderColossus(DoctrineContext c, FriendlyUnit worker)
+        {
+            if (worker.Definition.Identity.UnitId != 169) return false;
+            Surplus(c, out var spare);
+            return Siege(c, spare);
+        }
 
-        static bool TryColossus(DoctrineContext c, HashSet<uint> busy, FriendlyUnit worker)
+        static bool TryColossus(DoctrineContext c, FriendlyUnit worker)
         {
             if (!c.Catalog.Value.TryGetById(122, out var giant) ||
-                !c.Budget.CanFund(worker, giant, WorkKind.Construction) ||
-                !Site(c, worker, giant, out var site)) return false;
-            c.Commands.Move(worker, c.Cell(worker.Pose.Position), AiObjectiveKind.Defend, worker.Pose.Position);
-            c.Commands.Work(worker, WorkKind.Construction, giant, site);
-            busy.Add(worker.Id);
-            return true;
+                !c.Budget.CanFund(worker, giant, WorkKind.Construction)) return false;
+            var origin = c.Cell(worker.Pose.Position);
+            float range = worker.Definition.Economy.WorkRange;
+            int radius = LargeMatchSettings.ConstructionSearchRadius;
+            int2? approach = null;
+            for (int ring = 0; ring <= radius; ring++)
+            for (int y = -ring; y <= ring; y++)
+            for (int x = -ring; x <= ring; x++)
+            {
+                if (math.max(math.abs(x), math.abs(y)) != ring) continue;
+                var site = c.Center(origin + new int2(x, y));
+                bool inRange = math.distancesq(site, worker.Pose.Position) <= range * range;
+                if (!inRange && approach.HasValue) continue;
+                if (!c.Free(giant, site) ||
+                    !BuildingGrid.FitsColossus(ref c.Map.Value, UnitPlacement.At(ref c.Map.Value, giant, site))) continue;
+                if (!inRange)
+                {
+                    if (AtlasEngineering.Stance(c, worker, site, out var stance, giant.ChassisRadius))
+                        approach = stance;
+                    continue;
+                }
+                c.Commands.Move(worker, origin, AiObjectiveKind.Defend, worker.Pose.Position);
+                c.Commands.Work(worker, WorkKind.Construction, giant, site);
+                ((AtlasFactionDoctrine.Budget)c.Budget).BuildingColossus = true;
+                return true;
+            }
+            if (approach.HasValue)
+                c.Commands.Move(worker, approach.Value, AiObjectiveKind.Contest, c.Center(approach.Value));
+            return false;
         }
     }
 }

@@ -64,7 +64,7 @@ namespace RtsDemo.AI
                     c.Movement[actor.Id]=progress;
                 }
                 else if (reassigned) c.Movement[actor.Id] = progress;
-                if (route && (progress.Detour || LeavingFactory(actor, goal) ||
+                if (route && !math.all(goal == c.Cell(actor.Pose.Position)) && (progress.Detour || LeavingFactory(actor, goal) ||
                     c.AtlasOpening.IsSupported() && AtlasBuilding.IsEngineer(actor.Definition.Identity.UnitId) &&
                     objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
                 {
@@ -172,6 +172,15 @@ namespace RtsDemo.AI
                 c.Factory(actor).ActiveModule==module?AiEventKind.ProductionOrdered:AiEventKind.FactoryRetooled,
                 actor.Id,id,def,pos,module,tier);
         }
+        public void Assist(FriendlyUnit actor, WorkOrder order)
+        {
+            if (!CanAssign(actor) || order.SeatIndex != actor.Seat) return;
+            var current = c.Assignment(actor);
+            if (current.OrderId == order.Id && current.WreckId == 0) return;
+            c.Manager.SetComponentData(actor.Entity, new WorkAssignment { OrderId = order.Id });
+            if (!c.Large) c.Assigned.Add((actor.Seat, order.Id));
+        }
+
         public void Reclaim(FriendlyUnit actor,uint wreck,int2 cell)
         {
             if (!CanAssign(actor) || c.Assignment(actor).WreckId==wreck) return;

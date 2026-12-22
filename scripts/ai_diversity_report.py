@@ -171,14 +171,21 @@ def analyze_group(name, records):
 
     coverage_counts = Counter()
     artillery_built = 0
+    artillery_deployed = 0
     artillery_fired = 0
     artillery_outliers = []
+    artillery_unsettled_outliers = []
     stalled_seats = []
     zero_damage_seats = []
     high_mass_low_capacity_seats = []
+    multi_factory_tier_stall_seats = []
+    zero_reclaim_combat_seats = []
     module_thrash_seats = []
     max_factories_list = []
     engineers_lost_list = []
+    mass_reclaimed_list = []
+    assisted_orders_list = []
+    factory_upgrade_assisted_list = []
     total_short_flips = 0
 
     for r in records:
@@ -204,12 +211,20 @@ def analyze_group(name, records):
                 coverage_counts["海军产线/舰艇单位"] += 1
             if m.get("RetoolCount", 0) > 0:
                 coverage_counts["挂件切换/转产"] += 1
+            if m.get("AssistedOrders", 0) > 0 or m.get("FactoryUpgradeAssisted", 0) > 0:
+                coverage_counts["多工程兵协同协助"] += 1
+            if float(seat.get("TotalMassReclaimed", 0.0)) > 0.0 or m.get("FirstReclaimTick", 0) > 0:
+                coverage_counts["战地残骸回收"] += 1
             if m.get("ExtractorT2Upgrades", 0) > 0:
                 coverage_counts["提取器 T2 升级"] += 1
             if m.get("ExtractorT3Upgrades", 0) > 0:
                 coverage_counts["提取器 T3 升级"] += 1
+            if m.get("FirstTier2StartTick", 0) > 0 or m.get("FirstTier2Tick", 0) > 0:
+                coverage_counts["T2 母厂升阶启动"] += 1
             if m.get("FirstTier2Tick", 0) > 0 or m.get("Tier2Built", 0) > 0:
                 coverage_counts["T2 科技升阶"] += 1
+            if m.get("FirstTier3StartTick", 0) > 0 or m.get("FirstTier3Tick", 0) > 0:
+                coverage_counts["T3 母厂升阶启动"] += 1
             if m.get("FirstTier3Tick", 0) > 0 or m.get("Tier3Built", 0) > 0:
                 coverage_counts["T3 科技升阶"] += 1
             if m.get("CoreSpecForm", 0) == 1:
@@ -218,17 +233,25 @@ def analyze_group(name, records):
                 coverage_counts["核心专精：核心雷达"] += 1
             if m.get("DefenseBuilt", 0) > 0:
                 coverage_counts["防御设施建造"] += 1
+            if m.get("LongRangeArtilleryBuilt", 0) > 0 or m.get("FirstLongRangeArtilleryTick", 0) > 0:
+                coverage_counts["长程火炮建造（160/161）"] += 1
             if m.get("ShieldBuilt", 0) > 0:
                 coverage_counts["区域护盾建造"] += 1
+            if m.get("Tier3ShieldBuilt", 0) > 0:
+                coverage_counts["T3 区域护盾建造（167）"] += 1
             if m.get("FirstColossusTick", 0) > 0 or m.get("ExperimentalBuilt", 0) > 0:
                 coverage_counts["实验级巨像"] += 1
 
             built_a = int(m.get("SettleArtilleryBuilt", 0))
+            deployed_a = int(m.get("SettleArtilleryDeployed", 0))
             fired_a = int(m.get("SettleArtilleryFired", 0))
             artillery_built += built_a
+            artillery_deployed += deployed_a
             artillery_fired += fired_a
             if built_a >= 3 and fired_a / built_a < 0.30:
                 artillery_outliers.append(f"种子 {seed} 席位 {s_idx}（{fired_a}/{built_a}）")
+            if built_a >= 3 and deployed_a / built_a < 0.50:
+                artillery_unsettled_outliers.append(f"种子 {seed} 席位 {s_idx}（{deployed_a}/{built_a}）")
             if seat.get("UnitsBuilt", 0) < 3:
                 stalled_seats.append(f"种子 {seed} 席位 {s_idx}（交付 {seat.get('UnitsBuilt', 0)}）")
             if float(seat.get("TotalDamageDealt", 0.0)) <= 0.0:
@@ -236,18 +259,35 @@ def analyze_group(name, records):
             max_fac = int(m.get("MaxFactories", 0))
             eng_lost = int(m.get("EngineersLost", 0))
             short_flips = int(m.get("ShortModuleFlips", 0))
+            total_mass = float(seat.get("TotalMassAcquired", 0.0))
+            reclaimed_mass = float(seat.get("TotalMassReclaimed", 0.0))
+            units_lost = int(seat.get("UnitsLost", 0))
             max_factories_list.append(max_fac)
             engineers_lost_list.append(eng_lost)
+            mass_reclaimed_list.append(reclaimed_mass)
+            assisted_orders_list.append(int(m.get("AssistedOrders", 0)))
+            factory_upgrade_assisted_list.append(int(m.get("FactoryUpgradeAssisted", 0)))
             total_short_flips += short_flips
             if (
-                float(seat.get("TotalMassAcquired", 0.0)) >= 25000.0
+                total_mass >= 25000.0
                 and max_fac <= 1
                 and m.get("FirstTier2Tick", 0) == 0
                 and m.get("SecondFactoryTick", 0) == 0
             ):
                 high_mass_low_capacity_seats.append(
-                    f"种子 {seed} 席位 {s_idx}（总物质 {int(seat.get('TotalMassAcquired', 0))}，峰值母厂 {max_fac}）"
+                    f"种子 {seed} 席位 {s_idx}（总物质 {int(total_mass)}，峰值母厂 {max_fac}）"
                 )
+            if (
+                total_mass >= 20000.0
+                and max_fac >= 2
+                and m.get("FirstTier2StartTick", 0) == 0
+                and m.get("FirstTier2Tick", 0) == 0
+            ):
+                multi_factory_tier_stall_seats.append(
+                    f"种子 {seed} 席位 {s_idx}（总物质 {int(total_mass)}，峰值母厂 {max_fac}）"
+                )
+            if units_lost >= 15 and reclaimed_mass <= 0.0 and m.get("FirstReclaimTick", 0) == 0:
+                zero_reclaim_combat_seats.append(f"种子 {seed} 席位 {s_idx}（阵亡 {units_lost}，回收 0）")
             if short_flips >= 3:
                 module_thrash_seats.append(f"种子 {seed} 席位 {s_idx}（短时切换 {short_flips} 次）")
 
@@ -272,14 +312,20 @@ def analyze_group(name, records):
         "空军产线/空军单位",
         "海军产线/舰艇单位",
         "挂件切换/转产",
+        "多工程兵协同协助",
+        "战地残骸回收",
         "提取器 T2 升级",
         "提取器 T3 升级",
+        "T2 母厂升阶启动",
         "T2 科技升阶",
+        "T3 母厂升阶启动",
         "T3 科技升阶",
         "核心专精：行星要塞",
         "核心专精：核心雷达",
         "防御设施建造",
+        "长程火炮建造（160/161）",
         "区域护盾建造",
+        "T3 区域护盾建造（167）",
         "实验级巨像",
     ]
     for key in ordered_keys:
@@ -322,20 +368,29 @@ def analyze_group(name, records):
         "coverage": coverage,
         "artillery_sentinel": {
             "built": artillery_built,
+            "deployed": artillery_deployed,
+            "settle_rate": round(artillery_deployed / artillery_built, 4) if artillery_built else None,
             "fired": artillery_fired,
             "fire_rate": round(artillery_fired / artillery_built, 4) if artillery_built else None,
             "outliers": artillery_outliers,
+            "unsettled_outliers": artillery_unsettled_outliers,
         },
         "macro_health": {
             "avg_max_factories": round(sum(max_factories_list) / seat_count, 2) if seat_count else 0.0,
             "avg_engineers_lost": round(sum(engineers_lost_list) / seat_count, 2) if seat_count else 0.0,
             "total_short_module_flips": total_short_flips,
+            "avg_mass_reclaimed": round(sum(mass_reclaimed_list) / seat_count, 1) if seat_count else 0.0,
+            "avg_assisted_orders": round(sum(assisted_orders_list) / seat_count, 2) if seat_count else 0.0,
+            "avg_factory_upgrade_assisted": round(sum(factory_upgrade_assisted_list) / seat_count, 2) if seat_count else 0.0,
         },
         "anomalies": {
             "timed_out_seeds": [r.get("LaunchSeed", 0) for r in timed_out],
             "stalled_seats": stalled_seats,
             "zero_damage_seats": zero_damage_seats,
             "high_mass_low_capacity_seats": high_mass_low_capacity_seats,
+            "multi_factory_tier_stall_seats": multi_factory_tier_stall_seats,
+            "zero_reclaim_combat_seats": zero_reclaim_combat_seats,
+            "unsettled_artillery_seats": artillery_unsettled_outliers,
             "module_thrash_seats": module_thrash_seats,
         },
     }
@@ -394,9 +449,18 @@ def render_markdown(summary):
         row("两两宏观距离中位数（P50）", lambda g: f"{g['pairwise_distance']['p50']:.4f}")
         row("甲队胜率（仅计完赛局）", lambda g: f"{g['alpha_wins']}/{g['finished']} ({g['alpha_win_rate']*100:.1f}%)")
         row("决胜时长（最短 / 中位 / 最长秒）", lambda g: f"{g['duration_seconds']['min']} / {g['duration_seconds']['p50']} / {g['duration_seconds']['max']}")
+        row("需停稳火炮类单位停稳部署率", lambda g: (
+            "无样本" if g["artillery_sentinel"].get("settle_rate") is None
+            else f"{g['artillery_sentinel'].get('deployed', 0)}/{g['artillery_sentinel']['built']} ({g['artillery_sentinel']['settle_rate']*100:.1f}%)"
+        ))
         row("需停稳火炮类单位开火率", lambda g: (
             "无样本" if g["artillery_sentinel"]["fire_rate"] is None
             else f"{g['artillery_sentinel']['fired']}/{g['artillery_sentinel']['built']} ({g['artillery_sentinel']['fire_rate']*100:.1f}%)"
+        ))
+        row("席均残骸回收物质", lambda g: f"{g.get('macro_health', {}).get('avg_mass_reclaimed', 0.0):.1f}")
+        row("席均多工程兵协同工单（含升阶协助）", lambda g: (
+            f"{g.get('macro_health', {}).get('avg_assisted_orders', 0.0):.2f} "
+            f"({g.get('macro_health', {}).get('avg_factory_upgrade_assisted', 0.0):.2f})"
         ))
         lines.append("")
 
@@ -414,15 +478,21 @@ def render_markdown(summary):
             f"- **风格与跨域分布**：原型分布 `{g['archetypes']}`，副挂件倾向 `{g['secondary_domains']}`。"
         )
         art = g["artillery_sentinel"]
+        settle_text = "无样本" if art.get("settle_rate") is None else f"{art.get('deployed', 0)}/{art['built']}（{art['settle_rate']*100:.1f}%）"
         rate_text = "无样本" if art["fire_rate"] is None else f"{art['fired']}/{art['built']}（{art['fire_rate']*100:.1f}%）"
+        unsettled = art.get("unsettled_outliers", [])
         lines.append(
-            f"- **需停稳火炮类单位监控列**：全局开火率 {rate_text}"
+            f"- **需停稳火炮类单位监控列**：停稳部署率 {settle_text}，全局开火率 {rate_text}"
+            f"；未停稳离群席位：{', '.join(unsettled) if unsettled else '无'}"
             f"；低开火率离群席位：{', '.join(art['outliers']) if art['outliers'] else '无'}。"
         )
         health = g.get("macro_health", {})
         lines.append(
             f"- **产能与运转健康度**：席均峰值通用母厂 {health.get('avg_max_factories', 0.0):.2f} 座、"
             f"席均阵亡工程兵 {health.get('avg_engineers_lost', 0.0):.2f} 名、"
+            f"席均残骸回收物质 {health.get('avg_mass_reclaimed', 0.0):.1f}、"
+            f"席均多工程兵协同工单 {health.get('avg_assisted_orders', 0.0):.2f} 项"
+            f"（其中母厂升阶协助 {health.get('avg_factory_upgrade_assisted', 0.0):.2f} 项）、"
             f"5 秒内短时挂件震荡累计 {health.get('total_short_module_flips', 0)} 次。"
         )
         lines.append("")
@@ -443,6 +513,9 @@ def render_markdown(summary):
         lines.append(f"- 疑似停产席位（整局交付 < 3）：{anom['stalled_seats'] or '无'}")
         lines.append(f"- 全程零伤害席位：{anom['zero_damage_seats'] or '无'}")
         lines.append(f"- 高经济低产能异常（总物质 ≥ 25000 却卡单座 T1 厂）：{anom.get('high_mass_low_capacity_seats') or '无'}")
+        lines.append(f"- 多座母厂未升阶异常（总物质 ≥ 20000 且峰值母厂 ≥ 2 却未启动 T2 升阶）：{anom.get('multi_factory_tier_stall_seats') or '无'}")
+        lines.append(f"- 激战零回收异常（阵亡 ≥ 15 且全程零残骸回收）：{anom.get('zero_reclaim_combat_seats') or '无'}")
+        lines.append(f"- 需停稳火炮未部署异常（建造 ≥ 3 且停稳部署率 < 50%）：{anom.get('unsettled_artillery_seats') or '无'}")
         lines.append(f"- 挂件短时震荡异常（5 秒内反切 ≥ 3 次）：{anom.get('module_thrash_seats') or '无'}")
         lines.append("")
 

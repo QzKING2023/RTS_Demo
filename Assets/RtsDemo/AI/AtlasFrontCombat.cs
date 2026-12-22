@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -45,10 +46,44 @@ namespace RtsDemo.AI
             return false;
         }
 
+        static bool CanEngageIndirectFromHere(DoctrineContext c, FriendlyUnit unit, Contact target, float distanceSq)
+        {
+            var point = target.Echo.Position;
+            if ((target.Echo.Mask & IntelMask.Optical) != 0)
+            {
+                var enemy = target.Optical.Definition(c);
+                var observed = new UnitPose { Position = point, Elevation = target.Elevation };
+                return LandCombatSystem.IsCandidate(unit.Definition, enemy, distanceSq, target.Echo.Mask) &&
+                    LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, unit.Definition, unit.Pose,
+                        enemy, observed, target.Echo.Mask);
+            }
+
+            var weapon = unit.Definition.Weapon;
+            if ((target.Echo.Mask & IntelMask.Radar) == 0 || target.Terrain < ElevationTier.Shallows ||
+                distanceSq < weapon.MinRange * weapon.MinRange || distanceSq > weapon.Range * weapon.Range ||
+                !MapQuery.TryGetSurfaceHeight(ref c.Map.Value, point, out float terrainY)) return false;
+            var muzzle = unit.Pose.Center;
+            muzzle.y = unit.Pose.BottomY(unit.Definition.Space) + weapon.MuzzleHeight;
+            var impact = new float3(point.x, math.max(terrainY, c.Map.Value.WaterY), point.y);
+            // 落点本身就在地表，只有提前撞地才算受阻。
+            return Ballistics.Solve(impact - muzzle, weapon, out var velocity, out float time) &&
+                !MapQuery.TryGetBallisticTerrainHit(ref c.Map.Value, muzzle, velocity, weapon.Gravity,
+                    time - .0001f, out _);
+        }
+
         static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing, int firstOption)
         {
             bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell);
             var origin = c.Cell(unit.Pose.Position);
+            var weapon = unit.Definition.Weapon;
+            bool settleArtillery = weapon.SettleTicks > 0;
+            var currentOrder = settleArtillery || tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
+            int stillTicks = settleArtillery && c.Manager.HasComponent<WeaponState>(unit.Entity)
+                ? c.Manager.GetComponentData<WeaponState>(unit.Entity).StillTicks : 0;
+            bool anchored = currentOrder.HasGoal && math.all(currentOrder.GoalCell == origin) &&
+                currentOrder.HasDestination && math.distancesq(unit.Pose.Position, currentOrder.Destination) <= 1e-6f;
+            bool holdingNow = stillTicks > 0 || anchored;
+            bool bestHolds = false;
             int best = int.MaxValue;
             float nearest = float.PositiveInfinity;
             int2 goal = default;
@@ -63,13 +98,21 @@ namespace RtsDemo.AI
                 var cell = c.Cell(target.Echo.Position);
                 int priority = !visible ? 3 : NearbyThreat(bases, origin, cell) ? 0 : target.Core ? 1 : 2;
                 float distance = math.distancesq(unit.Pose.Position, target.Echo.Position);
-                if (priority > best || priority == best && distance >= nearest) continue;
-                if (visible && unit.Definition.Weapon.Mode != WeaponMode.None)
+                bool engage = settleArtillery && CanEngageIndirectFromHere(c, unit, target, distance);
+                bool movingTarget = engage && (!visible || !target.Structure) && math.lengthsq(target.Echo.Velocity) > .01f;
+                float inner = weapon.Range * .88f;
+                bool hold = engage && (holdingNow || !movingTarget || distance <= inner * inner || !Reachable(cell));
+                // 能原地开火时，先保住炮位，再按回防、核心和距离排序。
+                if (bestHolds && !hold) continue;
+                if (hold == bestHolds && (priority > best || priority == best && distance >= nearest)) continue;
+                if (hold) cell = origin;
+                else if (!engage && visible && weapon.Mode != WeaponMode.None)
                 {
                     if (!Approach(c, unit, target, distance, ref cell)) continue;
                 }
-                else if (!Reachable(cell)) continue;
+                else if (!engage && !Reachable(cell)) continue;
                 selected = i;
+                bestHolds = hold;
                 best = priority;
                 nearest = distance;
                 goal = cell;
@@ -80,15 +123,16 @@ namespace RtsDemo.AI
             // 匿名回波不能覆盖上一次目视确认的核心位置。
             uint observedTick = 0;
             int2 goalHistory = default;
-            bool revisit = best >= 3 && AtlasFrontSearch.TryLastSeen(c, unit, Reachable, out goalHistory, out observedTick);
+            bool revisit = !bestHolds && best >= 3 &&
+                AtlasFrontSearch.TryLastSeen(c, unit, Reachable, out goalHistory, out observedTick);
             if (revisit) goal = goalHistory;
             else if (selected < 0 && !AtlasFrontSearch.TryGoal(c, unit, Reachable, out goal)) return;
 
             bool scout = revisit || selected < 0;
             var objective = scout ? AiObjectiveKind.Scout : best == 0 ? AiObjectiveKind.Defend : AiObjectiveKind.Assault;
-            var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
+            var stop = settleArtillery && anchored ? currentOrder.Destination : unit.Pose.Position;
             bool written = c.Commands.MoveIfChanged(unit, goal, objective,
-                !scout && math.all(goal == origin) ? unit.Pose.Position : null, visibleCore: core);
+                !scout && math.all(goal == origin) ? stop : null, visibleCore: core);
             if (!tracing) return;
 
             var reason = revisit ? AtlasTacticalReason.LastSeen : scout ? AtlasTacticalReason.Search :
@@ -103,7 +147,7 @@ namespace RtsDemo.AI
                 Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = observedTick,
                 Position = c.Center(goal), History = true
             } : scout ? default : AtlasTacticalObservation.From(c, contacts[selected]);
-            Record(c, unit, goal, task, reason, observation, previous, written, firstOption);
+            Record(c, unit, goal, task, reason, observation, currentOrder, written, firstOption);
         }
 
         static void Record(DoctrineContext c, FriendlyUnit unit, int2 goal, AtlasTacticalTask task,

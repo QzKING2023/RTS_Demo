@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
 using static RtsDemo.AI.DoctrinePlanning;
 using RtsDemo.Map;
@@ -14,6 +15,9 @@ namespace RtsDemo.AI
         internal sealed class Budget : SeatBudget
         {
             internal int Engineers { get; private set; }
+            internal int AdvancedEngineers { get; private set; }
+            internal TechTier FactoryTier { get; private set; }
+            internal bool FactoryUpgrading, BuildingColossus;
             internal TechTier EngineerTier { get; private set; }
             internal Budget(DoctrineContext context) : base(context) { }
             protected override bool Producer(UnitIdentity id) => id.IsUniversalFactory;
@@ -29,6 +33,7 @@ namespace RtsDemo.AI
                 base.Count(def, pending);
                 if (!AtlasBuilding.IsEngineer(def.Identity.UnitId)) return;
                 Engineers++;
+                if (def.Identity.UnitId == 169) AdvancedEngineers++;
                 if (def.Identity.Tier > EngineerTier) EngineerTier = def.Identity.Tier;
             }
 
@@ -68,7 +73,9 @@ namespace RtsDemo.AI
                     var job = orders[index];
                     if (job.SeatIndex != c.Seat.SeatIndex || job.Status > WorkStatus.Paused ||
                         job.Progress >= 1 || !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
-                    bool suspend = conserve && job.Kind == WorkKind.Production &&
+                    bool saveMass = e.MassStalled && (FactoryUpgrading || BuildingColossus) &&
+                        product.Identity.Tier < TechTier.T3 && IsCombat(product);
+                    bool suspend = (conserve || saveMass) && job.Kind == WorkKind.Production &&
                         !AtlasBuilding.IsEngineer(job.UnitId);
                     if (suspend || job.Status == WorkStatus.Paused)
                         SetPaused(ref orders.ElementAt(index), suspend, Remaining(job, product));
@@ -85,8 +92,10 @@ namespace RtsDemo.AI
                 foreach (int index in c.Orders.Active)
                 {
                     var job = orders[index];
-                    if (job.SeatIndex == c.Seat.SeatIndex && job.Status <= WorkStatus.Paused &&
-                        job.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(job.UnitId) &&
+                    if (job.SeatIndex != c.Seat.SeatIndex || job.Status > WorkStatus.Paused) continue;
+                    FactoryUpgrading |= job.Kind == WorkKind.FactoryUpgrade && job.Status == WorkStatus.Active;
+                    BuildingColossus |= job.Kind == WorkKind.Construction && job.UnitId == 122 && job.Status == WorkStatus.Active;
+                    if (job.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(job.UnitId) &&
                         countedOrders.Add(job.Id) && c.Catalog.Value.TryGetById(job.UnitId, out var engineer))
                         Count(engineer, true);
                 }
@@ -94,6 +103,8 @@ namespace RtsDemo.AI
                 {
                     if (!actor.Definition.Identity.IsUniversalFactory) continue;
                     var line = c.Factory(actor);
+                    if (AtlasFactoryPolicy.Deployed(c, actor) && line.BaseTier > FactoryTier)
+                        FactoryTier = line.BaseTier;
                     if (line.Retooling) ReserveLine(actor, line.PendingRetool);
                 }
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
@@ -105,6 +116,7 @@ namespace RtsDemo.AI
 
             void ReserveLine(FriendlyUnit actor, FactoryRetoolCommand command)
             {
+                FactoryUpgrading |= command.UpgradeBaseTier != 0;
                 if (!c.Catalog.Value.TryGetById(command.TargetUnitId, out var product)) return;
                 if (AtlasBuilding.IsEngineer(command.TargetUnitId) && product.Identity.Tier > EngineerTier)
                     EngineerTier = product.Identity.Tier;
@@ -126,9 +138,21 @@ namespace RtsDemo.AI
             bool shortage = budget.NeedsPower;
             var busy = AtlasMobility.Run(c);
             var candidate = AssignBuilders(c, budget, shortage);
+            var e = c.Observation.Economy;
 
             // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
-            int target = !budget.HasMiningIncome || shortage ? 1 : math.clamp(1 + budget.Producers, 2, 4);
+            int target = !budget.HasMiningIncome || shortage ? 1 :
+                budget.FactoryTier == TechTier.T3 || budget.BuildingColossus
+                    ? math.clamp(2 + budget.Producers, 3, 5) : math.clamp(1 + budget.Producers, 2, 4);
+            if (!shortage && budget.HasMiningIncome && budget.FactoryTier == TechTier.T3 &&
+                !e.MassStalled && !e.EnergyStalled)
+                foreach (var factory in c.Allies)
+                {
+                    if (budget.AdvancedEngineers >= 3 || budget.Engineers >= 5) break;
+                    if (AtlasFactoryPolicy.Deployed(c, factory) && !busy.Contains(factory.Id) &&
+                        c.Factory(factory).BaseTier == TechTier.T3 && AtlasRotation.TryProduce(c, factory, true, 169))
+                        busy.Add(factory.Id);
+                }
             foreach (var core in c.Allies)
             {
                 if (budget.Engineers >= target) break;
@@ -142,28 +166,23 @@ namespace RtsDemo.AI
             {
                 if (budget.Engineers >= target) break;
                 if (line.Seat == c.Seat.SeatIndex && !line.IsSite && line.Definition.Identity.IsUniversalFactory &&
-                    busy.Add(line.Id)) AtlasRotation.TryProduce(c, line, true);
+                    !busy.Contains(line.Id) && line.Id != c.Observation.Influence.PendingFactoryUpgrade &&
+                    (c.Factory(line).BaseTier != TechTier.T3 ||
+                        budget.AdvancedEngineers < 3 && !e.MassStalled && !e.EnergyStalled) &&
+                    AtlasRotation.TryProduce(c, line, true)) busy.Add(line.Id);
             }
-            if (!shortage)
-            {
-                for (var tier = TechTier.T3; tier >= TechTier.T2; tier--)
+            if (!shortage && budget.EngineerTier < TechTier.T2 && budget.Engineers < 4 &&
+                budget.FactoryTier == TechTier.T2)
+                foreach (var factory in c.Allies)
                 {
-                    ushort id = (ushort)(tier == TechTier.T3 ? 169 : 168);
-                    if (budget.EngineerTier >= tier) break;
-                    foreach (var factory in c.Allies)
-                    {
-                        if (!AtlasFactoryPolicy.Deployed(c, factory) || busy.Contains(factory.Id) ||
-                            c.Factory(factory).BaseTier != tier || !AtlasRotation.TryProduce(c, factory, false, id)) continue;
-                        busy.Add(factory.Id);
-                        break;
-                    }
+                    if (!AtlasFactoryPolicy.Deployed(c, factory) || busy.Contains(factory.Id) ||
+                        factory.Id == c.Observation.Influence.PendingFactoryUpgrade ||
+                        c.Factory(factory).BaseTier != TechTier.T2 || !AtlasRotation.TryProduce(c, factory, false, 168)) continue;
+                    busy.Add(factory.Id);
+                    break;
                 }
-            }
             AtlasResponse.Run(c, busy, !shortage && budget.Engineers >= target);
             AtlasTechnology.Run(c, busy, candidate);
-            // 巨像本轮没有开工时，让工程兵继续补电或扩矿，但不再抢先扩建 T1 母厂。
-            if (candidate.Id != 0 && !busy.Contains(candidate.Id))
-                Expand(c, budget, candidate, false);
             if (!shortage && budget.Engineers >= target)
                 foreach (var line in c.Allies)
                     if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);
@@ -173,7 +192,7 @@ namespace RtsDemo.AI
         static bool CanExpandProduction(DoctrineContext c, Budget budget)
         {
             var e = c.Observation.Economy;
-            if (budget.Producers >= 5 || e.MassStalled || e.EnergyStalled ||
+            if (AtlasTechnology.ShouldThrottleProduction(c) || budget.Producers >= 5 || e.MassStalled || e.EnergyStalled ||
                 e.ActiveExtractors < math.max(2, budget.Producers + 1 + c.AtlasProfile.ExtraFactoryMineLead) ||
                 e.EnergyGeneration < e.EnergyDemand * .85f) return false;
             float capacity = 0;
@@ -193,10 +212,7 @@ namespace RtsDemo.AI
         {
             var e = c.Observation.Economy;
             if (budget.PowerPending || !budget.HasMiningIncome || budget.Producers == 0 || e.MassStalled) return false;
-            var tier = TechTier.T1;
-            foreach (var actor in c.Allies)
-                if (AtlasFactoryPolicy.Deployed(c, actor) && c.Factory(actor).BaseTier > tier)
-                    tier = c.Factory(actor).BaseTier;
+            var tier = budget.FactoryTier;
             float desired = e.MassGeneration * 4.2f + budget.Upkeep;
             if (e.ActiveExtractors >= 2) desired = math.max(desired, e.EnergyDemand + 24f);
             if (tier == TechTier.T1 && (e.ActiveExtractors >= 3 || budget.Producers >= 2))
@@ -217,37 +233,46 @@ namespace RtsDemo.AI
 
         static FriendlyUnit AssignBuilders(DoctrineContext c, Budget budget, bool shortage)
         {
+            var pendingWalkers = new Dictionary<uint, int>();
             bool surplus = CanExpandProduction(c, budget);
             FriendlyUnit candidate = default;
             bool assignedDefense = false;
             AtlasGreedyMine.BeginDecision(c);
+            // 巨像工地优先让 T3 工程兵加入，避免先到的低阶工程兵占满协助名额。
+            for (int pass = 0; pass < (budget.BuildingColossus ? 2 : 1); pass++)
             foreach (var worker in c.Allies)
             {
+                if (budget.BuildingColossus && (worker.Definition.Identity.UnitId == 169) != (pass == 0)) continue;
                 if (worker.Seat != c.Seat.SeatIndex || worker.IsSite ||
                     !AtlasBuilding.IsEngineer(worker.Definition.Identity.UnitId) ||
                     Active(c, worker, out _) || c.Manager.HasComponent<FactoryEgress>(worker.Entity)) continue;
+                if (AtlasEngineering.ContinueReclaim(c, worker, shortage)) continue;
                 if (!budget.PowerPending && (shortage || !budget.Generator && budget.HasMiningIncome))
                     Construct(c, worker, SelectGeneratorId(c, worker, true));
                 else if (!shortage && budget.Generator && budget.HasMiningIncome && !budget.ProducerPending &&
                     budget.Producers == 0)
                     Construct(c, worker, 108);
+                else if (candidate.Id == 0 && AtlasTechnology.CanConsiderColossus(c, worker))
+                    candidate = worker;
                 else if (!assignedDefense && !shortage && budget.HasMiningIncome && budget.Generator &&
                     budget.Producers > 0 && AtlasResponse.TryDefend(c, worker))
                     assignedDefense = true;
-                else if (candidate.Id == 0 && AtlasTechnology.CanConsiderColossus(c, worker))
-                    candidate = worker;
-                else Expand(c, budget, worker, !shortage && surplus);
+                else Expand(c, budget, worker, !shortage && surplus, pendingWalkers);
             }
             return candidate;
         }
 
-        static void Expand(DoctrineContext c, Budget budget, FriendlyUnit worker, bool surplus)
+        static void Expand(DoctrineContext c, Budget budget, FriendlyUnit worker, bool surplus, Dictionary<uint, int> pendingWalkers)
         {
             if (!budget.NeedsPower && WantsPower(c, budget) &&
                 Construct(c, worker, SelectGeneratorId(c, worker, false))) return;
+            if (AtlasEngineering.TryAssist(c, worker, pendingWalkers)) return;
+            if (budget.HasMiningIncome && budget.Producers > 0 &&
+                AtlasEngineering.TryReclaim(c, worker, nearbyOnly: true)) return;
             if (surplus && budget.Generator && !budget.ProducerPending && budget.Producers > 0 &&
                 TryBuildExtraFactory(c, budget, worker)) return;
-            AtlasGreedyMine.TryBuild(c, worker);
+            if (!AtlasGreedyMine.TryBuild(c, worker))
+                AtlasEngineering.TryReclaim(c, worker, nearbyOnly: false);
         }
 
         static bool TryBuildExtraFactory(DoctrineContext c, Budget budget, FriendlyUnit worker)

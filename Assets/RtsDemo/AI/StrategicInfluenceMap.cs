@@ -1,3 +1,4 @@
+using RtsDemo.Core;
 using RtsDemo.Map;
 using Unity.Mathematics;
 
@@ -5,7 +6,8 @@ namespace RtsDemo.AI
 {
     public sealed partial class StrategicInfluenceMap
     {
-        internal uint PendingFactoryUpgrade;
+        internal uint PendingFactoryUpgrade, PendingFactoryUpgradeSince;
+        internal TechTier PendingFactoryUpgradeTier;
         internal uint FactorySurplusSince;
         internal uint LastAirThreatTick;
         internal readonly System.Collections.Generic.Dictionary<uint, (RtsDemo.Simulation.FactoryModuleKind module, uint tick)> FactoryModuleSwitches = new();

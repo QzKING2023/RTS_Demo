@@ -34,13 +34,16 @@ namespace RtsDemo.Presentation
         public uint FirstFactoryTick, SecondFactoryTick;
         public uint FirstAirModuleTick, FirstNavalModuleTick;
         public uint FirstTier2Tick, FirstTier3Tick;
+        public uint FirstTier2StartTick, FirstTier3StartTick;
         public uint FirstSpecializeTick, FirstColossusTick, FirstDamageTick;
+        public uint FirstLongRangeArtilleryTick, FirstReclaimTick;
         public int FirstDamageQuadrant;
         public int LandBuilt, AirBuilt, SeaSurfaceBuilt, SubmergedBuilt, ExperimentalBuilt;
         public int NavalMobileBuilt, MaxFactories, ExtractorT2Upgrades, ExtractorT3Upgrades;
         public int EngineersLost, ShortModuleFlips;
-        public int Tier2Built, Tier3Built, DefenseBuilt, ShieldBuilt, RetoolCount;
-        public int SettleArtilleryBuilt, SettleArtilleryFired;
+        public int Tier2Built, Tier3Built, DefenseBuilt, ShieldBuilt, Tier3ShieldBuilt, LongRangeArtilleryBuilt, RetoolCount;
+        public int AssistedOrders, FactoryUpgradeAssisted;
+        public int SettleArtilleryBuilt, SettleArtilleryDeployed, SettleArtilleryFired;
         public double MassAcquiredAt180s, MassAcquiredAt360s;
         public int UnitsLostAt180s, UnitsLostAt360s;
         public uint FirstThreeMinesHash, FirstFourOrdersHash, FirstSearchGoalHash;

@@ -81,6 +81,21 @@ namespace RtsDemo.AI
             }
             if (line.ActiveOrderId != 0 || DoctrinePlanning.Active(c, factory, out _)) return false;
 
+            if (!needEngineer && AtlasTechnology.ShouldThrottleProduction(c))
+            {
+                if (c.Observation.Economy.MassStored < 80) return false;
+                foreach (int index in c.Orders.Active)
+                {
+                    var job = orders[index];
+                    if (job.SeatIndex == factory.Seat && job.Kind == WorkKind.Production &&
+                        job.Status == WorkStatus.Active && job.ProducerId != factory.Id &&
+                        c.Allies.Exists(u => u.Id == job.ProducerId && AtlasFactoryPolicy.Deployed(c, u))) return false;
+                }
+                foreach (var pending in commands)
+                    if (pending.TargetUnitId != 0 &&
+                        c.Allies.Exists(u => u.Id == pending.FactorySimId && AtlasFactoryPolicy.Deployed(c, u))) return false;
+            }
+
             int start = cursor.cycle == cycle ? cursor.next : 0;
             for (int offset = 0; offset < cycle.Length; offset++)
             {
