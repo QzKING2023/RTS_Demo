@@ -26,7 +26,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void MainForceContestsNewlySeenDepositWhileScoutKeepsExploring()
+        public void MainForceContestsPublicDepositWhileScoutKeepsExploring()
         {
             var deposit = new int2(10, 12);
             using var world = new CombatTestWorld(new[]
@@ -38,7 +38,7 @@ namespace RtsDemo.Tests
             var start = world.Pose(1).Position;
             Advance(world, 45);
             Assert.That(world.Pose(1).Position.x, Is.GreaterThan(start.x));
-            Assert.That(world.Events.Any(e => e.Objective == AiObjectiveKind.Contest), Is.False);
+            Assert.That(world.Events.Any(e => e.Objective == AiObjectiveKind.Contest), Is.True);
 
             world.Place(world.Units[3], 42, 46); // Bring the deposit into team vision.
             Advance(world, 390);
@@ -345,25 +345,21 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void SearchingWithIncomeDoesNotRevealTheNextDeposit()
+        public void OpeningWithIncomeIncludesUnexploredPublicDeposits()
         {
             var home = new int2(2, 6);
-            var hidden = new int2(14, 12);
+            var remote = new int2(14, 12);
             using var clear = Opening(new[] { home });
-            using var extra = Opening(new[] { home, hidden });
-            for (int tick = 1; tick <= 120; ++tick)
-            {
-                clear.StepAiFull();
-                extra.StepAiFull();
-                Assert.That(extra.Economy[0].MassGeneration, Is.EqualTo(4), $"Tick {tick}");
-                Assert.That(extra.Pose(1).Position, Is.EqualTo(clear.Pose(1).Position), $"Tick {tick}");
-                Assert.That(extra.Manager.GetComponentData<LandOrder>(extra.Units[1]),
-                    Is.EqualTo(clear.Manager.GetComponentData<LandOrder>(clear.Units[1])), $"Tick {tick}");
-            }
-            Assert.That(extra.Economy[0].TotalMassGenerated, Is.EqualTo(16).Within(.001));
-            CollectionAssert.AreEqual(clear.Events, extra.Events);
-            CollectionAssert.AreEqual(clear.Orders.AsNativeArray().ToArray(), extra.Orders.AsNativeArray().ToArray());
-            DepositExpansionTests.CheckMineMarkers(extra, hidden, false);
+            using var extra = Opening(new[] { home, remote });
+            var baseline = new DepositExpansionTests.MineObserver();
+            var added = new DepositExpansionTests.MineObserver();
+            clear.Ai.Registry.Register(baseline);
+            extra.Ai.Registry.Register(added);
+            clear.StepAiFull();
+            extra.StepAiFull();
+            Assert.That(extra.Economy[0].MassGeneration, Is.EqualTo(4));
+            Assert.That(baseline.Candidates, Is.Empty);
+            CollectionAssert.AreEqual(new[] { remote }, added.Candidates.ConvertAll(x => x.cell));
 
             CombatTestWorld Opening(int2[] deposits)
             {
@@ -379,17 +375,15 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void EngineerSearchIgnoresUnseenDepositsAndRestoresIncomeOnDiscovery(
+        public void EngineerUsesPublicDepositsBeforeScoutingAndRestoresIncome(
             [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.Spectator, AtlasOpeningVersion.Reinforcements)]
             AtlasOpeningVersion version)
         {
-            var discovered = new int2(12, 3);
-            AiDoctrineEvent[] actions = null;
-            var trace = Trace(discovered);
-            CollectionAssert.AreEqual(trace, Trace(new int2(6, 10)));
-            CollectionAssert.AreEqual(trace, Trace(null));
+            var first = new int2(12, 3);
+            Assert.That(Trace(first), Is.Not.EqualTo(Trace(new int2(6, 10))));
+            Trace(null);
 
-            List<(float2 position, int2 goal)> Trace(int2? deposit)
+            int2 Trace(int2? deposit)
             {
                 var seat = CombatTestWorld.Funded(0, 2, 3, 101, 106, 108, 109, 109, 109, 109);
                 seat.StartingMass = 35;
@@ -405,25 +399,20 @@ namespace RtsDemo.Tests
                 var observer = new DepositExpansionTests.MineObserver();
                 world.Ai.Registry.Register(observer);
                 world.Manager.AddComponentData(world.Match, new AtlasOpeningPolicy { Version = version });
-                var result = new List<(float2, int2)>();
-                for (int i = 0; i < 120; i++)
-                {
-                    world.StepAiFull();
-                    result.Add((world.Pose(1).Position, world.Manager.GetComponentData<LandOrder>(world.Units[1]).GoalCell));
-                }
+                world.StepAiFull();
+                var goal = world.Manager.GetComponentData<LandOrder>(world.Units[1]).GoalCell;
                 Assert.That(world.Orders.Length, Is.Zero);
-                Assert.That(observer.Candidates, Is.Empty);
-                actions ??= world.Events;
-                CollectionAssert.AreEqual(actions, world.Events);
-                if (version != AtlasOpeningVersion.LegacyC0 && deposit.HasValue)
-                    DepositExpansionTests.CheckMineMarkers(world, deposit.Value, false);
-                if (deposit.HasValue && math.all(deposit.Value == discovered))
+                if (deposit.HasValue)
+                    CollectionAssert.AreEqual(new[] { deposit.Value }, observer.Candidates.ConvertAll(x => x.cell));
+                else
+                    Assert.That(observer.Candidates, Is.Empty);
+                if (deposit.HasValue && math.all(deposit.Value == first))
                 {
                     Advance(world, version == AtlasOpeningVersion.LegacyC0 ? 300 : 1680);
                     Assert.That(world.Economy[0].MassGeneration, Is.EqualTo(4));
                     Assert.That(world.Economy[0].TotalMassGenerated, Is.Positive);
                 }
-                return result;
+                return goal;
             }
         }
     }

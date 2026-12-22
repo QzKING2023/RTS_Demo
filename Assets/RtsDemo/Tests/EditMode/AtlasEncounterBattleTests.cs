@@ -47,13 +47,16 @@ namespace RtsDemo.Tests
                     expected.Add(TickDigest.CaptureBattle(manager, match));
                 }
                 end = game.State;
-                var discoveries = manager.GetBuffer<AiDoctrineEvent>(match, true).AsNativeArray().ToArray()
-                    .Where(e => e.EventKind == AiEventKind.DepositDiscovered).ToArray();
                 using var maps = manager.CreateEntityQuery(typeof(RtsDemo.Map.MapBlueprintSingleton));
-                float cell = maps.GetSingleton<RtsDemo.Map.MapBlueprintSingleton>().Blueprint.Value.CellSize;
+                var blueprint = maps.GetSingleton<RtsDemo.Map.MapBlueprintSingleton>().Blueprint;
+                ref var map = ref blueprint.Value;
+                float cell = map.CellSize;
+                var centers = new float2[map.MassDeposits.Length];
+                for (int i = 0; i < centers.Length; i++)
+                    centers[i] = ((float2)map.MassDeposits[i] + .5f) * cell;
                 foreach (var seat in config.GetAiControlledSeatIndices())
-                    battle.Check(seed, seat, end, live.Seats[seat], activity.LongestUnexplained(seat), discoveries, cell);
-                Assert.That(battle.MineHit, Is.True, "需要有一方在本队已发现的矿区附近造成伤害");
+                    battle.Check(seed, seat, end, live.Seats[seat], activity.LongestUnexplained(seat), centers, cell);
+                Assert.That(battle.MineHit, Is.True, "需要有一方在公开矿区附近造成伤害");
                 Assert.That(battle.Regrouped, Is.True, "需要有一方根据前线变化实际下令重整");
             }
 
@@ -129,7 +132,7 @@ namespace RtsDemo.Tests
             bool Scout(uint id) => roster[id].Role == TacticalRole.ReconSensor;
 
             public void Check(uint seed, byte seat, MatchState end, AtlasSeatTimeline economy,
-                uint idle, AiDoctrineEvent[] deposits, float cell)
+                uint idle, float2[] deposits, float cell)
             {
                 var team = orders.Where(d => d.Seat == seat).ToArray();
                 var firstScout = team.FirstOrDefault(d => d.Task == AtlasTacticalTask.Scout && d.Written && Scout(d.Actor));
@@ -149,8 +152,7 @@ namespace RtsDemo.Tests
                     math.distance(h.Origin, start.Position) >= 2 * cell);
                 attackingWave.TryGetValue(assault.Shot, out int assaultWave);
                 launches.TryGetValue(assault.Shot, out var fired);
-                var mine = hits.FirstOrDefault(h => deposits.Any(m => m.SeatIndex == seat && m.Tick <= launches[h.Shot].Tick &&
-                    math.distance(m.Position, h.Position) <= 5 * cell));
+                var mine = hits.FirstOrDefault(h => deposits.Any(m => math.distance(m, h.Position) <= 5 * cell));
                 MineHit |= mine.Tick > 0;
                 var recall = main.FirstOrDefault(d => d.Task == AtlasTacticalTask.Defend && d.Reason == AtlasTacticalReason.MineThreat);
                 var retreat = main.FirstOrDefault(d => d.Task == AtlasTacticalTask.Regroup);

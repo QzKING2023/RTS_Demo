@@ -22,6 +22,39 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void OpeningMapAndOrdersAreIndependentOfHiddenEnemyAnchor()
+        {
+            using var catalog = DefaultCatalog();
+            var config = MatchLaunchConfig.CreateDefault(1, MapPreset.CanisFjord, 42);
+            var map = config.BuildMap();
+            var original = Observe(70);
+            var moved = Observe(69);
+            CollectionAssert.AreEqual(original.cells, moved.cells);
+            CollectionAssert.AreEqual(original.events, moved.events);
+
+            (List<int2> cells, RtsDemo.AI.AiDoctrineEvent[] events) Observe(int enemyX)
+            {
+                var setup = config.BuildMatchSetup(map, catalog);
+                setup.Seats[1].Anchor = new int2(enemyX, 32);
+                using var world = new CombatTestWorld(map, setup);
+                var cells = new List<int2>();
+                IntelQuery.CollectDeposits(ref world.Map, cells);
+                CollectionAssert.AreEqual(map.MassDeposits.ToArray(), cells);
+                Assert.That(world.Map.PossibleStarts.Length, Is.EqualTo(2));
+                Assert.That(world.Map.PossibleStarts[0].Min, Is.EqualTo(new int2(11, 22)));
+                Assert.That(world.Map.PossibleStarts[0].Max, Is.EqualTo(new int2(18, 32)));
+                Assert.That(world.Map.PossibleStarts[1].Min, Is.EqualTo(new int2(65, 27)));
+                Assert.That(world.Map.PossibleStarts[1].Max, Is.EqualTo(new int2(72, 37)));
+                Assert.That(MapQuery.TryGetElevationTier(ref world.Map, new int2(72, 37), out var tier), Is.True);
+                Assert.That(tier, Is.EqualTo(map[new int2(72, 37)].Tier));
+                world.EnableAi(42, 0);
+                world.Ai.Update();
+                Assert.That(world.Events, Is.Not.Empty);
+                return (cells, world.Events);
+            }
+        }
+
+        [Test]
         public void MatchLaunchConfigSupportsAllCompetitivePresetsAcrossAllTeamScales()
         {
             using var catalog = DefaultCatalog();

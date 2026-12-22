@@ -91,7 +91,27 @@ namespace RtsDemo.Map
             var massCoords = new int2[deposits.Length];
             for (int i = 0; i < deposits.Length; i++)
                 massCoords[i] = deposits[i].Cell;
-            var map = new MapBlueprint(Size, 4f, elevations, Symmetry, cells, massCoords);
+            // Each starting cluster is authored as three consecutive mirrored pairs.
+            // Only the deposit bounds are public, independently of seats and their anchors.
+            var regions = new List<SpawnRegion>();
+            int index = 0;
+            foreach (var deposit in deposits)
+            {
+                if (deposit.Zone != MassZoneKind.Spawn) continue;
+                if (index % 6 < 2)
+                    regions.Add(new SpawnRegion { Min = deposit.Cell, Max = deposit.Cell });
+                else
+                {
+                    int slot = regions.Count - 2 + index % 2;
+                    var bounds = regions[slot];
+                    bounds.Min = math.min(bounds.Min, deposit.Cell);
+                    bounds.Max = math.max(bounds.Max, deposit.Cell);
+                    regions[slot] = bounds;
+                }
+                index++;
+            }
+            if (index % 6 != 0) throw new InvalidOperationException("Incomplete starting deposit cluster.");
+            var map = new MapBlueprint(Size, 4f, elevations, Symmetry, cells, massCoords, regions.ToArray());
             var errors = MapValidator.Validate(map);
             if (errors.Count > 0)
                 throw new InvalidOperationException($"{DisplayName} failed validation: {string.Join("; ", errors)}");

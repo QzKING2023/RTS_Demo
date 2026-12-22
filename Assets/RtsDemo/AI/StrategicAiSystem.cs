@@ -414,17 +414,10 @@ namespace RtsDemo.AI
             o.Contacts.Sort(Contact.CompareObserved);
             c.IndexObservation();
             o.Search=influence.Search(ref c.Map.Value,o.Home,c.SearchSeed);
-            bool atlas = c.AtlasOpening.IsSupported();
-            var history = atlas && EntityManager.HasBuffer<AtlasDepositIntel>(c.Match)
-                ? EntityManager.GetBuffer<AtlasDepositIntel>(c.Match, true) : default;
-            IntelQuery.CollectDeposits(ref c.Map.Value, influence.LastSeenByCell, c.Tick, history,
-                c.Seat.TeamIndex, o.Deposits);
-            // 共享缓冲区按首次发现时间追加，先排序，避免另一队的发现顺序影响本队事件。
+            IntelQuery.CollectDeposits(ref c.Map.Value, o.Deposits);
+            influence.KnownDeposits.Clear();
+            influence.KnownDeposits.UnionWith(o.Deposits);
             o.Deposits.Sort((a,b)=> (math.distancesq((float2)a,o.Home),a.y,a.x).CompareTo((math.distancesq((float2)b,o.Home),b.y,b.x)));
-            if (atlas)
-                foreach (var p in o.Deposits)
-                    if (influence.KnownDeposits.Add(p))
-                        c.Commands.Emit(AiEventKind.DepositDiscovered, pos:c.Center(p));
             o.Deposits.RemoveAll(p => c.DepositOccupied(p) || !c.Large &&
                 (!MapQuery.TryGetElevationTier(ref c.Map.Value, p, out var terrain) || terrain < ElevationTier.Plains));
             if(o.Deposits.Count>0) o.Deposit=o.Deposits[0];

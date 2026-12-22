@@ -120,21 +120,20 @@ namespace RtsDemo.Tests
             {
                 var r = rows[seat.SeatIndex];
                 var e = r.End;
-                uint discovery = 0, arrived = 0, issued = 0;
+                uint arrived = 0, issued = 0;
                 foreach (var action in manager.GetBuffer<AiDoctrineEvent>(match, true))
                 {
                     if (action.SeatIndex != seat.SeatIndex || !action.Position.Equals(r.Site)) continue;
-                    if (action.EventKind == AiEventKind.DepositDiscovered && discovery == 0) discovery = action.Tick;
                     if (action.EventKind == AiEventKind.BuilderArrived && arrived == 0) arrived = action.Tick;
                     if (action.EventKind == AiEventKind.ConstructionOrdered && action.OrderId == r.Order) issued = action.Tick;
                 }
                 if (config.AtlasOpening == AtlasOpeningVersion.Spectator && r.Accepted != 0)
-                    Assert.That(discovery > 0 && discovery <= arrived && arrived <= issued && issued <= r.Accepted,
-                        Is.True, $"Seat {seat.SeatIndex} site={r.Site} discovery={discovery} arrived={arrived} issued={issued} accepted={r.Accepted}");
+                    Assert.That(arrived > 0 && arrived <= issued && issued <= r.Accepted,
+                        Is.True, $"Seat {seat.SeatIndex} site={r.Site} arrived={arrived} issued={issued} accepted={r.Accepted}");
                 var pending = string.Join("+", manager.GetBuffer<WorkOrder>(match, true).AsNativeArray().ToArray()
                     .Where(o => o.SeatIndex == seat.SeatIndex && o.Status is WorkStatus.Active or WorkStatus.Paused)
                     .Select(o => $"{o.UnitId}/{o.Id}/{o.Status}"));
-                TestContext.WriteLine(FormattableString.Invariant($"mine,{config.MapPreset},{config.Seed},{config.AtlasOpening},{team},{seat.SeatIndex},{game.State.Tick},{r.Order},{r.Site.x},{r.Site.y},{discovery},{arrived},{issued},{r.Accepted},{r.Paid},{r.Complete},{r.Income},{r.FirstDamage},{r.FirstHit},{r.FirstLoss},{e.TotalMassGenerated:F3},{e.TotalMassReclaimed:F3},{r.MassSpent:F3},{r.EnergySpent:F3},{e.MassStored:F3},{e.EnergyStored:F3},{pending}"));
+                TestContext.WriteLine(FormattableString.Invariant($"mine,{config.MapPreset},{config.Seed},{config.AtlasOpening},{team},{seat.SeatIndex},{game.State.Tick},{r.Order},{r.Site.x},{r.Site.y},0,{arrived},{issued},{r.Accepted},{r.Paid},{r.Complete},{r.Income},{r.FirstDamage},{r.FirstHit},{r.FirstLoss},{e.TotalMassGenerated:F3},{e.TotalMassReclaimed:F3},{r.MassSpent:F3},{r.EnergySpent:F3},{e.MassStored:F3},{e.EnergyStored:F3},{pending}"));
             }
             return rows;
         }

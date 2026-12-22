@@ -11,29 +11,28 @@ namespace RtsDemo.Tests
     public class AtlasFormalPolicyTests
     {
         [Test]
-        public void OnlyOurBriefSightingBetweenDecisionsReachesTheEngineer()
+        public void PublicDepositsFollowMapOrderWithoutSightOrDiscoveryEvents()
         {
-            var ours = new int2(9, 3);
-            var theirs = new int2(10, 5);
+            var far = new int2(24, 5);
+            var near = new int2(9, 3);
             using var world = new CombatTestWorld(new[]
             {
                 CombatTestWorld.Funded(0, 2, 3, 175, 106),
-                CombatTestWorld.Funded(4, 13, 3, 175)
-            }, deposits: new[] { theirs, ours });
-            var known = world.Manager.GetBuffer<AtlasDepositIntel>(world.Match);
-            known.Add(new AtlasDepositIntel { Cell = theirs, TeamMask = 2 });
-            known.Add(new AtlasDepositIntel { Cell = ours, TeamMask = 1 });
-            world.EnableAi(17, 0);
-            world.Ai.Update();
+                CombatTestWorld.Funded(4, 33, 3, 175)
+            }, width: 40, deposits: new[] { far, near, far });
+            var cells = new System.Collections.Generic.List<int2>();
+            IntelQuery.CollectDeposits(ref world.Map, cells);
+            CollectionAssert.AreEqual(new[] { far, near }, cells);
+            Assert.That(world.Map.PossibleStarts.Length, Is.Zero);
 
-            int discoveries = 0;
+            world.EnableAi(17, 0);
+            var observer = new DepositExpansionTests.MineObserver();
+            world.Ai.Registry.Register(observer);
+            world.Ai.Update();
+            CollectionAssert.AreEqual(new[] { near, far }, observer.Candidates.ConvertAll(x => x.cell));
+            Assert.That(observer.VisibleDeposits, Does.Not.Contain(far));
             foreach (var decision in world.Events)
-            {
-                if (decision.EventKind != AiEventKind.DepositDiscovered) continue;
-                Assert.That(decision.TargetCell, Is.EqualTo(ours));
-                discoveries++;
-            }
-            Assert.That(discoveries, Is.EqualTo(1));
+                Assert.That(decision.EventKind, Is.Not.EqualTo(AiEventKind.DepositDiscovered));
         }
 
         [Test]

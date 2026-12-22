@@ -60,10 +60,17 @@ namespace RtsDemo.Map
         };
     }
 
+    public struct SpawnRegion
+    {
+        public int2 Min, Max;
+    }
+
     public sealed class MapBlueprint
     {
         private readonly MapCell[] cells;
         private readonly int2[] deposits;
+        private readonly SpawnRegion[] possibleStarts;
+        public ReadOnlySpan<SpawnRegion> PossibleStarts => possibleStarts;
 
         public int2 Size { get; }
         public float CellSize { get; }
@@ -80,8 +87,9 @@ namespace RtsDemo.Map
                 symmetry, cells, deposits) { }
 
         public MapBlueprint(int2 size, float cellSize, MapElevations elevations, MapSymmetry symmetry,
-            MapCell[] cells, int2[] deposits)
+            MapCell[] cells, int2[] deposits, SpawnRegion[] possibleStarts = null)
         {
+            this.possibleStarts = possibleStarts == null ? Array.Empty<SpawnRegion>() : (SpawnRegion[])possibleStarts.Clone();
             Size = size;
             CellSize = cellSize;
             Elevations = elevations;

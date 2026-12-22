@@ -239,7 +239,7 @@ namespace RtsDemo.Tests
             world.StepAiFull();
 
             var events = world.Events;
-            Assert.That(events.Any(e => e.EventKind == AiEventKind.DepositDiscovered && e.TargetCell.Equals(site)), Is.True);
+            Assert.That(events.Any(e => e.EventKind == AiEventKind.DepositDiscovered), Is.False);
             Assert.That(world.Orders.Length, Is.Zero);
             Assert.That(world.Economy[0].MassStored, Is.EqualTo(34));
             bool legal = !occupied && !cutOff;

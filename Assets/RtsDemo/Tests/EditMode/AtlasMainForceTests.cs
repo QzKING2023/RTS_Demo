@@ -101,10 +101,7 @@ namespace RtsDemo.Tests
                     TestContext.WriteLine($"第 {game.State.Tick} 刻，成员 {loss.SimId} 在 {loss.Position} 阵亡。");
             }
 
-            var discovery = game.Events.FirstOrDefault(e => e.EventKind == AiEventKind.DepositDiscovered &&
-                e.SeatIndex == 0 && math.all(e.TargetCell == mine));
-            TestContext.WriteLine($"侦察从第 {search} 刻开始，雷达第 {signal} 刻，目视第 {visual} 刻，" +
-                $"发现矿点 {mine} 的时刻为 {discovery.Tick}。");
+            TestContext.WriteLine($"侦察从第 {search} 刻开始，雷达第 {signal} 刻，目视第 {visual} 刻。");
             foreach (var s in shots.Take(6))
                 TestContext.WriteLine($"第 {s.Tick} 刻，炮弹 {s.Shot} 的记录为 {s.Kind}，成员 {s.Source} 从 {s.Origin} " +
                     $"向 {s.Target} 所在的 {s.Position} 射击，实际扣血 {s.Damage}。");
@@ -112,11 +109,10 @@ namespace RtsDemo.Tests
             Assert.That(search, Is.Positive);
             Assert.That(signal, Is.GreaterThan(search));
             Assert.That(visual, Is.GreaterThan(signal));
-            Assert.That(discovery.Tick, Is.Positive);
             CollectionAssert.AreEquivalent(new uint[] { 2, 3 }, first.Select(x => x.Actor));
             Assert.That(first.Select(d => d.Choice.Wave).Distinct().Count(), Is.EqualTo(1));
             Assert.That(first[0].Choice.Wave, Is.Positive);
-            Assert.That(first[0].Tick, Is.GreaterThanOrEqualTo(discovery.Tick));
+            Assert.That(first[0].Tick, Is.Positive);
             var waiting = previous.Values.Where(d => d.Task == AtlasTacticalTask.Assemble &&
                 d.Reason == AtlasTacticalReason.WaitingForArrival).ToArray();
             Assert.That(waiting.Count(d => math.all((int2)math.floor(d.Position / game.Map.CellSize) == d.Goal)),

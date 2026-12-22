@@ -45,7 +45,7 @@ namespace RtsDemo.Tests
                 CollectionAssert.AreEqual(live, Rows("batch"));
                 Assert.That(Rows("candidate").Last(), Is.EqualTo("end,600,False,-1"));
                 Assert.That(Rows("summary").Skip(1).Count(), Is.EqualTo(4));
-                Assert.That(Rows("actions").Any(s => s.Contains(",DepositDiscovered,")), Is.True);
+                Assert.That(Rows("actions").Any(s => s.Contains(",DepositDiscovered,")), Is.False);
                 var active = Rows("activeOptions").Skip(1).Select(s => s.Split(',')).ToArray();
                 Assert.That(active.Any(o => o[6] == "Keep" && o[10] == "ChangeProduct" && o[14] == "None"), Is.True);
                 Assert.That(active.Any(o => o[10] == "Upgrade" && o[14] == "Occupied"), Is.True);

@@ -99,13 +99,13 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void EngineerScoutsWithoutHiddenDepositKnowledgeAndStartsMiningWithCoreIncome()
+        public void EngineerRespondsToPublicDepositChangesAndStartsMiningWithCoreIncome()
         {
             using var world = Opening(8);
-            using var hiddenElsewhere = Opening(9);
-            var goal = Scout(world);
-            var otherGoal = Scout(hiddenElsewhere);
-            Assert.That(otherGoal, Is.EqualTo(goal), "移动尚未发现的矿点不能改变侦察路线");
+            using var elsewhere = Opening(9);
+            var goal = Approach(world);
+            var otherGoal = Approach(elsewhere);
+            Assert.That(otherGoal, Is.Not.EqualTo(goal));
 
             // 现场看到矿心时，库存不足以一次付清。普通核心在六秒施工期间还会产出 6 物质和 24 能量。
             world.StepEconomy(14);
@@ -127,13 +127,13 @@ namespace RtsDemo.Tests
             new(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 106),
                 CombatTestWorld.Funded(4, 13, 3, 175) }, deposits: new[] { new int2(x, 3) });
 
-        static int2 Scout(CombatTestWorld world)
+        static int2 Approach(CombatTestWorld world)
         {
             world.EnableAi(17, 0);
             world.StepAiFull();
             Assert.That(world.Orders.Length, Is.Zero);
             Assert.That(world.Events.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned &&
-                e.ActorSimId == 2 && e.Objective == AiObjectiveKind.Scout), Is.True);
+                e.ActorSimId == 2 && e.Objective == AiObjectiveKind.Contest), Is.True);
             return world.Manager.GetComponentData<LandOrder>(world.Units[1]).GoalCell;
         }
     }

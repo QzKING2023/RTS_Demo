@@ -23,7 +23,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void OriginalMapKeepsTheMineFundedBeforeAndAfterDiscovery(
+        public void OriginalMapOffersDepositsImmediatelyAndReservesFundsUntilConstruction(
             [Values(AtlasOpeningVersion.LegacyC0, AtlasOpeningVersion.BudgetOnly)] AtlasOpeningVersion version)
         {
             var config = AtlasOpeningFixture.Config(2, 42, version);
@@ -32,7 +32,8 @@ namespace RtsDemo.Tests
             game.Manager.World.GetExistingSystemManaged<StrategicAiSystem>().Registry.Register(observer);
             var spent = new double[8];
             bool legacy = version == AtlasOpeningVersion.LegacyC0;
-            bool buildingPower = false, tankStarted = false, travelling = false;
+            bool travelling = false;
+            var committed = new bool[8];
             for (int i = 0; i < 480; i++)
             {
                 game.Step();
@@ -46,14 +47,11 @@ namespace RtsDemo.Tests
                     foreach (var order in game.Manager.GetBuffer<WorkOrder>(game.Match))
                     {
                         if (order.SeatIndex != seat || order.Status > WorkStatus.Paused) continue;
-                        if (seat == 5 && tick == observer.Seen[seat] && order.UnitId == 109 && order.Progress > 0)
-                            buildingPower = true;
-                        if (seat == 0 && observer.Seen[seat] == 0 && order.UnitId == 111 && order.Progress > 0)
-                            tankStarted = true;
+                        if (order.UnitId == 107) committed[seat] = true;
                         // All C0 orders in this opening cost 35 mass and 120 energy.
                         unpaid += new float2(35 - order.InvestedMass, 120 - order.InvestedEnergy);
                     }
-                    if (legacy) continue;
+                    if (legacy || committed[seat]) continue;
                     string label = $"{config.MapPreset} seed=42 {version} seat={seat} tick={tick} " +
                         $"spent={spent[seat]} stored={e.MassStored}/{e.EnergyStored} unpaid={unpaid}";
                     Assert.That(spent[seat] + e.MassStored, Is.EqualTo(210).Within(.002), label);
@@ -65,10 +63,8 @@ namespace RtsDemo.Tests
                 if (action.SeatIndex == 5 && action.Tick >= observer.Seen[5] &&
                     action.EventKind == AiEventKind.ObjectiveAssigned && action.Objective == AiObjectiveKind.Contest)
                     travelling = true;
-            Assert.That(observer.Seen[5], Is.EqualTo(361));
-            Assert.That(observer.Seen[0], Is.EqualTo(391));
-            Assert.That(buildingPower, Is.True);
-            Assert.That(tankStarted, Is.EqualTo(legacy));
+            Assert.That(observer.Seen[5], Is.EqualTo(1));
+            Assert.That(observer.Seen[0], Is.EqualTo(1));
             if (!legacy) Assert.That(travelling, Is.True);
         }
 

@@ -7,7 +7,6 @@ namespace RtsDemo.AI
     {
         readonly int2 size;
         readonly uint[] lastSeen;
-        internal System.ReadOnlySpan<uint> LastSeenByCell => lastSeen;
         public readonly int[] Friendly, Threat;
         public StrategicInfluenceMap(int2 size)
         {

@@ -110,9 +110,14 @@ namespace RtsDemo.Tests
             readonly AtlasFactionDoctrine atlas = new();
             public Faction Faction => Faction.Atlas;
             public readonly List<(uint tick, int2 cell)> Candidates = new();
+            public readonly List<int2> VisibleDeposits = new();
             public void Apply(in StrategicPlan plan, DoctrineContext context)
             {
-                foreach (var cell in context.Observation.Deposits) Candidates.Add((context.Tick, cell));
+                foreach (var cell in context.Observation.Deposits)
+                {
+                    Candidates.Add((context.Tick, cell));
+                    if (context.Observation.Influence.Visible(cell, context.Tick)) VisibleDeposits.Add(cell);
+                }
                 atlas.Apply(plan, context);
             }
         }
@@ -177,7 +182,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AtlasSearchFindsAnUnknownDepositAndStartsConstructionWithFunding(
+        public void AtlasTravelsToAPublicDepositAndStartsConstructionWithFunding(
             [Values(AtlasOpeningVersion.SearchOnly, AtlasOpeningVersion.Reinforcements, AtlasOpeningVersion.Encounters)] AtlasOpeningVersion version)
         {
             var mine = new int2(3, 7);
@@ -193,11 +198,9 @@ namespace RtsDemo.Tests
             w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
             for (int tick = 0; tick < 1200 && w.Economy[0].TotalMassGenerated == 0; tick++) w.StepAiFull();
             var timeline = w.Events.Where(e => math.all(e.Position == Center(mine))).ToArray();
-            var discovered = timeline.Single(e => e.EventKind == AiEventKind.DepositDiscovered);
+            Assert.That(timeline.Any(e => e.EventKind == AiEventKind.DepositDiscovered), Is.False);
             var arrived = timeline.First(e => e.EventKind == AiEventKind.BuilderArrived);
             var issued = timeline.First(e => e.EventKind == AiEventKind.ConstructionOrdered);
-            Assert.That(discovered.Tick, Is.GreaterThan(1));
-            Assert.That(discovered.Sequence, Is.LessThan(arrived.Sequence));
             Assert.That(arrived.Sequence, Is.LessThan(issued.Sequence));
             Assert.That(issued.ActorSimId, Is.EqualTo(arrived.ActorSimId));
             Assert.That(w.Economy[0].TotalMassGenerated, Is.Positive);

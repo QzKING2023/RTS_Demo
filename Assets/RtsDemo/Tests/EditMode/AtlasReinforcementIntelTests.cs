@@ -15,7 +15,7 @@ namespace RtsDemo.Tests
         readonly AtlasOpeningVersion opening;
         public AtlasReinforcementIntelTests(AtlasOpeningVersion opening) => this.opening = opening;
 
-        public enum PrivateFact { UnexploredDeposit, LostOccupation, TeammateExit }
+        public enum PrivateFact { HiddenGarrison, LostOccupation, TeammateExit }
 
         [Test]
         public void UnobservedChangesPreserveFactoryOptionsRankingAndExecution([Values] PrivateFact change)
@@ -32,13 +32,14 @@ namespace RtsDemo.Tests
             (AiDoctrineEvent[] events, AtlasSeatTimeline seat) Inspect(bool alter)
             {
                 var known = new int2(3, 7);
-                var unknown = alter && change == PrivateFact.UnexploredDeposit ? new int2(26, 11) : new int2(24, 5);
+                var remote = new int2(24, 5);
                 using var game = new CombatTestWorld(new[]
                 {
                     CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109, 108),
                     CombatTestWorld.Funded(1, 14, 7, 101, 108), CombatTestWorld.Funded(4, 34, 7),
                     CombatTestWorld.Funded(5, 34, 12, 101, 109)
-                }, 40, 16, deposits: new[] { known, unknown }, configure: u => u.Combat.RadarRange = 0);
+                }, 40, 16, deposits: new[] { known, remote }, configure: u => u.Combat.RadarRange = 0);
+                if (alter && change == PrivateFact.HiddenGarrison) game.Place(game.Units.Last(), 98, 22);
                 game.Place(game.Units[1], 30, 30);
                 game.Place(game.Units[2], 14, 34);
                 game.Place(game.Units[5], 46, 30);
@@ -67,7 +68,7 @@ namespace RtsDemo.Tests
                 }
                 Assert.That(game.Manager.GetComponentData<TeamIntel>(game.Units.Last()).Team0.Mask, Is.EqualTo(IntelMask.None));
                 DepositExpansionTests.CheckMineMarkers(game, known, true);
-                DepositExpansionTests.CheckMineMarkers(game, unknown, false);
+                DepositExpansionTests.CheckMineMarkers(game, remote, true);
                 return (game.Events, observer.Seats[0]);
             }
         }
