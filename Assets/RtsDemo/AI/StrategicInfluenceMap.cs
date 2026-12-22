@@ -5,6 +5,10 @@ namespace RtsDemo.AI
 {
     public sealed partial class StrategicInfluenceMap
     {
+        internal uint PendingFactoryUpgrade;
+        internal uint FactorySurplusSince;
+        internal uint LastAirThreatTick;
+        internal readonly System.Collections.Generic.Dictionary<uint, (RtsDemo.Simulation.FactoryModuleKind module, uint tick)> FactoryModuleSwitches = new();
         readonly int2 size;
         readonly uint[] lastSeen;
         public readonly int[] Friendly, Threat;

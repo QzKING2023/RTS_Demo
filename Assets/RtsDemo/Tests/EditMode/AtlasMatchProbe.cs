@@ -75,11 +75,13 @@ namespace RtsDemo.Tests
                 var config = Setup(plan[0], uint.Parse(plan[1]), plan[3 + i]);
                 var file = Path.Combine(root, i == 0 ? "baseline.csv" : "candidate.csv");
                 using var writer = new StreamWriter(File.Open(file, FileMode.CreateNew));
-                Observe(config, limit, writer, null);
+                using var buildings = new StreamWriter(File.Open(Path.ChangeExtension(file, "buildings.csv"), FileMode.CreateNew));
+                buildings.WriteLine("tick,seat,id,unit,tier,module");
+                Observe(config, limit, writer, null, buildings);
             }
         }
 
-        static void Observe(MatchLaunchConfig config, int limit, TextWriter output, List<TickDigest> digest)
+        static void Observe(MatchLaunchConfig config, int limit, TextWriter output, List<TickDigest> digest, TextWriter buildings = null)
         {
             using var game = new SpectatorEntryFixture(config);
             var manager = game.Manager;
@@ -92,6 +94,7 @@ namespace RtsDemo.Tests
             var catalog = catalogs.GetSingleton<UnitCatalogSingleton>().Catalog;
             using var units = manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity), typeof(UnitSeatTeam));
             var seen = new HashSet<uint>();
+            var levels = new Dictionary<uint, (TechTier tier, FactoryModuleKind module)>();
             uint nextId = 0;
             output.WriteLine(Invariant($"config,{config.MapPreset},{config.Seed},{limit},{size:R},{config.AtlasOpening}"));
             foreach (var seat in config.Seats.Where(s => s.Enabled))
@@ -100,6 +103,33 @@ namespace RtsDemo.Tests
             {
                 var state = game.State;
                 var tick = state.Tick;
+                // 旁路记录已完工提取器和母厂的状态变化，精度为半秒。
+                if (buildings != null && (tick % 15 == 0 || state.Finished || tick == limit))
+                {
+                    using var snapshot = units.ToEntityArray(Allocator.Temp);
+                    foreach (var entity in snapshot)
+                    {
+                        var unit = manager.GetComponentData<UnitIdentity>(entity);
+                        if (unit.UnitId != 107 && unit.UnitId != 108 || manager.HasComponent<Wreckage>(entity) ||
+                            !manager.HasComponent<AtlasBuilding>(entity)) continue;
+                        var building = manager.GetComponentData<AtlasBuilding>(entity);
+                        if (building.IsSite || !building.IsDeployed) continue;
+                        uint id = manager.GetComponentData<SimId>(entity).Value;
+                        var tier = unit.Tier;
+                        FactoryModuleKind module = default;
+                        if (unit.UnitId == 108)
+                        {
+                            if (!manager.HasComponent<UniversalFactoryState>(entity)) continue;
+                            var factory = manager.GetComponentData<UniversalFactoryState>(entity);
+                            tier = factory.BaseTier;
+                            module = factory.ActiveModule;
+                        }
+                        if (levels.TryGetValue(id, out var last) && last == (tier, module)) continue;
+                        levels[id] = (tier, module);
+                        var owner = manager.GetComponentData<UnitSeatTeam>(entity);
+                        buildings.WriteLine($"{tick},{owner.SeatIndex},{id},{unit.UnitId},{tier},{(unit.UnitId == 108 ? module.ToString() : "")}");
+                    }
+                }
                 if (tick == 0 || state.NextSimId != nextId)
                 {
                     nextId = state.NextSimId;

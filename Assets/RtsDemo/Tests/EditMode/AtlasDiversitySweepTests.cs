@@ -136,6 +136,38 @@ namespace RtsDemo.Tests
             }
         }
 
+        [Test]
+        public void ShallowWaterStructureDoesNotCountAsNavalMobile()
+        {
+            var config = Duel(AtlasProfileMode.Seeded);
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                using var runner = BatchMatchRunner.Start(new BatchMatchRequest(config, 1, maxTicks: 15), path);
+                runner.TickCompleted += (manager, match) =>
+                {
+                    if (runner.CurrentTick != 14) return;
+                    var ledger = manager.GetBuffer<SeatLedger>(match);
+                    for (int i = 0; i < ledger.Length; i++)
+                    {
+                        if (ledger[i].SeatIndex != 0) continue;
+                        var row = ledger[i];
+                        row.SeaSurface.Built++;
+                        ledger[i] = row;
+                    }
+                };
+                Finish(runner);
+                var macro = Array.Find(runner.Ledger.Records[0].Seats, seat => seat.SeatIndex == 0).Macro;
+                Assert.That(macro.SeaSurfaceBuilt, Is.GreaterThanOrEqualTo(1));
+                Assert.That(macro.NavalMobileBuilt, Is.Zero);
+                Assert.That(macro.FirstNavalModuleTick, Is.Zero);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [Test, Timeout(1500000)]
         public void RunDiversitySweep()
         {

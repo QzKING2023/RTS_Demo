@@ -899,7 +899,9 @@ namespace RtsDemo.AI
                 // 靠岸时尽量仍能生产地面部队。纯水域保留海空生产的备用厂址。
                 if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, product.Identity.UnitId, site))
                 {
-                    if (score < fallback) { fallback = score; alternative = site; }
+                    if (score < fallback && (AtlasFactoryPolicy.HasAirExit(c, product.Identity.UnitId, site) ||
+                        c.Budget.Producers > 0 && AtlasFactoryPolicy.HasNavalExit(c, product.Identity.UnitId, site)))
+                    { fallback = score; alternative = site; }
                     continue;
                 }
                 best = score;

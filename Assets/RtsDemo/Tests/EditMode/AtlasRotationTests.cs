@@ -166,7 +166,7 @@ namespace RtsDemo.Tests
             world.Manager.AddComponentData(world.Match, new AtlasProfilePolicy { DefaultMode = AtlasProfileMode.Standard });
             world.Ai.Registry.Register(new FactoryOnly());
 
-            foreach (var (landProduct, airProduct) in new[] { (111, 105), (113, 128), (111, 105) })
+            foreach (var (landProduct, airProduct) in new[] { (111, 128), (113, 105), (111, 128), (124, 130) })
             {
                 world.Ai.Update();
                 var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);

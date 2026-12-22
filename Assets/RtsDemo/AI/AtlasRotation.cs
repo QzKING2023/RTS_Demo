@@ -30,7 +30,7 @@ namespace RtsDemo.AI
 
         static readonly ushort[][] Air =
         {
-            new ushort[] { 105, 128, 105, 130 },
+            new ushort[] { 128, 105, 128, 130 },
             new ushort[] { 131, 132, 131, 135 },
             new ushort[] { 137, 138, 137, 139 }
         };
@@ -42,10 +42,11 @@ namespace RtsDemo.AI
             new ushort[] { 142, 120, 142, 119, 142, 144 }
         };
 
-        public static bool TryProduce(DoctrineContext c, FriendlyUnit factory, bool needEngineer)
+        public static bool TryProduce(DoctrineContext c, FriendlyUnit factory, bool needEngineer, ushort forcedEngineerId = 0)
         {
-            if (factory.Seat != c.Seat.SeatIndex || factory.IsSite || !factory.Definition.Identity.IsUniversalFactory ||
-                !c.Manager.GetComponentData<AtlasBuilding>(factory.Entity).IsDeployed) return false;
+            if (!AtlasFactoryPolicy.Deployed(c, factory)) return false;
+            needEngineer |= forcedEngineerId != 0;
+            if (!needEngineer && c.Observation.Influence.PendingFactoryUpgrade == factory.Id) return false;
             var line = c.Factory(factory);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             foreach (var pending in commands)
@@ -84,7 +85,8 @@ namespace RtsDemo.AI
             for (int offset = 0; offset < cycle.Length; offset++)
             {
                 int index = (start + offset) % cycle.Length;
-                ushort id = needEngineer ? (ushort)106 : cycle[index];
+                ushort id = forcedEngineerId != 0 ? forcedEngineerId : !needEngineer ? cycle[index] :
+                    (ushort)(line.BaseTier == TechTier.T3 ? 169 : line.BaseTier == TechTier.T2 ? 168 : 106);
                 if (!c.Catalog.Value.TryGetById(id, out var product) || !AtlasFactoryPolicy.CanLaunch(c, factory, product))
                 {
                     if (needEngineer) return false;

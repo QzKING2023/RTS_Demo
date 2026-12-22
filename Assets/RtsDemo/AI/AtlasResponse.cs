@@ -9,27 +9,51 @@ namespace RtsDemo.AI
 {
     internal static class AtlasResponse
     {
-        public static void Run(DoctrineContext c, HashSet<uint> busy)
+        public static void Run(DoctrineContext c, HashSet<uint> busy, bool canRespond)
         {
-            bool air = false, submerged = false, ground = false;
+            var memory = c.Observation.Influence;
+            bool hasAir = false, hasLand = false;
+            int defenders = 0;
+            foreach (var unit in c.Allies)
+            {
+                if (unit.Seat != c.Seat.SeatIndex || unit.IsSite || unit.Health <= 0) continue;
+                if (unit.Definition.Identity.Role == TacticalRole.AAInterceptor) defenders++;
+                if (!AtlasFactoryPolicy.Deployed(c, unit)) continue;
+                var line = c.Factory(unit);
+                hasAir |= line.ActiveModule == FactoryModuleKind.Air;
+                hasLand |= line.ActiveModule == FactoryModuleKind.Land;
+                bool known = memory.FactoryModuleSwitches.TryGetValue(unit.Id, out var last);
+                if (!known || last.module != line.ActiveModule || line.Retooling)
+                    memory.FactoryModuleSwitches[unit.Id] = (line.ActiveModule,
+                        known || line.Retooling ? c.Tick : line.LastHotSwapTick);
+            }
+
+            bool air = false, submerged = false, ground = false, localGround = false;
             foreach (var contact in c.Observation.Contacts)
             {
                 if ((contact.Echo.Mask & IntelMask.Optical) == 0 || contact.Structure) continue;
                 air |= contact.Domain == CombatDomain.Air;
                 submerged |= contact.Domain == CombatDomain.Submerged;
-                ground |= contact.Domain == CombatDomain.Land;
+                if (contact.Domain != CombatDomain.Land) continue;
+                ground = true;
+                if (!hasLand && !localGround)
+                    localGround = c.Allies.Exists(u => u.Seat == c.Seat.SeatIndex && !u.IsSite &&
+                        (u.Definition.Identity.IsCommandCore || u.Definition.Identity.IsUniversalFactory) && Nearby(contact, u));
             }
-            if (!air && !ground && !submerged) return;
+            if (air) memory.LastAirThreatTick = c.Tick;
+            if (!canRespond || !air && !ground && !submerged) return;
             Specialize(c, busy);
-            // 留一条应对产线即可，避免同一架敌机让所有母厂逐轮停产改装。
-            if (air) SwitchLine(c, busy, FactoryModuleKind.Air);
+            if (air)
+            {
+                if (!hasAir && defenders < 2) SwitchLine(c, busy, FactoryModuleKind.Air);
+            }
             else if (submerged)
             {
                 if (!SwitchLine(c, busy, FactoryModuleKind.Naval))
                     SwitchLine(c, busy, FactoryModuleKind.Air, torpedo: true);
             }
-            else SwitchLine(c, busy, FactoryModuleKind.Land);
-            TrainShieldBuilder(c, busy);
+            else if (!hasLand && localGround && c.Tick - memory.LastAirThreatTick >= 15 * MatchState.TickRate)
+                SwitchLine(c, busy, FactoryModuleKind.Land);
         }
 
         static bool Occupied(DoctrineContext c, FriendlyUnit actor)
@@ -66,9 +90,7 @@ namespace RtsDemo.AI
             UnitDefinitionBlob product = default;
             foreach (var factory in c.Allies)
             {
-                if (factory.Seat != c.Seat.SeatIndex || factory.IsSite ||
-                    !factory.Definition.Identity.IsUniversalFactory ||
-                    !c.Manager.GetComponentData<AtlasBuilding>(factory.Entity).IsDeployed) continue;
+                if (!AtlasFactoryPolicy.Deployed(c, factory)) continue;
                 var line = c.Factory(factory);
                 if (torpedo && line.BaseTier < TechTier.T2) continue;
                 if (line.Retooling)
@@ -77,8 +99,9 @@ namespace RtsDemo.AI
                     continue;
                 }
                 if (!torpedo && line.ActiveModule == module) return true;
-                if (busy.Contains(factory.Id) || Occupied(c, factory) || line.LastHotSwapTick != 0 &&
-                    c.Tick - line.LastHotSwapTick < 15 * MatchState.TickRate) continue;
+                c.Observation.Influence.FactoryModuleSwitches.TryGetValue(factory.Id, out var last);
+                if (busy.Contains(factory.Id) || Occupied(c, factory) ||
+                    last.tick != 0 && c.Tick - last.tick < 35 * MatchState.TickRate) continue;
                 ushort id = Counter(module, line.BaseTier, torpedo);
                 if (!c.Catalog.Value.TryGetById(id, out var def) || !AtlasFactoryPolicy.CanLaunch(c, factory, def))
                     continue;
@@ -96,6 +119,7 @@ namespace RtsDemo.AI
             if (choice.Id == 0) return false;
             if (!Site(c, choice, product, out var exit)) exit = choice.Pose.Position;
             c.Commands.Retool(choice, product, exit);
+            c.Observation.Influence.FactoryModuleSwitches[choice.Id] = (c.Factory(choice).ActiveModule, c.Tick);
             busy.Add(choice.Id);
             return true;
         }
@@ -106,8 +130,14 @@ namespace RtsDemo.AI
 
         static void Specialize(DoctrineContext c, HashSet<uint> busy)
         {
-            if (!c.Budget.HasMiningIncome || !c.Budget.Generator || c.Budget.Producers == 0) return;
             var economy = c.Observation.Economy;
+            var profile = c.AtlasProfile;
+            bool prefersRadar = profile.Archetype == AtlasProfileMode.Defense ||
+                !profile.SeededFactories && profile.Archetype == AtlasProfileMode.Standard ||
+                (profile.SearchOrderSeed & 1u) != 0;
+            bool radar = prefersRadar && c.Budget.Generator && c.Budget.Producers >= 2 &&
+                economy.ActiveExtractors >= profile.RadarCoreMinExtractors &&
+                economy.EnergyGeneration >= economy.EnergyDemand + 24f;
             foreach (var core in c.Allies)
             {
                 if (core.Seat != c.Seat.SeatIndex || core.IsSite || core.Definition.Identity.UnitId != 175 ||
@@ -115,13 +145,11 @@ namespace RtsDemo.AI
                 var building = c.Manager.GetComponentData<AtlasBuilding>(core.Entity);
                 if (!building.IsDeployed || building.CoreForm != AtlasCoreForm.Ordinary) continue;
                 bool danger = c.Observation.Contacts.Exists(t => Nearby(t, core));
-                if (!danger && (economy.ActiveExtractors < c.AtlasProfile.RadarCoreMinExtractors || economy.MassGeneration <= economy.MassDemand ||
-                    !c.Observation.Contacts.Exists(t => (t.Echo.Mask & IntelMask.Optical) != 0 &&
-                        !t.Structure && t.Domain != CombatDomain.Submerged))) continue;
+                if (!danger && !radar) continue;
                 var form = danger ? AtlasCoreForm.Fortress : AtlasCoreForm.Radar;
                 var tier = core.Definition.Identity.Tier;
-                float supply = economy.EnergyGeneration - AtlasBuilding.CoreGeneration(tier).y;
-                if (supply < economy.EnergyDemand + AtlasBuilding.CoreUpkeep(form, tier)) continue;
+                if (!danger && economy.EnergyGeneration - AtlasBuilding.CoreGeneration(tier).y <
+                    economy.EnergyDemand + AtlasBuilding.CoreUpkeep(form, tier)) continue;
                 c.Commands.Work(core, WorkKind.CoreSpecialization, core.Definition, core.Pose.Position,
                     specialization: form);
                 if (c.Assignment(core).OrderId == 0) continue;
@@ -132,28 +160,6 @@ namespace RtsDemo.AI
 
         static bool CanPower(DoctrineContext c, UnitDefinitionBlob def) =>
             c.Observation.Economy.EnergyGeneration >= c.Observation.Economy.EnergyDemand + def.Economy.EnergyUpkeep;
-
-        static void TrainShieldBuilder(DoctrineContext c, HashSet<uint> busy)
-        {
-            if (c.Budget.Shield || Has(c, 168) || Has(c, 169) || !c.Budget.HasMiningIncome ||
-                !c.Catalog.Value.TryGetById(166, out var shield) || !CanPower(c, shield) ||
-                !c.Catalog.Value.TryGetById(168, out var worker)) return;
-            foreach (var factory in c.Allies)
-            {
-                if (factory.Seat != c.Seat.SeatIndex || factory.IsSite || busy.Contains(factory.Id) ||
-                    !factory.Definition.Identity.IsUniversalFactory ||
-                    !c.Manager.GetComponentData<AtlasBuilding>(factory.Entity).IsDeployed ||
-                    Active(c, factory, out _) || Occupied(c, factory)) continue;
-                var line = c.Factory(factory);
-                if (line.BaseTier < TechTier.T2 || line.ActiveOrderId != 0 || line.Retooling ||
-                    !AtlasFactoryPolicy.CanLaunch(c, factory, worker) ||
-                    !c.Observation.Contacts.Exists(t => Nearby(t, factory))) continue;
-                if (!Site(c, factory, worker, out var exit)) exit = factory.Pose.Position;
-                c.Commands.Retool(factory, worker, exit);
-                busy.Add(factory.Id);
-                return;
-            }
-        }
 
         public static bool TryDefend(DoctrineContext c, FriendlyUnit worker)
         {

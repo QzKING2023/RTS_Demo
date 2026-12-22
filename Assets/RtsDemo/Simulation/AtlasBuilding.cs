@@ -140,6 +140,7 @@ namespace RtsDemo.Simulation
                     }
                     return true;
                 case 107:
+                    // T1、T2 提取器的建造算力分别为 2、6，升级期间停采 30、60 秒。
                     mass = second ? 200 : 1200;
                     energy = second ? 720 : 4320;
                     work = second ? 60 : 360;

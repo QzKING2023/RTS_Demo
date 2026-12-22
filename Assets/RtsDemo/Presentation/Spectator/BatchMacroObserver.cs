@@ -16,8 +16,10 @@ namespace RtsDemo.Presentation
         {
             public BatchSeatMacroFingerprint Data = new() { FirstDamageQuadrant = -1 };
             public readonly HashSet<uint> Completed = new(), Mines = new(), Products = new();
-            public readonly HashSet<uint> Artillery = new(), Fired = new();
+            public readonly HashSet<uint> Artillery = new(), Fired = new(), SeenEngineers = new();
             public readonly Dictionary<uint, UniversalFactoryState> Factories = new();
+            public readonly Dictionary<uint, uint> LastModuleChangeTick = new();
+            public int LiveFactories, LiveEngineers;
             public uint SearchSequence = uint.MaxValue;
         }
 
@@ -68,6 +70,12 @@ namespace RtsDemo.Presentation
             if (!full && tick % 5 != 0) return;
             if (full)
             {
+                for (int i = 0; i < seats.Length; i++)
+                {
+                    if (seats[i] == null) continue;
+                    seats[i].LiveFactories = 0;
+                    seats[i].LiveEngineers = 0;
+                }
                 // EconomySystem.IndexSeatOrders 已按 Id 排序，直接读取，不能在原缓冲区排序。
                 foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
                     ObserveOrder(order, tick);
@@ -93,6 +101,11 @@ namespace RtsDemo.Presentation
                     }
                 }
                 if (!full) continue;
+                if (!identity.IsStructure && AtlasBuilding.IsEngineer(identity.UnitId))
+                {
+                    seat.SeenEngineers.Add(id);
+                    seat.LiveEngineers++;
+                }
                 if (!identity.IsStructure && scouts.TryGetValue(id, out var assignment) &&
                     assignment.Sequence < seat.SearchSequence && manager.HasComponent<LandOrder>(entity))
                 {
@@ -112,7 +125,18 @@ namespace RtsDemo.Presentation
                     seat.Data.CoreSpecForm = (byte)building.CoreForm;
                 }
                 if (building.IsDeployed && manager.HasComponent<UniversalFactoryState>(entity))
+                {
+                    seat.LiveFactories++;
                     ObserveFactory(seat, id, manager.GetComponentData<UniversalFactoryState>(entity), tick);
+                }
+            }
+            if (full)
+            {
+                for (int i = 0; i < seats.Length; i++)
+                {
+                    if (seats[i] == null) continue;
+                    seats[i].Data.MaxFactories = math.max(seats[i].Data.MaxFactories, seats[i].LiveFactories);
+                }
             }
         }
 
@@ -162,10 +186,20 @@ namespace RtsDemo.Presentation
                 if (order.UnitId is 145 or 148 or 151 or 154 or 157) data.DefenseBuilt++;
                 if (order.UnitId == 166) data.ShieldBuilt++;
             }
+            if (order.Kind == WorkKind.BuildingUpgrade && order.UnitId == 107)
+            {
+                if (order.UpgradeTier == TechTier.T2) data.ExtractorT2Upgrades++;
+                else if (order.UpgradeTier == TechTier.T3) data.ExtractorT3Upgrades++;
+            }
             if (order.Kind == WorkKind.Production && catalog.Value.TryGetById(order.UnitId, out var product))
             {
                 if (product.Identity.Tier == TechTier.T2) data.Tier2Built++;
                 if (product.Identity.Tier == TechTier.T3) data.Tier3Built++;
+                if (!product.Identity.IsStructure &&
+                    product.Identity.Domain is CombatDomain.SeaSurface or CombatDomain.Submerged)
+                    data.NavalMobileBuilt++;
+                if (AtlasBuilding.IsEngineer(order.UnitId) && order.DeliveredSimId != 0)
+                    seat.SeenEngineers.Add(order.DeliveredSimId);
             }
         }
 
@@ -177,6 +211,12 @@ namespace RtsDemo.Presentation
             if (factory.BaseTier >= TechTier.T2 && data.FirstTier2Tick == 0) data.FirstTier2Tick = tick;
             if (factory.BaseTier >= TechTier.T3 && data.FirstTier3Tick == 0) data.FirstTier3Tick = tick;
             bool known = seat.Factories.TryGetValue(id, out var previous);
+            if (known && factory.ActiveModule != previous.ActiveModule)
+            {
+                if (seat.LastModuleChangeTick.TryGetValue(id, out uint last) && tick - last <= 150)
+                    data.ShortModuleFlips++;
+                seat.LastModuleChangeTick[id] = tick;
+            }
             if (factory.LastHotSwapTick > previous.LastHotSwapTick || factory.Retooling && !previous.Retooling ||
                 known && !previous.Retooling && factory.ActiveModule != previous.ActiveModule)
                 data.RetoolCount++;
@@ -230,6 +270,7 @@ namespace RtsDemo.Presentation
             data.ExperimentalBuilt = ledger.Experimental.Built;
             data.SettleArtilleryBuilt = history.Artillery.Count;
             data.SettleArtilleryFired = history.Fired.Count;
+            data.EngineersLost = math.max(0, history.SeenEngineers.Count - history.LiveEngineers);
             return data;
         }
     }

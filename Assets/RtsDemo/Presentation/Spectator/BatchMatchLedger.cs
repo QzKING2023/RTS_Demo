@@ -37,6 +37,8 @@ namespace RtsDemo.Presentation
         public uint FirstSpecializeTick, FirstColossusTick, FirstDamageTick;
         public int FirstDamageQuadrant;
         public int LandBuilt, AirBuilt, SeaSurfaceBuilt, SubmergedBuilt, ExperimentalBuilt;
+        public int NavalMobileBuilt, MaxFactories, ExtractorT2Upgrades, ExtractorT3Upgrades;
+        public int EngineersLost, ShortModuleFlips;
         public int Tier2Built, Tier3Built, DefenseBuilt, ShieldBuilt, RetoolCount;
         public int SettleArtilleryBuilt, SettleArtilleryFired;
         public double MassAcquiredAt180s, MassAcquiredAt360s;

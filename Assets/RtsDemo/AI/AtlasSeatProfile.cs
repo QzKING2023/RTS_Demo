@@ -37,7 +37,13 @@ namespace RtsDemo.AI
         public readonly float ExtraFactorySurplusScale;
         public readonly byte LandT1Pattern, LandT2Pattern, LandT3Pattern;
         public readonly AtlasSecondaryDomain SecondaryDomain;
-        public readonly int SecondaryDomainFactoryIndex;
+        public readonly bool SeededFactories;
+        public readonly bool AirOpening;
+        readonly uint factorySeed;
+
+        // 同一厂序重试沿用原抽签。副厂倾向记录首座副厂在三种出口均可用时的结果。
+        internal float FactoryRoll(int existingProducers) =>
+            (math.hash(new uint2(factorySeed, (uint)existingProducers)) >> 8) / 16777216f;
         public readonly float TechHoldSeconds, TechReserveScale;
         public readonly bool PreferFactoryUpgradeFirst;
         public readonly int RadarCoreMinExtractors;
@@ -68,6 +74,9 @@ namespace RtsDemo.AI
             ExtraFactoryMineLead = seeded && Fraction(2) < .35f ? (int)(Draw(3) % 3) - 1 : lead;
             PreferFactoryUpgradeFirst = seeded ? Fraction(4) < .5f : aggro || tech;
             ProactiveBaseDefense = defense || seeded && Fraction(5) < .25f;
+            SeededFactories = seeded;
+            AirOpening = seeded && Fraction(13) < .3f;
+            factorySeed = seeded ? Draw(12) : 0u;
             if (seeded)
             {
                 DepositHashSeed = Draw(6);
@@ -76,10 +85,9 @@ namespace RtsDemo.AI
                 LandT1Pattern = (byte)(Draw(9) >> 30);
                 LandT2Pattern = (byte)(Draw(10) >> 31);
                 LandT3Pattern = (byte)(Draw(11) >> 31);
-                float domain = Fraction(12);
-                SecondaryDomain = domain < .3f ? AtlasSecondaryDomain.LandOnly :
-                    domain < .75f ? AtlasSecondaryDomain.AirPreferred : AtlasSecondaryDomain.NavalIfPossible;
-                SecondaryDomainFactoryIndex = 1 + (int)(Draw(13) >> 31);
+                float domain = (math.hash(new uint2(factorySeed, 1u)) >> 8) / 16777216f;
+                SecondaryDomain = domain < .4f ? AtlasSecondaryDomain.LandOnly :
+                    domain < .7f ? AtlasSecondaryDomain.AirPreferred : AtlasSecondaryDomain.NavalIfPossible;
                 TechHoldSeconds = 1.5f + 4f * Fraction(14);
                 TechReserveScale = .75f + .7f * Fraction(15);
                 RadarCoreMinExtractors = 2 + (int)(Draw(16) % 3);
@@ -96,7 +104,6 @@ namespace RtsDemo.AI
             LandT2Pattern = (byte)(aggro ? 1 : 0);
             LandT3Pattern = (byte)(tech ? 1 : 0);
             SecondaryDomain = aggro || tech ? AtlasSecondaryDomain.AirPreferred : AtlasSecondaryDomain.LandOnly;
-            SecondaryDomainFactoryIndex = 1;
             TechHoldSeconds = aggro ? 5f : defense ? 3.5f : tech ? 1.5f : 3f;
             TechReserveScale = aggro ? 1.35f : defense ? 1.05f : tech ? .75f : 1f;
             RadarCoreMinExtractors = aggro ? 4 : defense ? 2 : 3;

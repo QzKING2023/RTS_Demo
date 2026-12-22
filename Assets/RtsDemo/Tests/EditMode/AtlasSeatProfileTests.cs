@@ -43,7 +43,7 @@ namespace RtsDemo.Tests
                 Assert.That(p.NearDepositJitterCells, Is.InRange(.5f, 3f));
                 Assert.That(p.ExtraFactoryMineLead, Is.InRange(-1, 1));
                 Assert.That(p.ExtraFactorySurplusScale, Is.InRange(.75f, 1.35f));
-                Assert.That(p.SecondaryDomainFactoryIndex, Is.InRange(1, 2));
+                Assert.That(p.SeededFactories, Is.True);
                 Assert.That(p.TechHoldSeconds, Is.InRange(1.5f, 5.5f));
                 Assert.That(p.TechReserveScale, Is.InRange(.75f, 1.45f));
                 Assert.That(p.RadarCoreMinExtractors, Is.InRange(2, 4));
@@ -88,7 +88,7 @@ namespace RtsDemo.Tests
                 if (mode != AtlasProfileMode.Standard) continue;
                 Assert.That(p.DepositHashSeed, Is.Zero);
                 Assert.That(p.NearDepositJitterCells, Is.Zero);
-                Assert.That(p.SecondaryDomainFactoryIndex, Is.EqualTo(1));
+                Assert.That(p.AirOpening, Is.False);
                 Assert.That(p.LandT1Pattern | p.LandT2Pattern | p.LandT3Pattern, Is.Zero);
             }
         }
@@ -154,11 +154,11 @@ namespace RtsDemo.Tests
                 for (uint seed = 0; seed < 200; seed++)
                 {
                     c.AtlasProfile = AtlasSeatProfile.Resolve(seed, 0);
-                    if (c.AtlasProfile.SecondaryDomain == AtlasSecondaryDomain.NavalIfPossible &&
-                        c.AtlasProfile.SecondaryDomainFactoryIndex == 1) break;
+                    if (c.AtlasProfile.SecondaryDomain == AtlasSecondaryDomain.NavalIfPossible) break;
                 }
                 Assert.That(Choose(new float2(22, 14), 1), Is.EqualTo(FactoryModuleKind.Naval));
                 Assert.That(Choose(land, 1), Is.EqualTo(FactoryModuleKind.Air));
+                c.AtlasProfile = AtlasSeatProfile.Resolve(0, 0, AtlasProfileMode.Aggro);
                 var orders = world.Orders;
                 orders.Add(new WorkOrder { SeatIndex = 0, UnitId = 108, Kind = WorkKind.Construction,
                     Status = WorkStatus.Paused, InitialModule = FactoryModuleKind.Air });
@@ -169,6 +169,35 @@ namespace RtsDemo.Tests
                 world.Manager.SetComponentData(world.Units[1], line);
                 Assert.That(Choose(land, 1), Is.EqualTo(FactoryModuleKind.Land));
             });
+        }
+
+        [Test]
+        public void SeededFactoriesRespectExitsAndOpeningWeights()
+        {
+            using var world = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175),
+                CombatTestWorld.Funded(4, 28, 3) }, 32, 12);
+            Inspect(world, c =>
+            {
+                int air = 0;
+                uint example = 0;
+                for (uint seed = 0; seed < 200; seed++)
+                {
+                    c.AtlasProfile = AtlasSeatProfile.Resolve(seed, 0);
+                    var opening = AtlasFactoryPolicy.SelectInitialModule(c, 108, new float2(82, 22), 0);
+                    Assert.That(opening, Is.EqualTo(c.AtlasProfile.AirOpening ? FactoryModuleKind.Air : FactoryModuleKind.Land));
+                    if (opening == FactoryModuleKind.Air) air++;
+                    if (seed >= 17 && example == 0 && c.AtlasProfile.AirOpening != AtlasSeatProfile.Resolve(seed, 4).AirOpening)
+                        example = seed;
+                }
+                Assert.That(air, Is.InRange(30, 90));
+                Assert.That(example, Is.Positive);
+                TestContext.WriteLine($"Mixed opening seed={example}, air={air}/200");
+            });
+            Assert.That(AtlasFactoryPolicy.PickModule(.49f, true, true, false), Is.EqualTo(FactoryModuleKind.Land));
+            Assert.That(AtlasFactoryPolicy.PickModule(.5f, true, true, false), Is.EqualTo(FactoryModuleKind.Air));
+            Assert.That(AtlasFactoryPolicy.PickModule(.4f, true, true, true), Is.EqualTo(FactoryModuleKind.Air));
+            Assert.That(AtlasFactoryPolicy.PickModule(.7f, true, true, true), Is.EqualTo(FactoryModuleKind.Naval));
+            Assert.That(AtlasFactoryPolicy.PickModule(.2f, false, false, true), Is.EqualTo(FactoryModuleKind.Naval));
         }
 
         [Test]

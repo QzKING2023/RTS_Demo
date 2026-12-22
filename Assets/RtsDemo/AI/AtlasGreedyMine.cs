@@ -10,12 +10,18 @@ namespace RtsDemo.AI
         readonly Dictionary<int2, (int2 deposit, float jitter)> stances = new();
         readonly Dictionary<int2, uint> retryAt = new();
         readonly List<(uint worker, int2 cell, float2 position, uint since, uint sent)> trips = new();
+        readonly Dictionary<int2, int> failures = new();
         uint lastDecision;
 
         static AtlasGreedyMine For(DoctrineContext c) => c.Observation.Influence.Mining ??= new AtlasGreedyMine();
 
-        internal static void Defer(DoctrineContext c, int2 cell) =>
-            For(c).retryAt[cell] = c.Tick + 5 * MatchState.TickRate;
+        internal static void Defer(DoctrineContext c, int2 cell)
+        {
+            var state = For(c);
+            state.failures.TryGetValue(cell, out int count);
+            state.failures[cell] = count + 1;
+            state.retryAt[cell] = c.Tick + (count == 0 ? 5u : count == 1 ? 15u : 30u) * MatchState.TickRate;
+        }
 
         internal static void BeginDecision(DoctrineContext c)
         {
@@ -29,7 +35,8 @@ namespace RtsDemo.AI
                     Defer(c, trip.cell);
                 else if (DoctrinePlanning.Active(c, unit, out var order))
                 {
-                    if (order.UnitId == 107 && order.Kind == WorkKind.Construction) continue;
+                    if (order.UnitId == 107 && order.Kind == WorkKind.Construction && order.SiteId != 0)
+                        state.failures.Remove(c.Cell(order.Position));
                 }
                 else if (trip.sent == state.lastDecision)
                 {
