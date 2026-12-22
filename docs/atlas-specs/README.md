@@ -1,5 +1,7 @@
 # Atlas 工程规格拆分
 
+**待审阅**　[基准 AI 重构与观战交付路线](atlas-baseline-roadmap.md)已拟定。先审阅[公开地图与远程选址](public-map-intel.md)及三张子票。尚未建票、改动代码或完成实机验收。
+
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [阿特拉斯 71 项阵营交接](../gameplay/atlas/handoff.md) · [训练启动条件](#training)
 
 **2026 年 12 月 21 日 · [阿特拉斯正式开局与基地经济](atlas-base-economy.md)** 已在 `codex/atlas-base-economy` 集成，代码版本 `f7db364`。一次 Unity EditMode 短测通过 10 项，覆盖受控开局建矿、发电贴仓、短缺复工和最后一座核心被毁时的结算。维修、残骸回收等分支及正式对局仍未测。
