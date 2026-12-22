@@ -56,13 +56,13 @@ def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
             (seed, preset, fingerprint, 'Ordinary', 'Encounters', revision, 30, scale, version),
             '开局、种子、地图坐标或规则版本不符。')
     end, winner = match['Tick'], match['Winner']
-    require(match['Finished'] is True and 0 < end <= 216000 and winner in (0, 1) and match['Shots'] > 0,
+    require(match['Finished'] is True and 0 < end <= 162000 and winner in (0, 1) and match['Shots'] > 0,
             '未在观察期限内分出正式胜负。')
     seats = match['Seats']
     require(len(seats) == 2 * scale, '双方席位不完整。')
     # 新版每席先创建核心基地，再创建工程兵。升级和要塞专精会改变生命上限。
     baseline = is_baseline(match)
-    initial_hp, max_hp = (3200, 28800) if baseline else (2240, 2240)
+    initial_hp, max_hp = (4400, 28800) if baseline else (2240, 2240)
     for n, (seat, (x, z)) in enumerate(zip(seats, anchors)):
         team, slot = divmod(n, scale)
         require((seat['Index'], seat['Team'], seat['Faction'], seat['Id'], seat['Unit'],
@@ -405,7 +405,7 @@ def compare_reference(directory, match, commit):
         require(cfg['map'] == match['Map'] and cfg['seed'] == str(match['Seed']) and
                 cfg['opening'] == match['Opening'] and cfg['scenario'] == match['Scenario'] and
                 cfg['revision'] == match['Revision'] and cfg['faction'] == seat['Faction'] and
-                cfg['team'] == str(seat['Team']) and cfg['tickRate'] == '30' and cfg['limit'] == '216000',
+                cfg['team'] == str(seat['Team']) and cfg['tickRate'] == '30' and cfg['limit'] in ('162000', '216000'),
                 '实机与普通对局的开局设置不一致。')
         require(all(stats[key] == cfg[key] for key in ('map', 'seed', 'opening', 'revision', 'team', 'faction'))
                 and stats['finished'] == 'True' and int(stats['winner']) == match['Winner'] and

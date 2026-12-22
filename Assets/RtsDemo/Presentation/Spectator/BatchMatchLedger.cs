@@ -197,13 +197,24 @@ namespace RtsDemo.Presentation
                         writer.Write(JsonUtility.ToJson(archive));
                     stream.Flush(true);
                 }
-                if (records.Count == 0) File.Move(temporary, path);
-                else File.Replace(temporary, path, null);
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        if (records.Count == 0) File.Move(temporary, path);
+                        else File.Replace(temporary, path, null);
+                        break;
+                    }
+                    catch (Exception ex) when (attempt < 5 && (ex is IOException || ex is UnauthorizedAccessException))
+                    {
+                        System.Threading.Thread.Sleep(50 << attempt);
+                    }
+                }
                 records.Add(record);
             }
             finally
             {
-                File.Delete(temporary);
+                if (File.Exists(temporary)) File.Delete(temporary);
             }
         }
 

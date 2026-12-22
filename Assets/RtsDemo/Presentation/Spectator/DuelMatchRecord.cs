@@ -15,7 +15,7 @@ namespace RtsDemo.Presentation
     [Serializable]
     public sealed partial class DuelMatchRecord
     {
-        public const uint Limit = 120 * 60 * MatchState.TickRate;
+        public const uint Limit = 90 * 60 * MatchState.TickRate;
 
         [Serializable]
         public struct CoreSample
@@ -303,7 +303,7 @@ namespace RtsDemo.Presentation
                 float hp = (float)coreHealth[seat.Index];
                 if (coreCount[seat.Index] != seat.LiveCores)
                     throw new InvalidOperationException("已建成核心数量与席位存亡记录不符。");
-                if (Tick == 0 && (seat.InitialMass != 210 || seat.InitialEnergy != 720 || hp != 3200 ||
+                if (Tick == 0 && (seat.InitialMass != 210 || seat.InitialEnergy != 720 || hp != 4400 ||
                     economy.MassStorageCap != 210 || economy.EnergyStorageCap != 720 ||
                     seat.Mined != 0 || seat.Built != 0 || seat.Killed != 0 || seat.Lost != 0 || seat.Damage != 0))
                     throw new InvalidOperationException("开局资源、核心生命或战报初值错误。");
