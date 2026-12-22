@@ -146,6 +146,9 @@ namespace RtsDemo.AI
                         math.distance(b.Pose.Position, target.Pose.Position) <= b.Definition.Economy.WorkRange))
                         continue;
                 }
+                else if (c.AtlasOpening.IsSupported() && order.Kind == WorkKind.Construction &&
+                    order.UnitId == 107 && order.SiteId == 0 && !order.HasInvestment && order.ExitBlocked)
+                    AtlasGreedyMine.Defer(c, c.Cell(order.Position));
                 else if (!OccupiedConstructionSite(order)) continue;
                 orders.ElementAt(index).Status = WorkStatus.Canceled;
             }

@@ -585,6 +585,41 @@ namespace RtsDemo.AI
             return goal;
         }
 
+        // 每条边耗费一步，首次到达候选格就是最短的可通行路程。
+        internal bool TryNearest(DoctrineContext c, FriendlyUnit actor, System.Func<int2, bool> accept, out int2 goal)
+        {
+            goal = c.Cell(actor.Pose.Position);
+            if (!Inside(goal)) return false;
+            int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
+            System.Array.Fill(distances, -1);
+            int source = Index(goal);
+            distances[source] = 0;
+            queue[0] = source;
+            int tail = 1;
+            for (int head = 0; head < tail; head++)
+            {
+                int from = queue[head];
+                var cell = Cell(from);
+                var edges = c.Terrain[profile + from];
+                if (edges.Allowed && accept(cell))
+                {
+                    goal = cell;
+                    return true;
+                }
+                if (!edges.Allowed && from == source)
+                    edges = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
+                for (int d = 0; d < 4; d++)
+                {
+                    if (!edges.CanCross(d)) continue;
+                    int next = Index(cell + TraversalCell.Direction(d));
+                    if (distances[next] >= 0) continue;
+                    distances[next] = distances[from] + 1;
+                    queue[tail++] = next;
+                }
+            }
+            return false;
+        }
+
         internal int2 ScoutNearHome(DoctrineContext c, FriendlyUnit actor)
         {
             var home = c.Observation.Home;
