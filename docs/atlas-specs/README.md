@@ -1,6 +1,6 @@
 # Atlas 工程规格拆分
 
-**待审阅**　[基准 AI 重构与观战交付路线](atlas-baseline-roadmap.md)已拟定。先审阅[公开地图与远程选址](public-map-intel.md)及三张子票。尚未建票、改动代码或完成实机验收。
+**2026 年 12 月 21 日 · [基准 AI 重构路线](atlas-baseline-roadmap.md)已确认。** [公开地图与远程选址](public-map-intel.md)的三张子票已在本地集成（`f248a20`）。首次短测编译失败，修正后的复验受工程锁阻挡，10 项均未执行。验收待定，见[父规格 #157](https://github.com/QzKING2023/RTS_Demo/issues/157)。下一份是《基地生产与扩张》，接入前需确认公开地图与选址的验收结果。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已停止计时，实机验收缺口保留。
 
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [阿特拉斯 71 项阵营交接](../gameplay/atlas/handoff.md) · [训练启动条件](#training)
 

@@ -13,9 +13,9 @@
 
 ## 从这里继续
 
-**待审阅**　[基准 AI 重构与观战交付路线](docs/atlas-specs/atlas-baseline-roadmap.md)已拟定。先审阅[公开地图与远程选址](docs/atlas-specs/public-map-intel.md)及三张子票。尚未建票、改动代码或完成实机验收。
+**2026 年 12 月 21 日 · [基准 AI 重构路线](docs/atlas-specs/atlas-baseline-roadmap.md)已确认。** [公开地图与远程选址](docs/atlas-specs/public-map-intel.md)的三张子票已在本地集成（`f248a20`）。首次短测编译失败，修正后的复验受工程锁阻挡，10 项均未执行。验收待定，见[父规格 #157](https://github.com/QzKING2023/RTS_Demo/issues/157)。下一份是《基地生产与扩张》，接入前需确认公开地图与选址的验收结果。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已停止计时，实机验收缺口保留。
 
-**2026 年 12 月 21 日确认实施顺序。** 第一版正式规则 AI 已在本地分支 `codex/atlas-first-ai-archive`（`1a13810`）归档。当前代码仍是第一版。下一步先替换为尽力取胜的标准基准 AI，再验收首个观战版。12 月 27 日之后继续验证稳定性并补齐顺延机制。普通对局自然使用阵营特色，低频动作另用受控场景验收。
+**2026 年 12 月 21 日确认实施顺序。** 第一版正式规则 AI 已在本地分支 `codex/atlas-first-ai-archive`（`1a13810`）归档。当前仍由第一版策略发令。接下来分步替换为标准基准 AI，再验收首个观战版。12 月 27 日之后继续验证稳定性并补齐顺延机制。普通对局自然使用阵营特色，低频动作另用受控场景验收。
 
 开局只公开可能的出生区域，矿点分布可供推测，敌方实际出生位置仍须侦察。规则 AI 和模型都只共享队伍视野。PPO 成功看能否自主发现并有效运用未主动示范的战术，胜率如实报告，不设固定门槛。保留失败训练与有分析价值的败局，详见[整席指挥方案](docs/ai/seat-command.md)。
 
@@ -25,7 +25,7 @@
 
 **2026 年 12 月 21 日 · [阿特拉斯正式部队交战与全系模型接入](docs/atlas-specs/atlas-battlefield.md)**　[父规格 #147](https://github.com/QzKING2023/RTS_Demo/issues/147) 已在本地分支 `codex/atlas-battlefield` 集成至 `14904b0`。10 项受控短测通过。默认模型与 32 款建筑和 39 款机动单位逐项匹配。T1 轻型坦克（111）驶离通用母厂（108）后保持同一模型，首次命中使敌方核心损失 40 点生命。实机画面未测，实验级巨像（122）使用 `v03-p02`，由设计者终审。
 
-**2026 年 12 月 21 日 · [正式规则 AI 与可视观战交付](docs/atlas-specs/atlas-spectator.md)**　[父规格 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已在本地分支 `codex/atlas-spectator` 集成至 `73cfc70`（第一版正式规则 AI，10 项受控短测通过，Windows 独立包与四张地图实机未核对）。复盘后确认第一版 AI 过度复杂，已按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 拍板：**下一步先按四循环极简基准规则与“开局公开地形矿点”整块替换阿特拉斯规则 AI 并清理旧复杂状态机**，随后完成观战版整体验收。
+**2026 年 12 月 21 日 · [正式规则 AI 与可视观战交付](docs/atlas-specs/atlas-spectator.md)**　[父规格 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已在本地分支 `codex/atlas-spectator` 集成至 `73cfc70`（第一版正式规则 AI，10 项受控短测通过，Windows 独立包与四张地图实机未核对）。复盘后确认第一版 AI 过度复杂，已按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 拍板：**公开地图已集成，接下来按已确认的顺序替换经营、交战和阵营应变策略**，随后完成观战版整体验收。
 
 - **三项待决资产与武器细则已拍板落定**：① **实验级巨像（122）** 的 `v03-p02` 三维模型直接随全系 71 项资产接入实战画面，并在实机对局中完成终审；② [陆军第 1 批五款车型的动作与火力细化方案](docs/gameplay/atlas/land.md#第-1-批五款造型与玩法提案)（T2 机动火炮（115）与 T3 重型机动火炮（126）停稳展开液压驻锄开火、T2 自行防空系统（116）对空近炸爆点、T3 高级移动防空系统（127）按距离自动切换机炮与防空导弹）直接实装；③ **T3 重型对地攻击炮艇（140）** 本周直接按 [空军分册](docs/gameplay/atlas/air.md) 现行双管重机炮参数落地，不因火箭齐射扩展阻塞目录接入。
 - **玩法设计已确认，阿特拉斯正式规则率先实装**：[全局框架与三阵营玩法](docs/gameplay/README.md#阶段交接)已经定稿。阿特拉斯重工从[阵营交接表](docs/gameplay/atlas/handoff.md)核对 71 项现役编号（退役旧版机动指挥官（101）、间接支援舰（103）、旧护盾建筑（110）与轮式突袭车（112））。晶格网络与融聚母群的兵种、补充规则和视觉规范保留在[双阵营分流入口](docs/gameplay/lattice-amalgam-roster.md#新会话接续入口02c--02d-设计收官后实装或建模分流)，待毕业设计实验闭环后启动实装与建模。
