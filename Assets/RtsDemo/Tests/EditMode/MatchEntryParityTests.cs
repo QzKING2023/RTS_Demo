@@ -183,7 +183,6 @@ namespace RtsDemo.Tests
             Assert.That(game.State.WinningTeam, Is.EqualTo(-1));
             Assert.That(manager.GetBuffer<WorkOrder>(match).Length, Is.Zero);
             Assert.That(manager.GetBuffer<AtlasRelocationCommand>(match).Length, Is.Zero);
-            Assert.That(manager.GetBuffer<AtlasDepositIntel>(match).Length, Is.Zero);
             Assert.That(manager.GetBuffer<AiDoctrineEvent>(match).Length, Is.Zero);
             foreach (var seat in manager.GetBuffer<SeatEconomy>(match))
             {

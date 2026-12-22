@@ -50,8 +50,8 @@ namespace RtsDemo.Simulation
             return new BuildingFootprint((int2)math.floor(position * (3f / cellSize) - (side - 1) * .5f), side);
         }
 
-        // 仅在仿真最终裁定时读取完整矿点。远程选址只能查看本队已发现的矿点。
-        internal static bool FitsDeposit(ref MapBlueprintBlob map, ushort unitId, BuildingFootprint footprint)
+        // 远程选址、施工和降落共用公开矿心规则。这里不读取动态占用。
+        public static bool FitsDeposit(ref MapBlueprintBlob map, ushort unitId, BuildingFootprint footprint)
         {
             for (int i = 0; i < map.MassDeposits.Length; i++)
                 if (footprint.Contains(map.MassDeposits[i] * 3 + 1))

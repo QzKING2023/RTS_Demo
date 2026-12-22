@@ -140,7 +140,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void AnOffshoreEngineerUsesOnlyItsTeamsSightAndCompletesOneDamagedExtractor()
+        public void AnOffshoreEngineerBuildsOnAPublicDepositBeyondSight()
         {
             using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 1, 3, 175, 169, 106),
                 CombatTestWorld.Funded(4, 22, 3, 175, 106) }, width: 24,
@@ -156,16 +156,9 @@ namespace RtsDemo.Tests
             Assert.That(w.Orders[0].ExitBlocked, Is.False);
             w.Place(w.Units[1], 26, 14);
             w.StepEconomy();
-            Assert.That(w.Orders[0].ExitBlocked, Is.True);
-            Assert.That(w.Orders[0].InvestedMass, Is.Zero);
-
-            w.Place(w.Units[1], 25.99f, 14);
-            w.Place(w.Units[2], 38, 14);
-            w.StepEconomy();
-            Assert.That(w.Orders[0].SiteId, Is.Zero);
-            w.Place(w.Units[2], 18, 14);
-            w.Place(w.Units[1], 26, 14);
-            w.StepEconomy(9);
+            Assert.That(w.Orders[0].ExitBlocked, Is.False);
+            Assert.That(w.Orders[0].InvestedMass, Is.Positive);
+            w.StepEconomy(8);
             var site = w.Find(w.Orders[0].SiteId);
             Assert.That(w.Manager.GetComponentData<UnitIdentity>(w.Units[1]).Domain, Is.EqualTo(CombatDomain.SeaSurface));
             Assert.That(w.Manager.GetComponentData<UnitIdentity>(site).Domain, Is.EqualTo(CombatDomain.Land));
@@ -184,6 +177,53 @@ namespace RtsDemo.Tests
             Assert.That(w.Manager.GetBuffer<SeatLedger>(w.Match)[0].UnitsBuilt, Is.EqualTo(1));
             Assert.That(w.State.NextSimId, Is.EqualTo(6));
             Assert.That(w.Economy[0].TotalMassMined, Is.EqualTo(4d / 30).Within(.0001));
+        }
+
+        [Test]
+        public void RemoteOrdersCompeteOnlyOnArrivalAndOnlyOneExtractorIsPaid()
+        {
+            foreach (bool occupied in new[] { false, true })
+            {
+                var enemy = occupied ? CombatTestWorld.Funded(4, 14, 3, 175, 106, 107) :
+                    CombatTestWorld.Funded(4, 14, 3, 175, 106);
+                using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 1, 3, 175, 106), enemy },
+                    deposits: new[] { new int2(7, 3) }, configure: unit =>
+                    {
+                        unit.Combat.OpticalRange = unit.Combat.RadarRange = 0;
+                    });
+                Build(w, 1, 107, new float2(30, 14));
+                Build(w, 2, 107, new float2(30, 14), 4);
+                Assign(w, 1, 1);
+                Assign(w, 3, 2);
+                w.StepEconomy();
+                foreach (var order in w.Orders)
+                {
+                    Assert.That(order.ExitBlocked, Is.False);
+                    Assert.That(order.SiteId, Is.Zero);
+                    Assert.That(order.InvestedMass + order.InvestedEnergy, Is.Zero);
+                }
+                w.Place(w.Units[1], 26, 14);
+                w.Place(w.Units[3], 34, 14);
+                w.StepEconomy(2);
+                int sites = 0;
+                foreach (var order in w.Orders)
+                {
+                    if (order.SiteId == 0)
+                    {
+                        Assert.That(order.ExitBlocked, Is.True);
+                        Assert.That(order.InvestedMass + order.InvestedEnergy, Is.Zero);
+                    }
+                    else
+                    {
+                        sites++;
+                        Assert.That(order.InvestedMass, Is.Positive);
+                        Assert.That(order.InvestedEnergy, Is.Positive);
+                    }
+                }
+                Assert.That(sites, Is.EqualTo(occupied ? 0 : 1));
+                if (occupied)
+                    Assert.That(w.Manager.GetComponentData<TeamIntel>(w.Units[4]).Team0.Mask, Is.EqualTo(IntelMask.None));
+            }
         }
 
         [Test]
@@ -376,10 +416,9 @@ namespace RtsDemo.Tests
                 w.Ai.Registry.Register(observer);
                 w.EnableAi(7, 0);
                 w.Ai.Update();
-                Assert.That(observer.Observation.Deposit.HasValue, Is.EqualTo(!site));
+                Assert.That(observer.Observation.Deposit.HasValue, Is.True);
                 Assert.That(observer.Observation.Wreck.HasValue, Is.EqualTo(!site));
                 w.StepEconomy();
-                Assert.That(w.Manager.GetBuffer<AtlasDepositIntel>(w.Match).Length, Is.EqualTo(site ? 0 : 1));
                 Assert.That(w.Economy[0].TotalMassReclaimed, Is.EqualTo(site ? 0 : .2).Within(.00001));
                 var echo = w.Manager.GetComponentData<TeamIntel>(w.Units[5]).Team0;
                 Assert.That(echo.Mask, Is.EqualTo(site ? IntelMask.None : IntelMask.Optical));
@@ -387,7 +426,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void OnlyShallowSubmarinesSeeWrecksAtHalfRangeAndNeitherDepthRevealsLandMines()
+        public void OnlyShallowSubmarinesSeeWrecksAtHalfRangeAndBothKnowPublicDeposits()
         {
             foreach (ushort submarine in new ushort[] { 104, 120 })
             foreach (float distance in new[] { 9f, 9.01f })
@@ -411,10 +450,9 @@ namespace RtsDemo.Tests
                 w.EnableAi(7, 0);
                 w.Ai.Update();
                 bool visible = submarine == 104 && distance == 9;
-                Assert.That(observer.Observation.Deposit.HasValue, Is.False);
+                Assert.That(observer.Observation.Deposit.HasValue, Is.True);
                 Assert.That(observer.Observation.Wreck.HasValue, Is.EqualTo(visible));
                 w.StepEconomy();
-                Assert.That(w.Manager.GetBuffer<AtlasDepositIntel>(w.Match).Length, Is.Zero);
                 Assert.That(w.Economy[0].TotalMassReclaimed, Is.EqualTo(visible ? .2 : 0).Within(.00001));
             }
         }

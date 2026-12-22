@@ -13,7 +13,6 @@ namespace RtsDemo.Simulation
             ref MapBlueprintBlob map, in FixedList64Bytes<float> reclaimed)
         {
             requests.Clear();
-            DiscoverAtlasDeposits(ref frame, ref map);
             UpdateAtlasSites(ref frame);
             // 降落只参与争地，不参与任何席位的负荷报价与扣款。
             if (frame.HasArrivals) PrepareAtlasLandings(ref catalog, ref map);

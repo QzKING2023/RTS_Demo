@@ -572,7 +572,7 @@ namespace RtsDemo.AI
                     if(def.Identity.IsStructure) ApproachConstructionSite(c,u,def);
                     return;
                 }
-                if(!c.Free(def,pos))
+                if(!c.CanPlace(def,pos))
                 {
                     if(id==107 && math.distance(pos,u.Pose.Position)<def.ChassisRadius+u.Definition.ChassisRadius &&
                         Site(c,u,u.Definition,out var stance))

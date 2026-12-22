@@ -7,23 +7,8 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
-    // 只保留队伍曾经亲眼看见的矿位，绝不在迷雾中更新占用状态。
-    [InternalBufferCapacity(0)]
-    public struct AtlasDepositIntel : IBufferElementData
-    {
-        public int2 Cell;
-        public byte TeamMask;
-    }
-
     public partial struct EconomySystem
     {
-        private static int FindAtlasDeposit(DynamicBuffer<AtlasDepositIntel> known, int2 cell)
-        {
-            for (int i = 0; i < known.Length; i++)
-                if (math.all(known[i].Cell == cell)) return i;
-            return -1;
-        }
-
         private int TeamsWithSurfaceSight(ref MapBlueprintBlob map, ComponentLookup<EnergyConsumer> consumers,
             float2 position, int teams)
         {
@@ -40,30 +25,6 @@ namespace RtsDemo.Simulation
                 if (sight.Sees(ref map, position)) visible |= team;
             }
             return visible;
-        }
-
-        private void DiscoverAtlasDeposits(ref AtlasFrame frame, ref MapBlueprintBlob map)
-        {
-            var known = frame.KnownDeposits;
-            if (!known.IsCreated) return;
-            int teams = 0;
-            foreach (var seat in frame.Seats)
-                if (seat.Faction == Faction.Atlas && seat.LiveCores > 0) teams |= 1 << seat.TeamIndex;
-            if (teams == 0) return;
-            for (int i = 0; i < map.MassDeposits.Length; i++)
-            {
-                int2 cell = map.MassDeposits[i];
-                int found = FindAtlasDeposit(known, cell);
-                int mask = found < 0 ? 0 : known[found].TeamMask;
-                if ((teams & ~mask) == 0 || !MapQuery.TryGetElevationTier(ref map, cell, out var tier) ||
-                    tier < ElevationTier.Plains) continue;
-                float2 center = ((float2)cell + .5f) * map.CellSize;
-                int discovered = TeamsWithSurfaceSight(ref map, frame.Consumers, center, teams & ~mask);
-                if (discovered == 0) continue;
-                mask |= discovered;
-                if (found < 0) known.Add(new AtlasDepositIntel { Cell = cell, TeamMask = (byte)mask });
-                else known.ElementAt(found).TeamMask = (byte)mask;
-            }
         }
 
         private void UpdateAtlasSites(ref AtlasFrame frame)
@@ -169,7 +130,6 @@ namespace RtsDemo.Simulation
             }
             if (order.Status == WorkStatus.Paused) return false;
 
-            byte team = 0;
             bool qualified = !request.FirstSite;
             var required = request.Definition.Identity.Tier;
             if (required == TechTier.Experimental) required = TechTier.T3;
@@ -182,7 +142,6 @@ namespace RtsDemo.Simulation
                     engineer.Entity == request.Target ||
                     math.distancesq(engineer.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
                     continue;
-                team = engineer.Owner.TeamIndex;
                 if (request.BuilderId == 0) request.BuilderId = engineer.Id;
                 request.Power += profile.BuildPower;
                 if (profile.BuildPower > 0 && engineer.Definition.Identity.Tier >= required)
@@ -211,12 +170,6 @@ namespace RtsDemo.Simulation
                 }
             }
             else if (!BuildingGrid.FitsDeposit(ref map, order.UnitId, area)) return false;
-            if (order.UnitId == 107)
-            {
-                if (!frame.KnownDeposits.IsCreated) return false;
-                int found = FindAtlasDeposit(frame.KnownDeposits, area.Min / 3);
-                if (found < 0 || (frame.KnownDeposits[found].TeamMask & (1 << team)) == 0) return false;
-            }
             // 每席按订单号依次报价。同一占地只计首笔申请，部分重叠仍交给争地裁定。
             for (int i = requests.Length - 1; i >= 0; i--)
             {

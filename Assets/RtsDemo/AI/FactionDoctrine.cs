@@ -344,16 +344,17 @@ namespace RtsDemo.AI
             Seat.Faction == Faction.Atlas && Catalog.Value.TryGetById(107, out var mine)
                 ? !Free(mine, Center(cell), structuresOnly:true) : Structures.Contains(cell);
 
+        // 只预检静态地形、本队已知占地和本席订单。实际开工仍由现场裁定。
+        public bool CanPlace(UnitDefinitionBlob product, float2 position) => Free(product, position);
+
         internal bool Free(UnitDefinitionBlob def,float2 pos,uint ignoreOrder=0,uint ignoreActor=0,bool structuresOnly=false)
         {
             var site = UnitPlacement.At(ref Map.Value, def, pos);
             if (!site.Allowed) return false;
-            if (def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure && def.Identity.UnitId != 107 &&
-                Observation?.Influence != null)
+            if (def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure)
             {
                 var area = BuildingGrid.At(def.Identity.UnitId, site.Center.xz, Map.Value.CellSize);
-                foreach (var known in Observation.Influence.KnownDeposits)
-                    if (area.Contains(known * 3 + 1)) return false;
+                if (!BuildingGrid.FitsDeposit(ref Map.Value, def.Identity.UnitId, area)) return false;
             }
             var candidate = new UnitOccupancy(def, site);
             if (!structuresOnly) IndexOrders();

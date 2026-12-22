@@ -91,6 +91,25 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void LandingCannotCoverAPublicDeposit()
+        {
+            foreach (bool onDeposit in new[] { false, true })
+            {
+                using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 2, 3, 175, 108),
+                    CombatTestWorld.Funded(4, 18, 3) }, 22, 9,
+                    deposits: new[] { new int2(onDeposit ? 9 : 12, 3) });
+                w.Place(w.Units[1], 38, 14);
+                Fly(w, 2, AtlasFlightAction.TakeOff);
+                w.StepEconomy(180);
+                Fly(w, 2, AtlasFlightAction.Land, 38);
+                w.StepEconomy();
+                var factory = w.Manager.GetComponentData<AtlasBuilding>(w.Units[1]);
+                Assert.That(factory.LandingBlocked, Is.EqualTo(onDeposit));
+                Assert.That(factory.FlightPhase == AtlasFlightPhase.Landing, Is.EqualTo(!onDeposit));
+            }
+        }
+
+        [Test]
         public void LandingAndConstructionUseTheSameSeatDraw()
         {
             // 固定对局、地块和时刻，交换两席的申请类型。无论抽到哪席，都应分别观察到一次降落和一次开工。

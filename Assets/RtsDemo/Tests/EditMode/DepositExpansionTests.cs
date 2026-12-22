@@ -163,7 +163,7 @@ namespace RtsDemo.Tests
                 w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = version });
                 w.StepAiFull();
                 w.Place(w.Units[2], 38, 26);
-                if (occupied) w.Place(w.Units.Last(), 14, 30);
+                if (!occupied) w.Kill(w.Units.Length - 1);
                 w.StepFull(14);
                 w.Ai.Update();
                 return w;
@@ -179,6 +179,113 @@ namespace RtsDemo.Tests
             var route = clear.Events.Last(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned);
             Assert.That(route.Objective, Is.EqualTo(AiObjectiveKind.Contest));
             Assert.That(math.distance(route.Position, Center(mine)), Is.InRange(2f, 8f));
+        }
+
+        sealed class SiteObserver : IFactionDoctrine
+        {
+            readonly AtlasFactionDoctrine atlas = new();
+            public Faction Faction => Faction.Atlas;
+            public bool Travel;
+            public int2? Candidate;
+            public bool MineFits, Visible;
+            public StrategicInfluenceMap Influence;
+            public uint Tick;
+
+            public void Apply(in StrategicPlan plan, DoctrineContext c)
+            {
+                var cell = new int2(3, 7);
+                var site = c.Center(cell);
+                Candidate = c.Observation.Deposit;
+                Influence = c.Observation.Influence;
+                Tick = c.Tick;
+                Visible = Influence.Visible(cell, c.Tick);
+                Assert.That(c.Catalog.Value.TryGetById(107, out var mine));
+                Assert.That(c.Catalog.Value.TryGetById(109, out var generator));
+                MineFits = c.CanPlace(mine, site);
+                Assert.That(c.CanPlace(mine, site), Is.EqualTo(MineFits));
+                Assert.That(c.CanPlace(generator, site), Is.False);
+                Assert.That(c.CanPlace(mine, site + new float2(4, 0)), Is.False);
+                if (Travel) atlas.Apply(plan, c);
+            }
+        }
+
+        static CombatTestWorld RemoteMine(bool occupied, SiteObserver observer)
+        {
+            var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
+            var enemy = occupied ? CombatTestWorld.Funded(4, 34, 7, 101, 107) : CombatTestWorld.Funded(4, 34, 7, 101);
+            var w = new CombatTestWorld(new[] { seat, enemy }, 40, 16, deposits: new[] { new int2(3, 7) },
+                configure: unit =>
+                {
+                    unit.Combat.OpticalRange = 6;
+                    unit.Combat.RadarRange = 0;
+                });
+            w.Place(w.Units[1], 30, 30);
+            w.EnableAi(42, 0);
+            w.Ai.Registry.Register(observer);
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            return w;
+        }
+
+        [Test]
+        public void HiddenExtractorDoesNotChangeRemotePlacementTravelOrSpending()
+        {
+            var a = new SiteObserver { Travel = true };
+            var b = new SiteObserver { Travel = true };
+            using var clear = RemoteMine(false, a);
+            using var occupied = RemoteMine(true, b);
+            clear.StepFull(15);
+            occupied.StepFull(15);
+            clear.StepAiFull();
+            occupied.StepAiFull();
+            foreach (var observation in new[] { a, b })
+            {
+                Assert.That(observation.Visible, Is.False);
+                Assert.That(observation.Candidate, Is.EqualTo(new int2(3, 7)));
+                Assert.That(observation.MineFits, Is.True);
+            }
+            var route = clear.Events.Last(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned);
+            Assert.That(route.Objective, Is.EqualTo(AiObjectiveKind.Contest));
+            Assert.That(math.distance(route.Position, Center(new int2(3, 7))), Is.InRange(2f, 8f));
+            CollectionAssert.AreEqual(clear.Events, occupied.Events);
+            Assert.That(clear.Pose(1).Position, Is.EqualTo(occupied.Pose(1).Position));
+            Assert.That(clear.Economy[0].MassStored, Is.EqualTo(occupied.Economy[0].MassStored));
+            Assert.That(clear.Economy[0].EnergyStored, Is.EqualTo(occupied.Economy[0].EnergyStored));
+        }
+
+        [Test]
+        public void HiddenRemovalChangesPlacementOnlyAfterSightReturns()
+        {
+            void Scenario(bool remove)
+            {
+                var observer = new SiteObserver();
+                using var w = RemoteMine(true, observer);
+                var mine = new int2(3, 7);
+                w.Place(w.Units[1], 18, 30);
+                w.StepFull(15);
+                w.Ai.Update();
+                Assert.That(observer.Visible, Is.True);
+                Assert.That(observer.MineFits, Is.False);
+                Assert.That(observer.Candidate, Is.Null);
+                uint seen = observer.Tick;
+                w.Place(w.Units[1], 30, 30);
+                w.StepFull(15);
+                w.Ai.Update();
+                Assert.That(observer.Visible, Is.False);
+                bool before = observer.MineFits;
+                if (remove) w.Kill(w.Units.Length - 1);
+                w.StepFull(15);
+                w.Ai.Update();
+                Assert.That(observer.Influence.Visible(mine, seen), Is.True);
+                Assert.That(observer.MineFits, Is.EqualTo(before));
+                Assert.That(observer.Candidate, Is.EqualTo(mine));
+                w.Place(w.Units[1], 18, 30);
+                w.StepFull(15);
+                w.Ai.Update();
+                Assert.That(observer.Visible, Is.True);
+                Assert.That(observer.MineFits, Is.EqualTo(remove));
+            }
+            Scenario(false);
+            Scenario(true);
         }
 
         [Test]
