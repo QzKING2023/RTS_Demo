@@ -1,6 +1,6 @@
 # 新版基准 AI 独立接管观战
 
-2026 年 12 月 21 日，设计者已确认任务拆分与验收方式。本轮只准备实施，尚未修改游戏行为。
+2026 年 12 月 21 日，设计者已确认任务拆分与验收方式。已在本地集成至 `befdaf8`，未通过运行验收。详见[实施交接](#实施交接)。
 
 ## 要解决的问题
 
@@ -30,7 +30,7 @@
 
 所有子票共用 local-atlas-baseline-spectator，原始接单时间为 2026-12-21 19:15:00（UTC−08:00）。恢复先查原记录，按脚本剩余时间执行，不另计时。
 
-## 从哪里开始
+## 开工时的任务拆分
 
 本地分支 `codex/atlas-baseline-takeover` 从 `codex/atlas-tech` 的 `44b2162` 建立。下列结论来自读代码，尚未在运行中验证。[父票 #172](https://github.com/QzKING2023/RTS_Demo/issues/172) 下的三项任务共用一次集成和验证预算。
 
@@ -58,7 +58,7 @@
 - 对齐种子、地图、队伍、席位和决策时刻，比较目标格、生产订单、搜索或交战命令。重开后重新选择已恢复可用的首选矿点。
 - 核对生产轮转、搜索、盈余计时与母厂出口受阻记录。首轮看不出差异的项目单列，保留未结算和重复重开的拒绝条件。
 
-## 现有实现与排查顺序
+## 清理前的实现与排查顺序
 
 - **共同入口**　普通观战由 `SpectatorBootstrap.LaunchRuntime` 创建运行环境，批量对局由 `BatchMatchRunner.StartMatch` 开局，二者都调用 `SpectatorMatchRuntime.Start`。批量请求默认递增种子，对照时必须固定种子和地图。先核对最终配置和受控席位，无需另建策略选择器。
 - **实际发令**　`StrategicAiSystem` 已注册 `AtlasFactionDoctrine`，正式路径调用新版经营、应变、科技和正面交战。检查 `Apply` 之后的 `ResumeWork` 是否只恢复合法订单。规模测试另有分支。新版生产仍调用 `AtlasFactoryPolicy.CanLaunch`，选址仍使用 `HasLandExit`，不能整类删除。
@@ -82,6 +82,9 @@
 | 记录与显示 | `AtlasTacticalTrace` 挂接或清空支援事件，`AiDoctrineEvent` 保留支援摘要，`DuelMatchRecord` 记录支援版本，`DuelAssaultRecord` 和 `SpectatorTelemetry` 解释支援阶段，`TickDigest` 读取支援事件。它们均不派兵。 |
 | 旧测试及辅助代码 | 核对 `AlliedReplay`、`AlliedTactics`、`AtlasAlliedReplayTests`、`AtlasSupportTests`、`AtlasFrontsTests`、`AtlasMusterTests`、`AtlasSearchDutyTests` 的任务与支援断言。另查 `AtlasDuelTests`、`CanalValidationBenchmark`、`AtlasObserverPlayModeTests`、`TickDigestTests` 的版本、显示与摘要断言。 |
 
-## 恢复工作
+## 实施交接
 
-先运行 `python -B -X utf8 scripts/spec_budget.py local-atlas-baseline-spectator status`。当地时间最迟 21:45 停止扩展，22:15 停止实现，22:25 停止验证，22:35 结束交接，以脚本给出的更早时限为准。前一份科技与阵营应变含交接约 14 分钟，本次旧引用范围更广，实施预估 60～90 分钟。准备阶段未使用短测次数。后续若需短测，由集成负责人经工时脚本统一启动。
+- **已交付**　2026 年 12 月 21 日，本地 `codex/atlas-baseline-takeover` 集成至 `befdaf8`，未推送。普通观战与批量对局原本已共用新版策略。移除 20 个旧调度脚本，保留其他阵营和通用母厂出口规则。新版按席位记录合法观测、选择和实际命令，复盘拒绝旧支援请求。多人报告沿用旧字段，版本改为 8。详见[旧断言与替代反例](independent-orders.md)。重开使用现有换局清理机制，新增同一世界对照用例。
+- **工时**　原始接单时间 19:15，约 23 分钟后进入交接，含准备、等待、审查和两次短测尝试。原记录 `local-atlas-baseline-spectator` 已停止，不再续跑。
+- **已核对**　入口与引用静态核对完成，集成差异通过空白检查。审查后统一回防任务分类和报告版本识别，补充观战中对实际集火目标的核对。
+- **失败与未测**　首次在 `a68cab1` 编译测试时，匿名回波用例的集合断言误用字符串重载，详见 `Builds/AI-checks/20261221-193456-108338-focus/focus.log`。在 `befdaf8` 拆成两个集合断言后，复验因 `Temp/UnityLockfile` 存在而未启动。检查时未见 Unity 进程，保留原锁。修正后的编译结果未知，10 项均未执行。待设计者安排验证时，优先确认编译与两席命令归属、同矿申请、观战记录和受阻重开。首轮对照预置通用母厂（108）与 T1 轻型坦克（111），不覆盖持续盈余计时和已付款母厂出口受阻计时。未运行界面测试、实机报告脚本、整局、双入口或 Windows 专项。原观战父票 #152 的缺口保留，训练尚未启动。
