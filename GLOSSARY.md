@@ -199,7 +199,7 @@ _注意区分_：资源停滞是由资源收支短缺引起的，不同于晶格
 规则 AI 按手写逻辑作选择，可提供示范、充当对手和参与同权限对照。规则接管指权重缺失、推理异常或输出非法时，临时由规则 AI 替模型作选择。必须记录接管原因和受影响的命令。[整席指挥](docs/adr/0027-seat-macro-command.md)中，断电后的抢救顺序也由模型决定。正常的资格检查、资源结算与单兵执行不属于接管。
 
 **基准 AI（Baseline AI）**：
-按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 确立的极简四循环规则 AI（生产、侦察、扩张、战斗），负责观战版主力、整席 Transformer 冷启动模仿学习最简单的学习对象以及 PPO 训练必须击败的同权限对照基线。多人对局中各席独立运行，仅共享队伍视野。
+按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 确立的极简四循环规则 AI（生产、侦察、扩张、战斗），负责观战版主力、整席 Transformer 冷启动模仿学习最简单的学习对象以及 PPO 训练的同权限对手。多人对局中各席独立运行，仅共享队伍视野。
 
 **参数化战术偏好（Parameterized Playstyle）**：
 在同一套基准 AI 骨架上，仅通过更换预设开局顺序与少量数值参数（扩厂、防御与升阶阈值等）调出的轻量节奏差异（如偏快攻、偏防守、偏高科技），不再维护独立的多套复杂状态机。
@@ -234,4 +234,4 @@ _注意区分_：资源停滞是由资源收支短缺引起的，不同于晶格
 - **核心保底收入（Core Income）**：早期按席位空头发放固定保底资源的旧设计，现已废止并统一改为由各座已建成核心基地或母核心按阶提供**基地自产收入**（融聚母群仅在失去全部采集来源且母体濒死时保留极缓慢的绝境自愈）。
 - **算力节点（Compute Node）** 与 **副核中枢（Sub-Core）**：早期晶格网络单独提供算力或充当次级源点的旧建筑（历史保留编号 `210 / 211 / 212`），现已废止，算力供给与多核心扩张统一合并进三阶一体的**母核心（Prime Core）**。
 - **唯一机动指挥官（Commander）**：早期阿特拉斯重工开局单台机动指挥官及阵亡伤害性殉爆的旧设定（历史保留编号 `101`），现已改为多座可起飞转移的**核心建筑（Core Structure）**。
-- **推演搜索式高级规则 AI（Lookahead Search Advanced AI）** 与 **规则 AI 跨席求援协议（Allied Support Protocol）**：早期为手写规则 AI 规划的多步前瞻推演搜索框架以及多人局跨席求援/接单/接替防区协议（历史归档于 `codex/atlas-spectator` 之前版本），现已按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 废止；基准规则 AI 统一收敛为各席独立的四循环极简基准，高阶策略与配合留待整席 Transformer 强化学习涌现。
+- **推演搜索式高级规则 AI（Lookahead Search Advanced AI）** 与 **规则 AI 跨席求援协议（Allied Support Protocol）**：早期为手写规则 AI 规划的多步前瞻推演搜索框架以及多人局跨席求援/接单/接替防区协议（第一版正式规则 AI 归档于 `codex/atlas-first-ai-archive`），现已按 [ADR-0028](docs/adr/0028-simplified-baseline-ai-and-public-map-deposits.md) 废止；基准规则 AI 统一收敛为各席独立的四循环极简基准，高阶策略与配合留待整席 Transformer 强化学习涌现。
