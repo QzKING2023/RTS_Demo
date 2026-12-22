@@ -13,7 +13,7 @@ namespace RtsDemo.AI
         protected readonly Dictionary<uint, WorkOrder> work = new();
         readonly HashSet<uint> submitted = new();
         readonly HashSet<uint> repairs = new();
-        // 其他阵营保留原有的短期预算。阿特拉斯单独核算每笔订单到完工前的库存缺口。
+        // 其他阵营保留原有的短期预算。阿特拉斯按当前库存和已经承诺的支出安排扩建。
         const float FundingSeconds = 3;
         float2 generation;
         internal virtual float2 Generation => generation;
