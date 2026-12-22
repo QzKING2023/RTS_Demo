@@ -18,6 +18,7 @@ namespace RtsDemo.AI
         internal readonly System.Collections.Generic.Dictionary<uint, (ushort[] cycle, int next)> FactoryRotation = new();
         internal AtlasTacticalMemory Tactics;
         internal AtlasGreedyMine Mining;
+        internal AtlasFrontSearch FrontSearch;
         internal readonly System.Collections.Generic.Dictionary<(ushort producer, float2 site, ushort product), bool>
             FactoryExits = new();
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
