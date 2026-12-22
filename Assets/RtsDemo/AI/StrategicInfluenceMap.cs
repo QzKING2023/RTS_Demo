@@ -17,6 +17,7 @@ namespace RtsDemo.AI
         }
         internal bool AwaitingMineFunds, AwaitingGeneratorEnergy;
         internal bool HadFactory;
+        internal readonly System.Collections.Generic.Dictionary<uint, (ushort[] cycle, int next)> FactoryRotation = new();
         internal AiEventKind? FactoryRebuildWait;
         internal AtlasTacticalMemory Tactics;
         internal AtlasGreedyMine Mining;
