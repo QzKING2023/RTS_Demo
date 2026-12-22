@@ -138,8 +138,8 @@ namespace RtsDemo.Tests
                 Vector3[] Opening(int2[] deposits, bool occupied)
                 {
                     using var world = new CombatTestWorld(new[] {
-                        CombatTestWorld.Funded(0, 28, 7, 101),
-                        occupied ? CombatTestWorld.Funded(4, 10, 7, 101, 107) : CombatTestWorld.Funded(4, 10, 7, 101)
+                        CombatTestWorld.Funded(0, 28, 7, 175),
+                        occupied ? CombatTestWorld.Funded(4, 10, 7, 175, 107) : CombatTestWorld.Funded(4, 10, 7, 175)
                     }, 40, 16, deposits: deposits);
                     if (occupied) Assert.That(world.Pose(world.Units.Length - 1).Position, Is.EqualTo(Center(remote)));
                     Assert.That(world.Manager.GetComponentData<TeamIntel>(world.Units.Last()).Team0.Mask,
@@ -193,8 +193,8 @@ namespace RtsDemo.Tests
             var mine = new int2(3, 7);
             CombatTestWorld Scenario(bool occupied, out MineObserver observer)
             {
-                var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
-                var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7, 101, 107) },
+                var seat = CombatTestWorld.Funded(0, 9, 7, 175, 106, 109, 109, 109);
+                var w = new CombatTestWorld(new[] { seat, CombatTestWorld.Funded(4, 34, 7, 175, 107) },
                     40, 16, deposits: new[] { mine }, configure: unit => unit.Combat.RadarRange = 0);
                 w.Place(w.Units[1], 30, 30);
                 w.Place(w.Units[2], 14, 34);
@@ -251,8 +251,8 @@ namespace RtsDemo.Tests
 
         static CombatTestWorld RemoteMine(bool occupied, SiteObserver observer)
         {
-            var seat = CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109);
-            var enemy = occupied ? CombatTestWorld.Funded(4, 34, 7, 101, 107) : CombatTestWorld.Funded(4, 34, 7, 101);
+            var seat = CombatTestWorld.Funded(0, 9, 7, 175, 106, 109, 109, 109);
+            var enemy = occupied ? CombatTestWorld.Funded(4, 34, 7, 175, 107) : CombatTestWorld.Funded(4, 34, 7, 175);
             var w = new CombatTestWorld(new[] { seat, enemy }, 40, 16, deposits: new[] { new int2(3, 7) },
                 configure: unit =>
                 {
@@ -262,7 +262,7 @@ namespace RtsDemo.Tests
             w.Place(w.Units[1], 30, 30);
             w.EnableAi(42, 0);
             w.Ai.Registry.Register(observer);
-            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+            w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             return w;
         }
 
@@ -273,15 +273,15 @@ namespace RtsDemo.Tests
             {
                 var mine = new int2(3, 7);
                 using var w = new CombatTestWorld(new[] {
-                    CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109),
-                    CombatTestWorld.Funded(1, 22, 7, 101, 106),
-                    CombatTestWorld.Funded(4, 34, 7, 101)
+                    CombatTestWorld.Funded(0, 9, 7, 175, 106, 109, 109, 109),
+                    CombatTestWorld.Funded(1, 22, 7, 175, 106),
+                    CombatTestWorld.Funded(4, 34, 7, 175)
                 }, 40, 16, deposits: new[] { mine });
                 w.Place(w.Units[1], 30, 30);
                 w.EnableAi(42, 0);
                 var observer = new SiteObserver { Travel = true };
                 w.Ai.Registry.Register(observer);
-                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
                 if (planned)
                     w.Orders.Add(new WorkOrder { Id = 50, SeatIndex = 1, ProducerId = 7,
                         Kind = WorkKind.Construction, UnitId = 107, Position = Center(mine), Status = WorkStatus.Active });

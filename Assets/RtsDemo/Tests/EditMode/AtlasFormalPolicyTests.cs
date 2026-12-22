@@ -30,7 +30,7 @@ namespace RtsDemo.Tests
             world.Ai.Registry.Register(observer);
             world.Ai.Update();
             CollectionAssert.AreEqual(new[] { near, far }, observer.Candidates.ConvertAll(x => x.cell));
-            Assert.That(observer.VisibleDeposits, Does.Not.Contain(far));
+            CollectionAssert.DoesNotContain(observer.VisibleDeposits, far);
             foreach (var decision in world.Events)
                 Assert.That(decision.EventKind, Is.Not.EqualTo(AiEventKind.DepositDiscovered));
         }
