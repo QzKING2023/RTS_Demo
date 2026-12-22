@@ -40,6 +40,7 @@ namespace RtsDemo.Presentation
         }
 
         readonly Report report = new();
+        readonly bool single = Array.IndexOf(Environment.GetCommandLineArgs(), "-atlasSingleDuel") >= 0;
         readonly SpectatorBootstrap game;
         readonly string directory;
         readonly WaitForEndOfFrame rendered = new();
@@ -178,6 +179,17 @@ namespace RtsDemo.Presentation
                     $"未能显示开局。frame={Time.frameCount} tick={match.Tick} hud={hud.Root != null}");
             } while (hud.Root == null || match.Tick < 15);
             yield return rendered;
+            if (single)
+            {
+                Require(match.SeatsPerTeam == 1, "单局战术对照只用于 1v1。");
+                Submit("speed-4-btn");
+                Require(Time.timeScale == 4, "四倍速没有生效。");
+                while (!match.Finished) yield return rendered;
+                yield return rendered;
+                yield return rendered;
+                CheckResult();
+                yield break;
+            }
             Capture("opening");
             Submit("pause-btn");
             uint paused = match.Tick;
@@ -294,6 +306,25 @@ namespace RtsDemo.Presentation
             if (!submitting) automaticFrame = cameraFrame;
         }
 
+        // 前五分钟每十秒记录一次存活车辆的位置与最近开火时刻，供赛后对照。
+        void LogOpening()
+        {
+            using var query = Manager.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitPose),
+                typeof(UnitSeatTeam), typeof(SimId), typeof(Health), typeof(WeaponState));
+            using var units = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (var entity in units)
+            {
+                var type = Manager.GetComponentData<UnitIdentity>(entity).UnitId;
+                if (type is not (111 or 113 or 123 or 124) || Manager.GetComponentData<Health>(entity).Current <= 0)
+                    continue;
+                var pose = Manager.GetComponentData<UnitPose>(entity).Position;
+                var weapon = Manager.GetComponentData<WeaponState>(entity);
+                var seat = Manager.GetComponentData<UnitSeatTeam>(entity).SeatIndex;
+                var id = Manager.GetComponentData<SimId>(entity).Value;
+                Debug.Log(FormattableString.Invariant($"Fjord tick={match.Tick} seat={seat} unit={type} id={id} x={pose.x:F1} z={pose.y:F1} lastFire={weapon.LastFireTick}"));
+            }
+        }
+
         void Observe()
         {
             try
@@ -301,6 +332,7 @@ namespace RtsDemo.Presentation
                 uint before = match.Tick;
                 match.Observe();
                 if (before == match.Tick) return;
+                if (single && match.Tick <= 9000 && match.Tick % 300 == 0) LogOpening();
                 lastProgress = Time.realtimeSinceStartupAsDouble;
                 if (match.Tick == 1 || match.Tick % 3000 == 0 || match.Finished)
                 {

@@ -1,8 +1,13 @@
-param([switch]$Development, [switch]$Candidate)
+param([switch]$Development, [switch]$Candidate, [switch]$FjordPair)
 $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot/require-budget.ps1" 'build'
 $folder = if ($Development) { 'Builds/Diagnostics' } else { 'Builds/Windows' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ($FjordPair) {
+    if ($Candidate -or $Development) { throw '峡湾对照使用独立的非开发版输出目录。' }
+    $folder = "Builds/AI-checks/$env:RTS_SPEC_ID/Windows"
+    if (Test-Path -LiteralPath (Join-Path $root $folder)) { throw '本次专项已存在构建。' }
+}
 if ($Candidate) {
     if ($Development) { throw '候选包必须使用非开发版。' }
     . "$PSScriptRoot/atlas-player-files.ps1"
