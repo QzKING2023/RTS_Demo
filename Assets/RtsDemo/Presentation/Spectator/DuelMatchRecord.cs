@@ -70,7 +70,7 @@ namespace RtsDemo.Presentation
             Map = config.MapPreset.ToString();
             SeatsPerTeam = config.SeatsPerTeam;
             Seats = new Seat[2 * SeatsPerTeam];
-            SupportVersion = SeatsPerTeam == 1 ? 0 : AtlasSupport.Version;
+            SupportVersion = SeatsPerTeam == 1 ? 0 : MatchLaunchConfig.AtlasBaselineVersion;
             Revision = SeatsPerTeam == 1 ? MatchLaunchConfig.AtlasDuelRevision :
                 $"{MatchLaunchConfig.AtlasDuelRevision}-allies-v{SupportVersion}";
             var start = manager.GetComponentData<MatchState>(match);

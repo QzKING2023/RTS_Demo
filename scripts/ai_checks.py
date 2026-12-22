@@ -21,15 +21,15 @@ ALLIED_MAPS = {2: "IsisCaldera", 3: "CrossfireCanal", 4: "SetonsIsthmus"}
 ALLIED_SEEDS = (17, 73, 42, 20261218)
 ALLIED_LIMIT = 216000
 QUICK = (
-    "AtlasMainForceTests.APatrolFromAWorkingBaseSupportsTheFirstPairBeyondTheExit",
-    "AtlasMainForceTests.AStationaryCoreUnderObservationCanBeEngagedOutsideItsCell",
-    "AtlasMainForceTests.ANewlyBlockedRallyPostIsReplacedBeforeThePairAdvances",
-    "AtlasMainForceTests.ReservesTakeTheScoutsForwardPostsWhenDistantSightIsLostBeforeEngagement",
-    "AtlasMineDefenseTests.ReserveCoversOnlyWorkingMineWhenThePatrolIsLost(True)",
-    "AtlasMineDefenseTests.ReserveCoversOnlyWorkingMineWhenThePatrolIsLost(False)",
-    "AtlasManeuverTests.AColumnBlockedAtDepartureRegroupsAfterSustainedOrdersWithoutCoveringOneCell",
-    "AtlasManeuverTests.AConfirmedRouteCannotPassThroughANewlySeenBuildingEvenAtItsDestination(True)",
-    "AtlasManeuverTests.AConfirmedRouteCannotPassThroughANewlySeenBuildingEvenAtItsDestination(False)",
+    "AtlasFormalPolicyTests.LoneTankAdvancesOnVisibleCoreImmediately",
+    "AtlasFormalPolicyTests.OnlyNearbyOwnerReturnsWhileAllyAndDistantTankAdvance(True)",
+    "AtlasFormalPolicyTests.TwoFactoriesKeepTheirOwnOrdersWhileEngineersExpandWithoutEscorts",
+    "AtlasGreedyMineTests.SiteRefusalRedirectsWorkerWithoutPayingOrRetryingThatMine",
+    "AtlasGreedyMineTests.WorkersChooseDistinctNearbyMinesRegardlessOfHiddenOccupant",
+    "AtlasMobilityTests.BlockedFactoryWaitsSixSecondsThenFliesAndDeliversPaidTankOnce",
+    "AtlasFrontSearchTests.TracingShowsOnlyKnownTargetsAndLeavesOrdersUnchanged",
+    "AtlasFrontSearchTests.SeeingVacantCoreSiteRetiresItEvenAfterLeaving",
+    "AtlasFrontSearchTests.SearchMovesFromPublicStartToEnemyMineThenUnexploredGround",
     "AtlasBlindImpactTests.EqualRangeSignalsUseOnlyLegalTiesAndKeepOpticalAndLegacyRules(Encounters,0)",
     "AtlasBlindImpactTests.EqualRangeSignalsUseOnlyLegalTiesAndKeepOpticalAndLegacyRules(Encounters,1)",
 )
@@ -41,7 +41,7 @@ MAPS = (
     "BatchMatchRunnerTests.BatchPersistsEachAssassinationResult(3,HighCliffs,Incrementing,Fixed,Encounters)",
     "AtlasReinforcementParityTests.OrdinaryBattleMatchesFixedBatchUntilLimitOrVictory(4,42,Encounters)",
     "AtlasEncounterBattleTests.BothArmiesFightAndResupplyOnTheOriginalFjord(42)",
-    "AtlasManeuverTests.SecondLossAtTheSamePassLeadsToAReconnoitredCrossingAndDamageFromTheOtherBank",
+    "AtlasFormalPolicyTests.TankSkipsIsolatedCoreForReachableEnemy",
 )
 
 

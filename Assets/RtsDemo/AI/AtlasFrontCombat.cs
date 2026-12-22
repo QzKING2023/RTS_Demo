@@ -11,6 +11,13 @@ namespace RtsDemo.AI
         internal static void Run(DoctrineContext c)
         {
             AtlasFrontSearch.Observe(c);
+            bool tracing = c.Manager.HasBuffer<AtlasTacticalDecision>(c.Match);
+            if (tracing)
+            {
+                var observations = c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match);
+                foreach (var contact in c.Observation.Contacts)
+                    observations.Add(AtlasTacticalObservation.From(c, contact));
+            }
             var bases = new List<int2>();
             foreach (var site in c.Allies)
             {
@@ -23,7 +30,7 @@ namespace RtsDemo.AI
                 if (unit.Seat != c.Seat.SeatIndex || unit.IsSite || unit.Definition.Combat.MoveSpeed <= 0 ||
                     unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition) ||
                     c.Manager.HasComponent<FactoryEgress>(unit.Entity)) continue;
-                Advance(c, unit, bases);
+                Advance(c, unit, bases, tracing);
             }
         }
 
@@ -36,7 +43,7 @@ namespace RtsDemo.AI
             return false;
         }
 
-        static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases)
+        static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing)
         {
             bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell);
             var origin = c.Cell(unit.Pose.Position);
@@ -44,8 +51,11 @@ namespace RtsDemo.AI
             float nearest = float.PositiveInfinity;
             int2 goal = default;
             float2? core = null;
-            foreach (var target in c.Observation.Contacts)
+            var contacts = c.Observation.Contacts;
+            int selected = -1;
+            for (int i = 0; i < contacts.Count; i++)
             {
+                var target = contacts[i];
                 bool visible = (target.Echo.Mask & IntelMask.Optical) != 0;
                 if (visible && target.Health <= 0) continue;
                 var cell = c.Cell(target.Echo.Position);
@@ -57,6 +67,7 @@ namespace RtsDemo.AI
                     if (!Approach(c, unit, target, distance, ref cell)) continue;
                 }
                 else if (!Reachable(cell)) continue;
+                selected = i;
                 best = priority;
                 nearest = distance;
                 goal = cell;
@@ -64,13 +75,52 @@ namespace RtsDemo.AI
             }
 
             // 匿名回波不能覆盖上一次目视确认的核心位置。
-            if (best == 3 && AtlasFrontSearch.TryLastSeen(c, unit, Reachable, out var last))
-                c.Commands.Move(unit, last, AiObjectiveKind.Scout);
-            else if (best != int.MaxValue)
-                c.Commands.MoveIfChanged(unit, goal, best == 0 ? AiObjectiveKind.Defend : AiObjectiveKind.Assault,
-                    math.all(goal == origin) ? unit.Pose.Position : null, visibleCore: core);
-            else if (AtlasFrontSearch.TryGoal(c, unit, Reachable, out goal))
-                c.Commands.Move(unit, goal, AiObjectiveKind.Scout);
+            uint observedTick = 0;
+            int2 goalHistory = default;
+            bool revisit = best >= 3 && AtlasFrontSearch.TryLastSeen(c, unit, Reachable, out goalHistory, out observedTick);
+            if (revisit) goal = goalHistory;
+            else if (selected < 0 && !AtlasFrontSearch.TryGoal(c, unit, Reachable, out goal)) return;
+
+            bool scout = revisit || selected < 0;
+            var objective = scout ? AiObjectiveKind.Scout : best == 0 ? AiObjectiveKind.Defend : AiObjectiveKind.Assault;
+            var previous = tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
+            bool written = c.Commands.MoveIfChanged(unit, goal, objective,
+                !scout && math.all(goal == origin) ? unit.Pose.Position : null, visibleCore: core);
+            if (!tracing) return;
+
+            var reason = revisit ? AtlasTacticalReason.LastSeen : scout ? AtlasTacticalReason.Search :
+                best == 0 ? AtlasTacticalReason.HomeThreat : best == 3 ?
+                AtlasTacticalReason.AnonymousSignal : AtlasTacticalReason.OpticalContact;
+            var task = scout ? AtlasTacticalTask.Scout : best == 0 && !core.HasValue ?
+                AtlasTacticalTask.Defend : AtlasTacticalTask.Advance;
+
+            // 只记录实际选中的目标和寻路后生效的命令。旧址不附带敌方身份或当前状态。
+            var observation = revisit ? new AtlasTacticalObservation
+            {
+                Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = observedTick,
+                Position = c.Center(goal), History = true
+            } : scout ? default : AtlasTacticalObservation.From(c, contacts[selected]);
+            Record(c, unit, goal, task, reason, observation, previous, written);
+        }
+
+        static void Record(DoctrineContext c, FriendlyUnit unit, int2 goal, AtlasTacticalTask task,
+            AtlasTacticalReason reason, in AtlasTacticalObservation observation, in LandOrder previous, bool written)
+        {
+            var command = c.Manager.GetComponentData<LandOrder>(unit.Entity);
+            var options = c.Manager.GetBuffer<AtlasTacticalOption>(c.Match);
+            var choice = new AtlasTacticalOption
+            {
+                Seat = c.Seat.SeatIndex, Actor = unit.Id, Tick = c.Tick, Ordinal = options.Length,
+                Task = task, Reason = reason,
+                Observation = observation, Goal = goal, Eligible = true, FocusVisibleCore = command.FocusVisibleCore,
+                Destination = command.Destination, HasDestination = command.HasDestination
+            };
+            options.Add(choice);
+            c.Manager.GetBuffer<AtlasTacticalDecision>(c.Match).Add(new AtlasTacticalDecision
+            {
+                Seat = choice.Seat, Tick = c.Tick, Actor = unit.Id, Position = unit.Pose.Position,
+                Choice = choice, Previous = previous, Command = command, Written = written
+            });
         }
 
         // 驱逐舰的舰炮和防空炮是副武器。只有目视目标才可按实际兵种筛选炮位。

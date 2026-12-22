@@ -121,7 +121,7 @@ namespace RtsDemo.Tests
             var record = Read(config);
             Assert.That(record.Coordinates, Is.EqualTo(1388308792u));
             Assert.That(record.Seats.Select(s => s.Index), Is.EqualTo(new[] { 0, 1, 2, 4, 5, 6 }));
-            Assert.That(record.SupportVersion, Is.EqualTo(AtlasSupport.Version));
+            Assert.That(record.SupportVersion, Is.EqualTo(MatchLaunchConfig.AtlasBaselineVersion));
             var changed = config.Clone();
             changed.MapPreset = MapPreset.SetonsIsthmus;
             Assert.Throws<System.InvalidOperationException>(() => Read(changed));

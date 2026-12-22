@@ -9,7 +9,7 @@ namespace RtsDemo.AI
     internal sealed class AtlasFrontSearch
     {
         readonly int2 home, opposite;
-        readonly List<int2> cores = new();
+        readonly List<(int2 cell, uint tick)> cores = new();
         readonly List<int2> starts = new();
         readonly List<(int type, int2 cell)> sweeps = new();
 
@@ -44,23 +44,25 @@ namespace RtsDemo.AI
             if (!seen.Explored(first)) search.sweeps.Add((-1, first));
             // 先清除本轮能看清的旧址，再补回目视确认的核心。移动回波不能与旧址关联。
             for (int i = search.cores.Count - 1; i >= 0; i--)
-                if (seen.Visible(search.cores[i], c.Tick)) search.cores.RemoveAt(i);
+                if (seen.Visible(search.cores[i].cell, c.Tick)) search.cores.RemoveAt(i);
             foreach (var contact in c.Observation.Contacts)
             {
                 if ((contact.Echo.Mask & IntelMask.Optical) == 0 || !contact.Core || contact.Health <= 0) continue;
                 var cell = c.Cell(contact.Echo.Position);
-                search.cores.Remove(cell);
-                search.cores.Add(cell);
+                for (int i = search.cores.Count - 1; i >= 0; i--)
+                    if (math.all(search.cores[i].cell == cell)) search.cores.RemoveAt(i);
+                search.cores.Add((cell, c.Tick - 1));
             }
         }
 
-        internal static bool TryLastSeen(DoctrineContext c, FriendlyUnit unit, Func<int2, bool> reachable, out int2 goal)
+        internal static bool TryLastSeen(DoctrineContext c, FriendlyUnit unit, Func<int2, bool> reachable, out int2 goal, out uint observedTick)
         {
+            observedTick = 0;
             var seen = c.Observation.Influence;
             var search = seen.FrontSearch;
             for (int i = search.cores.Count - 1; i >= 0; i--)
             {
-                goal = search.cores[i];
+                (goal, observedTick) = search.cores[i];
                 if (!seen.Visible(goal, c.Tick) && math.any(goal != c.Cell(unit.Pose.Position)) && reachable(goal)) return true;
             }
             goal = default;
@@ -69,7 +71,6 @@ namespace RtsDemo.AI
 
         internal static bool TryGoal(DoctrineContext c, FriendlyUnit unit, Func<int2, bool> reachable, out int2 goal)
         {
-            if (TryLastSeen(c, unit, reachable, out goal)) return true;
             var seen = c.Observation.Influence;
             var search = seen.FrontSearch;
             foreach (var cell in search.starts)

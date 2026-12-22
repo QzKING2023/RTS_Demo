@@ -56,7 +56,7 @@ python -B -X utf8 scripts/spec_budget.py $spec close
 | 入口 | 使用范围 |
 | --- | --- |
 | `focus` | 一次指定 1～10 个准确的测试名，重复写 `--test`。默认 EditMode，加 `--play` 只运行所选 PlayMode 用例。 |
-| `quick` | 仅当现有的 11 项集结、出口、守矿等反例正好覆盖改动时使用。与 `focus` 共用两次机会。 |
+| `quick` | 仅当现有的 11 项独立交战、出口、扩矿与情报反例正好覆盖改动时使用。与 `focus` 共用两次机会。 |
 | `key`、`probe`、`allies` | 指定的历史回归、策略诊断或单场双入口对照。先查[已有对局](ai-verification.md)。 |
 | `full`、`EditMode`、`PlayMode`、`suite` | 完整测试或旧版 Unity 测试入口。放不进时限就不启动。 |
 | `build`、`duel`、`benchmark`、`bench4v4` | Windows 构建、指定一种规模和一个种子的独立包复验、性能检查。参见[Windows 复验](../windows-duel.md)。 |

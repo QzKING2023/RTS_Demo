@@ -56,6 +56,40 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void TracingShowsOnlyKnownTargetsAndLeavesOrdersUnchanged()
+        {
+            using var plain = Opening();
+            using var traced = Opening();
+            AtlasTacticalTrace.Attach(traced.Manager, traced.Match);
+            void Compare(IntelMask mask, int2 cell)
+            {
+                Assert.That(Decide(traced, mask, cell), Is.EqualTo(Decide(plain, mask, cell)));
+                var decisions = traced.Manager.GetBuffer<AtlasTacticalDecision>(traced.Match);
+                Assert.That(decisions.Length, Is.EqualTo(1));
+                var decision = decisions[0];
+                Assert.That(decision.Command, Is.EqualTo(plain.Manager.GetComponentData<LandOrder>(plain.Units[1])));
+                Assert.That(decision.Choice, Is.EqualTo(traced.Manager.GetBuffer<AtlasTacticalOption>(traced.Match)[0]));
+                CollectionAssert.AreEqual(plain.Events, traced.Events);
+            }
+
+            Compare(IntelMask.Optical, Sight);
+            Assert.That(traced.Manager.GetBuffer<AtlasTacticalDecision>(traced.Match)[0].Command.FocusVisibleCore, Is.True);
+            plain.Step(15);
+            traced.Step(15);
+            Compare(IntelMask.Radar, new int2(27, 15));
+            var signal = traced.Manager.GetBuffer<AtlasTacticalObservation>(traced.Match)[0];
+            Assert.That(signal.Mask, Is.EqualTo(IntelMask.Radar));
+            Assert.That(signal.UnitId, Is.Zero);
+            Assert.That(signal.Health, Is.Zero);
+            var revisit = traced.Manager.GetBuffer<AtlasTacticalDecision>(traced.Match)[0];
+            Assert.That(revisit.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
+            Assert.That(revisit.Choice.Observation.History, Is.True);
+            Assert.That(revisit.Choice.Observation.ObservedTick, Is.Zero);
+            Assert.That(revisit.Command.GoalCell, Is.EqualTo(Sight));
+            Assert.That(revisit.Command.FocusVisibleCore, Is.False);
+        }
+
+        [Test]
         public void RadarCannotMoveLastOpticalCorePosition()
         {
             using var w = Opening();

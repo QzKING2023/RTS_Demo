@@ -74,7 +74,9 @@ namespace RtsDemo.Presentation
     public sealed class MatchLaunchConfig
     {
         public const int SeatCount = 8;
-        public const string AtlasDuelRevision = "atlas-spectator-v1";
+        // 版本 6、7 属于旧版多人支援策略。沿用报告字段，避免新旧录像混用。
+        public const int AtlasBaselineVersion = 8;
+        public const string AtlasDuelRevision = "atlas-baseline-v1";
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
         public MapElevations Elevations { get; set; } = MapElevations.Default;
