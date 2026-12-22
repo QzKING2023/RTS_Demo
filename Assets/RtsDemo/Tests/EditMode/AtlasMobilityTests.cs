@@ -48,6 +48,17 @@ namespace RtsDemo.Tests
             world.StepEconomy(179);
             world.StepAiFull();
             Assert.That(Building().LandingRequested, Is.True);
+            world.StepEconomy(74);
+            // 仓库同样拦住了低空航线。模拟现场腾出北侧和东侧的空间，原单仍须在落地后交付。
+            Assert.That(Building().LandingBlocked, Is.True);
+            for (int i = 2; i < 34; i++)
+            {
+                var position = world.Pose(i).Position;
+                if (position.x > 27 || position.y > 27)
+                    world.Place(world.Units[i], position.x + 40, position.y);
+            }
+            world.StepAiFull();
+            Assert.That(Building().Destination.y, Is.GreaterThan(22));
             Assert.That(world.Orders[0].DeliveredTick, Is.Zero);
             world.StepEconomy(450);
 
