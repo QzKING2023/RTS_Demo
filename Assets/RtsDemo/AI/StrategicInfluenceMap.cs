@@ -3,7 +3,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    public sealed class StrategicInfluenceMap
+    public sealed partial class StrategicInfluenceMap
     {
         readonly int2 size;
         readonly uint[] lastSeen;
