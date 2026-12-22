@@ -305,7 +305,8 @@ namespace RtsDemo.Editor
             Mathf.SmoothStep(1, 0, (tick - 41) / 16f);
 
         // Same orientation and 02B spacing as the linked Blender scene. No catalog or World changes.
-        public void RenderSite(RenderTexture target, int tick, byte seat, bool common, float motionScale = 1)
+        public void RenderSite(RenderTexture target, int tick, byte seat, bool common, float motionScale = 1,
+            bool includeColossus = false)
         {
             HideStudies();
             const float cell = 4f / 3;
@@ -319,6 +320,18 @@ namespace RtsDemo.Editor
             Show(109, 2 * cell, -3 * cell);
             Show(106, -2 * cell, -3.65f, 23);
             Show(111, 3.25f * cell, -2.577f, 24);
+            if (includeColossus)
+            {
+                var giant = (AtlasColossusStudyAppearance)models[122];
+                giant.gameObject.SetActive(true);
+                var sole = ground + Vector3.right * 13;
+                giant.Place(sole, 0);
+                contacts[122].position = sole + new Vector3(.21f, .027f, -.21f);
+                giant.SetColors(UnitSeatColor.FromSeat(seat, common).Value, new Vector4(1, 0, 0, 0));
+                giant.Preview(0, UnitDetail.Lod0, AtlasColossusStudyAppearance.Study.Formation, motionScale);
+                Frame(target, ground + new Vector3(5, 2, 0), Distance * 9);
+                return;
+            }
             float fit = Mathf.Max(1, 1.48f * target.height / target.width);
             Frame(target, ground + Vector3.up * 1.1f, Distance * 5.14f * fit);
 

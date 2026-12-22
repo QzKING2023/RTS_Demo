@@ -158,7 +158,7 @@ def command(kind, args):
     if kind == "clearance":
         return [*python, "ArtSource/Atlas/Batch4/Probe/run.py", *args]
     if kind == "art":
-        if not args or args[0] not in ("Batch1", "Batch2", "Batch3", "Batch4", "M1b", "M1c", "M1d"):
+        if not args or args[0] not in ("Batch1", "Batch2", "Batch3", "Batch4", "M1b", "M1c", "M1d", "Controlled"):
             raise ValueError("请选择已有的 Atlas 取景目录。")
         script, args = f"ArtSource/Atlas/{args[0]}/proof.ps1", args[1:]
     elif kind == "prototype":
@@ -172,23 +172,50 @@ def display(t):
     return datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
 
 
-def execute(folder, kind, args):
+def reserve_atlas_retry(folder, data, now):
+    # 仅限设计者确认的首次分组校验失败，原专项截止时间不顺延。
+    runs = data["runs"]
+    if (folder.name != "local-atlas-controlled-review" or data["start"] != 1797919140
+            or data["frozen"] is None or len(runs) != 1 or not (folder / "closed").is_file()
+            or (folder / "closed-review01").exists()):
+        raise ValueError("不符合本次取景恢复授权。")
+    first = runs[0]
+    deadline = min(first["deadline"], first["start"] + data["limits"]["art"], deadlines(data)[1])
+    if (first["kind"] != "art" or first["args"] != ["Controlled", "-Folder", "Review01"]
+            or first["exit"] != 1 or first["interrupted"] or not first["end"] <= now < deadline):
+        raise ValueError("原取景记录不符或已超过原专项截止时间。")
+    run = dict(kind="art", start=now, deadline=deadline, token=uuid.uuid4().hex,
+               reason="设计者明确批准修复清单比较后恢复一次全系取景")
+    runs.append(run)
+    return run
+
+
+def execute(folder, kind, args, *, atlas_retry=False):
+    if atlas_retry:
+        kind, args = "art", ["Controlled", "-Folder", "Review02"]
     cmd = command(kind, args)
     with exclusive(folder):
         data = load(folder)
         closed = (folder / "closed").exists
-        if closed():
+        if atlas_retry:
+            run = reserve_atlas_retry(folder, data, time.time())
+        elif closed():
             raise ValueError("规格已停止，不可续跑。")
-        run = reserve(data, kind, time.time())
+        else:
+            run = reserve(data, kind, time.time())
         run["args"] = args
         save(folder, data)
         print(f"{kind} 最迟于 {display(run['deadline'])} 停止。", flush=True)
         env = dict(os.environ, RTS_SPEC_ID=folder.name, RTS_SPEC_RUN=run["token"])
         code = None
         try:
+            if atlas_retry:
+                (folder / "closed").rename(folder / "closed-review01")
             code = run_until(cmd, run["deadline"], closed, cwd=ROOT, env=env)
             return code
         finally:
+            if atlas_retry and not closed():
+                (folder / "closed").touch()
             run.update(end=time.time(), exit=code, interrupted=code is None)
             save(folder, data)
 
@@ -216,6 +243,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="父规格编号或固定的 local-英文名称")
     actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("atlas-review02", help="仅恢复已获设计者授权的 Atlas 取景一次")
     begin = actions.add_parser("start")
     begin.add_argument("--since", required=True, help="接到实施任务的时间，含时区")
     begin.add_argument("--allow", action="append", default=[], help="经明确指定的专项入口=分钟数")
@@ -251,6 +279,8 @@ def main():
         if not marker.exists():
             marker.touch(exist_ok=False)
         return 0
+    elif args.action == "atlas-review02":
+        return execute(folder, "art", [], atlas_retry=True)
     elif args.action == "run":
         return execute(folder, args.kind, args.args)
     return status(folder)

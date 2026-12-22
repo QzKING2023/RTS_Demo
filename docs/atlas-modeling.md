@@ -1,16 +1,18 @@
 # Atlas 全兵种建模
 
-**2026 年 12 月 18 日 · 建筑 32 款全部验收。机动单位 39 款全部制作，38 款验收。** 第 3 批八艘舰艇与同屏展示已通过，第 4 批巨像（122）待审。[项目交接](../ROADMAP.md#从这里继续) · [实战接入与水线验证](atlas-implementation-plan.md#foundation)
+**2026 年 12 月 21 日 · Atlas 全系 71 款模型均通过设计者建模验收，含 32 款建筑和 39 款机动单位。** 第 3 批八艘舰艇与同屏展示已通过，第 4 批实验级巨像（122）v03-p02 建模通过。[项目交接](../ROADMAP.md#从这里继续) · [实战接入与水线验证](atlas-implementation-plan.md#foundation)
 
 ## 新会话入口
 
-**2026 年 12 月 21 日 · [阿特拉斯正式部队交战与全系模型接入](atlas-specs/atlas-battlefield.md)**　已将模型库接入默认观战。实验级巨像（122）沿用 `v03-p02`。接入记录与造型验收分开，未新增实机图，巨像仍由设计者终审。
+[全系受控审查图册](../Builds/AtlasControlled/Review02/index.html) · [实验级巨像与基地同屏](../Builds/AtlasControlled/Review02/0-1-near.png) · [实战终审表](atlas-specs/windows-models.md)。2026 年 12 月 21 日，设计者确认 71 款模型的 85 组静态展示全部通过。自然对局抽查单独记录。下方旧记录中的独立预览和正式接入情况按当时版本保留。
+
+**2026 年 12 月 21 日 · [阿特拉斯正式部队交战与全系模型接入](atlas-specs/atlas-battlefield.md)**　已将模型库接入默认观战。实验级巨像（122）沿用 `v03-p02`。接入记录与造型验收分开，未新增实机图，巨像的实战表现仍待设计者终审。
 
 [第 4 批巨像资料](gameplay/atlas/experimental.md) · [建模工作流](agents/atlas-blender.md) · [批次记录模板](agents/atlas-blender.md#批次记录模板) · [第 3 批交接](replays/atlas/batch3/README.md) · [试行结论](replays/atlas/batch3/README.md#试行结论)
 
-**第 4 批巨像（122） v03-p02 已交付，待设计者验收。** [总览](../Builds/AtlasBatch4/Gallery/index.html) · [三维与同屏](../Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html) · [动作片](../Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4) · [实机原帧](../Builds/AtlasBatch4/Gallery/Atlas-URP.html) · [试制记录](replays/atlas/batch4/README.md) · [源件与复跑方法](../ArtSource/Atlas/Batch4/README.md)。v02 获得正面评价并收到比例及防空修订要求。v03 保持宽度，加长履带、降低厂房，参照 T1 轻型防空车（124）的双联机炮位于两侧前后主炮之间。设计者明确允许潜水时完全没入。
+**第 4 批实验级巨像（122）v03-p02 已由设计者明确确认建模通过。** [总览](../Builds/AtlasBatch4/Gallery/index.html) · [三维与同屏](../Builds/AtlasBatch4/Gallery/Atlas-Batch4-3D.html) · [动作片](../Builds/AtlasBatch4/Gallery/Atlas-122-v03-p02.mp4) · [实机原帧](../Builds/AtlasBatch4/Gallery/Atlas-URP.html) · [试制记录](replays/atlas/batch4/README.md) · [源件与复跑方法](../ArtSource/Atlas/Batch4/README.md)。v02 获得正面评价并收到比例及防空修订要求。v03 保持宽度，加长履带、降低厂房，参照 T1 轻型防空车（124）的双联机炮位于两侧前后主炮之间。设计者明确允许潜水时完全没入。
 
-> 继续 RTS_Demo 的 Atlas 第 4 批巨像（122）。按 AGENTS.md、docs/atlas-modeling.md 和 docs/replays/atlas/batch4/README.md 核对 v03-p02 及最新意见。先看交付总览和可旋转三维页，按 V 对比 v02 和 v03，核对同屏、出舱和完全没入的封舱姿态。记录具体版本的造型、建模、动画和独立 URP 结论，确认定稿后封存评审材料。如有局部修改，保留已看过的快照与同机位对照，核验受影响的网格和动作。设计者把地图与单位的整体比例留给另一次讨论，保留 55° 和 65° 的原生取景。本段所指的独立预览早于正式战斗接入。
+> 保留实验级巨像（122）v03-p02 的已审快照。后续按[全系模型实战清单](atlas-specs/windows-models.md)逐款确认，保留 55° 和 65° 原生取景。巨像与基地同屏比例、出舱和完全没入时的封舱姿态分别核对。
 
 **舰艇验收版本。** [水面六舰](replays/atlas/batch3/Surface02/approval.json)和[两艘潜艇](replays/atlas/batch3/Submerged01/approval.json)的精修及同屏已确认。T1 轻型驱逐舰（114）为 v03-p02。T2 驱逐舰（117）、T3 重型驱逐舰（142）、常规潜艇（104）和核潜艇（120）为 v03-p01。两艘航空母舰（143、144）和战列舰（119）为 v02-p01。两艘航母分别展示 T2 战斗机（131）和 T3 战略轰炸机（138），沿用 55% 显示比例。两艇保留四管和六管隐藏艏盖及紧凑单轴，中心深度分别为 2.5 和 9。独立预览不改变现役外观绑定。
 
@@ -48,10 +50,10 @@
 | 1 | 12 月 17～18 日 | [陆军](gameplay/atlas/land.md) 102、115、116、118、125、126、127，工程兵 168、169 | 9 / 14 | 12 月 16 日[九款全部定稿](replays/atlas/batch1/README.md#定稿交付)，116 采用 v4、118 采用 v5 |
 | 2 | 12 月 19～20 日 | [空军](gameplay/atlas/air.md) 105、121、128～141，核对[运输](gameplay/atlas/transport.md)状态 | 16 / 30 | 12 月 17 日[16 款全部定稿](replays/atlas/batch2/README.md#定稿交付)，13 款重构，三款轰炸机保留 v1 |
 | 3 | 12 月 21 日 | [水面](gameplay/atlas/surface.md) 114、117、119、142、143、144，[水下](gameplay/atlas/submerged.md) 104、120 | 8 / 38 | [8 / 8 及同屏已通过，保留 22 份原稿](replays/atlas/batch3/README.md) |
-| 4 | 12 月 22 日 | [实验级巨像](gameplay/atlas/experimental.md) 122，独立检查机械结构和状态变化 | 1 / 39 | [v03-p02 已交付，造型、同屏、动画与实机待审](replays/atlas/batch4/README.md) |
+| 4 | 12 月 22 日 | [实验级巨像](gameplay/atlas/experimental.md) 122，独立检查机械结构和状态变化 | 1 / 39 | [v03-p02 建模通过，同屏、动画与实机另行审查](replays/atlas/batch4/README.md) |
 | 5 | 12 月 22 日 | 全军检阅场景，按作战域和阶梯排列，复查比例、系列继承、混编识别和质量差异 | 0 / 39 | 待检阅 |
 
-第 0～3 批共 38 款已验收，122 巨像 v03-p02 已交付待验收。排期需为 Unity 实战接入和建筑表现分别留出时间。12 月 23～24 日安排实战接入、必要建筑表现和地图联调，25～26 日验证规则 AI、画面与完整对局，27 日目标交付[首个可视观战版](../ROADMAP.md#首个可视观战版)。39 款是建模目标，届时可生产、可参战和 AI 实际使用的数量分别按证据报告。
+第 0～4 批共 39 款机动单位均已通过建模验收。排期需为 Unity 实战接入和建筑表现分别留出时间。12 月 23～24 日安排实战接入、必要建筑表现和地图联调，25～26 日验证规则 AI、画面与完整对局，27 日目标交付[首个可视观战版](../ROADMAP.md#首个可视观战版)。39 款是建模目标，届时可生产、可参战和 AI 实际使用的数量分别按证据报告。
 
 ## 逐款交接
 
