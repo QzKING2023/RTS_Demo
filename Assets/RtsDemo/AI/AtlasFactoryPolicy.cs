@@ -24,6 +24,9 @@ namespace RtsDemo.AI
             var origin = c.Cell(worker.Pose.Position);
             float size = c.Map.Value.CellSize;
             ushort id = factoryDef.Identity.UnitId;
+            bool fallback = false;
+            site = default;
+            stance = default;
             for (int ring = 1; ring <= 28; ring++)
             for (int y = -ring; y <= ring; y++)
             for (int x = -ring; x <= ring; x++)
@@ -39,12 +42,16 @@ namespace RtsDemo.AI
                         tier <= ElevationTier.Shallows;
                 if (!water) continue;
                 var center = BuildingGrid.At(id, c.Center(cell), size).Center(size);
-                if (!c.Free(factoryDef, center) || !HasNavalExit(c, id, center)) continue;
+                if (!c.Free(factoryDef, center) || !HasNavalExit(c, id, center) ||
+                    !DoctrinePlanning.TrafficScore(c, id, BuildingGrid.At(id, center, size), out bool narrow, out _) ||
+                    narrow && fallback || !DoctrinePlanning.PreservesExits(c, factoryDef, center)) continue;
                 if (DepositPlanning.CanWork(c, worker, factoryDef, center, worker.Pose.Position))
                 {
                     site = center;
                     stance = origin;
-                    return true;
+                    if (!narrow) return true;
+                    fallback = true;
+                    continue;
                 }
                 for (int d = 0; d < 4; d++)
                 {
@@ -56,12 +63,12 @@ namespace RtsDemo.AI
                         !c.Routes.CanReach(c, worker, adjacent)) continue;
                     site = center;
                     stance = adjacent;
-                    return true;
+                    if (!narrow) return true;
+                    fallback = true;
+                    break;
                 }
             }
-            site = default;
-            stance = default;
-            return false;
+            return fallback;
         }
 
         internal static bool HasLandExit(DoctrineContext c, ushort factoryId, float2 site) =>

@@ -4,6 +4,7 @@ using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace RtsDemo.AI
@@ -106,6 +107,22 @@ namespace RtsDemo.AI
         public float2 Center(int2 cell) => ((float2)cell + .5f) * Map.Value.CellSize;
         public UniversalFactoryState Factory(FriendlyUnit u) => Manager.GetComponentData<UniversalFactoryState>(u.Entity);
         public WorkAssignment Assignment(FriendlyUnit u) => Manager.GetComponentData<WorkAssignment>(u.Entity);
+        internal readonly List<AtlasFactoryExit.Obstacle> KnownBuildings = new();
+
+        void RememberBuilding(uint id, byte seat, UnitDefinitionBlob def, UnitPose pose)
+        {
+            var item = new AtlasFactoryExit.Obstacle(id, seat, def, pose, Map.Value.CellSize);
+            if (item.Box.Side != 0) KnownBuildings.Add(item);
+        }
+
+        internal bool CanCross(UnitDefinitionBlob product, int2 cell, int2 next)
+        {
+            if (product.Identity.Domain != CombatDomain.Land) return !Structures.Contains(next);
+            var edge = new BuildingClearance(cell, next, Map.Value.CellSize, product.ChassisRadius);
+            foreach (var building in KnownBuildings) edge.Include(building.Box);
+            return edge.Opening(ref Map.Value, product, out _);
+        }
+
         internal readonly HashSet<int2> Structures = new();
         internal readonly HashSet<ushort> OwnedTypes = new();
         readonly HashSet<byte> alliedSeats = new();
@@ -253,7 +270,11 @@ namespace RtsDemo.AI
         internal void ReserveSite(UnitDefinitionBlob product, float2 position, uint order = 0)
         {
             var site = UnitPlacement.At(ref Map.Value, product, position);
-            if (site.Allowed) IndexFootprint(new UnitOccupancy(product, site), order:order);
+            if (!site.Allowed) return;
+            IndexFootprint(new UnitOccupancy(product, site), order:order);
+            if (product.Identity.IsStructure)
+                RememberBuilding(0, Seat.SeatIndex, product,
+                    new UnitPose { Position = site.Center.xz, Elevation = site.Center.y });
         }
 
         internal void IndexObservation()
@@ -281,13 +302,22 @@ namespace RtsDemo.AI
                     CountProduct(identity.UnitId);
                     if (!identity.IsStructure) MobileCount++;
                 }
-                if(identity.IsStructure) Structures.Add(Cell(u.Pose.Position));
+                if (identity.IsStructure)
+                {
+                    Structures.Add(Cell(u.Pose.Position));
+                    RememberBuilding(u.Id, u.Seat, u.Definition, u.Pose);
+                }
                 IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id, structure:identity.IsStructure);
             }
             foreach(var contact in Observation.Contacts)
             {
                 if((contact.Echo.Mask & IntelMask.Optical)==0) continue;
-                if(contact.Structure) Structures.Add(Cell(contact.Echo.Position));
+                if (contact.Structure)
+                {
+                    Structures.Add(Cell(contact.Echo.Position));
+                    if (contact.Domain != CombatDomain.Air && contact.Health > 0)
+                        RememberBuilding(0, byte.MaxValue, Catalog.Value.GetByIndex(contact.CatalogIndex), contact.Occupancy.Pose);
+                }
                 IndexFootprint(contact.Occupancy, structure:contact.Structure);
             }
         }
@@ -442,6 +472,8 @@ namespace RtsDemo.AI
             int plane = Plane(id.Domain), offset = plane * queue.Length;
             var mover = new UnitOccupancy(actor.Definition, actor.Pose);
             bool Blocks(in FriendlyUnit ally) => ally.Id != actor.Id &&
+                !(id.Domain == CombatDomain.Land && ally.Definition.Identity.IsStructure &&
+                  BuildingGrid.Side(ally.Definition.Identity.UnitId) > 0) &&
                 (id.Domain != CombatDomain.Submerged ||
                     !mover.VerticallySeparated(new UnitOccupancy(ally.Definition, ally.Pose)));
 
@@ -474,6 +506,10 @@ namespace RtsDemo.AI
                     if (math.dot(c.Center(start+TraversalCell.Direction(d))-actor.Pose.Position,dir)>0) blockedDirections |= 1 << d;
             }
             bool congested = blockedDirections != 0;
+            if (id.Domain == CombatDomain.Land)
+                foreach (var item in c.KnownBuildings)
+                    if (math.cmax(math.abs(c.Cell(item.Body.Pose.Position) - start)) <= 3)
+                    { congested = true; break; }
             for (int y = -2; y <= 2 && !congested; y++)
                 for (int x = -2; x <= 2 && !congested; x++)
                 {
@@ -509,7 +545,8 @@ namespace RtsDemo.AI
                     if (!edges.CanCross(d)) continue;
                     var next = cell + TraversalCell.Direction(d);
                     int index = Index(next);
-                    if (visited[index] == stamp || Occupied(next)) continue;
+                    if (visited[index] == stamp || Occupied(next) ||
+                        id.Domain == CombatDomain.Land && !c.CanCross(actor.Definition, cell, next)) continue;
                     visited[index] = stamp;
                     parent[index] = from;
                     queue[tail++] = index;
@@ -882,8 +919,8 @@ namespace RtsDemo.AI
             var origin = BuildingGrid.At(product.Identity.UnitId, worker.Pose.Position, size);
             if (origin.Side == 0 || range <= 0) return false;
             int radius = (int)math.ceil(range * 3 / size);
-            float best = float.PositiveInfinity, fallback = float.PositiveInfinity;
-            var alternative = default(float2);
+            float best = float.PositiveInfinity;
+            int bestRank = int.MaxValue;
             for (int ring = 0; ring <= radius; ring++)
             for (int y = -ring; y <= ring; y++)
             for (int x = -ring; x <= ring; x++)
@@ -895,21 +932,86 @@ namespace RtsDemo.AI
                 if (score > range) continue;
                 if (preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value, c.Cell(site), out var tier) &&
                     tier <= ElevationTier.Shallows) score -= range;
-                if (score >= best || !c.Free(product, site)) continue;
-                // 靠岸时尽量仍能生产地面部队。纯水域保留海空生产的备用厂址。
+                if (!c.Free(product, site) ||
+                    !TrafficScore(c, product.Identity.UnitId, area, out bool narrow, out float bonus)) continue;
+                // Prefer a wide site even over a narrow land-capable one. Within
+                // each class keep the existing preference for a land exit.
+                score -= bonus;
+                int rank = narrow ? 2 : 0;
+                if (rank > bestRank || rank == bestRank && score >= best) continue;
                 if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, product.Identity.UnitId, site))
                 {
-                    if (score < fallback && (AtlasFactoryPolicy.HasAirExit(c, product.Identity.UnitId, site) ||
-                        c.Budget.Producers > 0 && AtlasFactoryPolicy.HasNavalExit(c, product.Identity.UnitId, site)))
-                    { fallback = score; alternative = site; }
-                    continue;
+                    if (!AtlasFactoryPolicy.HasAirExit(c, product.Identity.UnitId, site) &&
+                        (c.Budget.Producers == 0 || !AtlasFactoryPolicy.HasNavalExit(c, product.Identity.UnitId, site)))
+                        continue;
+                    rank++;
                 }
+                if (rank > bestRank || rank == bestRank && score >= best || !PreservesExits(c, product, site)) continue;
+                bestRank = rank;
                 best = score;
                 position = site;
             }
-            if (math.isfinite(best)) return true;
-            position = alternative;
-            return math.isfinite(fallback);
+            return math.isfinite(best);
+        }
+
+        static int Gap(BuildingFootprint a, BuildingFootprint b) =>
+            math.cmax(math.max(a.Min - b.Max, b.Min - a.Max));
+
+        static bool Neighbours(ushort a, ushort b) =>
+            a is 109 or 170 or 171 && b is 108 or 175 or 173 ||
+            a is 172 or 173 && b is 107 or 109 or 170 or 171;
+
+        internal static bool TrafficScore(DoctrineContext c, ushort id, BuildingFootprint area,
+            out bool narrow, out float bonus)
+        {
+            narrow = false;
+            bonus = 0;
+            foreach (var other in c.KnownBuildings)
+            {
+                if (other.Seat != c.Seat.SeatIndex || Gap(area, other.Box) >= 3) continue;
+                ushort type = other.Type;
+                if (id == 108 && type is 108 or 175 || id == 175 && type == 108) return false;
+                int shared = area.SharedEdges(other.Box);
+                if (shared == 0) narrow = true;
+                else if (Neighbours(id, type) || Neighbours(type, id)) bonus += shared * 1.2f;
+            }
+            return true;
+        }
+
+        internal static bool PreservesExits(DoctrineContext c, UnitDefinitionBlob product, float2 site)
+        {
+            var placement = UnitPlacement.At(ref c.Map.Value, product, site);
+            var candidate = new AtlasFactoryExit.Obstacle(0, c.Seat.SeatIndex, product,
+                new UnitPose { Position = site, Elevation = placement.Center.y }, c.Map.Value.CellSize);
+            using var snapshot = new NativeList<AtlasFactoryExit.Obstacle>(c.KnownBuildings.Count + 1, Allocator.Temp);
+            foreach (var item in c.KnownBuildings) snapshot.Add(item);
+            for (int i = 0; i < c.KnownBuildings.Count; i++)
+            {
+                var line = c.KnownBuildings[i];
+                if (line.Seat != c.Seat.SeatIndex || line.Type is not (108 or 175) ||
+                    Gap(candidate.Box, line.Box) > 15) continue;
+                bool Exit(ushort id) => c.Catalog.Value.TryGetById(id, out var unit) &&
+                    AtlasFactoryExit.HasBuildingExit(ref c.Map.Value, snapshot, i, unit);
+                ushort representative = (ushort)(line.Type == 175 ? 106 : 118);
+                bool land = Exit(representative);
+                if (!land && line.Type == 108)
+                {
+                    representative = 102;
+                    land = Exit(representative);
+                    if (!land)
+                    {
+                        representative = 111;
+                        land = Exit(representative);
+                    }
+                }
+                bool naval = !land && line.Type == 108 && Exit(114);
+                bool air = !land && line.Type == 108 && Exit(105) && Exit(128);
+                snapshot.Add(candidate);
+                if (land && !Exit(representative) || naval && !Exit(114) || air && (!Exit(105) || !Exit(128)))
+                    return false;
+                snapshot.RemoveAt(snapshot.Length - 1);
+            }
+            return true;
         }
 
         static bool OpenExit(DoctrineContext c, UnitDefinitionBlob product, int2 cell)
@@ -917,7 +1019,7 @@ namespace RtsDemo.AI
             int offset = c.Profiles[product.Identity.CatalogIndex].Offset;
             var edges = c.Terrain[offset + cell.y * c.Map.Value.Size.x + cell.x];
             for (int direction = 0; direction < 4; direction++)
-                if (edges.CanCross(direction) && !c.Structures.Contains(cell + TraversalCell.Direction(direction)))
+                if (edges.CanCross(direction) && c.CanCross(product, cell, cell + TraversalCell.Direction(direction)))
                     return true;
             return false;
         }

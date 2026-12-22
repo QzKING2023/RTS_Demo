@@ -24,17 +24,19 @@ namespace RtsDemo.Simulation
     // 报价只查不可变的地形。交付使用同一套起步位和扫掠，再叠加当前实体与同刻预留位置。
     public static class AtlasFactoryExit
     {
-        internal struct Obstacle
+        public struct Obstacle
         {
             public UnitOccupancy Body;
             public BuildingFootprint Box;
             public byte Seat;
+            public ushort Type;
             public int Group;
             public uint Id;
 
             public Obstacle(uint id, byte seat, in UnitDefinitionBlob def, in UnitPose pose, float cellSize)
             {
                 Id = id;
+                Type = def.Identity.UnitId;
                 Seat = seat;
                 Body = new UnitOccupancy(def, pose);
                 Group = 0;
@@ -74,6 +76,17 @@ namespace RtsDemo.Simulation
         {
             var box = BuildingGrid.At(producerType, center, map.CellSize);
             return TryLaunch(ref map, box, center, product, default, 0, out _, out _);
+        }
+
+        // Planning supplies only known buildings. Group labels are scratch data and
+        // must be recomputed after each hypothetical placement.
+        public static bool HasBuildingExit(ref MapBlueprintBlob map, NativeList<Obstacle> buildings,
+            int source, in UnitDefinitionBlob product)
+        {
+            for (int i = 0; i < buildings.Length; i++) buildings.ElementAt(i).Group = 0;
+            int group = Connect(buildings, source);
+            var box = buildings[source].Box;
+            return TryLaunch(ref map, box, box.Center(map.CellSize), product, buildings, group, out _, out _);
         }
 
         internal static bool TryLaunch(ref MapBlueprintBlob map, BuildingFootprint factory, float2 rally,

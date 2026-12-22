@@ -191,7 +191,10 @@ namespace RtsDemo.Simulation
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
             SystemAPI.TryGetSingletonBuffer<SeatLedger>(out var ledger);
             MatchResolution.ResolveDeaths(bodies,seats,ledger,ref match);
-            if (hasDepartures) PrepareDepartures(ref map, bodies, match.Tick);
+            SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work);
+            using var retreats = new NativeArray<float2>(bodies.Length, Allocator.Temp);
+            PrepareDepartures(ref map, ref catalog.Value, bodies, match.Tick, work,
+                SystemAPI.GetComponentLookup<WorkAssignment>(true), retreats);
             var spatial = StageDiagnostics.Measure(Stage.SpatialIndex);
             grid.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
             gridTeam0.Reset(map.Size,bodies.Length,map.CellSize,grid.MaxRadius);
@@ -263,6 +266,11 @@ namespace RtsDemo.Simulation
             {
                 var b=bodies[i];
                 if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
+                if (math.any(retreats[i] != 0))
+                {
+                    moves.Add(new MoveIntent { Index = i, Cost = -2, Field = -1, Destination = retreats[i] });
+                    continue;
+                }
                 if (PlanSeaAir(ref map, i, b, profiles, traversal)) continue;
                 if (b.LeavingFactory)
                 {
@@ -517,7 +525,6 @@ namespace RtsDemo.Simulation
             }
             if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, seats, economies);
             SystemAPI.SetSingleton(match);
-            SystemAPI.TryGetSingletonBuffer<WorkOrder>(out var work);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();
             for (int i = 0; i < existingBodyCount; i++)
             {
@@ -794,13 +801,48 @@ namespace RtsDemo.Simulation
                 return;
             }
             int field=intent.Field, current=intent.Cost, index=intent.Index;
-            for (int k = 0; k < 4; k++)
+            bool pinched = false;
+            for (int pass = 0; pass < 3; pass++)
             {
-                if (!intent.Terrain.CanCross(k)) continue;
-                int2 next = c + TraversalCell.Direction(k);
-                if (fields[field + next.y*map.Size.x+next.x] != current-1) continue;
-                if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,((float2)next+.5f)*map.CellSize)) return;
+                if (pass > 0 && !pinched) break;
+                for (int k = 0; k < 4; k++)
+                {
+                    if (!intent.Terrain.CanCross(k)) continue;
+                    int2 next = c + TraversalCell.Direction(k);
+                    if (fields[field + next.y * map.Size.x + next.x] != current - 1 + pass) continue;
+                    float2 target = ((float2)next + .5f) * map.CellSize;
+                    if (b.Def.Identity.Domain == CombatDomain.Land)
+                    {
+                        var edge = new BuildingClearance(c, next, map.CellSize, b.Def.ChassisRadius);
+                        float2 start = ((float2)c + .5f) * map.CellSize;
+                        float pad = b.Def.ChassisRadius + map.CellSize * .5f + .05f;
+                        var nearby = grid.Query(math.min(start, target) - pad, math.max(start, target) + pad);
+                        while (nearby.Next(out int j))
+                        {
+                            var other = bodies[j];
+                            var id = other.Def.Identity;
+                            if (other.Hp <= 0 || !id.IsStructure || id.Faction != Faction.Atlas ||
+                                id.Domain == CombatDomain.Air) continue;
+                            edge.Include(BuildingGrid.At(id.UnitId, other.Pose.Position, map.CellSize));
+                        }
+                        if (!edge.Opening(ref map, b.Def, out target))
+                        {
+                            pinched = true;
+                            continue;
+                        }
+                        // Align before crossing an offset opening, not halfway through its jamb.
+                        float2 across = math.abs(((float2)(next - c)).yx);
+                        float offset = math.dot(target - b.Pose.Position, across);
+                        if (math.abs(offset) > .05f && edge.NeedsAlignment(b.Pose.Position))
+                            target = b.Pose.Position + across * offset;
+                        // A longer step must go around the obstacle, not reverse down the approach.
+                        if (pass > 0 && math.dot(target - b.Pose.Position, (float2)(b.Order.GoalCell - c)) < 0)
+                            continue;
+                    }
+                    if (LandMovement.Advance(ref map,ref grid,bodies,index,ref b,target)) return;
+                }
             }
+            if (pinched) return;
             if (!intent.Terrain.Allowed) return;
             // Center the footprint before a turn or a narrow ramp entry.
             float2 center = ((float2)c + .5f)*map.CellSize;

@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using RtsDemo.AI;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -70,8 +72,18 @@ namespace RtsDemo.Tests
         public void ASingleFilePatrolKeepsExploringWithAFriendlyTankAhead([Values(false, true)] bool mirrored)
         {
             var config = MatchLaunchConfig.CreateDefault(3, MapPreset.HighCliffs, 42);
+            var blueprint = config.BuildMap();
+            var cells = blueprint.Cells.ToArray();
+            // 正式规则下地面侦察车与轻坦受 NeedsDryLand 约束，将原 1 格宽浅滩岸线抬为等宽孤立干地台沿。
+            for (int z = 5; z <= 28; z++)
+            {
+                cells[z * blueprint.Size.x + 5] = new MapCell(ElevationTier.Plateau);
+                cells[z * blueprint.Size.x + 40] = new MapCell(ElevationTier.Plateau);
+            }
+            blueprint = new MapBlueprint(blueprint.Size, blueprint.CellSize, blueprint.Elevations, blueprint.Symmetry,
+                cells, blueprint.MassDeposits.ToArray(), blueprint.PossibleStarts.ToArray());
             int startX = mirrored ? 25 : 20;
-            using var game = new CombatTestWorld(config.BuildMap(), new MatchSetup
+            using var game = new CombatTestWorld(blueprint, new MatchSetup
             {
                 Seats = new[]
                 {

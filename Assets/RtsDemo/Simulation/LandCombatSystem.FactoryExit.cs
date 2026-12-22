@@ -1,3 +1,4 @@
+using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Units;
 using Unity.Collections;
@@ -9,8 +10,19 @@ namespace RtsDemo.Simulation
     public partial struct LandCombatSystem
     {
         // 建筑可能起飞或被击毁。每步只复查实际覆盖车身的那片厂区，决不跟着来源工厂传送。
-        private static void PrepareDepartures(ref MapBlueprintBlob map, NativeList<Body> bodies, uint tick)
+        private static void PrepareDepartures(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog,
+            NativeList<Body> bodies, uint tick, DynamicBuffer<WorkOrder> orders,
+            ComponentLookup<WorkAssignment> assignments, NativeArray<float2> retreats)
         {
+            bool needed = false;
+            for (int i = 0; i < bodies.Length && !needed; i++)
+            {
+                ref var body = ref bodies.ElementAt(i);
+                needed = body.LeavingFactory || AtlasBuilding.IsEngineer(body.Def.Identity.UnitId) &&
+                    assignments.TryGetComponent(body.Entity, out var job) && job.WreckId == 0 &&
+                    (job.OrderId != 0 || !body.Order.HasGoal);
+            }
+            if (!needed) return;
             using var obstacles = new NativeList<AtlasFactoryExit.Obstacle>(bodies.Length, Allocator.Temp);
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -41,11 +53,173 @@ namespace RtsDemo.Simulation
                 mover.ExitGroup = group;
                 // 在转弯处或被前车挡住时重新选出口。受阻期间只等待，保留已有实体与位置。
                 if (math.distancesq(mover.Pose.Position, mover.Egress.Waypoint) < .000001f || tick % 15 == 0)
-                    AtlasFactoryExit.Route(ref map, obstacles[seed].Box, mover.Def, mover.Pose,
-                        mover.Egress.Rally, obstacles, group, i, out mover.Egress.Waypoint);
+                {
+                    if (AtlasFactoryExit.Route(ref map, obstacles[seed].Box, mover.Def, mover.Pose,
+                        mover.Egress.Rally, obstacles, group, i, out mover.Egress.Waypoint)) continue;
+                    // A failed real route returns the current position. Recover the intended
+                    // direction without granting the mover permission to cross an engineer.
+                    using var probe = new NativeList<AtlasFactoryExit.Obstacle>(bodies.Length, Allocator.Temp);
+                    for (int j = 0; j < bodies.Length; j++)
+                        if (j != i && !CanYield(bodies[j], mover.Owner.SeatIndex, mover.Egress.OrderId, assignments))
+                            probe.Add(obstacles[j]);
+                    if (probe.Length < bodies.Length - 1)
+                        AtlasFactoryExit.Route(ref map, obstacles[seed].Box, mover.Def, mover.Pose,
+                            mover.Egress.Rally, probe, group, -1, out mover.Egress.Waypoint);
+                }
+            }
+            // A paid order has no moving entity yet. Probe a separate snapshot without
+            // eligible helpers. The economy still validates real occupancy on delivery.
+            int count = orders.IsCreated ? orders.Length : 0;
+            for (int k = 0; k < count; k++)
+            {
+                var order = orders[k];
+                if (order.Kind != WorkKind.Production || order.Status != WorkStatus.Active ||
+                    !catalog.TryGetById(order.UnitId, out var product)) continue;
+                for (int p = 0; p < bodies.Length; p++)
+                {
+                    var producer = bodies[p];
+                    if (producer.Id != order.ProducerId || producer.Hp <= 0 || producer.Building.IsSite ||
+                        producer.Owner.SeatIndex != order.SeatIndex || !producer.Building.IsDeployed ||
+                        producer.Def.Identity.UnitId is not (108 or 175)) continue;
+                    if (!order.ExitBlocked || order.Progress < 1)
+                    {
+                        if (product.Identity.Domain == CombatDomain.Land && math.any(order.Position != 0))
+                        {
+                            float2 start = producer.Pose.Position;
+                            float2 axis = math.normalizesafe(order.Position - start);
+                            ClearLane(ref map, bodies, assignments, retreats, order.SeatIndex, order.Id,
+                                start, start, start + axis * (map.CellSize / 3), product.ChassisRadius);
+                        }
+                        break;
+                    }
+                    using var probe = new NativeList<AtlasFactoryExit.Obstacle>(bodies.Length, Allocator.Temp);
+                    int seed = -1;
+                    for (int j = 0; j < bodies.Length; j++)
+                    {
+                        if (CanYield(bodies[j], order.SeatIndex, order.Id, assignments)) continue;
+                        if (j == p) seed = probe.Length;
+                        var item = obstacles[j];
+                        item.Group = 0;
+                        probe.Add(item);
+                    }
+                    if (probe.Length == bodies.Length) break;
+                    int group = AtlasFactoryExit.Connect(probe, seed);
+                    float2 rally = math.any(order.Position != 0) ? order.Position : producer.Pose.Position;
+                    if (AtlasFactoryExit.TryLaunch(ref map, probe[seed].Box, rally, product, probe,
+                        group, out var pose, out var waypoint))
+                        ClearLane(ref map, bodies, assignments, retreats, order.SeatIndex, order.Id,
+                            producer.Pose.Position, pose.Position, waypoint, product.ChassisRadius);
+                    break;
+                }
+            }
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var b = bodies[i];
+                if (b.Hp <= 0) continue;
+                if (b.LeavingFactory)
+                {
+                    float2 center = b.Pose.Position;
+                    for (int j = 0; j < bodies.Length; j++)
+                        if (bodies[j].Id == b.Egress.ProducerId) { center = bodies[j].Pose.Position; break; }
+                    ClearLane(ref map, bodies, assignments, retreats, b.Owner.SeatIndex, b.Egress.OrderId,
+                        center, b.Pose.Position, b.Egress.Waypoint, b.Def.ChassisRadius);
+                }
+
+            }
+            bool indexed = false;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var worker = bodies[i];
+                if (math.any(retreats[i] != 0) || !CanYield(worker, worker.Owner.SeatIndex, 0, assignments)) continue;
+                if (!indexed)
+                {
+                    for (int p = 0; p < bodies.Length; p++)
+                    {
+                        ref var line = ref bodies.ElementAt(p);
+                        if (line.Hp > 0 && line.Def.Identity.UnitId is 108 or 175 &&
+                            line.Building.IsDeployed && !line.Building.IsSite)
+                            AtlasFactoryExit.Connect(obstacles, p);
+                    }
+                    indexed = true;
+                }
+                float2 point = worker.Pose.Position;
+                float scale = map.CellSize / 3;
+                for (int j = 0; j < obstacles.Length; j++)
+                {
+                    var item = obstacles[j];
+                    if (item.Group == 0 || item.Seat != worker.Owner.SeatIndex) continue;
+                    float2 closest = math.clamp(point, (float2)item.Box.Min * scale, (float2)item.Box.Max * scale);
+                    if (math.distancesq(point, closest) >= 1.4f * 1.4f) continue;
+                    retreats[i] = Retreat(ref map, bodies, i, closest, closest, 1.45f, point, false);
+                    if (math.any(retreats[i] != 0)) break;
+                }
             }
             for (int i = 0; i < bodies.Length; i++)
                 if (obstacles[i].Group != 0) bodies.ElementAt(i).ExitGroup = obstacles[i].Group;
+        }
+
+        static bool CanYield(in Body b, byte seat, uint order, ComponentLookup<WorkAssignment> assignments)
+        {
+            if (b.Hp <= 0 || b.Owner.SeatIndex != seat || b.LeavingFactory || b.Building.IsSite ||
+                !AtlasBuilding.IsEngineer(b.Def.Identity.UnitId) ||
+                !assignments.TryGetComponent(b.Entity, out var job) || job.WreckId != 0) return false;
+            return job.OrderId == 0 ? !b.Order.HasGoal : job.OrderId == order;
+        }
+
+        static void ClearLane(ref MapBlueprintBlob map, NativeList<Body> bodies,
+            ComponentLookup<WorkAssignment> assignments, NativeArray<float2> retreats,
+            byte seat, uint order, float2 center, float2 from, float2 waypoint, float radius)
+        {
+            float2 axis = math.normalizesafe(waypoint - from);
+            if (math.all(axis == 0)) return;
+            float2 end = waypoint + axis * map.CellSize;
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                var b = bodies[i];
+                if (math.any(retreats[i] != 0) || !CanYield(b, seat, order, assignments)) continue;
+                float width = radius + b.Def.ChassisRadius + .25f;
+                if (LaneDistance(b.Pose.Position, from, end) >= width) continue;
+                retreats[i] = Retreat(ref map, bodies, i, from, end, width, center, assignments[b.Entity].OrderId != 0);
+            }
+        }
+
+        static float LaneDistance(float2 p, float2 a, float2 b)
+        {
+            float2 v = b - a;
+            return math.distance(p, a + v * math.saturate(math.dot(p - a, v) / math.max(.0001f, math.lengthsq(v))));
+        }
+
+        static float2 Retreat(ref MapBlueprintBlob map, NativeList<Body> bodies, int index,
+            float2 from, float2 end, float width, float2 center, bool assisting)
+        {
+            var b = bodies[index];
+            float2 start = b.Pose.Position;
+            var mover = new UnitOccupancy(b.Def, b.Pose);
+            float2 axis = math.normalizesafe(end - from, math.normalizesafe(start - from));
+            float2 side = new float2(-axis.y, axis.x);
+            if (math.dot(side, start - from) < 0) side = -side;
+            for (int k = 0; k < 8; k++)
+            {
+                bool lane = math.any(from != end);
+                float2 dir = k == 0 ? (lane ? side : axis) : k == 1 ? (lane ? -side : side) :
+                    k == 2 ? (lane ? axis : -side) : k == 3 ? -axis :
+                    math.normalizesafe((k < 6 ? axis : -axis) + ((k & 1) == 0 ? side : -side));
+                float2 target = lane && k == 2 ? end + axis * (width + .1f) : start + dir * (width + .25f);
+                if (assisting && math.distance(target, center) > b.Def.Economy.WorkRange ||
+                    LaneDistance(target, from, end) < width ||
+                    !UnitPlacement.Sweep(ref map, b.Def, start, target).Allowed) continue;
+                bool free = true;
+                for (int j = 0; j < bodies.Length; j++)
+                {
+                    if (index == j || bodies[j].Hp <= 0) continue;
+                    var other = bodies[j];
+                    if (!mover.Sweep(ref map, target, new UnitOccupancy(other.Def, other.Pose), out _)) continue;
+                    free = false;
+                    break;
+                }
+                if (free) return target;
+            }
+            return default;
         }
 
         // 在同一步的索敌前撤销例外。期间的受击与侦察仍走常规结算。
