@@ -67,8 +67,7 @@ namespace RtsDemo.Tests
                     observer.Observe(game.Manager, game.Match);
                 }
                 Assert.That(game.Manager.GetComponentData<TeamIntel>(game.Units.Last()).Team0.Mask, Is.EqualTo(IntelMask.None));
-                DepositExpansionTests.CheckMineMarkers(game, known, true);
-                DepositExpansionTests.CheckMineMarkers(game, remote, true);
+                DepositExpansionTests.CheckMineMarkers(game, known, remote);
                 return (game.Events, observer.Seats[0]);
             }
         }
@@ -110,7 +109,7 @@ namespace RtsDemo.Tests
                 world.Ai.Registry.Register(observer);
                 world.Ai.Update();
                 Assert.That(observer.Candidates.Single().cell, Is.EqualTo(mine));
-                DepositExpansionTests.CheckMineMarkers(world, mine, true);
+                DepositExpansionTests.CheckMineMarkers(world, mine);
                 return world.Events;
             }
         }

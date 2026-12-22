@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -33,10 +32,7 @@ namespace RtsDemo.Map
             root.Elevations = map.Elevations;
             root.Symmetry = map.Symmetry;
             var cells = builder.Allocate(ref root.Cells, map.Cells.Length);
-            var seen = new HashSet<int2>();
-            var unique = new List<int2>(map.MassDeposits.Length);
-            foreach (var cell in map.MassDeposits)
-                if (seen.Add(cell)) unique.Add(cell);
+            var unique = map.UniqueMassDeposits();
             var deposits = builder.Allocate(ref root.MassDeposits, unique.Count);
             var regions = builder.Allocate(ref root.PossibleStarts, map.PossibleStarts.Length);
             for (int i = 0; i < regions.Length; i++)

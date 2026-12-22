@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using RtsDemo.Core;
-using RtsDemo.AI;
 using RtsDemo.Simulation;
 using Unity.Transforms;
 using Unity.Rendering;
@@ -42,7 +41,6 @@ namespace RtsDemo.Presentation
         private Material fallbackMaterial;
         private StrategicZoomController zoomController;
         private BattlefieldRenderer battlefield;
-        private int atlasObserverTeams;
         private bool hasRenderQueries;
 
         public World ActiveWorld => world;
@@ -238,7 +236,6 @@ namespace RtsDemo.Presentation
             var map = runtime.Map;
             battlefield = GetComponent<BattlefieldRenderer>();
             battlefield.Build(map);
-            atlasObserverTeams = 0;
             var manager = world.EntityManager;
             manager.AddComponent<IntelObserverSingleton>(runtime.MapEntity);
             manager.AddComponent<SpectatorDisplay>(runtime.MapEntity);
@@ -264,13 +261,6 @@ namespace RtsDemo.Presentation
                 return;
             }
             BindMatchVisuals(manager, config);
-            if (manager.HasComponent<AtlasOpeningPolicy>(match) &&
-                manager.GetComponentData<AtlasOpeningPolicy>(match).Version.IsSupported())
-                foreach (var seat in config.Seats)
-                    if (seat.Enabled && seat.Faction == Faction.Atlas)
-                        atlasObserverTeams |= 1 << seat.TeamIndex;
-            // 保留队伍视角时，在第一帧显示前就隐藏这局尚未发现的矿点。
-            UpdateDepositVisibility(manager);
             PlaybackState.ApplyTimeScale();
         }
 
@@ -374,21 +364,12 @@ namespace RtsDemo.Presentation
                     appearanceSystem?.Find(identity.UnitId) is UniversalFactoryAppearance);
         }
 
-        private void UpdateDepositVisibility(EntityManager manager)
-        {
-            if (atlasObserverTeams == 0 || !manager.HasBuffer<AiDoctrineEvent>(match)) return;
-            int team = PlaybackState.ObserverTeamIndex;
-            if (team >= 0 && (atlasObserverTeams & (1 << team)) == 0) team = -1;
-            battlefield.ShowDeposits(team, manager.GetBuffer<AiDoctrineEvent>(match, true));
-        }
-
         private void LateUpdate()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null || world == null || !world.IsCreated) return;
             var manager = world.EntityManager;
             battlefield.SetMatchTime((float)manager.GetComponentData<MatchState>(match).MatchElapsedSeconds);
-            UpdateDepositVisibility(manager);
             AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
