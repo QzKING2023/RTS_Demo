@@ -72,8 +72,7 @@ namespace RtsDemo.Tests
             left.Manager.SetComponentData(core, building);
             Until(left, 76);
             Assert.That(left.Manager.GetComponentData<UnitIdentity>(core).Domain, Is.EqualTo(CombatDomain.Air));
-            Assert.That(Trace<AtlasTacticalDecision>(left).Single(x => x.Command.FocusVisibleCore).Actor,
-                Is.EqualTo(3), "核心升空后，应由轻型防空车接手。");
+            CheckFocus(left, CombatDomain.Air);
             Assert.That(left.Manager.GetComponentData<LandOrder>(left.Units[1]).FocusVisibleCore, Is.False);
             Assert.That(left.Manager.GetComponentData<WeaponState>(left.Units[2]).TargetId,
                 Is.EqualTo(left.Manager.GetComponentData<SimId>(core).Value));
@@ -87,6 +86,9 @@ namespace RtsDemo.Tests
             CollectionAssert.AreEqual(Trace<AtlasFactoryOption>(left), Trace<AtlasFactoryOption>(right));
             CollectionAssert.AreEqual(Trace<AtlasFactoryDecision>(left), Trace<AtlasFactoryDecision>(right));
             CollectionAssert.AreEqual(left.Events, right.Events);
+            foreach (int index in new[] { 1, 2, 4 })
+                Assert.That(left.Manager.GetComponentData<LandOrder>(left.Units[index]),
+                    Is.EqualTo(right.Manager.GetComponentData<LandOrder>(right.Units[index])));
         }
 
         [Test]
@@ -159,15 +161,59 @@ namespace RtsDemo.Tests
             return game;
         }
 
+        static void CheckFocus(CombatTestWorld game, CombatDomain domain)
+        {
+            var decisions = Trace<AtlasTacticalDecision>(game);
+            Assert.That(decisions.Select(d => d.Actor).Distinct().Count(), Is.EqualTo(decisions.Length));
+            var target = game.Units.Last();
+            Assert.That(game.Manager.GetComponentData<UnitIdentity>(target).Domain, Is.EqualTo(domain));
+            var echo = game.Manager.GetComponentData<TeamIntel>(target).Team0;
+            Assert.That((echo.Mask & IntelMask.Optical) != 0, Is.True);
+            Assert.That(echo.Position, Is.EqualTo(new float2(82, 34)));
+            foreach (var d in decisions)
+            {
+                var actor = game.Units.Single(e => game.Manager.GetComponentData<SimId>(e).Value == d.Actor);
+                var type = game.Manager.GetComponentData<UnitIdentity>(actor);
+                var weapon = game.Catalog.GetByIndex(type.CatalogIndex).Weapon;
+                var owner = game.Manager.GetComponentData<UnitSeatTeam>(actor);
+                TestContext.WriteLine($"第 {d.Tick} 刻席位 {d.Seat} 实例 {d.Actor}，兵种编号 {type.UnitId}，{type.Faction} {type.Domain} {weapon.Mode} {weapon.TargetDomains}，集火 {d.Command.FocusVisibleCore}");
+                Assert.That(d.Tick, Is.EqualTo(game.State.Tick));
+                Assert.That(d.Seat, Is.Zero);
+                Assert.That(owner.SeatIndex, Is.EqualTo(d.Seat));
+                Assert.That(type.Faction, Is.EqualTo(Faction.Atlas));
+                Assert.That(d.Command, Is.EqualTo(game.Manager.GetComponentData<LandOrder>(actor)));
+                Assert.That(d.Choice.FocusVisibleCore, Is.EqualTo(d.Command.FocusVisibleCore));
+                if (!d.Command.FocusVisibleCore) continue;
+                var sight = d.Choice.Observation;
+                Assert.That(weapon.Mode, Is.Not.EqualTo(WeaponMode.None));
+                Assert.That((weapon.TargetDomains & (domain == CombatDomain.Air ?
+                    CombatDomainMask.Air : CombatDomainMask.Land)) != 0, Is.True);
+                Assert.That(sight.History, Is.False);
+                Assert.That(sight.ObservedTick, Is.EqualTo(d.Tick - 1));
+                Assert.That(sight.Seat, Is.EqualTo(owner.SeatIndex));
+                Assert.That((sight.Mask & IntelMask.Optical) != 0, Is.True);
+                Assert.That(sight.UnitId, Is.EqualTo(175));
+                Assert.That(sight.Position, Is.EqualTo(echo.Position));
+                Assert.That(d.Command.CorePosition, Is.EqualTo(sight.Position));
+            }
+            CheckUnit(1, domain == CombatDomain.Land);
+            CheckUnit(2, domain == CombatDomain.Air);
+            CheckUnit(4, false);
+
+            void CheckUnit(int index, bool expected)
+            {
+                uint id = game.Manager.GetComponentData<SimId>(game.Units[index]).Value;
+                Assert.That(decisions.Single(d => d.Actor == id).Command.FocusVisibleCore, Is.EqualTo(expected));
+            }
+        }
+
         static void LoseContact(CombatTestWorld game, float hiddenX)
         {
             var enemy = game.Units.Last();
             game.Place(enemy, 82, 34);
             game.Step(15);
             game.StepAiFull();
-            var shot = Trace<AtlasTacticalDecision>(game).Single(x => x.Command.FocusVisibleCore);
-            Assert.That(shot.Actor, Is.EqualTo(2));
-            Assert.That(shot.Command.CorePosition, Is.EqualTo(new float2(82, 34)));
+            CheckFocus(game, CombatDomain.Land);
 
             game.Place(enemy, 98, 34);
             Until(game, 31);
@@ -183,16 +229,14 @@ namespace RtsDemo.Tests
             Until(game, 46);
             Assert.That(game.Manager.GetComponentData<TeamIntel>(enemy).Team0.Mask, Is.EqualTo(IntelMask.None));
             // 雷达回波不能更新核心旧址。原目视位置已经重新看清时允许直接搜索。
-            var search = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 2);
+            var tank = game.Manager.GetComponentData<SimId>(game.Units[1]).Value;
+            var search = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == tank);
             Assert.That(search.Task, Is.EqualTo(AtlasTacticalTask.Scout));
             Assert.That(search.Command.FocusVisibleCore, Is.False);
-            if (search.Reason == AtlasTacticalReason.LastSeen)
-            {
-                Assert.That(search.Choice.Observation.History, Is.True);
-                Assert.That(search.Choice.Goal, Is.EqualTo(new int2(20, 8)));
-                Assert.That(search.Choice.Observation.ObservedTick, Is.EqualTo(15));
-            }
-            else Assert.That(search.Reason, Is.EqualTo(AtlasTacticalReason.Search));
+            // 坦克始终能看清原址，确认空置后不能继续按核心旧址行动。
+            Assert.That(math.distance(search.Position, new float2(82, 34)), Is.LessThan(18));
+            Assert.That(search.Reason, Is.EqualTo(AtlasTacticalReason.Search));
+            Assert.That(search.Choice.Observation.History, Is.False);
             Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[1]).TargetId, Is.Zero);
             Assert.That(Trace<AtlasFactoryDecision>(game).Single().CandidateCount, Is.GreaterThan(1));
             Assert.That(Trace<AtlasTacticalOption>(game), Is.Not.Empty);

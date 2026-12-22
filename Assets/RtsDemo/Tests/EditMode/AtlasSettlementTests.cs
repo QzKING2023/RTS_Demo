@@ -60,7 +60,7 @@ namespace RtsDemo.Tests
                     Assert.That(energy + order.TransferredEnergy, Is.EqualTo(order.Order.InvestedEnergy).Within(.001));
                 }
                 Assert.That(row.CombatDeliveries, Is.Not.Empty, $"Seat {index}");
-                Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(row.End.TotalMassGenerated).Within(.001));
+                Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(row.End.TotalMassMined).Within(.001));
                 TestContext.WriteLine($"seat={index} ticks={row.Ticks.Count} secondIncome={row.SecondIncomeTick} combat={row.CombatDeliveries.Count} firstHit={row.FirstHit} firstLoss={row.FirstLoss} firstDamage={row.FirstDamage}");
             }
         }
@@ -282,7 +282,7 @@ namespace RtsDemo.Tests
             Assert.That((second.AcceptedTick, second.CompleteTick, second.IncomeTick), Is.EqualTo((184u, 273u, 274u)));
             Assert.That(seat.SecondIncomeTick, Is.EqualTo(274));
             Assert.That(second.Mass, Is.EqualTo(4d / 30).Within(.000001));
-            Assert.That(seat.Mines.Sum(m => m.Mass), Is.EqualTo(game.Economy[0].TotalMassGenerated).Within(.000001));
+            Assert.That(seat.Mines.Sum(m => m.Mass), Is.EqualTo(game.Economy[0].TotalMassMined).Within(.000001));
             Assert.Throws<InvalidOperationException>(() => observer.Observe(manager, game.Match));
             Assert.That(seat.Ticks.Count, Is.EqualTo(274));
         }

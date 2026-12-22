@@ -7,10 +7,10 @@ namespace RtsDemo.Tests
     internal struct AtlasFundingProof
     {
         public uint Start, End, Delivered;
-        public double Opening, Paid, FromSecond, OtherMines, Reclaimed;
+        public double Opening, Paid, FromSecond, OtherMines, NonMining, Reclaimed;
         uint[] orderIds;
         public readonly string Orders => orderIds == null ? string.Empty : string.Join("+", orderIds);
-        public readonly double Minimum => Paid - Opening - OtherMines - Reclaimed;
+        public readonly double Minimum => Paid - Opening - OtherMines - NonMining - Reclaimed;
 
         public readonly double ChargeFor(FactoryOrderOutcome order)
         {
@@ -51,7 +51,9 @@ namespace RtsDemo.Tests
                     window = new AtlasFundingProof { Start = tick, Opening = row.OpeningMass };
                 }
                 double other = Math.Max(0, row.Mined - second[tick]);
-                net += paid[tick] - other - row.Reclaimed;
+                double nonMining = row.CoreMass + row.Fabricated;
+                net += paid[tick] - other - nonMining - row.Reclaimed;
+                window.NonMining += nonMining;
                 window.Paid += paid[tick];
                 window.OtherMines += other;
                 window.FromSecond += second[tick];

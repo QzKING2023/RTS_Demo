@@ -394,7 +394,7 @@ namespace RtsDemo.Tests
                 foreach (var row in income)
                     Assert.That(double.Parse(row.Split(',')[9], System.Globalization.CultureInfo.InvariantCulture),
                         Is.EqualTo(300d * (1024 * (1f / 30))));
-                Assert.That(game.Economy[0].TotalMassGenerated, Is.EqualTo(300d * (3072 * (1f / 30))));
+                Assert.That(game.Economy[0].TotalMassMined, Is.EqualTo(300d * 3 * (1024 * (1f / 30))));
             }
             finally { Directory.Delete(root, true); }
         }
@@ -479,6 +479,56 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
+        [Test]
+        public void CoreIncomeDoesNotCountAsMining()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 3), CombatTestWorld.Funded(4, 20, 3)
+            }, 24, 12);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            game.StepEconomy();
+            observer.Observe(game.Manager, game.Match);
+            var seat = observer.Seats[0];
+            Assert.That(seat.FirstIncomeTick, Is.Zero);
+            Assert.That(seat.Ticks.Single().Mined, Is.Zero);
+            Assert.That(seat.End.TotalCoreMass, Is.GreaterThan(0));
+            Assert.That(seat.End.TotalMassGenerated, Is.EqualTo(seat.End.TotalCoreMass));
+            AtlasStorageAudit.Check(seat);
+            game.StepEconomy();
+            game.Economy.ElementAt(0).TotalMassGenerated += .0000001;
+            StringAssert.Contains("质量总产出", Assert.Throws<InvalidDataException>(
+                () => observer.Observe(game.Manager, game.Match)).Message);
+        }
+
+        [Test]
+        public void MixedIncomeReconcilesMiningCoreAndFabrication()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 3, 175, 107, 174), CombatTestWorld.Funded(4, 20, 3)
+            }, 24, 12, deposits: new[] { new int2(8, 6) });
+            game.Place(game.Units[1], 34, 26);
+            game.Place(game.Units[2], 46, 26);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            game.StepEconomy();
+            observer.Observe(game.Manager, game.Match);
+            var seat = observer.Seats[0];
+            var tick = seat.Ticks.Single();
+            Assert.That(seat.FirstIncomeTick, Is.EqualTo(1));
+            Assert.That(tick.Mined, Is.EqualTo(seat.Mines.Single().Mass).And.GreaterThan(0));
+            Assert.That(tick.CoreMass, Is.GreaterThan(0));
+            Assert.That(tick.Fabricated, Is.GreaterThan(0));
+            Assert.That(seat.End.TotalMassGenerated, Is.EqualTo(tick.GeneratedMass));
+            AtlasStorageAudit.Check(seat);
+            game.StepEconomy();
+            game.Economy.ElementAt(0).TotalMassFabricated += .0000001;
+            StringAssert.Contains("质量制造", Assert.Throws<InvalidDataException>(
+                () => observer.Observe(game.Manager, game.Match)).Message);
+        }
+
         [TestCase("valid")]
         [TestCase("support")]
         [TestCase("duplicate")]
@@ -526,7 +576,9 @@ namespace RtsDemo.Tests
                         {
                             Tick = game.State.Tick, Team = 0, Seat = 1, Phase = AtlasSupportPhase.Requested
                         });
-                        break;
+                        var error = Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
+                        Assert.That(error.Message, Is.EqualTo($"第 {game.State.Tick} 刻出现了跨席支援请求。"));
+                        return;
                     case "duplicate": decisions[1] = first; break;
                     case "missingDecision": decisions.RemoveAt(0); break;
                     case "wrongSeat": first.Seat = 1; decisions[0] = first; break;

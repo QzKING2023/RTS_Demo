@@ -73,7 +73,8 @@ namespace RtsDemo.AI
                 best = priority;
                 nearest = distance;
                 goal = cell;
-                core = visible && target.Core ? target.Echo.Position : null;
+                // 无武器侦察车可以接近目视目标，只有通过武器和作战域检查的单位才能集火。
+                core = visible && target.Core && unit.Definition.Weapon.Mode != WeaponMode.None ? target.Echo.Position : null;
             }
 
             // 匿名回波不能覆盖上一次目视确认的核心位置。

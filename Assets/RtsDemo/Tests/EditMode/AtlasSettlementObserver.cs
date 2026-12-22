@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -14,7 +15,8 @@ namespace RtsDemo.Tests
     internal struct AtlasSettlementTick
     {
         public uint Tick;
-        public double OpeningMass, OpeningEnergy, Mined, Reclaimed, GeneratedEnergy;
+        public double OpeningMass, OpeningEnergy, Mined, CoreMass, Fabricated, Reclaimed, GeneratedEnergy;
+        public readonly double GeneratedMass => Mined + CoreMass + Fabricated;
         public double MassSpent, EnergySpent, MassOverflow, EnergyOverflow, MassRetoolLoss, EnergyRetoolLoss;
         public double MassStored, EnergyStored;
         public float MassCap, EnergyCap;
@@ -119,12 +121,30 @@ namespace RtsDemo.Tests
             // Combat eliminates a seat after this tick's settlement. Later economy
             // passes skip it and leave the last tick's expenditure fields untouched.
             bool settled = eliminated == 0 || tick <= eliminated;
-            double mined = row.TotalMassGenerated - End.TotalMassGenerated;
-            if (Math.Abs(mined - extracted) > .00001)
-                throw new InvalidOperationException($"Seat {row.SeatIndex} tick {tick}: deposits {extracted:R}, generated {mined:R}.");
+            // 按模拟的顺序累加，避免从大额累计值反推单刻收入时丢失精度。
+            const float step = 1f / MatchState.TickRate;
+            double core = settled ? row.CoreMassGeneration * step : 0;
+            double fabricated = settled ? row.FabricationRate * step : 0;
+            // 最后一座核心被毁时，战斗系统已清零当刻产速，但保留累计值。
+            if (eliminated == tick)
+            {
+                core = row.TotalCoreMass - End.TotalCoreMass;
+                fabricated = row.TotalMassFabricated - End.TotalMassFabricated;
+            }
+            Check("矿点采集", End.TotalMassMined + extracted, row.TotalMassMined);
+            Check("核心基地", End.TotalCoreMass + core, row.TotalCoreMass);
+            Check("质量制造", End.TotalMassFabricated + fabricated, row.TotalMassFabricated);
+            Check("质量总产出", End.TotalMassGenerated + (extracted + core + fabricated), row.TotalMassGenerated);
+
+            void Check(string source, double expected, double actual)
+            {
+                if (actual != expected)
+                    throw new InvalidDataException($"第 {tick} 刻席位 {row.SeatIndex} 的{source}累计应为 {expected:R}，实际为 {actual:R}。");
+            }
             Ticks.Add(new AtlasSettlementTick
             {
-                Tick = tick, OpeningMass = End.MassStored, OpeningEnergy = End.EnergyStored, Mined = mined,
+                Tick = tick, OpeningMass = End.MassStored, OpeningEnergy = End.EnergyStored, Mined = extracted,
+                CoreMass = core, Fabricated = fabricated,
                 Reclaimed = row.TotalMassReclaimed - End.TotalMassReclaimed,
                 GeneratedEnergy = row.TotalEnergyGenerated - End.TotalEnergyGenerated,
                 MassSpent = settled ? row.MassSpent : 0, EnergySpent = settled ? row.EnergySpent : 0,

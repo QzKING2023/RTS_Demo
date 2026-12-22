@@ -41,7 +41,7 @@ namespace RtsDemo.Tests
         {
             var e = row.End;
             var start = row.Ticks[0];
-            Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(e.TotalMassGenerated).Within(.001));
+            Assert.That(row.Mines.Sum(m => m.Mass), Is.EqualTo(e.TotalMassMined).Within(.001));
             // Retool losses refer to amounts spent earlier. Only overflow is taken
             // out of storage on top of the stream of actual charges.
             Assert.That(start.OpeningMass + e.TotalMassAcquired - e.TotalMassOverflowLoss -
@@ -77,7 +77,7 @@ namespace RtsDemo.Tests
             "proofFrom,proofTo,proofDelivered,opening,combatPaid,otherMines,reclaimed,secondMine,minimum,proofOrders," +
             "firstDamageDealt,firstEnemyDamage,firstHealthDrop,firstShieldHit,firstLoss,eliminated,energyStallTicks,massStallTicks," +
             "mined,totalReclaimed,massSpent,energyGenerated,energySpent,massOverflow,energyOverflow," +
-            "massRetoolLoss,energyRetoolLoss,massLeft,energyLeft";
+            "massRetoolLoss,energyRetoolLoss,massLeft,energyLeft,proofNonMining,coreMass,fabricated,generatedMass";
 
         public void Write(MatchLaunchConfig config, int team, MatchState state)
         {
@@ -100,8 +100,8 @@ namespace RtsDemo.Tests
                 $"{Round(First)},{Round(Second)},{p.Start},{p.End},{p.Delivered}," +
                 Invariant($"{p.Opening:F6},{p.Paid:F6},{p.OtherMines:F6},{p.Reclaimed:F6},{p.FromSecond:F6},{p.Minimum:F6},{p.Orders},") +
                 $"{row.FirstDamage},{FirstEnemyDamage},{row.FirstHit},{row.FirstShieldHit},{row.FirstLoss},{row.EliminationTick},{e.EnergyStallTicks},{e.MassStallTicks}," +
-                Invariant($"{e.TotalMassGenerated:F6},{e.TotalMassReclaimed:F6},{row.Ticks.Sum(t => t.MassSpent):F6},{e.TotalEnergyGenerated:F6},{row.Ticks.Sum(t => t.EnergySpent):F6},") +
-                Invariant($"{e.TotalMassOverflowLoss:F6},{e.TotalEnergyOverflowLoss:F6},{e.TotalMassRetoolLoss:F6},{e.TotalEnergyRetoolLoss:F6},{e.MassStored:F6},{e.EnergyStored:F6}"));
+                Invariant($"{e.TotalMassMined:F6},{e.TotalMassReclaimed:F6},{row.Ticks.Sum(t => t.MassSpent):F6},{e.TotalEnergyGenerated:F6},{row.Ticks.Sum(t => t.EnergySpent):F6},") +
+                Invariant($"{e.TotalMassOverflowLoss:F6},{e.TotalEnergyOverflowLoss:F6},{e.TotalMassRetoolLoss:F6},{e.TotalEnergyRetoolLoss:F6},{e.MassStored:F6},{e.EnergyStored:F6},{p.NonMining:F6},{e.TotalCoreMass:F6},{e.TotalMassFabricated:F6},{e.TotalMassGenerated:F6}"));
             foreach (var order in row.CombatDeliveries)
             {
                 var paid = p.ChargeFor(order);

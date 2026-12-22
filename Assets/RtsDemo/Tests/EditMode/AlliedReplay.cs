@@ -136,6 +136,7 @@ namespace RtsDemo.Tests
             if (state.Tick > 0) Supply(state);
             Tactics(state.Tick);
             Battle(state);
+            CaptureMassStores();
             var events = Rows<AiDoctrineEvent>();
             while (emitted < events.Length)
             {
@@ -149,12 +150,12 @@ namespace RtsDemo.Tests
         {
             candidate.WriteLine($"end,{state.Tick},{state.Finished},{state.WinningTeam}");
             FinishSupply();
-            var summary = files.Table("summary", "map,seed,seat,team,limit,tick,finished,winner,firstIncome,combatDeliveries,firstDamage,firstLoss,eliminated,secondIncome,firstShot,firstAttack,firstSupport,longestUnexplained,mined,spentMass,spentEnergy,mass,energy,orders,firstHit");
+            var summary = files.Table("summary", "map,seed,seat,team,limit,tick,finished,winner,firstIncome,combatDeliveries,firstDamage,firstLoss,eliminated,secondIncome,firstShot,firstAttack,firstSupport,longestUnexplained,mined,spentMass,spentEnergy,mass,energy,orders,firstHit,coreMass,fabricated,generatedMass");
             foreach (var seat in config.GetAiControlledSeatIndices())
             {
                 var row = settlement.Seats[seat];
                 var a = activityBySeat[seat];
-                summary.WriteLine(Invariant($"{config.MapPreset},{config.Seed},{seat},{row.TeamIndex},{limit},{state.Tick},{state.Finished},{state.WinningTeam},{row.FirstIncomeTick},{row.CombatDeliveries.Count},{row.FirstDamage},{row.FirstLoss},{row.EliminationTick},{row.SecondIncomeTick},{a.FirstShot},{a.FirstAttack},0,{activity.LongestUnexplained(seat)},{row.End.TotalMassGenerated:R},{massPaid[seat]:R},{energyPaid[seat]:R},{row.End.MassStored:R},{row.End.EnergyStored:R},{row.Orders.Count},{row.FirstHit}"));
+                summary.WriteLine(Invariant($"{config.MapPreset},{config.Seed},{seat},{row.TeamIndex},{limit},{state.Tick},{state.Finished},{state.WinningTeam},{row.FirstIncomeTick},{row.CombatDeliveries.Count},{row.FirstDamage},{row.FirstLoss},{row.EliminationTick},{row.SecondIncomeTick},{a.FirstShot},{a.FirstAttack},0,{activity.LongestUnexplained(seat)},{row.End.TotalMassMined:R},{massPaid[seat]:R},{energyPaid[seat]:R},{row.End.MassStored:R},{row.End.EnergyStored:R},{row.Orders.Count},{row.FirstHit},{row.End.TotalCoreMass:R},{row.End.TotalMassFabricated:R},{row.End.TotalMassGenerated:R}"));
             }
         }
     }
