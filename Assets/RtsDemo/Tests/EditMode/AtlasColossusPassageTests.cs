@@ -32,7 +32,7 @@ namespace RtsDemo.Tests
                 var sight = new AtlasTacticalObservation
                 {
                     Seat = context.Seat.SeatIndex, Tick = context.Tick, ObservedTick = context.Tick - 1,
-                    UnitId = 101, Position = core.Echo.Position, Velocity = core.Echo.Velocity,
+                    UnitId = 175, Position = core.Echo.Position, Velocity = core.Echo.Velocity,
                     Mask = core.Echo.Mask, Health = core.Health, Elevation = core.Elevation
                 };
                 Passage = AtlasColossusRoute.CheckExit(context, factory, sight, out Exit, out Seconds);
@@ -49,15 +49,15 @@ namespace RtsDemo.Tests
 
         static CombatTestWorld Canal(Observer observer, float2 factory, ushort extra, int count)
         {
-            var roster = new ushort[] { 101, 108, 113 }.Concat(Enumerable.Repeat(extra, count)).ToArray();
+            var roster = new ushort[] { 175, 108, 113 }.Concat(Enumerable.Repeat(extra, count)).ToArray();
             var game = new CombatTestWorld(CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint(),
                 new MatchSetup { Seats = new[]
                 {
-                    CombatTestWorld.Funded(0, 15, 73, 101),
-                    CombatTestWorld.Funded(1, 28, 42, 101),
-                    CombatTestWorld.Funded(2, 15, 16, 101),
-                    CombatTestWorld.Funded(4, 108, 16, 101),
-                    CombatTestWorld.Funded(5, 95, 47, 101),
+                    CombatTestWorld.Funded(0, 15, 73, 175),
+                    CombatTestWorld.Funded(1, 28, 42, 175),
+                    CombatTestWorld.Funded(2, 15, 16, 175),
+                    CombatTestWorld.Funded(4, 108, 16, 175),
+                    CombatTestWorld.Funded(5, 95, 47, 175),
                     CombatTestWorld.Funded(6, 108, 73, roster)
                 } });
             game.EnableAi(73, 6);

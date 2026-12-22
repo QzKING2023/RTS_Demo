@@ -5,21 +5,15 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    internal sealed partial class AtlasTacticalMemory
-    {
-        internal AtlasColossusRoute ColossusRoute;
-    }
-
     public enum AtlasColossusPassage : byte { NoExit, NoRoute, Open }
 
-    // 选厂时从射击阵地回查距离，交付后从实际位置找下一步。
-    // 两次搜索只复用数组，不跨决策保留障碍或敌情。
+    // 从射击阵地反查巨像能否通过已探明的道路离开母厂。
     public sealed class AtlasColossusRoute
     {
         public const ushort Product = 122;
         readonly int[] labels, queue;
         readonly int width;
-        int count, generation;
+        int count;
 
         AtlasColossusRoute(int2 size)
         {
@@ -30,12 +24,9 @@ namespace RtsDemo.AI
 
         static AtlasColossusRoute Begin(DoctrineContext c)
         {
-            var memory = c.Observation.Influence.Tactics;
-            var search = memory?.ColossusRoute ?? new AtlasColossusRoute(c.Map.Value.Size);
-            if (memory != null) memory.ColossusRoute = search;
+            var search = new AtlasColossusRoute(c.Map.Value.Size);
             System.Array.Fill(search.labels, -1);
             search.count = 0;
-            search.generation++;
             return search;
         }
 
@@ -55,7 +46,7 @@ namespace RtsDemo.AI
             readonly List<int> exits = new();
             AtlasColossusRoute map;
             List<UnitOccupancy> obstacles;
-            int head, generation;
+            int head;
 
             internal Approach(DoctrineContext context, AtlasTacticalObservation? target)
             {
@@ -91,8 +82,7 @@ namespace RtsDemo.AI
                 if (!free) return AtlasColossusPassage.NoExit;
                 if (exits.Count == 0 || sight is { } target && !target.StationaryCore(c))
                     return AtlasColossusPassage.NoRoute;
-                // 若中间为另一处目标临时借用了数组，就不能把它的结果当作本方向的距离。
-                if (map == null || generation != map.generation) Seed(def);
+                if (map == null) Seed(def);
                 int best = int.MaxValue;
                 while (true)
                 {
@@ -114,7 +104,6 @@ namespace RtsDemo.AI
             void Seed(UnitDefinitionBlob def)
             {
                 map = Begin(c);
-                generation = map.generation;
                 head = 0;
                 obstacles = Obstacles(c);
                 var goal = sight?.Position ?? c.Center(c.Observation.Home);
@@ -152,7 +141,7 @@ namespace RtsDemo.AI
                         // 反向搜索仍按从出口到阵地的方向检查地形边和整段占地。
                         if (map.labels[j] >= 0 || !c.Terrain[offset + j].CanCross(d) ||
                             !c.Observation.Influence.Explored(previous) ||
-                            !Clear(c, def, c.Center(previous), c.Center(cell), obstacles, requireFreeStart: true)) continue;
+                            !Clear(c, def, c.Center(previous), c.Center(cell), obstacles)) continue;
                         map.labels[j] = map.labels[i] + 1;
                         map.queue[map.count++] = j;
                     }
@@ -160,45 +149,14 @@ namespace RtsDemo.AI
             }
         }
 
-        // 实际行军只下达下一步。进入下一格后，重新从真实位置检查转弯、道路和射界。
-        // 目标为空时是本土遇袭，回到己方核心附近，不沿用原来的集火坐标。
-        internal static bool NextStep(DoctrineContext c, FriendlyUnit unit, AtlasTacticalObservation? sight,
-            out int2 next, out float seconds)
+        static List<UnitOccupancy> Obstacles(DoctrineContext c)
         {
-            var position = unit.Pose.Position;
-            next = c.Cell(position);
-            seconds = 0;
-            if (math.any(next < 0) || math.any(next >= c.Map.Value.Size) ||
-                sight.HasValue && !sight.Value.StationaryCore(c)) return false;
-            var search = Begin(c);
-            int start = search.Index(next);
-            search.labels[start] = search.queue[search.count++] = start;
-            int end = search.Find(c, unit.Definition, sight, unit);
-            if (end < 0) return false;
-            int steps = 0;
-            while (search.labels[end] != start)
-            {
-                steps++;
-                end = search.labels[end];
-            }
-            next = search.Cell(end);
-            seconds = (math.distance(position, c.Center(next)) + steps * c.Map.Value.CellSize) /
-                unit.Definition.Combat.MoveSpeed;
-            return true;
-        }
-
-        static List<UnitOccupancy> Obstacles(DoctrineContext c, FriendlyUnit unit = default)
-        {
-            // 投资前只看固定障碍，交付后还要绕开近处正在通行的车辆。
-            float nearby = 3 * c.Map.Value.CellSize;
-            bool Traffic(float2 point) => unit.Id != 0 && math.distancesq(unit.Pose.Position, point) <= nearby * nearby;
             var obstacles = new List<UnitOccupancy>();
             foreach (var ally in c.Allies)
-                if (ally.Id != unit.Id && (ally.Definition.Identity.IsStructure || Traffic(ally.Pose.Position)))
+                if (ally.Definition.Identity.IsStructure)
                     obstacles.Add(new UnitOccupancy(ally.Definition, ally.Pose));
             foreach (var contact in c.Observation.Contacts)
-                if ((contact.Echo.Mask & IntelMask.Optical) != 0 &&
-                    (contact.Structure || Traffic(contact.Echo.Position)))
+                if ((contact.Echo.Mask & IntelMask.Optical) != 0 && contact.Structure)
                     obstacles.Add(contact.Occupancy);
             return obstacles;
         }
@@ -210,56 +168,14 @@ namespace RtsDemo.AI
                 Definition = def, Pose = new UnitPose { Position = point, Elevation = elevation }
             });
 
-        int Find(DoctrineContext c, UnitDefinitionBlob def, AtlasTacticalObservation? sight, FriendlyUnit unit)
-        {
-            var obstacles = Obstacles(c, unit);
-            int offset = c.Profiles[def.Identity.CatalogIndex].Offset;
-            var goal = sight?.Position ?? c.Center(c.Observation.Home);
-            float reach = sight.HasValue ? def.Weapon.Range : 3 * c.Map.Value.CellSize;
-            int fallback = -1;
-            float nearest = math.distancesq(unit.Pose.Position, goal);
-            for (int head = 0; head < count; head++)
-            {
-                int current = queue[head];
-                var cell = Cell(current);
-                var center = c.Center(cell);
-                var from = head == 0 ? unit.Pose.Position : center;
-                float remaining = math.distancesq(center, goal);
-                // 敌方核心必须有完整通路。回防时若道路还没全部探明，先向本席基地靠拢。
-                if (!sight.HasValue && head > 0 && remaining < nearest)
-                {
-                    fallback = current;
-                    nearest = remaining;
-                }
-                if (remaining <= reach * reach &&
-                    (math.all(from == center) || Clear(c, def, from, center, obstacles)) &&
-                    (!sight.HasValue || CanAim(c, def, center, sight.Value)))
-                    return current;
-
-                var edges = c.Terrain[offset + current];
-                for (int direction = 0; direction < 4; direction++)
-                {
-                    if (!edges.CanCross(direction)) continue;
-                    var next = cell + TraversalCell.Direction(direction);
-                    int index = Index(next);
-                    if (labels[index] != -1 || !c.Observation.Influence.Explored(next) ||
-                        !Clear(c, def, from, c.Center(next), obstacles)) continue;
-                    labels[index] = current;
-                    queue[count++] = index;
-                }
-            }
-            return fallback;
-        }
-
         static bool Clear(DoctrineContext c, UnitDefinitionBlob def, float2 from, float2 to,
-            List<UnitOccupancy> obstacles, bool requireFreeStart = false)
+            List<UnitOccupancy> obstacles)
         {
             // 陆军共享的通行图只检查格心。宽底盘还要核实整段途中跨到的相邻坡道和岸线。
             if (!UnitPlacement.Sweep(ref c.Map.Value, def, from, to).Allowed) return false;
             var body = new UnitOccupancy(def, new UnitPose { Position = from });
-            // 实际行军时允许从重叠处挪开。反查路线时不应假定巨像能站在建筑里。
             foreach (var obstacle in obstacles)
-                if (requireFreeStart && body.Conflicts(obstacle) || body.Sweep(ref c.Map.Value, to, obstacle, out _))
+                if (body.Conflicts(obstacle) || body.Sweep(ref c.Map.Value, to, obstacle, out _))
                     return false;
             return true;
         }

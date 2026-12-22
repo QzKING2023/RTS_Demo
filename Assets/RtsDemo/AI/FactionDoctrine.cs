@@ -48,11 +48,6 @@ namespace RtsDemo.AI
         internal float2 Position;
         internal uint Tick;
         internal AiObjectiveKind Objective;
-        internal AtlasTacticalTask Task;
-        internal AtlasTacticalReason Reason;
-        internal uint WaitingAtRally;
-        internal int2? Mine;
-        internal int Route, Wave;
         internal bool Detour, ToDeposit;
     }
 
@@ -123,8 +118,6 @@ namespace RtsDemo.AI
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
-        internal AtlasSupport Support => null;
-        public bool AlliedOperations => Support != null;
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
         internal bool Large;

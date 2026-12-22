@@ -18,7 +18,7 @@ namespace RtsDemo.Tests
         [Test]
         public void OrderRowsDistinguishChangingExitFromNewDeliveriesAndUpgrades()
         {
-            var start = CombatTestWorld.Funded(0, 3, 3, 101, 108, 106);
+            var start = CombatTestWorld.Funded(0, 3, 3, 175, 108, 106);
             start.StartingMass = start.MassStorageCap = 350;
             start.StartingEnergy = start.EnergyStorageCap = 1200;
             using var game = new CombatTestWorld(new[] { start, CombatTestWorld.Funded(4, 14, 3) },
@@ -80,16 +80,17 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void DuelKeepsAllAlternativesAndLinksTheChosenTargetToTheIssuedOrder()
+        public void DuelLinksEachChosenTargetToTheIssuedOrder()
         {
             using var game = new CombatTestWorld(new[]
             {
-                CombatTestWorld.Funded(0, 4, 6, 101, 106, 111, 113),
-                CombatTestWorld.Funded(4, 36, 6, 101, 111, 111)
+                CombatTestWorld.Funded(0, 4, 6, 175, 106, 111, 113),
+                CombatTestWorld.Funded(4, 36, 6, 175, 111, 111)
             }, 42, 18);
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasEncounterExport.Attach(game.Manager, game.Match);
+            game.Place(game.Units[2], 18, 50);
             game.Manager.SetComponentData(game.Units[5], new TeamIntel
             {
                 Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(26, 26) }
@@ -102,7 +103,7 @@ namespace RtsDemo.Tests
             var choices = game.Manager.GetBuffer<AtlasTacticalOption>(game.Match, true);
             var orders = game.Manager.GetBuffer<AtlasTacticalDecision>(game.Match, true);
             Assert.That(orders.Length, Is.EqualTo(2));
-            Assert.That(choices.Length, Is.GreaterThan(orders.Length));
+            Assert.That(choices.Length, Is.EqualTo(orders.Length));
             void Sample(AtlasDuelEvidence battle, MatchLaunchConfig _) => battle.Sample(game.Manager, game.Match);
             Export(Sample, folder =>
             {
@@ -110,7 +111,7 @@ namespace RtsDemo.Tests
                 var decisions = Rows("orders");
                 Assert.That(alternatives.Length, Is.EqualTo(choices.Length));
                 Assert.That(decisions.Length, Is.EqualTo(orders.Length));
-                var defend = decisions.Single(row => row["task"] == "Defend");
+                var defend = decisions.Single(row => row["task"] == "Defend" && row["id"] == "3");
                 var selected = alternatives.Single(row => row["n"] == defend["n"]);
                 Assert.That(selected["id"], Is.EqualTo(defend["id"]));
                 Assert.That(selected["unit"], Is.EqualTo("111"));

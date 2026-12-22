@@ -94,7 +94,7 @@ namespace RtsDemo.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator EachTeamCanLocateItsOwnRequestAndSeeWhoWasAlreadyThere()
+        public IEnumerator EachTeamCanLocateItsOwnOrdersWithoutSupportRequests()
         {
             var config = MatchLaunchConfig.CreateDefault(2, MapPreset.IsisCaldera, 17);
             foreach (byte seat in config.GetAiControlledSeatIndices()) config.SetSeatFaction(seat, Faction.Atlas);
@@ -105,22 +105,22 @@ namespace RtsDemo.Tests.PlayMode
                 if (setup.Seats[i].SeatIndex is 0 or 4)
                     setup.Seats[i].Loadout = setup.Seats[i].Loadout
                         .Append(new StartingUnit { UnitId = 111, Count = 1 })
-                        .Append(new StartingUnit { UnitId = 112, Count = 1 }).ToArray();
+                        .Append(new StartingUnit { UnitId = 102, Count = 1 }).ToArray();
             game.Spectator.LaunchMatch(config, null, setup);
-            // 两队都目视到己方核心附近的敌人，友军突袭车已在当地。让双方在同一轮发起各自的第一次求援。
+            // 两队同时目视到队友核心附近的敌人，各自向本席部队下令。
             for (byte team = 0; team < 2; team++)
             {
                 byte responder = (byte)(team * 4);
-                var core = Unit((byte)(responder + 1), 101);
+                var core = Unit((byte)(responder + 1), 175);
                 var position = game.Manager.GetComponentData<UnitPose>(core).Position;
-                Place(Unit(responder, 112), position + new float2(-8, 0));
+                Place(Unit(responder, 102), position + new float2(-8, 0));
                 var echo = new IntelEcho { Mask = IntelMask.Optical, Position = position + new float2(4, 0) };
                 game.Manager.SetComponentData(Unit((byte)(4 - responder), 111),
                     team == 0 ? new TeamIntel { Team0 = echo } : new TeamIntel { Team1 = echo });
             }
             game.Step();
             yield return null;
-            Assert.That(hud.LatestSnapshot.DoctrineEvents.Count(e => e.Event.EventKind == AiEventKind.Support), Is.EqualTo(6));
+            Assert.That(hud.LatestSnapshot.DoctrineEvents.Count(e => e.Event.EventKind == AiEventKind.Support), Is.Zero);
             hud.SetAnalyticsDrawerOpen(true);
             hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
             hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
@@ -129,10 +129,8 @@ namespace RtsDemo.Tests.PlayMode
                 hud.SetObserverTeam(team);
                 yield return null;
                 var reports = hud.AnalyticsState.FilterEvents(category: DoctrineEventFilterCategory.Objectives)
-                    .Select(entry => entry.Event).Where(e => e.Task == AtlasTacticalTask.Support).ToArray();
-                Assert.That(reports.Count(e => e.EventKind == AiEventKind.Support), Is.EqualTo(team < 0 ? 6 : 3));
-                Assert.That(reports.Count(e => e.EventKind == AiEventKind.TacticalAssignment), Is.EqualTo(team < 0 ? 2 : 1));
-                Assert.That(reports.Count(e => e.EventKind == AiEventKind.ObjectiveAssigned), Is.EqualTo(team < 0 ? 2 : 1));
+                    .Select(entry => entry.Event).Where(e => e.EventKind == AiEventKind.ObjectiveAssigned).ToArray();
+                Assert.That(reports.Length, Is.EqualTo(team < 0 ? 4 : 2));
                 foreach (var e in reports)
                 {
                     if (team >= 0) Assert.That(e.TeamIndex, Is.EqualTo(team));
@@ -140,15 +138,8 @@ namespace RtsDemo.Tests.PlayMode
                     Assert.That(point, Is.EqualTo(new Vector2(e.Position.x, e.Position.y)));
                     var row = hud.Root.Q($"doctrine-event-row-{e.Sequence}");
                     var detail = row.Q<Label>(className: "event-detail");
-                    Assert.That(detail.text, Does.Contain("Request 1").And.Not.Contain("Wave").And.Not.Contain("Route"));
-                    if (e.EventKind is AiEventKind.TacticalAssignment or AiEventKind.ObjectiveAssigned) continue;
-                    Assert.That(row.Q<Label>(className: "event-kind-pill").text, Is.EqualTo("Allied support"));
-                    var phase = (AtlasSupportPhase)e.Route;
-                    if (phase == AtlasSupportPhase.Requested)
-                        Assert.That(detail.text, Does.Contain("Core").And.Contain("until").And.Contain("Visual"));
-                    else
-                        Assert.That(detail.text, Does.Contain("Unit").And.Contain(
-                            phase == AtlasSupportPhase.Accepted ? "Accepted" : "On site"));
+                    Assert.That(e.SeatIndex, Is.EqualTo(e.TeamIndex * 4));
+                    Assert.That(detail.text, Does.Contain(e.Objective.ToString()).And.Not.Contain("Request"));
                     Assert.That(detail.isElided, Is.False, detail.text);
                 }
             }
@@ -207,7 +198,7 @@ namespace RtsDemo.Tests.PlayMode
             game.Step();
             yield return null;
             var all = hud.LatestSnapshot.DoctrineEvents.Select(row => row.Event)
-                .Where(e => e.EventKind == AiEventKind.TacticalAssignment).ToArray();
+                .Where(e => e.EventKind == AiEventKind.ObjectiveAssigned).ToArray();
             Assert.That(all.Select(e => e.TeamIndex), Is.EquivalentTo(new byte[] { 0, 1 }));
             hud.SetAnalyticsDrawerOpen(true);
             hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
@@ -218,22 +209,21 @@ namespace RtsDemo.Tests.PlayMode
                 yield return null;
                 var original = all.Single(e => e.TeamIndex == team);
                 var task = hud.AnalyticsState.FilterEvents(category: DoctrineEventFilterCategory.Objectives)
-                    .Single(e => e.Event.EventKind == AiEventKind.TacticalAssignment).Event;
-                Assert.That(task.Task, Is.EqualTo(AtlasTacticalTask.Scout));
-                Assert.That(task.Reason, Is.EqualTo(AtlasTacticalReason.Search));
+                    .Single(e => e.Event.EventKind == AiEventKind.ObjectiveAssigned).Event;
+                Assert.That(task.Objective, Is.EqualTo(AiObjectiveKind.Scout));
                 Assert.That(task.Position, Is.EqualTo(original.Position));
                 Assert.That(hud.LatestSnapshot.DoctrineEvents.All(e => e.Event.TeamIndex == team), Is.True);
                 Assert.That(hud.AnalyticsState.TryGetFocusTarget(task.Sequence, out var focus), Is.True);
                 Assert.That(focus, Is.EqualTo(new Vector2(original.Position.x, original.Position.y)));
                 var row = hud.Root.Q($"doctrine-event-row-{task.Sequence}");
                 var detail = row.Q<Label>(className: "event-detail");
-                Assert.That(detail.text, Does.Contain("Scout").And.Contain("Search area"));
+                Assert.That(detail.text, Does.Contain("Scout"));
                 Assert.That(detail.isElided, Is.False);
                 Assert.That(hud.TryFocusDoctrineEvent(task.Sequence), Is.True);
                 TestContext.WriteLine($"第 {task.Tick} 刻，队伍 {team + 1} 看到 {detail.text}，镜头定位到 {focus}");
             }
             hud.SetObserverTeam(-1);
-            Assert.That(hud.AnalyticsState.Entries.Count(e => e.Event.EventKind == AiEventKind.TacticalAssignment), Is.EqualTo(2));
+            Assert.That(hud.AnalyticsState.Entries.Count(e => e.Event.EventKind == AiEventKind.ObjectiveAssigned), Is.EqualTo(2));
             Assert.That(game.Tick, Is.EqualTo(1));
         }
 
@@ -285,7 +275,7 @@ namespace RtsDemo.Tests.PlayMode
                 if (control[i].SeatIndex == 4) control.RemoveAt(i);
             Place(shooter, new float2(90, 90));
             Place(scout, scoutInSight ? new float2(98, 92) : new float2(110, 96));
-            Guard(Unit(4, 101));
+            Guard(Unit(4, 175));
             game.Place(defender, new int2(22, 26), new int2(22, 26));
             if (wounded) m.SetComponentData(defender, new Health { Current = 12 });
             var zoom = game.View.GetComponent<StrategicZoomController>();
@@ -308,7 +298,7 @@ namespace RtsDemo.Tests.PlayMode
                 var tank = Unit(0, 111);
                 Place(tank, new float2(90, 90));
                 Place(Unit(0, 113), new float2(90, 80));
-                Guard(Unit(4, 101));
+                Guard(Unit(4, 175));
                 Entity[] targets;
                 using (var query = m.CreateEntityQuery(typeof(UnitIdentity), typeof(UnitSeatTeam), typeof(Health)))
                 using (var entities = query.ToEntityArray(Allocator.Temp))
@@ -427,7 +417,7 @@ namespace RtsDemo.Tests.PlayMode
                 Assert.That((seen.Lost, seen.MassLost, seen.Land.Lost), Is.EqualTo((1, 35d, 1)));
                 Assert.That(seen.KillLossRatio, Is.Zero);
                 var orders = hud.AnalyticsState.Entries.Select(row => row.Event).ToArray();
-                Assert.That(orders.Any(e => e.EventKind == AiEventKind.TacticalAssignment), Is.True);
+                Assert.That(orders.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned), Is.True);
                 if (priorOrders != null) CollectionAssert.AreEqual(priorOrders, orders);
                 priorOrders = orders;
 
@@ -509,13 +499,13 @@ namespace RtsDemo.Tests.PlayMode
                 hud.SetObserverTeam(-1);
                 yield return null;
                 var all = hud.AnalyticsState.Entries.Select(e => e.Event).ToArray();
-                Assert.That(all.Count(e => e.TeamIndex == 0 && e.EventKind == AiEventKind.TacticalAssignment),
+                Assert.That(all.Count(e => e.TeamIndex == 0 && e.EventKind == AiEventKind.ObjectiveAssigned),
                     Is.EqualTo(extraScout ? 1 : 0));
                 hud.SetObserverTeam(1);
                 var seen = hud.AnalyticsState.Entries.Select(e => e.Event).ToArray();
-                var plan = seen.Single(e => e.EventKind == AiEventKind.TacticalAssignment);
+                var plan = seen.Single(e => e.EventKind == AiEventKind.ObjectiveAssigned);
                 Assert.That(plan.ActorSimId, Is.Positive);
-                Assert.That(seen.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.ActorSimId == plan.ActorSimId), Is.True);
+                Assert.That(plan.Objective, Is.EqualTo(AiObjectiveKind.Scout));
                 TestContext.WriteLine($"对手额外派出侦察车 {extraScout}，本队计划记录 {plan.Sequence}，行动单位 {plan.ActorSimId}");
                 if (baseline != null) CollectionAssert.AreEqual(baseline, seen);
                 baseline = seen;
@@ -530,21 +520,21 @@ namespace RtsDemo.Tests.PlayMode
             AiDoctrineEvent[] baseline = null;
             foreach (bool extra in new[] { false, true })
             {
-                if (extra) Start((1, 112), (1, 111), (1, 113), (0, 111));
-                else Start((1, 112), (1, 111), (1, 113));
+                if (extra) Start((1, 102), (1, 111), (1, 113), (0, 111));
+                else Start((1, 102), (1, 111), (1, 113));
                 var m = game.Manager;
                 var control = m.GetBuffer<AiControlledSeat>(game.Match);
                 for (int i = control.Length - 1; i >= 0; i--)
                     if (control[i].SeatIndex == 0) control.RemoveAt(i);
-                var core = Unit(0, 101);
+                var core = Unit(0, 175);
                 Guard(core);
                 if (extra) game.Place(Unit(0, 111), new int2(13, 45), new int2(13, 45));
                 while (game.Tick < 14) game.Step();
                 // 复现天狼星峡湾中甲队核心和乙队作战成员的相对位置。
-                Place(Unit(4, 112), new float2(62, 114));
+                Place(Unit(4, 102), new float2(62, 114));
                 Place(Unit(4, 111), new float2(66, 119));
                 Place(Unit(4, 113), new float2(38, 140));
-                foreach (ushort type in new ushort[] { 112, 111, 113 }) Guard(Unit(4, type));
+                foreach (ushort type in new ushort[] { 102, 111, 113 }) Guard(Unit(4, type));
                 game.Step();
                 game.Step();
                 Assert.That(m.GetComponentData<TeamIntel>(core).Team1.Mask.HasFlag(IntelMask.Optical), Is.True);
@@ -556,24 +546,23 @@ namespace RtsDemo.Tests.PlayMode
                 hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
                 yield return null;
                 var observed = hud.LatestSnapshot.DoctrineEvents.Select(row => row.Event).ToArray();
-                var plans = observed.Where(e => e.Reason == AtlasTacticalReason.CoreInRange).ToArray();
-                Assert.That(plans, Has.Length.EqualTo(2));
+                var plans = observed.Where(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Assault && e.Tick == 16).ToArray();
+                Assert.That(plans, Is.Not.Empty);
                 Assert.That(observed.All(e => e.TeamIndex == 1), Is.True);
                 Assert.That(hud.LatestSnapshot.TeamAlpha, Is.EqualTo(default(TeamTelemetrySnapshot)));
                 if (baseline != null) CollectionAssert.AreEqual(baseline, observed);
                 baseline = observed;
                 foreach (var plan in plans)
                 {
-                    Assert.That(plan.IntelMask.HasFlag(IntelMask.Optical), Is.True);
-                    Assert.That(plan.ObservedTick, Is.EqualTo(15));
+                    Assert.That(plan.ActorSimId, Is.Positive);
                     var row = hud.Root.Q($"doctrine-event-row-{plan.Sequence}");
                     var label = row.Q<Label>(className: "event-detail");
-                    Assert.That(label.text, Does.Contain("Core in range").And.Contain("Visual"));
+                    Assert.That(label.text, Does.Contain("Assault"));
                     Assert.That(label.isElided, Is.False);
                 }
                 hud.SetObserverTeam(0);
                 Assert.That(hud.LatestSnapshot.DoctrineEvents.Any(row =>
-                    row.Event.Reason == AtlasTacticalReason.CoreInRange), Is.False);
+                    row.Event.TeamIndex == 1 && row.Event.EventKind == AiEventKind.ObjectiveAssigned), Is.False);
                 Assert.That(hud.TryFocusDoctrineEvent(plans[0].Sequence), Is.False);
             }
         }
@@ -609,22 +598,15 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             Assert.That(button.ClassListContains("hud-btn--active"), Is.True);
             var events = hud.AnalyticsState.Entries.Select(e => e.Event).ToArray();
-            var historical = events.Single(e => e.EventKind == AiEventKind.TacticalAssignment &&
-                e.Reason == AtlasTacticalReason.LastSeen);
-            Assert.That(historical.ObservedTick, Is.EqualTo(15));
-            Assert.That(historical.IntelMask, Is.EqualTo(IntelMask.Radar));
-            Assert.That(historical.Position, Is.EqualTo(last.Position));
-            Label Detail(AiDoctrineEvent e) => hud.Root.Q($"doctrine-event-row-{e.Sequence}").Q<Label>(className: "event-detail");
-            var detail = Detail(historical);
-            Assert.That(detail.text, Does.Contain("Check last position").And.Contain("Radar 00:00.50"));
+            var historical = events.Last(e => e.EventKind == AiEventKind.ObjectiveAssigned &&
+                e.Tick == 16 && e.Objective == AiObjectiveKind.Assault);
+            Assert.That(historical.TargetCell, Is.EqualTo((int2)math.floor(last.Position / 4f)));
+            var detail = hud.Root.Q($"doctrine-event-row-{historical.Sequence}").Q<Label>(className: "event-detail");
+            Assert.That(detail.text, Does.Contain("Assault"));
             Assert.That(detail.isElided, Is.False);
-            string unit = $"Unit {historical.ActorSimId} ";
-            Assert.That(detail.text, Does.Contain(unit));
-            var movement = events.Last(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.ActorSimId == historical.ActorSimId);
-            Assert.That(Detail(movement).text, Does.Contain(unit));
             Assert.That(hud.TryFocusDoctrineEvent(historical.Sequence), Is.True);
             var zoom = game.View.GetComponent<StrategicZoomController>();
-            var expected = new Vector2(last.Position.x, last.Position.y);
+            var expected = new Vector2(historical.Position.x, historical.Position.y);
             Assert.That(zoom.FocusLocation, Is.EqualTo(expected));
             yield return null;
             Capture("radar-history");
@@ -658,9 +640,9 @@ namespace RtsDemo.Tests.PlayMode
             hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
             yield return null;
             var report = hud.LatestSnapshot.DoctrineEvents.Select(row => row.Event).Last(e =>
-                e.EventKind == AiEventKind.TacticalAssignment && (e.IntelMask & IntelMask.Optical) != 0);
+                e.EventKind == AiEventKind.ObjectiveAssigned && e.Tick == 16);
             var detail = hud.Root.Q($"doctrine-event-row-{report.Sequence}").Q<Label>(className: "event-detail");
-            Assert.That(detail.text, Does.Contain("Visual 00:00.50").And.Contain("X 90 Z 98"));
+            Assert.That(detail.text, Does.Contain(report.Objective.ToString()));
             Assert.That(detail.isElided, Is.False);
             Assert.That(hud.LatestSnapshot.Seats[0].Ledger.TotalDamageDealt, Is.Positive);
             TestContext.WriteLine($"第 {game.Tick} 刻，双方轻型坦克目视交火。本队记录 {detail.text}，已确认伤害 {hud.LatestSnapshot.Seats[0].Ledger.TotalDamageDealt}");
@@ -683,7 +665,7 @@ namespace RtsDemo.Tests.PlayMode
             Assert.That(hud.LatestSnapshot.Seats[4].Enabled, Is.False);
             // Force a terminal state through a loss on the scripted side. The post-match
             // ledger and history must include both sides even if a team was selected.
-            m.SetComponentData(Unit(4, 101), new Health());
+            m.SetComponentData(Unit(4, 175), new Health());
             game.Step();
             yield return null;
             Assert.That(m.GetComponentData<MatchState>(game.Match).Finished, Is.True);
@@ -760,11 +742,10 @@ namespace RtsDemo.Tests.PlayMode
                     game.Step();
                 yield return null;
                 plan = hud.AnalyticsState.Entries.Select(e => e.Event).LastOrDefault(e =>
-                    e.EventKind == AiEventKind.TacticalAssignment && e.Task == AtlasTacticalTask.Advance && e.Wave > 0);
-                if (plan.Wave > 0) break;
+                    e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Assault);
+                if (plan.Tick > 0) break;
             }
-            Assert.That(plan.Wave, Is.Positive, "Expected an observed advance in the ordinary match");
-            Assert.That(plan.IntelMask.HasFlag(IntelMask.Optical), Is.True);
+            Assert.That(plan.Tick, Is.Positive, "Expected an observed advance in the ordinary match");
             hud.SetAnalyticsDrawerOpen(true);
             hud.SelectAnalyticsTab(AnalyticsDrawerTab.EventFeed);
             hud.SetEventFeedFilters(null, null, DoctrineEventFilterCategory.Objectives);
@@ -772,7 +753,7 @@ namespace RtsDemo.Tests.PlayMode
             yield return null;
             var row = hud.Root.Q($"doctrine-event-row-{plan.Sequence}");
             var detail = row.Q<Label>(className: "event-detail");
-            Assert.That(detail.text, Does.Contain($"Wave {plan.Wave}").And.Contain("Visual"));
+            Assert.That(detail.text, Does.Contain("Assault"));
             Assert.That(detail.isElided, Is.False);
             Assert.That(hud.AnalyticsState.Entries.All(e => e.Event.TeamIndex == 0), Is.True);
             var zoom = game.View.GetComponent<StrategicZoomController>();

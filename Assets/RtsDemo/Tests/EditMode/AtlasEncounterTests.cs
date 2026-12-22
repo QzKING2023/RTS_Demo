@@ -15,10 +15,10 @@ namespace RtsDemo.Tests
     {
         static SeatSetup[] EncounterSeats() => new[]
         {
-            CombatTestWorld.Funded(0, 4, 6, 101, 106, 111, 113),
-            CombatTestWorld.Funded(1, 4, 12, 101, 111),
-            CombatTestWorld.Funded(4, 36, 6, 101, 111, 111),
-            CombatTestWorld.Funded(5, 36, 12, 101, 108)
+            CombatTestWorld.Funded(0, 4, 6, 175, 106, 111, 113),
+            CombatTestWorld.Funded(1, 4, 12, 175, 111),
+            CombatTestWorld.Funded(4, 36, 6, 175, 111, 111),
+            CombatTestWorld.Funded(5, 36, 12, 175, 108)
         };
 
         static CombatTestWorld Encounter(AtlasOpeningVersion version = AtlasOpeningVersion.Encounters)
@@ -44,15 +44,12 @@ namespace RtsDemo.Tests
             Observe(game, 7, IntelMask.Optical, 26, 26);
             Observe(game, 8, IntelMask.Radar, 66, 26);
             game.Ai.Update();
-            var tasks = game.Events.Where(e => e.EventKind == AiEventKind.TacticalAssignment).ToArray();
-            Assert.That(tasks.Length, Is.EqualTo(2));
-            Assert.That(tasks[0].Objective, Is.EqualTo(AiObjectiveKind.Defend));
-            Assert.That(tasks[0].TargetCell, Is.EqualTo(new int2(6, 6)));
-            Assert.That(tasks[1].Objective, Is.EqualTo(AiObjectiveKind.Scout));
+            var tasks = game.Events.Where(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.ActorSimId != 2).ToArray();
             CollectionAssert.AreEquivalent(new uint[] { 3, 4 }, tasks.Select(x => x.ActorSimId));
             foreach (var task in tasks)
             {
-                Assert.That(task.ValidFields.HasFlag(AiEventFields.PrivatePlan), Is.True);
+                Assert.That(task.SeatIndex, Is.Zero);
+                Assert.That(task.Objective, Is.EqualTo(AiObjectiveKind.Defend));
                 var command = game.Manager.GetComponentData<LandOrder>(game.Find(task.ActorSimId));
                 Assert.That(command.HasGoal, Is.True);
                 Assert.That(command.GoalCell, Is.EqualTo(task.TargetCell));
@@ -77,7 +74,7 @@ namespace RtsDemo.Tests
                 Assert.That(observed[0].UnitId, Is.EqualTo(111));
                 Assert.That(observed[1].UnitId, Is.Zero);
                 var options = Trace<AtlasTacticalOption>(game);
-                Assert.That(options.Length, Is.GreaterThan(2));
+                Assert.That(options.Length, Is.EqualTo(2));
                 CollectionAssert.AreEqual(Enumerable.Range(0, options.Length), options.Select(x => x.Ordinal));
                 var assignments = Trace<AtlasTacticalDecision>(game);
                 Assert.That(assignments.Length, Is.EqualTo(2));
@@ -87,18 +84,15 @@ namespace RtsDemo.Tests
                 {
                     Assert.That(row.Choice, Is.EqualTo(options[row.Choice.Ordinal]));
                     Assert.That(row.Choice.Eligible, Is.True);
-                    var note = game.Events.Single(e => e.EventKind == AiEventKind.TacticalAssignment && e.ActorSimId == row.Actor);
-                    var report = row.Choice.Observation;
-                    Assert.That((note.IntelMask, note.ObservedTick, note.IntelPosition, note.HistoricalIntel),
-                        Is.EqualTo((report.Mask, report.ObservedTick, report.Position, report.History)));
-                    Assert.That((note.HasMine, note.Mine, note.Route, note.Wave),
-                        Is.EqualTo((row.Choice.HasMine, row.Choice.Mine, row.Choice.Route, row.Choice.Wave)));
+                    var note = game.Events.Single(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.ActorSimId == row.Actor);
+                    Assert.That(note.TargetCell, Is.EqualTo(row.Command.GoalCell));
+                    Assert.That(row.Choice.Observation, Is.EqualTo(observed[0]));
                     Assert.That(row.Command, Is.EqualTo(game.Manager.GetComponentData<LandOrder>(game.Find(row.Actor))));
                     Assert.That(row.Written, Is.EqualTo(turn == 0));
                     Assert.That(row.Previous.HasGoal, Is.EqualTo(turn != 0));
                     if (turn != 0) Assert.That(row.Command, Is.EqualTo(row.Previous));
                 }
-                Assert.That(game.Events.Count(e => e.EventKind == AiEventKind.TacticalAssignment), Is.EqualTo(2));
+                Assert.That(game.Events.Count(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.ActorSimId != 2), Is.EqualTo(2));
             }
             game.Step();
             game.Ai.Update();
@@ -109,13 +103,17 @@ namespace RtsDemo.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void LossBetweenDecisionsStopsNewLocksAndLeavesOnlyTheLastObservedPoint(bool reacquire)
+        public void LossBetweenDecisionsStopsNewLocksWithoutTrackingHiddenUnits(bool reacquire)
         {
             using var game = new CombatTestWorld(new[]
             {
-                CombatTestWorld.Funded(0, 3, 5, 101, 111, 113),
-                CombatTestWorld.Funded(4, 38, 5, 101, 102)
-            }, 42, 12);
+                CombatTestWorld.Funded(0, 3, 5, 175, 111, 113),
+                CombatTestWorld.Funded(4, 38, 5, 175, 102)
+            }, 42, 12, configure: unit =>
+            {
+                if (unit.UnitId is 111 or 113) unit.Combat.OpticalRange = 10;
+                if (unit.UnitId == 113) unit.Combat.RadarRange = 26;
+            });
             game.EnableAi(42, 0);
             game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
             AtlasTacticalTrace.Attach(game.Manager, game.Match);
@@ -170,11 +168,7 @@ namespace RtsDemo.Tests
             else TargetAt(126);
             Through(45);
             var observed = Trace<AtlasTacticalObservation>(game);
-            var last = observed.Single(x => x.History);
-            Assert.That(last.ObservedTick, Is.EqualTo(30u));
-            Assert.That(last.Position, Is.EqualTo(new float2(89.5f, 22)));
-            Assert.That(last.Velocity, Is.EqualTo(float2.zero));
-            Assert.That((last.UnitId, last.Health, last.Elevation), Is.EqualTo(((ushort)0, 0f, 0f)));
+            Assert.That(observed.Any(x => x.History), Is.False);
             var scout = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 3);
             if (reacquire)
             {
@@ -186,18 +180,9 @@ namespace RtsDemo.Tests
             }
             else
             {
-                Assert.That(observed.Length, Is.EqualTo(1));
-                Assert.That(scout.Reason, Is.EqualTo(AtlasTacticalReason.LastSeen));
-                Assert.That(scout.Choice.Observation, Is.EqualTo(last));
-                Assert.That(scout.Goal, Is.EqualTo(new int2(22, 5)));
-                var report = game.Events.Last(e => e.EventKind == AiEventKind.TacticalAssignment &&
-                    e.Reason == AtlasTacticalReason.LastSeen);
-                Assert.That(report.TargetCell, Is.EqualTo(scout.Goal));
-                var feed = new SpectatorAnalyticsState();
-                feed.AppendEvent(report);
-                Assert.That(feed.TryGetFocusTarget(report.Sequence, out var focus), Is.True);
-                Assert.That(focus, Is.EqualTo(new UnityEngine.Vector2(89.5f, 22)),
-                    "镜头应定位到最后一次探测的旧坐标，保留侦察车另行选择的可达地格。");
+                Assert.That(observed, Is.Empty);
+                Assert.That(scout.Task, Is.EqualTo(AtlasTacticalTask.Scout));
+                Assert.That(scout.Choice.Observation.Mask, Is.EqualTo(IntelMask.None));
                 Assert.That(game.Manager.GetComponentData<WeaponState>(tank).TargetId, Is.Zero);
                 Assert.That(Trace<Projectile>(game).Any(x => x.SourceId == 2 && x.LaunchTick > 30), Is.False);
             }
@@ -246,7 +231,7 @@ namespace RtsDemo.Tests
                             game.Kill(7);
                             break;
                         case HiddenFact.TypeBehindSignal:
-                            Assert.That(game.Catalog.TryGetById(112, out var replacement), Is.True);
+                            Assert.That(game.Catalog.TryGetById(102, out var replacement), Is.True);
                             game.Manager.SetComponentData(unit, replacement.Identity);
                             break;
                         case HiddenFact.HealthBehindSignal:
@@ -290,9 +275,10 @@ namespace RtsDemo.Tests
             {
                 using var game = Encounter();
                 AtlasTacticalTrace.Attach(game.Manager, game.Match);
+                game.Place(game.Units[2], 18, 50);
                 Observe(game, 7, IntelMask.Optical, x, 26);
                 game.Ai.Update();
-                var response = Trace<AtlasTacticalDecision>(game).Single(x => x.Task == AtlasTacticalTask.Defend);
+                var response = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 3 && x.Task == AtlasTacticalTask.Defend);
                 Assert.That(response.Choice.Observation.Position, Is.EqualTo(new float2(x, 26)));
                 return game.Manager.GetComponentData<LandOrder>(game.Find(response.Actor));
             }
@@ -304,10 +290,9 @@ namespace RtsDemo.Tests
             using var game = Encounter();
             var manager = game.Manager;
             AtlasTacticalTrace.Attach(manager, game.Match);
-            Observe(game, 8, IntelMask.Radar, 43.5f, 29);
+            Observe(game, 6, IntelMask.Optical, 122, 26);
             game.Ai.Update();
-            for (int i = 0; i < 15; i++) { game.Step(); game.Ai.Update(); }
-            Assert.That(Trace<AtlasTacticalObservation>(game).Any(x => x.History), Is.True);
+            Assert.That(Trace<AtlasTacticalDecision>(game).Any(x => x.Command.FocusVisibleCore), Is.True);
 
             foreach (var unit in game.Units) manager.DestroyEntity(unit);
             manager.DestroyEntity(game.Match);
@@ -331,13 +316,13 @@ namespace RtsDemo.Tests
         [TestCase(AtlasOpeningVersion.BudgetOnly)]
         [TestCase(AtlasOpeningVersion.Spectator)]
         [TestCase(AtlasOpeningVersion.Reinforcements)]
-        public void EarlierVersionsKeepTheirOwnDispatch(AtlasOpeningVersion version)
+        public void EarlierVersionsAreRejectedBeforeDispatch(AtlasOpeningVersion version)
         {
             using var game = Encounter(version);
             AtlasTacticalTrace.Attach(game.Manager, game.Match);
             Observe(game, 7, IntelMask.Optical, 26, 26);
-            game.Ai.Update();
-            Assert.That(game.Events.Any(x => x.EventKind == AiEventKind.ObjectiveAssigned && x.ActorSimId == 3), Is.True);
+            Assert.Throws<System.InvalidOperationException>(() => game.Ai.Update());
+            Assert.That(game.Events.Any(x => x.EventKind == AiEventKind.ObjectiveAssigned), Is.False);
             Assert.That(game.Events.Any(x => x.EventKind == AiEventKind.TacticalAssignment), Is.False);
             Assert.That(Trace<AtlasTacticalObservation>(game), Is.Empty);
             Assert.That(Trace<AtlasTacticalOption>(game), Is.Empty);

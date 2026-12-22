@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
@@ -64,8 +65,9 @@ namespace RtsDemo.Tests
             Assert.That(order.FocusVisibleCore, Is.False);
         }
 
-        [Test]
-        public void OnlyNearbyOwnerReturnsWhileAllyAndDistantTankAdvance()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OnlyNearbyOwnerReturnsWhileAllyAndDistantTankAdvance(bool controlAlly)
         {
             using var world = new CombatTestWorld(new[]
             {
@@ -74,20 +76,68 @@ namespace RtsDemo.Tests
                 CombatTestWorld.Funded(4, 37, 6, 175, 111),
                 CombatTestWorld.Funded(5, 37, 12, 175)
             }, width: 42, height: 18);
-            world.EnableAi(17, 0, 1);
+            world.EnableAi(17, controlAlly ? new byte[] { 0, 1 } : new byte[] { 0 });
             world.Place(world.Units[1], 42, 26);
             world.Place(world.Units[2], 90, 26);
             world.Place(world.Units[4], 34, 26);
             world.Place(world.Units[6], 22, 26);
+            var standingOrder = new LandOrder { HasGoal = true, GoalCell = new int2(9, 12) };
+            world.Manager.SetComponentData(world.Units[4], standingOrder);
+            AtlasTacticalTrace.Attach(world.Manager, world.Match);
             Report(world, 5, 37);
             Report(world, 6, 5);
             world.Ai.Update();
 
-            Assert.That(Order(world, 1).GoalCell, Is.EqualTo(new int2(5, 6)));
-            Assert.That(Order(world, 2).GoalCell, Is.EqualTo(new int2(37, 6)));
-            Assert.That(Order(world, 4).GoalCell, Is.EqualTo(new int2(37, 6)));
+            var moves = world.Events.Where(e => e.EventKind == AiEventKind.ObjectiveAssigned).ToArray();
+            void Expect(int index, byte seat, int goal, AiObjectiveKind objective)
+            {
+                var actor = world.Manager.GetComponentData<SimId>(world.Units[index]).Value;
+                var move = moves.Single(e => e.ActorSimId == actor);
+                Assert.That(move.SeatIndex, Is.EqualTo(seat));
+                Assert.That(move.Objective, Is.EqualTo(objective));
+                Assert.That(move.TargetCell, Is.EqualTo(new int2(goal, 6)));
+                var command = Order(world, index);
+                Assert.That(command.HasGoal, Is.True);
+                Assert.That(command.GoalCell, Is.EqualTo(move.TargetCell));
+            }
+
+            Expect(1, 0, 5, AiObjectiveKind.Defend);
+            Expect(2, 0, 37, AiObjectiveKind.Assault);
+            if (controlAlly) Expect(4, 1, 37, AiObjectiveKind.Assault);
+            else Assert.That(Order(world, 4), Is.EqualTo(standingOrder));
+            Assert.That(moves.Length, Is.EqualTo(controlAlly ? 3 : 2));
+            Assert.That(world.Manager.GetBuffer<AtlasSupportEvent>(world.Match).Length, Is.Zero);
             foreach (var entry in world.Events)
                 Assert.That(entry.EventKind, Is.Not.EqualTo(AiEventKind.Support));
+        }
+
+        [Test]
+        public void AlliedEngineersCanBothRequestTheSamePublicDepositBeforeSettlement()
+        {
+            var deposit = new int2(14, 8);
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 4, 175, 106),
+                CombatTestWorld.Funded(1, 4, 14, 175, 106),
+                CombatTestWorld.Funded(4, 37, 4, 175),
+                CombatTestWorld.Funded(5, 37, 14, 175)
+            }, 42, 20, deposits: new[] { deposit });
+            world.EnableAi(17, 0, 1);
+            world.Place(world.Units[1], 50, 34);
+            world.Place(world.Units[3], 66, 34);
+
+            // 两名工程兵均已到场。首笔付款前，队友的私人订单不能占用公共矿点。
+            world.Ai.Update();
+            var requests = world.Orders.AsNativeArray().ToArray()
+                .Where(o => o.Kind == WorkKind.Construction && o.UnitId == 107).ToArray();
+            Assert.That(requests.Select(o => o.SeatIndex), Is.EquivalentTo(new byte[] { 0, 1 }));
+            foreach (var order in requests)
+            {
+                var worker = world.Units[order.SeatIndex == 0 ? 1 : 3];
+                Assert.That(order.ProducerId, Is.EqualTo(world.Manager.GetComponentData<SimId>(worker).Value));
+                Assert.That(order.Position, Is.EqualTo(new float2(58, 34)));
+                Assert.That(order.HasInvestment, Is.False);
+            }
         }
 
         [Test]

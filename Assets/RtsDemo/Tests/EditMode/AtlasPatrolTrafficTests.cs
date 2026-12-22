@@ -19,8 +19,8 @@ namespace RtsDemo.Tests
             {
                 Seats = new[]
                 {
-                    CombatTestWorld.Funded(0, x, y, 101, 108, 109, 109, 109, 109, 113, 111),
-                    CombatTestWorld.Funded(4, 83 - x, 59 - y, 101)
+                    CombatTestWorld.Funded(0, x, y, 175, 108, 109, 109, 109, 109, 113, 111),
+                    CombatTestWorld.Funded(4, 83 - x, 59 - y, 175)
                 }
             });
             game.EnableAi(42, 0);
@@ -75,8 +75,8 @@ namespace RtsDemo.Tests
             {
                 Seats = new[]
                 {
-                    CombatTestWorld.Funded(0, startX, 30, 101, 111, 113),
-                    CombatTestWorld.Funded(4, startX, 3, 101)
+                    CombatTestWorld.Funded(0, startX, 30, 175, 111, 113),
+                    CombatTestWorld.Funded(4, startX, 3, 175)
                 }
             });
             game.EnableAi(42, 0);

@@ -42,7 +42,7 @@ namespace RtsDemo.AI
             => MoveIfChanged(actor, goal, objective, destination);
 
         internal bool MoveIfChanged(FriendlyUnit actor, int2 goal, AiObjectiveKind objective, float2? destination,
-            int supportRequest = 0, float2? visibleCore = null)
+            float2? visibleCore = null)
         {
             if (!CanAssign(actor)) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
@@ -79,20 +79,14 @@ namespace RtsDemo.AI
             bool unchanged = previous.HasGoal && math.all(previous.GoalCell == goal) &&
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value)) &&
                 previous.FocusVisibleCore == visibleCore.HasValue && (!visibleCore.HasValue || math.all(previous.CorePosition == visibleCore.Value));
-            // 多人协作另有战术改派事件，不能把原地沿用的命令再记为一次移动。
-            if (unchanged && (!reassigned || c.AlliedOperations)) return false;
+            if (unchanged && !reassigned) return false;
             if (!unchanged) c.Manager.SetComponentData(actor.Entity, new LandOrder
             {
                 HasGoal = true, GoalCell = goal, HasDestination = destination.HasValue,
                 Destination = destination.GetValueOrDefault(), FocusVisibleCore = visibleCore.HasValue,
                 CorePosition = visibleCore.GetValueOrDefault()
             });
-            // 移动指令记录实际途经格。保留队内请求号，便于把绕行指令和原防区对应起来。
-            Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective,
-                task: supportRequest == 0 ? default : new AtlasTacticalOption
-                {
-                    Task = AtlasTacticalTask.Support, Wave = supportRequest
-                });
+            Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective);
             return !unchanged;
         }
         // A scout ordered back through its factory can slide between the core

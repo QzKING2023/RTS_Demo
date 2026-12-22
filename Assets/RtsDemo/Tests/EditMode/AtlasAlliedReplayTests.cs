@@ -111,14 +111,14 @@ namespace RtsDemo.Tests
                 var opening = config.AtlasOpening;
                 var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
                 Assert.That(catalog, Is.Not.Null);
-                TestContext.WriteLine($"allies,{map},{seed},{scale},{opening},{AtlasSupport.Version},{limit}");
+                TestContext.WriteLine($"allies,{map},{seed},{scale},{opening},{MatchLaunchConfig.AtlasBaselineVersion},{limit}");
                 end = Ordinary(root, config, catalog, limit);
                 CompareFixedBatch(root, config, catalog, limit, end);
                 string status = limit < Limit ? "diagnostic" : end.Finished ? "official" : "unresolved";
                 File.WriteAllLines(Path.Combine(root, "result.csv"), new[]
                 {
                     "map,seed,scale,opening,version,limit,tick,finished,winner,compared,status",
-                    $"{map},{seed},{scale},{opening},{AtlasSupport.Version},{limit},{end.Tick},{end.Finished},{end.WinningTeam},{end.Tick + 1},{status}"
+                    $"{map},{seed},{scale},{opening},{MatchLaunchConfig.AtlasBaselineVersion},{limit},{end.Tick},{end.Finished},{end.WinningTeam},{end.Tick + 1},{status}"
                 });
                 TestContext.WriteLine($"alliedReplay,{map},{seed},0,{end.Tick},{end.Tick + 1},{status},{end.WinningTeam}");
             }
@@ -299,8 +299,8 @@ namespace RtsDemo.Tests
             {
                 using var game = new CombatTestWorld(new[]
                 {
-                    CombatTestWorld.Funded(0, 3, 3, 101), CombatTestWorld.Funded(1, 3, 12, 101),
-                    CombatTestWorld.Funded(4, 37, 3, 101), CombatTestWorld.Funded(5, 37, 12, 101)
+                    CombatTestWorld.Funded(0, 3, 3, 175), CombatTestWorld.Funded(1, 3, 12, 175),
+                    CombatTestWorld.Funded(4, 37, 3, 175), CombatTestWorld.Funded(5, 37, 12, 175)
                 }, 42, 18);
                 game.EnableAi(17, 0, 1, 4, 5);
                 using var files = new AlliedReplayFiles(root);
@@ -356,10 +356,10 @@ namespace RtsDemo.Tests
                 var mines = new[] { new int2(6, 6), new int2(8, 6), new int2(10, 6) };
                 using var game = new CombatTestWorld(new[]
                 {
-                    CombatTestWorld.Funded(0, 3, 3, 101, 107, 107, 107),
-                    CombatTestWorld.Funded(1, 3, 12, 101),
-                    CombatTestWorld.Funded(4, 37, 3, 101),
-                    CombatTestWorld.Funded(5, 37, 12, 101)
+                    CombatTestWorld.Funded(0, 3, 3, 175, 107, 107, 107),
+                    CombatTestWorld.Funded(1, 3, 12, 175),
+                    CombatTestWorld.Funded(4, 37, 3, 175),
+                    CombatTestWorld.Funded(5, 37, 12, 175)
                 }, 42, 18, deposits: mines, configure: u => { if (u.UnitId == 107) u.Economy.ExtractionRate = 1024; });
                 game.EnableAi(17, 0, 1);
                 for (int i = 0; i < mines.Length; i++) game.Place(game.Units[i + 1], 4 * mines[i].x + 2, 26);
@@ -408,8 +408,8 @@ namespace RtsDemo.Tests
             {
                 using var game = new CombatTestWorld(new[]
                 {
-                    CombatTestWorld.Funded(0, 3, 3, 101, 108), CombatTestWorld.Funded(1, 3, 12, 101),
-                    CombatTestWorld.Funded(4, 37, 3, 101), CombatTestWorld.Funded(5, 37, 12, 101)
+                    CombatTestWorld.Funded(0, 3, 3, 175, 108), CombatTestWorld.Funded(1, 3, 12, 175),
+                    CombatTestWorld.Funded(4, 37, 3, 175), CombatTestWorld.Funded(5, 37, 12, 175)
                 }, 42, 18);
                 game.EnableAi(17, 0, 1);
                 using var files = new AlliedReplayFiles(root);
@@ -440,10 +440,10 @@ namespace RtsDemo.Tests
             {
                 using var game = new CombatTestWorld(new[]
                 {
-                    CombatTestWorld.Funded(0, 3, 3, 101, 108, 106),
-                    CombatTestWorld.Funded(1, 3, 12, 101),
-                    CombatTestWorld.Funded(4, 37, 3, 101),
-                    CombatTestWorld.Funded(5, 37, 12, 101)
+                    CombatTestWorld.Funded(0, 3, 3, 175, 108, 106),
+                    CombatTestWorld.Funded(1, 3, 12, 175),
+                    CombatTestWorld.Funded(4, 37, 3, 175),
+                    CombatTestWorld.Funded(5, 37, 12, 175)
                 }, 42, 18, configure: u => u.Combat.MoveSpeed = 0);
                 game.EnableAi(17, 0, 1);
                 game.Place(game.Units[0], 6, 14);
@@ -479,210 +479,14 @@ namespace RtsDemo.Tests
             finally { Directory.Delete(root, true); }
         }
 
-        [TestCase("updated")]
-        [TestCase("takeover")]
-        [TestCase("wrongOwner")]
-        [TestCase("wrongAvailable")]
-        [TestCase("wrongRetained")]
-        [TestCase("wrongDeclinedRetained")]
-        [TestCase("wrongHud")]
-        [TestCase("summaryDigest")]
-        [TestCase("overstaffed")]
-        public void RequestHistoryTracksNewDemandAndTheOriginalSeat(string change)
-        {
-            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-history-{Guid.NewGuid():N}"));
-            Directory.CreateDirectory(root);
-            try
-            {
-                using var game = new CombatTestWorld(new[]
-                {
-                    CombatTestWorld.Funded(0, 3, 6, 101, 111, 111, 112),
-                    CombatTestWorld.Funded(1, 18, 6, 101),
-                    CombatTestWorld.Funded(2, 29, 6, 101),
-                    CombatTestWorld.Funded(4, 47, 6, 101, 111, 111),
-                    CombatTestWorld.Funded(5, 47, 12, 101),
-                    CombatTestWorld.Funded(6, 47, 18, 101)
-                }, 52, 24);
-                game.EnableAi(17, 0, 1, 2);
-                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
-                game.Place(game.Units[1], 18, 26);
-                game.Place(game.Units[2], 30, 26);
-                game.Place(game.Units[3], 30, 30);
-                void See(int slot, float y) => game.Manager.SetComponentData(game.Units[slot], new TeamIntel
-                {
-                    Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(126, y) }
-                });
-                See(7, 26);
-                See(8, 30);
-                using var files = new AlliedReplayFiles(root);
-                using var record = new AlliedReplay(game.Manager, game.Match,
-                    AtlasOpeningFixture.Config(3, 17, AtlasOpeningVersion.Encounters), 16, files);
-                record.Sample(game.State);
-                game.StepAiFull();
-                var rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
-                Assert.That(rows.AsNativeArray().ToArray().Count(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(2));
-                if (change is "overstaffed" or "wrongRetained" or "wrongAvailable" or "wrongDeclinedRetained")
-                {
-                    for (int i = 0; i < rows.Length; i++)
-                    {
-                        var e = rows[i];
-                        if (change == "overstaffed") e.Needed = 1;
-                        if (change == "wrongRetained" && e.Phase == AtlasSupportPhase.Accepted) e.Retained++;
-                        if (change == "wrongDeclinedRetained" && e.Phase == AtlasSupportPhase.Declined) e.Retained++;
-                        if (change == "wrongAvailable" && e.Phase == AtlasSupportPhase.Accepted) e.Available++;
-                        rows[i] = e;
-                    }
-                    var failure = Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
-                    if (change == "wrongDeclinedRetained") Assert.That(failure.Message, Does.Contain("留守人数"));
-                    return;
-                }
-                if (change is "wrongHud" or "summaryDigest")
-                {
-                    // 保留原有公开字段，只去掉普通观战使用的支援摘要属性。
-                    var feed = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
-                    int request = Array.FindIndex(game.Events, e => e.EventKind == AiEventKind.Support);
-                    var before = TickDigest.CaptureBattle(game.Manager, game.Match);
-                    object copy = new AiDoctrineEvent();
-                    foreach (var field in typeof(AiDoctrineEvent).GetFields()) field.SetValue(copy, field.GetValue(feed[request]));
-                    feed[request] = (AiDoctrineEvent)copy;
-                    if (change == "wrongHud") Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
-                    else Assert.That(TickDigest.FirstDifference(new[] { before },
-                        new[] { TickDigest.CaptureBattle(game.Manager, game.Match) }), Does.StartWith("Tick 1 Events"));
-                    return;
-                }
-                record.Sample(game.State);
-                if (change != "updated") game.Kill(5);
-                for (int tick = 2; tick <= 15; tick++)
-                {
-                    game.StepAiFull();
-                    record.Sample(game.State);
-                }
-                if (change == "updated") See(7, 26);
-                game.StepAiFull();
-                rows = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
-                var index = Array.FindIndex(rows.AsNativeArray().ToArray(), e => change == "updated" ?
-                    e.Phase == AtlasSupportPhase.Updated :
-                    e.Phase == AtlasSupportPhase.Requested && e.Kind == AtlasSupportKind.Takeover);
-                Assert.That(index, Is.GreaterThanOrEqualTo(0));
-                var next = rows[index];
-                Assert.That(next.PreviousOwner, Is.EqualTo(2));
-                if (change == "wrongOwner")
-                {
-                    next.PreviousOwner = 1;
-                    rows[index] = next;
-                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
-                    return;
-                }
-                record.Sample(game.State);
-                files.Dispose();
-                var saved = File.ReadAllLines(Path.Combine(root, "support.csv"));
-                Assert.That(saved[0], Does.EndWith(",previous_owner"));
-                Assert.That(saved.Any(s => s.Contains($",{next.Kind},{next.Phase},") && s.StartsWith("16,")
-                    && s.EndsWith(",2")), Is.True);
-            }
-            finally { Directory.Delete(root, true); }
-        }
-
-        [TestCase("victory")]
-        [TestCase("defeat")]
-        [TestCase("noMember")]
-        [TestCase("missingEnd")]
-        [TestCase("earlyStop")]
-        [TestCase("sameTurn")]
-        public void OnlyAnOfficialResultClosesOutstandingSupportAfterTheLastVolley(string change)
-        {
-            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-final-{Guid.NewGuid():N}"));
-            Directory.CreateDirectory(root);
-            try
-            {
-                bool staffed = change != "noMember";
-                using var game = new CombatTestWorld(new[]
-                {
-                    staffed ? CombatTestWorld.Funded(0, 3, 6, 101, 111, 111) : CombatTestWorld.Funded(0, 3, 6, 101, 111),
-                    CombatTestWorld.Funded(1, 18, 6, 101),
-                    CombatTestWorld.Funded(4, 37, 6, 101, 111),
-                    CombatTestWorld.Funded(5, 37, 12, 101)
-                }, 42, 18);
-                game.EnableAi(17, 0, 1);
-                game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
-                game.Manager.SetComponentData(game.Units[^2], new TeamIntel
-                {
-                    Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
-                });
-                using var files = new AlliedReplayFiles(root);
-                using var record = new AlliedReplay(game.Manager, game.Match,
-                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 2, files);
-                AtlasSupportEvent[] Calls() => game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).AsNativeArray().ToArray();
-                record.Sample(game.State);
-                if (change != "sameTurn")
-                {
-                    game.StepAiFull();
-                    Assert.That(Calls().Any(e => e.Phase == AtlasSupportPhase.Accepted), Is.EqualTo(staffed));
-                    record.Sample(game.State);
-                }
-                if (change != "earlyStop")
-                {
-                    game.Kill(change == "defeat" ? 0 : game.Units.Length - 3);
-                    game.Kill(change == "defeat" ? 3 : game.Units.Length - 1);
-                }
-                game.StepAiFull();
-                var state = game.State;
-                Assert.That(state.Finished, Is.EqualTo(change != "earlyStop"));
-                if (change == "earlyStop")
-                {
-                    Assert.That(Calls(), Is.Empty);
-                    record.Sample(state);
-                    record.Finish(state);
-                    return;
-                }
-                if (change == "missingEnd")
-                {
-                    game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).Clear();
-                    var events = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
-                    for (int i = events.Length - 1; i >= 0; i--)
-                        if (events[i].Tick == state.Tick && events[i].EventKind == AiEventKind.Support) events.RemoveAt(i);
-                    Assert.Throws<InvalidDataException>(() => { record.Sample(state); record.Finish(state); });
-                    return;
-                }
-                var end = Calls().Where(e => e.Phase is AtlasSupportPhase.Released or AtlasSupportPhase.Closed).ToArray();
-                Assert.That(end.Select(e => e.Phase), Is.EqualTo(staffed
-                    ? new[] { AtlasSupportPhase.Released, AtlasSupportPhase.Closed }
-                    : new[] { AtlasSupportPhase.Closed }), "正式判胜后仍有未结束的请求。");
-                Assert.That(end.All(e => e.Tick == state.Tick && e.RequestId == 1 &&
-                    e.Reason == AtlasTacticalReason.MatchFinished), Is.True);
-                if (change == "sameTurn")
-                    game.Manager.GetBuffer<ProjectileEvidence>(game.Match).Add(new ProjectileEvidence
-                    {
-                        Kind = ProjectileEvent.Launch, Tick = state.Tick, Seat = 0, Source = end[0].Actor, Shot = 900001, Target = 6
-                    });
-                else Assert.That(game.Events.Any(e => e.Tick == state.Tick &&
-                    e.EventKind is AiEventKind.ObjectiveAssigned or AiEventKind.TacticalAssignment), Is.False);
-                var final = game.Events.Last(e => e.EventKind == AiEventKind.Support);
-                Assert.That(SpectatorFormatters.FormatDoctrineSummary(final), Does.Contain("Match finished"));
-                record.Sample(state);
-                record.Finish(state);
-                files.Dispose();
-                Assert.That(File.ReadAllLines(Path.Combine(root, "support.csv")).Last(), Does.Contain(",Closed,MatchFinished,"));
-                if (change == "sameTurn")
-                    Assert.That(File.ReadAllLines(Path.Combine(root, "shots.csv")).Any(s => s.Contains(",900001,") &&
-                        s.EndsWith(",Support,1,1")), Is.True, "终局当刻的发射仍属于解除前的任务。");
-            }
-            finally { Directory.Delete(root, true); }
-        }
-
-        [TestCase("missing")]
-        [TestCase("choice")]
-        [TestCase("command")]
+        [TestCase("valid")]
+        [TestCase("support")]
         [TestCase("duplicate")]
-        [TestCase("arrival")]
-        [TestCase("falsePosition")]
-        [TestCase("falseDeparture")]
-        [TestCase("missingEvent")]
-        [TestCase("sameDestination")]
-        [TestCase("inventedMovement")]
-        [TestCase("unchanged")]
-        [TestCase("flight")]
-        public void SupportRequiresTheOfferAndTheRealCommand(string change)
+        [TestCase("wrongSeat")]
+        [TestCase("missingDecision")]
+        [TestCase("command")]
+        [TestCase("missingChoice")]
+        public void ReplayRequiresOwnCommandAndMatchingDecision(string change)
         {
             var root = Path.GetFullPath(Path.Combine("Temp", $"allied-orders-{Guid.NewGuid():N}"));
             Directory.CreateDirectory(root);
@@ -690,22 +494,16 @@ namespace RtsDemo.Tests
             {
                 using var game = new CombatTestWorld(new[]
                 {
-                    CombatTestWorld.Funded(0, 3, 6, 101, 111, 111),
-                    CombatTestWorld.Funded(1, 18, 6, 101),
-                    CombatTestWorld.Funded(4, 37, 6, 101, 111),
-                    CombatTestWorld.Funded(5, 37, 12, 101)
+                    CombatTestWorld.Funded(0, 3, 6, 175, 111, 111),
+                    CombatTestWorld.Funded(1, 18, 6, 175),
+                    CombatTestWorld.Funded(4, 37, 6, 175, 111),
+                    CombatTestWorld.Funded(5, 37, 12, 175)
                 }, 42, 18);
                 game.EnableAi(17, 0, 1);
                 game.Manager.AddComponentData(game.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Encounters });
                 game.Place(game.Units[1], 18, 26);
                 game.Place(game.Units[2], 30, 26);
                 game.Place(game.Units[5], 82, 26);
-                bool same = change is "sameDestination" or "inventedMovement";
-                if (same)
-                    game.Manager.SetComponentData(game.Units[2], new LandOrder
-                    {
-                        HasGoal = true, GoalCell = new int2(15, 6), HasDestination = true, Destination = new float2(62, 26)
-                    });
                 game.Manager.SetComponentData(game.Units[5], new TeamIntel
                 {
                     Team0 = new IntelEcho { Mask = IntelMask.Optical, Position = new float2(82, 26) }
@@ -716,99 +514,24 @@ namespace RtsDemo.Tests
                 record.Sample(game.State);
                 game.StepAiFull();
                 var decisions = game.Manager.GetBuffer<AtlasTacticalDecision>(game.Match);
-                var events = game.Manager.GetBuffer<AtlasSupportEvent>(game.Match);
-                var accepted = events.AsNativeArray().ToArray().Single(r => r.Phase == AtlasSupportPhase.Accepted);
-                var index = Array.FindIndex(decisions.AsNativeArray().ToArray(), d => d.Actor == accepted.Actor);
-                var order = decisions[index];
-                if (same)
-                {
-                    Assert.That(order.Written, Is.False);
-                    Assert.That(order.Previous, Is.EqualTo(order.Command));
-                    Assert.That(game.Events.Any(e => e.EventKind == AiEventKind.TacticalAssignment &&
-                        e.ActorSimId == accepted.Actor && e.Wave == accepted.RequestId), Is.True);
-                    bool moved = game.Events.Any(e => e.EventKind == AiEventKind.ObjectiveAssigned &&
-                        e.ActorSimId == accepted.Actor);
-                    if (change == "sameDestination")
-                    {
-                        Assert.That(moved, Is.False, "改派任务不等于改写移动命令。");
-                        record.Sample(game.State);
-                        return;
-                    }
-                    if (!moved) game.Manager.GetBuffer<AiDoctrineEvent>(game.Match).Add(new AiDoctrineEvent
-                    {
-                        EventKind = AiEventKind.ObjectiveAssigned, Task = AtlasTacticalTask.Support, Tick = 1,
-                        SeatIndex = accepted.Seat, TeamIndex = accepted.Team, Wave = accepted.RequestId,
-                        ActorSimId = accepted.Actor, TargetCell = order.Command.GoalCell
-                    });
-                    Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
-                    return;
-                }
+                Assert.That(decisions.Length, Is.EqualTo(2));
+                var first = decisions[0];
                 switch (change)
                 {
-                    case "missing": events.Clear(); break;
-                    case "choice": order.Choice.Ordinal++; decisions[index] = order; break;
-                    case "command": order.Command.GoalCell.x++; decisions[index] = order; break;
-                    case "duplicate": decisions.Add(order); break;
-                    case "arrival": accepted.Phase = AtlasSupportPhase.OnSite; events.Add(accepted); break;
-                    case "falsePosition":
-                        accepted.Phase = AtlasSupportPhase.OnSite;
-                        accepted.Position = accepted.Site;
-                        events.Add(accepted);
-                        break;
-                    case "falseDeparture":
+                    case "valid":
                         record.Sample(game.State);
-                        game.StepAiFull();
-                        accepted.Tick = 2;
-                        accepted.PositionTick = 1;
-                        accepted.Phase = AtlasSupportPhase.Departed;
-                        accepted.Position.x += 10;
-                        game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).Add(accepted);
-                        break;
-                    case "missingEvent":
-                        var feed = game.Manager.GetBuffer<AiDoctrineEvent>(game.Match);
-                        feed.RemoveAt(Array.FindIndex(feed.AsNativeArray().ToArray(), e => e.EventKind == AiEventKind.Support));
-                        break;
-                    case "flight":
-                        // 受控记录同时保留未受领者开火和任务结束后才命中的两发弹。
-                        var trace = game.Manager.GetBuffer<ProjectileEvidence>(game.Match);
-                        var launch = new ProjectileEvidence { Tick = 1, Shot = 900001, Source = accepted.Actor, Seat = 0,
-                            Target = 6, Kind = ProjectileEvent.Launch };
-                        trace.Add(launch);
-                        launch.Shot++;
-                        launch.Source = 2;
-                        trace.Add(launch);
-                        record.Sample(game.State);
-                        game.Kill(5);
-                        for (int tick = 2; tick <= 16; tick++)
+                        return;
+                    case "support":
+                        game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).Add(new AtlasSupportEvent
                         {
-                            game.StepAiFull();
-                            if (tick == 16)
-                            {
-                                Assert.That(game.Manager.GetBuffer<AtlasSupportEvent>(game.Match).AsNativeArray().ToArray()
-                                    .Any(e => e.Phase == AtlasSupportPhase.Released && e.Actor == accepted.Actor), Is.True);
-                                game.Manager.GetBuffer<ProjectileEvidence>(game.Match).Add(new ProjectileEvidence
-                                {
-                                    Tick = 16, Shot = 900001, Source = accepted.Actor, Seat = 0, Target = 7,
-                                    Kind = ProjectileEvent.Hit, Damage = 3
-                                });
-                            }
-                            record.Sample(game.State);
-                        }
-                        files.Dispose();
-                        var shots = File.ReadAllLines(Path.Combine(root, "shots.csv"));
-                        Assert.That(shots.Any(s => s.StartsWith("1,0,Launch,900001,3,6,") && s.EndsWith(",Support,1,1")), Is.True);
-                        Assert.That(shots.Any(s => s.StartsWith("1,0,Launch,900002,2,6,") && !s.Contains(",Support,")), Is.True);
-                        Assert.That(shots.Any(s => s.StartsWith("16,0,Hit,900001,3,7,") && s.EndsWith(",Support,1,1")), Is.True);
-                        return;
-                    default:
-                        record.Sample(game.State);
-                        files.Dispose();
-                        string[] Read(string name) => File.ReadAllLines(Path.Combine(root, name + ".csv"));
-                        Assert.That(Read("support").Any(s => s.Contains(",Accepted,")), Is.True);
-                        Assert.That(Read("routes").Any(s => s.Contains(",Support,")), Is.True);
-                        Assert.That(Read("options").Any(s => s.Contains(",Support,")), Is.True);
-                        Assert.That(Read("supportPositions").Any(s => s.StartsWith("1,0,1,0,3,1,")), Is.True);
-                        return;
+                            Tick = game.State.Tick, Team = 0, Seat = 1, Phase = AtlasSupportPhase.Requested
+                        });
+                        break;
+                    case "duplicate": decisions[1] = first; break;
+                    case "missingDecision": decisions.RemoveAt(0); break;
+                    case "wrongSeat": first.Seat = 1; decisions[0] = first; break;
+                    case "command": first.Command = default; decisions[0] = first; break;
+                    case "missingChoice": game.Manager.GetBuffer<AtlasTacticalOption>(game.Match).Clear(); break;
                 }
                 Assert.Throws<InvalidDataException>(() => record.Sample(game.State));
             }

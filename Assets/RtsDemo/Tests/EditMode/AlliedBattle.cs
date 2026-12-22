@@ -17,7 +17,7 @@ namespace RtsDemo.Tests
         sealed class Activity
         {
             public readonly HashSet<uint> Shooters = new();
-            public uint FirstShot, LastShot, LastHit, FirstAttack, FirstSupport, Decision;
+            public uint FirstShot, LastShot, LastHit, FirstAttack, Decision;
             public int Total, Advance, Hold, Assemble, Defend, Scout, Other;
 
             public void Reset() => Total = Advance = Hold = Assemble = Defend = Scout = Other = 0;
@@ -45,7 +45,6 @@ namespace RtsDemo.Tests
                     case AtlasTacticalTask.Patrol: Scout++; break;
                     default:
                         Other++;
-                        if (d.Task == AtlasTacticalTask.Support && FirstSupport == 0) FirstSupport = d.Tick;
                         break;
                 }
             }
@@ -53,7 +52,7 @@ namespace RtsDemo.Tests
 
         struct Launch
         {
-            public uint Tick, Source, OriginalTarget, Accepted, Order, Arrival, OnSite;
+            public uint Tick, Source, OriginalTarget, Order;
             public byte Seat;
             public AtlasTacticalTask Task;
             public int Wave;
@@ -105,14 +104,10 @@ namespace RtsDemo.Tests
             if (a.FirstShot == 0) a.FirstShot = tick;
             a.LastShot = tick;
             duty.TryGetValue(source, out var d);
-            serving.TryGetValue(source, out var m);
-            // 上一条命令可能仍在，已经撤回的支援不得认领新战果。
-            if (d.Task == AtlasTacticalTask.Support && m == null) d = default;
             return new Launch
             {
                 Tick = tick, Seat = seat, Source = source, OriginalTarget = target, Order = d.Tick,
-                Task = d.Task, Wave = d.Choice.Wave, Accepted = m?.Accepted.Tick ?? 0,
-                Arrival = m?.Arrived ?? 0, OnSite = m?.OnSite ?? 0
+                Task = d.Task, Wave = d.Choice.Wave
             };
         }
 
@@ -121,7 +116,7 @@ namespace RtsDemo.Tests
             if (p.Seat != launch.Seat || p.Source != launch.Source || p.Tick < launch.Tick)
                 throw new InvalidDataException($"第 {p.Tick} 刻弹体 {p.Shot} 的归属与发射时不符。");
             var team = settlement.Seats[p.Seat].TeamIndex;
-            shots.WriteLine(Csv($"{p.Tick},{p.Seat},{kind},{p.Shot},{p.Source},{p.Target},{p.Origin.x:R},{p.Origin.y:R},{p.Position.x:R},{p.Position.y:R},{(byte)p.Contact},{p.Damage:R},{p.Destroyed},{p.Impact},{p.Point.x:R},{p.Point.z:R},{p.Point.y:R},{p.Splash},{launch.Tick},{launch.OriginalTarget},{team},{launch.Order},{launch.Arrival},{launch.OnSite},{launch.Task},{launch.Wave},{launch.Accepted}"));
+            shots.WriteLine(Csv($"{p.Tick},{p.Seat},{kind},{p.Shot},{p.Source},{p.Target},{p.Origin.x:R},{p.Origin.y:R},{p.Position.x:R},{p.Position.y:R},{(byte)p.Contact},{p.Damage:R},{p.Destroyed},{p.Impact},{p.Point.x:R},{p.Point.z:R},{p.Point.y:R},{p.Splash},{launch.Tick},{launch.OriginalTarget},{team},{launch.Order},0,0,{launch.Task},{launch.Wave},0"));
             if (p.Kind != ProjectileEvent.Hit || p.Damage <= 0) return;
             activityBySeat[p.Seat].LastHit = p.Tick;
             var victim = roster[p.Target];

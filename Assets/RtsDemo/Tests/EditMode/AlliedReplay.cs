@@ -136,16 +136,6 @@ namespace RtsDemo.Tests
             if (state.Tick > 0) Supply(state);
             Tactics(state.Tick);
             Battle(state);
-            // 终局事件发生在战斗结算后。先按本刻原有任务归属核对发射，再核对解除。
-            foreach (var e in Rows<AtlasSupportEvent>())
-            {
-                if (e.Reason != AtlasTacticalReason.MatchFinished) continue;
-                if (!state.Finished || e.Phase is not (AtlasSupportPhase.Released or AtlasSupportPhase.Closed))
-                    throw new InvalidDataException($"第 {state.Tick} 刻请求 {e.RequestId} 的终局事件与结算不符。");
-                Support(state.Tick, e);
-            }
-            if (state.Finished && (open.Count != 0 || serving.Count != 0))
-                throw new InvalidDataException($"第 {state.Tick} 刻正式判胜后仍有 {open.Count} 项请求、{serving.Count} 份承诺未解除。");
             var events = Rows<AiDoctrineEvent>();
             while (emitted < events.Length)
             {
@@ -164,7 +154,7 @@ namespace RtsDemo.Tests
             {
                 var row = settlement.Seats[seat];
                 var a = activityBySeat[seat];
-                summary.WriteLine(Invariant($"{config.MapPreset},{config.Seed},{seat},{row.TeamIndex},{limit},{state.Tick},{state.Finished},{state.WinningTeam},{row.FirstIncomeTick},{row.CombatDeliveries.Count},{row.FirstDamage},{row.FirstLoss},{row.EliminationTick},{row.SecondIncomeTick},{a.FirstShot},{a.FirstAttack},{a.FirstSupport},{activity.LongestUnexplained(seat)},{row.End.TotalMassGenerated:R},{massPaid[seat]:R},{energyPaid[seat]:R},{row.End.MassStored:R},{row.End.EnergyStored:R},{row.Orders.Count},{row.FirstHit}"));
+                summary.WriteLine(Invariant($"{config.MapPreset},{config.Seed},{seat},{row.TeamIndex},{limit},{state.Tick},{state.Finished},{state.WinningTeam},{row.FirstIncomeTick},{row.CombatDeliveries.Count},{row.FirstDamage},{row.FirstLoss},{row.EliminationTick},{row.SecondIncomeTick},{a.FirstShot},{a.FirstAttack},0,{activity.LongestUnexplained(seat)},{row.End.TotalMassGenerated:R},{massPaid[seat]:R},{energyPaid[seat]:R},{row.End.MassStored:R},{row.End.EnergyStored:R},{row.Orders.Count},{row.FirstHit}"));
             }
         }
     }

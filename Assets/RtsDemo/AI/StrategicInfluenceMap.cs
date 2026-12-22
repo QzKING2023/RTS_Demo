@@ -16,7 +16,6 @@ namespace RtsDemo.AI
             Threat = new int[lastSeen.Length];
         }
         internal readonly System.Collections.Generic.Dictionary<uint, (ushort[] cycle, int next)> FactoryRotation = new();
-        internal AtlasTacticalMemory Tactics;
         internal AtlasGreedyMine Mining;
         internal AtlasFrontSearch FrontSearch;
         internal readonly System.Collections.Generic.Dictionary<(ushort producer, float2 site, ushort product), bool>

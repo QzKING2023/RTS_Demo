@@ -24,7 +24,7 @@ namespace RtsDemo.Tests
             var config = AtlasAlliedReplayTests.ReplayConfig(3, 73);
             Assert.That(config.MapPreset, Is.EqualTo(MapPreset.CrossfireCanal));
             Assert.That(config.GetAiControlledSeatIndices(), Is.EqualTo(new byte[] { 0, 1, 2, 4, 5, 6 }));
-            Assert.That(AtlasSupport.Version, Is.EqualTo(7));
+            Assert.That(MatchLaunchConfig.AtlasBaselineVersion, Is.EqualTo(8));
             Assert.That(MatchState.TickRate, Is.EqualTo(30));
             // 常规测试只核对配置。受控部署需要项目的限时入口显式传入全新的目录。
             var root = Environment.GetEnvironmentVariable("RTS_CANAL_VALIDATION");
@@ -39,7 +39,7 @@ namespace RtsDemo.Tests
                 var report = new Report
                 {
                     StartUtcMs = started, Unity = Application.unityVersion, Processor = SystemInfo.processorType,
-                    Map = config.MapPreset.ToString(), Seed = config.Seed, Version = AtlasSupport.Version,
+                    Map = config.MapPreset.ToString(), Seed = config.Seed, Version = MatchLaunchConfig.AtlasBaselineVersion,
                     Opening = config.AtlasOpening.ToString(), WarmupTicks = Warmup, LastTick = Last
                 };
                 Run(root, config, catalog, true, report.Reference);
