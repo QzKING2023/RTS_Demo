@@ -10,6 +10,8 @@ Always speak and write in natural, plain, idiomatic Chinese when communicating w
 - Avoid coined two-character telegraphic abbreviations (`选品`, `升厂`, `失厂`, `批跑`, `自战`, `首差`, `四图`, `五车`, etc.), stacked jargon compounds, or rigid literal calques (`教条事件`, `缺哪种战术生态位`); choose natural Chinese phrasing that fits the sentence context.
 - Keep historical `Q`-numbers, formula symbols (`BP`, `ΔC`), and test-case codes out of conversational prose and top-level summaries. Historical verification archives (`docs/replays/`, `docs/c0/`, `docs/ai/03a/`) are frozen evidence records — do not load them during ordinary startup or mimic their compressed log style.
 
+准备交接提示词、代用户新开会话或接手续作时，按[跨会话交接](docs/agents/communication-style.md#跨会话交接)传递任务和核对授权。
+
 ## First release
 
 When planning, resuming, or reporting first-release work, read [ROADMAP.md](ROADMAP.md) for the current stage, next step, and acceptance criteria. Update it in clear, natural Chinese whenever the handoff, scope, or stage status changes.
