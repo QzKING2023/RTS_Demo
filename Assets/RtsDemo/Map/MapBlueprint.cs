@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Mathematics;
 using RtsDemo.Core;
 
@@ -80,6 +81,16 @@ namespace RtsDemo.Map
         public ReadOnlySpan<MapCell> Cells => cells;
         public ReadOnlySpan<int2> MassDeposits => deposits;
         public MapCell this[int2 cell] => cells[cell.y * Size.x + cell.x];
+
+        // Keep the raw list for MapValidator, but use first occurrence order in simulation and presentation.
+        public List<int2> UniqueMassDeposits()
+        {
+            var seen = new HashSet<int2>();
+            var unique = new List<int2>(deposits.Length);
+            foreach (var cell in deposits)
+                if (seen.Add(cell)) unique.Add(cell);
+            return unique;
+        }
 
         public MapBlueprint(int2 size, float cellSize, float tierHeight, float waterY, MapSymmetry symmetry,
             MapCell[] cells, int2[] deposits)

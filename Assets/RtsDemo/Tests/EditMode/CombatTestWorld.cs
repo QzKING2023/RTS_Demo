@@ -16,6 +16,7 @@ namespace RtsDemo.Tests
         readonly SystemHandle system, economy, topology;
         readonly BlobAssetReference<MapBlueprintBlob> map;
         readonly BlobAssetReference<UnitCatalogBlob> catalog;
+        public MapBlueprint Definition { get; }
         public ref MapBlueprintBlob Map => ref map.Value;
         public ref UnitCatalogBlob Catalog => ref catalog.Value;
         public EntityManager Manager => world.EntityManager;
@@ -74,6 +75,7 @@ namespace RtsDemo.Tests
         public CombatTestWorld(MapBlueprint blueprint, MatchSetup setup, Action<UnitDefinitionAsset> configure = null,
             int padding = 0, bool reverseAllocation = false, FlightProfile? flight = null)
         {
+            Definition = blueprint;
             map = MapBlueprintBlob.Create(blueprint, Allocator.Persistent);
             var asset = UnitRosterFactory.CreateDefaultCatalog();
             foreach (var definition in asset.Definitions) configure?.Invoke(definition);

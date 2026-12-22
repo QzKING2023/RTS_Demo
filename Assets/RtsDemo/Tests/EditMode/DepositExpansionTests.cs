@@ -122,27 +122,67 @@ namespace RtsDemo.Tests
             }
         }
 
-        internal static void CheckMineMarkers(CombatTestWorld w, int2 deposit, bool discovered)
+        [Test]
+        public void PausedOpeningWithoutAiKeepsPublicMineMarkersAcrossTeamsAndRematches()
         {
+            var near = new int2(23, 7);
+            var remote = new int2(3, 7);
             var field = new GameObject();
             try
             {
                 var renderer = field.AddComponent<BattlefieldRenderer>();
-                renderer.Build(CombatTestWorld.Blueprint(40, 16, null, null));
-                uint terrain = field.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(1);
-                renderer.Build(CombatTestWorld.Blueprint(40, 16, null, new[] { deposit }));
-                var mesh = field.GetComponent<MeshFilter>().sharedMesh;
-                var events = w.Manager.GetBuffer<AiDoctrineEvent>(w.Match, true);
-                uint all = mesh.GetIndexCount(1);
-                Assert.That(all, Is.GreaterThan(terrain));
-                renderer.ShowDeposits(0, events);
-                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(discovered ? all : terrain));
-                renderer.ShowDeposits(1, events);
-                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(terrain));
-                renderer.ShowDeposits(-1, events);
-                Assert.That(mesh.GetIndexCount(1), Is.EqualTo(all));
+                var expected = Opening(new[] { near, remote }, false);
+                CollectionAssert.AreEqual(expected, Opening(new[] { near, remote }, true));
+                CollectionAssert.AreEqual(expected, Opening(new[] { near, remote, near }, false));
+
+                Vector3[] Opening(int2[] deposits, bool occupied)
+                {
+                    using var world = new CombatTestWorld(new[] {
+                        CombatTestWorld.Funded(0, 28, 7, 101),
+                        CombatTestWorld.Funded(4, 10, 7, 101, 107)
+                    }, 40, 16, deposits: deposits);
+                    if (occupied) world.Place(world.Units.Last(), 14, 30);
+                    Assert.That(world.Manager.GetComponentData<TeamIntel>(world.Units.Last()).Team0.Mask,
+                        Is.EqualTo(IntelMask.None));
+                    return CheckMineMarkers(world, renderer, near, remote);
+                }
             }
             finally { Object.DestroyImmediate(field); }
+        }
+
+        internal static void CheckMineMarkers(CombatTestWorld world, params int2[] deposits)
+        {
+            var field = new GameObject();
+            try { CheckMineMarkers(world, field.AddComponent<BattlefieldRenderer>(), deposits); }
+            finally { Object.DestroyImmediate(field); }
+        }
+
+        static Vector3[] CheckMineMarkers(CombatTestWorld world, BattlefieldRenderer renderer, params int2[] deposits)
+        {
+            var playback = new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 0 };
+            playback.ApplyObserverIntel(world.Manager);
+            renderer.Build(world.Definition);
+            var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+            Color color = Palette.GetColor(PaletteToken.MassDeposit);
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear) color = color.linear;
+            Vector3[] Markers()
+            {
+                var colors = mesh.colors;
+                var vertices = mesh.vertices;
+                return mesh.GetTriangles(1).Where(i => colors[i] == color).Select(i => vertices[i]).ToArray();
+            }
+
+            var initial = Markers();
+            float size = world.Definition.CellSize;
+            CollectionAssert.AreEqual(deposits, initial.Select(p =>
+                new int2(Mathf.FloorToInt(p.x / size), Mathf.FloorToInt(p.z / size))).Distinct().ToArray());
+            foreach (int team in new[] { 1, -1, 0 })
+            {
+                playback.ObserverTeamIndex = team;
+                playback.ApplyObserverIntel(world.Manager);
+                CollectionAssert.AreEqual(initial, Markers());
+            }
+            return initial;
         }
 
         [Test]
@@ -172,8 +212,8 @@ namespace RtsDemo.Tests
             using var blocked = Scenario(true, out var occupied);
             Assert.That(known.Candidates.Last().cell, Is.EqualTo(mine));
             CollectionAssert.AreEqual(known.Candidates, occupied.Candidates);
-            CheckMineMarkers(clear, mine, true);
-            CheckMineMarkers(blocked, mine, true);
+            CheckMineMarkers(clear, mine);
+            CheckMineMarkers(blocked, mine);
             Assert.That(blocked.Manager.GetComponentData<TeamIntel>(blocked.Units.Last()).Team0.Mask, Is.EqualTo(IntelMask.None));
             CollectionAssert.AreEqual(clear.Events, blocked.Events);
             var route = clear.Events.Last(e => e.ActorSimId == 2 && e.EventKind == AiEventKind.ObjectiveAssigned);
