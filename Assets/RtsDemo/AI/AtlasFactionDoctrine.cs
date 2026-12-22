@@ -150,7 +150,7 @@ namespace RtsDemo.AI
                 if (!shortage || budget.Engineers < target)
                     AtlasRotation.TryProduce(c, factory, budget.Engineers < target);
             }
-            AtlasDispatch.Run(c, plan, c.Pending(AtlasColossusRoute.Product));
+            AtlasFrontCombat.Run(c);
         }
 
         static void Construct(DoctrineContext c, FriendlyUnit worker, ushort id)
