@@ -69,7 +69,7 @@ namespace RtsDemo.AI
             return true;
         }
 
-        static bool CanWork(DoctrineContext c, FriendlyUnit builder, UnitDefinitionBlob product, float2 site, float2 position)
+        internal static bool CanWork(DoctrineContext c, FriendlyUnit builder, UnitDefinitionBlob product, float2 site, float2 position)
         {
             float range = builder.Definition.Economy.WorkRange;
             float distance = math.distancesq(site, position);

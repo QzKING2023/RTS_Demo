@@ -72,6 +72,15 @@ namespace RtsDemo.AI
             internal override void Prepare()
             {
                 base.Prepare();
+                // 暂时没有生产者指派的有效订单仍占用补员名额。
+                var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
+                foreach (int index in c.Orders.Active)
+                {
+                    var job = orders[index];
+                    if (job.SeatIndex == c.Seat.SeatIndex && job.Status <= WorkStatus.Paused &&
+                        job.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(job.UnitId) &&
+                        countedOrders.Add(job.Id)) Engineers++;
+                }
                 foreach (var actor in builders)
                 {
                     if (!actor.Definition.Identity.IsUniversalFactory) continue;
@@ -87,7 +96,8 @@ namespace RtsDemo.AI
 
             void ReserveLine(FriendlyUnit actor, FactoryRetoolCommand command)
             {
-                if (work.ContainsKey(actor.Id) || !c.Catalog.Value.TryGetById(command.TargetUnitId, out var product)) return;
+                if (work.ContainsKey(actor.Id) || !c.Catalog.Value.TryGetById(command.TargetUnitId, out var product) ||
+                    !countedOrders.Add(command.NewOrderId)) return;
                 Reserve(Quote(actor, product));
                 c.ReserveSite(product, command.ExitPosition, command.NewOrderId);
             }
@@ -148,7 +158,11 @@ namespace RtsDemo.AI
             if (!c.Catalog.Value.TryGetById(id, out var def)) return;
             if (!Site(c, worker, def, out var position))
             {
-                ApproachConstructionSite(c, worker, def);
+                if (ApproachConstructionSite(c, worker, def))
+                {
+                    if (def.Identity.IsUniversalFactory) c.Budget.ProducerPending = true;
+                    else c.Budget.PowerPending = true;
+                }
                 return;
             }
             c.Commands.Move(worker, c.Cell(worker.Pose.Position), AiObjectiveKind.Defend, worker.Pose.Position);
@@ -267,7 +281,7 @@ namespace RtsDemo.AI
         }
 
         // Walk to a legal work stance when all sites within the builder's current reach are full.
-        static void ApproachConstructionSite(DoctrineContext c,FriendlyUnit builder,UnitDefinitionBlob product)
+        static bool ApproachConstructionSite(DoctrineContext c,FriendlyUnit builder,UnitDefinitionBlob product)
         {
             var origin=c.Cell(builder.Pose.Position);
             for(int ring=1;ring<=LargeMatchSettings.ConstructionSearchRadius;ring++)
@@ -283,9 +297,10 @@ namespace RtsDemo.AI
                     if(!c.Free(builder.Definition,c.Center(stance),ignoreActor:builder.Id) ||
                         math.any(ReachableGoal(c,builder,stance)!=stance)) continue;
                     c.Commands.Move(builder,stance,AiObjectiveKind.Contest,c.Center(stance));
-                    return;
+                    return true;
                 }
             }
+            return false;
         }
 
         // 规模验证有自己的产量上限和编组。普通观战一律走正式母厂策略。

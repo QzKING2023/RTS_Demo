@@ -11,6 +11,7 @@ namespace RtsDemo.AI
     {
         protected readonly DoctrineContext c;
         protected readonly Dictionary<uint, WorkOrder> work = new();
+        protected readonly HashSet<uint> countedOrders = new();
         readonly HashSet<uint> submitted = new();
         readonly HashSet<uint> repairs = new();
         // 其他阵营保留原有的短期预算。阿特拉斯按当前库存和已经承诺的支出安排扩建。
@@ -66,7 +67,6 @@ namespace RtsDemo.AI
 
         internal virtual void Prepare()
         {
-            var counted = new HashSet<uint>();
             foreach (var unit in c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex || unit.IsSite) continue;
@@ -89,7 +89,7 @@ namespace RtsDemo.AI
                     !DoctrinePlanning.Active(c, unit, out var order) || order.SeatIndex != unit.Seat ||
                     !c.Catalog.Value.TryGetById(order.UnitId, out var product)) continue;
                 work[unit.Id] = order;
-                if (!counted.Add(order.Id)) continue;
+                if (!countedOrders.Add(order.Id)) continue;
                 if (order.Kind == WorkKind.Repair) repairs.Add(order.TargetId);
                 if (order.Kind == WorkKind.Construction || order.Kind == WorkKind.Production &&
                     (!IsCombat(product) || CanDeliver(unit, order, product))) Count(product, true);

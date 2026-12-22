@@ -83,10 +83,7 @@ namespace RtsDemo.AI
                 if (retryAt.TryGetValue(deposit, out uint retry) && retry > c.Tick) continue;
                 var site = c.Center(deposit);
                 if (!c.Free(mine, site, ignoreActor: worker.Id) || Guarded(c, site)) continue;
-                var area = BuildingGrid.At(107, site, size);
-                bool CanWork(float2 position) => math.distancesq(site, position) <= range * range &&
-                    !area.Intersects(position, worker.Definition.ChassisRadius, size);
-                if (CanWork(worker.Pose.Position))
+                if (DepositPlanning.CanWork(c, worker, mine, site, worker.Pose.Position))
                 {
                     cell = deposit;
                     return true;
@@ -95,7 +92,7 @@ namespace RtsDemo.AI
                 for (int x = -radius; x <= radius; x++)
                 {
                     var stance = deposit + new int2(x, y);
-                    if (CanWork(c.Center(stance))) stances.TryAdd(stance, deposit);
+                    if (DepositPlanning.CanWork(c, worker, mine, site, c.Center(stance))) stances.TryAdd(stance, deposit);
                 }
             }
 

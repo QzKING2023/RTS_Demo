@@ -15,14 +15,9 @@ namespace RtsDemo.AI
             Friendly = new int[lastSeen.Length];
             Threat = new int[lastSeen.Length];
         }
-        internal bool AwaitingMineFunds, AwaitingGeneratorEnergy;
-        internal bool HadFactory;
         internal readonly System.Collections.Generic.Dictionary<uint, (ushort[] cycle, int next)> FactoryRotation = new();
-        internal AiEventKind? FactoryRebuildWait;
         internal AtlasTacticalMemory Tactics;
         internal AtlasGreedyMine Mining;
-        internal readonly System.Collections.Generic.Dictionary<uint, (uint order, ushort product, float2 site, uint tick)>
-            FactoryFlights = new();
         internal readonly System.Collections.Generic.Dictionary<(ushort producer, float2 site, ushort product), bool>
             FactoryExits = new();
         internal readonly System.Collections.Generic.HashSet<int2> KnownDeposits = new();
