@@ -144,14 +144,14 @@ namespace RtsDemo.Tests
             Assert.That(f.Economy[0].EnergyStalled, Is.True);
             Assert.That(f.Economy[0].ShieldDamageIntercepted, Is.EqualTo(10));
             Assert.That(f.Manager.GetComponentData<EnergyShield>(f.Units[1]).Mode, Is.EqualTo(ShieldMode.EnergyStalled));
-            Assert.That(f.Manager.GetComponentData<Health>(f.Units[0]).Current, Is.EqualTo(3200));
+            Assert.That(f.Manager.GetComponentData<Health>(f.Units[0]).Current, Is.EqualTo(4400));
             Shoot(f,2,10);
             f.StepEconomy();
             Assert.That(f.Economy[0].EnergyPoweredSeconds, Is.Zero);
             Assert.That(f.Economy[0].EnergySpent, Is.Zero);
             Assert.That(f.Economy[0].EnergyStored, Is.EqualTo(4f / 30).Within(.000001));
             Assert.That(f.Economy[0].ShieldDamageIntercepted, Is.EqualTo(10));
-            Assert.That(f.Manager.GetComponentData<Health>(f.Units[0]).Current, Is.EqualTo(3190));
+            Assert.That(f.Manager.GetComponentData<Health>(f.Units[0]).Current, Is.EqualTo(4390));
         }
 
         [Test]

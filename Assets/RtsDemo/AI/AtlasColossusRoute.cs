@@ -76,6 +76,8 @@ namespace RtsDemo.AI
                     var point = c.Center(cell);
                     if (math.distancesq(point, factory.Pose.Position) > reach * reach ||
                         blocked is { } old && math.all(point == old) || !c.Free(def, point, ignoreOrder)) continue;
+                    // 完工后才能潜渡，开工时整个底盘仍须落在干地上。
+                    if (!BuildingGrid.FitsColossus(ref c.Map.Value, UnitPlacement.At(ref c.Map.Value, def, point))) continue;
                     free = true;
                     if (c.Observation.Influence.Explored(cell)) exits.Add(c.Observation.Influence.Index(cell));
                 }
@@ -163,6 +165,7 @@ namespace RtsDemo.AI
 
         static bool CanAim(DoctrineContext c, UnitDefinitionBlob def, float2 point, AtlasTacticalObservation target) =>
             UnitPlacement.TryPlace(ref c.Map.Value, def, point, out float elevation) &&
+            elevation - def.Space.HalfHeight >= c.Map.Value.WaterY &&
             target.CanFocus(c, new FriendlyUnit
             {
                 Definition = def, Pose = new UnitPose { Position = point, Elevation = elevation }

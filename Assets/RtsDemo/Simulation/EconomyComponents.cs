@@ -100,7 +100,7 @@ namespace RtsDemo.Simulation
             switch (target)
             {
                 case TechTier.T2: mass = 800; energy = 2880; work = 80; return true;
-                case TechTier.T3: mass = 6480; energy = 21600; work = 1080; return true;
+                case TechTier.T3: mass = 3600; energy = 12000; work = 600; return true;
                 default: return false;
             }
         }

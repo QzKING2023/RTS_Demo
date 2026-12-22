@@ -114,7 +114,7 @@ namespace RtsDemo.Tests
 
             Assert.That(world.State.Finished, Is.True);
             Assert.That(world.State.WinningTeam, Is.EqualTo(1));
-            Assert.That(world.Manager.GetComponentData<Health>(world.Units[4]).Current, Is.EqualTo(3200));
+            Assert.That(world.Manager.GetComponentData<Health>(world.Units[4]).Current, Is.EqualTo(4400));
             var ledger = world.Manager.GetBuffer<SeatLedger>(world.Match);
             Assert.That(ledger[0].Lost, Is.EqualTo(2));
             Assert.That(ledger[0].Killed, Is.EqualTo(1));
@@ -137,7 +137,7 @@ namespace RtsDemo.Tests
             world.Kill(2);
             world.Step();
             Assert.That(world.State.WinningTeam, Is.EqualTo(1));
-            Assert.That(world.Manager.GetComponentData<Health>(world.Units[1]).Current, Is.EqualTo(3200));
+            Assert.That(world.Manager.GetComponentData<Health>(world.Units[1]).Current, Is.EqualTo(4400));
             Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[1].Lost, Is.EqualTo(1));
         }
 
@@ -280,7 +280,7 @@ namespace RtsDemo.Tests
             var seats = new[] { CombatTestWorld.Funded(0, 2, 3), CombatTestWorld.Funded(4, 13, 3) };
             using var world = new CombatTestWorld(seats);
             var core = world.Units[0];
-            world.Manager.SetComponentData(core, new Health { Current = 1600 });
+            world.Manager.SetComponentData(core, new Health { Current = 2200 });
             // 从已付 31/32 的存档继续，余款 20 物质、67.5 能量，尚需 4.5 工作量。
             world.Orders.Add(new WorkOrder
             {
@@ -290,7 +290,7 @@ namespace RtsDemo.Tests
             Assign(world, 0, 1);
             world.StepEconomy(67);
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(core).Tier, Is.EqualTo(TechTier.T1));
-            Assert.That(world.Manager.GetComponentData<Health>(core).Current, Is.EqualTo(1600));
+            Assert.That(world.Manager.GetComponentData<Health>(core).Current, Is.EqualTo(2200));
             world.StepEconomy();
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(core).Tier, Is.EqualTo(TechTier.T2));
@@ -368,7 +368,7 @@ namespace RtsDemo.Tests
             world.Kill(2);
             world.Step();
             Assert.That(world.Orders[1].Status, Is.EqualTo(WorkStatus.Canceled));
-            Assert.That(world.Manager.GetComponentData<Wreckage>(world.Units[2]).MassValue, Is.EqualTo(75).Within(.0001f));
+            Assert.That(world.Manager.GetComponentData<Wreckage>(world.Units[2]).MassValue, Is.EqualTo(135).Within(.0001f));
             Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].Lost, Is.EqualTo(2));
             Assert.That(world.State.Finished, Is.False);
         }
@@ -471,7 +471,7 @@ namespace RtsDemo.Tests
             Assert.That(world.Manager.GetComponentData<UniversalFactoryState>(factory).BaseTier, Is.EqualTo(TechTier.T2));
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(factory).Tier, Is.EqualTo(TechTier.T2));
             Assert.That(world.Manager.GetComponentData<Health>(factory).Current, Is.EqualTo(750));
-            Assert.That(world.Manager.GetComponentData<AtlasBuilding>(factory).Work, Is.EqualTo(95));
+            Assert.That(world.Manager.GetComponentData<AtlasBuilding>(factory).Work, Is.EqualTo(110));
             Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].UnitsBuilt, Is.Zero);
         }
     }

@@ -25,7 +25,7 @@ namespace RtsDemo.Simulation
             result.Target = Acquire(ref map, opponents, targets, shooter, focusIndex, rules, assigned,
                 out result.Origin, out result.Velocity, out result.Time, out result.Destination);
             // 优先打击当前射界内的目标。没有合法目标时才为原地转身查询射界外的接触。
-            if (!result.Valid && shooter.Def.Identity.WalksOnSeabed && !shooter.MovementRequested)
+            if (!result.Valid && shooter.Def.Identity.UnitId == 118 && !shooter.MovementRequested)
             {
                 var turning = shooter;
                 turning.Def.Weapon.HalfArcDegrees = 0;

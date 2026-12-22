@@ -60,7 +60,7 @@ namespace RtsDemo.Simulation
         }
 
         // 巨像按成品的圆形占地检查干地和矿心，不能把机动单位可涉水的规则用于开工。
-        internal static bool FitsColossus(ref MapBlueprintBlob map, in UnitSite site)
+        public static bool FitsColossus(ref MapBlueprintBlob map, in UnitSite site)
         {
             float2 center = site.Center.xz;
             float radius = site.Radius;

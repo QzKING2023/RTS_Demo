@@ -142,6 +142,39 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void AirAndNavalCyclesSkipHeavyTransportsAndCarriers()
+        {
+            Check(FactoryModuleKind.Air, TechTier.T3, 137, 138, 137, 140, 137);
+            Check(FactoryModuleKind.Naval, TechTier.T2, 117, 104, 117, 117, 104);
+
+            void Check(FactoryModuleKind module, TechTier tier, params ushort[] expected)
+            {
+                using var world = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 2, 3, 175, 108), CombatTestWorld.Funded(4, 20, 3)
+                }, 24, 10, (x, z) => new MapCell(x >= 6 && x <= 13 ? ElevationTier.Seabed : ElevationTier.Plains));
+                var factory = world.Units[1];
+                world.Place(factory, 22, 14);
+                var identity = world.Manager.GetComponentData<UnitIdentity>(factory);
+                identity.Tier = tier;
+                world.Manager.SetComponentData(factory, identity);
+                world.Manager.SetComponentData(factory, new UniversalFactoryState { ActiveModule = module, BaseTier = tier });
+                world.EnableAi(17, 0);
+                world.Ai.Registry.Register(new FactoryOnly());
+                foreach (var product in expected)
+                {
+                    world.Ai.Update();
+                    var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);
+                    Assert.That(commands.Length, Is.EqualTo(1));
+                    Assert.That(commands[0].TargetUnitId, Is.EqualTo(product));
+                    // 只检查轮转发出的生产请求，不让成品占用出口。
+                    commands.Clear();
+                    world.Step(15);
+                }
+            }
+        }
+
+        [Test]
         public void EachFactoryRotatesIndependentlyAndUsesItsInstalledModule()
         {
             var owner = CombatTestWorld.Funded(0, 2, 3, 175, 108, 108);

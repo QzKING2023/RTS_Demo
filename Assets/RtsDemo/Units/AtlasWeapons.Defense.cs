@@ -11,7 +11,7 @@ namespace RtsDemo.Units
             switch (unit.UnitId)
             {
                 case 122: unit.Weapon = ColossusMain(); break;
-                case 145: unit.Weapon = Shot(Surface, 22, 36, 60, 30, 100, muzzle: 2); break;
+                case 145: unit.Weapon = Shot(Surface, 24, 36, 60, 30, 100, muzzle: 2); break;
                 case 146: unit.Weapon = Shot(Surface, 28, 44, 320, 36, 80, muzzle: 2); break;
                 case 147: unit.Weapon = Shot(Surface, 38, 52, 1100, 45, 60, muzzle: 3); break;
                 case >= 148 and <= 150: unit.Weapon = AirDefense(unit.Tier); break;

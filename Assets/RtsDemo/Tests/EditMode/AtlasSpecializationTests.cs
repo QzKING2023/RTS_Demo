@@ -116,7 +116,7 @@ namespace RtsDemo.Tests
             var core = world.Units[0];
             world.Place(core, 10, 14);
             world.Place(world.Units[1], 14, 14);
-            world.Manager.SetComponentData(core, new Health { Current = 1280 });
+            world.Manager.SetComponentData(core, new Health { Current = 1760 });
             // 剩下 3 工作量。贴边的发电厂既不能加快改造，也不能加快后续要塞升阶。
             var order = Specialize(1, AtlasCoreForm.Fortress);
             order.CompletedWork = 57;
@@ -127,7 +127,7 @@ namespace RtsDemo.Tests
             Assign(world, 1);
             world.StepEconomy(30);
             Assert.That(world.Orders[0].CompletedWork, Is.EqualTo(59).Within(.00001));
-            Assert.That(world.Manager.GetComponentData<Health>(core).Current, Is.EqualTo(1280));
+            Assert.That(world.Manager.GetComponentData<Health>(core).Current, Is.EqualTo(1760));
             world.StepEconomy(15);
             var building = world.Manager.GetComponentData<AtlasBuilding>(core);
             Assert.That(building.CoreForm, Is.EqualTo(AtlasCoreForm.Fortress));

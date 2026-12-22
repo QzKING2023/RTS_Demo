@@ -82,18 +82,18 @@ namespace RtsDemo.Tests
                 var site = world.Find(world.Orders[0].SiteId);
                 Assert.That(site, Is.Not.EqualTo(Entity.Null));
                 Assert.That(world.Manager.GetComponentData<AtlasBuilding>(site).InitialModule, Is.EqualTo(module));
-                Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(.2f).Within(.00001));
+                Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(7f / 30f).Within(.00001));
                 world.Orders.ElementAt(0).InitialModule = other;
-                world.StepEconomy(15 * MatchState.TickRate - 2);
+                world.StepEconomy(30 * MatchState.TickRate - 2);
                 Assert.That(world.Manager.HasComponent<UniversalFactoryState>(site), Is.False);
                 world.StepEconomy();
 
                 var order = world.Orders[0];
                 Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete));
                 Assert.That(order.InitialModule, Is.EqualTo(module));
-                Assert.That(order.InvestedMass, Is.EqualTo(90));
-                Assert.That(order.InvestedEnergy, Is.EqualTo(300));
-                Assert.That(order.CompletedWork, Is.EqualTo(15));
+                Assert.That(order.InvestedMass, Is.EqualTo(210));
+                Assert.That(order.InvestedEnergy, Is.EqualTo(700));
+                Assert.That(order.CompletedWork, Is.EqualTo(30));
                 var factory = world.Manager.GetComponentData<UniversalFactoryState>(site);
                 Assert.That(factory.ActiveModule, Is.EqualTo(module));
                 Assert.That(factory.BaseTier, Is.EqualTo(TechTier.T1));
@@ -112,7 +112,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void OnlyTheUpgradedFactoryUnlocksProductsAtFortyAndOneHundredEightySeconds()
+        public void OnlyTheUpgradedFactoryUnlocksProductsAtFortyAndOneHundredSeconds()
         {
             // 仅在受控场景增加库存与仓容，不改造价、生产速度、工程协助或邻接。
             var seat = CombatTestWorld.Funded(0, 2, 3, 175, 106, 108);
@@ -129,7 +129,7 @@ namespace RtsDemo.Tests
             world.Place(world.Units[1], 18, 14);
             world.Place(world.Units[2], 38, 14);
             Build(world, 1, FactoryModuleKind.Air);
-            world.StepEconomy(15 * MatchState.TickRate);
+            world.StepEconomy(30 * MatchState.TickRate);
             uint id = world.Orders[0].SiteId;
             var factory = world.Find(id);
             var exit = world.Orders[0].Position + new float2(6, 0);
@@ -192,15 +192,15 @@ namespace RtsDemo.Tests
 
             Advance(3, TechTier.T1, TechTier.T2, 40, 131, 800, 2880, 80, 1200);
             var building = world.Manager.GetComponentData<AtlasBuilding>(factory);
-            Assert.That(building.Mass, Is.EqualTo(890));
-            Assert.That(building.Energy, Is.EqualTo(3180));
-            Assert.That(building.Work, Is.EqualTo(95));
+            Assert.That(building.Mass, Is.EqualTo(1010));
+            Assert.That(building.Energy, Is.EqualTo(3580));
+            Assert.That(building.Work, Is.EqualTo(110));
             world.Orders.ElementAt(2).Status = WorkStatus.Canceled;
-            Advance(7, TechTier.T2, TechTier.T3, 180, 137, 6480, 21600, 1080, 1800);
+            Advance(7, TechTier.T2, TechTier.T3, 100, 137, 3600, 12000, 600, 1800);
             building = world.Manager.GetComponentData<AtlasBuilding>(factory);
-            Assert.That(building.Mass, Is.EqualTo(7370));
-            Assert.That(building.Energy, Is.EqualTo(24780));
-            Assert.That(building.Work, Is.EqualTo(1175));
+            Assert.That(building.Mass, Is.EqualTo(4610));
+            Assert.That(building.Energy, Is.EqualTo(15580));
+            Assert.That(building.Work, Is.EqualTo(710));
         }
 
         [Test]
@@ -248,7 +248,7 @@ namespace RtsDemo.Tests
             world.Step();
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
             Assert.That(world.Manager.GetComponentData<Wreckage>(world.Units[1]).MassValue,
-                Is.EqualTo(55 + 1d / 3).Within(.00001));
+                Is.EqualTo(115 + 1d / 3).Within(.00001));
         }
 
         [Test]

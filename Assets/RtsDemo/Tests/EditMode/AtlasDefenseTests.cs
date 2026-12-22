@@ -109,7 +109,7 @@ namespace RtsDemo.Tests
             Assert.That(world.Orders[0].SiteId, Is.Positive);
             Assert.That(world.Orders[1].SiteId, Is.Zero);
             Assert.That(world.Orders[1].ExitBlocked, Is.True);
-            Assert.That(world.Economy[0].MassSpent, Is.EqualTo(.6f).Within(.0001));
+            Assert.That(world.Economy[0].MassSpent, Is.EqualTo(5f / 6f).Within(.0001));
             world.Orders.ElementAt(1).Position = new float2(32, 16);
             world.StepEconomy();
             Assert.That(world.Orders[1].SiteId, Is.Positive);
@@ -142,8 +142,8 @@ namespace RtsDemo.Tests
             Blocked();
             world.Place(world.Units[3], 43, 16);
             world.StepEconomy();
-            Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(.6f).Within(.0001));
-            Assert.That(world.Orders[0].InvestedEnergy, Is.EqualTo(2).Within(.0001));
+            Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(5f / 6f).Within(.0001));
+            Assert.That(world.Orders[0].InvestedEnergy, Is.EqualTo(25f / 9f).Within(.0001));
         }
 
         [TestCase(false)]
@@ -162,9 +162,9 @@ namespace RtsDemo.Tests
             world.Orders.ElementAt(0).Status = cancel ? WorkStatus.Canceled : WorkStatus.Paused;
             world.StepEconomy(15);
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
-            Assert.That(world.Manager.GetComponentData<Wreckage>(site).MassValue, Is.EqualTo(.3f).Within(.0001));
+            Assert.That(world.Manager.GetComponentData<Wreckage>(site).MassValue, Is.EqualTo(5f / 12f).Within(.0001));
             var ledger = world.Manager.GetBuffer<SeatLedger>(world.Match);
-            Assert.That(ledger[0].MassLost, Is.EqualTo(.6f).Within(.0001));
+            Assert.That(ledger[0].MassLost, Is.EqualTo(5f / 6f).Within(.0001));
             Assert.That(ledger[0].Lost, Is.Zero);
             Assert.That(ledger[0].Experimental.Built, Is.Zero);
             Assert.That(ledger[1].Killed, Is.Zero);
@@ -173,7 +173,7 @@ namespace RtsDemo.Tests
         [Test]
         public void JuniorEngineerFinishesOneDamagedColossusInPlaceAndFourTurretsVolley()
         {
-            using var world = FieldScenario(36000, 175, 169, 106);
+            using var world = FieldScenario(10800, 175, 169, 106);
             world.Manager.AddBuffer<DoctrineOutcome>(world.Match);
             world.Manager.AddBuffer<ProductionDelivery>(world.Match);
             float2 position = new(24.125f, 16.25f);
@@ -192,15 +192,16 @@ namespace RtsDemo.Tests
             var site = world.Find(siteId);
             Assert.That(world.Manager.GetComponentData<AtlasBuilding>(site).IsSite, Is.True);
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(site).IsStructure, Is.True);
-            Assert.That(world.Manager.GetComponentData<Health>(site).Current, Is.EqualTo(90000));
-            Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(21600));
+            Assert.That(world.Manager.GetComponentData<UnitIdentity>(site).WalksOnSeabed, Is.False);
+            Assert.That(world.Manager.GetComponentData<Health>(site).Current, Is.EqualTo(55000));
+            Assert.That(world.Orders[0].InvestedMass, Is.EqualTo(9000));
             Assert.That(world.Manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.Zero);
             world.Orders.ElementAt(0).Position = new float2(44, 14);
             world.Manager.SetComponentData(site, new LandOrder { HasGoal = true, GoalCell = new int2(11, 3) });
-            world.Manager.SetComponentData(site, new Health { Current = 89900 });
+            world.Manager.SetComponentData(site, new Health { Current = 54900 });
             world.Kill(1);
             world.StepEconomy();
-            Assert.That(world.Orders[0].InvestedEnergy, Is.EqualTo(72000));
+            Assert.That(world.Orders[0].InvestedEnergy, Is.EqualTo(30000));
             Assign(world, 2, 1);
             world.StepEconomy(9);
             Assert.That(world.Manager.GetBuffer<SeatLedger>(world.Match)[0].Experimental.Built, Is.Zero);
@@ -215,13 +216,13 @@ namespace RtsDemo.Tests
             var deliveries = world.Manager.GetBuffer<ProductionDelivery>(world.Match);
             Assert.That(deliveries.Length, Is.EqualTo(1));
             Assert.That(deliveries[0].Unit, Is.EqualTo(site));
-            Assert.That(order.InvestedMass, Is.EqualTo(43200));
-            Assert.That(order.InvestedEnergy, Is.EqualTo(144000));
+            Assert.That(order.InvestedMass, Is.EqualTo(18000));
+            Assert.That(order.InvestedEnergy, Is.EqualTo(60000));
             Assert.That(world.Manager.HasComponent<AtlasBuilding>(site), Is.False);
             Assert.That(world.Manager.HasComponent<FactoryEgress>(site), Is.False);
             Assert.That(world.Manager.GetComponentData<UnitIdentity>(site).IsStructure, Is.False);
             Assert.That(world.Manager.GetComponentData<UnitPose>(site).Position, Is.EqualTo(position));
-            Assert.That(world.Manager.GetComponentData<Health>(site).Current, Is.EqualTo(179900));
+            Assert.That(world.Manager.GetComponentData<Health>(site).Current, Is.EqualTo(109900));
             world.StepEconomy(5);
             Assert.That(world.Manager.GetComponentData<UnitPose>(site).Position, Is.EqualTo(position));
             Assert.That(world.Manager.GetBuffer<ProductionDelivery>(world.Match).Length, Is.Zero);
@@ -296,7 +297,7 @@ namespace RtsDemo.Tests
             world.Place(target, 22, 46);
             world.StepEconomy(60);
             Assert.That(world.State.NextShotId, Is.EqualTo(1));
-            Assert.That(world.Manager.GetComponentData<Health>(target).Current, Is.EqualTo(1850));
+            Assert.That(world.Manager.GetComponentData<Health>(target).Current, Is.EqualTo(3050));
             Assert.That(world.Economy[0].EnergyDemand, Is.EqualTo(27).Within(.001));
 
             world.Manager.SetComponentData(gun, new EnergyConsumer { Paused = true });
@@ -332,7 +333,7 @@ namespace RtsDemo.Tests
             Assert.That(world.State.NextShotId, Is.Zero);
             world.StepEconomy(70);
             Assert.That(world.Economy[0].EnergyDemand, Is.EqualTo(12).Within(.001));
-            Assert.That(world.Manager.GetComponentData<Health>(world.Units[1]).Current, Is.EqualTo(3020));
+            Assert.That(world.Manager.GetComponentData<Health>(world.Units[1]).Current, Is.EqualTo(4220));
             Assert.That(world.Manager.GetComponentData<Health>(world.Units[2]).Current, Is.LessThan(900));
 
             uint shots = world.State.NextShotId;
@@ -405,16 +406,17 @@ namespace RtsDemo.Tests
             world.Place(world.Units[2], 12, 16);
             world.Place(enemy, 44, 16);
             Build(world, 145, new float2(24, 16));
-            world.StepEconomy(59);
+            world.StepEconomy(89);
             var tower = world.Find(world.Orders[0].SiteId);
             Assert.That(world.Manager.GetComponentData<AtlasBuilding>(tower).IsSite, Is.True);
             Assert.That(world.Manager.GetComponentData<TeamIntel>(enemy).Team0.Mask, Is.EqualTo(IntelMask.Radar));
             Assert.That(world.State.NextShotId, Is.Zero);
 
-            world.StepEconomy(60);
+            world.StepEconomy();
             Assert.That(world.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            world.StepEconomy(59);
             Assert.That(world.Economy[0].EnergyDemand, Is.EqualTo(12).Within(.001));
-            Assert.That(world.Manager.GetComponentData<Health>(enemy).Current, Is.LessThan(3200));
+            Assert.That(world.Manager.GetComponentData<Health>(enemy).Current, Is.LessThan(4400));
             uint shots = world.State.NextShotId;
             world.Economy.ElementAt(0).EnergyStored = 0;
             world.StepEconomy(40);

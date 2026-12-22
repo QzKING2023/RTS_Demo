@@ -31,7 +31,7 @@ namespace RtsDemo.AI
             }
             else if (AtlasBuilding.IsEngineer(Identity.UnitId))
                 def.Space.Band = Identity.Domain == CombatDomain.SeaSurface ? HeightBand.SeaSurface : HeightBand.Ground;
-            else if (Identity.WalksOnSeabed)
+            else if (!IsSite && Identity.WalksOnSeabed)
                 def.Space.Band = Identity.Domain == CombatDomain.Submerged ? HeightBand.Shallow : HeightBand.Ground;
             return def;
         }

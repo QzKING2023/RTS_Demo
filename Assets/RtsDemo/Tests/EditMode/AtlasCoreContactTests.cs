@@ -158,7 +158,7 @@ namespace RtsDemo.Tests
                 float hp = game.Manager.HasComponent<Health>(game.Units[0])
                     ? game.Manager.GetComponentData<Health>(game.Units[0]).Current : 0;
                 int lost = game.Units.Skip(9).Take(2).Count(u => !game.Manager.HasComponent<Health>(u));
-                return (3200 - hp, interceptions, lost);
+                return (4400 - hp, interceptions, lost);
             }
             var search = Observe(false);
             var fire = Observe(true);

@@ -84,6 +84,65 @@ namespace RtsDemo.Tests
             Assert.That(rounds, Is.EqualTo(3));
         }
 
+        internal static CombatTestWorld ColossusCoast()
+        {
+            var cells = new MapCell[28 * 24];
+            for (int z = 0; z < 24; z++)
+            for (int x = 0; x < 28; x++)
+                cells[z * 28 + x] = new MapCell(z >= 8 || x < 13 ? ElevationTier.Plains :
+                    x < 18 ? ElevationTier.Shallows : ElevationTier.Seabed);
+            var map = new MapBlueprint(new int2(28, 24), 4, MapElevations.Default, MapSymmetry.MirrorX,
+                cells, System.Array.Empty<int2>());
+            var world = new CombatTestWorld(map, new MatchSetup { Seats = new[]
+            {
+                CombatTestWorld.Funded(0, 2, 2, 175, 122),
+                CombatTestWorld.Funded(4, 23, 19, 175, 129)
+            } }, unit =>
+            {
+                if (unit.UnitId == 129) unit.Combat.MoveSpeed = 0;
+            });
+            var seats = world.Manager.AddBuffer<AiControlledSeat>(world.Match);
+            seats.Add(new AiControlledSeat { SeatIndex = 0 });
+            seats.Add(new AiControlledSeat { SeatIndex = 4 });
+            return world;
+        }
+
+        [Test]
+        public void ColossusStowsAllSixGunsBeforeSubmergingAndFiresAgainOnLand()
+        {
+            using var world = ColossusCoast();
+            var unit = world.Units[1];
+            Assert.That(world.Catalog.TryGetById(122, out var def));
+            Assert.That(def.Identity.WalksOnSeabed);
+            Assert.That(def.Combat.MaxHealth, Is.EqualTo(110000));
+            var pose = world.Pose(1);
+            pose.HeadingRadians = math.PI;
+            world.Manager.SetComponentData(unit, pose);
+
+            Check(62, CombatDomain.Land, HeightBand.Ground, false);
+            Check(82, CombatDomain.Submerged, HeightBand.Shallow, false);
+            Check(42, CombatDomain.Land, HeightBand.Ground, true);
+
+            void Check(float x, CombatDomain domain, HeightBand band, bool fires)
+            {
+                // 保持敌方核心和飞机在炮口正前方，车体背对目标。
+                world.Place(unit, x, 22);
+                world.Place(world.Units[2], x, 50);
+                world.Place(world.Units[3], x, 40);
+                var site = UnitPlacement.At(ref world.Map, def, world.Pose(1).Position);
+                Assert.That(site.Allowed);
+                Assert.That(site.Space.Band, Is.EqualTo(band));
+                world.Step();
+                Assert.That(world.Manager.GetComponentData<UnitIdentity>(unit).Domain, Is.EqualTo(domain));
+                Assert.That(world.Pose(1).HeadingRadians, Is.EqualTo(math.PI));
+                var state = world.Manager.GetComponentData<WeaponState>(unit);
+                Assert.That(state.ShotCount, Is.EqualTo(fires ? 1 : 0));
+                Assert.That(state.Additional.Length, Is.EqualTo(5));
+                foreach (var mount in state.Additional)
+                    Assert.That(mount.ShotCount, Is.EqualTo(fires ? 1 : 0));
+            }
+        }
+
         [Test]
         public void FourTurretsLaunchTwelveIndependentRoundsWhileBothAirGunsFire()
         {
@@ -109,7 +168,7 @@ namespace RtsDemo.Tests
             }
             Assert.That(rounds, Is.EqualTo(new[] { 3, 3, 3, 3, 1, 1 }));
             world.Step(16);
-            Assert.That(manager.GetComponentData<Health>(world.Units[3]).Current, Is.EqualTo(158400));
+            Assert.That(manager.GetComponentData<Health>(world.Units[3]).Current, Is.EqualTo(88400));
             Assert.That(manager.HasComponent<Health>(world.Units[4]), Is.False);
         }
 
@@ -154,7 +213,7 @@ namespace RtsDemo.Tests
                 }
             }
             Assert.That(hit, Is.True);
-            Assert.That(manager.GetComponentData<Health>(world.Units[2]).Current, Is.EqualTo(1850));
+            Assert.That(manager.GetComponentData<Health>(world.Units[2]).Current, Is.EqualTo(3050));
             Assert.That(manager.GetComponentData<TeamIntel>(world.Units[2]).Team0.Mask, Is.EqualTo(IntelMask.None));
         }
 
@@ -226,7 +285,7 @@ namespace RtsDemo.Tests
                     Assert.That(shot, Is.Positive);
                     Assert.That(record.Shot, Is.EqualTo(shot));
                     Assert.That(record.Damage, Is.EqualTo(40));
-                    Assert.That(manager.GetComponentData<Health>(target).Current, Is.EqualTo(3160));
+                    Assert.That(manager.GetComponentData<Health>(target).Current, Is.EqualTo(4360));
                     Assert.That(manager.GetComponentData<WeaponState>(tank).ShotCount, Is.EqualTo(1));
                     return;
                 }

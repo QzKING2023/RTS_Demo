@@ -52,9 +52,10 @@ namespace RtsDemo.Simulation
 
         static void SetCoastalDomain(ref MapBlueprintBlob map, ref Body unit)
         {
+            if (unit.Building.IsSite) return;
             if (unit.Def.Identity.WalksOnSeabed)
             {
-                // 双足贴底。入水先收炮，全身没顶后才成为声呐和鱼雷的目标。
+                // 沿海床行进。入水先收炮，全身没顶后才成为声呐和鱼雷的目标。
                 unit.GunStowed = unit.BottomY < map.WaterY;
                 bool submerged = unit.TopY <= map.WaterY;
                 unit.Def.Identity.Domain = submerged ? CombatDomain.Submerged : CombatDomain.Land;
@@ -543,7 +544,7 @@ namespace RtsDemo.Simulation
                 }
                 else if (rallies.TryGetComponent(b.Entity, out var rally))
                     TrackRally(ref ecb, work, b, rally, match.Tick);
-                if (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId) || b.Def.Identity.WalksOnSeabed)
+                if (!b.Building.IsSite && (AtlasBuilding.IsEngineer(b.Def.Identity.UnitId) || b.Def.Identity.WalksOnSeabed))
                     SystemAPI.SetComponent(b.Entity, b.Def.Identity);
                 if (b.Hp <= 0)
                 {

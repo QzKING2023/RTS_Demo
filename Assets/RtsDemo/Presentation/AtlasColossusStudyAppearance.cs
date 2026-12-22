@@ -119,7 +119,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
-            var input = new PoseInput();
+            var input = new PoseInput { Sealed = motion.TransportPose || motion.Death > 0 };
             if (motion.Battlefield)
             {
                 input.Travel = motion.Travel;

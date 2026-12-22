@@ -32,13 +32,13 @@ namespace RtsDemo.AI
         {
             new ushort[] { 128, 105, 128, 130 },
             new ushort[] { 131, 132, 131, 135 },
-            new ushort[] { 137, 138, 137, 139 }
+            new ushort[] { 137, 138, 137, 140 }
         };
 
         static readonly ushort[][] Naval =
         {
             new ushort[] { 114 },
-            new ushort[] { 117, 104, 117, 143 },
+            new ushort[] { 117, 104, 117 },
             new ushort[] { 142, 120, 142, 119, 142, 144 }
         };
 

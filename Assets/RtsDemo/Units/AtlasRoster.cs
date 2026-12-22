@@ -26,7 +26,7 @@ namespace RtsDemo.Units
             Engineer(106, "Amphibious Engineer", T1, 35, 120, 6, 140, 1),
             Building(107, "Mass Extractor", T1, 36, 120, 6, 350, 0.6f, 10,
                 economy: new EconomyProfile { BuildPower = 2, ExtractionRate = 4, MassStorage = 100 }),
-            Building(108, "Universal Factory", T1, 90, 300, 15, 1000, 2, 10,
+            Building(108, "Universal Factory", T1, 210, 700, 30, 1000, 2, 10,
                 economy: new EconomyProfile { BuildPower = 2 }),
             Building(109, "Generator", T1, 35, 120, 6, 280, 0.6f, 10,
                 economy: new EconomyProfile { EnergyGeneration = 12, EnergyStorage = 120 }),
@@ -40,7 +40,7 @@ namespace RtsDemo.Units
             Product(119, "Ironclad", T3, SeaSurface, HeavyBreacher, 6480, 21600, 3600, 30000, 3, 2.3f, 2.8f, 30),
             Product(120, "Undertow", T3, Deep, MobileRaid, 2700, 9000, 1500, 6600, 7.5f, 1.1f, 0.8f, 24, sonar: 44),
             Product(121, "Osprey", T3, HighAir, ReconSensor, 1080, 3600, 600, 1320, 20, 0.9f, 0.9f, 60, radar: 110),
-            Product(122, "Colossus", Experimental, Ground, HeavyBreacher, 43200, 144000, 24000, 180000, 1.6f, 4, 8, 32),
+            Product(122, "Colossus", Experimental, Ground, HeavyBreacher, 18000, 60000, 7200, 110000, 1.6f, 4, 8, 32),
 
             Product(123, "Lobber", T1, Ground, IndirectArtillery, 150, 500, 25, 140, 4, 0.65f, 1.3f, 14),
             Product(124, "Skipper", T1, Ground, AAInterceptor, 90, 300, 15, 175, 5.5f, 0.55f, 1.2f, 18),
@@ -67,7 +67,7 @@ namespace RtsDemo.Units
             Product(143, "Aircraft Carrier", T2, SeaSurface, AAInterceptor, 1350, 4860, 405, 3400, 4, 1.7f, 2, 30),
             Product(144, "Heavy Aircraft Carrier", T3, SeaSurface, AAInterceptor, 4860, 16200, 2700, 15000, 3.5f, 2.1f, 2.5f, 36),
 
-            Building(145, "T1 Point Defense", T1, 120, 400, 20, 540, 1.3f, 18),
+            Building(145, "T1 Point Defense", T1, 180, 600, 30, 800, 1.3f, 18),
             Building(146, "T2 Point Defense", T2, 600, 2160, 90, 2700, 1.3f, 22),
             Building(147, "T3 Point Defense", T3, 2160, 7200, 450, 10800, 2, 26),
             Building(148, "T1 Air Defense", T1, 90, 300, 15, 320, 0.6f, 20, AAInterceptor),
@@ -104,7 +104,7 @@ namespace RtsDemo.Units
                 economy: new EconomyProfile { BuildPower = 2, EnergyStorage = 1200 }),
             Building(174, "Mass Fabricator", T3, 480, 1620, 80, 1680, 1.3f, 10,
                 economy: new EconomyProfile { EnergyUpkeep = 243 }),
-            Building(175, "Core Base", T1, 360, 1200, 60, 3200, 3.3f, 18,
+            Building(175, "Core Base", T1, 360, 1200, 60, 4400, 3.3f, 18,
                 economy: new EconomyProfile { BuildPower = 2, MassStorage = 210, EnergyStorage = 720 }),
         };
 

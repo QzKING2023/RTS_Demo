@@ -513,7 +513,7 @@ namespace RtsDemo.Presentation
                     EntityManager.GetComponentData<EnergyShield>(binding.Unit).Mode == ShieldMode.Active;
                 bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
                 motion.TransportPose = leaving ||
-                    identity.UnitId == 118 && map.Blueprint.IsCreated &&
+                    !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
                     pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
                 if (AtlasBuilding.IsEngineer(identity.UnitId) && !motion.TransportPose &&
                     own && EntityManager.HasComponent<WorkAssignment>(binding.Unit))

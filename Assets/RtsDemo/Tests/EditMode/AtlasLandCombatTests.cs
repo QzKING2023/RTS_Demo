@@ -16,6 +16,42 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void PointDefenseAndLobberUseTheirNewRangeLimits()
+        {
+            Check(145, 23.5f, true);
+            Check(145, 24.5f, false);
+            Check(123, 29.5f, true);
+            Check(123, 31, false);
+
+            void Check(ushort id, float distance, bool fires)
+            {
+                using var world = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 2, 2, 175, id),
+                    CombatTestWorld.Funded(4, 19, 19)
+                }, 24, 24);
+                HoldPositions(world);
+                var gun = world.Units[1];
+                world.Place(gun, 42, 18);
+                world.Place(world.Units[2], 42, 18 + distance);
+                // 核心提供目视，避免视距先于射程限制开火。
+                world.Place(world.Units[0], 52, 18 + distance);
+                Assert.That(world.Catalog.TryGetById(id, out var def));
+                Assert.That(def.Weapon.Range, Is.EqualTo(id == 145 ? 24 : 30));
+                if (id == 145)
+                {
+                    Assert.That(def.Combat.MaxHealth, Is.EqualTo(800));
+                    Assert.That(def.Combat.MassCost, Is.EqualTo(180));
+                    Assert.That(def.Combat.EnergyCost, Is.EqualTo(600));
+                    Assert.That(def.Combat.BuildTime, Is.EqualTo(30));
+                }
+                world.Step(16);
+                Assert.That(world.Manager.GetComponentData<WeaponState>(gun).ShotCount,
+                    Is.EqualTo(fires ? 1 : 0), $"UnitId={id}, distance={distance}");
+            }
+        }
+
+        [Test]
         public void MovingBeforeDeploymentRestartsSetupButPreservesArtilleryReload()
         {
             CheckArtillery(123, 15, 8, 90);

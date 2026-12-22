@@ -41,7 +41,7 @@ namespace RtsDemo.Tests
 
             Assert.That(saved.Value.TryGetCommandCore(Faction.Atlas, out var core), Is.True);
             Assert.That(core.Identity.UnitId, Is.EqualTo(175));
-            Assert.That(core.Combat.MaxHealth, Is.EqualTo(3200));
+            Assert.That(core.Combat.MaxHealth, Is.EqualTo(4400));
             Assert.That(core.Combat.MoveSpeed, Is.Zero);
             Assert.That(core.Combat.DetonationDamage, Is.Zero);
             Assert.That(core.Combat.DetonationRadius, Is.Zero);
@@ -74,7 +74,7 @@ namespace RtsDemo.Tests
                 (116, 2, 450, 1620, 135), (118, 3, 2160, 7200, 1200), (125, 3, 2160, 7200, 1200),
                 (126, 3, 2700, 9000, 1500), (127, 3, 1620, 5400, 900),
                 (106, 1, 35, 120, 6), (168, 2, 200, 720, 60), (169, 3, 720, 2400, 400),
-                (122, 4, 43200, 144000, 24000));
+                (122, 4, 18000, 60000, 7200));
             Check(CombatDomain.Air, false,
                 (105, 1, 120, 400, 20), (128, 1, 150, 500, 25), (129, 1, 150, 500, 25),
                 (130, 1, 60, 200, 10), (131, 2, 600, 2160, 180), (132, 2, 750, 2700, 225),
@@ -87,10 +87,10 @@ namespace RtsDemo.Tests
                 (143, 2, 1350, 4860, 405), (144, 3, 4860, 16200, 2700), (119, 3, 6480, 21600, 3600));
             Check(CombatDomain.Submerged, false, (104, 2, 750, 2700, 225), (120, 3, 2700, 9000, 1500));
             Check(CombatDomain.Land, true,
-                (107, 1, 36, 120, 6), (108, 1, 90, 300, 15), (109, 1, 35, 120, 6),
+                (107, 1, 36, 120, 6), (108, 1, 210, 700, 30), (109, 1, 35, 120, 6),
                 (170, 2, 210, 720, 36), (171, 3, 720, 2430, 120), (172, 1, 30, 100, 5),
                 (173, 1, 30, 100, 5), (174, 3, 480, 1620, 80), (175, 1, 360, 1200, 60),
-                (145, 1, 120, 400, 20), (146, 2, 600, 2160, 90), (147, 3, 2160, 7200, 450),
+                (145, 1, 180, 600, 30), (146, 2, 600, 2160, 90), (147, 3, 2160, 7200, 450),
                 (148, 1, 90, 300, 15), (149, 2, 450, 1620, 75), (150, 3, 1620, 5400, 350),
                 (151, 1, 120, 400, 20), (152, 2, 600, 2160, 90), (153, 3, 2160, 7200, 450),
                 (154, 1, 60, 200, 10), (155, 2, 300, 1080, 45), (156, 3, 1080, 3600, 200),
@@ -160,7 +160,7 @@ namespace RtsDemo.Tests
                 Assert.That(baked.Value.TryGetById(108, out var product), Is.True);
                 Assert.That(product.ChassisRadius, Is.EqualTo(2));
                 Assert.That(product.Space.BodyHeight, Is.EqualTo(4));
-                Assert.That(product.Combat.MassCost, Is.EqualTo(90));
+                Assert.That(product.Combat.MassCost, Is.EqualTo(210));
                 Assert.That(AssetDatabase.LoadAllAssetsAtPath(path).OfType<UnitDefinitionAsset>()
                     .Any(d => d.UnitId == 101), Is.False);
             }

@@ -2214,9 +2214,9 @@ MonoBehaviour:
   Combat:
     MoveSpeed: 0
     MaxHealth: 1000
-    MassCost: 90
-    EnergyCost: 300
-    BuildTime: 15
+    MassCost: 210
+    EnergyCost: 700
+    BuildTime: 30
     OpticalRange: 10
     RadarRange: 0
     SonarRange: 0
@@ -2520,10 +2520,10 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 1.6
-    MaxHealth: 180000
-    MassCost: 43200
-    EnergyCost: 144000
-    BuildTime: 24000
+    MaxHealth: 110000
+    MassCost: 18000
+    EnergyCost: 60000
+    BuildTime: 7200
     OpticalRange: 32
     RadarRange: 0
     SonarRange: 0
@@ -3831,7 +3831,7 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 2
     EnergyPerShot: 0
-    Range: 36
+    Range: 30
     Speed: 28
     Gravity: 16
     Damage: 90
@@ -5684,10 +5684,10 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0.12, z: 0.03}
   Combat:
     MoveSpeed: 0
-    MaxHealth: 540
-    MassCost: 120
-    EnergyCost: 400
-    BuildTime: 20
+    MaxHealth: 800
+    MassCost: 180
+    EnergyCost: 600
+    BuildTime: 30
     OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
@@ -5698,7 +5698,7 @@ MonoBehaviour:
     Waterborne: 0
     Mode: 1
     EnergyPerShot: 0
-    Range: 22
+    Range: 24
     Speed: 36
     Gravity: 0
     Damage: 60
@@ -8011,7 +8011,7 @@ MonoBehaviour:
     TurretOffset: {x: 0, y: 0, z: 0}
   Combat:
     MoveSpeed: 0
-    MaxHealth: 3200
+    MaxHealth: 4400
     MassCost: 360
     EnergyCost: 1200
     BuildTime: 60

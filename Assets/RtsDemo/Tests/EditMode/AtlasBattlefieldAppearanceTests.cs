@@ -369,6 +369,60 @@ namespace RtsDemo.Tests.EditMode
         }
 
         [Test]
+        public void ColossusSealsAtTheWaterlineAndHidesItsShadowOnlyWhenSubmerged()
+        {
+            using var game = AtlasBattlefieldTests.ColossusCoast();
+            var manager = game.Manager;
+            var unit = game.Units[1];
+            using var view = new View(game);
+            view.Attach(unit);
+            var links = manager.GetComponentData<UnitLayerLinks>(unit);
+            var camera = manager.CreateEntity(typeof(StrategicZoomSingleton));
+            Check(62, true, false, 0);
+            Check(82, true, true, 0);
+            Check(82, true, true, 1);
+            Check(42, false, false, 0);
+
+            void Check(float x, bool sealedHull, bool submerged, float immersion)
+            {
+                game.Place(unit, x, 22);
+                // 跳过相邻单刻插值，避免 EditMode 静止时钟下仍读取上一水深的缓存位姿。
+                game.Step(2);
+                // 给所有炮位保留跟踪角度，确认入水时模型主动收炮。
+                var weapon = new WeaponState { TargetId = 3 };
+                for (int i = 0; i < 5; i++)
+                    weapon.Additional.Add(new WeaponMount { TargetId = 3, WorldYawRadians = .5f });
+                manager.SetComponentData(unit, weapon);
+                manager.SetComponentData(unit, new UnitTurretYaw { WorldYawRadians = .5f });
+                manager.SetComponentData(camera, new StrategicZoomSingleton { World25DAlpha = 1, WaterImmersion = immersion });
+                view.Draw();
+                var model = (AtlasColossusStudyAppearance)view.Model(unit);
+                Assert.That(model.Ground.position.y, Is.EqualTo(game.Pose(1).Elevation - 4).Within(.002f));
+                Assert.That(model.Ramp.localRotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(model.Hatch.localRotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(model.LeafL.localPosition, Is.EqualTo(model.LeftClosed));
+                Assert.That(model.LeafR.localPosition, Is.EqualTo(model.RightClosed));
+                Assert.That(model.Crane.localPosition, Is.EqualTo(model.Parked));
+                Assert.That(model.ToolL.localRotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(model.ToolR.localRotation, Is.EqualTo(Quaternion.identity));
+                var mounts = new[] { model.FrontLeft, model.FrontRight, model.RearLeft, model.RearRight, model.LeftAA, model.RightAA };
+                for (int i = 0; i < mounts.Length; i++)
+                {
+                    var rest = Quaternion.AngleAxis(i is 2 or 3 ? 180 : 0, Vector3.up);
+                    float angle = Quaternion.Angle(rest, mounts[i].Ring.localRotation);
+                    Assert.That(angle < .01f, Is.EqualTo(sealedHull));
+                }
+                var identity = manager.GetComponentData<UnitIdentity>(unit);
+                Assert.That(TacticalIconClassifier.Classify(identity.Domain, identity.Role, false),
+                    Is.EqualTo(submerged ? TacticalIconShape.SubmergedKeel : TacticalIconShape.SurfaceHull));
+                Assert.That(manager.GetComponentData<UnitVisualParams>(links.ShadowEntity).Value.x,
+                    Is.EqualTo(submerged ? 0 : 1));
+                Assert.That(manager.GetComponentData<UnitVisualParams>(links.ChassisEntity).Value.x,
+                    Is.EqualTo(submerged ? math.lerp(.58f, 1, immersion) : 1).Within(.001f));
+            }
+        }
+
+        [Test]
         public void ColossusAndDestroyerAimIndependentlyAndEmitFromTheFiringMount()
         {
             var defaults = UnitAppearance.LoadDefaults().ToArray();

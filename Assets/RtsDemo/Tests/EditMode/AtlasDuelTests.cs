@@ -178,7 +178,7 @@ namespace RtsDemo.Tests
             Assert.That(record.Finished, Is.True);
             Assert.That(record.Winner, Is.EqualTo(1));
             Assert.That(record.Seats.Select(s => s.Eliminated), Is.EqualTo(new uint[] { 1, 3, 4, 0, 0, 2 }));
-            Assert.That(record.Seats[0].Health.Select(s => s.Health), Is.EqualTo(new float[] { 3200, 0, 0 }));
+            Assert.That(record.Seats[0].Health.Select(s => s.Health), Is.EqualTo(new float[] { 4400, 0, 0 }));
         }
 
         [Test]

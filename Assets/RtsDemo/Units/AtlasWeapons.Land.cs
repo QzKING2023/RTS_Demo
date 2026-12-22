@@ -18,7 +18,7 @@ namespace RtsDemo.Units
                 case 116: unit.Weapon = Shot(Air, 24, 80, 78, 9, 210, splashRadius: 1.5f); break;
                 case 127: unit.Weapon = AdvancedAirDefense(false); break;
 
-                case 123: unit.Weapon = Shot(Surface, 36, 28, 90, 90, 75, 1.5f, 16, minRange: 8, settleTicks: 15); break;
+                case 123: unit.Weapon = Shot(Surface, 30, 28, 90, 90, 75, 1.5f, 16, minRange: 8, settleTicks: 15); break;
                 case 115: unit.Weapon = Shot(Surface, 48, 34, 540, 108, 55, 2.2f, 16, minRange: 11, settleTicks: 30); break;
                 case 126: unit.Weapon = Shot(Surface, 64, 40, 2880, 144, 40, 3, 16, minRange: 14, settleTicks: 45); break;
             }
