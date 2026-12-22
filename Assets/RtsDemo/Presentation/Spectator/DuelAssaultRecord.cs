@@ -39,6 +39,7 @@ namespace RtsDemo.Presentation
         }
 
         int ordersRead, eventsRead;
+        readonly HashSet<uint> seenOrders = new();
         readonly List<(int index, FactoryWork row)> pending = new();
         readonly Dictionary<uint, (AtlasTacticalReason reason, int wave)> duties = new();
         readonly Dictionary<(uint actor, AtlasTacticalReason reason, int wave, float2 site), CoreAttack> attacks = new();
@@ -145,25 +146,38 @@ namespace RtsDemo.Presentation
         void ObserveFactories()
         {
             var orders = manager.GetBuffer<WorkOrder>(match, true);
-            while (ordersRead < orders.Length)
+            // 跨模块换装会插入预留编号的订单，重新排序后旧订单的下标可能变化。
+            if (orders.Length != ordersRead)
             {
-                int index = ordersRead++;
-                var order = orders[index];
-                if (order.Kind is not (WorkKind.FactoryUpgrade or WorkKind.Production)) continue;
-                var row = new FactoryWork
+                for (int i = 0; i < orders.Length; i++)
                 {
-                    Id = order.Id, Factory = order.ProducerId, Start = Tick,
-                    Product = order.Kind == WorkKind.Production ? order.UnitId : 0,
-                    Upgrade = order.Kind == WorkKind.FactoryUpgrade ? order.UpgradeTier.ToString() : ""
-                };
-                Owner(order.SeatIndex).FactoryOrders.Add(row);
-                pending.Add((index, row));
+                    var order = orders[i];
+                    if (!seenOrders.Add(order.Id)) continue;
+                    if (order.Kind is not (WorkKind.FactoryUpgrade or WorkKind.Production)
+                        && !(order.Kind == WorkKind.Construction && order.UnitId == 122)) continue;
+                    var row = new FactoryWork
+                    {
+                        Id = order.Id, Factory = order.ProducerId, Start = Tick,
+                        Product = order.Kind == WorkKind.FactoryUpgrade ? 0 : order.UnitId,
+                        Upgrade = order.Kind == WorkKind.FactoryUpgrade ? order.UpgradeTier.ToString() : ""
+                    };
+                    Owner(order.SeatIndex).FactoryOrders.Add(row);
+                    pending.Add((i, row));
+                }
+                ordersRead = orders.Length;
             }
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 var (index, row) = pending[i];
+                if ((uint)index >= (uint)orders.Length || orders[index].Id != row.Id)
+                {
+                    int j = 0;
+                    while (j < orders.Length && orders[j].Id != row.Id) j++;
+                    if (j == orders.Length) throw new InvalidOperationException($"生产记录的订单 {row.Id} 缺失。");
+                    index = j;
+                    pending[i] = (j, row);
+                }
                 var order = orders[index];
-                if (order.Id != row.Id) throw new InvalidOperationException($"生产记录的订单 {row.Id} 位置改变。");
                 row.Mass = order.InvestedMass;
                 row.Energy = order.InvestedEnergy;
                 if (order.ExitBlocked) row.BlockedTicks++;
