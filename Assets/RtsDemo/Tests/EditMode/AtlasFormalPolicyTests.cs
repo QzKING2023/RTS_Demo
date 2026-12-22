@@ -11,6 +11,48 @@ namespace RtsDemo.Tests
     public class AtlasFormalPolicyTests
     {
         [Test]
+        public void TwoFactoriesKeepTheirOwnOrdersWhileEngineersExpandWithoutEscorts()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 175, 108, 108, 106, 106, 109, 109),
+                CombatTestWorld.Funded(4, 38, 6, 175)
+            }, width: 44, height: 16, deposits: new[] { new int2(16, 4), new int2(16, 9) });
+            world.Place(world.Units[1], 30, 14);
+            world.Place(world.Units[2], 30, 38);
+            world.EnableAi(17, 0);
+            world.StepAiFull();
+
+            // 无护卫、无采矿收入。两座母厂仍可开工，工程兵也能同时出发。
+            var orders = new System.Collections.Generic.Dictionary<uint, uint>();
+            foreach (var job in world.Orders)
+            {
+                if (job.Kind != WorkKind.Production) continue;
+                Assert.That(AtlasBuilding.IsEngineer(job.UnitId), Is.False);
+                Assert.That(job.Status, Is.EqualTo(WorkStatus.Active));
+                orders.Add(job.ProducerId, job.Id);
+            }
+            CollectionAssert.AreEquivalent(new uint[] { 2, 3 }, orders.Keys);
+            foreach (int index in new[] { 3, 4 })
+                Assert.That(world.Manager.GetComponentData<LandOrder>(world.Units[index]).HasGoal, Is.True);
+
+            world.StepEconomy(14);
+            world.StepAiFull();
+            int retained = 0;
+            foreach (var job in world.Orders)
+            {
+                if (job.Kind != WorkKind.Production) continue;
+                Assert.That(job.Id, Is.EqualTo(orders[job.ProducerId]));
+                Assert.That(job.InvestedMass, Is.Positive);
+                retained++;
+            }
+            Assert.That(retained, Is.EqualTo(2));
+            foreach (var action in world.Events)
+                Assert.That(action.EventKind is AiEventKind.TierRequested or AiEventKind.FactoryRetooled or
+                    AiEventKind.MineExpansionDeferred, Is.False);
+        }
+
+        [Test]
         public void PublicDepositsFollowMapOrderWithoutSightOrDiscoveryEvents()
         {
             var far = new int2(24, 5);
