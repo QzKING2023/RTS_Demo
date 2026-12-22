@@ -47,8 +47,6 @@ namespace RtsDemo.AI
         readonly Dictionary<uint,MoveProgress> movement=new();
         readonly List<FriendlySnapshot> friendlyUnits = new();
         readonly List<(Contact sight, uint focusId)> contacts = new();
-        readonly List<IntelEcho>[] teamSignals = { new(), new() };
-        readonly AtlasSupport[] support = new AtlasSupport[2];
         readonly Dictionary<Entity,EnergyConsumer> powerChanges=new();
         BlobAssetReference<MapBlueprintBlob> routeMap;
         TerrainRoutes routes;
@@ -85,12 +83,6 @@ namespace RtsDemo.AI
             {
                 routes=null; maps.Clear(); movement.Clear(); friendlyUnits.Clear(); contacts.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
                 Array.Clear(previousNeeds, 0, previousNeeds.Length);
-                Array.Clear(support, 0, support.Length);
-                var initial = EntityManager.GetBuffer<SeatState>(match, true);
-                foreach (var member in initial)
-                foreach (var other in initial)
-                    if (member.TeamIndex == other.TeamIndex && member.SeatIndex != other.SeatIndex)
-                        support[member.TeamIndex] ??= new AtlasSupport();
             }
             var seats=EntityManager.GetBuffer<SeatState>(match);
             var control=EntityManager.GetBuffer<AiControlledSeat>(match);
@@ -124,7 +116,6 @@ namespace RtsDemo.AI
                 if(ready && total>=LargeMatchSettings.AssaultMinimumTotal) assaultTick=state.Tick+1;
             }
             var targetingRules = new ContactTargetingRules();
-            bool sampled = false;
             for(int i=0;i<seats.Length;i++)
             {
                 var seat=seats[i];
@@ -138,27 +129,15 @@ namespace RtsDemo.AI
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
                 bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
-                if (!due && !atlas.IsSupported()) continue;
+                if (atlas.IsSupported()) targetingRules.AnonymousTieSeats |= (byte)bit;
+                if (!due) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
-                if (atlas.IsSupported())
-                {
-                    targetingRules.AnonymousTieSeats |= (byte)bit;
-                    if (!sampled)
-                    {
-                        CaptureSignals(map);
-                        sampled = true;
-                    }
-                    (influence.Tactics ??= new AtlasTacticalMemory()).Sample(
-                        seat.SeatIndex, state.Tick, teamSignals[seat.TeamIndex]);
-                }
-                if (!due) continue;
                 var observation=new StrategicObservation {Economy=economy,Influence=influence,CellSize=map.Value.CellSize};
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
-                if (atlas.IsSupported()) c.Support = support[seat.TeamIndex];
                 if (snapshotTeam != seat.TeamIndex)
                 {
                     CaptureUnits(c, snapshotTeam < 0);
@@ -193,34 +172,12 @@ namespace RtsDemo.AI
                     observation.Budget?.ResumeWork(plan);
                 }
             }
-            // 先收齐各席的公开请求，避免先决策的一方看不到同轮求援。
-            foreach (var team in support) team?.Resolve();
             // The simulation settles every tick, including those between decisions.
             if (EntityManager.HasComponent<ContactTargetingRules>(match))
                 EntityManager.SetComponentData(match, targetingRules);
             else if (targetingRules.AnonymousTieSeats != 0)
                 EntityManager.AddComponentData(match, targetingRules);
         }
-        internal void FinishSupport(DoctrineContext c)
-        {
-            if (lastMatch != c.Match) return;
-            foreach (var team in support) team?.Finish(c);
-        }
-
-        // A signal can disappear and return between two strategic decisions.
-        // Read only the sensor feed here, never the target's pose or identity.
-        void CaptureSignals(BlobAssetReference<MapBlueprintBlob> map)
-        {
-            teamSignals[0].Clear();
-            teamSignals[1].Clear();
-            foreach (var (sensor, owner) in SystemAPI.Query<RefRO<TeamIntel>, RefRO<UnitSeatTeam>>())
-            {
-                int team = 1 - owner.ValueRO.TeamIndex;
-                var echo = sensor.ValueRO.ForTeam(team);
-                if (ValidEcho(map, ref echo, out _)) teamSignals[team].Add(echo);
-            }
-        }
-
         static bool ValidEcho(BlobAssetReference<MapBlueprintBlob> map, ref IntelEcho echo, out ElevationTier terrain)
         {
             terrain = default;

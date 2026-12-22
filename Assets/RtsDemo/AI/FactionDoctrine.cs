@@ -123,7 +123,7 @@ namespace RtsDemo.AI
         internal DynamicBuffer<TraversalCell> Terrain;
         internal DecisionOrders Orders;
         public AtlasOpeningVersion AtlasOpening { get; internal set; }
-        internal AtlasSupport Support;
+        internal AtlasSupport Support => null;
         public bool AlliedOperations => Support != null;
         internal SeatBudget Budget => Observation.Budget;
         internal Dictionary<Entity,EnergyConsumer> PowerChanges;
@@ -532,13 +532,8 @@ namespace RtsDemo.AI
             return Cell(turn);
         }
 
-        public int2 Resolve(DoctrineContext c, FriendlyUnit actor, int2 target)
+        int[] Components(DoctrineContext c, int profile)
         {
-            var start = c.Cell(actor.Pose.Position);
-            var id = actor.Definition.Identity;
-            if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
-            if(id.Domain==CombatDomain.Air) target = math.clamp(target,int2.zero,map.Value.Size-1);
-            int profile=c.Profiles[id.CatalogIndex].Offset;
             if(!profiles.TryGetValue(profile,out var components))
             {
                 components=new int[queue.Length];
@@ -565,6 +560,37 @@ namespace RtsDemo.AI
                     }
                 }
             }
+            return components;
+        }
+
+        // 搜索时逐格比较连通区域，不能把隔水目标替换为离它最近的岸边格。
+        internal bool CanReach(DoctrineContext c, FriendlyUnit actor, int2 target)
+        {
+            var start = c.Cell(actor.Pose.Position);
+            if (!Inside(start) || !Inside(target)) return false;
+            var id = actor.Definition.Identity;
+            var regions = Components(c, c.Profiles[id.CatalogIndex].Offset);
+            int destination = regions[Index(target)];
+            if (destination == 0) return false;
+            int source = regions[Index(start)];
+            if (source != 0) return source == destination;
+            if (id.Domain is not (CombatDomain.Submerged or CombatDomain.Air)) return false;
+
+            var departure = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
+            for (int d = 0; d < 4; d++)
+                if (departure.CanCross(d) && regions[Index(start + TraversalCell.Direction(d))] == destination)
+                    return true;
+            return false;
+        }
+
+        public int2 Resolve(DoctrineContext c, FriendlyUnit actor, int2 target)
+        {
+            var start = c.Cell(actor.Pose.Position);
+            var id = actor.Definition.Identity;
+            if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
+            if(id.Domain==CombatDomain.Air) target = math.clamp(target,int2.zero,map.Value.Size-1);
+            int profile=c.Profiles[id.CatalogIndex].Offset;
+            var components = Components(c, profile);
             int source = Index(start);
             if (components[source] != 0) return ResolveFrom(c, profile, components, source, target);
             if (id.Domain is not (CombatDomain.Submerged or CombatDomain.Air)) return start;
@@ -836,13 +862,6 @@ namespace RtsDemo.AI
                     product.Identity.Domain == CombatDomain.Land && !product.Identity.IsStructure)
                 {
                     if (!OpenExit(c, product, cell)) d += range + c.Map.Value.CellSize;
-                    else if (SeatBudget.IsCombat(product) &&
-                        c.Observation.Influence.Tactics?.Front.PreferForwardExit(c.Observation.Economy.MiningRate) == true)
-                    {
-                        // 首次外出和沿途增援尽量不绕母厂。差值仍在工作距离内，封闭出口始终排在最后。
-                        var search = c.Center(c.Observation.Search);
-                        d = math.distance(pos, search) - math.distance(actor.Pose.Position, search);
-                    }
                 }
                 if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;

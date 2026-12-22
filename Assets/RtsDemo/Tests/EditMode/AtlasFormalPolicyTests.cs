@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using RtsDemo.AI;
 using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Mathematics;
@@ -10,6 +11,108 @@ namespace RtsDemo.Tests
 {
     public class AtlasFormalPolicyTests
     {
+        static void Report(CombatTestWorld world, int index, int x, IntelMask mask = IntelMask.Optical)
+        {
+            world.Manager.SetComponentData(world.Units[index], new TeamIntel
+            {
+                Team0 = new IntelEcho { Mask = mask, Position = new float2(x * 4 + 2, 26) }
+            });
+        }
+
+        static LandOrder Order(CombatTestWorld world, int index) =>
+            world.Manager.GetComponentData<LandOrder>(world.Units[index]);
+
+        [Test]
+        public void LoneTankAdvancesOnVisibleCoreImmediately()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 6, 175, 111),
+                CombatTestWorld.Funded(4, 32, 6, 175)
+            }, width: 40, height: 14);
+            world.EnableAi(17, 0);
+            Report(world, 2, 32);
+            world.Ai.Update();
+
+            var order = Order(world, 1);
+            Assert.That(order.HasGoal, Is.True);
+            Assert.That(order.GoalCell, Is.EqualTo(new int2(32, 6)));
+            Assert.That(order.FocusVisibleCore, Is.True);
+            foreach (var entry in world.Events)
+                Assert.That(entry.EventKind, Is.Not.EqualTo(AiEventKind.TacticalAssignment));
+        }
+
+        [Test]
+        public void TankSkipsIsolatedCoreForReachableEnemy()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 6, 175, 111),
+                CombatTestWorld.Funded(4, 30, 6, 175, 111)
+            }, width: 40, height: 14,
+                terrain: (x, y) => new MapCell(x >= 20 && x <= 26 ? ElevationTier.Seabed : ElevationTier.Plains));
+            world.EnableAi(17, 0);
+            world.Place(world.Units[1], 70, 26);
+            world.Place(world.Units[3], 34, 26);
+            Report(world, 2, 30);
+            Report(world, 3, 8);
+            world.Ai.Update();
+
+            var order = Order(world, 1);
+            Assert.That(order.HasGoal, Is.True);
+            Assert.That(order.GoalCell, Is.EqualTo(new int2(8, 6)));
+            Assert.That(order.FocusVisibleCore, Is.False);
+        }
+
+        [Test]
+        public void OnlyNearbyOwnerReturnsWhileAllyAndDistantTankAdvance()
+        {
+            using var world = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 6, 175, 111, 111),
+                CombatTestWorld.Funded(1, 18, 6, 175, 111),
+                CombatTestWorld.Funded(4, 37, 6, 175, 111),
+                CombatTestWorld.Funded(5, 37, 12, 175)
+            }, width: 42, height: 18);
+            world.EnableAi(17, 0, 1);
+            world.Place(world.Units[1], 42, 26);
+            world.Place(world.Units[2], 90, 26);
+            world.Place(world.Units[4], 34, 26);
+            world.Place(world.Units[6], 22, 26);
+            Report(world, 5, 37);
+            Report(world, 6, 5);
+            world.Ai.Update();
+
+            Assert.That(Order(world, 1).GoalCell, Is.EqualTo(new int2(5, 6)));
+            Assert.That(Order(world, 2).GoalCell, Is.EqualTo(new int2(37, 6)));
+            Assert.That(Order(world, 4).GoalCell, Is.EqualTo(new int2(37, 6)));
+            foreach (var entry in world.Events)
+                Assert.That(entry.EventKind, Is.Not.EqualTo(AiEventKind.Support));
+        }
+
+        [Test]
+        public void RadarOrderDoesNotDependOnHiddenCoreIdentity()
+        {
+            foreach (int emitter in new[] { 2, 3 })
+            {
+                using var world = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 6, 175, 111),
+                    CombatTestWorld.Funded(4, 32, 6, 175, 111)
+                }, width: 40, height: 14);
+                world.EnableAi(17, 0);
+                Report(world, emitter, 24, IntelMask.Radar);
+                world.Ai.Update();
+
+                var order = Order(world, 1);
+                Assert.That(order.HasGoal, Is.True);
+                Assert.That(order.GoalCell, Is.EqualTo(new int2(24, 6)));
+                Assert.That(order.FocusVisibleCore, Is.False);
+                Assert.That(world.Manager.GetComponentData<ContactTargetingRules>(world.Match).AnonymousTieSeats,
+                    Is.EqualTo(1));
+            }
+        }
+
         [Test]
         public void TwoFactoriesKeepTheirOwnOrdersWhileEngineersExpandWithoutEscorts()
         {
