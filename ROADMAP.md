@@ -13,7 +13,7 @@
 
 ## 从这里继续
 
-**2026 年 12 月 21 日 · [基准 AI 重构路线](docs/atlas-specs/atlas-baseline-roadmap.md)已确认。** [公开地图与远程选址](docs/atlas-specs/public-map-intel.md)的三张子票已在本地集成（`f248a20`）。首次短测编译失败，修正后的复验受工程锁阻挡，10 项均未执行。验收待定，见[父规格 #157](https://github.com/QzKING2023/RTS_Demo/issues/157)。下一份是《基地生产与扩张》，接入前需确认公开地图与选址的验收结果。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已停止计时，实机验收缺口保留。
+**2026 年 12 月 21 日 · [基准 AI 重构路线](docs/atlas-specs/atlas-baseline-roadmap.md)已确认。** [公开地图与远程选址](docs/atlas-specs/public-map-intel.md)的三张子票已在本地集成（`f248a20`）。设计者授权的 10 项受控短测全部通过，见[父规格 #157](https://github.com/QzKING2023/RTS_Demo/issues/157)。下一份是《基地生产与扩张》。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 已停止计时，实机验收缺口保留。
 
 **2026 年 12 月 21 日确认实施顺序。** 第一版正式规则 AI 已在本地分支 `codex/atlas-first-ai-archive`（`1a13810`）归档。当前仍由第一版策略发令。接下来分步替换为标准基准 AI，再验收首个观战版。12 月 27 日之后继续验证稳定性并补齐顺延机制。普通对局自然使用阵营特色，低频动作另用受控场景验收。
 
