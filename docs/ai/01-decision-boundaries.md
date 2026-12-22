@@ -1,5 +1,7 @@
 # AI-01 · 轻量级 Transformer 的设计目标与决策边界
 
+> **旧版生产实验，保留作历史对照。** 2026 年 12 月 21 日起，新研究采用[整席指挥](seat-command.md)与[更新后的权限](../adr/0027-seat-macro-command.md)。下文的授权范围、训练办法和排期描述当时的原型，当前交付以[选题稿](../capstone.md)为准。
+
 [返回专题索引](README.md) · [ADR-0024](../adr/0024-policy-authority-and-candidate-actions.md) · [毕业设计选题稿](../capstone.md) · [首版产品需求文档（PRD）](../prd/first-release-ai-spectator.md) · [下一步：阶段 AI-02](README.md#ai-02-首个实验与可行性设计)
 
 **2026-12-14 · 阶段 AI-01（`AI-01·1～7`）已通过设计者整体验收，正式交接至阶段 AI-02。** 本页锁定模型决策权限设计与 C0 代码静态核查基线（当前 Unity 日常对局仍运行 C0 规则 AI，尚未开展神经网络训练或接入权重推理）。
