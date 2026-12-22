@@ -275,7 +275,8 @@ namespace RtsDemo.Tests
                 using var w = new CombatTestWorld(new[] {
                     CombatTestWorld.Funded(0, 9, 7, 175, 106, 109, 109, 109),
                     CombatTestWorld.Funded(1, 22, 7, 175, 106),
-                    CombatTestWorld.Funded(4, 34, 7, 175)
+                    CombatTestWorld.Funded(4, 34, 7, 175),
+                    CombatTestWorld.Funded(5, 34, 12, 175)
                 }, 40, 16, deposits: new[] { mine });
                 w.Place(w.Units[1], 30, 30);
                 w.EnableAi(42, 0);
