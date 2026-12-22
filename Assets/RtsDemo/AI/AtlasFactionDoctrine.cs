@@ -113,9 +113,54 @@ namespace RtsDemo.AI
 
             var budget = (Budget)c.Budget;
             bool shortage = budget.NeedsPower;
+            var busy = AtlasMobility.Run(c);
+            AssignBuilders(c, budget, shortage);
+
+            // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
+            int target = budget.HasMiningIncome && !shortage ? 2 : 1;
+            foreach (var core in c.Allies)
+            {
+                if (budget.Engineers >= target) break;
+                if (core.Seat != c.Seat.SeatIndex || core.IsSite || !core.Definition.Identity.IsCommandCore ||
+                    busy.Contains(core.Id) || Active(c, core, out _) || !CoreAvailable(c, core)) continue;
+                TrainEngineer(c, core);
+                busy.Add(core.Id);
+            }
+            // 核心无法补员时先留出产线。其余母厂按敌情、科技、常规轮转的顺序各选一次。
+            foreach (var line in c.Allies)
+            {
+                if (budget.Engineers >= target) break;
+                if (line.Seat == c.Seat.SeatIndex && !line.IsSite && line.Definition.Identity.IsUniversalFactory &&
+                    busy.Add(line.Id)) AtlasRotation.TryProduce(c, line, true);
+            }
+            if (!shortage && budget.Engineers >= target) AtlasResponse.Run(c, busy);
+            AtlasTechnology.Run(c, busy);
+            if (!shortage && budget.Engineers >= target)
+                foreach (var line in c.Allies)
+                    if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);
+            AtlasFrontCombat.Run(c);
+        }
+
+        static bool CanExpandProduction(DoctrineContext c, Budget budget)
+        {
             var economy = c.Observation.Economy;
             bool surplus = economy.ActiveExtractors > budget.Producers &&
                 economy.MassGeneration > economy.MassDemand && economy.EnergyGeneration > economy.EnergyDemand;
+            // 前两座沿用基础扩张规则。继续扩厂前，至少留出一条 T1 轻型坦克产线的净收入。
+            if (surplus && budget.Producers >= 2 && c.Catalog.Value.TryGetById(111, out var tank) &&
+                c.Catalog.Value.TryGetById(108, out var factory))
+            {
+                float rate = factory.Economy.BuildPower / tank.Combat.BuildTime;
+                surplus = economy.MassGeneration - economy.MassDemand >= rate * tank.Combat.MassCost &&
+                    economy.EnergyGeneration - economy.PendingRecoveryEnergyDemand >= rate * tank.Combat.EnergyCost;
+            }
+            return surplus;
+        }
+
+        static void AssignBuilders(DoctrineContext c, Budget budget, bool shortage)
+        {
+            bool surplus = CanExpandProduction(c, budget);
+            bool assignedDefense = false;
             AtlasGreedyMine.BeginDecision(c);
             foreach (var worker in c.Allies)
             {
@@ -127,30 +172,17 @@ namespace RtsDemo.AI
                 else if (!shortage && budget.Generator && budget.HasMiningIncome && !budget.ProducerPending &&
                     budget.Producers == 0)
                     Construct(c, worker, 108);
+                else if (AtlasTechnology.ReserveEngineer(c, worker))
+                    continue;
+                else if (!assignedDefense && !shortage && budget.HasMiningIncome && budget.Generator &&
+                    budget.Producers > 0 && AtlasResponse.TryDefend(c, worker))
+                    assignedDefense = true;
                 else if (!AtlasGreedyMine.TryBuild(c, worker) && !shortage && surplus &&
                     budget.Generator && !budget.ProducerPending && budget.Producers > 0 &&
                     c.Catalog.Value.TryGetById(108, out var factoryDef) &&
                     budget.CanFund(worker, factoryDef, WorkKind.Construction))
                     Construct(c, worker, 108);
             }
-
-            // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
-            int target = budget.HasMiningIncome && !shortage ? 2 : 1;
-            foreach (var core in c.Allies)
-            {
-                if (budget.Engineers >= target) break;
-                if (core.Seat != c.Seat.SeatIndex || core.IsSite || !core.Definition.Identity.IsCommandCore ||
-                    Active(c, core, out _) || !CoreAvailable(c, core)) continue;
-                TrainEngineer(c, core);
-            }
-            foreach (var factory in c.Allies)
-            {
-                if (factory.Seat != c.Seat.SeatIndex || factory.IsSite ||
-                    !factory.Definition.Identity.IsUniversalFactory) continue;
-                if (!shortage || budget.Engineers < target)
-                    AtlasRotation.TryProduce(c, factory, budget.Engineers < target);
-            }
-            AtlasFrontCombat.Run(c);
         }
 
         static void Construct(DoctrineContext c, FriendlyUnit worker, ushort id)
