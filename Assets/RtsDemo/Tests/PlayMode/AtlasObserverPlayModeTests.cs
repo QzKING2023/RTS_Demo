@@ -548,6 +548,14 @@ namespace RtsDemo.Tests.PlayMode
                 var observed = hud.LatestSnapshot.DoctrineEvents.Select(row => row.Event).ToArray();
                 var plans = observed.Where(e => e.EventKind == AiEventKind.ObjectiveAssigned && e.Objective == AiObjectiveKind.Assault && e.Tick == 16).ToArray();
                 Assert.That(plans, Is.Not.Empty);
+                var corePosition = m.GetComponentData<UnitPose>(core).Position;
+                Assert.That(new[] { Unit(4, 102), Unit(4, 111), Unit(4, 113) }.Any(actor =>
+                {
+                    var order = m.GetComponentData<LandOrder>(actor);
+                    var id = m.GetComponentData<SimId>(actor).Value;
+                    return order.HasGoal && order.FocusVisibleCore && math.all(order.CorePosition == corePosition) &&
+                        plans.Any(plan => plan.ActorSimId == id);
+                }), Is.True, "乙队至少有一名收到进攻任务的成员应集火当前目视的核心基地。");
                 Assert.That(observed.All(e => e.TeamIndex == 1), Is.True);
                 Assert.That(hud.LatestSnapshot.TeamAlpha, Is.EqualTo(default(TeamTelemetrySnapshot)));
                 if (baseline != null) CollectionAssert.AreEqual(baseline, observed);

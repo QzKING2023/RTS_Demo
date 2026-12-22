@@ -27,6 +27,14 @@ MAPS = {
 SUPPORT_VERSION = 8
 
 
+def baseline_revision(version):
+    return 'atlas-baseline-v1' + (f'-allies-v{version}' if version else '')
+
+
+def is_baseline(match):
+    return match['Revision'] == baseline_revision(match.get('SupportVersion', 0))
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -42,7 +50,7 @@ def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
     if support_version < 8:
         revision = f'encounters-allies-v{version}' if scale > 1 else 'encounters-core-v3'
     else:
-        revision = 'atlas-baseline-v1' + (f'-allies-v{version}' if scale > 1 else '')
+        revision = baseline_revision(version)
     require((match['Seed'], match['Map'], match['Coordinates'], match['Scenario'], match['Opening'],
              match['Revision'], match['TickRate'], match.get('SeatsPerTeam', 1), match.get('SupportVersion', 0)) ==
             (seed, preset, fingerprint, 'Ordinary', 'Encounters', revision, 30, scale, version),
@@ -53,7 +61,7 @@ def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
     seats = match['Seats']
     require(len(seats) == 2 * scale, '双方席位不完整。')
     # 新版每席先创建核心基地，再创建工程兵。升级和要塞专精会改变生命上限。
-    baseline = support_version >= 8
+    baseline = is_baseline(match)
     initial_hp, max_hp = (3200, 28800) if baseline else (2240, 2240)
     for n, (seat, (x, z)) in enumerate(zip(seats, anchors)):
         team, slot = divmod(n, scale)
@@ -126,7 +134,7 @@ def check_assaults(match):
                       teams.get(row['FirstTarget']) == 1 - seat['Team'])),
                     f"{label} 的实例 {row['Actor']} 集火时序或目标不符。")
             fires += count
-        if match.get('SupportVersion', 0) >= 8 or match['Revision'] == 'atlas-baseline-v1':
+        if is_baseline(match):
             require(not seat['AssistanceEvents'], f'{label} 出现旧版跨席支援事件。')
         for reply in seat['AssistanceEvents']:
             require(0 < reply['Tick'] <= end and reply['Request'] > 0 and
@@ -324,6 +332,7 @@ def check_core_hits(directory, match, units):
 
 def check_tactics(directory, match, units, hits):
     # 指令和候选都按刻写出，序号按席位重新开始。只保留本刻的选择与每名成员最近的任务。
+    baseline = is_baseline(match)
     orders = groupby(records(directory, 'orders'), lambda row: int(row['tick']))
     options = groupby(records(directory, 'options'), lambda row: int(row['tick']))
     fields = 'task reason route wave observed mask history ix iy vx vy unit hp height'.split()
@@ -353,7 +362,7 @@ def check_tactics(directory, match, units, hits):
                     f'第 {tick} 刻有重复决策或成员归属不符。')
             old = tuple(row[k] for k in ('old', 'ox', 'oy', 'oldPrecise', 'odx', 'ody'))
             new = tuple(row[k] for k in ('goal', 'gx', 'gy', 'precise', 'dx', 'dy'))
-            if match['Revision'].startswith('atlas-baseline-'):
+            if baseline:
                 old += tuple(row[k] for k in ('oldFocus', 'ofx', 'ofy'))
                 new += tuple(row[k] for k in ('focus', 'fx', 'fy'))
             require(row['goal'] == 'True' and row['written'] == str(old != new), f'第 {tick} 刻的实际指令不符。')

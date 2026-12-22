@@ -136,7 +136,9 @@ namespace RtsDemo.Tests
             // 新版保留全部合法回波，只为每辆车记录最终选择。
             var checks = options.Where(o => o.Reason == AtlasTacticalReason.AnonymousSignal && o.Eligible).ToArray();
             Assert.That(sightings.Select(a => a.Position).Distinct().Count(), Is.EqualTo(2));
-            Assert.That(checks.Select(o => o.Actor), Does.Contain(2u).And.Contain(3u));
+            var actors = checks.Select(o => o.Actor).ToArray();
+            CollectionAssert.Contains(actors, 2u);
+            CollectionAssert.Contains(actors, 3u);
             Assert.That(checks.All(o => sightings.Contains(o.Observation)), Is.True);
             CollectionAssert.AreEqual(sightings, Read<AtlasTacticalObservation>(other));
             CollectionAssert.AreEqual(options, Read<AtlasTacticalOption>(other));

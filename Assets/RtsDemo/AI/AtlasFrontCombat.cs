@@ -93,7 +93,7 @@ namespace RtsDemo.AI
             var reason = revisit ? AtlasTacticalReason.LastSeen : scout ? AtlasTacticalReason.Search :
                 best == 0 ? AtlasTacticalReason.HomeThreat : best == 3 ?
                 AtlasTacticalReason.AnonymousSignal : AtlasTacticalReason.OpticalContact;
-            var task = scout ? AtlasTacticalTask.Scout : best == 0 && !core.HasValue ?
+            var task = scout ? AtlasTacticalTask.Scout : objective == AiObjectiveKind.Defend ?
                 AtlasTacticalTask.Defend : AtlasTacticalTask.Advance;
 
             // 只记录实际选中的目标和寻路后生效的命令。旧址不附带敌方身份或当前状态。
