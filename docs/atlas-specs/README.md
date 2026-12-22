@@ -1,6 +1,6 @@
 # Atlas 工程规格拆分
 
-**2026 年 12 月 21 日 · [基准 AI 重构路线](atlas-baseline-roadmap.md)**　[公开地图与远程选址](public-map-intel.md)和[基地生产与扩张](base-production.md)已在本地集成。[经营父票 #161](https://github.com/QzKING2023/RTS_Demo/issues/161) 的受测代码为 `4017575`，10 项受控短测全部通过。[正面交战与搜索](front-combat.md)（[父票 #165](https://github.com/QzKING2023/RTS_Demo/issues/165)）已在本地 `codex/atlas-front` 接管交战，受测代码 `43012e9`，10 项受管短测通过。下一份是《科技与阵营应变》。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 的实机缺口保留。
+**2026 年 12 月 21 日 · [基准 AI 重构路线](atlas-baseline-roadmap.md)**　[公开地图与远程选址](public-map-intel.md)和[基地生产与扩张](base-production.md)已在本地集成。[经营父票 #161](https://github.com/QzKING2023/RTS_Demo/issues/161) 的受测代码为 `4017575`，10 项受控短测全部通过。[正面交战与搜索](front-combat.md)（[父票 #165](https://github.com/QzKING2023/RTS_Demo/issues/165)）已在本地 `codex/atlas-front` 接管交战，受测代码 `43012e9`，10 项受管短测通过。[科技与阵营应变](tech-response.md)（[父票 #168](https://github.com/QzKING2023/RTS_Demo/issues/168)）已在本地 `codex/atlas-tech` 集成，定稿 `289efdf`。首轮 10 项通过 9 项，修复后复验 5 项全部通过。下一份《新版基准 AI 独立接管观战》尚未启动。[原观战父票 #152](https://github.com/QzKING2023/RTS_Demo/issues/152) 的实机缺口保留。
 
 [当前路线图](../../ROADMAP.md#从这里继续) · [已确认的实现计划](../atlas-implementation-plan.md) · [阿特拉斯 71 项阵营交接](../gameplay/atlas/handoff.md) · [训练启动条件](#training)
 
