@@ -48,7 +48,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LostCoreLeavesOnlyLastRadarPositionUntilOpticalReacquisition()
+        public void LostRadarCannotReplaceOpticalCoreHistoryOrRevealHiddenChanges()
         {
             using var left = RadarFront();
             using var right = RadarFront();
@@ -182,9 +182,17 @@ namespace RtsDemo.Tests
             game.Place(enemy, hiddenX, 34);
             Until(game, 46);
             Assert.That(game.Manager.GetComponentData<TeamIntel>(enemy).Team0.Mask, Is.EqualTo(IntelMask.None));
-            var revisit = Trace<AtlasTacticalDecision>(game).Single(x => x.Reason == AtlasTacticalReason.LastSeen);
-            Assert.That(revisit.Choice.Observation.History, Is.True);
-            Assert.That(revisit.Command.GoalCell, Is.EqualTo(new int2(24, 8)));
+            // 雷达回波不能更新核心旧址。原目视位置已经重新看清时允许直接搜索。
+            var search = Trace<AtlasTacticalDecision>(game).Single(x => x.Actor == 2);
+            Assert.That(search.Task, Is.EqualTo(AtlasTacticalTask.Scout));
+            Assert.That(search.Command.FocusVisibleCore, Is.False);
+            if (search.Reason == AtlasTacticalReason.LastSeen)
+            {
+                Assert.That(search.Choice.Observation.History, Is.True);
+                Assert.That(search.Choice.Goal, Is.EqualTo(new int2(20, 8)));
+                Assert.That(search.Choice.Observation.ObservedTick, Is.EqualTo(15));
+            }
+            else Assert.That(search.Reason, Is.EqualTo(AtlasTacticalReason.Search));
             Assert.That(game.Manager.GetComponentData<WeaponState>(game.Units[1]).TargetId, Is.Zero);
             Assert.That(Trace<AtlasFactoryDecision>(game).Single().CandidateCount, Is.GreaterThan(1));
             Assert.That(Trace<AtlasTacticalOption>(game), Is.Not.Empty);

@@ -17,8 +17,8 @@ namespace RtsDemo.Tests
             {
                 Seats = new[]
                 {
-                    CombatTestWorld.Funded(0, 13, 27, 101, 111, 111, 112, 113, 106, 108, 109),
-                    CombatTestWorld.Funded(4, 70, 32, 101, 111)
+                    CombatTestWorld.Funded(0, 13, 27, 175, 111, 111, 124, 113, 106, 108, 109),
+                    CombatTestWorld.Funded(4, 70, 32, 175, 111)
                 }
             });
             game.EnableAi(42, 0);
@@ -52,6 +52,12 @@ namespace RtsDemo.Tests
         [TestCase(AtlasOpeningVersion.Reinforcements, 0)]
         public void EqualRangeSignalsUseOnlyLegalTiesAndKeepOpticalAndLegacyRules(AtlasOpeningVersion version, int optical)
         {
+            if (!version.IsSupported())
+            {
+                var retired = AtlasOpeningFixture.Config(1, 42, version);
+                Assert.That(retired.Validate(out _), Is.False);
+                return;
+            }
             var left = new float2(88, 104);
             var right = new float2(92, 104);
             using var first = Start(false, true);
@@ -69,7 +75,7 @@ namespace RtsDemo.Tests
             Assert.That(a.Kind, Is.EqualTo(ProjectileEvent.Launch));
             Assert.That(b.Kind, Is.EqualTo(ProjectileEvent.Launch));
             TestContext.WriteLine($"互换敌军编号，目视目标 {optical} 个，实际射向 {a.Position} 与 {b.Position}。");
-            if (version != AtlasOpeningVersion.Encounters || optical == 2)
+            if (optical == 2)
             {
                 Assert.That((a.Position, b.Position), Is.EqualTo((left, right)));
                 return;
@@ -88,15 +94,14 @@ namespace RtsDemo.Tests
                 {
                     Seats = new[]
                     {
-                        CombatTestWorld.Funded(0, 13, 27, 101, 111, 113),
-                        CombatTestWorld.Funded(4, 70, 32, 101, 111, 111)
+                        CombatTestWorld.Funded(0, 13, 27, 175, 111, 113),
+                        CombatTestWorld.Funded(4, 70, 32, 175, 111, 111)
                     }
                 });
                 g.EnableAi(42, 0);
                 g.Manager.AddComponentData(g.Match, new AtlasOpeningPolicy { Version = version });
                 if (trace) AtlasEncounterExport.Attach(g.Manager, g.Match);
-                // 旧版首刻先向东行驶一步。校准初始站位，仍按开火瞬间的真实距离核查。
-                g.Place(g.Units[1], version == AtlasOpeningVersion.Encounters ? 90 : 90 - 4f / MatchState.TickRate, 90);
+                g.Place(g.Units[1], 90, 90);
                 g.Place(g.Units[2], optical == 1 ? 105 : 90, optical == 0 ? 80 : 94);
                 g.Place(g.Units[swap ? 5 : 4], left.x, left.y);
                 g.Place(g.Units[swap ? 4 : 5], right.x, right.y);
@@ -128,8 +133,11 @@ namespace RtsDemo.Tests
             Assert.That(sightings.All(x => !x.History && x.Mask == IntelMask.Radar &&
                 x.Elevation == 0 && x.UnitId == 0 && x.Health == 0), Is.True);
             var options = Read<AtlasTacticalOption>(first);
-            var checks = options.Where(o => o.Task == AtlasTacticalTask.Investigate && o.Eligible).ToArray();
-            Assert.That(checks.Select(o => o.Observation.Position).Distinct().Count(), Is.EqualTo(2));
+            // 新版保留全部合法回波，只为每辆车记录最终选择。
+            var checks = options.Where(o => o.Reason == AtlasTacticalReason.AnonymousSignal && o.Eligible).ToArray();
+            Assert.That(sightings.Select(a => a.Position).Distinct().Count(), Is.EqualTo(2));
+            Assert.That(checks.Select(o => o.Actor), Does.Contain(2u).And.Contain(3u));
+            Assert.That(checks.All(o => sightings.Contains(o.Observation)), Is.True);
             CollectionAssert.AreEqual(sightings, Read<AtlasTacticalObservation>(other));
             CollectionAssert.AreEqual(options, Read<AtlasTacticalOption>(other));
             CollectionAssert.AreEqual(Read<AtlasTacticalDecision>(first), Read<AtlasTacticalDecision>(other));
@@ -150,8 +158,8 @@ namespace RtsDemo.Tests
                 {
                     Seats = new[]
                     {
-                        CombatTestWorld.Funded(0, 13, 27, 101, 111, 111, 113),
-                        CombatTestWorld.Funded(4, 70, 32, 101, firstTank, 111)
+                        CombatTestWorld.Funded(0, 13, 27, 175, 111, 111, 113),
+                        CombatTestWorld.Funded(4, 70, 32, 175, firstTank, 111)
                     }
                 });
                 g.EnableAi(42, 0);
@@ -198,7 +206,7 @@ namespace RtsDemo.Tests
             hitLog.Sample(hit.Manager, hit.Match);
             missLog.Sample(miss.Manager, miss.Match);
             uint launch = 0, shot = 0, impact = 0;
-            int decisions = 0, options = 0, history = 0;
+            int decisions = 0, options = 0, searches = 0;
             for (int t = 1; t <= 180; t++)
             {
                 hit.StepAiFull();
@@ -245,11 +253,13 @@ namespace RtsDemo.Tests
                 if (impact == 0 || t <= impact) continue;
                 decisions += assignments.Length;
                 options += candidates.Length;
-                history += seen.Count(a => a.History);
+                // 普通坦克失联后没有核心旧址可供追踪，不能借命中结果补写观测。
+                Assert.That(seen.Any(a => a.History), Is.False, label);
+                searches += assignments.Count(a => a.Task == AtlasTacticalTask.Scout);
             }
             Assert.That(launch, Is.Positive);
             Assert.That(impact, Is.GreaterThan(launch));
-            Assert.That(history, Is.Positive);
+            Assert.That(searches, Is.Positive);
             Assert.That(decisions, Is.GreaterThan(5));
             Assert.That(options, Is.GreaterThanOrEqualTo(decisions));
             Assert.That(Read<SeatLedger>(hit)[0].Killed, Is.EqualTo(1));
@@ -263,7 +273,7 @@ namespace RtsDemo.Tests
             CollectionAssert.AreEqual(left.Seats[0].Orders.Select(o => (o.Order, o.UnitSimId, o.DeliveryTick)),
                 right.Seats[0].Orders.Select(o => (o.Order, o.UnitSimId, o.DeliveryTick)));
             TestContext.WriteLine($"launch={launch} shot={shot} darkImpact={impact} through=180 identicalOrders={decisions} " +
-                $"identicalCandidates={options} history={history} factoryDecisions={left.Seats[0].Decisions.Count}");
+                $"identicalCandidates={options} searches={searches} factoryDecisions={left.Seats[0].Decisions.Count}");
         }
     }
 }
