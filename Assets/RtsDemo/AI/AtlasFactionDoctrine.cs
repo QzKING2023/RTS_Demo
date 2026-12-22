@@ -114,7 +114,7 @@ namespace RtsDemo.AI
             var budget = (Budget)c.Budget;
             bool shortage = budget.NeedsPower;
             var busy = AtlasMobility.Run(c);
-            AssignBuilders(c, budget, shortage);
+            var candidate = AssignBuilders(c, budget, shortage);
 
             // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
             int target = budget.HasMiningIncome && !shortage ? 2 : 1;
@@ -134,7 +134,10 @@ namespace RtsDemo.AI
                     busy.Add(line.Id)) AtlasRotation.TryProduce(c, line, true);
             }
             if (!shortage && budget.Engineers >= target) AtlasResponse.Run(c, busy);
-            AtlasTechnology.Run(c, busy);
+            AtlasTechnology.Run(c, busy, candidate);
+            // 巨像本轮没有开工时，立即让工程兵继续扩张。
+            if (candidate.Id != 0 && !busy.Contains(candidate.Id))
+                Expand(c, budget, candidate, CanExpandProduction(c, budget));
             if (!shortage && budget.Engineers >= target)
                 foreach (var line in c.Allies)
                     if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);
@@ -157,9 +160,10 @@ namespace RtsDemo.AI
             return surplus;
         }
 
-        static void AssignBuilders(DoctrineContext c, Budget budget, bool shortage)
+        static FriendlyUnit AssignBuilders(DoctrineContext c, Budget budget, bool shortage)
         {
             bool surplus = CanExpandProduction(c, budget);
+            FriendlyUnit candidate = default;
             bool assignedDefense = false;
             AtlasGreedyMine.BeginDecision(c);
             foreach (var worker in c.Allies)
@@ -172,17 +176,23 @@ namespace RtsDemo.AI
                 else if (!shortage && budget.Generator && budget.HasMiningIncome && !budget.ProducerPending &&
                     budget.Producers == 0)
                     Construct(c, worker, 108);
-                else if (AtlasTechnology.ReserveEngineer(c, worker))
-                    continue;
                 else if (!assignedDefense && !shortage && budget.HasMiningIncome && budget.Generator &&
                     budget.Producers > 0 && AtlasResponse.TryDefend(c, worker))
                     assignedDefense = true;
-                else if (!AtlasGreedyMine.TryBuild(c, worker) && !shortage && surplus &&
-                    budget.Generator && !budget.ProducerPending && budget.Producers > 0 &&
-                    c.Catalog.Value.TryGetById(108, out var factoryDef) &&
-                    budget.CanFund(worker, factoryDef, WorkKind.Construction))
-                    Construct(c, worker, 108);
+                else if (candidate.Id == 0 && AtlasTechnology.CanConsiderColossus(c, worker))
+                    candidate = worker;
+                else Expand(c, budget, worker, !shortage && surplus);
             }
+            return candidate;
+        }
+
+        static void Expand(DoctrineContext c, Budget budget, FriendlyUnit worker, bool surplus)
+        {
+            if (!AtlasGreedyMine.TryBuild(c, worker) && surplus &&
+                budget.Generator && !budget.ProducerPending && budget.Producers > 0 &&
+                c.Catalog.Value.TryGetById(108, out var factoryDef) &&
+                budget.CanFund(worker, factoryDef, WorkKind.Construction))
+                Construct(c, worker, 108);
         }
 
         static void Construct(DoctrineContext c, FriendlyUnit worker, ushort id)

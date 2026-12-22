@@ -145,6 +145,15 @@ namespace RtsDemo.AI
             Emit(action,actor.Id,id,def,pos,tier:upgrade);
             if(status==WorkStatus.Paused) Emit(AiEventKind.DemandPaused,actor.Id,id);
         }
+        internal void Relocate(FriendlyUnit actor, AtlasFlightAction action, float2 target)
+        {
+            if (actor.Seat != c.Seat.SeatIndex) return;
+            c.Manager.GetBuffer<AtlasRelocationCommand>(c.Match).Add(new AtlasRelocationCommand
+            {
+                SeatIndex = actor.Seat, BuildingId = actor.Id, Target = target, Action = action
+            });
+        }
+
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;

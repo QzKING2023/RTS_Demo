@@ -26,7 +26,7 @@ namespace RtsDemo.AI
                 math.all(b.Available + spare * 10 >= new float2(35, 120));
         }
 
-        internal static void Run(DoctrineContext c, HashSet<uint> busy)
+        internal static void Run(DoctrineContext c, HashSet<uint> busy, FriendlyUnit candidate)
         {
             var memory = c.Observation.Influence;
             if (!Surplus(c, out var spare))
@@ -58,7 +58,7 @@ namespace RtsDemo.AI
                     u.Seat == c.Seat.SeatIndex)) engineerPending = true;
             }
 
-            if (!giantPending && !engineerPending && Siege(c, spare) && TryColossus(c, busy))
+            if (!giantPending && !engineerPending && Siege(c, spare) && TryColossus(c, busy, candidate))
             {
                 memory.SurplusSince = 0;
                 return;
@@ -113,21 +113,16 @@ namespace RtsDemo.AI
             return false;
         }
 
-        internal static bool ReserveEngineer(DoctrineContext c, FriendlyUnit worker) =>
-            worker.Definition.Identity.UnitId == 169 && Surplus(c, out var spare) && Siege(c, spare) &&
-            worker.Id == Builder(c).Id;
+        internal static bool CanConsiderColossus(DoctrineContext c, FriendlyUnit worker) =>
+            worker.Definition.Identity.UnitId == 169 && Surplus(c, out var spare) && Siege(c, spare);
 
-        static FriendlyUnit Builder(DoctrineContext c) =>
-            c.Allies.Find(u => u.Seat == c.Seat.SeatIndex && u.Definition.Identity.UnitId == 169 &&
-                !u.IsSite && !Active(c, u, out _) && !c.Manager.HasComponent<FactoryEgress>(u.Entity));
-
-        static bool TryColossus(DoctrineContext c, HashSet<uint> busy)
+        static bool TryColossus(DoctrineContext c, HashSet<uint> busy, FriendlyUnit worker)
         {
             // 母厂只能生产到 T3。实验级巨像由到场的 T3 工程兵直接施工。
             if (Has(c, 169))
             {
-                var worker = Builder(c);
                 if (worker.Id == 0 || !c.Catalog.Value.TryGetById(122, out var giant) ||
+                    !c.Budget.CanFund(worker, giant, WorkKind.Construction) ||
                     !Site(c, worker, giant, out var site)) return false;
                 c.Commands.Move(worker, c.Cell(worker.Pose.Position), AiObjectiveKind.Defend, worker.Pose.Position);
                 c.Commands.Work(worker, WorkKind.Construction, giant, site);

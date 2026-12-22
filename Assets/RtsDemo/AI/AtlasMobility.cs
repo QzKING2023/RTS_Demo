@@ -21,7 +21,7 @@ namespace RtsDemo.AI
         {
             var busy = new HashSet<uint>();
             var blocked = c.Observation.Influence.BlockedLines;
-            var commands = c.Manager.GetBuffer<AtlasRelocationCommand>(c.Match);
+            var commands = c.Manager.GetBuffer<AtlasRelocationCommand>(c.Match, true);
             foreach (var command in commands)
                 if (command.SeatIndex == c.Seat.SeatIndex) busy.Add(command.BuildingId);
 
@@ -58,11 +58,7 @@ namespace RtsDemo.AI
 
                 // 起飞前先找可用位置。离地后重新预检，抵达或途中遇阻再换方向。
                 if (!TryLanding(c, line, building, order, out var target)) continue;
-                commands.Add(new AtlasRelocationCommand
-                {
-                    SeatIndex = line.Seat, BuildingId = line.Id, Target = target,
-                    Action = building.IsDeployed ? AtlasFlightAction.TakeOff : AtlasFlightAction.Land
-                });
+                c.Commands.Relocate(line, building.IsDeployed ? AtlasFlightAction.TakeOff : AtlasFlightAction.Land, target);
             }
             return busy;
         }
@@ -74,12 +70,13 @@ namespace RtsDemo.AI
             if (!c.Catalog.Value.TryGetById(order.UnitId, out var product)) return false;
             var ground = c.Catalog.Value.GetByIndex(line.Definition.Identity.CatalogIndex);
             var origin = c.Cell(line.Pose.Position);
+            // 用整段航线的格子方向判断，抵达后仍能避开原方向，也不会因格心偏移误排除侧向航线。
+            var route = c.Cell(building.Destination) - c.Cell(building.FlightOrigin);
             for (int radius = 3; radius <= 8; radius++)
             foreach (var direction in Directions)
             {
                 var site = c.Center(origin + radius * direction);
-                if (building.LandingBlocked && math.dot(site - line.Pose.Position,
-                    building.Destination - line.Pose.Position) > 0) continue;
+                if (building.LandingBlocked && math.dot((float2)direction, (float2)route) > 0) continue;
                 if (!c.Free(ground, site, order.Id, line.Id) ||
                     !AtlasFactoryExit.CanStart(ref c.Map.Value, ground.Identity.UnitId, site, product)) continue;
                 target = site;
