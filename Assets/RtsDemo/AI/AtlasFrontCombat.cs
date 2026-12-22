@@ -12,8 +12,10 @@ namespace RtsDemo.AI
         {
             AtlasFrontSearch.Observe(c);
             bool tracing = c.Manager.HasBuffer<AtlasTacticalDecision>(c.Match);
+            int firstOption = 0;
             if (tracing)
             {
+                firstOption = c.Manager.GetBuffer<AtlasTacticalOption>(c.Match).Length;
                 var observations = c.Manager.GetBuffer<AtlasTacticalObservation>(c.Match);
                 foreach (var contact in c.Observation.Contacts)
                     observations.Add(AtlasTacticalObservation.From(c, contact));
@@ -30,7 +32,7 @@ namespace RtsDemo.AI
                 if (unit.Seat != c.Seat.SeatIndex || unit.IsSite || unit.Definition.Combat.MoveSpeed <= 0 ||
                     unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition) ||
                     c.Manager.HasComponent<FactoryEgress>(unit.Entity)) continue;
-                Advance(c, unit, bases, tracing);
+                Advance(c, unit, bases, tracing, firstOption);
             }
         }
 
@@ -43,7 +45,7 @@ namespace RtsDemo.AI
             return false;
         }
 
-        static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing)
+        static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing, int firstOption)
         {
             bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell);
             var origin = c.Cell(unit.Pose.Position);
@@ -100,17 +102,17 @@ namespace RtsDemo.AI
                 Seat = c.Seat.SeatIndex, Tick = c.Tick, ObservedTick = observedTick,
                 Position = c.Center(goal), History = true
             } : scout ? default : AtlasTacticalObservation.From(c, contacts[selected]);
-            Record(c, unit, goal, task, reason, observation, previous, written);
+            Record(c, unit, goal, task, reason, observation, previous, written, firstOption);
         }
 
         static void Record(DoctrineContext c, FriendlyUnit unit, int2 goal, AtlasTacticalTask task,
-            AtlasTacticalReason reason, in AtlasTacticalObservation observation, in LandOrder previous, bool written)
+            AtlasTacticalReason reason, in AtlasTacticalObservation observation, in LandOrder previous, bool written, int firstOption)
         {
             var command = c.Manager.GetComponentData<LandOrder>(unit.Entity);
             var options = c.Manager.GetBuffer<AtlasTacticalOption>(c.Match);
             var choice = new AtlasTacticalOption
             {
-                Seat = c.Seat.SeatIndex, Actor = unit.Id, Tick = c.Tick, Ordinal = options.Length,
+                Seat = c.Seat.SeatIndex, Actor = unit.Id, Tick = c.Tick, Ordinal = options.Length - firstOption,
                 Task = task, Reason = reason,
                 Observation = observation, Goal = goal, Eligible = true, FocusVisibleCore = command.FocusVisibleCore,
                 Destination = command.Destination, HasDestination = command.HasDestination

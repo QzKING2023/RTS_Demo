@@ -109,7 +109,7 @@ namespace RtsDemo.Tests
                 signals[index] = echo.Mask;
             }
             foreach (var a in manager.GetBuffer<AtlasTacticalObservation>(match, true))
-                if (a.UnitId == 101 && !a.History && (a.Mask & IntelMask.Optical) != 0)
+                if (a.UnitId == 175 && !a.History && (a.Mask & IntelMask.Optical) != 0)
                     export.Row("contacts", "tick,seat,observed,mask,unit,ix,iy,hp",
                         $"{t},{a.Seat},{a.ObservedTick},{(byte)a.Mask},{a.UnitId},{a.Position.x:R},{a.Position.y:R},{a.Health:R}");
             export.Tactics(manager, match, t, duel: true);

@@ -52,12 +52,15 @@ def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
             '未在观察期限内分出正式胜负。')
     seats = match['Seats']
     require(len(seats) == 2 * scale, '双方席位不完整。')
+    # 新版每席先创建核心基地，再创建工程兵。升级和要塞专精会改变生命上限。
+    baseline = support_version >= 8
+    initial_hp, max_hp = (3200, 28800) if baseline else (2240, 2240)
     for n, (seat, (x, z)) in enumerate(zip(seats, anchors)):
         team, slot = divmod(n, scale)
         require((seat['Index'], seat['Team'], seat['Faction'], seat['Id'], seat['Unit'],
                  seat['X'], seat['Z'], seat['InitialMass'], seat['InitialEnergy']) ==
-                (4*team + slot, team, 'Atlas', n+1, 101, 4*x+2, 4*z+2, 210, 720),
-                '初始席位、机动指挥官（101）或资源不符。')
+                (4*team + slot, team, 'Atlas', 2*n+1 if baseline else n+1, 175 if baseline else 101, 4*x+2, 4*z+2, 210, 720),
+                '初始席位、指挥核心或资源不符。')
         at = seat['Eliminated']
         income = seat['FirstIncome']
         require(0 <= at <= end and 0 <= income <= (at or end) and
@@ -71,8 +74,8 @@ def check_match(match, seed, scale=1, support_version=SUPPORT_VERSION):
             require(0 <= seat[tick] <= end and (seat[tick] > 0) == (seat[total] > 0),
                     f"S{seat['Index']+1} 的首次交战与累计账目不符。")
         core = seat['Health']
-        require(len(core) >= 2 and core[0] == {'Tick': 0, 'Health': 2240} and core[-1]['Tick'] == end and
-                all(a['Tick'] < b['Tick'] and 0 <= b['Health'] <= 2240 for a, b in zip(core, core[1:])),
+        require(len(core) >= 2 and core[0] == {'Tick': 0, 'Health': initial_hp} and core[-1]['Tick'] == end and
+                all(a['Tick'] < b['Tick'] and 0 <= b['Health'] <= max_hp for a, b in zip(core, core[1:])),
                 '指挥核心变化记录缺失或乱序。')
         zero = [row['Tick'] for row in core if row['Health'] == 0]
         require(seat['LiveCores'] == int(not at) and zero == ([] if not at else [at] if at == end else [at, end])
@@ -350,6 +353,9 @@ def check_tactics(directory, match, units, hits):
                     f'第 {tick} 刻有重复决策或成员归属不符。')
             old = tuple(row[k] for k in ('old', 'ox', 'oy', 'oldPrecise', 'odx', 'ody'))
             new = tuple(row[k] for k in ('goal', 'gx', 'gy', 'precise', 'dx', 'dy'))
+            if match['Revision'].startswith('atlas-baseline-'):
+                old += tuple(row[k] for k in ('oldFocus', 'ofx', 'ofy'))
+                new += tuple(row[k] for k in ('focus', 'fx', 'fy'))
             require(row['goal'] == 'True' and row['written'] == str(old != new), f'第 {tick} 刻的实际指令不符。')
             latest[actor] = chosen[actor] = row
         ordinal = defaultdict(int)
