@@ -11,11 +11,15 @@ namespace RtsDemo.AI
         readonly int2 home, opposite;
         readonly List<(int2 cell, uint tick)> cores = new();
         readonly List<int2> starts = new();
+        readonly List<int2> deposits = new();
+        readonly List<int2> candidates = new();
+        readonly uint seed;
         readonly List<(int type, int2 cell)> sweeps = new();
 
         AtlasFrontSearch(DoctrineContext c)
         {
             ref var map = ref c.Map.Value;
+            seed = c.AtlasProfile.SearchOrderSeed;
             home = c.Observation.Home;
             opposite = MapSymmetryTransform.Apply(map.Symmetry, map.Size, home);
             for (int i = 0; i < map.PossibleStarts.Length; i++)
@@ -31,6 +35,14 @@ namespace RtsDemo.AI
                     if (math.any(cell != center)) starts.Add(cell);
                 }
             }
+            if (seed != 0) starts.Sort(CompareCells);
+        }
+
+        int CompareCells(int2 a, int2 b)
+        {
+            uint Hash(int2 cell) => math.hash(new uint3(seed, (uint)cell.x, (uint)cell.y));
+            int order = Hash(a).CompareTo(Hash(b));
+            return order != 0 ? order : a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x);
         }
 
         bool EnemyHalf(int2 cell) => math.distancesq((float2)cell, opposite) < math.distancesq((float2)cell, home);
@@ -39,6 +51,10 @@ namespace RtsDemo.AI
         {
             var seen = c.Observation.Influence;
             var search = seen.FrontSearch ??= new AtlasFrontSearch(c);
+            search.deposits.Clear();
+            foreach (var cell in c.Observation.Deposits)
+                if (search.EnemyHalf(cell)) search.deposits.Add(cell);
+            if (search.seed != 0) search.deposits.Sort(search.CompareCells);
             search.sweeps.Clear();
             var first = c.Observation.Search;
             if (!seen.Explored(first)) search.sweeps.Add((-1, first));
@@ -73,18 +89,28 @@ namespace RtsDemo.AI
         {
             var seen = c.Observation.Influence;
             var search = seen.FrontSearch;
-            foreach (var cell in search.starts)
-                if (!seen.Explored(cell) && reachable(cell))
+            if (Pick(search.starts, out goal) || Pick(search.deposits, out goal)) return true;
+
+            bool Pick(List<int2> tier, out int2 selected)
+            {
+                var candidates = search.candidates;
+                candidates.Clear();
+                foreach (var cell in tier)
                 {
-                    goal = cell;
-                    return true;
+                    if (seen.Explored(cell) || !reachable(cell)) continue;
+                    candidates.Add(cell);
+                    if (search.seed == 0 || c.AtlasProfile.LaneSplitRatio <= 0f) break;
                 }
-            foreach (var cell in c.Observation.Deposits)
-                if (!seen.Explored(cell) && search.EnemyHalf(cell) && reachable(cell))
+                int index = 0;
+                if (candidates.Count > 1)
                 {
-                    goal = cell;
-                    return true;
+                    uint hash = math.hash(new uint2(search.seed, unit.Id));
+                    if ((hash >> 8) / 16777216f < c.AtlasProfile.LaneSplitRatio)
+                        index = 1 + (int)(hash % (uint)(candidates.Count - 1));
                 }
+                selected = candidates.Count == 0 ? default : candidates[index];
+                return candidates.Count != 0;
+            }
 
             // 未探明格可供所有能抵达的单位复用。其余结果限同型单位在同一连通区域内复用。
             int type = unit.Definition.Identity.CatalogIndex;

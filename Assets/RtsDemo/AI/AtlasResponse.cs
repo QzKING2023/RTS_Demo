@@ -115,7 +115,7 @@ namespace RtsDemo.AI
                 var building = c.Manager.GetComponentData<AtlasBuilding>(core.Entity);
                 if (!building.IsDeployed || building.CoreForm != AtlasCoreForm.Ordinary) continue;
                 bool danger = c.Observation.Contacts.Exists(t => Nearby(t, core));
-                if (!danger && (economy.ActiveExtractors < 3 || economy.MassGeneration <= economy.MassDemand ||
+                if (!danger && (economy.ActiveExtractors < c.AtlasProfile.RadarCoreMinExtractors || economy.MassGeneration <= economy.MassDemand ||
                     !c.Observation.Contacts.Exists(t => (t.Echo.Mask & IntelMask.Optical) != 0 &&
                         !t.Structure && t.Domain != CombatDomain.Submerged))) continue;
                 var form = danger ? AtlasCoreForm.Fortress : AtlasCoreForm.Radar;
@@ -172,7 +172,9 @@ namespace RtsDemo.AI
             }
             if (air && Build(148) || ground && Build(145) || sea && (Build(151) || Build(157))) return true;
             if ((air || ground || sea) && !c.Budget.Shield && Build(166)) return true;
-            return distant && Build(154);
+            if (distant && Build(154)) return true;
+            return c.AtlasProfile.ProactiveBaseDefense && c.Observation.Economy.ActiveExtractors >= 2 &&
+                (Build(145) || Build(154));
 
             bool Build(ushort id)
             {

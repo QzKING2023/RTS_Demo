@@ -96,6 +96,7 @@ namespace RtsDemo.AI
         public BlobAssetReference<MapBlueprintBlob> Map;
         public SeatState Seat;
         public uint Tick, Seed;
+        public AtlasSeatProfile AtlasProfile;
         internal uint SearchSeed => math.hash(new uint2(Seed, Seat.SeatIndex));
         public StrategicObservation Observation;
         public readonly List<FriendlyUnit> Allies = new();
@@ -604,8 +605,9 @@ namespace RtsDemo.AI
             return goal;
         }
 
-        // 每条边耗费一步，首次到达候选格就是最短的可通行路程。
-        internal bool TryNearest(DoctrineContext c, FriendlyUnit actor, System.Func<int2, bool> accept, out int2 goal)
+        // 每条边耗费一步，附加分非负，超过当前最低分的距离层无需再搜。
+        internal bool TryNearest(DoctrineContext c, FriendlyUnit actor, System.Func<int2, bool> accept, out int2 goal,
+            System.Func<int2, float> penalty = null)
         {
             goal = c.Cell(actor.Pose.Position);
             if (!Inside(goal)) return false;
@@ -615,15 +617,22 @@ namespace RtsDemo.AI
             distances[source] = 0;
             queue[0] = source;
             int tail = 1;
+            float bestScore = float.PositiveInfinity;
             for (int head = 0; head < tail; head++)
             {
                 int from = queue[head];
+                if (distances[from] > bestScore) break;
                 var cell = Cell(from);
                 var edges = c.Terrain[profile + from];
                 if (edges.Allowed && accept(cell))
                 {
-                    goal = cell;
-                    return true;
+                    float score = distances[from] + (penalty == null ? 0f : penalty(cell));
+                    if (score < bestScore)
+                    {
+                        goal = cell;
+                        bestScore = score;
+                        if (penalty == null) return true;
+                    }
                 }
                 if (!edges.Allowed && from == source)
                     edges = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
@@ -636,7 +645,7 @@ namespace RtsDemo.AI
                     queue[tail++] = next;
                 }
             }
-            return false;
+            return math.isfinite(bestScore);
         }
 
         internal int2 ScoutNearHome(DoctrineContext c, FriendlyUnit actor)

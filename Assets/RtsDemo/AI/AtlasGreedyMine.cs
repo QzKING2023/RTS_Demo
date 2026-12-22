@@ -7,7 +7,7 @@ namespace RtsDemo.AI
 {
     internal sealed class AtlasGreedyMine
     {
-        readonly Dictionary<int2, int2> stances = new();
+        readonly Dictionary<int2, (int2 deposit, float jitter)> stances = new();
         readonly Dictionary<int2, uint> retryAt = new();
         readonly List<(uint worker, int2 cell, float2 position, uint since, uint sent)> trips = new();
         uint lastDecision;
@@ -70,7 +70,7 @@ namespace RtsDemo.AI
             return true;
         }
 
-        bool Select(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob mine, out int2 cell, out int2? approach)
+        internal bool Select(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob mine, out int2 cell, out int2? approach)
         {
             cell = default;
             approach = null;
@@ -88,18 +88,28 @@ namespace RtsDemo.AI
                     cell = deposit;
                     return true;
                 }
+                float jitter = c.AtlasProfile.NearDepositJitterCells <= 0f ? 0f :
+                    (math.hash(new uint3(c.AtlasProfile.DepositHashSeed, (uint)deposit.x, (uint)deposit.y))
+                    & 1023u) / 1023f * c.AtlasProfile.NearDepositJitterCells;
                 for (int y = -radius; y <= radius; y++)
                 for (int x = -radius; x <= radius; x++)
                 {
                     var stance = deposit + new int2(x, y);
-                    if (DepositPlanning.CanWork(c, worker, mine, site, c.Center(stance))) stances.TryAdd(stance, deposit);
+                    if (!DepositPlanning.CanWork(c, worker, mine, site, c.Center(stance))) continue;
+                    if (!stances.TryGetValue(stance, out var other) || jitter < other.jitter)
+                        stances[stance] = (deposit, jitter);
                 }
             }
 
             bool Available(int2 p) => stances.ContainsKey(p) && c.Free(worker.Definition, c.Center(p), ignoreActor: worker.Id);
-            if (stances.Count == 0 || !c.Routes.TryNearest(c, worker, Available, out var goal)) return false;
+            if (stances.Count == 0) return false;
+            int2 goal;
+            bool found = c.AtlasProfile.NearDepositJitterCells <= 0f
+                ? c.Routes.TryNearest(c, worker, Available, out goal)
+                : c.Routes.TryNearest(c, worker, Available, out goal, p => stances[p].jitter);
+            if (!found) return false;
             approach = goal;
-            cell = stances[goal];
+            cell = stances[goal].deposit;
             return true;
         }
 

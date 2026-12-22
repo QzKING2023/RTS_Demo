@@ -8,22 +8,25 @@ namespace RtsDemo.AI
     public static class AtlasRotation
     {
         // 每行从左到右生产，重复项代表配比。换挂件或升阶后从新行首项开始。
-        static readonly ushort[][] Land =
+        static readonly ushort[][] LandT1 =
         {
             new ushort[] { 111, 113, 111, 124, 111, 123 },
-            new ushort[] { 102, 115, 102, 116 },
-            new ushort[] { 118, 125, 118, 127, 118, 126 }
+            new ushort[] { 111, 123, 111, 113, 123, 124 },
+            new ushort[] { 111, 111, 113, 111, 123, 124 },
+            new ushort[] { 113, 111, 124, 111, 123, 111 }
         };
 
-        static readonly ushort[] ArtilleryFirst = { 111, 113, 111, 123, 111, 124 };
-
-        static bool OpensWithArtillery(DoctrineContext c)
+        static readonly ushort[][] LandT2 =
         {
-            // 用席位混入对局种子，取乘法散列的最高位，不消耗其他决策的随机序列。
-            const uint multiplier = 0x9E3779B9u;
-            uint key = unchecked(c.Seed ^ (c.Seat.SeatIndex * multiplier));
-            return unchecked(key * multiplier) >= 0x80000000u;
-        }
+            new ushort[] { 102, 115, 102, 116 },
+            new ushort[] { 102, 102, 115, 116, 115 }
+        };
+
+        static readonly ushort[][] LandT3 =
+        {
+            new ushort[] { 118, 125, 118, 127, 118, 126 },
+            new ushort[] { 118, 126, 118, 125, 126, 127 }
+        };
 
         static readonly ushort[][] Air =
         {
@@ -47,20 +50,23 @@ namespace RtsDemo.AI
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             foreach (var pending in commands)
                 if (pending.FactorySimId == factory.Id) return false;
-            var table = line.ActiveModule switch
+            if (line.Retooling || line.BaseTier < TechTier.T1 || line.BaseTier > TechTier.T3) return false;
+            int tier = (int)line.BaseTier - 1;
+            var cycle = line.ActiveModule switch
             {
-                FactoryModuleKind.Land => Land,
-                FactoryModuleKind.Air => Air,
-                FactoryModuleKind.Naval => Naval,
+                FactoryModuleKind.Land => line.BaseTier switch
+                {
+                    TechTier.T1 => LandT1[c.AtlasProfile.LandT1Pattern],
+                    TechTier.T2 => LandT2[c.AtlasProfile.LandT2Pattern],
+                    _ => LandT3[c.AtlasProfile.LandT3Pattern]
+                },
+                FactoryModuleKind.Air => Air[tier],
+                FactoryModuleKind.Naval => Naval[tier],
                 _ => null
             };
-            if (table == null || line.BaseTier < TechTier.T1 || line.BaseTier > TechTier.T3) return false;
-            var cycle = table[(int)line.BaseTier - 1];
-            if (line.Retooling) return false;
+            if (cycle == null) return false;
             var positions = c.Observation.Influence.FactoryRotation;
             positions.TryGetValue(factory.Id, out var cursor);
-            if (cycle == Land[0] && cursor.cycle != Land[0] && OpensWithArtillery(c))
-                cycle = ArtilleryFirst;
             // 暂时解除指派的订单仍占用产线，尤其是已付清但尚未出厂的成品。
             var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
             c.Orders.Refresh(orders);
@@ -90,8 +96,7 @@ namespace RtsDemo.AI
                 if (!needEngineer)
                 {
                     int next = (index + 1) % cycle.Length;
-                    // 首轮结束后恢复常规配比表。临时补工程兵不推进轮转。
-                    positions[factory.Id] = (cycle == ArtilleryFirst && next == 0 ? Land[0] : cycle, next);
+                    positions[factory.Id] = (cycle, next);
                 }
                 return true;
             }

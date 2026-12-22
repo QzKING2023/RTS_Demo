@@ -5,6 +5,7 @@ using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -85,6 +86,17 @@ namespace RtsDemo.Presentation
         public AtlasOpeningVersion AtlasOpening { get; set; } = AtlasOpeningVersion.Encounters;
         public uint Seed { get; set; }
         public SeatLaunchSpec[] Seats { get; } = new SeatLaunchSpec[SeatCount];
+
+        public AtlasProfileMode AtlasProfileMode { get; set; } = AtlasProfileMode.Seeded;
+        public FixedList32Bytes<byte> SeatProfileOverrides { get; set; }
+
+        public void SetSeatProfileMode(int seatIndex, AtlasProfileMode mode)
+        {
+            if ((uint)seatIndex >= SeatCount) throw new ArgumentOutOfRangeException(nameof(seatIndex));
+            var policy = new AtlasProfilePolicy { SeatModeOverrides = SeatProfileOverrides };
+            policy.SetSeatMode((byte)seatIndex, mode);
+            SeatProfileOverrides = policy.SeatModeOverrides;
+        }
 
         private MatchLaunchConfig() { }
 
@@ -219,7 +231,7 @@ namespace RtsDemo.Presentation
         {
             var clone = new MatchLaunchConfig
             {
-                AtlasOpening = AtlasOpening,
+                AtlasOpening = AtlasOpening, AtlasProfileMode = AtlasProfileMode, SeatProfileOverrides = SeatProfileOverrides,
                 SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario, Elevations = Elevations
             };
 #if UNITY_EDITOR

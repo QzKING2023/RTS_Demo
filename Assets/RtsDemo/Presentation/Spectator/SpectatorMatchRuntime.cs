@@ -147,7 +147,13 @@ namespace RtsDemo.Presentation
             if (config.Scenario != null && config.Scenario.Apply(manager, match)) return;
             StrategicAi.Attach(manager, match, config.Seed, config.GetAiControlledSeatIndices());
             if (config.Scenario == null)
+            {
                 manager.AddComponentData(match, new AtlasOpeningPolicy { Version = config.AtlasOpening });
+                manager.AddComponentData(match, new AtlasProfilePolicy
+                {
+                    DefaultMode = config.AtlasProfileMode, SeatModeOverrides = config.SeatProfileOverrides
+                });
+            }
         }
 
         private static void Release(Object asset)

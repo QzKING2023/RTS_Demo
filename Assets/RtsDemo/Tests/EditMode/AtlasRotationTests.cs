@@ -84,18 +84,26 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void LandOpeningDependsOnSeedAndSeatAndReturnsToNormalAfterOneCycle()
+        public void SeededLandPatternRepeatsAcrossRoundsAndRestarts()
         {
-            ushort[] artilleryFirst = { 111, 113, 111, 123, 111, 124, 111, 113, 111, 124 };
-            ushort[] defenseFirst = { 111, 113, 111, 124, 111, 123, 111, 113, 111, 124 };
-            Check(17, 0, artilleryFirst);
-            Check(73, 0, defenseFirst);
-            Check(17, 4, defenseFirst);
-            Check(73, 4, artilleryFirst);
-            Check(17, 0, artilleryFirst);
-
-            static void Check(uint seed, byte seat, ushort[] expected)
+            ushort[][] patterns =
             {
+                new ushort[] { 111, 113, 111, 124, 111, 123 },
+                new ushort[] { 111, 123, 111, 113, 123, 124 },
+                new ushort[] { 111, 111, 113, 111, 123, 124 },
+                new ushort[] { 113, 111, 124, 111, 123, 111 }
+            };
+            byte first = AtlasSeatProfile.Resolve(17, 0).LandT1Pattern;
+            uint other = 0;
+            while (other < 200 && AtlasSeatProfile.Resolve(other, 0).LandT1Pattern == first) other++;
+            Assert.That(other, Is.LessThan(200u));
+            Check(17, 0);
+            Check(other, 0);
+            Check(17, 0);
+
+            void Check(uint seed, byte seat)
+            {
+                var expected = patterns[AtlasSeatProfile.Resolve(seed, seat).LandT1Pattern];
                 var owner = CombatTestWorld.Funded(seat, 2, 3, 175, 108);
                 owner.StartingMass = owner.MassStorageCap = 2000;
                 owner.StartingEnergy = owner.EnergyStorageCap = 8000;
@@ -113,20 +121,20 @@ namespace RtsDemo.Tests
                 world.Place(world.Units[seat == 0 ? 1 : 2], 22, 22);
                 world.EnableAi(seed, seat);
                 world.Ai.Registry.Register(new FactoryOnly());
-                for (int i = 0; i < expected.Length; i++)
+                for (int i = 0; i < 2 * expected.Length; i++)
                 {
                     string label = $"种子 {seed}，席位 {seat}，第 {i + 1} 单";
                     world.Ai.Update();
                     var commands = world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match);
                     Assert.That(commands.Length, Is.EqualTo(1), label);
                     var command = commands[0];
-                    Assert.That(command.TargetUnitId, Is.EqualTo(expected[i]), label);
+                    Assert.That(command.TargetUnitId, Is.EqualTo(expected[i % expected.Length]), label);
                     world.StepEconomy(15);
                     var order = world.Orders[i];
                     Assert.That(order.Id, Is.EqualTo(command.NewOrderId), label);
                     Assert.That(order.Status, Is.EqualTo(WorkStatus.Complete), label);
                     var unit = world.Find(order.DeliveredSimId);
-                    Assert.That(world.Manager.GetComponentData<UnitIdentity>(unit).UnitId, Is.EqualTo(expected[i]), label);
+                    Assert.That(world.Manager.GetComponentData<UnitIdentity>(unit).UnitId, Is.EqualTo(expected[i % expected.Length]), label);
                     // 将成品移走，避免出口拥堵影响下一单。
                     world.Place(unit, 40 + i * 5, 38);
                 }
@@ -155,6 +163,7 @@ namespace RtsDemo.Tests
             air.ActiveModule = FactoryModuleKind.Air;
             world.Manager.SetComponentData(world.Units[2], air);
             world.EnableAi(17, 0);
+            world.Manager.AddComponentData(world.Match, new AtlasProfilePolicy { DefaultMode = AtlasProfileMode.Standard });
             world.Ai.Registry.Register(new FactoryOnly());
 
             foreach (var (landProduct, airProduct) in new[] { (111, 105), (113, 128), (111, 105) })

@@ -147,13 +147,14 @@ namespace RtsDemo.AI
         static bool CanExpandProduction(DoctrineContext c, Budget budget)
         {
             var economy = c.Observation.Economy;
-            bool surplus = economy.ActiveExtractors > budget.Producers &&
+            bool surplus = economy.ActiveExtractors >= 1 &&
+                economy.ActiveExtractors > budget.Producers + c.AtlasProfile.ExtraFactoryMineLead &&
                 economy.MassGeneration > economy.MassDemand && economy.EnergyGeneration > economy.EnergyDemand;
-            // 前两座沿用基础扩张规则。继续扩厂前，至少留出一条 T1 轻型坦克产线的净收入。
+            // 从第三座母厂起，按本席偏好预留 T1 轻型坦克产线所需的净收入。
             if (surplus && budget.Producers >= 2 && c.Catalog.Value.TryGetById(111, out var tank) &&
                 c.Catalog.Value.TryGetById(108, out var factory))
             {
-                float rate = factory.Economy.BuildPower / tank.Combat.BuildTime;
+                float rate = factory.Economy.BuildPower / tank.Combat.BuildTime * c.AtlasProfile.ExtraFactorySurplusScale;
                 surplus = economy.MassGeneration - economy.MassDemand >= rate * tank.Combat.MassCost &&
                     economy.EnergyGeneration - economy.PendingRecoveryEnergyDemand >= rate * tank.Combat.EnergyCost;
             }
@@ -208,8 +209,8 @@ namespace RtsDemo.AI
                 return;
             }
             c.Commands.Move(worker, c.Cell(worker.Pose.Position), AiObjectiveKind.Defend, worker.Pose.Position);
-            var module = def.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, id, position)
-                ? FactoryModuleKind.Air : FactoryModuleKind.Land;
+            var module = def.Identity.IsUniversalFactory
+                ? AtlasFactoryPolicy.SelectInitialModule(c, id, position, c.Budget.Producers) : FactoryModuleKind.Land;
             c.Commands.Work(worker, WorkKind.Construction, def, position, initialModule: module);
         }
 

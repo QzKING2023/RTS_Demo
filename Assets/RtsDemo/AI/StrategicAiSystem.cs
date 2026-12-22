@@ -91,6 +91,8 @@ namespace RtsDemo.AI
             var catalog=SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             uint seed=SystemAPI.GetSingleton<StrategicAiSeed>().Value;
             if(routes==null || routeMap!=map) { routes=new TerrainRoutes(map); routeMap=map; }
+            var policy = EntityManager.HasComponent<AtlasProfilePolicy>(match)
+                ? EntityManager.GetComponentData<AtlasProfilePolicy>(match) : default;
             var opening = EntityManager.HasComponent<AtlasOpeningPolicy>(match)
                 ? EntityManager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.Encounters;
             if (!opening.IsSupported())
@@ -138,6 +140,15 @@ namespace RtsDemo.AI
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
+                if (!large && seat.Faction == Faction.Atlas)
+                {
+                    if (!influence.HasAtlasProfile)
+                    {
+                        influence.AtlasProfile = AtlasSeatProfile.Resolve(seed, seat.SeatIndex, policy.GetMode(seat.SeatIndex));
+                        influence.HasAtlasProfile = true;
+                    }
+                    c.AtlasProfile = influence.AtlasProfile;
+                }
                 if (snapshotTeam != seat.TeamIndex)
                 {
                     CaptureUnits(c, snapshotTeam < 0);

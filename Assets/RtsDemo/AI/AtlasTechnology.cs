@@ -23,7 +23,7 @@ namespace RtsDemo.AI
             // 在制订单按建设速度分期扣款。留出一名工程兵的资源，避免把未来全部支出当作眼下欠款。
             return b.Engineers >= 2 && b.Producers > 0 && b.Generator && !b.NeedsPower &&
                 !e.MassStalled && !e.EnergyStalled && e.ActiveExtractors > 0 && math.all(spare > 0) &&
-                math.all(b.Available + spare * 10 >= new float2(35, 120));
+                math.all(b.Available + spare * 10 >= new float2(35, 120) * c.AtlasProfile.TechReserveScale);
         }
 
         internal static void Run(DoctrineContext c, HashSet<uint> busy, FriendlyUnit candidate)
@@ -35,7 +35,7 @@ namespace RtsDemo.AI
                 return;
             }
             if (memory.SurplusSince == 0) memory.SurplusSince = c.Tick;
-            if (c.Tick - memory.SurplusSince < 3 * MatchState.TickRate) return;
+            if (c.Tick - memory.SurplusSince < (uint)math.ceil(c.AtlasProfile.TechHoldSeconds * MatchState.TickRate)) return;
 
             bool engineerPending = false;
             bool giantPending = false;
@@ -64,10 +64,13 @@ namespace RtsDemo.AI
                 return;
             }
 
+            bool factoriesFirst = c.AtlasProfile.PreferFactoryUpgradeFirst;
             for (var tier = TechTier.T1; tier < TechTier.T3; tier++)
+            for (int pass = 0; pass < (factoriesFirst ? 2 : 1); pass++)
             foreach (var actor in c.Allies)
             {
                 var id = actor.Definition.Identity;
+                if (factoriesFirst && id.IsUniversalFactory != (pass == 0)) continue;
                 if (id.Tier != tier || id.UnitId != 107 && !id.IsUniversalFactory ||
                     !Idle(c, actor, busy) || !CanUpgrade(actor, spare)) continue;
                 if (id.IsUniversalFactory)
