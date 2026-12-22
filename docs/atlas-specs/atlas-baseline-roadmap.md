@@ -8,7 +8,7 @@
 
 **第四份本地交接**　[科技与阵营应变](tech-response.md)（[父票 #168](https://github.com/QzKING2023/RTS_Demo/issues/168)）已在 `codex/atlas-tech` 集成，定稿 `289efdf`。首轮 10 项通过 9 项，母厂起飞后被仓库挡住。修正改道和工程兵派工，复验受影响的 5 项全部通过。升至 T3 的完整过程、巨像竣工和实战平衡仍未验证。
 
-[新版基准 AI 独立接管观战](baseline-takeover.md)（父票 [#172](https://github.com/QzKING2023/RTS_Demo/issues/172)）已在本地 `codex/atlas-baseline-takeover` 集成至 `befdaf8`，**尚未通过验收**。入口核对已完成。设计者特许在 `c97375f` 上复验一次，编译成功，10 项通过 7 项。受阻重开和各席独立发令通过，另有两项回放资源核对和一项集火断言失败。下一步待处理这两处问题，特许已用完。整局、双入口及实机验证须另获授权，保留 #152 原有缺口。训练尚未启动。
+[新版基准 AI 独立接管观战](baseline-takeover.md)（父票 [#172](https://github.com/QzKING2023/RTS_Demo/issues/172)）已在本地 `codex/atlas-baseline-takeover` 修复回放核账和无武器侦察车错误集火。受测提交 `75f5ed7` 的 10 项受管短测全部通过，覆盖上次三项失败、各席独立发令、同矿申请和受阻重开。计时特许已结束，待设计者核对受控结果。整局、双入口及实机验证须另获授权，保留 #152 原有缺口。训练尚未启动。
 
 ## 从一场对局看交付顺序
 
