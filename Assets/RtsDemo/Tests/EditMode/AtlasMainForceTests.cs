@@ -55,7 +55,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void ScoutFindsMineAndTwoTanksRallyBeforeAdvancingAndHittingItsGuard()
+        public void ScoutSpotsMineGuardAndTwoTanksRallyBeforeAttacking()
         {
             using var game = MineApproach();
             var ledger = new AtlasSettlementObserver();

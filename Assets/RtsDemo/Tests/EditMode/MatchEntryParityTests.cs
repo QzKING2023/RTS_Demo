@@ -121,6 +121,7 @@ namespace RtsDemo.Tests
             using var game = new SpectatorEntryFixture(draft);
             var manager = game.Manager;
             var oldMatch = game.Match;
+            var publicMines = draft.BuildMap().MassDeposits.ToArray();
             using var units = manager.CreateEntityQuery(typeof(SimId), typeof(UnitIdentity));
             using var originals = units.ToEntityArray(Allocator.Temp);
             Assert.That(game.TryRematch(oldMatch), Is.False, "尚未结算时不能重开。");
@@ -143,7 +144,7 @@ namespace RtsDemo.Tests
             uint producer = manager.GetComponentData<SimId>(survivor).Value;
             manager.GetBuffer<WorkOrder>(oldMatch).Add(new WorkOrder
             {
-                Id = 900, SeatIndex = 4, ProducerId = producer, Kind = WorkKind.Production, UnitId = 106
+                Id = 900, ExitBlocked = true, SeatIndex = 4, ProducerId = producer, Kind = WorkKind.Production, UnitId = 106
             });
             manager.GetBuffer<AtlasRelocationCommand>(oldMatch).Add(new AtlasRelocationCommand
             {
@@ -172,6 +173,10 @@ namespace RtsDemo.Tests
             Assert.That(launch.Elevations.SeabedY, Is.EqualTo(-12));
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             Assert.That(maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value.Elevations.SeabedY, Is.EqualTo(-12));
+            var reopened = new List<Unity.Mathematics.int2>();
+            var blueprint = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+            IntelQuery.CollectDeposits(ref blueprint.Value, reopened);
+            CollectionAssert.AreEqual(publicMines, reopened);
             Assert.That(manager.HasComponent<LargeMatchMacroConfig>(match), Is.False);
             Assert.That(manager.GetComponentData<AtlasOpeningPolicy>(match).Version, Is.EqualTo(AtlasOpeningVersion.Encounters));
             CollectionAssert.AreEqual(new byte[] { 0, 4 }, manager.GetBuffer<AiControlledSeat>(match)

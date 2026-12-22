@@ -42,11 +42,13 @@ namespace RtsDemo.Map
     {
         public readonly int2 Cell;
         public readonly MassZoneKind Zone;
+        public readonly int Cluster;
 
-        public CompetitiveDepositSpec(int2 cell, MassZoneKind zone)
+        public CompetitiveDepositSpec(int2 cell, MassZoneKind zone, int cluster = 0)
         {
             Cell = cell;
             Zone = zone;
+            Cluster = cluster;
         }
     }
 
@@ -91,26 +93,27 @@ namespace RtsDemo.Map
             var massCoords = new int2[deposits.Length];
             for (int i = 0; i < deposits.Length; i++)
                 massCoords[i] = deposits[i].Cell;
-            // Each starting cluster is authored as three consecutive mirrored pairs.
-            // Only the deposit bounds are public, independently of seats and their anchors.
-            var regions = new List<SpawnRegion>();
-            int index = 0;
+            // 矿群编号仅用于地图编排。对外只提供范围，不关联队伍或实际出生位置。
+            var groups = new SortedDictionary<int, List<int2>>();
             foreach (var deposit in deposits)
             {
                 if (deposit.Zone != MassZoneKind.Spawn) continue;
-                if (index % 6 < 2)
-                    regions.Add(new SpawnRegion { Min = deposit.Cell, Max = deposit.Cell });
-                else
-                {
-                    int slot = regions.Count - 2 + index % 2;
-                    var bounds = regions[slot];
-                    bounds.Min = math.min(bounds.Min, deposit.Cell);
-                    bounds.Max = math.max(bounds.Max, deposit.Cell);
-                    regions[slot] = bounds;
-                }
-                index++;
+                if (!groups.TryGetValue(deposit.Cluster, out var group))
+                    groups.Add(deposit.Cluster, group = new List<int2>());
+                group.Add(deposit.Cell);
             }
-            if (index % 6 != 0) throw new InvalidOperationException("Incomplete starting deposit cluster.");
+            var regions = new List<SpawnRegion>();
+            foreach (var group in groups.Values)
+            {
+                if (group.Count != 3) throw new InvalidOperationException("Incomplete starting deposit cluster.");
+                var bounds = new SpawnRegion { Min = group[0], Max = group[0] };
+                foreach (var cell in group)
+                {
+                    bounds.Min = math.min(bounds.Min, cell);
+                    bounds.Max = math.max(bounds.Max, cell);
+                }
+                regions.Add(bounds);
+            }
             var map = new MapBlueprint(Size, 4f, elevations, Symmetry, cells, massCoords, regions.ToArray());
             var errors = MapValidator.Validate(map);
             if (errors.Count > 0)
@@ -262,12 +265,12 @@ namespace RtsDemo.Map
             },
             new[]
             {
-                new CompetitiveDepositSpec(new int2(11, 22), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(72, 37), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(11, 32), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(72, 27), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(18, 27), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(65, 32), MassZoneKind.Spawn),
+                new CompetitiveDepositSpec(new int2(11, 22), MassZoneKind.Spawn, 1),
+                new CompetitiveDepositSpec(new int2(72, 37), MassZoneKind.Spawn, 2),
+                new CompetitiveDepositSpec(new int2(11, 32), MassZoneKind.Spawn, 1),
+                new CompetitiveDepositSpec(new int2(72, 27), MassZoneKind.Spawn, 2),
+                new CompetitiveDepositSpec(new int2(18, 27), MassZoneKind.Spawn, 1),
+                new CompetitiveDepositSpec(new int2(65, 32), MassZoneKind.Spawn, 2),
                 new CompetitiveDepositSpec(new int2(11, 8), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(72, 51), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(13, 45), MassZoneKind.Expansion),
@@ -374,18 +377,18 @@ namespace RtsDemo.Map
             },
             new[]
             {
-                new CompetitiveDepositSpec(new int2(11, 52), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(92, 52), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(11, 62), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(92, 62), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(20, 57), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(83, 57), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(11, 14), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(92, 14), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(11, 24), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(92, 24), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(20, 19), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(83, 19), MassZoneKind.Spawn),
+                new CompetitiveDepositSpec(new int2(11, 52), MassZoneKind.Spawn, 3),
+                new CompetitiveDepositSpec(new int2(92, 52), MassZoneKind.Spawn, 4),
+                new CompetitiveDepositSpec(new int2(11, 62), MassZoneKind.Spawn, 3),
+                new CompetitiveDepositSpec(new int2(92, 62), MassZoneKind.Spawn, 4),
+                new CompetitiveDepositSpec(new int2(20, 57), MassZoneKind.Spawn, 3),
+                new CompetitiveDepositSpec(new int2(83, 57), MassZoneKind.Spawn, 4),
+                new CompetitiveDepositSpec(new int2(11, 14), MassZoneKind.Spawn, 5),
+                new CompetitiveDepositSpec(new int2(92, 14), MassZoneKind.Spawn, 6),
+                new CompetitiveDepositSpec(new int2(11, 24), MassZoneKind.Spawn, 5),
+                new CompetitiveDepositSpec(new int2(92, 24), MassZoneKind.Spawn, 6),
+                new CompetitiveDepositSpec(new int2(20, 19), MassZoneKind.Spawn, 5),
+                new CompetitiveDepositSpec(new int2(83, 19), MassZoneKind.Spawn, 6),
                 new CompetitiveDepositSpec(new int2(14, 71), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(89, 71), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(31, 65), MassZoneKind.Expansion),
@@ -517,24 +520,24 @@ namespace RtsDemo.Map
             },
             new[]
             {
-                new CompetitiveDepositSpec(new int2(12, 68), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(111, 21), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(12, 78), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(111, 11), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(21, 73), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(102, 16), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(24, 38), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(99, 51), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(24, 46), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(99, 43), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(34, 42), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(89, 47), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(12, 11), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(111, 78), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(12, 21), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(111, 68), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(21, 16), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(102, 73), MassZoneKind.Spawn),
+                new CompetitiveDepositSpec(new int2(12, 68), MassZoneKind.Spawn, 7),
+                new CompetitiveDepositSpec(new int2(111, 21), MassZoneKind.Spawn, 8),
+                new CompetitiveDepositSpec(new int2(12, 78), MassZoneKind.Spawn, 7),
+                new CompetitiveDepositSpec(new int2(111, 11), MassZoneKind.Spawn, 8),
+                new CompetitiveDepositSpec(new int2(21, 73), MassZoneKind.Spawn, 7),
+                new CompetitiveDepositSpec(new int2(102, 16), MassZoneKind.Spawn, 8),
+                new CompetitiveDepositSpec(new int2(24, 38), MassZoneKind.Spawn, 9),
+                new CompetitiveDepositSpec(new int2(99, 51), MassZoneKind.Spawn, 10),
+                new CompetitiveDepositSpec(new int2(24, 46), MassZoneKind.Spawn, 9),
+                new CompetitiveDepositSpec(new int2(99, 43), MassZoneKind.Spawn, 10),
+                new CompetitiveDepositSpec(new int2(34, 42), MassZoneKind.Spawn, 9),
+                new CompetitiveDepositSpec(new int2(89, 47), MassZoneKind.Spawn, 10),
+                new CompetitiveDepositSpec(new int2(12, 11), MassZoneKind.Spawn, 11),
+                new CompetitiveDepositSpec(new int2(111, 78), MassZoneKind.Spawn, 12),
+                new CompetitiveDepositSpec(new int2(12, 21), MassZoneKind.Spawn, 11),
+                new CompetitiveDepositSpec(new int2(111, 68), MassZoneKind.Spawn, 12),
+                new CompetitiveDepositSpec(new int2(21, 16), MassZoneKind.Spawn, 11),
+                new CompetitiveDepositSpec(new int2(102, 73), MassZoneKind.Spawn, 12),
                 new CompetitiveDepositSpec(new int2(31, 70), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(92, 19), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(35, 84), MassZoneKind.Expansion),
@@ -691,30 +694,30 @@ namespace RtsDemo.Map
             },
             new[]
             {
-                new CompetitiveDepositSpec(new int2(25, 69), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(118, 34), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(29, 74), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(114, 29), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(35, 68), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(108, 35), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(41, 44), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(102, 59), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(41, 52), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(102, 51), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(51, 48), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(92, 55), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(19, 39), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(124, 64), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(19, 49), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(124, 54), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(27, 44), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(116, 59), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(22, 23), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(121, 80), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(27, 17), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(116, 86), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(33, 23), MassZoneKind.Spawn),
-                new CompetitiveDepositSpec(new int2(110, 80), MassZoneKind.Spawn),
+                new CompetitiveDepositSpec(new int2(25, 69), MassZoneKind.Spawn, 13),
+                new CompetitiveDepositSpec(new int2(118, 34), MassZoneKind.Spawn, 14),
+                new CompetitiveDepositSpec(new int2(29, 74), MassZoneKind.Spawn, 13),
+                new CompetitiveDepositSpec(new int2(114, 29), MassZoneKind.Spawn, 14),
+                new CompetitiveDepositSpec(new int2(35, 68), MassZoneKind.Spawn, 13),
+                new CompetitiveDepositSpec(new int2(108, 35), MassZoneKind.Spawn, 14),
+                new CompetitiveDepositSpec(new int2(41, 44), MassZoneKind.Spawn, 15),
+                new CompetitiveDepositSpec(new int2(102, 59), MassZoneKind.Spawn, 16),
+                new CompetitiveDepositSpec(new int2(41, 52), MassZoneKind.Spawn, 15),
+                new CompetitiveDepositSpec(new int2(102, 51), MassZoneKind.Spawn, 16),
+                new CompetitiveDepositSpec(new int2(51, 48), MassZoneKind.Spawn, 15),
+                new CompetitiveDepositSpec(new int2(92, 55), MassZoneKind.Spawn, 16),
+                new CompetitiveDepositSpec(new int2(19, 39), MassZoneKind.Spawn, 17),
+                new CompetitiveDepositSpec(new int2(124, 64), MassZoneKind.Spawn, 18),
+                new CompetitiveDepositSpec(new int2(19, 49), MassZoneKind.Spawn, 17),
+                new CompetitiveDepositSpec(new int2(124, 54), MassZoneKind.Spawn, 18),
+                new CompetitiveDepositSpec(new int2(27, 44), MassZoneKind.Spawn, 17),
+                new CompetitiveDepositSpec(new int2(116, 59), MassZoneKind.Spawn, 18),
+                new CompetitiveDepositSpec(new int2(22, 23), MassZoneKind.Spawn, 19),
+                new CompetitiveDepositSpec(new int2(121, 80), MassZoneKind.Spawn, 20),
+                new CompetitiveDepositSpec(new int2(27, 17), MassZoneKind.Spawn, 19),
+                new CompetitiveDepositSpec(new int2(116, 86), MassZoneKind.Spawn, 20),
+                new CompetitiveDepositSpec(new int2(33, 23), MassZoneKind.Spawn, 19),
+                new CompetitiveDepositSpec(new int2(110, 80), MassZoneKind.Spawn, 20),
                 new CompetitiveDepositSpec(new int2(14, 44), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(129, 59), MassZoneKind.Expansion),
                 new CompetitiveDepositSpec(new int2(17, 32), MassZoneKind.Expansion),

@@ -139,9 +139,9 @@ namespace RtsDemo.Tests
                 {
                     using var world = new CombatTestWorld(new[] {
                         CombatTestWorld.Funded(0, 28, 7, 101),
-                        CombatTestWorld.Funded(4, 10, 7, 101, 107)
+                        occupied ? CombatTestWorld.Funded(4, 10, 7, 101, 107) : CombatTestWorld.Funded(4, 10, 7, 101)
                     }, 40, 16, deposits: deposits);
-                    if (occupied) world.Place(world.Units.Last(), 14, 30);
+                    if (occupied) Assert.That(world.Pose(world.Units.Length - 1).Position, Is.EqualTo(Center(remote)));
                     Assert.That(world.Manager.GetComponentData<TeamIntel>(world.Units.Last()).Team0.Mask,
                         Is.EqualTo(IntelMask.None));
                     return CheckMineMarkers(world, renderer, near, remote);
@@ -264,6 +264,34 @@ namespace RtsDemo.Tests
             w.Ai.Registry.Register(observer);
             w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
             return w;
+        }
+
+        [Test]
+        public void AlliedPlanDoesNotReserveRemoteMineForOtherSeats()
+        {
+            AiDoctrineEvent[] Decide(bool planned)
+            {
+                var mine = new int2(3, 7);
+                using var w = new CombatTestWorld(new[] {
+                    CombatTestWorld.Funded(0, 9, 7, 101, 106, 109, 109, 109),
+                    CombatTestWorld.Funded(1, 22, 7, 101, 106),
+                    CombatTestWorld.Funded(4, 34, 7, 101)
+                }, 40, 16, deposits: new[] { mine });
+                w.Place(w.Units[1], 30, 30);
+                w.EnableAi(42, 0);
+                var observer = new SiteObserver { Travel = true };
+                w.Ai.Registry.Register(observer);
+                w.Manager.AddComponentData(w.Match, new AtlasOpeningPolicy { Version = AtlasOpeningVersion.Reinforcements });
+                if (planned)
+                    w.Orders.Add(new WorkOrder { Id = 50, SeatIndex = 1, ProducerId = 7,
+                        Kind = WorkKind.Construction, UnitId = 107, Position = Center(mine), Status = WorkStatus.Active });
+                w.Ai.Update();
+                Assert.That(observer.Candidate, Is.EqualTo(mine));
+                Assert.That(observer.MineFits, Is.True);
+                Assert.That(w.Events.Any(e => e.ActorSimId == 2 && e.Objective == AiObjectiveKind.Contest));
+                return w.Events;
+            }
+            CollectionAssert.AreEqual(Decide(false), Decide(true));
         }
 
         [Test]
