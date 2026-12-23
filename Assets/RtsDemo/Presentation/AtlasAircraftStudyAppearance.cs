@@ -45,7 +45,6 @@ namespace RtsDemo.Presentation
             if (motion.Battlefield)
             {
                 Powered = !motion.Offline;
-                Landing = 0;
                 if (Indicator) Indicator.enabled = Powered;
                 BattlePose(motion);
                 return;
@@ -83,6 +82,7 @@ namespace RtsDemo.Presentation
         private void BattlePose(UnitMotion motion)
         {
             parts ??= Array.ConvertAll(Gestures, g => g.Part.name);
+            Landing = motion.TransportLanding;
             var emitters = Muzzles.Length != 0 ? Muzzles : Releases;
             int tube = motion.ShotNumber == 0 ? 0 : (int)((motion.ShotNumber - 1) % (uint)Mathf.Max(1, emitters.Length));
             EffectOrigin = emitters.Length == 0 ? null : emitters[tube];
@@ -119,9 +119,13 @@ namespace RtsDemo.Presentation
                         {
                             Curve.Swing => bank,
                             Curve.Spin => Powered ? Mathf.Repeat(motion.Time / 2, 1) : 0,
+                            Curve.Vector => thrust,
                             Curve.Open => Mathf.Clamp01(motion.Fire * 2),
                             Curve.Drop => motion.Fire,
-                            // 运输机舱门、吊具和炮艇火箭舱均不随战斗时间自动动作。
+                            Curve.Shutter => Transfers.Length > 0 ? motion.BayShutter : 0,
+                            Curve.Transfer => Transfers.Length > 0 ? motion.BayTransfer : 0,
+                            Curve.Lower => Transfers.Length > 0 ? motion.BayLower : 0,
+                            // 炮艇火箭舱等非运输舱位部件不随战斗时间自动动作。
                             _ => 0
                         };
                         break;
