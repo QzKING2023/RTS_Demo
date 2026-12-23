@@ -148,6 +148,53 @@ namespace RtsDemo.AI
             });
         }
 
+        internal void RequestTransport(FriendlyUnit transport, AtlasTransportCommandKind kind, float2 targetPosition,
+            uint passengerSimId = 0, bool allowRelocate = false, bool append = false)
+        {
+            if (!CanAssign(transport) || kind == AtlasTransportCommandKind.None) return;
+            var commands = c.Manager.GetBuffer<AtlasTransportCommand>(c.Match);
+            commands.Add(new AtlasTransportCommand
+            {
+                SeatIndex = transport.Seat,
+                TransportSimId = transport.Id,
+                Kind = kind,
+                TargetPosition = targetPosition,
+                PassengerSimId = passengerSimId,
+                AllowRelocate = allowRelocate,
+                Append = append,
+                Sequence = commands.Length
+            });
+        }
+
+        internal void RequestCarrierDock(FriendlyUnit carrier, uint aircraftSimId)
+        {
+            if (!CanAssign(carrier) || aircraftSimId == 0) return;
+            var commands = c.Manager.GetBuffer<AtlasCarrierCommand>(c.Match);
+            commands.Add(new AtlasCarrierCommand
+            {
+                SeatIndex = carrier.Seat,
+                CarrierSimId = carrier.Id,
+                AircraftSimId = aircraftSimId,
+                Kind = AtlasCarrierCommandKind.RequestDock,
+                Sequence = commands.Length
+            });
+        }
+
+        internal void RequestStrategic(FriendlyUnit actor, AtlasStrategicCommandKind kind,
+            float2 targetPosition = default)
+        {
+            if (!CanAssign(actor) || kind == AtlasStrategicCommandKind.None) return;
+            var commands = c.Manager.GetBuffer<AtlasStrategicCommand>(c.Match);
+            commands.Add(new AtlasStrategicCommand
+            {
+                SeatIndex = actor.Seat,
+                ActorSimId = actor.Id,
+                Kind = kind,
+                TargetPosition = targetPosition,
+                Sequence = commands.Length
+            });
+        }
+
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;

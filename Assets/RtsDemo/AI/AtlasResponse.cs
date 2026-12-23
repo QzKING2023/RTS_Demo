@@ -207,7 +207,7 @@ namespace RtsDemo.AI
             {
                 if (unit.Seat != worker.Seat || unit.Health <= 0) continue;
                 ushort id = unit.Definition.Identity.UnitId;
-                if (id is >= 145 and <= 161 or 166 or 167)
+                if (id is >= 145 and <= 167)
                 {
                     if (!unit.IsSite && !c.Manager.GetComponentData<AtlasBuilding>(unit.Entity).IsDeployed) continue;
                     defenses.Add((id, unit.Pose.Position));
@@ -227,15 +227,20 @@ namespace RtsDemo.AI
                 if (order.SeatIndex != worker.Seat || order.Kind != WorkKind.Construction ||
                     order.Status > WorkStatus.Paused) continue;
                 colossus |= order.UnitId == 122 && order.Status == WorkStatus.Active;
-                if (order.SiteId == 0 && order.UnitId is >= 145 and <= 161 or 166 or 167)
+                if (order.SiteId == 0 && order.UnitId is >= 145 and <= 167)
                     defenses.Add((order.UnitId, order.Position));
             }
 
             bool distant = false;
+            bool missileThreat = false;
             var zones = new List<(ushort first, float2 point)>();
             foreach (var contact in c.Observation.Contacts)
             {
-                if ((contact.Echo.Mask & IntelMask.Optical) == 0 || contact.Structure || contact.Health <= 0) continue;
+                if ((contact.Echo.Mask & IntelMask.Optical) == 0 || contact.Health <= 0) continue;
+                ushort enemyId = contact.Optical.Identity.UnitId;
+                missileThreat |= AtlasStrategicRules.IsMissileSilo(enemyId) ||
+                    AtlasStrategicRules.IsNuclearSubmarine(enemyId);
+                if (contact.Structure) continue;
                 ushort first = contact.Domain switch
                 {
                     CombatDomain.Air => 148,
@@ -275,6 +280,28 @@ namespace RtsDemo.AI
                     !Has(c, 160) && Build(160, here, reach, 12)) return true;
             }
 
+            if (strategic && tier >= TechTier.T2 &&
+                (missileThreat || advanced && e.ActiveExtractors >= 4 && e.MassGeneration >= 24))
+            {
+                int antiMissiles = 0;
+                foreach (var item in defenses)
+                    if (item.id is 164 or 165) antiMissiles++;
+                foreach (var anchor in anchors)
+                {
+                    if (antiMissiles >= 2) break;
+                    ushort id = anchor.Definition.Identity.UnitId;
+                    if (id != 175 && (id != 108 || c.Factory(anchor).BaseTier < TechTier.T2)) continue;
+                    var point = anchor.Pose.Position;
+                    if (defenses.Exists(d => d.id is 164 or 165 &&
+                        math.distancesq(d.position, point) <=
+                            AtlasStrategicRules.DefenseRadiusOf(d.id) * AtlasStrategicRules.DefenseRadiusOf(d.id)))
+                        continue;
+                    if (tier >= TechTier.T3 && e.MassGeneration >= 36 && e.EnergyGeneration >= 180 &&
+                        Build(165, point, AtlasStrategicRules.StrategicDefenseRadius, 24)) return true;
+                    if (Build(164, point, AtlasStrategicRules.TacticalDefenseRadius, 12)) return true;
+                }
+            }
+
             bool reactive = zones.Count > 0 && e.ActiveExtractors >= 2;
             if (tier >= TechTier.T2 && (reactive || strategic && (advanced || proactive)))
             {
@@ -294,6 +321,15 @@ namespace RtsDemo.AI
                     if (e.MassGeneration >= 14 && !defenses.Exists(d => d.id == 166) &&
                         Build(166, point, 12, 12)) return true;
                 }
+            }
+            if (strategic && tier >= TechTier.T2 && advanced &&
+                e.ActiveExtractors >= 4 && e.MassGeneration >= 28 && e.EnergyGeneration >= 140 &&
+                !defenses.Exists(d => d.id is 162 or 163))
+            {
+                float reach = worker.Definition.Economy.WorkRange;
+                if (tier >= TechTier.T3 && e.MassGeneration >= 48 && e.EnergyGeneration >= 240 &&
+                    Build(163, here, reach, 24)) return true;
+                if (Build(162, here, reach, 12)) return true;
             }
             if (zones.Count == 0 && distant && CounterSite(154, here, 2)) return true;
             return proactive && e.ActiveExtractors >= 2 && anchors.Count > 0 &&
