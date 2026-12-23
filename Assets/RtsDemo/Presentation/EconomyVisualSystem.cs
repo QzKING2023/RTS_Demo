@@ -82,7 +82,7 @@ namespace RtsDemo.Presentation
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             visible.Clear();
-            foreach (var (id,owner,pose,hp,entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitSeatTeam>,RefRO<UnitPose>,RefRO<Health>>().WithEntityAccess())
+            foreach (var (id,owner,pose,hp,entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitSeatTeam>,RefRO<UnitPose>,RefRO<Health>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 bool node = connections.TryGetComponent(entity,out var connection);
                 if (!node && !endpoints.Contains(id.ValueRO.Value)) continue;
@@ -185,7 +185,7 @@ namespace RtsDemo.Presentation
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(true);
 
             foreach (var (id, owner, pose, hp, state, entity) in SystemAPI.Query<RefRO<SimId>,
-                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<MotherMassState>>().WithEntityAccess())
+                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<MotherMassState>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 if (hp.ValueRO.Current <= 0 || !EconomyVisualSystem.Identified(team, owner.ValueRO.TeamIndex, entity, intel))
                     continue;
@@ -215,7 +215,7 @@ namespace RtsDemo.Presentation
             }
 
             foreach (var (id, owner, pose, hp, binding, entity) in SystemAPI.Query<RefRO<SimId>,
-                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<SiphonCystState>>().WithEntityAccess())
+                RefRO<UnitSeatTeam>, RefRO<UnitPose>, RefRO<Health>, RefRO<SiphonCystState>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 uint parent = binding.ValueRO.ParentMotherId;
                 if (hp.ValueRO.Current <= 0 || !mothers.TryGetValue(parent, out var mother) ||
@@ -262,7 +262,7 @@ namespace RtsDemo.Presentation
                 Meshes = SystemAPI.GetComponentLookup<MaterialMeshInfo>()
             };
             foreach (var (pose, owner, identity, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
-                RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithEntityAccess())
+                RefRO<UnitSeatTeam>, RefRO<UnitIdentity>, RefRO<EconomyVisualLinks>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 bool showEconomy = !display.CleanView && (team < 0 || team == owner.ValueRO.TeamIndex);
                 var position = pose.ValueRO.Center;
@@ -295,7 +295,7 @@ namespace RtsDemo.Presentation
 
             var fittings = SystemAPI.GetComponentLookup<FactoryAppearanceState>();
             foreach (var (pose, owner, factory, links, entity) in SystemAPI.Query<RefRO<UnitPose>,
-                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithEntityAccess())
+                RefRO<UnitSeatTeam>, RefRO<UniversalFactoryState>, RefRO<UniversalFactoryVisualLinks>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 bool showProduction = team < 0 || team == owner.ValueRO.TeamIndex;
                 // A detailed factory switches to its symbol by projected size, like the other authored bodies.

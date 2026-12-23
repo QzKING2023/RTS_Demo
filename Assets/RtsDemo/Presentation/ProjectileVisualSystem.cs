@@ -167,7 +167,7 @@ namespace RtsDemo.Presentation
                 sensors.Clear();
                 maxRange = 0;
                 var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
-                foreach (var (owner,id,pose,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<UnitPose>,RefRO<Health>>())
+                foreach (var (owner,id,pose,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<UnitPose>,RefRO<Health>>().WithNone<EmbarkedState>())
                 {
                     if (owner.ValueRO.TeamIndex != team || hp.ValueRO.Current <= 0) continue;
                     var def = catalog.Value.GetByIndex(id.ValueRO.CatalogIndex);

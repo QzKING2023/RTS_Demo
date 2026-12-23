@@ -295,6 +295,7 @@ namespace RtsDemo.Presentation
             }
             using var schedule = StageDiagnostics.Measure(Stage.PresentationSchedule);
             bool live = SystemAPI.TryGetSingleton<MatchState>(out var match);
+            state.Dependency = new HideEmbarkedLayers { writer = writer }.ScheduleParallel(state.Dependency);
             state.Dependency = new UpdateLayers
             {
                 sampleMotion = live && SystemAPI.HasSingleton<IntelObserverSingleton>(), tick = match.Tick, time = SystemAPI.Time.ElapsedTime,
@@ -304,7 +305,25 @@ namespace RtsDemo.Presentation
             }.ScheduleParallel(state.Dependency);
         }
 
-        [BurstCompile]
+        [BurstCompile, WithAll(typeof(EmbarkedState))]
+        private partial struct HideEmbarkedLayers : IJobEntity
+        {
+            public LayerWriter writer;
+
+            private void Execute(in UnitLayerLinks links)
+            {
+                writer.Apply(links.ShadowEntity, default, default);
+                writer.Apply(links.ChassisEntity, default, default);
+                if (links.TurretEntity != Entity.Null) writer.Apply(links.TurretEntity, default, default);
+                writer.Apply(links.IconEntity, default, default);
+                writer.Apply(links.RadarSquare, default, default);
+                writer.Apply(links.RadarHeading, default, default);
+                writer.Apply(links.SonarDiamond, default, default);
+                writer.Apply(links.SonarRings, default, default);
+            }
+        }
+
+        [BurstCompile, WithNone(typeof(EmbarkedState))]
         private partial struct UpdateLayers : IJobEntity
         {
             public BlobAssetReference<UnitCatalogBlob> catalog;

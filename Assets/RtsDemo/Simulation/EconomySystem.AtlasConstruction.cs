@@ -69,9 +69,14 @@ namespace RtsDemo.Simulation
                 }
                 var target = participants[index];
                 var identity = target.Definition.Identity;
-                // 未完工建筑不能单独维修，飞机的降落与航母维修另有规则。
+                // 每刻复查停稳状态和实际地形，起飞后保留此前修复的生命值。
+                bool aircraft = identity.Domain == CombatDomain.Air && !identity.IsStructure;
                 if (target.Building.IsSite || identity.Faction != Faction.Atlas ||
-                    identity.Domain == CombatDomain.Air && !identity.IsStructure)
+                    aircraft && (!AtlasContainerRules.IsAirTransport(identity.UnitId) ||
+                        !frame.TransportLandings.TryGetComponent(target.Entity, out var landing) ||
+                        !landing.ReadyForGroundRepair ||
+                        !MapQuery.TryGetElevationTier(ref map, (int2)math.floor(target.Pose.Position / map.CellSize), out var tier) ||
+                        tier < ElevationTier.Plains))
                 {
                     order.Status = WorkStatus.Canceled;
                     return false;

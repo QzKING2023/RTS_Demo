@@ -139,7 +139,11 @@ namespace RtsDemo.Simulation
             if (previousHp <= 0 || source.TeamIndex == body.Owner.TeamIndex) return;
             bool confirmed = SeenBy(body, source);
             SeatLedger.RecordDamage(ledger, source.SeatIndex, math.min(previousHp, damage), confirmed);
-            if (body.Hp <= 0) SeatLedger.RecordKill(ledger, source.SeatIndex, body.Def, confirmed);
+            if (body.Hp <= 0)
+            {
+                body.FatalSourceSeat = source.SeatIndex;
+                SeatLedger.RecordKill(ledger, source.SeatIndex, body.Def, confirmed);
+            }
         }
 
         internal static void ResolveDeaths(NativeList<Body> bodies, DynamicBuffer<SeatState> seats,

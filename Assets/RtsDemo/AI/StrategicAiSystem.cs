@@ -64,7 +64,7 @@ namespace RtsDemo.AI
             Registry.Register(new LatticeFactionDoctrine(), c => new LatticeFactionDoctrine.Budget(c));
             Registry.Register(new AmalgamFactionDoctrine(), c => new AmalgamFactionDoctrine.Budget(c));
             Registry.Register(new AtlasFactionDoctrine(), c => new AtlasFactionDoctrine.Budget(c));
-            live=GetEntityQuery(typeof(UnitSeatTeam),typeof(TeamIntel),typeof(Health));
+            live=GetEntityQuery(typeof(UnitSeatTeam),typeof(TeamIntel),typeof(Health),ComponentType.Exclude<EmbarkedState>());
             wrecks=GetEntityQuery(typeof(Wreckage),typeof(UnitPose));
         }
         protected override void OnUpdate()
@@ -105,7 +105,7 @@ namespace RtsDemo.AI
             if(large && assaultTick==0 && state.Tick%15==0)
             {
                 var counts=new FixedList64Bytes<int> { Length=8 };
-                foreach(var (owner,identity,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<Health>>())
+                foreach(var (owner,identity,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<Health>>().WithNone<EmbarkedState>())
                     if(!identity.ValueRO.IsStructure && hp.ValueRO.Current>0) counts[owner.ValueRO.SeatIndex]++;
                 bool ready=true;
                 int total=0;
@@ -367,7 +367,10 @@ namespace RtsDemo.AI
                     else if(identity.IsUniversalFactory)
                         o.FactoryTier=(TechTier)math.max((int)o.FactoryTier,(int)row.FactoryTier);
                     else if(SeatBudget.IsCombat(u.Definition))
-                    { o.RoleCounts[(int)identity.Role]++; o.CombatCount++; }
+                    {
+                        if ((int)identity.Role < o.RoleCounts.Length) o.RoleCounts[(int)identity.Role]++;
+                        o.CombatCount++;
+                    }
                 }
                 var consumer = row.HasConsumer && powerChanges.TryGetValue(entity, out var updated) ? updated : row.Consumer;
                 var sight = new IntelQuery.SurfaceSight(u.Definition, u.Pose.Center, u.IsSite,

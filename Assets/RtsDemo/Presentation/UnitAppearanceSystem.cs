@@ -22,7 +22,8 @@ namespace RtsDemo.Presentation
         internal bool CanIdentify(Entity unit)
         {
             if (!SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer)) return false;
-            return Observation.Allows(Observation.Teams(EntityManager, unit), observer.TeamIndex);
+            return !EntityManager.HasComponent<EmbarkedState>(unit) &&
+                Observation.Allows(Observation.Teams(EntityManager, unit), observer.TeamIndex);
         }
 
         internal event Action Observed;
@@ -37,8 +38,10 @@ namespace RtsDemo.Presentation
             var state = SystemAPI.GetComponent<MatchState>(match);
             int team = SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex;
             double time = SystemAPI.Time.ElapsedTime;
+            foreach (var sample in SystemAPI.Query<RefRW<UnitPoseSamples>>().WithAll<EmbarkedState>())
+                sample.ValueRW = new UnitPoseSamples { Continuity = sample.ValueRO.Continuity + 1 };
             foreach (var (samples, pose, yaw, owner, intel) in SystemAPI.Query<RefRW<UnitPoseSamples>, RefRO<UnitPose>,
-                         RefRO<UnitTurretYaw>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithAll<UnitLayerLinks>())
+                         RefRO<UnitTurretYaw>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithAll<UnitLayerLinks>().WithNone<EmbarkedState>())
             {
                 int teams = Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO);
                 samples.ValueRW.Observe(state.Tick, time, team, teams, pose.ValueRO, yaw.ValueRO);
@@ -103,6 +106,11 @@ namespace RtsDemo.Presentation
 
             public void Observe(EntityManager manager, uint tick, int team)
             {
+                if (manager.HasComponent<EmbarkedState>(Unit))
+                {
+                    Release();
+                    return;
+                }
                 if (!manager.Exists(Chassis))
                 {
                     if (!manager.HasComponent<Wreckage>(Unit) ||
@@ -370,7 +378,7 @@ namespace RtsDemo.Presentation
             if (rounds.Length > 0 || beams.Length > 0)
             {
                 sources.Clear();
-                foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithEntityAccess())
+                foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithNone<EmbarkedState>().WithEntityAccess())
                     sources.Add(id.ValueRO.Value, (entity, Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO)));
             }
             if (observedTick != tick)

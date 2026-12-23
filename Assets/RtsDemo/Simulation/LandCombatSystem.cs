@@ -111,6 +111,8 @@ namespace RtsDemo.Simulation
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
             match.Tick++;
+            if (SystemAPI.TryGetSingletonBuffer<AtlasHandoverCommand>(out var transfers) && transfers.Length > 0)
+                ApplyHandovers(ref state, transfers, match.Tick);
             var blueprint = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
             ref var map = ref blueprint.Value;
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
@@ -135,11 +137,11 @@ namespace RtsDemo.Simulation
             var intel = SystemAPI.GetComponentLookup<TeamIntel>(false);
             float maxRange = 0;
             bool hasMother = false, hasDepartures = false;
-            foreach (var (id, identity, hp, entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitIdentity>,RefRO<Health>>().WithEntityAccess())
+            foreach (var (id, identity, hp, entity) in SystemAPI.Query<RefRO<SimId>,RefRO<UnitIdentity>,RefRO<Health>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 var b = new Body
                 {
-                    Id = id.ValueRO.Value, Entity = entity, Hp = hp.ValueRO.Current,
+                    Id = id.ValueRO.Value, Entity = entity, Hp = hp.ValueRO.Current, FatalSourceSeat = byte.MaxValue,
                     Def = catalog.Value.GetByIndex(identity.ValueRO.CatalogIndex),
                     Pose = poses[entity], Owner = owners[entity],
                     Order = orders[entity], Weapon = weapons[entity],
@@ -527,6 +529,7 @@ namespace RtsDemo.Simulation
             }
             if (hasEconomy) EconomySystem.RefreshAtlasStorage(bodies, seats, economies);
             SystemAPI.SetSingleton(match);
+            SystemAPI.TryGetSingletonBuffer<AtlasCollateralLoss>(out var collateral);
             if (SystemAPI.TryGetSingletonBuffer<BattlefieldLoss>(out var losses)) losses.Clear();
             for (int i = 0; i < existingBodyCount; i++)
             {
@@ -557,7 +560,13 @@ namespace RtsDemo.Simulation
                     if (work.IsCreated && b.Def.Identity.Faction == Faction.Atlas &&
                         b.Def.Identity.IsStructure && !b.ClearedByElimination)
                         MatchResolution.CancelAtlasWork(b, seats, work);
+                    if (state.EntityManager.HasBuffer<EmbarkedPassenger>(b.Entity))
+                        LosePassengers(ref state, ref ecb, b, ref map, ref catalog.Value, match.Tick, ledger, losses, collateral);
                     MatchResolution.Convert(ref ecb,b,ledger);
+                    if (AtlasContainerRules.IsAirTransport(b.Def.Identity.UnitId))
+                        ecb.RemoveComponent<AtlasTransportLandingState>(b.Entity);
+                    if (b.Def.Identity.UnitId is 162 or 163) ecb.RemoveComponent<AtlasMissileSiloState>(b.Entity);
+                    if (b.Def.Identity.UnitId == 120) ecb.RemoveComponent<AtlasSubmarineStrategicState>(b.Entity);
                     if (buildings.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasBuilding>(b.Entity);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
@@ -582,27 +591,7 @@ namespace RtsDemo.Simulation
                         DestroyLayer(ref state, ref ecb, links.PercentGlyph);
                         ecb.RemoveComponent<UniversalFactoryVisualLinks>(b.Entity);
                     }
-                    if (SystemAPI.HasComponent<EconomyVisualLinks>(b.Entity))
-                    {
-                        var links = SystemAPI.GetComponent<EconomyVisualLinks>(b.Entity);
-                        DestroyLayer(ref state,ref ecb,links.Dome);
-                        DestroyLayer(ref state,ref ecb,links.Alarm);
-                        DestroyLayer(ref state,ref ecb,links.Badge);
-                        ecb.RemoveComponent<EconomyVisualLinks>(b.Entity);
-                    }
-                    if (SystemAPI.HasComponent<UnitLayerLinks>(b.Entity))
-                    {
-                        var links = SystemAPI.GetComponent<UnitLayerLinks>(b.Entity);
-                        DestroyLayer(ref state,ref ecb,links.ShadowEntity);
-                        DestroyLayer(ref state,ref ecb,links.ChassisEntity);
-                        DestroyLayer(ref state,ref ecb,links.TurretEntity);
-                        DestroyLayer(ref state,ref ecb,links.IconEntity);
-                        DestroyLayer(ref state,ref ecb,links.RadarSquare);
-                        DestroyLayer(ref state,ref ecb,links.RadarHeading);
-                        DestroyLayer(ref state,ref ecb,links.SonarRings);
-                        DestroyLayer(ref state,ref ecb,links.SonarDiamond);
-                        ecb.RemoveComponent<UnitLayerLinks>(b.Entity);
-                    }
+                    RemoveLayers(ref state, ref ecb, b.Entity);
                     continue;
                 }
                 intel[b.Entity] = b.Intel;
@@ -614,6 +603,31 @@ namespace RtsDemo.Simulation
             if (!ecb.IsEmpty) ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
+        private static void RemoveLayers(ref SystemState state, ref EntityCommandBuffer ecb, Entity entity)
+        {
+            if (state.EntityManager.HasComponent<EconomyVisualLinks>(entity))
+            {
+                var links = state.EntityManager.GetComponentData<EconomyVisualLinks>(entity);
+                DestroyLayer(ref state,ref ecb,links.Dome);
+                DestroyLayer(ref state,ref ecb,links.Alarm);
+                DestroyLayer(ref state,ref ecb,links.Badge);
+                ecb.RemoveComponent<EconomyVisualLinks>(entity);
+            }
+            if (state.EntityManager.HasComponent<UnitLayerLinks>(entity))
+            {
+                var links = state.EntityManager.GetComponentData<UnitLayerLinks>(entity);
+                DestroyLayer(ref state,ref ecb,links.ShadowEntity);
+                DestroyLayer(ref state,ref ecb,links.ChassisEntity);
+                DestroyLayer(ref state,ref ecb,links.TurretEntity);
+                DestroyLayer(ref state,ref ecb,links.IconEntity);
+                DestroyLayer(ref state,ref ecb,links.RadarSquare);
+                DestroyLayer(ref state,ref ecb,links.RadarHeading);
+                DestroyLayer(ref state,ref ecb,links.SonarRings);
+                DestroyLayer(ref state,ref ecb,links.SonarDiamond);
+                ecb.RemoveComponent<UnitLayerLinks>(entity);
+            }
+        }
+
         private static void DestroyLayer(ref SystemState state,ref EntityCommandBuffer ecb,Entity layer)
         {
             if (layer != Entity.Null && state.EntityManager.Exists(layer)) ecb.DestroyEntity(layer);

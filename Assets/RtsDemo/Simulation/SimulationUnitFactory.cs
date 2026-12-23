@@ -39,6 +39,14 @@ namespace RtsDemo.Simulation
         internal static void AddCapabilities(EntityCommandBuffer commands, Entity unit, in UnitDefinitionBlob definition,
             FactoryModuleKind initialModule, bool pendingSupply)
         {
+            if (definition.Identity.Faction == Faction.Atlas)
+            {
+                var host = AtlasContainerRules.HostKindOf(definition.Identity);
+                if (host != EmbarkHostKind.None) commands.AddBuffer<EmbarkedPassenger>(unit);
+                if (host == EmbarkHostKind.AirTransport) commands.AddComponent(unit, new AtlasTransportLandingState());
+                if (definition.Identity.UnitId is 162 or 163) commands.AddComponent(unit, new AtlasMissileSiloState());
+                if (definition.Identity.UnitId == 120) commands.AddComponent(unit, new AtlasSubmarineStrategicState());
+            }
             var kind = definition.Identity.NodeKind;
             if (kind != LatticeNodeKind.None)
                 commands.AddComponent(unit, new LatticeConnection { Hops = kind == LatticeNodeKind.Prime ||

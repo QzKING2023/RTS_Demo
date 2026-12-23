@@ -18,7 +18,7 @@ namespace RtsDemo.Presentation
         {
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
-            using var query = manager.CreateEntityQuery(typeof(UnitLayerLinks), typeof(SimId));
+            using var query = manager.CreateEntityQuery(typeof(UnitLayerLinks), typeof(SimId), ComponentType.Exclude<EmbarkedState>());
             using var units = query.ToEntityArray(Allocator.Temp);
             var appearances = manager.World.GetExistingSystemManaged<UnitAppearanceSystem>();
             var best = Entity.Null;

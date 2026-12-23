@@ -25,6 +25,7 @@ namespace RtsDemo.Simulation
         public bool CoreLossResolved;
         public bool Detonated;
         public bool ClearedByElimination;
+        public byte FatalSourceSeat;
         public AtlasBuilding Building;
         public FactoryEgress Egress;
         public int ExitGroup;
