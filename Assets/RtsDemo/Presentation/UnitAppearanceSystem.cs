@@ -71,6 +71,7 @@ namespace RtsDemo.Presentation
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
             private uint observedLaunchTick, observedTransferTick;
+            private uint observedStrategicLaunchTick, observedStrategicInterceptTick;
             private float bayPhase, carrierArmPhase;
             private AtlasAircraftStudyAppearance deckAircraft;
             private ushort deckAircraftId;
@@ -254,6 +255,27 @@ namespace RtsDemo.Presentation
                     motion.CarrierDeckActivity = (byte)deck.Activity;
                     motion.CarrierRunwayProgress = math.saturate(deck.RunwayProgress);
                 }
+                if (AtlasStrategicRules.HasStrategicAperture(Prefab.UnitId) &&
+                    manager.HasComponent<AtlasStrategicApertureState>(Unit))
+                {
+                    var aperture = manager.GetComponentData<AtlasStrategicApertureState>(Unit);
+                    bool wantOpen;
+                    if (AtlasStrategicRules.IsMissileDefense(Prefab.UnitId))
+                    {
+                        if (adjacent && aperture.LastInterceptTick == tick && tick != 0)
+                            observedStrategicInterceptTick = tick;
+                        wantOpen = observedStrategicInterceptTick != 0 && tick >= observedStrategicInterceptTick &&
+                            tick - observedStrategicInterceptTick <= 12;
+                    }
+                    else
+                    {
+                        if (adjacent && aperture.LastLaunchTick == tick && tick != 0)
+                            observedStrategicLaunchTick = tick;
+                        wantOpen = observedStrategicLaunchTick != 0 && tick >= observedStrategicLaunchTick &&
+                            tick - observedStrategicLaunchTick <= 24;
+                    }
+                    motion.StrategicAperture = math.saturate(previous.StrategicAperture + (wantOpen ? .34f : -.17f));
+                }
                 health = hp;
                 nextFire = weapon.NextFireTick;
                 motion.Battlefield = true;
@@ -354,6 +376,12 @@ namespace RtsDemo.Presentation
                         motion.CarrierRunwayProgress >= previous.CarrierRunwayProgress)
                         frame.CarrierRunwayProgress = math.lerp(previous.CarrierRunwayProgress, motion.CarrierRunwayProgress, t);
                 }
+                if (AtlasStrategicRules.HasStrategicAperture(Prefab.UnitId))
+                {
+                    bool opening = previous.StrategicAperture == 0 && motion.StrategicAperture > 0;
+                    if (!opening)
+                        frame.StrategicAperture = math.lerp(previous.StrategicAperture, motion.StrategicAperture, t);
+                }
                 for (int i = 0; i < frame.Additional.Length && i < previous.Additional.Length; ++i)
                 {
                     var mount = frame.Additional[i];
@@ -402,6 +430,8 @@ namespace RtsDemo.Presentation
                 nextFire = 0;
                 observedLaunchTick = 0;
                 observedTransferTick = 0;
+                observedStrategicLaunchTick = 0;
+                observedStrategicInterceptTick = 0;
                 bayPhase = 0;
                 carrierArmPhase = 0;
                 motion = previous = default;
@@ -693,6 +723,7 @@ namespace RtsDemo.Presentation
                     pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
                 var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
                 motion.Offline = !powered;
+                if (!powered && model is AtlasStrategicAppearance) motion.StrategicAperture = 0;
                 motion.RadarPaused = consumer.RadarPaused;
                 motion.ShieldActive = model is AtlasStrategicAppearance &&
                     EntityManager.HasComponent<EnergyShield>(binding.Unit) &&
