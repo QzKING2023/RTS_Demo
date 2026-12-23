@@ -192,7 +192,7 @@ def environment(profile, mode, folder):
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
                 "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT",
                 "RTS_CANAL_VALIDATION", "RTS_DIVERSITY_OUT", "RTS_DIVERSITY_SEEDS", "RTS_DIVERSITY_BASELINE_SEEDS",
-                "RTS_DIVERSITY_LIMIT"):
+                "RTS_DIVERSITY_LIMIT", "RTS_DIVERSITY_SWAP_SEEDS"):
         env.pop(key, None)
     if mode == "PlayMode" and profile != "focus":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))
@@ -202,6 +202,9 @@ def environment(profile, mode, folder):
         env["RTS_ATLAS_PROBE"] = str(folder)
     elif profile == "diversity":
         env["RTS_DIVERSITY_OUT"] = str(folder)
+        for key in ("RTS_DIVERSITY_SEEDS", "RTS_DIVERSITY_BASELINE_SEEDS", "RTS_DIVERSITY_SWAP_SEEDS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     return env
 
 

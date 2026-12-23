@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import ai_checks as checks
+import ai_diversity_report
 import ai_probe
 import ai_trial
 
@@ -263,3 +264,77 @@ end,300,False,-1
         self.assertEqual(report["seats"][1]["first_loss"], {"108": 99})
         self.assertIsNone(report["seats"][1]["waves"])
         self.assertEqual(report["seats"][1]["damage"], 0)
+
+
+class SymmetryReportTest(unittest.TestCase):
+    @staticmethod
+    def game(seed, winner, profiles, reverse=False):
+        return dict(LaunchSeed=seed, WinningTeam=winner, DurationSeconds=511.83,
+                    TimedOut=winner == -1, Seats=[
+                        dict(TeamIndex=i, SeatIndex=4 * (1-i if reverse else i), SpawnSide=i,
+                             Macro=dict(Archetype=profiles[i], FirstMineTick=120 + i,
+                                        FirstFactoryTick=1035, FirstDamageTick=0 if i else 3500))
+                        for i in (1, 0)])
+
+    def report(self, archive):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "symmetry.json").write_text(json.dumps(archive), encoding="utf-8")
+            summary = ai_diversity_report.generate_report(root)
+            return summary["symmetry"], (root / "diversity-report.md").read_text(encoding="utf-8")
+
+    def test_legacy_pair(self):
+        result, text = self.report(dict(Version=2, Records=[
+            self.game(17, 0, (2, 4)), self.game(17, 0, (4, 2))]))
+        self.assertEqual(result["pair"][0]["winner_profile"], "Aggro")
+        self.assertEqual(result["pairs"]["跨风格"]["seat"], 1)
+        self.assertIn("无法区分席位序与出生点", text)
+        self.assertIn("| 511.8 | -1 | 0 | — |", text)
+
+    def test_matrix_keeps_profiles_seats_and_spawns_separate(self):
+        cases, records = [], []
+        for case, profiles, winners in (
+                ("TechAggro", (4, 2), (1, -1)), ("AggroTech", (2, 4), (0, 0)),
+                ("Standard", (1, 1), (0, 0)), ("Aggro", (2, 2), (1, 1)),
+                ("Seeded", (1, 1), (0, 1)), ("SeededSwap", (1, 1), (1, 1)),
+                ("ReverseSpawn", (1, 1), (1, 1))):
+            for seed, winner in zip((17, 19), winners):
+                cases.append(case)
+                records.append(self.game(seed, winner, profiles, case == "ReverseSpawn"))
+        result, text = self.report(dict(Version=3, Cases=cases, Records=records))
+        self.assertEqual(result["totals"]["全部"], dict(matches=14, finished=13, seat0=7, alpha=5))
+        self.assertEqual(result["pairs"]["标准档交换出生点"]["seat0"], 2)
+        self.assertEqual(result["pairs"]["五轴配置"]["style"], 1)
+        self.assertEqual(result["pairs"]["五轴配置"]["seat4"], 1)
+        self.assertEqual(result["pairs"]["跨风格"]["excluded"], 1)
+        self.assertIn("结果混合", text)
+        self.assertIn("原席位4（Standard）", text)
+        self.assertIn("超时", text)
+        self.assertIn("1/2（50.0%）", text)
+
+    def test_spawn_and_style_follow_different_factors(self):
+        result, text = self.report(dict(Cases=["Standard", "ReverseSpawn", "AggroTech", "TechAggro"],
+            Records=[self.game(17, 1, (1, 1)), self.game(17, 1, (1, 1), True),
+                     self.game(17, 0, (2, 4)), self.game(17, 1, (4, 2))]))
+        self.assertEqual(result["pairs"]["标准档交换出生点"]["spawn"], 1)
+        self.assertIn("风格主导。", text)
+        self.assertIn("跟随同一出生点", text)
+
+    def test_unresolved_and_incomplete_pairs(self):
+        result, text = self.report(dict(Records=[
+            self.game(17, -1, (2, 4)), self.game(17, -1, (4, 2)), self.game(19, 0, (2, 4))]))
+        self.assertEqual(result["pairs"]["跨风格"]["excluded"], 2)
+        self.assertIn("无法归因", text)
+
+    def test_mislabeled_or_duplicated_legs_are_rejected(self):
+        game = self.game(17, 0, (2, 4))
+        for cases in (["AggroTech", "TechAggro"], ["AggroTech", "AggroTech"], ["AggroTech"]):
+            with self.subTest(cases=cases), self.assertRaises(ValueError):
+                self.report(dict(Cases=cases, Records=[game, game]))
+
+    def test_diversity_environment(self):
+        keys = dict(RTS_DIVERSITY_SEEDS="0", RTS_DIVERSITY_BASELINE_SEEDS="0", RTS_DIVERSITY_SWAP_SEEDS="17..22")
+        with patch.dict(os.environ, keys):
+            env = checks.environment("diversity", "EditMode", Path("out"))
+            self.assertEqual({key: env[key] for key in keys}, keys)
+            self.assertFalse(keys.keys() & checks.environment("focus", "EditMode", Path("out")).keys())

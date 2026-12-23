@@ -396,38 +396,165 @@ def analyze_group(name, records):
     }
 
 
-def analyze_symmetry(records):
-    if len(records) < 2:
+SWAP_CASES = {
+    "AggroTech": "跨风格", "TechAggro": "跨风格",
+    "Standard": "标准档镜像", "Aggro": "进攻档镜像",
+    "Seeded": "五轴配置", "SeededSwap": "五轴配置",
+    "ReverseSpawn": "标准档交换出生点",
+}
+
+
+def analyze_symmetry(records, cases=None):
+    if not records:
         return None
-    first, second = records[0], records[1]
+    if cases is not None and len(cases) != len(records):
+        raise ValueError("换位标签数与场次数不一致")
+    fixed = {("Aggro", "Tech"): "AggroTech", ("Tech", "Aggro"): "TechAggro",
+             ("Standard", "Standard"): "Standard", ("Aggro", "Aggro"): "Aggro"}
+    by_seed = {}
+    rows = []
+    for index, rec in enumerate(records):
+        seed = rec["LaunchSeed"]
+        sample = by_seed.setdefault(seed, {})
+        teams = sorted(rec["Seats"], key=lambda seat: seat["TeamIndex"])
+        macros = [seat_macro(s) for s in teams]
+        profiles = [ARCHETYPE_NAMES[m["Archetype"]] for m in macros]
+        # 旧账本只有固定档，依据双方实际原型配对。
+        inferred = fixed.get(tuple(profiles))
+        case = inferred if cases is None else cases[index]
+        if case not in SWAP_CASES or case in sample:
+            raise ValueError(f"种子 {seed} 的换位标签无效或重复 {case}")
+        if case not in ("Seeded", "SeededSwap") and inferred != ("Standard" if case == "ReverseSpawn" else case):
+            raise ValueError(f"种子 {seed} 的固定档与标签 {case} 不一致")
+        seats = [seat.get("SeatIndex", seat["TeamIndex"] * 4) for seat in teams]
+        if ([s["TeamIndex"] for s in teams] != [0, 1] or
+                seats != ([4, 0] if case == "ReverseSpawn" else [0, 4]) or
+                any(s.get("SpawnSide", i) != i for i, s in enumerate(teams))):
+            raise ValueError(f"种子 {seed} 的席位或出生点不符合对照设计")
+        if case in ("Seeded", "SeededSwap"):
+            sources = [4, 0] if case == "SeededSwap" else [0, 4]
+            profiles = [f"原席位{source}（{name}）" for source, name in zip(sources, profiles)]
+        timed_out = bool(rec.get("TimedOut"))
+        winner = -1 if timed_out else rec.get("WinningTeam", -1)
+        if winner not in (-1, 0, 1):
+            raise ValueError(f"种子 {seed} 的胜方无效")
+        deltas = []
+        for field in ("FirstMineTick", "FirstFactoryTick", "FirstDamageTick"):
+            a, b = (m.get(field, 0) for m in macros)
+            deltas.append(a - b if a and b else None)
+        item = dict(seed=seed, case=case, alpha_seat=seats[0], bravo_seat=seats[1],
+                    alpha_profile=profiles[0], bravo_profile=profiles[1], winner_team=winner,
+                    winner_seat=seats[winner] if winner >= 0 else -1,
+                    winner_profile=profiles[winner] if winner >= 0 else "Unresolved",
+                    duration_seconds=round(rec.get("DurationSeconds", 0), 1),
+                    timed_out=timed_out, delta_ticks=deltas)
+        sample[case] = item
+        rows.append(item)
 
-    def describe(rec):
-        by_team = {}
-        for seat in rec.get("Seats", []):
-            m = seat_macro(seat)
-            by_team[seat.get("TeamIndex", 0)] = ARCHETYPE_NAMES.get(m.get("Archetype", 0), str(m.get("Archetype", 0)))
-        winner = rec.get("WinningTeam", -1)
-        return {
-            "seed": rec.get("LaunchSeed", 0),
-            "alpha_profile": by_team.get(0, "?"),
-            "bravo_profile": by_team.get(1, "?"),
-            "winner_team": winner,
-            "winner_profile": by_team.get(winner, "Unresolved"),
-            "duration_seconds": round(float(rec.get("DurationSeconds", 0.0)), 1),
-            "timed_out": bool(rec.get("TimedOut", False)),
-        }
+    def wins(items):
+        return dict(matches=len(items), finished=sum(r["winner_team"] >= 0 for r in items),
+                    seat0=sum(r["winner_seat"] == 0 for r in items),
+                    alpha=sum(r["winner_team"] == 0 for r in items))
 
-    a, b = describe(first), describe(second)
-    if a["timed_out"] or b["timed_out"]:
-        verdict = "配对对局中存在超时未决，无法判断阵营或出生位偏置。"
-    elif a["winner_profile"] == b["winner_profile"] and a["winner_team"] != b["winner_team"]:
-        verdict = f"胜方随风格档互换而翻转（均为 {a['winner_profile']} 获胜），未见固定出生位偏置。"
-    elif a["winner_team"] == b["winner_team"]:
-        side = "甲队" if a["winner_team"] == 0 else "乙队"
-        verdict = f"互换风格档后仍由{side}连胜，存在地图或席位顺序系统性偏置，建议作为高优先级专项排查。"
+    totals = {"全部": wins(rows)}
+    for label in dict.fromkeys(SWAP_CASES.values()):
+        group = [r for r in rows if SWAP_CASES[r["case"]] == label]
+        if group:
+            totals[label] = wins(group)
+
+    pairs = {}
+    for left, right in (("AggroTech", "TechAggro"), ("Seeded", "SeededSwap"), ("Standard", "ReverseSpawn")):
+        counts = Counter(dict.fromkeys(("complete", "excluded", "seat", "seat0", "seat4",
+                                        "style", "left", "right", "spawn", "alpha", "bravo"), 0))
+        for seed, sample in by_seed.items():
+            a, b = sample.get(left), sample.get(right)
+            if not a and not b:
+                continue
+            if not a or not b or min(a["winner_team"], b["winner_team"]) < 0:
+                counts["excluded"] += 1
+                continue
+            if (a["alpha_profile"], a["bravo_profile"]) != (b["bravo_profile"], b["alpha_profile"]):
+                raise ValueError(f"种子 {seed} 的 {left} 与 {right} 未互换配置")
+            counts["complete"] += 1
+            if a["winner_seat"] == b["winner_seat"]:
+                counts["seat"] += 1
+                counts["seat0" if a["winner_seat"] == 0 else "seat4"] += 1
+            elif right == "ReverseSpawn":
+                counts["spawn"] += 1
+                counts["alpha" if a["winner_team"] == 0 else "bravo"] += 1
+            else:
+                counts["style"] += 1
+                counts["left" if a["winner_team"] == 0 else "right"] += 1
+        if counts["complete"] or counts["excluded"]:
+            pairs[SWAP_CASES[right]] = counts
+
+    styles = pairs.get("跨风格", Counter()) + pairs.get("五轴配置", Counter())
+    spawn = pairs.get("标准档交换出生点", Counter())
+    if not styles["complete"]:
+        verdict = "没有完整决胜的风格换位配对，无法归因。"
+    elif styles["style"] == styles["complete"]:
+        verdict = "风格主导。所有完整风格配对的胜方都随配置换位。"
+    elif max(styles["seat0"], styles["seat4"]) == styles["complete"]:
+        seat = 0 if styles["seat0"] else 4
+        verdict = f"完整风格配对均由席位 {seat} 连胜，提示出生位或席位序偏置。"
     else:
-        verdict = "两局互有胜负且随对局展开分化，未呈单边锁定。"
-    return {"pair": [a, b], "verdict": verdict}
+        verdict = "结果混合。完整风格配对未一致指向同一席位或风格主导。"
+    if spawn["complete"]:
+        if max(spawn["seat0"], spawn["seat4"]) == spawn["complete"]:
+            verdict += "标准档交换出生点后，胜方始终跟随同一席位，优先排查席位序与实体编号。"
+        elif max(spawn["alpha"], spawn["bravo"]) == spawn["complete"]:
+            verdict += "标准档交换出生点后，胜方始终跟随同一出生点及队伍，优先排查空间方向与队伍规则。"
+        else:
+            verdict += "标准档交换出生点的结果混合。"
+    else:
+        verdict += "缺少完整的出生点对照，无法区分席位序与出生点。"
+    return dict(pair=rows, totals=totals, pairs=pairs, verdict=verdict)
+
+
+def symmetry_markdown(sym):
+    def rate(k, n):
+        return f"{k}/{n}（{k/n:.1%}）" if n else "—"
+
+    lines = ["## 配对换位对称性消融", "", sym["verdict"], "",
+             "固定档可能重复同一轨迹。比例只描述本批样本，不能当作独立试验的因果贡献。", "",
+             "### 席位与出生点胜率", "",
+             "| 对照 | 未决 | 席位 0 | 席位 4 | 甲队西岸 | 乙队东岸 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for name, g in sym["totals"].items():
+        n, a, s = g["finished"], g["alpha"], g["seat0"]
+        lines.append(f"| {name} | {g['matches']-n} | {rate(s,n)} | {rate(n-s,n)} | {rate(a,n)} | {rate(n-a,n)} |")
+    lines += ["", "### 同一种子两局的胜方归属", "",
+              "仅计两局均决胜的配对。五轴配置按抽取它的原席位区分，即使原型相同也分别统计。", "",
+              "| 对照 | 未完整决胜 | 席位主导 | 风格主导 | 出生点主导 | 跟随风格或出生点的配对数 |",
+              "| --- | ---: | ---: | ---: | ---: | --- |"]
+    for name, g in sym["pairs"].items():
+        n = g["complete"]
+        reverse = name == "标准档交换出生点"
+        style = "—" if reverse else rate(g["style"], n)
+        spawn = rate(g["spawn"], n) if reverse else "—"
+        if reverse:
+            detail = f"甲队 {g['alpha']}，乙队 {g['bravo']}"
+        else:
+            a, b = ("Aggro", "Tech") if name == "跨风格" else ("原席位 0", "原席位 4")
+            detail = f"{a} {g['left']}，{b} {g['right']}"
+        lines.append(f"| {name} | {g['excluded']} | {rate(g['seat'],n)} | {style} | {spawn} | {detail} |")
+    lines += ["", "### 各种子的对局明细", "",
+              "时间差按甲队减乙队计算，单位为模拟刻（每秒 30 刻）。负数表示甲队更早，缺少事件记为 —。"
+              "首矿按首笔有效采矿建筑订单计，首厂按首座通用母厂完工计，首交火按首次造成伤害计。", "",
+              "| 种子 | 对照 | 甲队（席位） | 乙队（席位） | 胜方 | 胜方风格 | 时长（秒） | 首矿差 | 首厂差 | 首交火差 |",
+              "| ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |"]
+    for r in sorted(sym["pair"], key=lambda row: row["seed"]):
+        winner = "超时" if r["timed_out"] else {0: "甲队", 1: "乙队", -1: "未决"}[r["winner_team"]]
+        profile = r["winner_profile"] if r["winner_team"] >= 0 else "—"
+        delta = " | ".join(str(v) if v is not None else "—" for v in r["delta_ticks"])
+        lines.append(f"| {r['seed']} | {SWAP_CASES[r['case']]} | {r['alpha_profile']}（{r['alpha_seat']}） | "
+                     f"{r['bravo_profile']}（{r['bravo_seat']}） | {winner} | {profile} | {r['duration_seconds']} | {delta} |")
+    return lines + [""]
+
+
+def read_symmetry(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    return analyze_symmetry(data["Records"], data.get("Cases"))
 
 
 def render_markdown(summary):
@@ -521,19 +648,7 @@ def render_markdown(summary):
 
     sym = summary.get("symmetry")
     if sym:
-        lines.append("## 配对换位对称性消融")
-        lines.append("")
-        lines.append("| 场次 | 种子 | 甲队风格 | 乙队风格 | 胜方队伍 | 胜方风格 | 时长（秒） |")
-        lines.append("| --- | ---: | --- | --- | --- | --- | ---: |")
-        for i, item in enumerate(sym["pair"], start=1):
-            team_name = "甲队" if item["winner_team"] == 0 else "乙队" if item["winner_team"] == 1 else "未决"
-            lines.append(
-                f"| 第 {i} 局 | {item['seed']} | {item['alpha_profile']} | {item['bravo_profile']} "
-                f"| {team_name} | {item['winner_profile']} | {item['duration_seconds']} |"
-            )
-        lines.append("")
-        lines.append(f"**结论**：{sym['verdict']}")
-        lines.append("")
+        lines.extend(symmetry_markdown(sym))
 
     det = summary.get("determinism")
     if det is not None:
@@ -563,13 +678,13 @@ def generate_report(folder: Path):
             if path.name in ("run.json", "symmetry.json", "determinism.json", "diversity-summary.json"):
                 continue
             groups.append(analyze_group(path.stem, load_records(path)))
-    if not groups:
-        raise ValueError(f"目录下未找到可分析的批量账本 JSON：{folder}")
 
     symmetry = None
     sym_path = folder / "symmetry.json"
     if sym_path.is_file():
-        symmetry = analyze_symmetry(load_records(sym_path))
+        symmetry = read_symmetry(sym_path)
+    if not groups and not symmetry:
+        raise ValueError(f"目录下未找到可分析的批量账本 JSON：{folder}")
 
     determinism = None
     det_path = folder / "determinism.json"
@@ -594,8 +709,11 @@ def main():
     if target.is_file():
         out = (args.out or target.parent).resolve()
         out.mkdir(parents=True, exist_ok=True)
-        group = analyze_group(target.stem, load_records(target))
-        summary = {"groups": [group], "symmetry": None, "determinism": None}
+        if target.name == "symmetry.json":
+            summary = {"groups": [], "symmetry": read_symmetry(target), "determinism": None}
+        else:
+            group = analyze_group(target.stem, load_records(target))
+            summary = {"groups": [group], "symmetry": None, "determinism": None}
         (out / "diversity-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
         (out / "diversity-report.md").write_text(render_markdown(summary), encoding="utf-8")
         print(f"已生成报告：{out / 'diversity-report.md'}")

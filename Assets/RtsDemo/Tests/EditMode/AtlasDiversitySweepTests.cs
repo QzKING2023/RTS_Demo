@@ -19,8 +19,9 @@ namespace RtsDemo.Tests
         [Serializable]
         sealed class PairArchive
         {
-            public int Version = 2;
-            public BatchMatchRecord[] Records = new BatchMatchRecord[2];
+            public int Version;
+            public List<BatchMatchRecord> Records = new();
+            public List<string> Cases = new();
         }
 
         static MatchLaunchConfig Duel(AtlasProfileMode mode)
@@ -320,20 +321,67 @@ namespace RtsDemo.Tests
             }
         }
 
+        // 每次用独立的对局世界。观察阶段不消费风格，预算与决策开始前同步替换上下文和缓存。
+        internal static void SwapProfiles(EntityManager manager, Entity match,
+            Dictionary<byte, AtlasSeatProfile> applied)
+        {
+            uint seed = manager.GetComponentData<StrategicAiSeed>(match).Value;
+            var ai = manager.World.GetExistingSystemManaged<StrategicAiSystem>();
+            ai.Registry.Register(new AtlasFactionDoctrine(), context =>
+            {
+                byte seat = context.Seat.SeatIndex;
+                if (!applied.TryGetValue(seat, out var profile))
+                {
+                    profile = AtlasSeatProfile.Resolve(seed, (byte)(seat ^ 4));
+                    applied.Add(seat, profile);
+                }
+                context.AtlasProfile = profile;
+                context.Observation.Influence.AtlasProfile = profile;
+                return new AtlasFactionDoctrine.Budget(context);
+            });
+        }
+
+        static List<uint> SwapSeeds(string input)
+        {
+            var seeds = new List<uint>();
+            foreach (string token in input.Split(','))
+            {
+                string[] ends = token.Split(new[] { ".." }, StringSplitOptions.None);
+                uint start = uint.Parse(ends[0]);
+                uint end = uint.Parse(ends[ends.Length - 1]);
+                if (ends.Length > 2 || end < start || end - start >= 8 || seeds.Count + (end - start) >= 8)
+                    throw new ArgumentException("换位专项请指定 1 至 8 个不同种子，例如 17..22。");
+                for (uint seed = start; ; seed++)
+                {
+                    if (seeds.Contains(seed)) throw new ArgumentException($"重复种子 {seed}");
+                    seeds.Add(seed);
+                    if (seed == end) break;
+                }
+            }
+            return seeds;
+        }
+
         [Test, Timeout(1500000)]
         public void RunDiversitySweep()
         {
             string folder = Environment.GetEnvironmentVariable("RTS_DIVERSITY_OUT");
             if (string.IsNullOrEmpty(folder)) return;
             uint limit = uint.Parse(Environment.GetEnvironmentVariable("RTS_DIVERSITY_LIMIT") ?? "36000");
-            int seeded = int.Parse(Environment.GetEnvironmentVariable("RTS_DIVERSITY_SEEDS") ?? "16");
-            int baseline = int.Parse(Environment.GetEnvironmentVariable("RTS_DIVERSITY_BASELINE_SEEDS") ?? "8");
+            string input = Environment.GetEnvironmentVariable("RTS_DIVERSITY_SWAP_SEEDS");
+            bool matrix = !string.IsNullOrWhiteSpace(input);
+            int seeded = int.Parse(Environment.GetEnvironmentVariable("RTS_DIVERSITY_SEEDS") ?? (matrix ? "0" : "16"));
+            int baseline = int.Parse(Environment.GetEnvironmentVariable("RTS_DIVERSITY_BASELINE_SEEDS") ?? (matrix ? "0" : "8"));
+            var seeds = SwapSeeds(matrix ? input : "17");
+            Assert.That(limit, Is.Positive);
+            Assert.That(seeded, Is.GreaterThanOrEqualTo(0));
+            Assert.That(baseline, Is.GreaterThanOrEqualTo(0));
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             Assert.That(catalog, Is.Not.Null);
             Directory.CreateDirectory(folder);
 
             void RunGroup(string file, AtlasProfileMode mode, int count)
             {
+                if (count == 0) return;
                 var request = new BatchMatchRequest(Duel(mode), count, BatchSeedStrategy.Incrementing, maxTicks: limit);
                 using var runner = BatchMatchRunner.Start(request, Path.Combine(folder, file), catalog);
                 Finish(runner);
@@ -341,25 +389,62 @@ namespace RtsDemo.Tests
 
             RunGroup("baseline.json", AtlasProfileMode.Standard, baseline);
             RunGroup("seeded.json", AtlasProfileMode.Seeded, seeded);
-            var pair = new PairArchive();
-            for (int i = 0; i < 2; i++)
+            var pair = new PairArchive { Version = matrix ? 3 : 2 };
+            void Run(uint seed, string label, AtlasProfileMode alpha, AtlasProfileMode bravo)
             {
-                var config = Duel(AtlasProfileMode.Seeded);
-                config.SetSeatProfileMode(0, i == 0 ? AtlasProfileMode.Aggro : AtlasProfileMode.Tech);
-                config.SetSeatProfileMode(4, i == 0 ? AtlasProfileMode.Tech : AtlasProfileMode.Aggro);
+                var config = MatchLaunchConfig.CreateAtlasDuel(seed);
+                config.SetSeatProfileMode(0, alpha);
+                config.SetSeatProfileMode(4, bravo);
+                if (label == "ReverseSpawn")
+                {
+                    config.SetSeatTeam(0, 1);
+                    config.SetSeatTeam(4, 0);
+                }
                 var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, maxTicks: limit);
                 string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
                 try
                 {
                     using var runner = BatchMatchRunner.Start(request, path, catalog);
+                    bool swap = label == "SeededSwap";
+                    var applied = new Dictionary<byte, AtlasSeatProfile>();
+                    if (swap) runner.MatchStarted += (manager, match) => SwapProfiles(manager, match, applied);
                     Finish(runner);
-                    pair.Records[i] = runner.Ledger.Records[0];
-                    pair.Records[i].Ordinal = i;
+                    var record = runner.Ledger.Records[0];
+                    if (swap)
+                    {
+                        // 观察器按原席位重新推导配置。只修正配置字段，保留实际行为与时间。
+                        Assert.That(applied.Count, Is.EqualTo(2));
+                        for (int i = 0; i < record.Seats.Length; i++)
+                        {
+                            ref var seat = ref record.Seats[i];
+                            var profile = applied[seat.SeatIndex];
+                            seat.Macro.Archetype = (byte)profile.Archetype;
+                            seat.Macro.LandT1Pattern = profile.LandT1Pattern;
+                            seat.Macro.LandT2Pattern = profile.LandT2Pattern;
+                            seat.Macro.SecondaryDomain = (byte)profile.SecondaryDomain;
+                            seat.Macro.ExtraFactoryMineLead = profile.ExtraFactoryMineLead;
+                            seat.Macro.TechHoldSeconds = profile.TechHoldSeconds;
+                        }
+                    }
+                    record.Ordinal = pair.Records.Count;
+                    pair.Records.Add(record);
+                    pair.Cases.Add(label);
                 }
                 finally
                 {
                     File.Delete(path);
                 }
+            }
+            foreach (uint seed in seeds)
+            {
+                Run(seed, "AggroTech", AtlasProfileMode.Aggro, AtlasProfileMode.Tech);
+                Run(seed, "TechAggro", AtlasProfileMode.Tech, AtlasProfileMode.Aggro);
+                if (!matrix) continue;
+                Run(seed, "Standard", AtlasProfileMode.Standard, AtlasProfileMode.Standard);
+                Run(seed, "Aggro", AtlasProfileMode.Aggro, AtlasProfileMode.Aggro);
+                Run(seed, "Seeded", AtlasProfileMode.Seeded, AtlasProfileMode.Seeded);
+                Run(seed, "SeededSwap", AtlasProfileMode.Seeded, AtlasProfileMode.Seeded);
+                Run(seed, "ReverseSpawn", AtlasProfileMode.Standard, AtlasProfileMode.Standard);
             }
             File.WriteAllText(Path.Combine(folder, "symmetry.json"), JsonUtility.ToJson(pair));
 
