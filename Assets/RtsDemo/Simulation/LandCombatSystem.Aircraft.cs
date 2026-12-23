@@ -23,7 +23,7 @@ namespace RtsDemo.Simulation
             var id = b.Def.Identity;
             if (b.LeavingFactory || id.Faction != Faction.Atlas || id.IsStructure ||
                 id.Domain == CombatDomain.Land || id.UnitId is 118 or 122) return false;
-            if (SteersIndependently(id.UnitId))
+            if (SteersIndependently(id.UnitId) && !b.Boarding)
             {
                 PlanVesselOrHover(ref map, index, b, profiles[id.CatalogIndex].Offset, traversal);
                 return true;
@@ -203,6 +203,18 @@ namespace RtsDemo.Simulation
             float2 forward = Forward(heading);
             float2 desired = forward;
             float2 rally = OrderPoint(b.Order, map.CellSize);
+            if (b.Boarding)
+            {
+                // 进场时由舰尾引导点逐步前移，允许减速对正，不越过目标后再盘旋。
+                float2 offset = rally - position;
+                float stepAngle = turnRate * ManeuverStep;
+                bodies.ElementAt(index).Pose.HeadingRadians = heading +
+                    math.clamp(HeadingError(heading, offset), -stepAngle, stepAngle);
+                if (math.lengthsq(offset) > 1e-10f)
+                    moves.Add(new MoveIntent { Index = index, Field = -1, Destination =
+                        position + math.normalizesafe(offset) * math.min(math.length(offset), speed * ManeuverStep) });
+                return;
+            }
             if (!b.Weapon.BreakingAway)
             {
                 bool canBomb = b.Def.Weapon.RequiresPass && !b.Def.Weapon.Waterborne;

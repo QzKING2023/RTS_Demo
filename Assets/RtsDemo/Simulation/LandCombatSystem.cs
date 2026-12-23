@@ -115,11 +115,14 @@ namespace RtsDemo.Simulation
             ref var map = ref blueprint.Value;
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
             using var instructions = new NativeHashMap<uint, TransportInstruction>(16, Allocator.Temp);
+            using var resumedPasses = new NativeHashSet<uint>(1, Allocator.Temp);
             if (SystemAPI.TryGetSingletonBuffer<AtlasHandoverCommand>(out var transfers))
             {
                 if (SystemAPI.TryGetSingletonBuffer<AtlasTransportCommand>(out var requests))
                     ProcessTransports(ref state, ref map, ref catalog.Value, requests, transfers, instructions, match.Tick);
-                if (transfers.Length > 0) ApplyHandovers(ref state, transfers, match.Tick);
+                if (SystemAPI.TryGetSingletonBuffer<AtlasCarrierCommand>(out var carrierCommands))
+                    ProcessCarriers(ref state, ref map, ref catalog.Value, carrierCommands, transfers, instructions, match.Tick);
+                if (transfers.Length > 0) ApplyHandovers(ref state, transfers, match.Tick, resumedPasses);
             }
             bodies.Clear();
             bool sorted=true;
@@ -443,7 +446,10 @@ namespace RtsDemo.Simulation
                     b.MovementRequested = true;
                     aim = Aim.None;
                 }
+                // 在舰位移不算轰炸机自行脱离。离舰下一刻才恢复距离判定。
+                bool preservePass = b.Weapon.BreakingAway && (b.Boarding || resumedPasses.Contains(b.Id));
                 StepWeaponState(ref b, match.Tick);
+                if (preservePass) b.Weapon.BreakingAway = true;
                 if (b.Def.Weapon.Mode == WeaponMode.Beam)
                 {
                     b.Weapon.TargetId = aim.Target < 0 ? 0 : bodies[aim.Target].Id;
