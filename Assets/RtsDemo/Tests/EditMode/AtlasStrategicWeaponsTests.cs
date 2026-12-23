@@ -149,7 +149,7 @@ namespace RtsDemo.Tests
             foreach (bool nuclear in new[] { false, true })
             {
                 using var w = Scenario(new ushort[] { 175, nuclear ? (ushort)163 : (ushort)162, 109 },
-                    new ushort[] { 175, 106, 143, 133, 104, 166 });
+                    new ushort[] { 175, 106, 143, 130, 104, 166 });
                 w.Place(w.Units[1], 22, 22);
                 var target = new float2(102, nuclear ? 74 : 22);
                 int victim = nuclear ? 5 : 4;

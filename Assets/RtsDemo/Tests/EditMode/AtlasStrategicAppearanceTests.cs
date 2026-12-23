@@ -7,12 +7,22 @@ using RtsDemo.Simulation;
 using RtsDemo.Tests.EditMode;
 using RtsDemo.Units;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace RtsDemo.Tests
 {
     public sealed class AtlasStrategicAppearanceTests
     {
+        private static MapBlueprint DeepSeaMap(int width, int height, int seabedStartY)
+        {
+            var cells = new MapCell[width * height];
+            for (int i = 0; i < cells.Length; i++)
+                cells[i] = new MapCell(i / width >= seabedStartY ? ElevationTier.Seabed : ElevationTier.Plains);
+            return new MapBlueprint(new int2(width, height), 4, MapElevations.Default, MapSymmetry.MirrorX,
+                cells, System.Array.Empty<int2>());
+        }
+
         private static Entity FindUnit(CombatTestWorld game, ushort unitId) =>
             game.Units.First(u => game.Manager.GetComponentData<UnitIdentity>(u).UnitId == unitId);
 
@@ -228,11 +238,14 @@ namespace RtsDemo.Tests
         [Test]
         public void NuclearSubmarineHatchOpensOnlyOnObservedStrategicLaunchAndNotOnTorpedoFire()
         {
-            using var game = new CombatTestWorld(new[]
+            using var game = new CombatTestWorld(DeepSeaMap(24, 16, 6), new MatchSetup
             {
-                CombatTestWorld.Funded(0, 2, 2, 175, 120),
-                CombatTestWorld.Funded(4, 20, 2, 175)
-            }, 24, 16, terrain: (_, y) => new MapCell(y >= 6 ? ElevationTier.Seabed : ElevationTier.Plains));
+                Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 2, 2, 175, 120),
+                    CombatTestWorld.Funded(4, 20, 2, 175)
+                }
+            });
             var sub = FindUnit(game, 120);
             game.Place(sub, 24, 40);
             var units = new[] { sub };
@@ -295,11 +308,14 @@ namespace RtsDemo.Tests
         [Test]
         public void EnemyViewClearsStrategicApertureHistoryOnSightLossAndNeverReplaysHiddenEvents()
         {
-            using var game = new CombatTestWorld(new[]
+            using var game = new CombatTestWorld(DeepSeaMap(36, 24, 14), new MatchSetup
             {
-                CombatTestWorld.Funded(0, 4, 4, 175, 162, 163, 164, 165, 120),
-                CombatTestWorld.Funded(4, 30, 4, 175)
-            }, 36, 24, terrain: (_, y) => new MapCell(y >= 14 ? ElevationTier.Seabed : ElevationTier.Plains));
+                Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 4, 4, 175, 162, 163, 164, 165, 120),
+                    CombatTestWorld.Funded(4, 30, 4, 175)
+                }
+            });
             var siloT2 = FindUnit(game, 162);
             var siloT3 = FindUnit(game, 163);
             var defT2 = FindUnit(game, 164);
