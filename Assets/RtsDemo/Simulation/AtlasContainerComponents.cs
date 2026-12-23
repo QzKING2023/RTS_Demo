@@ -84,6 +84,14 @@ namespace RtsDemo.Simulation
         public float ProductionProgress;
     }
 
+    // 巨像（122）对外可见的尾舱与装配机械运动状态；严禁包含订单号、型号、进度或队列信息。
+    public struct AtlasColossusBayState : IComponentData
+    {
+        public bool Assembling;
+        public bool BayOccupied;
+        public uint LastLaunchTick;
+    }
+
     public static class AtlasContainerRules
     {
         public static bool IsAirTransport(ushort unitId) => unitId is 129 or 133 or 139;

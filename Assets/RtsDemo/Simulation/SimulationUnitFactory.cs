@@ -46,6 +46,7 @@ namespace RtsDemo.Simulation
                 if (host == EmbarkHostKind.AirTransport) commands.AddComponent(unit, new AtlasTransportLandingState());
                 if (definition.Identity.UnitId is 162 or 163) commands.AddComponent(unit, new AtlasMissileSiloState());
                 if (definition.Identity.UnitId == 120) commands.AddComponent(unit, new AtlasSubmarineStrategicState());
+                if (definition.Identity.UnitId == 122) commands.AddComponent(unit, new AtlasColossusBayState());
             }
             var kind = definition.Identity.NodeKind;
             if (kind != LatticeNodeKind.None)
@@ -55,7 +56,8 @@ namespace RtsDemo.Simulation
                 commands.AddComponent(unit, new WarGateState { Tier = TechTier.T1 });
             var profile = definition.Economy;
             if (profile.BuildPower > 0 || profile.ReclaimRate > 0 ||
-                definition.Identity.IsCommandCore || definition.Identity.IsUniversalFactory)
+                definition.Identity.IsCommandCore || definition.Identity.IsUniversalFactory ||
+                definition.Identity.Faction == Faction.Atlas && definition.Identity.UnitId == 122)
                 commands.AddComponent(unit, new WorkAssignment());
             if (definition.Identity.IsUniversalFactory)
                 commands.AddComponent(unit, new UniversalFactoryState
