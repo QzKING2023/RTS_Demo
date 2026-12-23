@@ -21,6 +21,7 @@ namespace RtsDemo.Presentation
         public Vector3 GroundNormal;
         public bool Battlefield, Tracking, Missile, Working, Offline, RadarPaused, TransportPose, ShieldActive;
         public float Deployment, TurnRadians;
+        public float BayRoof, BayDoor, BayTrolley, BayTool;
         public uint MissileNumber;
         public FixedList128Bytes<MountMotion> Additional;
 

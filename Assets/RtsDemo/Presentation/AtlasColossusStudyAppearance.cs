@@ -124,6 +124,13 @@ namespace RtsDemo.Presentation
             {
                 input.Travel = motion.Travel;
                 input.TurnRadians = motion.TurnRadians;
+                if (!input.Sealed)
+                {
+                    input.Door = motion.BayDoor;
+                    input.Roof = motion.BayRoof;
+                    input.Trolley = motion.BayTrolley;
+                    input.Tool = motion.BayTool;
+                }
                 input.FL = Turret(0);
                 input.FR = Turret(1);
                 input.RL = Turret(2);

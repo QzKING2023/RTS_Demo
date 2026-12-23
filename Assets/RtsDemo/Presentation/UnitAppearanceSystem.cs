@@ -70,6 +70,8 @@ namespace RtsDemo.Presentation
             private UnitPose last;
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
+            private uint observedLaunchTick;
+            private float bayPhase;
             private float health;
             private bool known;
             private int historyTeams;
@@ -126,9 +128,9 @@ namespace RtsDemo.Presentation
                 Sample(manager, tick);
             }
 
-            private UnitMotion Sample(EntityManager manager, uint tick)
+            private void Sample(EntityManager manager, uint tick)
             {
-                if (known && motion.Tick == tick) return motion;
+                if (known && motion.Tick == tick) return;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
                 float yaw = manager.GetComponentData<UnitTurretYaw>(Unit).WorldYawRadians;
                 var weapon = manager.HasComponent<WeaponState>(Unit)
@@ -154,6 +156,23 @@ namespace RtsDemo.Presentation
                         motion.MissileNumber = weapon.MissileCount;
                     }
                     if (hp < health) motion.HitTick = tick;
+                }
+                if (Prefab is AtlasColossusStudyAppearance && manager.HasComponent<AtlasColossusBayState>(Unit))
+                {
+                    var bay = manager.GetComponentData<AtlasColossusBayState>(Unit);
+                    if (adjacent && bay.LastLaunchTick == tick && tick != 0) observedLaunchTick = tick;
+                    bool launching = bay.BayOccupied || (observedLaunchTick != 0 && tick - observedLaunchTick <= 15);
+                    bool assembling = bay.Assembling && !launching;
+                    motion.BayRoof = math.saturate(motion.BayRoof + (assembling || launching ? .25f : -.25f));
+                    motion.BayDoor = math.saturate(motion.BayDoor + (launching ? .34f : -.25f));
+
+                    // 吊具只沿目视期间的装配节拍运动。关盖时保持天车相对位置，随顶盖一起归位。
+                    if (assembling) bayPhase = (bayPhase + 1f / MatchState.TickRate) % 12f;
+                    float carriage = launching ? .75f : assembling ? .5f - .45f * math.cos(.5f * math.PI * bayPhase)
+                        : previous.BayTrolley / math.max(.25f, previous.BayRoof);
+                    motion.BayTrolley = carriage * motion.BayRoof;
+                    motion.BayTool = assembling && motion.BayDoor == 0
+                        ? (.65f - .33f * math.sin(2f * math.PI * bayPhase / 3f)) * motion.BayRoof : 0;
                 }
                 health = hp;
                 nextFire = weapon.NextFireTick;
@@ -184,15 +203,21 @@ namespace RtsDemo.Presentation
                 last = pose;
                 known = true;
                 if (!adjacent) previous = motion;
-                return motion;
             }
 
             private static float Recoil(uint tick, uint shotTick) =>
                 shotTick == 0 ? 0 : math.saturate(1 - (tick - shotTick) / 5f);
 
-            public UnitMotion Pose(EntityManager manager, uint tick, MapBlueprintSingleton map, LocalTransform body, double time)
+            public UnitMotion Pose(EntityManager manager, bool transport, MapBlueprintSingleton map, LocalTransform body, double time)
             {
-                var frame = Sample(manager, tick);
+                // 封舱后即使很快回到干地，也不再延续入水前的开门动作。
+                if (transport && Prefab is AtlasColossusStudyAppearance)
+                {
+                    observedLaunchTick = 0;
+                    motion.BayRoof = motion.BayDoor = motion.BayTrolley = motion.BayTool = 0;
+                }
+                var frame = motion;
+                frame.TransportPose = transport;
                 var samples = manager.GetComponentData<UnitPoseSamples>(Unit);
                 float t = samples.Phase(time);
                 frame.Time = math.lerp(previous.Time, motion.Time, t);
@@ -200,6 +225,17 @@ namespace RtsDemo.Presentation
                 frame.Travel = math.lerp(previous.Travel, motion.Travel, t);
                 frame.Turn = math.lerp(previous.Turn, motion.Turn, t);
                 frame.TurnRadians = math.lerp(previous.TurnRadians, motion.TurnRadians, t);
+                if (!transport && Prefab is AtlasColossusStudyAppearance)
+                {
+                    bool opening = previous.BayRoof == 0 && motion.BayRoof > 0;
+                    bool launching = previous.BayDoor == 0 && motion.BayDoor > 0;
+                    if (!opening) frame.BayRoof = math.lerp(previous.BayRoof, motion.BayRoof, t);
+                    if (!launching) frame.BayDoor = math.lerp(previous.BayDoor, motion.BayDoor, t);
+                    if (!opening && !launching)
+                        frame.BayTrolley = math.lerp(previous.BayTrolley, motion.BayTrolley, t);
+                    if (!opening && frame.BayDoor == 0)
+                        frame.BayTool = math.lerp(previous.BayTool, motion.BayTool, t);
+                }
                 for (int i = 0; i < frame.Additional.Length && i < previous.Additional.Length; ++i)
                 {
                     var mount = frame.Additional[i];
@@ -245,6 +281,8 @@ namespace RtsDemo.Presentation
                 last = default;
                 health = 0;
                 nextFire = 0;
+                observedLaunchTick = 0;
+                bayPhase = 0;
                 motion = previous = default;
                 deathTick = 0;
                 Hide();
@@ -521,16 +559,16 @@ namespace RtsDemo.Presentation
                 bool powered = !building.IsSite && building.IsDeployed && !consumer.Offline;
                 if (model is AtlasDefenseAppearance tower) tower.Powered = powered;
                 if (model is AtlasStrategicAppearance battery) battery.Powered = powered;
-                var motion = binding.Pose(EntityManager, observedTick, map, pose, SystemAPI.Time.ElapsedTime);
+                bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
+                bool transport = leaving ||
+                    !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
+                    pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
+                var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
                 motion.Offline = !powered;
                 motion.RadarPaused = consumer.RadarPaused;
                 motion.ShieldActive = model is AtlasStrategicAppearance &&
                     EntityManager.HasComponent<EnergyShield>(binding.Unit) &&
                     EntityManager.GetComponentData<EnergyShield>(binding.Unit).Mode == ShieldMode.Active;
-                bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
-                motion.TransportPose = leaving ||
-                    !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
-                    pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
                 if (AtlasBuilding.IsEngineer(identity.UnitId) && !motion.TransportPose &&
                     own && EntityManager.HasComponent<WorkAssignment>(binding.Unit))
                 {
