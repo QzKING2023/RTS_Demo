@@ -124,13 +124,13 @@ namespace RtsDemo.Tests
             using var game = new CombatTestWorld(new[]
             {
                 CombatTestWorld.Funded(0, 3, 3, 175), CombatTestWorld.Funded(1, 12, 12, 175),
-                CombatTestWorld.Funded(4, 6, 3, 175, 111)
-            }, 20);
-            game.Place(game.Units[3], 18, 14);
+                CombatTestWorld.Funded(4, 10, 3, 175, 111), CombatTestWorld.Funded(5, 16, 12, 175)
+            }, width: 24, height: 16);
+            game.Place(game.Units[3], 24, 14);
             game.Manager.SetComponentData(game.Units[0], new Health { Current = 1 });
             var observer = new AtlasSettlementObserver();
             observer.Attach(game.Manager, game.Match);
-            for (int tick = 1; tick <= 30; tick++)
+            for (int tick = 1; tick <= 60; tick++)
             {
                 game.StepEconomy();
                 observer.Observe(game.Manager, game.Match);
