@@ -202,7 +202,7 @@ namespace RtsDemo.Simulation
             for (int i = requests.Length - 1; i >= 0; i--)
             {
                 ref readonly var earlier = ref requests.ElementAt(i);
-                if (earlier.Landing || frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
+                if (earlier.OrderIndex < 0 || earlier.Landing || frame.Orders[earlier.OrderIndex].SeatIndex != order.SeatIndex) break;
                 if (!earlier.FirstSite) continue;
                 if (math.all(earlier.Position == request.Position) &&
                     BuildingGrid.Side(earlier.Definition.Identity.UnitId) == area.Side) return false;
