@@ -563,10 +563,12 @@ namespace RtsDemo.Simulation
                     if (state.EntityManager.HasBuffer<EmbarkedPassenger>(b.Entity))
                         LosePassengers(ref state, ref ecb, b, ref map, ref catalog.Value, match.Tick, ledger, losses, collateral);
                     MatchResolution.Convert(ref ecb,b,ledger);
-                    if (AtlasContainerRules.IsAirTransport(b.Def.Identity.UnitId))
+                    if (state.EntityManager.HasComponent<AtlasTransportLandingState>(b.Entity))
                         ecb.RemoveComponent<AtlasTransportLandingState>(b.Entity);
-                    if (b.Def.Identity.UnitId is 162 or 163) ecb.RemoveComponent<AtlasMissileSiloState>(b.Entity);
-                    if (b.Def.Identity.UnitId == 120) ecb.RemoveComponent<AtlasSubmarineStrategicState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasMissileSiloState>(b.Entity))
+                        ecb.RemoveComponent<AtlasMissileSiloState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasSubmarineStrategicState>(b.Entity))
+                        ecb.RemoveComponent<AtlasSubmarineStrategicState>(b.Entity);
                     if (buildings.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasBuilding>(b.Entity);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);

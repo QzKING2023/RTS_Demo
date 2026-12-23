@@ -20,7 +20,7 @@ namespace RtsDemo.Tests
             for (int i = 0; i < cells.Length; i++)
                 cells[i] = new MapCell(i / size.x >= 10 ? ElevationTier.Seabed : ElevationTier.Plains);
             // 核潜艇需要至少十米水深，使用正式地图的海床标高。
-            var map = new MapBlueprint(size, 4, MapElevations.Default, MapSymmetry.MirrorX, cells, null);
+            var map = new MapBlueprint(size, 4, MapElevations.Default, MapSymmetry.MirrorX, cells, System.Array.Empty<int2>());
             var setup = new MatchSetup
             {
                 Seats = new[] { CombatTestWorld.Funded(0, 3, 3, roster), CombatTestWorld.Funded(4, 34, 3, 175, 111) }
