@@ -11,7 +11,7 @@ namespace RtsDemo.Simulation
     {
         // 关闭舰载雷达或随动护盾不等于切断免费武器的火力。
         private static bool CanOperate(in Body b) =>
-            b.Hp > 0 && !b.LeavingFactory && !b.GunStowed && !b.Building.IsSite && b.Building.IsDeployed &&
+            b.Hp > 0 && !b.Boarding && !b.LeavingFactory && !b.GunStowed && !b.Building.IsSite && b.Building.IsDeployed &&
             (!b.SensorsOffline || b.Def.Identity.Faction == Faction.Atlas && !b.Def.Identity.IsStructure);
 
         private static void StepWeaponState(ref Body b, uint tick)

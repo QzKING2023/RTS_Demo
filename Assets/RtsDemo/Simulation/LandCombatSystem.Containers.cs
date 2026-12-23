@@ -56,6 +56,9 @@ namespace RtsDemo.Simulation
                         PassengerEntity = passenger, PassengerSimId = transfer.PassengerSimId,
                         SlotWeight = weight, Sequence = transfer.Sequence
                     });
+                    // 交接命令以稳定编号仲裁，舱单仍按实际批次和批内次序排列。
+                    if (manifest.Length > 1 && manifest[manifest.Length - 2].Sequence > transfer.Sequence)
+                        manifest.AsNativeArray().Sort();
                     commands.AddComponent(passenger, new EmbarkedState
                     {
                         HostEntity = host, HostSimId = transfer.HostSimId, HostKind = kind,

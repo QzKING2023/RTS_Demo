@@ -111,11 +111,16 @@ namespace RtsDemo.Simulation
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
             match.Tick++;
-            if (SystemAPI.TryGetSingletonBuffer<AtlasHandoverCommand>(out var transfers) && transfers.Length > 0)
-                ApplyHandovers(ref state, transfers, match.Tick);
             var blueprint = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
             ref var map = ref blueprint.Value;
             var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
+            using var instructions = new NativeHashMap<uint, TransportInstruction>(16, Allocator.Temp);
+            if (SystemAPI.TryGetSingletonBuffer<AtlasHandoverCommand>(out var transfers))
+            {
+                if (SystemAPI.TryGetSingletonBuffer<AtlasTransportCommand>(out var requests))
+                    ProcessTransports(ref state, ref map, ref catalog.Value, requests, transfers, instructions, match.Tick);
+                if (transfers.Length > 0) ApplyHandovers(ref state, transfers, match.Tick);
+            }
             bodies.Clear();
             bool sorted=true;
             uint lastId=0;
@@ -155,6 +160,12 @@ namespace RtsDemo.Simulation
                 }
                 else SetCoastalDomain(ref map, ref b);
                 if (departures.TryGetComponent(entity, out b.Egress)) hasDepartures = true;
+                if (instructions.TryGetValue(b.Id, out var instruction))
+                {
+                    b.Order = instruction.Order;
+                    b.Boarding = instruction.Boarding;
+                    b.HoldPosition = instruction.Hold;
+                }
                 b.StartPosition = b.Pose.Position;
                 b.MovementRequested = b.Order.HasGoal && (math.any(grid.Cell(b.Pose.Position) != b.Order.GoalCell) ||
                     b.Order.HasDestination && math.distancesq(b.Pose.Position, b.Order.Destination) > 1e-6f);
@@ -269,7 +280,7 @@ namespace RtsDemo.Simulation
             for (int i = 0; i < bodies.Length && !match.Finished; i++)
             {
                 var b=bodies[i];
-                if(b.Hp<=0 || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
+                if(b.Hp<=0 || b.HoldPosition || b.Def.Identity.IsStructure || b.Def.Combat.MoveSpeed==0) continue;
                 if (math.any(retreats[i] != 0))
                 {
                     moves.Add(new MoveIntent { Index = i, Cost = -2, Field = -1, Destination = retreats[i] });
@@ -538,6 +549,8 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[i];
                 poses[b.Entity] = b.Pose;
+                if (AtlasContainerRules.IsAirTransport(b.Def.Identity.UnitId) && b.Hp > 0)
+                    FinishTransportMovement(state.EntityManager, b);
                 if (hasDepartures && departures.TryGetComponent(b.Entity, out var departure))
                 {
                     if (b.Hp > 0 && b.LeavingFactory) departures[b.Entity] = b.Egress;
