@@ -11,8 +11,67 @@ namespace RtsDemo.Simulation
     {
         StrategicAI, Doctrine, LatticeTopology, Economy, LandCombat, SpatialIndex, PathAndFlow,
         MovementAndConflicts, Intelligence, CombatResolution, JobSchedule, JobComplete, JobOnMain,
-        JobOnWorkers, Presentation, PresentationSchedule, PresentationComplete, Count
+        JobOnWorkers, Apply, Projectile, Presentation, PresentationSchedule, PresentationComplete,
+        AppearanceSync, AppearanceSpawnDestroy, AppearanceOpenPassages, Count
     }
+
+#if UNITY_EDITOR
+    // 仅供无头测试在主线程使用。Burst 作业只接触下方的 SharedStatic。
+    public enum ManagedStage
+    {
+        AiUpdate, StrategicObservation, AtlasMobility, AtlasResponse, AtlasColossusRoute, Observer, Count
+    }
+
+    public static class HeadlessDiagnostics
+    {
+        public struct Sample
+        {
+            public int Calls;
+            public long Bytes, Elapsed;
+            public double Ms => Elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        static Sample[] samples;
+        public static void Begin()
+        {
+            if (samples != null || !ManagedAllocationCounter.Available)
+                throw new InvalidOperationException("需要独占采集窗口和可用的主线程分配计数器。");
+            samples = new Sample[(int)ManagedStage.Count];
+        }
+
+        public static void End() => samples = null;
+        public static Sample Consume(ManagedStage stage)
+        {
+            var sample = samples[(int)stage];
+            samples[(int)stage] = default;
+            return sample;
+        }
+
+        public static Scope Measure(ManagedStage stage) => samples == null ? default : new Scope(stage);
+
+        public readonly struct Scope : IDisposable
+        {
+            readonly ManagedStage stage;
+            readonly long start, bytes;
+
+            internal Scope(ManagedStage stage)
+            {
+                this.stage = stage;
+                bytes = GC.GetAllocatedBytesForCurrentThread();
+                start = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+
+            public void Dispose()
+            {
+                if (start == 0) return;
+                ref var sample = ref samples[(int)stage];
+                sample.Elapsed += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+                sample.Bytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                sample.Calls++;
+            }
+        }
+    }
+#endif
 
     // A single foreground session. Fixed simulation jobs complete before the next tick.
     // One counter per thread avoids atomics. Async presentation jobs never access this storage.

@@ -12,6 +12,9 @@ namespace RtsDemo.AI
     {
         public static void Run(DoctrineContext c, HashSet<uint> busy, bool canRespond)
         {
+#if UNITY_EDITOR
+            using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasResponse);
+#endif
             var memory = c.Observation.Influence;
             bool hasAir = false, hasLand = false;
             int defenders = 0;
@@ -188,6 +191,9 @@ namespace RtsDemo.AI
 
         public static bool TryDefend(DoctrineContext c, FriendlyUnit worker)
         {
+#if UNITY_EDITOR
+            using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasResponse);
+#endif
             var e = c.Observation.Economy;
             var tier = worker.Definition.Identity.Tier;
             var here = worker.Pose.Position;

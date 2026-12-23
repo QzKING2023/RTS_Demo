@@ -8,6 +8,7 @@ namespace RtsDemo.Presentation
     public sealed partial class BenchmarkArguments
     {
         public bool Enabled, EqualWork, DiagnosticsEnabled, PanelEnabled;
+        public int AtlasScale;
         public int Speed = 1;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
         public uint Seed = 42;
@@ -34,6 +35,7 @@ namespace RtsDemo.Presentation
                 bool valid;
                 switch (key)
                 {
+                    case "-atlasScale": valid = Positive(v, out a.AtlasScale) && a.AtlasScale is 3 or 4; break;
                     case "-scenario": valid = Named(v, out a.Scenario); break;
                     case "-spawnUnits": valid = Positive(v, out a.SpawnUnits); break;
                     case "-view": valid = Named(v, out a.View); break;
@@ -72,9 +74,20 @@ namespace RtsDemo.Presentation
                 a.DurationSeconds = 60f / a.Speed;
             }
             if (a.PanelEnabled && !a.DiagnosticsEnabled) a.Errors.Add("-panel requires -diagnostics");
-            a.ValidateScenario();
+            if (a.AtlasScale is 3 or 4)
+            {
+                if (a.EqualWork || a.PanelEnabled || seen.Overlaps(new[] { "-scenario", "-map", "-factions",
+                    "-domains", "-spawnUnits", "-targetUnits" }))
+                    a.Errors.Add("-atlasScale requires an ordinary Atlas match at 1x");
+                a.DiagnosticsEnabled = true;
+                a.TargetUnits = 0;
+                if (!seen.Contains("-duration")) a.DurationSeconds = 30;
+                if (!seen.Contains("-view")) a.View = BenchmarkView.Close;
+                a.Map = MapPresetSpec.RecommendedCompetitiveForSeats(a.AtlasScale);
+            }
+            else a.ValidateScenario();
             if (a.ReportPath == null) a.Errors.Add("Missing -report");
-            if (a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
+            if (a.AtlasScale == 0 && a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
             return a;
         }
 

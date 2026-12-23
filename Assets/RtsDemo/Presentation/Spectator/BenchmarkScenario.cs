@@ -34,6 +34,13 @@ namespace RtsDemo.Presentation
             Map = args.Map.ToString();
             View = args.View.ToString();
             SeatFactions = string.Join(",", config.Seats.Select(s => s.Faction));
+            if (args.AtlasScale != 0)
+            {
+                Scenario = $"Atlas{args.AtlasScale}v{args.AtlasScale}";
+                LoadSource = "AtlasOpening";
+                WarmupSeconds = 3;
+                SeatFactions = string.Join(",", config.Seats.Where(s => s.Enabled).Select(s => s.Faction));
+            }
             SpawnUnits = args.SpawnUnits;
             DomainWeights = args.Direct ? args.Domains : null;
         }
@@ -68,7 +75,7 @@ namespace RtsDemo.Presentation
         public Faction[] Factions;
         public int[] Domains;
         private bool FixedOpening => Scenario is ScenarioKind.Normal4v4 or ScenarioKind.Scale4v4;
-        public bool Direct => !FixedOpening && Scenario != ScenarioKind.Growth;
+        public bool Direct => AtlasScale == 0 && !FixedOpening && Scenario != ScenarioKind.Growth;
         public bool RequiresCombat => !Direct || Scenario == ScenarioKind.Combat;
 
         static bool Named<T>(string value, out T option) where T : struct, Enum =>
@@ -111,6 +118,7 @@ namespace RtsDemo.Presentation
 
         public MatchLaunchConfig LaunchConfig()
         {
+            if (AtlasScale != 0) return MatchLaunchConfig.CreateAtlasMatch(AtlasScale, Seed);
             if (Scenario == ScenarioKind.Scale4v4) return MatchLaunchConfig.CreateScale4v4(Map, Seed);
             var config = MatchLaunchConfig.CreateDefault(4, Map, Seed);
             if (Scenario == ScenarioKind.Normal4v4) return config;

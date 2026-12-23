@@ -32,6 +32,7 @@ namespace RtsDemo.Presentation
         internal void Observe()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
+            using var sync = StageDiagnostics.Measure(Stage.AppearanceSync);
             if (!SystemAPI.TryGetSingletonEntity<MatchState>(out var match)) return;
             var state = SystemAPI.GetComponent<MatchState>(match);
             int team = SystemAPI.GetSingleton<IntelObserverSingleton>().TeamIndex;
@@ -74,7 +75,11 @@ namespace RtsDemo.Presentation
             {
                 if (Prefab is not AtlasStructureAppearance source)
                 {
-                    if (Instance == null) Instance = Object.Instantiate(Prefab);
+                    if (Instance == null)
+                    {
+                        using var spawn = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
+                        Instance = Object.Instantiate(Prefab);
+                    }
                     return Instance;
                 }
 
@@ -90,6 +95,7 @@ namespace RtsDemo.Presentation
                 if (Instance != null && Structure.Location == site && Structure.Form == form &&
                     Structure.Tier == (int)identity.Tier) return Instance;
                 Hide();
+                using var create = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
                 Structure = new AtlasBuildingStudy(identity.UnitId, (int)identity.Tier, FactoryModuleKind.Land,
                     form, site, source);
                 return Instance = Structure.Model;
@@ -239,6 +245,7 @@ namespace RtsDemo.Presentation
             public void Hide()
             {
                 if (Instance == null) return;
+                using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
                 Instance.gameObject.SetActive(false);
                 if (Application.isPlaying) Object.Destroy(Instance.gameObject);
@@ -444,6 +451,7 @@ namespace RtsDemo.Presentation
         protected override void OnUpdate()
         {
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
+            using var sync = StageDiagnostics.Measure(Stage.AppearanceSync);
             bool hasObserver = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel);
             if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) && hasObserver)
                 Observe(match, intel.TeamIndex);
@@ -529,7 +537,7 @@ namespace RtsDemo.Presentation
                 else if (leaving && identity.Faction == Faction.Atlas && VisibleBounds(model) is Bounds box)
                     departures.Add((binding.Seat, box));
             }
-            OpenPassages();
+            using (StageDiagnostics.Measure(Stage.AppearanceOpenPassages)) OpenPassages();
         }
 
         private static Bounds? VisibleBounds(UnitAppearance model)

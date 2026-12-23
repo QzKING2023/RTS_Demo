@@ -1,5 +1,97 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+# 同时支持仓库根目录的 unittest 与 scripts 目录下的直接运行。
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import benchmark as b
+
+
+class DualLedgerTests(unittest.TestCase):
+    def test_preview_does_not_launch_or_write(self):
+        with TemporaryDirectory() as temp, patch("subprocess.Popen") as launch, patch.object(b.spec_budget, "require") as gate:
+            out = Path(temp) / "new"
+            args = ["benchmark.py", "--profile", b.DUAL, "--dry-run", "--out", str(out)]
+            with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(b.main(), 0)
+            self.assertEqual(log.getvalue().count("report.json"), 4)
+            for label in ("3v3", "4v4", "1v1", "2v2", "19 分钟", str(out)):
+                self.assertIn(label, log.getvalue())
+            with (patch("sys.argv", args + ["--budget-minutes", "18"]), contextlib.redirect_stderr(io.StringIO()),
+                  contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit)):
+                b.main()
+            launch.assert_not_called()
+            gate.assert_not_called()
+            self.assertFalse(out.exists())
+
+    def test_injected_deadline_blocks_launch(self):
+        with (patch("sys.argv", ["benchmark.py", "--profile", b.DUAL]),
+              patch.object(b.spec_budget, "require", return_value=b.time.time()+300) as gate,
+              patch("subprocess.Popen") as launch, contextlib.redirect_stderr(io.StringIO()),
+              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit)):
+            b.main()
+        gate.assert_called_once_with("benchmark")
+        launch.assert_not_called()
+
+    def test_reports_separate_nested_times_and_reject_drift(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for size, preset, _, _ in b.DUAL_CASES:
+                folder = root / preset
+                folder.mkdir()
+                (folder / "run.json").write_text(json.dumps(dict(exit=0, revision="abc")))
+                if size > 2:
+                    values = dict.fromkeys(b.SIM_STAGES, 1)
+                    values.update(Presentation=10, AppearanceSync=8, AppearanceSpawnDestroy=2, AppearanceOpenPassages=1)
+                    stages = [dict(Name=k, Samples=[dict(Ms=v)], Unit="Tick" if k in b.SIM_STAGES else "Frame")
+                              for k, v in values.items()]
+                    tick = dict(Tick=101, DurationMs=5, LiveMobileUnits=200, LiveStructures=60, WreckageCount=4,
+                                InFlightProjectiles=10)
+                    raw = dict(TickSamples=[tick], FrameSamples=[dict(DurationMs=30000)], Stages=stages,
+                               WallElapsedSeconds=30, Valid=True, ExitCode=0, LoadSource="AtlasOpening", Seed=17,
+                               Scenario=f"Atlas{size}v{size}", Map=preset, SeatFactions=",".join(["Atlas"]*2*size),
+                               TickCount=1, WindowStartTick=100, WindowEndTick=101, TargetSpeed=1,
+                               SimulationSpeed=1, TargetAttainmentPercent=100, UnavailableMetrics=["GPU disabled"],
+                               ProcessorType="cpu", GraphicsDeviceName="gpu", Revision="abc", BuildGuid="id",
+                               View="Close", ActualWidth=2560, ActualHeight=1600, TwoSidedCombatSustained=True,
+                               PeakInFlightProjectiles=11, LiveSeatsAtEntry=2*size, UnityVersion="6")
+                else:
+                    (folder / "tests.xml").write_text(
+                        f'<test-run result="Passed"><test-case fullname="{b.PROFILE_TEST}" result="Passed"/></test-run>')
+                    def run(enabled):
+                        timing = dict(Count=9000, MeanMs=1, P95Ms=2, P99Ms=3, MaxMs=4)
+                        stages = [dict(Name=k, Timing=timing, Calls=0 if k == "Observer" and not enabled else 9000,
+                                       TotalMs=900 if k == "Observer" and enabled else 0,
+                                       Bytes=120 if k == "AtlasResponse" else 0)
+                                  for k in b.SIM_STAGES | b.AI_MODULES | {"AiUpdate", "Observer"}]
+                        steps = [dict(Tick=i, Bytes=10, Ms=1) for i in range(1, 9001, 15)]
+                        return dict(Observer=enabled, Stages=stages, Ticks=timing, Decisions=steps,
+                                    TicksPerSecond=750 if enabled else 900, WallSeconds=12 if enabled else 10)
+                    raw = dict(TickCount=9000, Map=preset, LaunchSeed=17, ZeroDrift=True, DigestsCompared=9001,
+                               UnityVersion="6", Processor="cpu", Enabled=run(True), Disabled=run(False))
+                (folder / "report.json").write_text(json.dumps(raw))
+            self.assertEqual(b.dual_report(root), 0)
+            data = json.loads((root / "dual-ledger.json").read_text(encoding="utf-8"))
+            self.assertEqual([len(data[k]) for k in ("Player", "Headless")], [2, 2])
+            player = data["Player"][0]
+            self.assertIsNone(player["GpuFrame"])
+            by_name = {m["Name"]: m["TotalMs"] for m in player["ByTime"]}
+            self.assertEqual(by_name["AppearanceSync"], 5)
+            self.assertEqual(by_name["HudAndBattlefield"], 2)
+            headless = data["Headless"][0]
+            self.assertAlmostEqual(headless["ThroughputGainPercent"], 20)
+            self.assertEqual(headless["Enabled"]["ObserverTickPercent"], 10)
+            self.assertEqual(headless["Enabled"]["ByBytes"][0]["Name"], "AtlasResponse")
+            self.assertEqual(headless["Disabled"]["DecisionBytes"], 6000)
+            self.assertIn("GPU disabled", (root / "dual-ledger-report.md").read_text(encoding="utf-8"))
+            (folder / "report.json").write_text(json.dumps(dict(raw, ZeroDrift=False, FirstDifference="Tick 55")))
+            self.assertEqual(b.dual_report(root), 1)
+            self.assertIn("Tick 55", (root / "dual-ledger-report.md").read_text(encoding="utf-8"))
 
 
 class ReportTests(unittest.TestCase):

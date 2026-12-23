@@ -31,7 +31,8 @@ namespace RtsDemo.Presentation
         PanelSettings previousSettings;
         bool previousClearColor;
         MatchState State => bootstrap.ActiveWorld.EntityManager.GetComponentData<MatchState>(bootstrap.ActiveMatch);
-        bool Ready => latest.LiveMobileUnits >= args.TargetUnits && latest.LiveSeats == 8 &&
+        const uint AtlasSeekTick = 18000;
+        bool Ready => args.AtlasScale != 0 ? latest.Tick >= AtlasSeekTick : latest.LiveMobileUnits >= args.TargetUnits && latest.LiveSeats == 8 &&
             (!args.RequiresCombat || (RosterReady &&
             (args.Direct || latest.TickPeakInFlightProjectiles > 0) && alpha > 0 && bravo > 0 && latest.Tick-alpha < 30 && latest.Tick-bravo < 30));
         bool RosterReady => args.Direct || latest.MobileFactionMask == 7 ||
@@ -103,7 +104,7 @@ namespace RtsDemo.Presentation
             report.MaxStructures = Math.Max(report.MaxStructures, sample.LiveStructures);
             report.MaxWreckage = Math.Max(report.MaxWreckage, sample.WreckageCount);
             report.PeakInFlightProjectiles = Math.Max(report.PeakInFlightProjectiles, sample.TickPeakInFlightProjectiles);
-            report.TwoSidedCombatSustained &= sample.LiveSeats == 8 && RosterReady && alpha > 0 && bravo > 0 && fire > 0 &&
+            report.TwoSidedCombatSustained &= (args.AtlasScale != 0 ? sample.LiveSeats == 2 * args.AtlasScale : sample.LiveSeats == 8 && RosterReady) && alpha > 0 && bravo > 0 && fire > 0 &&
                 sample.Tick-alpha < 150 && sample.Tick-bravo < 150 && sample.Tick-fire < 150;
         }
 
@@ -223,7 +224,7 @@ namespace RtsDemo.Presentation
             recorder.Bind(bootstrap.ActiveMatch, Record);
             group.AddSystemToUpdateList(recorder);
             group.SortSystems();
-            var window = args.EqualWork ? new WindowRate() : null;
+            var window = args.EqualWork || args.AtlasScale != 0 ? new WindowRate() : null;
             if (window != null) group.RateManager = window;
             var timer = Stopwatch.StartNew();
             var endFrame = new WaitForEndOfFrame();
@@ -233,6 +234,12 @@ namespace RtsDemo.Presentation
                 if (State.Finished) { report.Fail(BenchmarkStatus.LoadNotReached, "Match ended before clash"); yield break; }
                 if (timer.Elapsed.TotalSeconds >= args.TimeoutSeconds)
                 { report.Fail(BenchmarkStatus.Timeout, "Clash trigger timed out"); yield break; }
+                // 给回到 1 倍速后的预热和完整采样留足时间。提前结束快进时标明实际负载。
+                if (args.AtlasScale != 0 && timer.Elapsed.TotalSeconds >= 180)
+                {
+                    report.UnavailableMetrics.Add($"Seek stopped at Tick {latest.Tick} before {AtlasSeekTick} (180 s cap)");
+                    break;
+                }
                 Advance(true);
                 if (args.Direct && latest.LiveMobileUnits < args.TargetUnits)
                 { report.Fail(BenchmarkStatus.LoadNotReached, "Population fell below minimum before warmup"); yield break; }
@@ -243,7 +250,7 @@ namespace RtsDemo.Presentation
             timer.Restart();
             int warmupTicks = (int)(report.WarmupSeconds * MatchState.TickRate);
             window?.Begin(world, warmupTicks);
-            while (args.EqualWork ? latest.Tick - report.LoadReachedTick < warmupTicks :
+            while (window != null ? latest.Tick - report.LoadReachedTick < warmupTicks :
                 timer.Elapsed.TotalSeconds < report.WarmupSeconds)
             {
                 if (timer.Elapsed.TotalSeconds >= args.TimeoutSeconds)
@@ -267,6 +274,7 @@ namespace RtsDemo.Presentation
                 hud.SetPlaybackSpeed(args.Speed);
                 window.Begin(world, report.RequestedTicks);
             }
+            if (args.AtlasScale != 0) window.Begin(world, int.MaxValue);
             timer.Restart();
             double previous = 0, nextPanel = 0;
             while (!State.Finished && previous < args.TimeoutSeconds &&
@@ -274,6 +282,7 @@ namespace RtsDemo.Presentation
             {
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
+                if (args.AtlasScale != 0) report.CaptureFrameTiming(report.FrameSamples.Count);
                 report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
                 if (report.PanelEnabled && now >= nextPanel)
@@ -301,6 +310,8 @@ namespace RtsDemo.Presentation
             report.EvaluateWindow();
             if (args.Direct) report.ValidateScenario(args.Scenario);
             if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }
+
+            if (args.AtlasScale != 0) yield break;
 
             // The final measured frame has already been presented. All readbacks and writes follow.
             Directory.CreateDirectory(args.ScreenshotDir);

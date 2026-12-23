@@ -57,6 +57,9 @@ namespace RtsDemo.AI
             internal AtlasColossusPassage Exit(FriendlyUnit factory, out float2 exit, out float seconds,
                 uint ignoreOrder = 0, float2? blocked = null)
             {
+#if UNITY_EDITOR
+                using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasColossusRoute);
+#endif
                 exit = default;
                 seconds = 0;
                 if (factory.Seat != c.Seat.SeatIndex || !factory.Definition.Identity.IsUniversalFactory ||

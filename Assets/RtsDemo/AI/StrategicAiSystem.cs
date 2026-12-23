@@ -135,6 +135,9 @@ namespace RtsDemo.AI
                 if (!due) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
+#if UNITY_EDITOR
+                var observationScope = HeadlessDiagnostics.Measure(ManagedStage.StrategicObservation);
+#endif
                 var observation=new StrategicObservation {Economy=economy,Influence=influence,CellSize=map.Value.CellSize};
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
@@ -161,6 +164,9 @@ namespace RtsDemo.AI
                 c.Terrain=SystemAPI.GetSingletonBuffer<TraversalCell>(true);
                 c.PowerChanges=powerChanges;
                 Observe(c);
+#if UNITY_EDITOR
+                observationScope.Dispose();
+#endif
                 if (!large) Registry.Prepare(c);
                 var plan=StrategicCommander.Evaluate(observation);
                 if (!large) plan.Needs.Observe(c.Tick, ref previousNeeds[seat.SeatIndex]);
@@ -179,7 +185,8 @@ namespace RtsDemo.AI
                 EntityManager.SetComponentData(match, focus);
                 using (StageDiagnostics.Measure(Stage.Doctrine))
                 {
-                    doctrine.Apply(plan,c);
+                    using (StageDiagnostics.Measure(Stage.Apply))
+                        doctrine.Apply(plan,c);
                     observation.Budget?.ResumeWork(plan);
                 }
             }

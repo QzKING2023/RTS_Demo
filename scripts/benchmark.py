@@ -6,6 +6,7 @@ import math
 import os
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -655,12 +656,282 @@ def run_profile(args, parser):
 
 
 
+DUAL = "phase0-dual-ledger"
+# 每项上限包含启动和退出。预留一分钟给进程回收、读取与汇总。
+DUAL_CASES = [(3, "CrossfireCanal", "交火运河", 300), (4, "SetonsIsthmus", "西顿地峡", 300),
+              (1, "CanisFjord", "天狼星峡湾", 240), (2, "IsisCaldera", "伊西斯火山口湾", 240)]
+PROFILE_TEST = "RtsDemo.Tests.Phase0HeadlessProfilingTests.RunPhase0HeadlessProfile"
+SIM_STAGES = {"LandCombat", "Projectile", "Economy", "StrategicAI", "Doctrine", "Apply",
+              "PathAndFlow", "Intelligence", "JobComplete", "JobOnWorkers"}
+APPEARANCE = {"AppearanceSync", "AppearanceSpawnDestroy", "AppearanceOpenPassages"}
+AI_MODULES = {"StrategicObservation", "AtlasResponse", "AtlasMobility", "AtlasColossusRoute"}
+
+
+def distribution(samples):
+    ordered = sorted(samples)
+    n = len(ordered)
+    if not n or any(not math.isfinite(v) or v < 0 for v in ordered):
+        raise ValueError("缺少有效样本")
+    return dict(Count=n, MeanMs=sum(ordered) / n, P95Ms=ordered[math.ceil(.95*n)-1],
+                P99Ms=ordered[math.ceil(.99*n)-1], MaxMs=ordered[-1])
+
+
+def ranked(metrics, seconds):
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("计时窗口异常")
+    for row in metrics:
+        row["WallPercent"] = row["TotalMs"] / (10 * seconds)
+    return sorted(metrics, key=lambda row: -row["TotalMs"])
+
+
+def player_ledger(raw, size, preset):
+    ticks, frames = raw["TickSamples"], raw["FrameSamples"]
+    wall = raw["WallElapsedSeconds"]
+    if not (raw["Valid"] and raw["ExitCode"] == 0 and raw["LoadSource"] == "AtlasOpening"
+            and raw["Scenario"] == f"Atlas{size}v{size}" and raw["Map"] == preset and raw["Seed"] == 17
+            and raw["SeatFactions"].split(",") == ["Atlas"] * (2 * size)
+            and raw["TargetSpeed"] == 1 and wall >= 30 and frames and ticks
+            and len(ticks) == raw["TickCount"] == raw["WindowEndTick"] - raw["WindowStartTick"]
+            and all(t["Tick"] == i for i, t in enumerate(ticks, raw["WindowStartTick"] + 1))):
+        raise ValueError("实机配置或采样窗口不完整")
+    series = {s["Name"]: s for s in raw["Stages"]}
+    if not SIM_STAGES.union(APPEARANCE, {"Presentation"}) <= series.keys():
+        raise ValueError("缺少实机阶段")
+    metrics = []
+
+    def add(name, unit, values):
+        timing = distribution(values)
+        if timing["Count"] != len(frames if unit == "Frame" else ticks):
+            raise ValueError(f"{name} 样本数不一致")
+        metrics.append(dict(Name=name, Unit=unit, Timing=timing, TotalMs=sum(values)))
+
+    add("FixedStep", "Tick", [t["DurationMs"] for t in ticks])
+    add("FrameWall", "Frame", [f["DurationMs"] for f in frames])
+    values = {name: [sample["Ms"] for sample in s["Samples"]] for name, s in series.items()}
+    for name, samples in values.items():
+        if name in ("AppearanceSync", "Presentation"):
+            continue
+        add(name, series[name]["Unit"], samples)
+    add("PresentationTotal", "Frame", values["Presentation"])
+    # 在同一帧内先扣除内层耗时，再计算尾部百分位。
+    add("AppearanceSync", "Frame", [max(0, a-b-c) for a, b, c in zip(
+        values["AppearanceSync"], values["AppearanceSpawnDestroy"], values["AppearanceOpenPassages"], strict=True)])
+    add("HudAndBattlefield", "Frame", [max(0, p-a) for p, a in zip(
+        values["Presentation"], values["AppearanceSync"], strict=True)])
+    load = {}
+    for key in ("LiveMobileUnits", "LiveStructures", "InFlightProjectiles", "WreckageCount"):
+        samples = [t[key] for t in ticks]
+        load[key] = dict(Min=min(samples), Mean=sum(samples)/len(samples), Max=max(samples))
+    result = {k: raw[k] for k in ("Map", "Seed", "WindowStartTick", "WindowEndTick", "WallElapsedSeconds",
+              "SimulationSpeed", "TargetAttainmentPercent", "UnavailableMetrics", "ProcessorType",
+              "GraphicsDeviceName", "Revision", "BuildGuid", "View", "ActualWidth", "ActualHeight",
+              "TwoSidedCombatSustained", "PeakInFlightProjectiles", "LiveSeatsAtEntry", "UnityVersion")}
+    for name in ("CpuFrame", "GpuFrame"):
+        timing = raw.get(name)
+        result[name] = None
+        if timing and timing["Count"] > 0:
+            result[name] = dict(timing, MeanFramePercent=100 * timing["MeanMs"] / (1000 * wall / len(frames)))
+    result["CpuFrameSource"] = raw.get("CpuFrameSource")
+    result.update(Load=load, ByTime=ranked(metrics, wall))
+    return result
+
+
+def headless_ledger(raw, preset):
+    n = raw["TickCount"]
+    if not (raw["Map"] == preset and raw["LaunchSeed"] == 17 and n == 9000 and raw["ZeroDrift"]
+            and raw["DigestsCompared"] == n + 1 and not raw.get("FirstDifference")):
+        raise ValueError(f"无头窗口不完整或逐刻不一致 {raw.get('FirstDifference')}")
+    result = {k: raw[k] for k in ("Map", "LaunchSeed", "TickCount", "ZeroDrift", "DigestsCompared",
+                                  "UnityVersion", "Processor")}
+    for mode in ("Enabled", "Disabled"):
+        run = raw[mode]
+        stages = {s["Name"]: s for s in run["Stages"]}
+        enabled = mode == "Enabled"
+        if not (run["Observer"] == enabled and run["Ticks"]["Count"] == n
+                and SIM_STAGES.union(AI_MODULES, {"Observer", "AiUpdate"}) <= stages.keys()
+                and stages["Observer"]["Calls"] == (n if enabled else 0) and stages["AiUpdate"]["Calls"] == n
+                and all(s["Timing"]["Count"] == n for s in stages.values())
+                and math.isclose(run["TicksPerSecond"] * run["WallSeconds"], n, rel_tol=1e-5)):
+            raise ValueError(f"{mode} 无头统计不完整")
+        decisions = [s for s in run["Decisions"] if (s["Tick"]-1) % 15 == 0]
+        if [s["Tick"] for s in decisions] != list(range(1, n+1, 15)):
+            raise ValueError("AI 决策步缺失")
+        metrics = ranked(run["Stages"], run["WallSeconds"])
+        allocations = [s for s in metrics if s["Name"] in AI_MODULES | {"Observer", "AiUpdate"}]
+        result[mode] = dict(TicksPerSecond=run["TicksPerSecond"], Ticks=run["Ticks"],
+                            WallSeconds=run["WallSeconds"], ByTime=metrics,
+                            ByBytes=sorted(allocations, key=lambda s: -s["Bytes"]),
+                            DecisionTiming=distribution([s["Ms"] for s in decisions]),
+                            DecisionBytes=sum(s["Bytes"] for s in decisions),
+                            ExtraDecisionTicks=len(run["Decisions"])-len(decisions),
+                            ObserverTickPercent=100*stages["Observer"]["TotalMs"]/(n*run["Ticks"]["MeanMs"]))
+    result["ThroughputGainPercent"] = 100 * (result["Disabled"]["TicksPerSecond"] /
+                                             result["Enabled"]["TicksPerSecond"] - 1)
+    return result
+
+
+def dual_report(out):
+    ledger = {"Player": [], "Headless": [], "Errors": []}
+    lines = ["# 阿特拉斯性能归因", "", "各阶段按累计耗时降序排列，占比以整个窗口墙钟时间为分母。"
+             "父子阶段和并行作业互有重叠，不能相加。计时包含诊断成本。"]
+
+    def table(rows):
+        lines.extend(["", "| 阶段 | 单位 | 均值 ms | P95 | P99 | 峰值 | 累计 ms | 墙钟占比 |",
+                      "|---|---|---:|---:|---:|---:|---:|---:|"])
+        for row in rows:
+            t = row["Timing"]
+            unit = "帧" if row.get("Unit") == "Frame" else "刻"
+            lines.append(f"| {row['Name']} | {unit} | {t['MeanMs']:.4f} | {t['P95Ms']:.4f} | "
+                         f"{t['P99Ms']:.4f} | {t['MaxMs']:.4f} | {row['TotalMs']:.2f} | {row['WallPercent']:.2f}% |")
+        lines.append("")
+
+    for size, preset, name, _ in DUAL_CASES:
+        if size == 3:
+            lines.extend(["", "## 实机账本与阶段 2（渲染底座重构）", "",
+                          "FrameWall 为帧间墙钟时间。引擎帧计时取去重后的延迟样本。CPU 备用计数器包含主线程等待时间。"
+                          "模型同步已逐帧扣除创建、销毁及通道扫描。HudAndBattlefield 为其余已计时的表现层工作。"])
+        if size == 1:
+            lines.extend(["", "## 无头账本与阶段 3（仿真与 AI 吞吐提速）", "",
+                          "吞吐覆盖整次 Advance，含创建、统计和结算写盘。逐刻计时从设置时间前到观察器采样后。"
+                          "单独两局比较第 0 至 9000 刻的状态，普通入口开启观察器，对照入口关闭观察器并开启诊断。"
+                          "分配仅计主线程。调用次数为零表示窗口内未执行。StrategicObservation 含上下文和观察构建，AtlasColossusRoute 计出口查询。"])
+        lines.extend(["", f"### {name} {size}v{size}，种子 17", ""])
+        path = out / preset / "report.json"
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8-sig"))
+            data = player_ledger(raw, size, preset) if size > 2 else headless_ledger(raw, preset)
+            receipt = json.loads((path.parent / "run.json").read_text(encoding="utf-8"))
+            if receipt["exit"] != 0:
+                raise ValueError(f"进程退出码 {receipt['exit']}")
+            if size <= 2:
+                tests = ET.parse(path.parent / "tests.xml").getroot()
+                cases = list(tests.iter("test-case"))
+                if (tests.get("result") != "Passed" or len(cases) != 1 or cases[0].get("fullname") != PROFILE_TEST
+                        or cases[0].get("result") != "Passed"):
+                    raise ValueError("无头测试结果未通过或不完整")
+            elif data["Revision"] != receipt["revision"]:
+                raise ValueError("独立包报告与启动版本不一致")
+            data["Source"] = str(path.relative_to(out))
+            data["Commit"] = receipt["revision"]
+            ledger["Player" if size > 2 else "Headless"].append(data)
+            if size > 2:
+                lines.append(f"第 {data['WindowStartTick']} 至 {data['WindowEndTick']} 刻，"
+                             f"实测 {data['SimulationSpeed']:.3f} 倍速，达成率 {data['TargetAttainmentPercent']:.2f}%。"
+                             f"持续双向交火{'成立' if data['TwoSidedCombatSustained'] else '未达标'}。")
+                for key, label in zip(data["Load"], ("活动单位", "建筑", "在途弹体", "残骸")):
+                    load = data["Load"][key]
+                    lines.append(f"- {label}平均 {load['Mean']:.1f}，范围 {load['Min']}～{load['Max']}")
+                for key in ("CpuFrame", "GpuFrame"):
+                    t = data[key]
+                    lines.append(f"- {key} " + (f"均值 {t['MeanMs']:.3f} ms，P95 {t['P95Ms']:.3f} ms，"
+                                 f"P99 {t['P99Ms']:.3f} ms，峰值 {t['MaxMs']:.3f} ms，共 {t['Count']} 帧，"
+                                 f"均值为平均帧间隔的 {t['MeanFramePercent']:.2f}%"
+                                 if t else "不可用"))
+                if data["CpuFrameSource"]:
+                    lines.append(f"- CPU 计时来源 {data['CpuFrameSource']}")
+                lines.extend(f"- {reason}" for reason in data["UnavailableMetrics"])
+                top = next(m for m in data["ByTime"] if m["Name"] in APPEARANCE | {"HudAndBattlefield"})
+                lines.append(f"\n表现层优先检查 {top['Name']}，平均每帧 {top['Timing']['MeanMs']:.3f} ms，"
+                             f"占墙钟 {top['WallPercent']:.2f}%。")
+                table(data["ByTime"])
+            else:
+                lines.append(f"逐刻一致，共 {data['DigestsCompared']} 份摘要。关闭观察器后吞吐变化 "
+                             f"{data['ThroughputGainPercent']:+.2f}%。")
+                for mode, label in (("Enabled", "开启"), ("Disabled", "关闭")):
+                    run = data[mode]
+                    tick = run["Ticks"]
+                    decision = run["DecisionTiming"]
+                    lines.extend(["", f"#### 观察器{label}", "",
+                                  f"吞吐 {run['TicksPerSecond']:.2f} ticks/s，每刻平均 {tick['MeanMs']:.3f} ms，"
+                                  f"P95 {tick['P95Ms']:.3f} ms，P99 {tick['P99Ms']:.3f} ms。"
+                                  f"观察器占逐刻耗时 {run['ObserverTickPercent']:.2f}%。",
+                                  f"每 15 刻 AI 更新平均 {decision['MeanMs']:.3f} ms，P95 {decision['P95Ms']:.3f} ms，"
+                                  f"累计分配 {run['DecisionBytes']} 字节。另有 {run['ExtraDecisionTicks']} 刻额外决策。",
+                                  "", "主线程累计分配由高到低为 " + "、".join(
+                                      f"{s['Name']} {s['Bytes']} 字节（{s['Calls']} 次）" for s in run["ByBytes"]) + "。"])
+                    top = next(m for m in run["ByTime"] if m["Name"] in {"LandCombat", "Economy", "AiUpdate", "Observer"})
+                    lines.append(f"优先检查 {top['Name']}，占墙钟 {top['WallPercent']:.2f}%。")
+                    table(run["ByTime"])
+        except (OSError, ValueError, KeyError, TypeError, ArithmeticError, ET.ParseError) as exc:
+            ledger["Errors"].append(f"{preset} 未确认，{exc}")
+            lines.append(ledger["Errors"][-1])
+    (out / "dual-ledger.json").write_text(json.dumps(ledger, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    (out / "dual-ledger-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return int(bool(ledger["Errors"]))
+
+
+def run_dual(args, parser):
+    from process_tree import run_until
+    if (args.level or args.archive or args.repeat or args.reuse or args.limit is not None or args.filter != "."
+            or args.seed not in (None, 17) or args.baseline or args.checks):
+        parser.error("双账本固定四张地图及种子 17，不支持旧矩阵的筛选或复用。")
+    if args.report_only and not args.out:
+        parser.error("请用 --out 指定已有双账本目录。")
+    out = (args.out or ROOT / "Builds" / "Benchmarks" / time.strftime("%Y%m%d-%H%M%S-dual")).resolve()
+    if args.report_only and not (args.dry_run or args.list):
+        return dual_report(out)
+    candidates = sorted((ROOT / "Builds/Candidates").glob("*/Windows/RTS_Demo.exe"))
+    player = (args.player or (candidates[-1] if candidates else PLAYER)).resolve()
+    minutes = 35 if args.budget_minutes is None else args.budget_minutes
+    needed = sum(case[3] for case in DUAL_CASES) + 60
+    print(f"输出目录 {out}\n独立包 {player}")
+    for size, preset, name, cap in DUAL_CASES:
+        window = "实机 快进至 18000 刻或 180 秒，预热 3 秒后按 1 倍速采集 30 秒" if size > 2 else (
+            "无头 第 0～9000 刻，观察器开启与关闭各做一次逐刻核对和一次独立计时")
+        print(f"{name} {size}v{size} {window}，种子 17，上限 {cap} 秒，输出 {preset}/report.json")
+    print(f"串行保守估计 {needed//60} 分钟，含启动、退出和 1 分钟汇总，预算 {minutes:g} 分钟。")
+    if not needed <= minutes * 60 <= 2100:
+        parser.error("预算不足或超过 35 分钟专项上限。")
+    if args.dry_run or args.list:
+        print("预演预算检查通过。实跑还会核对已登记的截止时间。")
+        return 0
+    deadline = min(spec_budget.require("benchmark"), time.time() + minutes*60)
+    if deadline - time.time() < needed - 2:
+        parser.error("剩余专项时间不足。")
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=5).strip()
+    if (player.parent / "RTS_Demo_Data/revision.txt").read_text(encoding="ascii").strip() != revision:
+        parser.error("独立包与当前提交不同，请指定同一版本的 --player。")
+    if not player.is_file() or not Path(EDITOR).is_file():
+        parser.error("找不到独立包或 Unity 编辑器。")
+    out.mkdir(parents=True, exist_ok=False)
+    for size, preset, name, cap in DUAL_CASES:
+        if deadline - time.time() < cap + 30:
+            print(f"{name} 剩余时间不足，停止后续采集。")
+            break
+        directory = out / preset
+        directory.mkdir()
+        report = directory / "report.json"
+        env = os.environ.copy()
+        if size > 2:
+            command = [player, "-benchmark4v4", "-atlasScale", str(size), "-seed", "17", "-view", "Close",
+                       "-duration", "30", "-timeoutSeconds", "210", "-screen-fullscreen", "0",
+                       "-screen-width", "2560", "-screen-height", "1600", "-report", report]
+        else:
+            command = [EDITOR, "-batchmode", "-nographics", "-projectPath", ROOT, "-runTests",
+                       "-testPlatform", "EditMode", "-testFilter", PROFILE_TEST, "-testResults", directory / "tests.xml"]
+            env.update(RTS_PHASE0_HEADLESS_PROFILE_OUT=str(report), RTS_PHASE0_HEADLESS_SEATS=str(size))
+        command.extend(["-logFile", directory / "runtime.log"])
+        started = time.time()
+        try:
+            code = run_until(command, min(deadline - 30, started + cap), lambda: False, cwd=ROOT, env=env)
+        except TimeoutError:
+            code = -1
+        receipt = dict(command=list(map(str, command)), revision=revision, exit=code, seconds=time.time()-started,
+                       seatsPerTeam=size, report=str(report))
+        (directory / "run.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        if code == -1:
+            print(f"{name} 超时，停止后续采集。")
+            break
+    return dual_report(out)
+
+
 def main():
     import re
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level", nargs="?", choices=["smoke", "full"])
-    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation"))
-    parser.add_argument("--seed", type=int, choices=(42, 73, 123, 2026))
+    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation", DUAL))
+    parser.add_argument("--player", "-player", type=Path)
+    parser.add_argument("--seed", type=int, choices=(17, 42, 73, 123, 2026))
     parser.add_argument("--budget-minutes", type=float)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--archive", type=Path, help="Read complete exact-window triplets from a previous full matrix")
@@ -674,6 +945,13 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if args.profile == DUAL:
+        try:
+            return run_dual(args, parser)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
+    if args.player or args.seed == 17:
+        parser.error("--player 和种子 17 仅用于双账本。")
     if args.profile == "canal-validation":
         import canal_validation
         try:

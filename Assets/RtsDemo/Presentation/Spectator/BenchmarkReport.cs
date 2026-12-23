@@ -99,6 +99,12 @@ namespace RtsDemo.Presentation
             if (incomplete || WallElapsedSeconds <= 0 || Frames == null || Frames.Count == 0 ||
                 TickCount <= 0 || WindowEndTick - WindowStartTick != TickCount)
                 Fail(BenchmarkStatus.InsufficientWindow, "Incomplete frame or Tick window");
+            else if (LoadSource == "AtlasOpening")
+            {
+                if (!ContinuousTicks()) Fail(BenchmarkStatus.InsufficientWindow, "Skipped simulation ticks");
+                else if (FailureReasons.Count == 0) SetStatus(BenchmarkStatus.Observed);
+                PerformanceStatus = Status;
+            }
             else if (MinLiveMobileUnits < TargetUnits)
                 Fail(BenchmarkStatus.InvalidLoad, $"Minimum mobile population {MinLiveMobileUnits} below {TargetUnits}");
             else if ((fixedOpening || Scenario is "Growth" or "Combat") &&

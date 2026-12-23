@@ -455,6 +455,7 @@ namespace RtsDemo.Simulation
             shotResults.ResizeUninitialized(shots.Length);
             if (shots.Length > 0 && !match.Finished)
             {
+                using var projectileScope = StageDiagnostics.Measure(Stage.Projectile);
                 using var stream=new NativeStream(shots.Length,Allocator.TempJob);
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
                     Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Seed=match.Seed, Results=shotResults.AsArray(),

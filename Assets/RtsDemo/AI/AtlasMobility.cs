@@ -19,6 +19,9 @@ namespace RtsDemo.AI
 
         internal static HashSet<uint> Run(DoctrineContext c)
         {
+#if UNITY_EDITOR
+            using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasMobility);
+#endif
             var busy = new HashSet<uint>();
             var blocked = c.Observation.Influence.BlockedLines;
             var commands = c.Manager.GetBuffer<AtlasRelocationCommand>(c.Match, true);

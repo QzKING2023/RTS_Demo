@@ -100,6 +100,8 @@ namespace RtsDemo.Presentation
 
 #if UNITY_EDITOR
         // Read-only verification hooks. Observe Tick 0 and the last tick before world disposal.
+        public bool DisableObserverForProfile { get; set; }
+        public event Action TickStarting;
         public event Action<EntityManager, Entity> MatchStarted;
         public event Action<EntityManager, Entity> TickCompleted;
 #endif
@@ -114,8 +116,14 @@ namespace RtsDemo.Presentation
                 var manager = world.EntityManager;
                 for (int i = 0; i < maxTicks; i++)
                 {
+#if UNITY_EDITOR
+                    TickStarting?.Invoke();
+#endif
                     world.SetTime(new TimeData((CurrentTick + 1d) / MatchState.TickRate, 1f / MatchState.TickRate));
                     topology.Update(world.Unmanaged);
+#if UNITY_EDITOR
+                    using (HeadlessDiagnostics.Measure(ManagedStage.AiUpdate))
+#endif
                     ai.Update();
                     economy.Update(world.Unmanaged);
                     combat.Update(world.Unmanaged);
@@ -123,6 +131,10 @@ namespace RtsDemo.Presentation
                     var state = manager.GetComponentData<MatchState>(match);
                     CurrentTick = state.Tick;
                     bool timedOut = !state.Finished && request.MaxTicks > 0 && CurrentTick >= request.MaxTicks;
+#if UNITY_EDITOR
+                    if (observer != null)
+                        using (HeadlessDiagnostics.Measure(ManagedStage.Observer))
+#endif
                     observer.Sample(manager, match, CurrentTick, state.Finished || timedOut);
 #if UNITY_EDITOR
                     TickCompleted?.Invoke(manager, match);
@@ -193,6 +205,9 @@ namespace RtsDemo.Presentation
             combat = world.CreateSystem(typeof(LandCombatSystem));
             outcomes = world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
             manager.AddComponentData(match, new FlowFieldMetrics());
+#if UNITY_EDITOR
+            if (!DisableObserverForProfile)
+#endif
             observer = new BatchMacroObserver(manager, setup, mapBlob.Value.Size, mapBlob.Value.CellSize, catalogBlob);
             resources.Ready();
 #if UNITY_EDITOR
@@ -227,7 +242,7 @@ namespace RtsDemo.Presentation
                     SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex, Faction = seat.Faction,
                     SpawnSide = start.TeamIndex, SpawnSlot = slots[start.TeamIndex]++,
                     SpawnAnchorX = start.Anchor.x, SpawnAnchorZ = start.Anchor.y,
-                    Macro = observer.Capture(config.Seed, seat, policy, ledger),
+                    Macro = observer?.Capture(config.Seed, seat, policy, ledger) ?? default,
                     Won = !timedOut && seat.TeamIndex == state.WinningTeam, Eliminated = seat.LiveCores == 0,
                     EliminationTick = seat.EliminationTick, LiveCoresRemaining = seat.LiveCores,
                     UnitsBuilt = ledger.UnitsBuilt,
