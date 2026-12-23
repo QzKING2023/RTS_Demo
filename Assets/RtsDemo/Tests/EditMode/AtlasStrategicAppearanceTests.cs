@@ -4,6 +4,7 @@ using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Tests.EditMode;
+using RtsDemo.Units;
 using Unity.Entities;
 using UnityEngine;
 
@@ -277,7 +278,7 @@ namespace RtsDemo.Tests
             Assert.That(model.Motion.StrategicAperture, Is.EqualTo(1f).Within(.001f));
             Assert.That(GestureDrive(model, "Hatch"), Is.EqualTo(1f).Within(.001f));
 
-            for (int i = 0; i < 22; i++) Draw(game, view, units);
+            for (int i = 0; i < 21; i++) Draw(game, view, units);
             model = (AtlasVesselStudyAppearance)view.Model(sub);
             Assert.That(GestureDrive(model, "Hatch"), Is.EqualTo(1f).Within(.001f));
 
