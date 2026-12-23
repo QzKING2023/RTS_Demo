@@ -400,6 +400,63 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ReplayRefreshesUpgradedExtractorIdentityForSubsequentTicks()
+        {
+            var root = Path.GetFullPath(Path.Combine("Temp", $"allied-upgrade-{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                using var game = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 3, 3, 175, 107), CombatTestWorld.Funded(1, 3, 12, 175),
+                    CombatTestWorld.Funded(4, 37, 3, 175), CombatTestWorld.Funded(5, 37, 12, 175)
+                }, 42, 18, deposits: new[] { new int2(6, 6) });
+                game.EnableAi(17, 0, 1);
+                var extractor = game.Units[1];
+                game.Place(extractor, 26, 26);
+                uint id = game.Manager.GetComponentData<SimId>(extractor).Value;
+                using var files = new AlliedReplayFiles(root);
+                using var record = new AlliedReplay(game.Manager, game.Match,
+                    AtlasOpeningFixture.Config(2, 17, AtlasOpeningVersion.Encounters), 4, files);
+                record.Sample(game.State);
+
+                void CheckIncome(float expected)
+                {
+                    game.StepEconomy();
+                    var entries = game.Manager.GetBuffer<DepositSettlement>(game.Match);
+                    Assert.That(entries.Length, Is.EqualTo(1));
+                    Assert.That(entries[0].SimId, Is.EqualTo(id));
+                    Assert.That(entries[0].Mass, Is.EqualTo(expected));
+                    record.Sample(game.State);
+                }
+
+                const float step = 1f / MatchState.TickRate;
+                CheckIncome(4 * step);
+                // 只留最后一刻的升级工作，让仿真完成扣费和原地升级。
+                Assert.That(AtlasBuilding.QuoteUpgrade(107, TechTier.T2, out float mass, out float energy, out float work), Is.True);
+                const float progress = .999f;
+                game.Orders.Add(new WorkOrder
+                {
+                    Id = 1, Kind = WorkKind.BuildingUpgrade, UnitId = 107, ProducerId = id, UpgradeTier = TechTier.T2,
+                    Progress = progress, CompletedWork = work * progress,
+                    InvestedMass = mass * progress, InvestedEnergy = energy * progress
+                });
+                game.Manager.SetComponentData(extractor, new WorkAssignment { OrderId = 1 });
+                game.StepEconomy();
+                record.Sample(game.State);
+                Assert.That(game.Manager.GetComponentData<UnitIdentity>(extractor).Tier, Is.EqualTo(TechTier.T2));
+                CheckIncome(10 * step);
+                CheckIncome(10 * step);
+
+                files.Dispose();
+                var amounts = File.ReadLines(Path.Combine(root, "deposits.csv")).Skip(1)
+                    .Select(row => float.Parse(row.Split(',')[5], System.Globalization.CultureInfo.InvariantCulture));
+                Assert.That(amounts, Is.EqualTo(new[] { 4 * step, 10 * step, 10 * step }));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
         public void AFactoryWithoutAnyDecisionKeepsEveryUnexplainedIdleTick()
         {
             var root = Path.GetFullPath(Path.Combine("Temp", $"allied-idle-{Guid.NewGuid():N}"));

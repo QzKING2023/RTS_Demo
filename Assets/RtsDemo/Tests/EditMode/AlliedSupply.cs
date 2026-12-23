@@ -35,6 +35,16 @@ namespace RtsDemo.Tests
             foreach (uint id in buildings)
             {
                 var (entity, seat, type) = roster[id];
+                // 本刻先结算再完成升级。核对完本刻产量后，才为下一刻更新建筑信息。
+                if (manager.HasComponent<UnitIdentity>(entity))
+                {
+                    var current = manager.GetComponentData<UnitIdentity>(entity);
+                    if (current.CatalogIndex != type.CatalogIndex || current.Tier != type.Tier || current.UnitId != type.UnitId)
+                    {
+                        type = current;
+                        roster[id] = (entity, seat, type);
+                    }
+                }
                 if (type.UnitId != 172 || !manager.HasComponent<Health>(entity) ||
                     manager.GetComponentData<Health>(entity).Current <= 0 ||
                     manager.GetComponentData<AtlasBuilding>(entity).IsSite) continue;
@@ -79,7 +89,10 @@ namespace RtsDemo.Tests
                     if (!roster.TryGetValue(m.SimId, out var unit) || unit.Seat != m.SeatIndex ||
                         lastIncome.TryGetValue(m.SimId, out uint paid) && paid == tick)
                         throw new InvalidDataException($"第 {tick} 刻采矿机 {m.SimId} 归属不符或重复结算。");
-                    float rate = catalog.Value.GetByIndex(unit.Type.CatalogIndex).Economy.ExtractionRate;
+                    // 原地升级仍沿用基础目录项，按结算时的等级取采矿速率。
+                    var definition = catalog.Value.GetByIndex(unit.Type.CatalogIndex);
+                    new AtlasBuilding().Apply(ref definition, unit.Type);
+                    float rate = definition.Economy.ExtractionRate;
                     var mine = BuildingGrid.At(107, ((float2)m.Cell + .5f) * size, size);
                     float edges = 0;
                     foreach (var store in massStores)
