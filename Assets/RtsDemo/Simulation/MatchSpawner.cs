@@ -93,6 +93,7 @@ namespace RtsDemo.Simulation
             manager.AddBuffer<Projectile>(match);
             manager.AddBuffer<AtlasHandoverCommand>(match);
             manager.AddBuffer<AtlasTransportCommand>(match);
+            manager.AddBuffer<AtlasCarrierCommand>(match);
             manager.AddBuffer<AtlasCollateralLoss>(match);
             manager.AddBuffer<LatticeLink>(match);
             manager.AddBuffer<LaserLance>(match);

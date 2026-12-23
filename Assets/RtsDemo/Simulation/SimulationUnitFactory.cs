@@ -50,6 +50,13 @@ namespace RtsDemo.Simulation
                     commands.AddComponent(unit, new AtlasTransportState());
                     commands.AddBuffer<AtlasTransportTaskEntry>(unit);
                 }
+                else if (host == EmbarkHostKind.AircraftCarrier)
+                {
+                    commands.AddComponent(unit, new AtlasCarrierState());
+                    commands.AddComponent(unit, new AtlasCarrierDeckState());
+                    commands.AddBuffer<AtlasCarrierQueueEntry>(unit);
+                    commands.AddBuffer<AtlasCarrierLaunchEntry>(unit);
+                }
                 if (definition.Identity.UnitId is 162 or 163) commands.AddComponent(unit, new AtlasMissileSiloState());
                 if (definition.Identity.UnitId == 120) commands.AddComponent(unit, new AtlasSubmarineStrategicState());
                 if (definition.Identity.UnitId == 122) commands.AddComponent(unit, new AtlasColossusBayState());

@@ -117,6 +117,72 @@ namespace RtsDemo.Simulation
         public int Sequence;
     }
 
+    public enum AtlasCarrierCommandKind : byte { None, RequestDock, ForceLaunch, CancelDock }
+
+    [InternalBufferCapacity(0)]
+    public struct AtlasCarrierCommand : IBufferElementData, IComparable<AtlasCarrierCommand>
+    {
+        public byte SeatIndex;
+        public uint CarrierSimId;
+        public uint AircraftSimId;
+        public AtlasCarrierCommandKind Kind;
+        public int Sequence;
+
+        public readonly int CompareTo(AtlasCarrierCommand other)
+        {
+            if (CarrierSimId != other.CarrierSimId) return CarrierSimId.CompareTo(other.CarrierSimId);
+            if (Sequence != other.Sequence) return Sequence.CompareTo(other.Sequence);
+            if (Kind != other.Kind) return ((byte)Kind).CompareTo((byte)other.Kind);
+            return AircraftSimId.CompareTo(other.AircraftSimId);
+        }
+    }
+
+    public enum AtlasCarrierPhase : byte { Idle, Landing, Launching }
+
+    public struct AtlasCarrierState : IComponentData
+    {
+        public AtlasCarrierPhase Phase;
+        public uint ActiveAircraftSimId;
+        public byte ReservedWeight;
+        public int PhaseTicksRemaining;
+        public float LockedHeading;
+        public bool LaunchBlocked;
+        public int NextSequence;
+    }
+
+    [InternalBufferCapacity(0)]
+    public struct AtlasCarrierQueueEntry : IBufferElementData, IComparable<AtlasCarrierQueueEntry>
+    {
+        public uint AircraftSimId;
+        public byte SlotWeight;
+        public int Sequence;
+
+        public readonly int CompareTo(AtlasCarrierQueueEntry other) => Sequence != other.Sequence
+            ? Sequence.CompareTo(other.Sequence) : AircraftSimId.CompareTo(other.AircraftSimId);
+    }
+
+    [InternalBufferCapacity(0)]
+    public struct AtlasCarrierLaunchEntry : IBufferElementData, IComparable<AtlasCarrierLaunchEntry>
+    {
+        public uint AircraftSimId;
+        public bool ForceRequested;
+        public int Sequence;
+
+        public readonly int CompareTo(AtlasCarrierLaunchEntry other) => Sequence != other.Sequence
+            ? Sequence.CompareTo(other.Sequence) : AircraftSimId.CompareTo(other.AircraftSimId);
+    }
+
+    public enum AtlasCarrierDeckActivity : byte { None, Landing, Launching }
+
+    // 航空母舰（143 / 144）对外可见的甲板与维修臂机械状态；严禁包含舱单、在修架数、机型编号或排队队列。
+    public struct AtlasCarrierDeckState : IComponentData
+    {
+        public bool Repairing;
+        public AtlasCarrierDeckActivity Activity;
+        public float RunwayProgress;
+        public uint LastHandoverTick;
+    }
+
     [InternalBufferCapacity(0)]
     public struct AtlasCollateralLoss : IBufferElementData
     {
@@ -166,10 +232,23 @@ namespace RtsDemo.Simulation
         public const int TransportBatchTicks = 15;
         public const int TransportBlockedRelocateTicks = 30;
         public const int TransportLandingTicks = 15;
+        public const int CarrierLandingTicks = 60;
+        public const int CarrierLaunchTicks = 60;
+        public const float CarrierMaxTurnAbortRadians = 0.35f;
 
         public static int CapacityOf(ushort unitId) => unitId switch
         {
             129 => 4, 133 => 12, 139 => 32, 143 => 8, 144 => 24, _ => 0
+        };
+
+        public static float CarrierRepairPowerOf(ushort unitId) => unitId switch
+        {
+            143 => 3f, 144 => 10f, _ => 0f
+        };
+
+        public static float CarrierApproachRadiusOf(ushort unitId) => unitId switch
+        {
+            143 => 7f, 144 => 8f, _ => 0f
         };
 
         public static int BatchLimitOf(ushort unitId) => unitId switch
@@ -268,6 +347,24 @@ namespace RtsDemo.Simulation
             if (queuedPassengerSimIds != null && manager.HasBuffer<AtlasTransportTaskEntry>(transport))
                 foreach (var entry in manager.GetBuffer<AtlasTransportTaskEntry>(transport, true))
                     queuedPassengerSimIds.Add(entry.PassengerSimId);
+            return true;
+        }
+
+        public static bool TryInspectCarrierState(EntityManager manager, Entity carrier, byte observerTeam,
+            out AtlasCarrierState state, List<uint> queuedAircraftSimIds = null, List<uint> launchAircraftSimIds = null)
+        {
+            state = default;
+            queuedAircraftSimIds?.Clear();
+            launchAircraftSimIds?.Clear();
+            if (!CanInspect(manager, carrier, observerTeam) || !manager.HasComponent<AtlasCarrierState>(carrier))
+                return false;
+            state = manager.GetComponentData<AtlasCarrierState>(carrier);
+            if (queuedAircraftSimIds != null && manager.HasBuffer<AtlasCarrierQueueEntry>(carrier))
+                foreach (var entry in manager.GetBuffer<AtlasCarrierQueueEntry>(carrier, true))
+                    queuedAircraftSimIds.Add(entry.AircraftSimId);
+            if (launchAircraftSimIds != null && manager.HasBuffer<AtlasCarrierLaunchEntry>(carrier))
+                foreach (var entry in manager.GetBuffer<AtlasCarrierLaunchEntry>(carrier, true))
+                    launchAircraftSimIds.Add(entry.AircraftSimId);
             return true;
         }
 
