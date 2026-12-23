@@ -56,6 +56,67 @@ namespace RtsDemo.Simulation
         public readonly bool ReadyForGroundRepair => LandedOnDryLand && Stopped;
     }
 
+    // 运输机（129 / 133 / 139）对外可见的舱门、吊具与落地机械状态；严禁包含乘员数、舱单、预约或待卸队列。
+    public struct AtlasTransportBayState : IComponentData
+    {
+        public bool DoorsOpen;
+        public bool Transferring;
+        public uint LastTransferTick;
+        public float LandingProgress;
+    }
+
+    public enum AtlasTransportCommandKind : byte { None, Load, Unload, LandForRepair, TakeOff, Cancel }
+
+    [InternalBufferCapacity(0)]
+    public struct AtlasTransportCommand : IBufferElementData, IComparable<AtlasTransportCommand>
+    {
+        public byte SeatIndex;
+        public uint TransportSimId;
+        public AtlasTransportCommandKind Kind;
+        public float2 TargetPosition;
+        public uint PassengerSimId;
+        public bool AllowRelocate;
+        public bool Append;
+        public int Sequence;
+
+        public readonly int CompareTo(AtlasTransportCommand other)
+        {
+            if (TransportSimId != other.TransportSimId) return TransportSimId.CompareTo(other.TransportSimId);
+            if (Sequence != other.Sequence) return Sequence.CompareTo(other.Sequence);
+            if (Kind != other.Kind) return ((byte)Kind).CompareTo((byte)other.Kind);
+            return PassengerSimId.CompareTo(other.PassengerSimId);
+        }
+    }
+
+    public enum AtlasTransportMode : byte { Idle, Load, Unload, LandForRepair, TakeOff }
+
+    public enum AtlasTransportPhase : byte { None, Approaching, Prep, Batch, Descending, Grounded, Ascending }
+
+    public struct AtlasTransportState : IComponentData
+    {
+        public AtlasTransportMode Mode;
+        public AtlasTransportPhase Phase;
+        public float2 TargetPosition;
+        public float2 RelocateOrigin;
+        public int PhaseTicksRemaining;
+        public int BlockedUnloadTicks;
+        public int RelocateAttempts;
+        public bool AllowRelocate;
+        public bool LandingBlocked;
+        public bool UnloadSubsetOnly;
+        public uint LastBlockedTick;
+        public int NextSequence;
+    }
+
+    [InternalBufferCapacity(0)]
+    public struct AtlasTransportTaskEntry : IBufferElementData
+    {
+        public uint PassengerSimId;
+        public byte SlotWeight;
+        public bool InActiveBatch;
+        public int Sequence;
+    }
+
     [InternalBufferCapacity(0)]
     public struct AtlasCollateralLoss : IBufferElementData
     {
@@ -101,9 +162,24 @@ namespace RtsDemo.Simulation
             IsAirTransport(identity.UnitId) ? EmbarkHostKind.AirTransport :
             IsAircraftCarrier(identity.UnitId) ? EmbarkHostKind.AircraftCarrier : EmbarkHostKind.None;
 
+        public const int TransportPrepTicks = 15;
+        public const int TransportBatchTicks = 15;
+        public const int TransportBlockedRelocateTicks = 30;
+        public const int TransportLandingTicks = 15;
+
         public static int CapacityOf(ushort unitId) => unitId switch
         {
             129 => 4, 133 => 12, 139 => 32, 143 => 8, 144 => 24, _ => 0
+        };
+
+        public static int BatchLimitOf(ushort unitId) => unitId switch
+        {
+            129 => 1, 133 => 2, 139 => 4, _ => 0
+        };
+
+        public static float HandoverRadiusOf(ushort unitId) => unitId switch
+        {
+            129 => 3f, 133 => 4f, 139 => 5f, _ => 0f
         };
 
         public static byte SlotWeightOf(TechTier tier) => tier switch
@@ -178,6 +254,20 @@ namespace RtsDemo.Simulation
             capacity = AtlasContainerRules.CapacityOf(manager.GetComponentData<UnitIdentity>(host).UnitId);
             occupied = AtlasContainerRules.UsedCapacity(passengers);
             foreach (var passenger in passengers) passengerSimIds?.Add(passenger.PassengerSimId);
+            return true;
+        }
+
+        public static bool TryInspectTransportState(EntityManager manager, Entity transport, byte observerTeam,
+            out AtlasTransportState state, List<uint> queuedPassengerSimIds = null)
+        {
+            state = default;
+            queuedPassengerSimIds?.Clear();
+            if (!CanInspect(manager, transport, observerTeam) || !manager.HasComponent<AtlasTransportState>(transport))
+                return false;
+            state = manager.GetComponentData<AtlasTransportState>(transport);
+            if (queuedPassengerSimIds != null && manager.HasBuffer<AtlasTransportTaskEntry>(transport))
+                foreach (var entry in manager.GetBuffer<AtlasTransportTaskEntry>(transport, true))
+                    queuedPassengerSimIds.Add(entry.PassengerSimId);
             return true;
         }
 

@@ -92,6 +92,7 @@ namespace RtsDemo.Simulation
             foreach (var state in states) buffer.Add(state);
             manager.AddBuffer<Projectile>(match);
             manager.AddBuffer<AtlasHandoverCommand>(match);
+            manager.AddBuffer<AtlasTransportCommand>(match);
             manager.AddBuffer<AtlasCollateralLoss>(match);
             manager.AddBuffer<LatticeLink>(match);
             manager.AddBuffer<LaserLance>(match);

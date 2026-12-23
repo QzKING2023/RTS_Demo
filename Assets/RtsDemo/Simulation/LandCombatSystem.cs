@@ -570,6 +570,12 @@ namespace RtsDemo.Simulation
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (state.EntityManager.HasComponent<AtlasTransportLandingState>(b.Entity))
                         ecb.RemoveComponent<AtlasTransportLandingState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasTransportBayState>(b.Entity))
+                        ecb.RemoveComponent<AtlasTransportBayState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasTransportState>(b.Entity))
+                        ecb.RemoveComponent<AtlasTransportState>(b.Entity);
+                    if (state.EntityManager.HasBuffer<AtlasTransportTaskEntry>(b.Entity))
+                        ecb.RemoveComponent<AtlasTransportTaskEntry>(b.Entity);
                     if (state.EntityManager.HasComponent<AtlasMissileSiloState>(b.Entity))
                         ecb.RemoveComponent<AtlasMissileSiloState>(b.Entity);
                     if (state.EntityManager.HasComponent<AtlasSubmarineStrategicState>(b.Entity))

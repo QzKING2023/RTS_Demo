@@ -43,7 +43,13 @@ namespace RtsDemo.Simulation
             {
                 var host = AtlasContainerRules.HostKindOf(definition.Identity);
                 if (host != EmbarkHostKind.None) commands.AddBuffer<EmbarkedPassenger>(unit);
-                if (host == EmbarkHostKind.AirTransport) commands.AddComponent(unit, new AtlasTransportLandingState());
+                if (host == EmbarkHostKind.AirTransport)
+                {
+                    commands.AddComponent(unit, new AtlasTransportLandingState());
+                    commands.AddComponent(unit, new AtlasTransportBayState());
+                    commands.AddComponent(unit, new AtlasTransportState());
+                    commands.AddBuffer<AtlasTransportTaskEntry>(unit);
+                }
                 if (definition.Identity.UnitId is 162 or 163) commands.AddComponent(unit, new AtlasMissileSiloState());
                 if (definition.Identity.UnitId == 120) commands.AddComponent(unit, new AtlasSubmarineStrategicState());
                 if (definition.Identity.UnitId == 122) commands.AddComponent(unit, new AtlasColossusBayState());
