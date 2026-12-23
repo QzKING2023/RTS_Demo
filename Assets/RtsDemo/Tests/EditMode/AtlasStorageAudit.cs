@@ -119,6 +119,32 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void EliminationKeepsAuditConsistentThroughSubsequentTicks()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 3, 175), CombatTestWorld.Funded(1, 10, 3),
+                CombatTestWorld.Funded(4, 20, 3), CombatTestWorld.Funded(5, 22, 5)
+            }, 26);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            for (int tick = 1; tick <= 5; tick++)
+            {
+                if (tick == 2) game.Kill(0);
+                game.StepEconomy();
+                observer.Observe(game.Manager, game.Match);
+            }
+
+            var seat = observer.Seats[0];
+            Assert.That(seat.EliminationTick, Is.EqualTo(2u));
+            Assert.That(seat.Ticks[1].SettledEnergyCap, Is.EqualTo(720));
+            Assert.That(seat.Ticks[1].EnergyCap, Is.Zero);
+            Assert.That(seat.Ticks[2].SettledEnergyCap, Is.Zero);
+            Assert.That(seat.Ticks[2].EnergyCap, Is.Zero);
+            AtlasStorageAudit.Check(seat);
+        }
+
+        [Test]
         public void StorageRoundsOnlyAfterNetChange()
         {
             var delta = AtlasStorageAudit.Reconcile(91, true, 600.001953125, 720, 12 * (1f / 30), 0,
