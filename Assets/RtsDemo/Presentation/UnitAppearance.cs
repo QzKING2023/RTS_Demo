@@ -23,6 +23,8 @@ namespace RtsDemo.Presentation
         public float Deployment, TurnRadians;
         public float BayRoof, BayDoor, BayTrolley, BayTool;
         public float BayShutter, BayTransfer, BayLower, TransportLanding;
+        public float CarrierArmLift, CarrierArmReach, CarrierArmTool, CarrierRunwayProgress;
+        public byte CarrierDeckActivity;
         public uint MissileNumber;
         public FixedList128Bytes<MountMotion> Additional;
 

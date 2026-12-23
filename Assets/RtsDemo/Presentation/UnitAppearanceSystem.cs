@@ -71,10 +71,35 @@ namespace RtsDemo.Presentation
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
             private uint observedLaunchTick, observedTransferTick;
-            private float bayPhase;
+            private float bayPhase, carrierArmPhase;
+            private AtlasAircraftStudyAppearance deckAircraft;
+            private ushort deckAircraftId;
             private float health;
             private bool known;
             private int historyTeams;
+
+            internal AtlasAircraftStudyAppearance DeckAircraft => deckAircraft;
+
+            public AtlasAircraftStudyAppearance EnsureDeckAircraft(AtlasAircraftStudyAppearance prefab)
+            {
+                if (deckAircraft != null && deckAircraftId == prefab.UnitId) return deckAircraft;
+                HideDeckAircraft();
+                using var spawn = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
+                deckAircraft = Object.Instantiate(prefab);
+                deckAircraftId = prefab.UnitId;
+                return deckAircraft;
+            }
+
+            public void HideDeckAircraft()
+            {
+                if (deckAircraft == null) return;
+                using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
+                deckAircraft.gameObject.SetActive(false);
+                if (Application.isPlaying) Object.Destroy(deckAircraft.gameObject);
+                else Object.DestroyImmediate(deckAircraft.gameObject);
+                deckAircraft = null;
+                deckAircraftId = 0;
+            }
 
             public UnitAppearance EnsureModel(in UnitIdentity identity, in AtlasBuilding building)
             {
@@ -197,6 +222,38 @@ namespace RtsDemo.Presentation
                     }
                     motion.TransportLanding = landing;
                 }
+                if (Prefab is AtlasVesselStudyAppearance && AtlasContainerRules.IsAircraftCarrier(Prefab.UnitId) &&
+                    manager.HasComponent<AtlasCarrierDeckState>(Unit))
+                {
+                    var deck = manager.GetComponentData<AtlasCarrierDeckState>(Unit);
+                    if (deck.Repairing)
+                    {
+                        motion.CarrierArmLift = math.saturate(previous.CarrierArmLift + .25f);
+                        motion.CarrierArmReach = previous.CarrierArmLift >= 1f
+                            ? math.saturate(previous.CarrierArmReach + .25f) : 0f;
+                        if (previous.CarrierArmReach >= 1f)
+                        {
+                            carrierArmPhase = (carrierArmPhase + 1f / MatchState.TickRate) % 12f;
+                            motion.CarrierArmTool = .65f - .35f * math.cos(2f * math.PI * carrierArmPhase / 2f);
+                        }
+                        else
+                        {
+                            carrierArmPhase = 0f;
+                            motion.CarrierArmTool = 0f;
+                        }
+                    }
+                    else
+                    {
+                        motion.CarrierArmTool = math.saturate(previous.CarrierArmTool - .34f);
+                        if (motion.CarrierArmTool <= 0f) carrierArmPhase = 0f;
+                        motion.CarrierArmReach = motion.CarrierArmTool <= 0f
+                            ? math.saturate(previous.CarrierArmReach - .25f) : previous.CarrierArmReach;
+                        motion.CarrierArmLift = motion.CarrierArmReach <= 0f && motion.CarrierArmTool <= 0f
+                            ? math.saturate(previous.CarrierArmLift - .25f) : previous.CarrierArmLift;
+                    }
+                    motion.CarrierDeckActivity = (byte)deck.Activity;
+                    motion.CarrierRunwayProgress = math.saturate(deck.RunwayProgress);
+                }
                 health = hp;
                 nextFire = weapon.NextFireTick;
                 motion.Battlefield = true;
@@ -283,6 +340,20 @@ namespace RtsDemo.Presentation
                     if (!landingEdge)
                         frame.TransportLanding = math.lerp(previous.TransportLanding, motion.TransportLanding, t);
                 }
+                if (Prefab is AtlasVesselStudyAppearance && AtlasContainerRules.IsAircraftCarrier(Prefab.UnitId))
+                {
+                    bool openingLift = previous.CarrierArmLift == 0 && motion.CarrierArmLift > 0;
+                    bool openingReach = previous.CarrierArmReach == 0 && motion.CarrierArmReach > 0;
+                    bool openingTool = previous.CarrierArmTool == 0 && motion.CarrierArmTool > 0;
+                    if (!openingLift) frame.CarrierArmLift = math.lerp(previous.CarrierArmLift, motion.CarrierArmLift, t);
+                    if (!openingReach) frame.CarrierArmReach = math.lerp(previous.CarrierArmReach, motion.CarrierArmReach, t);
+                    if (!openingTool) frame.CarrierArmTool = math.lerp(previous.CarrierArmTool, motion.CarrierArmTool, t);
+                    if (frame.CarrierArmLift < 1f) frame.CarrierArmReach = 0f;
+                    if (frame.CarrierArmReach < 1f) frame.CarrierArmTool = 0f;
+                    if (previous.CarrierDeckActivity == motion.CarrierDeckActivity && motion.CarrierDeckActivity != 0 &&
+                        motion.CarrierRunwayProgress >= previous.CarrierRunwayProgress)
+                        frame.CarrierRunwayProgress = math.lerp(previous.CarrierRunwayProgress, motion.CarrierRunwayProgress, t);
+                }
                 for (int i = 0; i < frame.Additional.Length && i < previous.Additional.Length; ++i)
                 {
                     var mount = frame.Additional[i];
@@ -304,6 +375,7 @@ namespace RtsDemo.Presentation
 
             public bool PresentDeath(EntityManager manager, uint tick, bool commonColor)
             {
+                HideDeckAircraft();
                 if (Instance == null || deathTick == 0 || tick - deathTick >= 6 || !manager.HasComponent<Wreckage>(Unit))
                     return false;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
@@ -331,6 +403,7 @@ namespace RtsDemo.Presentation
                 observedLaunchTick = 0;
                 observedTransferTick = 0;
                 bayPhase = 0;
+                carrierArmPhase = 0;
                 motion = previous = default;
                 deathTick = 0;
                 Hide();
@@ -338,6 +411,7 @@ namespace RtsDemo.Presentation
 
             public void Hide()
             {
+                HideDeckAircraft();
                 if (Instance == null) return;
                 using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
@@ -366,6 +440,9 @@ namespace RtsDemo.Presentation
 
         public UnitAppearance VisibleModel(uint source) =>
             emitters.TryGetValue(source, out var binding) ? binding.Instance : null;
+
+        public UnitAppearance VisibleDeckAircraft(uint source) =>
+            emitters.TryGetValue(source, out var binding) ? binding.DeckAircraft : null;
 
         internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, in UnitDefinitionBlob definition)
         {
@@ -628,6 +705,41 @@ namespace RtsDemo.Presentation
                 }
                 if (identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air) motion.GroundNormal = Vector3.up;
                 model.Pose(motion);
+                if (model is AtlasVesselStudyAppearance carrierModel && AtlasContainerRules.IsAircraftCarrier(identity.UnitId))
+                {
+                    AtlasAircraftStudyAppearance deckPrefab = null;
+                    if (own && EntityManager.HasComponent<AtlasCarrierState>(binding.Unit) &&
+                        EntityManager.HasBuffer<EmbarkedPassenger>(binding.Unit))
+                    {
+                        var carrierState = EntityManager.GetComponentData<AtlasCarrierState>(binding.Unit);
+                        if (carrierState.Phase == AtlasCarrierPhase.Launching && carrierState.ActiveAircraftSimId != 0)
+                        {
+                            var passengers = EntityManager.GetBuffer<EmbarkedPassenger>(binding.Unit, true);
+                            for (int p = 0; p < passengers.Length; p++)
+                            {
+                                if (passengers[p].PassengerSimId != carrierState.ActiveAircraftSimId) continue;
+                                var passengerEntity = passengers[p].PassengerEntity;
+                                if (EntityManager.Exists(passengerEntity) &&
+                                    EntityManager.HasComponent<UnitIdentity>(passengerEntity))
+                                {
+                                    ushort aircraftUnitId = EntityManager.GetComponentData<UnitIdentity>(passengerEntity).UnitId;
+                                    if (!AtlasContainerRules.IsAirTransport(aircraftUnitId))
+                                        deckPrefab = definitions.GetValueOrDefault(aircraftUnitId) as AtlasAircraftStudyAppearance;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if (deckPrefab != null)
+                    {
+                        var deckModel = binding.EnsureDeckAircraft(deckPrefab);
+                        var deckDetail = detail is UnitDetail.Lod0 or UnitDetail.Lod1 or UnitDetail.Lod2
+                            ? detail : UnitDetail.Lod0;
+                        carrierModel.PositionOnDeck(deckModel, deckDetail, motion.CarrierRunwayProgress, landing: false);
+                        deckModel.SetColors(color, visual);
+                    }
+                    else binding.HideDeckAircraft();
+                }
                 binding.Structure?.Aim(motion, powered);
                 if (model is AtlasStructureAppearance structure && building.IsDeployed)
                     structures.Add((binding.Seat, structure));
