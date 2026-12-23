@@ -1053,6 +1053,7 @@ namespace RtsDemo.Simulation
                 if (!economy.UsesEnergy || economy.EnergyStalled || economy.EnergyStored < cost) return false;
                 economy.EnergyStored -= cost;
                 economy.EnergySpent += cost;
+                economy.SettledEnergySpent += cost;
                 economies[i] = economy;
                 return true;
             }

@@ -756,6 +756,8 @@ namespace RtsDemo.Simulation
             seat.EnergyDemand = powered > 0 ? energy / Step : 0;
             seat.EnergyPoweredSeconds = seat.UsesEnergy ? powered * Step : 0;
             seat.EnergySpent = energy * powered;
+            seat.SettledMassSpent = seat.MassSpent;
+            seat.SettledEnergySpent = seat.EnergySpent;
             seat.EnergyStored = math.clamp(openingEnergy + generated - seat.EnergySpent, 0, seat.EnergyStorageCap);
             seat.MassStored = math.clamp(mass - seat.MassSpent, 0, seat.MassStorageCap);
             seat.TotalMassOverflowLoss += math.max(0, mass - seat.MassSpent - seat.MassStorageCap);

@@ -148,6 +148,43 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void EliminationWithActiveSpendKeepsAuditConsistent()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 3, 3, 175, 174), CombatTestWorld.Funded(1, 12, 12, 175),
+                CombatTestWorld.Funded(4, 10, 3, 175, 111), CombatTestWorld.Funded(5, 16, 12, 175)
+            }, width: 24, height: 16);
+            // 把质量制造厂放在远处，让轻型坦克先击毁核心基地。
+            game.Place(game.Units[1], 14, 46);
+            game.Place(game.Units[4], 24, 14);
+            game.Manager.SetComponentData(game.Units[0], new Health { Current = 1 });
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            var seat = observer.Seats[0];
+            for (int tick = 1; tick <= 60 && seat.EliminationTick == 0; tick++)
+            {
+                game.StepEconomy();
+                observer.Observe(game.Manager, game.Match);
+            }
+
+            uint elim = seat.EliminationTick;
+            Assert.That(elim, Is.Positive);
+            Assert.That(game.Economy[0].MassSpent, Is.Zero);
+            Assert.That(game.Economy[0].EnergySpent, Is.Zero);
+            Assert.That(seat.Ticks[(int)elim - 1].EnergySpent, Is.Positive);
+            AtlasStorageAudit.Check(seat);
+
+            for (int i = 0; i < 2; i++)
+            {
+                game.StepEconomy();
+                observer.Observe(game.Manager, game.Match);
+                Assert.That(seat.Ticks[(int)elim + i].EnergySpent, Is.Zero);
+                AtlasStorageAudit.Check(seat);
+            }
+        }
+
+        [Test]
         public void StorageRoundsOnlyAfterNetChange()
         {
             var delta = AtlasStorageAudit.Reconcile(91, true, 600.001953125, 720, 12 * (1f / 30), 0,

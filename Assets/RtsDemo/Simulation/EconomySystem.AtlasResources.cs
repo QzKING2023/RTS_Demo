@@ -299,6 +299,8 @@ namespace RtsDemo.Simulation
 
             seat.SettledMassStorageCap = supply.Capacity.x;
             seat.SettledEnergyStorageCap = supply.Capacity.y;
+            seat.SettledMassSpent = seat.MassSpent;
+            seat.SettledEnergySpent = seat.EnergySpent;
             seat.CoreMassGeneration = supply.Core.x;
             seat.CoreEnergyGeneration = supply.Core.y;
             seat.ActiveExtractors = supply.Extractors;

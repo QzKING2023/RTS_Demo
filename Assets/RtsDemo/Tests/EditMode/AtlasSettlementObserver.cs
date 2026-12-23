@@ -118,8 +118,7 @@ namespace RtsDemo.Tests
         {
             EliminationTick = eliminated;
             if (FirstShieldHit == 0 && row.ShieldDamageIntercepted > 0) FirstShieldHit = tick;
-            // Combat eliminates a seat after this tick's settlement. Later economy
-            // passes skip it and leave the last tick's expenditure fields untouched.
+            // 出局当刻已结算，之后不再结算，不能重复计入最后一次支出。
             bool settled = eliminated == 0 || tick <= eliminated;
             // 按模拟的顺序累加，避免从大额累计值反推单刻收入时丢失精度。
             const float step = 1f / MatchState.TickRate;
@@ -147,7 +146,7 @@ namespace RtsDemo.Tests
                 CoreMass = core, Fabricated = fabricated,
                 Reclaimed = row.TotalMassReclaimed - End.TotalMassReclaimed,
                 GeneratedEnergy = row.TotalEnergyGenerated - End.TotalEnergyGenerated,
-                MassSpent = settled ? row.MassSpent : 0, EnergySpent = settled ? row.EnergySpent : 0,
+                MassSpent = settled ? row.SettledMassSpent : 0, EnergySpent = settled ? row.SettledEnergySpent : 0,
                 MassOverflow = row.TotalMassOverflowLoss - End.TotalMassOverflowLoss,
                 EnergyOverflow = row.TotalEnergyOverflowLoss - End.TotalEnergyOverflowLoss,
                 MassRetoolLoss = row.TotalMassRetoolLoss - End.TotalMassRetoolLoss,
