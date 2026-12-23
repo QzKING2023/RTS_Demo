@@ -158,7 +158,9 @@ namespace RtsDemo.Presentation
                     case "ServiceLWrist": case "ServiceRWrist":
                         drive = motion.CarrierArmTool;
                         break;
-                    // 潜射战略导弹井没有本次对应的战斗事件，保持收拢。
+                    case "Hatch":
+                        drive = Mathf.Clamp01(motion.StrategicAperture);
+                        break;
                 }
                 g.Part.SetLocalPositionAndRotation(g.Rest + g.Offset * drive, Quaternion.Euler(rotation * drive));
             }

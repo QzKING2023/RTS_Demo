@@ -21,9 +21,8 @@ namespace RtsDemo.Presentation
                 Crown.localRotation = Quaternion.Euler(0, yaw, 0);
             }
             if (Halo) Halo.localRotation = Quaternion.AngleAxis(-45 * phase, HaloAxis);
-            // 发射井尚未接入战略武器，不能用预览循环伪造发射。
             float stroke = Spine ? (motion.Tracking ? .7f : 0) + .3f * motion.Fire :
-                Lantern.Part && motion.ShieldActive ? 1 : 0;
+                West.Part || Lantern.Part ? Mathf.Clamp01(motion.StrategicAperture) : 0;
             PreviewCycle(motion.Battlefield ? stroke : 0);
         }
 
