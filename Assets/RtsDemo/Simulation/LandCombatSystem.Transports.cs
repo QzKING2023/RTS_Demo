@@ -83,7 +83,7 @@ namespace RtsDemo.Simulation
             };
             // 先统一撤销失效预约，再按稳定编号竞争本刻释放的席位。
             int cursor = 0;
-            using var ranges = new NativeArray<int2>(hosts.Length, Allocator.Temp);
+            var ranges = new NativeArray<int2>(hosts.Length, Allocator.Temp);
             for (int i = 0; i < hosts.Length; i++)
             {
                 uint id = hosts[i];
@@ -162,6 +162,7 @@ namespace RtsDemo.Simulation
                     manager.GetBuffer<EmbarkedPassenger>(host.Entity));
                 manager.SetComponentData(host.Entity, task);
             }
+            ranges.Dispose();
             requests.Clear();
         }
 
