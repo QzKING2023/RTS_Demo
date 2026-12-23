@@ -197,7 +197,9 @@ namespace RtsDemo.Simulation
                     entries.Clear();
                     task = new AtlasTransportState
                     {
-                        Mode = mode, TargetPosition = mode == Mode.Load ? host.Pose.Position : request.TargetPosition,
+                        Mode = mode,
+                        TargetPosition = mode == Mode.Load && math.all(request.TargetPosition == 0)
+                            ? host.Pose.Position : request.TargetPosition,
                         RelocateOrigin = request.TargetPosition, AllowRelocate = request.AllowRelocate,
                         UnloadSubsetOnly = mode == Mode.Unload && request.PassengerSimId != 0
                     };
@@ -258,7 +260,7 @@ namespace RtsDemo.Simulation
                 else if (task.Mode == Mode.TakeOff) task = default;
                 else if (task.Mode != Mode.Idle)
                 {
-                    bool approach = task.Mode != Mode.Load && !atTarget;
+                    bool approach = !atTarget;
                     if (approach || !landing.Stopped)
                     {
                         task.Phase = Phase.Approaching;
@@ -270,7 +272,7 @@ namespace RtsDemo.Simulation
                         task.TargetPosition = host.Pose.Position;
                         StepBay(ref map, host, ref task, ref bay, entries, manifest);
                     }
-                    if ((task.Mode is Mode.LandForRepair or Mode.Unload) && task.Phase == Phase.Approaching)
+                    if ((task.Mode is Mode.Load or Mode.LandForRepair or Mode.Unload) && task.Phase == Phase.Approaching)
                         Instructions.Add(host.Id, new TransportInstruction { Order = TransportGoal(task.TargetPosition, map.CellSize) });
                 }
                 Manager.SetComponentData(host.Entity, bay);

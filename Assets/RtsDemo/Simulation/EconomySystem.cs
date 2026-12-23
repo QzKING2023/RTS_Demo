@@ -74,8 +74,10 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<SeatLedger> Ledger;
             public DynamicBuffer<DoctrineOutcome> Outcomes;
             public DynamicBuffer<DepositSettlement> Deposits;
+            public DynamicBuffer<AtlasTransportCommand> TransportCommands;
             public ComponentLookup<Health> Health;
             public ComponentLookup<AtlasTransportLandingState> TransportLandings;
+            public ComponentLookup<LandOrder> LandOrders;
             public ComponentLookup<UnitPose> Poses;
             public ComponentLookup<UnitIdentity> Identities;
             public ComponentLookup<AtlasBuilding> Buildings;
@@ -269,11 +271,14 @@ namespace RtsDemo.Simulation
                 deliveries.Clear();
                 deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
             }
+            SystemAPI.TryGetSingletonBuffer<AtlasTransportCommand>(out var transportCommands);
             var frame = new AtlasFrame
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
+                TransportCommands = transportCommands,
                 Poses = SystemAPI.GetComponentLookup<UnitPose>(),
                 TransportLandings = SystemAPI.GetComponentLookup<AtlasTransportLandingState>(true),
+                LandOrders = SystemAPI.GetComponentLookup<LandOrder>(true),
                 Health = health, Identities = identities, Buildings = buildings, Factories = factories,
                 Consumers = consumers, Assignments = assignments, ColossusBays = bays, Shields = shields,
                 Commands = commands, DeliveryLog = deliveryLog, CellSize = map.CellSize,

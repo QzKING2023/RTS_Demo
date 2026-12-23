@@ -231,13 +231,13 @@ namespace RtsDemo.Tests
             Assert.That(w.Orders[0].InvestedEnergy, Is.EqualTo(20).Within(.001));
             Assert.That(Read<Health>(w, 4).Current, Is.EqualTo(100));
             Request(w, 1, TakeOff);
-            w.Step();
-            Assert.That(Read<AtlasTransportLandingState>(w, 1).ReadyForGroundRepair, Is.False);
-            Assert.That(w.Pose(1).Elevation, Is.LessThan(hover));
             w.StepEconomy();
             Assert.That(w.Orders[0].Status, Is.EqualTo(WorkStatus.Canceled));
             Assert.That(Read<Health>(w, 1).Current, Is.EqualTo(hp));
-            w.Step(13);
+            w.Step();
+            Assert.That(Read<AtlasTransportLandingState>(w, 1).ReadyForGroundRepair, Is.False);
+            Assert.That(w.Pose(1).Elevation, Is.LessThan(hover));
+            w.Step(14);
             Assert.That(w.Pose(1).Elevation, Is.EqualTo(hover).Within(.001));
             Assert.That(Read<AtlasTransportBayState>(w, 1).LandingProgress, Is.Zero);
         }

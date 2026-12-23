@@ -54,6 +54,28 @@ namespace RtsDemo.Simulation
             }
         }
 
+        private static bool TransportLeavingGround(ref AtlasFrame frame, in Participant target)
+        {
+            if (frame.LandOrders.TryGetComponent(target.Entity, out var move) && move.HasGoal)
+            {
+                float2 goal = move.HasDestination && math.all((int2)math.floor(move.Destination / frame.CellSize) == move.GoalCell)
+                    ? move.Destination : ((float2)move.GoalCell + .5f) * frame.CellSize;
+                if (math.distancesq(goal, target.Pose.Position) > 1e-6f) return true;
+            }
+            if (!frame.TransportCommands.IsCreated) return false;
+            bool leaving = false;
+            for (int i = 0; i < frame.TransportCommands.Length; i++)
+            {
+                var command = frame.TransportCommands[i];
+                if (command.TransportSimId != target.Id || command.SeatIndex != target.Owner.SeatIndex) continue;
+                if (command.Kind is AtlasTransportCommandKind.TakeOff or AtlasTransportCommandKind.Load or AtlasTransportCommandKind.Unload)
+                    leaving = true;
+                else if (command.Kind == AtlasTransportCommandKind.LandForRepair)
+                    leaving = false;
+            }
+            return leaving;
+        }
+
         private bool PrepareAtlasField(ref AtlasFrame frame, ref WorkOrder order, ref Request request,
             ref UnitCatalogBlob catalog, ref MapBlueprintBlob map)
         {
@@ -69,12 +91,13 @@ namespace RtsDemo.Simulation
                 }
                 var target = participants[index];
                 var identity = target.Definition.Identity;
-                // 每刻复查停稳状态和实际地形，起飞后保留此前修复的生命值。
+                // 每刻复查停稳状态、实际地形与本刻起飞指令，起飞后保留此前修复的生命值。
                 bool aircraft = identity.Domain == CombatDomain.Air && !identity.IsStructure;
                 if (target.Building.IsSite || identity.Faction != Faction.Atlas ||
                     aircraft && (!AtlasContainerRules.IsAirTransport(identity.UnitId) ||
                         !frame.TransportLandings.TryGetComponent(target.Entity, out var landing) ||
                         !landing.ReadyForGroundRepair ||
+                        TransportLeavingGround(ref frame, target) ||
                         !MapQuery.TryGetElevationTier(ref map, (int2)math.floor(target.Pose.Position / map.CellSize), out var tier) ||
                         tier < ElevationTier.Plains))
                 {
