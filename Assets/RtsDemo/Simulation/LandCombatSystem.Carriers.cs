@@ -5,8 +5,6 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using static RtsDemo.Simulation.AtlasContainerRules;
-using Phase = RtsDemo.Simulation.AtlasCarrierPhase;
-using Command = RtsDemo.Simulation.AtlasCarrierCommandKind;
 
 namespace RtsDemo.Simulation
 {
@@ -37,7 +35,7 @@ namespace RtsDemo.Simulation
                     manager.SetComponentData(entity, new AtlasCarrierDeckState());
                     continue;
                 }
-                if (commands.Length > 0 || carrier.ValueRO.Phase != Phase.Idle ||
+                if (commands.Length > 0 || carrier.ValueRO.Phase != AtlasCarrierPhase.Idle ||
                     manager.GetBuffer<EmbarkedPassenger>(entity).Length > 0 ||
                     manager.GetBuffer<AtlasCarrierQueueEntry>(entity).Length > 0 ||
                     manager.GetBuffer<AtlasCarrierLaunchEntry>(entity).Length > 0)
@@ -126,7 +124,7 @@ namespace RtsDemo.Simulation
             public void Accept(NativeList<uint> hosts, in AtlasCarrierCommand command)
             {
                 uint id = command.AircraftSimId;
-                if (command.Kind == Command.CancelDock)
+                if (command.Kind == AtlasCarrierCommandKind.CancelDock)
                 {
                     foreach (uint other in hosts)
                     {
@@ -141,14 +139,14 @@ namespace RtsDemo.Simulation
                 ref var host = ref Units.ElementAt(Lookup[command.CarrierSimId]);
                 if (host.Owner.SeatIndex != command.SeatIndex) return;
                 var state = Manager.GetComponentData<AtlasCarrierState>(host.Entity);
-                if (command.Kind == Command.ForceLaunch)
+                if (command.Kind == AtlasCarrierCommandKind.ForceLaunch)
                 {
                     var launches = Manager.GetBuffer<AtlasCarrierLaunchEntry>(host.Entity);
                     foreach (var passenger in Manager.GetBuffer<EmbarkedPassenger>(host.Entity))
                         if (id == 0 || passenger.PassengerSimId == id)
                             EnqueueLaunch(ref state, launches, passenger.PassengerSimId, true);
                 }
-                else if (command.Kind == Command.RequestDock && Lookup.TryGetValue(id, out int index))
+                else if (command.Kind == AtlasCarrierCommandKind.RequestDock && Lookup.TryGetValue(id, out int index))
                 {
                     ref var plane = ref Units.ElementAt(index);
                     if (!CanDock(host, plane)) return;
@@ -176,7 +174,7 @@ namespace RtsDemo.Simulation
                 int index = QueueIndex(queue, id);
                 if (index >= 0) queue.RemoveAt(index);
                 var state = Manager.GetComponentData<AtlasCarrierState>(host);
-                if (state.Phase != Phase.Landing || state.ActiveAircraftSimId != id) return;
+                if (state.Phase != AtlasCarrierPhase.Landing || state.ActiveAircraftSimId != id) return;
                 Reset(ref state);
                 Manager.SetComponentData(host, state);
             }
@@ -241,20 +239,20 @@ namespace RtsDemo.Simulation
                 ushort type = host.Def.Identity.UnitId;
                 uint active = state.ActiveAircraftSimId;
                 // 中断后本刻不重新申请同一条跑道，急转或受阻时保留原排队次序。
-                if (state.Phase == Phase.Landing)
+                if (state.Phase == AtlasCarrierPhase.Landing)
                 {
                     if (QueueIndex(queue, active) < 0 ||
                         math.abs(HeadingError(state.LockedHeading, forward)) > CarrierMaxTurnAbortRadians ||
                         !ApproachClear(ref map, host, Units[Lookup[active]], stern)) Reset(ref state);
                 }
-                else if (state.Phase == Phase.Launching)
+                else if (state.Phase == AtlasCarrierPhase.Launching)
                 {
                     if (!OnDeck(host, manifest, active)) Reset(ref state);
                 }
                 else if (launches.Length > 0)
                 {
                     launches.AsNativeArray().Sort();
-                    state.Phase = Phase.Launching;
+                    state.Phase = AtlasCarrierPhase.Launching;
                     state.ActiveAircraftSimId = launches[0].AircraftSimId;
                     state.PhaseTicksRemaining = CarrierLaunchTicks;
                     state.LaunchBlocked = false;
@@ -271,7 +269,7 @@ namespace RtsDemo.Simulation
                         ref var plane = ref Units.ElementAt(Lookup[entry.AircraftSimId]);
                         if (math.distancesq(stern, plane.Pose.Position) > radius * radius ||
                             !ApproachClear(ref map, host, plane, stern)) continue;
-                        state.Phase = Phase.Landing;
+                        state.Phase = AtlasCarrierPhase.Landing;
                         state.ActiveAircraftSimId = plane.Id;
                         state.ReservedWeight = entry.SlotWeight;
                         state.PhaseTicksRemaining = CarrierLandingTicks;
@@ -282,7 +280,7 @@ namespace RtsDemo.Simulation
 
                 active = state.ActiveAircraftSimId;
                 if (state.PhaseTicksRemaining > 0) state.PhaseTicksRemaining--;
-                if (state.Phase == Phase.Landing && state.PhaseTicksRemaining == 0)
+                if (state.Phase == AtlasCarrierPhase.Landing && state.PhaseTicksRemaining == 0)
                 {
                     if (HasRoom(type, manifest, state.ReservedWeight) && Units[Lookup[active]].Hp > 0)
                     {
@@ -296,7 +294,7 @@ namespace RtsDemo.Simulation
                     }
                     Reset(ref state);
                 }
-                else if (state.Phase == Phase.Launching && state.PhaseTicksRemaining == 0)
+                else if (state.Phase == AtlasCarrierPhase.Launching && state.PhaseTicksRemaining == 0)
                 {
                     ref var plane = ref Units.ElementAt(Lookup[active]);
                     float radius = plane.Def.ChassisRadius;
@@ -324,7 +322,7 @@ namespace RtsDemo.Simulation
                 for (int i = 0; i < queue.Length; i++)
                 {
                     uint id = queue[i].AircraftSimId;
-                    bool landing = state.Phase == Phase.Landing && id == state.ActiveAircraftSimId;
+                    bool landing = state.Phase == AtlasCarrierPhase.Landing && id == state.ActiveAircraftSimId;
                     // 前半段对正舰尾，后半段随舰沿中线滑向甲板。等待区在舰尾两侧。
                     float progress = math.saturate(1f - 2f * state.PhaseTicksRemaining / CarrierLandingTicks);
                     var deckEdge = host.Pose.Position;
@@ -344,13 +342,13 @@ namespace RtsDemo.Simulation
                 }
                 deck.Activity = state.Phase switch
                 {
-                    Phase.Landing => AtlasCarrierDeckActivity.Landing,
-                    Phase.Launching => AtlasCarrierDeckActivity.Launching,
+                    AtlasCarrierPhase.Landing => AtlasCarrierDeckActivity.Landing,
+                    AtlasCarrierPhase.Launching => AtlasCarrierDeckActivity.Launching,
                     _ => AtlasCarrierDeckActivity.None
                 };
-                deck.RunwayProgress = state.Phase == Phase.Idle ? 0 :
+                deck.RunwayProgress = state.Phase == AtlasCarrierPhase.Idle ? 0 :
                     math.saturate(1f - (float)state.PhaseTicksRemaining /
-                        (state.Phase == Phase.Landing ? CarrierLandingTicks : CarrierLaunchTicks));
+                        (state.Phase == AtlasCarrierPhase.Landing ? CarrierLandingTicks : CarrierLaunchTicks));
                 Manager.SetComponentData(host.Entity, state);
                 Manager.SetComponentData(host.Entity, deck);
             }
