@@ -8,7 +8,8 @@ namespace RtsDemo.Simulation
 {
     public partial struct LandCombatSystem
     {
-        private void ApplyHandovers(ref SystemState state, DynamicBuffer<AtlasHandoverCommand> transfers, uint tick)
+        private void ApplyHandovers(ref SystemState state, DynamicBuffer<AtlasHandoverCommand> transfers, uint tick,
+            NativeHashSet<uint> resumedPasses)
         {
             var manager = state.EntityManager;
             var seats = SystemAPI.GetSingletonBuffer<SeatState>(true);
@@ -64,6 +65,8 @@ namespace RtsDemo.Simulation
                         HostEntity = host, HostSimId = transfer.HostSimId, HostKind = kind,
                         SlotWeight = weight, Sequence = transfer.Sequence, EmbarkTick = tick
                     });
+                    if (kind == EmbarkHostKind.AircraftCarrier)
+                        commands.AddComponent(passenger, new CarrierRepairRemainder());
                     if (manager.HasComponent<WorkAssignment>(passenger)) commands.SetComponent(passenger, new WorkAssignment());
                 }
                 else
@@ -80,6 +83,19 @@ namespace RtsDemo.Simulation
                     commands.RemoveComponent<EmbarkedState>(passenger);
                     commands.SetComponent(passenger, transfer.TargetPose);
                     var weapon = manager.GetComponentData<WeaponState>(passenger);
+                    if (transfer.Kind == AtlasHandoverKind.CarrierLaunch)
+                    {
+                        if (weapon.BreakingAway) resumedPasses.Add(transfer.PassengerSimId);
+                        commands.RemoveComponent<CarrierRepairRemainder>(passenger);
+                        uint dockedTicks = tick > aboard.EmbarkTick ? tick - aboard.EmbarkTick : 0;
+                        if (weapon.NextFireTick > aboard.EmbarkTick) weapon.NextFireTick += dockedTicks;
+                        for (int k = 0; k < weapon.Additional.Length; k++)
+                        {
+                            var mount = weapon.Additional[k];
+                            if (mount.NextFireTick > aboard.EmbarkTick) mount.NextFireTick += dockedTicks;
+                            weapon.Additional[k] = mount;
+                        }
+                    }
                     weapon.TargetId = 0;
                     // 卸载位置是新的静止起点，不能把运输距离当成火炮自行移动。
                     weapon.PreviousPosition = transfer.TargetPose.Position;
@@ -102,6 +118,13 @@ namespace RtsDemo.Simulation
             var manager = state.EntityManager;
             var manifest = manager.GetBuffer<EmbarkedPassenger>(host.Entity);
             ecb.RemoveComponent<EmbarkedPassenger>(host.Entity);
+            if (manager.HasComponent<AtlasCarrierState>(host.Entity))
+            {
+                ecb.RemoveComponent<AtlasCarrierState>(host.Entity);
+                ecb.RemoveComponent<AtlasCarrierDeckState>(host.Entity);
+                ecb.RemoveComponent<AtlasCarrierQueueEntry>(host.Entity);
+                ecb.RemoveComponent<AtlasCarrierLaunchEntry>(host.Entity);
+            }
             if (manifest.Length == 0) return;
             var pose = host.Pose;
             MapQuery.TryGetSurfaceHeight(ref map, pose.Position, out float ground);
@@ -122,6 +145,8 @@ namespace RtsDemo.Simulation
                 ecb.SetComponent(unit, pose);
                 MatchResolution.Convert(ref ecb, passenger, ledger);
                 ecb.RemoveComponent<EmbarkedState>(unit);
+                if (manager.HasComponent<CarrierRepairRemainder>(unit))
+                    ecb.RemoveComponent<CarrierRepairRemainder>(unit);
                 if (manager.HasComponent<EnergyShield>(unit)) ecb.RemoveComponent<EnergyShield>(unit);
                 if (manager.HasComponent<EnergyConsumer>(unit)) ecb.RemoveComponent<EnergyConsumer>(unit);
                 if (manager.HasComponent<WorkAssignment>(unit)) ecb.RemoveComponent<WorkAssignment>(unit);

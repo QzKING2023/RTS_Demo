@@ -35,7 +35,7 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public float2 Position;
             public float Power, Progress, Mass, Energy;
-            public bool Valid, FirstSite, Landing;
+            public bool Valid, FirstSite, Landing, CarrierRepair;
             public readonly bool ClaimsLand => Valid && (Landing || FirstSite && Paid > 0);
             public float Paid;
             public int Producer;
@@ -76,6 +76,14 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<DepositSettlement> Deposits;
             public DynamicBuffer<AtlasTransportCommand> TransportCommands;
             public ComponentLookup<Health> Health;
+            public ComponentLookup<AtlasCarrierState> Carriers;
+            public ComponentLookup<AtlasCarrierDeckState> Decks;
+            public ComponentLookup<FactoryEgress> Egress;
+            public ComponentLookup<EmbarkedState> Embarked;
+            public ComponentLookup<CarrierRepairRemainder> RepairRemainders;
+            public BufferLookup<EmbarkedPassenger> Manifests;
+            public BufferLookup<AtlasCarrierLaunchEntry> Launches;
+            public DynamicBuffer<AtlasCarrierCommand> CarrierCommands;
             public ComponentLookup<AtlasTransportLandingState> TransportLandings;
             public ComponentLookup<LandOrder> LandOrders;
             public ComponentLookup<UnitPose> Poses;
@@ -144,6 +152,8 @@ namespace RtsDemo.Simulation
             using var stageScope = StageDiagnostics.Measure(Stage.Economy);
             var match = SystemAPI.GetSingleton<MatchState>();
             if (match.Finished) return;
+            foreach (var deck in SystemAPI.Query<RefRW<AtlasCarrierDeckState>>())
+                deck.ValueRW.Repairing = false;
             var seats = SystemAPI.GetSingletonBuffer<SeatState>();
             var economy = SystemAPI.GetSingletonBuffer<SeatEconomy>();
             var orders = SystemAPI.GetSingletonBuffer<WorkOrder>();
@@ -272,10 +282,18 @@ namespace RtsDemo.Simulation
                 deliveryLog = SystemAPI.GetSingletonEntity<MatchState>();
             }
             SystemAPI.TryGetSingletonBuffer<AtlasTransportCommand>(out var transportCommands);
+            SystemAPI.TryGetSingletonBuffer<AtlasCarrierCommand>(out var carrierCommands);
             var frame = new AtlasFrame
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
-                TransportCommands = transportCommands,
+                TransportCommands = transportCommands, CarrierCommands = carrierCommands,
+                Carriers = SystemAPI.GetComponentLookup<AtlasCarrierState>(true),
+                Decks = SystemAPI.GetComponentLookup<AtlasCarrierDeckState>(),
+                Egress = SystemAPI.GetComponentLookup<FactoryEgress>(true),
+                Embarked = SystemAPI.GetComponentLookup<EmbarkedState>(true),
+                RepairRemainders = SystemAPI.GetComponentLookup<CarrierRepairRemainder>(),
+                Manifests = SystemAPI.GetBufferLookup<EmbarkedPassenger>(true),
+                Launches = SystemAPI.GetBufferLookup<AtlasCarrierLaunchEntry>(true),
                 Poses = SystemAPI.GetComponentLookup<UnitPose>(),
                 TransportLandings = SystemAPI.GetComponentLookup<AtlasTransportLandingState>(true),
                 LandOrders = SystemAPI.GetComponentLookup<LandOrder>(true),

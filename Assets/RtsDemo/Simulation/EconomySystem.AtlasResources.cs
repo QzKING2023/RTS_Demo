@@ -113,7 +113,7 @@ namespace RtsDemo.Simulation
             {
                 ref var request = ref requests.ElementAt(i);
                 if (request.Valid && request.Producer == producer &&
-                    frame.Orders[request.OrderIndex].IsBuildingChange)
+                    request.OrderIndex >= 0 && frame.Orders[request.OrderIndex].IsBuildingChange)
                     return true;
             }
             return false;
@@ -203,7 +203,7 @@ namespace RtsDemo.Simulation
                 demand.Rate += math.select(float2.zero, rate, needs);
                 if (math.all(needs)) demand.HasDualOrders = true;
                 else demand.SingleResource += cost;
-                if (frame.Orders[request.OrderIndex].ResumeRequested) demand.Requested |= needs;
+                if (request.OrderIndex >= 0 && frame.Orders[request.OrderIndex].ResumeRequested) demand.Requested |= needs;
                 else demand.Unselected |= needs;
             }
             return demand;
@@ -267,6 +267,7 @@ namespace RtsDemo.Simulation
                 {
                     ref var request = ref requests.ElementAt(i);
                     if (request.Valid && request.Producer >= 0 && !participants[request.Producer].Upgrading &&
+                        request.OrderIndex >= 0 &&
                         frame.Orders[request.OrderIndex].Kind is WorkKind.BuildingUpgrade or WorkKind.CoreSpecialization)
                         CreditAtlasProducer(ref frame, request.Producer, ref supply, commit);
                 }
@@ -290,7 +291,8 @@ namespace RtsDemo.Simulation
                 // 预估时无钱开工的订单保留停摆需求，但没有参与争地，不能在本步补扣开工。
                 if (commit && request.FirstSite && request.Paid <= 0) continue;
                 request.Paid = math.min(request.Mass > 0 ? fraction.x : 1, request.Energy > 0 ? fraction.y : 1);
-                if (commit && request.Paid > 0 && request.Producer >= 0 && frame.Orders[request.OrderIndex].IsBuildingChange)
+                if (commit && request.Paid > 0 && request.Producer >= 0 && request.OrderIndex >= 0 &&
+                    frame.Orders[request.OrderIndex].IsBuildingChange)
                     participants.ElementAt(request.Producer).Upgrading = true;
                 seat.MassSpent += request.Paid * request.Mass;
                 seat.EnergySpent += request.Paid * request.Energy;

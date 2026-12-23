@@ -24,6 +24,7 @@ namespace RtsDemo.Simulation
                 if (seat.Faction != Faction.Atlas || seat.LiveCores <= 0) continue;
                 for (int entry = firstOrder[seat.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
                     QuoteAtlasWork(ref frame, seatOrders[entry].x, ref catalog, ref map);
+                QuoteAtlasCarrierRepairs(ref frame, seat.SeatIndex, ref catalog);
                 SettleAtlas(ref frame, slot, starts[slot], requests.Length, reclaimed[seat.SeatIndex], false);
             }
             starts.Add(requests.Length);
@@ -48,6 +49,11 @@ namespace RtsDemo.Simulation
             {
                 var request = requests[i];
                 if (!request.Valid) continue;
+                if (request.CarrierRepair)
+                {
+                    if (pass == 0) ApplyAtlasCarrierRepair(ref frame, request);
+                    continue;
+                }
                 ref var order = ref frame.Orders.ElementAt(request.OrderIndex);
                 bool field = order.Kind is WorkKind.Construction or WorkKind.Repair;
                 if (field != (pass == 0) || order.Status != WorkStatus.Active) continue;
@@ -94,7 +100,7 @@ namespace RtsDemo.Simulation
                 // 多份订单同时指向一个目标时，后来的报价只包括仍然缺失的生命值。
                 float missing = math.saturate(1 - frame.Health[request.Target].Current / price.MaxHealth);
                 for (int j = 0; j < requests.Length; j++)
-                    if (!requests[j].Landing && requests[j].Target == request.Target &&
+                    if (requests[j].OrderIndex >= 0 && !requests[j].Landing && requests[j].Target == request.Target &&
                         frame.Orders[requests[j].OrderIndex].Kind == WorkKind.Repair)
                         missing -= requests[j].Progress;
                 if (missing <= 0) return;
