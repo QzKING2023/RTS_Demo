@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.Simulation;
+using Unity.Mathematics;
 using static System.FormattableString;
 
 namespace RtsDemo.Tests
@@ -13,9 +15,9 @@ namespace RtsDemo.Tests
             double massDelta = 0, energyDelta = 0;
             foreach (var t in seat.Ticks)
             {
-                massDelta += Reconcile(t.Tick, false, t.OpeningMass, t.MassCap, t.GeneratedMass, t.Reclaimed,
+                massDelta += Reconcile(t.Tick, false, t.OpeningMass, t.SettledMassCap, t.MassCap, t.GeneratedMass, t.Reclaimed,
                     t.MassSpent, t.MassOverflow, t.MassStored);
-                energyDelta += Reconcile(t.Tick, true, t.OpeningEnergy, t.EnergyCap, t.GeneratedEnergy, 0,
+                energyDelta += Reconcile(t.Tick, true, t.OpeningEnergy, t.SettledEnergyCap, t.EnergyCap, t.GeneratedEnergy, 0,
                     t.EnergySpent, t.EnergyOverflow, t.EnergyStored);
             }
             var start = seat.Ticks[0];
@@ -30,15 +32,22 @@ namespace RtsDemo.Tests
         }
 
         internal static double Reconcile(uint tick, bool energy, double opening, float cap, double income,
-            double reclaimed, double spent, double overflow, double stored)
+            double reclaimed, double spent, double overflow, double stored) =>
+            Reconcile(tick, energy, opening, cap, cap, income, reclaimed, spent, overflow, stored);
+
+        internal static double Reconcile(uint tick, bool energy, double opening, float settledCap, float closingCap,
+            double income, double reclaimed, double spent, double overflow, double stored)
         {
             // 结算前先裁掉超出容量的库存，按双精度计算净变化与溢出，写入库存时才取单精度。
-            double carry = Math.Min(opening, cap);
+            double carry = Math.Min(opening, settledCap);
             double balance = carry + (income + reclaimed - spent);
-            float expected = (float)Math.Min(cap, Math.Max(0, balance));
-            double excess = opening - carry + Math.Max(0, balance - cap);
-            if (stored != expected || Math.Abs(excess - overflow) > .0000001)
-                Assert.Fail(Invariant($"tick={tick} energy={energy} opening={opening:R} cap={cap:R} income={income:R}+{reclaimed:R} spent={spent:R} balance={balance:R} expected={expected:R} stored={stored:R} excess={excess:R} overflow={overflow:R}"));
+            float settled = (float)Math.Min(settledCap, Math.Max(0, balance));
+            double excess = opening - carry + Math.Max(0, balance - settledCap);
+            // 竣工扩容不能追回已溢出的资源。战斗缩容按结算后实际写入的单精度库存再次裁切。
+            float expected = Math.Min(settled, closingCap);
+            excess += Math.Max(0, (double)settled - closingCap);
+            if (stored != expected || !(Math.Abs(excess - overflow) <= .0000001))
+                Assert.Fail(Invariant($"tick={tick} energy={energy} opening={opening:R} settledCap={settledCap:R} closingCap={closingCap:R} income={income:R}+{reclaimed:R} spent={spent:R} balance={balance:R} settled={settled:R} expected={expected:R} stored={stored:R} excess={excess:R} overflow={overflow:R}"));
             // Neither the reported closing stock nor reported overflow is used to estimate roundoff.
             return expected + excess - (opening + income + reclaimed - spent);
         }
@@ -46,6 +55,69 @@ namespace RtsDemo.Tests
 
     public class AtlasStorageAuditTests
     {
+        [Test]
+        public void ExpansionKeepsOverflowFromSettlement()
+        {
+            double Audit(double stored, double overflow) => AtlasStorageAudit.Reconcile(3310, true, 1560, 1560, 1680,
+                2.9333333969116211, 0, 2.4717655181884766, overflow, stored);
+
+            Assert.That(Audit(1560, 0.46156787872314453), Is.Zero);
+            Assert.Throws<AssertionException>(() => Audit(1560.46155f, 0));
+        }
+
+        [Test]
+        public void DestructionAddsClosingLossToSettlementOverflow()
+        {
+            double Audit(double stored, double overflow) =>
+                AtlasStorageAudit.Reconcile(2, false, 608, 610, 210, 4, 3, 2, overflow, stored);
+
+            // 结算时溢出 3，随后物质仓被毁，再损失 400。
+            Assert.That(Audit(210, 403), Is.Zero);
+            Assert.Throws<AssertionException>(() => Audit(210, 400));
+            Assert.Throws<AssertionException>(() => Audit(610, 3));
+            Assert.Throws<AssertionException>(() => Audit(209, 404));
+
+            // 结算时尚未满仓，刻末损失必须从已舍入的库存计算。
+            double roundedLoss = (double)(float)600.1 - 210;
+            AtlasStorageAudit.Reconcile(3, false, 600, 610, 210, .1, 0, 0, roundedLoss, 210);
+            Assert.Throws<AssertionException>(() =>
+                AtlasStorageAudit.Reconcile(3, false, 600, 610, 210, .1, 0, 0, 390.1, 210));
+        }
+
+        [Test]
+        public void GeneratorCompletionRecordsBothCapsOnFirstTick()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 106), CombatTestWorld.Funded(4, 13, 3)
+            }, configure: unit =>
+            {
+                // 仅在夹具中让发电厂一刻竣工，且耗电低于核心基地当刻的产量。
+                if (unit.UnitId != 109) return;
+                unit.Combat.BuildTime = .01f;
+                unit.Combat.EnergyCost = .05f;
+            });
+            game.Place(game.Units[1], 14, 10);
+            var observer = new AtlasSettlementObserver();
+            observer.Attach(game.Manager, game.Match);
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, ProducerId = 2, Kind = WorkKind.Construction, UnitId = 109, Position = new float2(18, 10)
+            });
+            StreamingEconomyTests.Assign(game, 1, 1);
+            game.StepEconomy();
+            observer.Observe(game.Manager, game.Match);
+
+            Assert.That(game.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            var seat = observer.Seats[0];
+            var tick = seat.Ticks.Single();
+            Assert.That(tick.SettledEnergyCap, Is.EqualTo(720));
+            Assert.That(tick.EnergyCap, Is.EqualTo(840));
+            Assert.That(tick.EnergyStored, Is.EqualTo(720));
+            Assert.That(tick.EnergyOverflow, Is.Positive);
+            AtlasStorageAudit.Check(seat);
+        }
+
         [Test]
         public void StorageRoundsOnlyAfterNetChange()
         {

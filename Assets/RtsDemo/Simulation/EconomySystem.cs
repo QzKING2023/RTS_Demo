@@ -327,6 +327,8 @@ namespace RtsDemo.Simulation
                 float mass = seat.MassStored + seat.MassGeneration * Step + reclaimed;
 
                 PrepareOrders(seat, seats[i].Faction, orders, ref catalog.Value, health, gates, ref map, buildPower);
+                seat.SettledMassStorageCap = seat.MassStorageCap;
+                seat.SettledEnergyStorageCap = seat.EnergyStorageCap;
                 Settle(ref seat, upkeep, mass, orders, health);
                 PublishPower(seat, match.Tick + 1, consumers, shields);
                 FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes,

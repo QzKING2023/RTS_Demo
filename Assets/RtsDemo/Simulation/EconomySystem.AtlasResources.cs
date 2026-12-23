@@ -297,6 +297,8 @@ namespace RtsDemo.Simulation
             }
             if (!commit) return;
 
+            seat.SettledMassStorageCap = supply.Capacity.x;
+            seat.SettledEnergyStorageCap = supply.Capacity.y;
             seat.CoreMassGeneration = supply.Core.x;
             seat.CoreEnergyGeneration = supply.Core.y;
             seat.ActiveExtractors = supply.Extractors;

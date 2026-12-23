@@ -108,8 +108,10 @@ namespace RtsDemo.Tests
                 massPaid[index] += t.MassSpent;
                 energyPaid[index] += t.EnergySpent;
                 account.WriteLine(Csv($"{tick},{index},{t.OpeningMass:R},{t.OpeningEnergy:R},{t.Mined:R},{t.Reclaimed:R},{t.GeneratedEnergy:R},{t.MassSpent:R},{t.EnergySpent:R},{t.MassOverflow:R},{t.EnergyOverflow:R},{t.MassRetoolLoss:R},{t.EnergyRetoolLoss:R},{t.MassStored:R},{t.EnergyStored:R},{t.EnergyStalled},{t.MassCap:R},{t.EnergyCap:R},{e.MassStallTicks},{e.EnergyStallTicks},{t.CoreMass:R},{t.Fabricated:R},{t.GeneratedMass:R}"));
-                AtlasStorageAudit.Reconcile(tick, false, t.OpeningMass, t.MassCap, t.GeneratedMass, t.Reclaimed, t.MassSpent, t.MassOverflow, t.MassStored);
-                AtlasStorageAudit.Reconcile(tick, true, t.OpeningEnergy, t.EnergyCap, t.GeneratedEnergy, 0, t.EnergySpent, t.EnergyOverflow, t.EnergyStored);
+                AtlasStorageAudit.Reconcile(tick, false, t.OpeningMass, t.SettledMassCap, t.MassCap,
+                    t.GeneratedMass, t.Reclaimed, t.MassSpent, t.MassOverflow, t.MassStored);
+                AtlasStorageAudit.Reconcile(tick, true, t.OpeningEnergy, t.SettledEnergyCap, t.EnergyCap,
+                    t.GeneratedEnergy, 0, t.EnergySpent, t.EnergyOverflow, t.EnergyStored);
                 foreach (var record in row.Decisions) Factory(record);
                 row.Decisions.Clear();
                 // 开局保留第二处矿的完整出资证明。后续只保留累计值和订单，逐刻收支已写入文件。

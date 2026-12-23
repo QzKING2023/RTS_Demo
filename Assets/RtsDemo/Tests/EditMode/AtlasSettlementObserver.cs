@@ -19,7 +19,7 @@ namespace RtsDemo.Tests
         public readonly double GeneratedMass => Mined + CoreMass + Fabricated;
         public double MassSpent, EnergySpent, MassOverflow, EnergyOverflow, MassRetoolLoss, EnergyRetoolLoss;
         public double MassStored, EnergyStored;
-        public float MassCap, EnergyCap;
+        public float SettledMassCap, SettledEnergyCap, MassCap, EnergyCap;
         public bool EnergyStalled;
     }
 
@@ -153,6 +153,9 @@ namespace RtsDemo.Tests
                 MassRetoolLoss = row.TotalMassRetoolLoss - End.TotalMassRetoolLoss,
                 EnergyRetoolLoss = row.TotalEnergyRetoolLoss - End.TotalEnergyRetoolLoss,
                 MassStored = row.MassStored, EnergyStored = row.EnergyStored, EnergyStalled = settled && row.EnergyStalled,
+                // 出局后的刻只刷新容量，沿用上刻末容量作为无收支的起点。
+                SettledMassCap = settled ? row.SettledMassStorageCap : End.MassStorageCap,
+                SettledEnergyCap = settled ? row.SettledEnergyStorageCap : End.EnergyStorageCap,
                 MassCap = row.MassStorageCap, EnergyCap = row.EnergyStorageCap
             });
             End = row;

@@ -24,6 +24,9 @@ namespace RtsDemo.Simulation
         public byte SeatIndex;
         public bool UsesEnergy, EnergyStalled;
         public float BaseMassCap, BaseEnergyCap, MassStorageCap, EnergyStorageCap;
+        // 仅供审计读取最近一次正式结算的容量。刻末刷新不覆盖，TickDigest 只遍历公开字段。
+        public float SettledMassStorageCap { get; internal set; }
+        public float SettledEnergyStorageCap { get; internal set; }
         public float MassStored, EnergyStored, MassThrottle, EnergyPoweredSeconds;
         public float MassGeneration, EnergyGeneration, MassDemand, EnergyDemand, PendingRecoveryEnergyDemand;
         public float CoreMassGeneration, CoreEnergyGeneration, MiningRate, FabricationRate;
