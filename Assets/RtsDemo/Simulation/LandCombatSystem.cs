@@ -124,6 +124,7 @@ namespace RtsDemo.Simulation
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
             var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>(true);
             var departures = SystemAPI.GetComponentLookup<FactoryEgress>();
+            var bays = SystemAPI.GetComponentLookup<AtlasColossusBayState>();
             var rallies = SystemAPI.GetComponentLookup<FactoryRally>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
@@ -346,6 +347,8 @@ namespace RtsDemo.Simulation
                     else b.Pose = proposal;
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
+                if (hasDepartures && b.Def.Identity.UnitId == AtlasColossusFactory.UnitId && !b.GunStowed &&
+                    b.Pose.BottomY(b.Def.Space) < map.WaterY && HasPassengerLeaving(bodies, b.Id)) continue;
                 bool layered = b.Def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged ||
                     b.Def.Identity.WalksOnSeabed;
                 if (layered)
@@ -558,10 +561,12 @@ namespace RtsDemo.Simulation
                             SimId = b.Id, Seat = b.Owner.SeatIndex, Position = b.Pose.Position, Mass = b.Def.Combat.MassCost
                         });
                     if (work.IsCreated && b.Def.Identity.Faction == Faction.Atlas &&
-                        b.Def.Identity.IsStructure && !b.ClearedByElimination)
+                        (b.Def.Identity.IsStructure || b.Def.Identity.UnitId == AtlasColossusFactory.UnitId) &&
+                        !b.ClearedByElimination)
                         MatchResolution.CancelAtlasWork(b, seats, work);
                     if (state.EntityManager.HasBuffer<EmbarkedPassenger>(b.Entity))
                         LosePassengers(ref state, ref ecb, b, ref map, ref catalog.Value, match.Tick, ledger, losses, collateral);
+                    if (bays.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasColossusBayState>(b.Entity);
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (state.EntityManager.HasComponent<AtlasTransportLandingState>(b.Entity))
                         ecb.RemoveComponent<AtlasTransportLandingState>(b.Entity);
@@ -595,6 +600,11 @@ namespace RtsDemo.Simulation
                     }
                     RemoveLayers(ref state, ref ecb, b.Entity);
                     continue;
+                }
+                if (b.Def.Identity.UnitId == AtlasColossusFactory.UnitId && bays.TryGetComponent(b.Entity, out var bay))
+                {
+                    bay.BayOccupied = hasDepartures && HasPassengerLeaving(bodies, b.Id);
+                    bays[b.Entity] = bay;
                 }
                 intel[b.Entity] = b.Intel;
                 yaws[b.Entity] = b.Yaw;

@@ -144,6 +144,30 @@ namespace RtsDemo.Simulation
             manager.HasComponent<UnitSeatTeam>(unit) && manager.GetComponentData<UnitSeatTeam>(unit).TeamIndex == team &&
             manager.HasComponent<Health>(unit) && manager.GetComponentData<Health>(unit).Current > 0;
 
+        public static bool TryInspectColossusLine(EntityManager manager, Entity match, Entity colossus,
+            byte observerTeam, out WorkOrder activeOrder)
+        {
+            activeOrder = default;
+            if (!CanInspect(manager, colossus, observerTeam) || !manager.HasComponent<AtlasColossusBayState>(colossus) ||
+                !manager.HasComponent<UnitIdentity>(colossus) || !manager.HasComponent<WorkAssignment>(colossus) ||
+                !manager.HasComponent<SimId>(colossus) || !manager.HasBuffer<WorkOrder>(match)) return false;
+            bool site = manager.HasComponent<AtlasBuilding>(colossus) &&
+                manager.GetComponentData<AtlasBuilding>(colossus).IsSite;
+            if (!AtlasColossusFactory.IsMobileFactory(manager.GetComponentData<UnitIdentity>(colossus), site))
+                return false;
+            uint id = manager.GetComponentData<SimId>(colossus).Value;
+            uint assigned = manager.GetComponentData<WorkAssignment>(colossus).OrderId;
+            byte seat = manager.GetComponentData<UnitSeatTeam>(colossus).SeatIndex;
+            foreach (var order in manager.GetBuffer<WorkOrder>(match, true))
+            {
+                if (order.ProducerId != id || order.SeatIndex != seat || order.Kind != WorkKind.Production ||
+                    order.Status > WorkStatus.Paused || !AtlasColossusFactory.CanProduce(order.UnitId)) continue;
+                if (order.HasInvestment || order.Id == assigned) activeOrder = order;
+                if (order.HasInvestment) break;
+            }
+            return activeOrder.Id != 0;
+        }
+
         public static bool TryInspectContainer(EntityManager manager, Entity host, byte observerTeam,
             out int capacity, out int occupied, List<uint> passengerSimIds = null)
         {

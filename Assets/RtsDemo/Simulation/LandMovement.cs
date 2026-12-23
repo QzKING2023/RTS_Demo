@@ -95,6 +95,8 @@ namespace RtsDemo.Simulation
             {
                 if (j == index) continue;
                 var other = bodies[j];
+                if (b.LeavingFactory && other.Id == b.Egress.ProducerId &&
+                    AtlasColossusFactory.IsMobileFactory(other.Def.Identity, other.Building.IsSite)) continue;
                 if (b.LeavingFactory && AtlasFactoryExit.MayPass(b.ExitGroup, other.ExitGroup,
                     other.Def.Identity.IsStructure, other.Def.ReservesLowAir, b.Def.Identity.Domain)) continue;
                 if (other.Hp <= 0 || !mover.Sweep(ref map, end, new UnitOccupancy(other.Def, other.Pose), out var contact)) continue;

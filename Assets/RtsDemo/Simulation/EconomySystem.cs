@@ -82,6 +82,7 @@ namespace RtsDemo.Simulation
             public ComponentLookup<UniversalFactoryState> Factories;
             public ComponentLookup<EnergyConsumer> Consumers;
             public ComponentLookup<WorkAssignment> Assignments;
+            public ComponentLookup<AtlasColossusBayState> ColossusBays;
             public ComponentLookup<EnergyShield> Shields;
             public EntityCommandBuffer Commands;
             public Entity DeliveryLog;
@@ -153,6 +154,7 @@ namespace RtsDemo.Simulation
             var health = SystemAPI.GetComponentLookup<Health>();
             var wrecks = SystemAPI.GetComponentLookup<Wreckage>();
             var assignments = SystemAPI.GetComponentLookup<WorkAssignment>();
+            var bays = SystemAPI.GetComponentLookup<AtlasColossusBayState>();
             var factories = SystemAPI.GetComponentLookup<UniversalFactoryState>();
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>();
             var buildings = SystemAPI.GetComponentLookup<AtlasBuilding>();
@@ -171,6 +173,11 @@ namespace RtsDemo.Simulation
                 if (!alive && !wrecks.HasComponent(entity)) continue;
                 var identity = alive ? identities[entity] : default;
                 var definition = alive ? catalog.Value.GetByIndex(identity.CatalogIndex) : default;
+                if (alive && identity.UnitId == AtlasColossusFactory.UnitId && bays.TryGetComponent(entity, out var bay))
+                {
+                    bay.Assembling = false;
+                    bays[entity] = bay;
+                }
                 var building = default(AtlasBuilding);
                 if (alive && buildings.TryGetComponent(entity, out building))
                 {
@@ -268,7 +275,7 @@ namespace RtsDemo.Simulation
                 Poses = SystemAPI.GetComponentLookup<UnitPose>(),
                 TransportLandings = SystemAPI.GetComponentLookup<AtlasTransportLandingState>(true),
                 Health = health, Identities = identities, Buildings = buildings, Factories = factories,
-                Consumers = consumers, Assignments = assignments, Shields = shields,
+                Consumers = consumers, Assignments = assignments, ColossusBays = bays, Shields = shields,
                 Commands = commands, DeliveryLog = deliveryLog, CellSize = map.CellSize,
                 Extraction = extraction, Generation = generation, BuildPower = buildPower,
                 Seed = match.Seed, Tick = match.Tick + 1
@@ -354,7 +361,10 @@ namespace RtsDemo.Simulation
 
         private static bool FactoryOrder(in WorkOrder order, in Participant factory) =>
             order.SeatIndex == factory.Owner.SeatIndex && order.ProducerId == factory.Id &&
-            order.Kind is WorkKind.Production or WorkKind.FactoryUpgrade;
+            (factory.Definition.Identity.UnitId == AtlasColossusFactory.UnitId
+                ? order.Kind == WorkKind.Production && order.UpgradeTier == 0 &&
+                  order.InitialModule == FactoryModuleKind.None && AtlasColossusFactory.CanProduce(order.UnitId)
+                : order.Kind is WorkKind.Production or WorkKind.FactoryUpgrade);
 
         private static int FindFactoryOrder(DynamicBuffer<WorkOrder> orders, in Participant factory, uint activeId)
         {

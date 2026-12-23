@@ -9,6 +9,45 @@ namespace RtsDemo.Simulation
 {
     public partial struct LandCombatSystem
     {
+        static bool HasPassengerLeaving(NativeList<Body> bodies, uint id)
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                ref var unit = ref bodies.ElementAt(i);
+                if (unit.Hp > 0 && unit.LeavingFactory && unit.Egress.ProducerId == id) return true;
+            }
+            return false;
+        }
+
+        // 移动产线没有厂区通行权。只在仍与来源底盘重叠时保留出舱指令。
+        static bool CheckMobileDeparture(ref MapBlueprintBlob map, NativeList<Body> bodies, ref Body mover)
+        {
+            int lo = 0, hi = bodies.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (bodies[mid].Id < mover.Egress.ProducerId) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == bodies.Length) return false;
+            ref var host = ref bodies.ElementAt(lo);
+            if (host.Id != mover.Egress.ProducerId || host.Hp <= 0 ||
+                !AtlasColossusFactory.IsMobileFactory(host.Def.Identity, host.Building.IsSite)) return false;
+            float2 offset = mover.Pose.Position - host.Pose.Position;
+            float clear = mover.Def.ChassisRadius + host.Def.ChassisRadius;
+            if (math.lengthsq(offset) >= clear * clear)
+                FinishDeparture(ref map, bodies, ref mover);
+            else if (math.distancesq(mover.Pose.Position, mover.Egress.Waypoint) < .000001f)
+            {
+                float2 outward = math.normalizesafe(offset,
+                    new float2(math.sin(mover.Pose.HeadingRadians), math.cos(mover.Pose.HeadingRadians)));
+                float2 target = host.Pose.Position + outward * (clear + .35f);
+                var route = UnitPlacement.Sweep(ref map, mover.Def, mover.Pose.Position, target);
+                if (route.Allowed && route.TerrainY >= map.WaterY) mover.Egress.Waypoint = target;
+            }
+            return true;
+        }
+
         // 建筑可能起飞或被击毁。每步只复查实际覆盖车身的那片厂区，决不跟着来源工厂传送。
         private static void PrepareDepartures(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog,
             NativeList<Body> bodies, uint tick, DynamicBuffer<WorkOrder> orders,
@@ -35,6 +74,7 @@ namespace RtsDemo.Simulation
             {
                 ref var mover = ref bodies.ElementAt(i);
                 if (!mover.LeavingFactory || mover.Hp <= 0) continue;
+                if (CheckMobileDeparture(ref map, bodies, ref mover)) continue;
                 int seed = -1;
                 for (int j = 0; j < obstacles.Length; j++)
                 {
@@ -229,6 +269,7 @@ namespace RtsDemo.Simulation
             {
                 ref var mover = ref bodies.ElementAt(i);
                 if (!mover.LeavingFactory || mover.Hp <= 0) continue;
+                if (CheckMobileDeparture(ref map, bodies, ref mover)) continue;
                 bool inside = false;
                 for (int j = 0; j < bodies.Length; j++)
                 {

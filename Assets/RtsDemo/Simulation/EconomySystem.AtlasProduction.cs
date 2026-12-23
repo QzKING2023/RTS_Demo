@@ -13,24 +13,38 @@ namespace RtsDemo.Simulation
             ref UnitCatalogBlob catalog, ref MapBlueprintBlob map)
         {
             if (!byId.TryGetValue(order.ProducerId, out int index) ||
-                !BelongsTo(participants[index], order.SeatIndex) || participants[index].Building.IsSite ||
-                !frame.Buildings.HasComponent(participants[index].Entity))
+                !BelongsTo(participants[index], order.SeatIndex) || participants[index].Building.IsSite)
             {
                 order.Status = WorkStatus.Canceled;
                 return false;
             }
 
             var producer = participants[index];
-            if (!producer.Building.IsDeployed &&
+            var identity = producer.Definition.Identity;
+            bool mobile = AtlasColossusFactory.IsMobileFactory(identity, producer.Building.IsSite);
+            if (mobile)
+            {
+                if (!FactoryOrder(order, producer) || !catalog.TryGetById(order.UnitId, out request.Definition))
+                {
+                    order.Status = WorkStatus.Canceled;
+                    return false;
+                }
+                if (AtlasColossusFactory.IsWading(ref map, producer.Definition, producer.Pose)) return false;
+            }
+            else if (!frame.Buildings.HasComponent(producer.Entity))
+            {
+                order.Status = WorkStatus.Canceled;
+                return false;
+            }
+            if (!mobile && !producer.Building.IsDeployed &&
                 !(producer.Building.FlightPhase == AtlasFlightPhase.Landing &&
                   producer.Building.FlightTicksRemaining == 0 && order.Kind == WorkKind.Production && order.Progress >= 1))
                 return false;
-            var identity = producer.Definition.Identity;
             if (identity.IsUniversalFactory &&
                 frame.Factories.TryGetComponent(producer.Entity, out var factory) && factory.Retooling)
                 return false;
-            bool ownsLine = OwnsAtlasLine(frame.Orders, order);
-            if (identity.IsUniversalFactory && ownsLine && !producer.RetoolFinished &&
+            bool ownsLine = OwnsAtlasLine(frame.Orders, order, producer);
+            if ((mobile || identity.IsUniversalFactory) && ownsLine && !producer.RetoolFinished &&
                 !order.HasInvestment && order.Status == WorkStatus.Active && FactoryOrder(order, producer) &&
                 producer.Assignment.OrderId != order.Id)
             {
@@ -45,11 +59,11 @@ namespace RtsDemo.Simulation
                 }
             }
             bool production = order.Kind == WorkKind.Production;
-            bool allowed = production
+            bool allowed = mobile || (production
                 ? catalog.TryGetById(order.UnitId, out request.Definition) &&
                   CanProduceAtlasUnit(ref frame, producer, order, request.Definition, ref map)
-                : QuoteAtlasUpgrade(ref frame, producer, order, ref request.Definition);
-            if (identity.Faction != Faction.Atlas || !identity.IsStructure || !allowed)
+                : QuoteAtlasUpgrade(ref frame, producer, order, ref request.Definition));
+            if (identity.Faction != Faction.Atlas || (!mobile && !identity.IsStructure) || !allowed)
             {
                 order.Status = WorkStatus.Canceled;
                 return false;
@@ -68,6 +82,12 @@ namespace RtsDemo.Simulation
             }
 
             if (producer.Assignment.OrderId != order.Id || producer.Assignment.WreckId != 0) return false;
+            if (mobile)
+            {
+                order.ExitBlocked = !AtlasColossusFactory.CanStart(ref map, producer.Definition, producer.Pose,
+                    request.Definition);
+                if (order.ExitBlocked) return false;
+            }
             request.Producer = index;
             request.Target = producer.Entity;
             request.Position = producer.Pose.Position;
@@ -75,7 +95,7 @@ namespace RtsDemo.Simulation
             return request.Power > 0 || order.Progress >= 1;
         }
 
-        private bool OwnsAtlasLine(DynamicBuffer<WorkOrder> orders, in WorkOrder order)
+        private bool OwnsAtlasLine(DynamicBuffer<WorkOrder> orders, in WorkOrder order, in Participant producer)
         {
             // 待办单的排序不改变已经付过钱的在制任务。满付等待交付时同样占线。
             for (int entry = firstOrder[order.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
@@ -83,6 +103,8 @@ namespace RtsDemo.Simulation
                 var held = orders[seatOrders[entry].x];
                 if (held.ProducerId != order.ProducerId || held.Status > WorkStatus.Paused ||
                     !held.IsAtlasLineWork)
+                    continue;
+                if (producer.Definition.Identity.UnitId == AtlasColossusFactory.UnitId && !FactoryOrder(held, producer))
                     continue;
                 if (held.HasInvestment)
                     return held.Id == order.Id;
@@ -150,7 +172,8 @@ namespace RtsDemo.Simulation
 
         private float AtlasLinePower(in Participant producer, uint orderId)
         {
-            float rate = producer.Definition.Economy.BuildPower;
+            float rate = producer.Definition.Identity.UnitId == AtlasColossusFactory.UnitId
+                ? AtlasColossusFactory.BaseBuildPower : producer.Definition.Economy.BuildPower;
             float assist = 0;
             for (int i = firstMember[producer.Owner.SeatIndex]; i >= 0 && assist < rate; i = nextMember[i])
             {
@@ -174,11 +197,20 @@ namespace RtsDemo.Simulation
                 return;
             }
 
-            if (order.Progress < 1) return;
-            if (delta > 0) order.PaidTick = frame.Tick;
             var producer = participants[request.Producer];
+            bool mobile = producer.Definition.Identity.UnitId == AtlasColossusFactory.UnitId;
+            if (order.Progress < 1)
+            {
+                if (mobile && delta > 0)
+                {
+                    var bay = frame.ColossusBays[producer.Entity];
+                    bay.Assembling = true;
+                    frame.ColossusBays[producer.Entity] = bay;
+                }
+                return;
+            }
+            if (delta > 0) order.PaidTick = frame.Tick;
             var product = request.Definition;
-            var box = BuildingGrid.At(producer.Definition.Identity.UnitId, producer.Pose.Position, map.CellSize);
             using var obstacles = new NativeList<AtlasFactoryExit.Obstacle>(participants.Length, Allocator.Temp);
             int source = -1;
             for (int i = 0; i < participants.Length; i++)
@@ -189,9 +221,16 @@ namespace RtsDemo.Simulation
                 obstacles.Add(new AtlasFactoryExit.Obstacle(body.Id,
                     body.Building.IsSite ? byte.MaxValue : body.Owner.SeatIndex, body.Definition, body.Pose, map.CellSize));
             }
-            int group = AtlasFactoryExit.Connect(obstacles, source);
             float2 rally = math.all(order.Position == 0) ? producer.Pose.Position : order.Position;
-            if (!AtlasFactoryExit.TryLaunch(ref map, box, rally, product, obstacles, group, out var pose, out var waypoint))
+            UnitPose pose;
+            float2 waypoint;
+            bool launched = mobile
+                ? AtlasColossusFactory.TryLaunch(ref map, producer.Definition, producer.Pose, producer.Id,
+                    rally, product, obstacles, out pose, out waypoint)
+                : AtlasFactoryExit.TryLaunch(ref map,
+                    BuildingGrid.At(producer.Definition.Identity.UnitId, producer.Pose.Position, map.CellSize),
+                    rally, product, obstacles, AtlasFactoryExit.Connect(obstacles, source), out pose, out waypoint);
+            if (!launched)
             {
                 order.ExitBlocked = true;
                 return;
@@ -209,6 +248,9 @@ namespace RtsDemo.Simulation
                 OrderId = order.Id, ProducerId = producer.Id, Waypoint = waypoint, Rally = rally
             });
             ReserveAtlasPose(product, pose);
+            if (mobile)
+                frame.ColossusBays[producer.Entity] = new AtlasColossusBayState
+                    { BayOccupied = true, LastLaunchTick = frame.Tick };
             if (frame.DeliveryLog != Entity.Null)
                 frame.Commands.AppendToBuffer(frame.DeliveryLog, new ProductionDelivery
                 {

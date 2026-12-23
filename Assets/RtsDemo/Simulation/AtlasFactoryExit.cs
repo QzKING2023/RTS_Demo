@@ -30,6 +30,7 @@ namespace RtsDemo.Simulation
             public BuildingFootprint Box;
             public byte Seat;
             public ushort Type;
+            public bool IsStructure;
             public int Group;
             public uint Id;
 
@@ -37,6 +38,7 @@ namespace RtsDemo.Simulation
             {
                 Id = id;
                 Type = def.Identity.UnitId;
+                IsStructure = def.Identity.IsStructure;
                 Seat = seat;
                 Body = new UnitOccupancy(def, pose);
                 Group = 0;

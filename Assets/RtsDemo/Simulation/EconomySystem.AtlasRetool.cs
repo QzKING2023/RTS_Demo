@@ -70,6 +70,8 @@ namespace RtsDemo.Simulation
                 return FactoryRetoolRejection.FactoryUnavailable;
             ref var unit = ref participants.ElementAt(index);
             var line = unit.Definition.Identity;
+            if (unit.Alive && AtlasColossusFactory.IsMobileFactory(line, unit.Building.IsSite))
+                return RetoolColossus(ref frame, ref unit, command, ref catalog, ref map, out created);
             if (!unit.Alive || !line.IsUniversalFactory || unit.Building.IsSite || !unit.Building.IsDeployed ||
                 !frame.Factories.TryGetComponent(unit.Entity, out var factory) || factory.BaseTier != line.Tier ||
                 factory.ActiveModule == FactoryModuleKind.None || factory.ActiveModule > FactoryModuleKind.Naval)
@@ -98,7 +100,9 @@ namespace RtsDemo.Simulation
                     ProducerId = unit.Id, UnitId = line.UnitId, Position = unit.Pose.Position,
                     UpgradeTier = command.UpgradeBaseTier
                 };
-                StartFactoryOrder(ref frame, ref unit, ref factory, created);
+                AssignFactoryOrder(ref frame, ref unit, created);
+                factory.ActiveOrderId = created.Id;
+                factory.RetoolProgress = created.Progress;
                 frame.Factories[unit.Entity] = factory;
                 return FactoryRetoolRejection.None;
             }
@@ -146,6 +150,32 @@ namespace RtsDemo.Simulation
             return FactoryRetoolRejection.None;
         }
 
+        private FactoryRetoolRejection RetoolColossus(ref AtlasFrame frame, ref Participant unit,
+            in FactoryRetoolCommand command, ref UnitCatalogBlob catalog, ref MapBlueprintBlob map, out WorkOrder created)
+        {
+            created = default;
+            if (AtlasColossusFactory.IsWading(ref map, unit.Definition, unit.Pose))
+                return FactoryRetoolRejection.FactoryUnavailable;
+            int slot = FactorySeat(ref frame, unit.Owner.SeatIndex);
+            if (slot < 0 || frame.Seats[slot].LiveCores == 0) return FactoryRetoolRejection.SeatUnavailable;
+            int prior = FindFactoryOrder(frame.Orders, unit, unit.Assignment.OrderId);
+            if (prior >= 0 && frame.Orders[prior].Progress >= 1) return FactoryRetoolRejection.LineOccupied;
+            if (command.NewOrderId != 0 && OrderIdUsed(ref frame, command.NewOrderId))
+                return FactoryRetoolRejection.DuplicateOrder;
+            if (command.UpgradeBaseTier != 0) return FactoryRetoolRejection.InvalidUpgrade;
+            if (command.TargetModule is not (FactoryModuleKind.None or FactoryModuleKind.Land))
+                return FactoryRetoolRejection.ModuleMismatch;
+            if (command.TargetUnitId == 0 || command.NewOrderId == 0) return FactoryRetoolRejection.InvalidRequest;
+            if (!AtlasColossusFactory.CanProduce(command.TargetUnitId) ||
+                !catalog.TryGetById(command.TargetUnitId, out var target)) return FactoryRetoolRejection.InvalidProduct;
+            if (!math.all(math.isfinite(command.ExitPosition)) ||
+                !AtlasColossusFactory.CanStart(ref map, unit.Definition, unit.Pose, target))
+                return FactoryRetoolRejection.InvalidPlacement;
+
+            created = ReplaceProductionOrder(ref frame, ref unit, command, prior, target);
+            return FactoryRetoolRejection.None;
+        }
+
         private static FactoryModuleKind ModuleForProduct(in FactoryRetoolCommand command,
             in UniversalFactoryState factory, in UnitDefinitionBlob product)
         {
@@ -175,6 +205,15 @@ namespace RtsDemo.Simulation
         private static WorkOrder SwitchProduct(ref AtlasFrame frame, ref Participant unit,
             ref UniversalFactoryState factory, in FactoryRetoolCommand command, int prior, in UnitDefinitionBlob target)
         {
+            var order = ReplaceProductionOrder(ref frame, ref unit, command, prior, target);
+            factory.ActiveOrderId = order.Id;
+            factory.RetoolProgress = order.Progress;
+            return order;
+        }
+
+        private static WorkOrder ReplaceProductionOrder(ref AtlasFrame frame, ref Participant unit,
+            in FactoryRetoolCommand command, int prior, in UnitDefinitionBlob target)
+        {
             var previous = prior < 0 ? default : frame.Orders[prior];
             ref var seat = ref frame.Economies.ElementAt(FactorySeat(ref frame, unit.Owner.SeatIndex));
             var result = UniversalFactoryMath.QuoteRetool(previous, target, seat.UsesEnergy);
@@ -189,16 +228,13 @@ namespace RtsDemo.Simulation
                 PaidTick = result.Progress >= 1 ? frame.Tick : 0,
                 InvestedMass = result.RetainedMass, InvestedEnergy = result.RetainedEnergy
             };
-            StartFactoryOrder(ref frame, ref unit, ref factory, order);
+            AssignFactoryOrder(ref frame, ref unit, order);
             return order;
         }
 
-        private static void StartFactoryOrder(ref AtlasFrame frame, ref Participant unit,
-            ref UniversalFactoryState factory, in WorkOrder order)
+        private static void AssignFactoryOrder(ref AtlasFrame frame, ref Participant unit, in WorkOrder order)
         {
             frame.Orders.Add(order);
-            factory.ActiveOrderId = order.Id;
-            factory.RetoolProgress = order.Progress;
             unit.Assignment = new WorkAssignment { OrderId = order.Id };
             frame.Assignments[unit.Entity] = unit.Assignment;
         }
