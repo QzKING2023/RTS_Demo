@@ -22,6 +22,8 @@ namespace RtsDemo.Presentation
         public double DurationSeconds;
         public BatchSeatRecord[] Seats;
         public BatchResources Resources;
+        public string RulesetVersion = AtlasFormalRelease.RulesetVersion;
+        public string BaselineTeacherVersion = AtlasFormalRelease.BaselineTeacherVersion;
     }
 
     [Serializable]
