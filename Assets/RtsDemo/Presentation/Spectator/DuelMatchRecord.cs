@@ -57,6 +57,8 @@ namespace RtsDemo.Presentation
         public Seat[] Seats;
         public bool Finished;
         public int Winner = -1;
+        public string RulesetVersion = AtlasFormalRelease.RulesetVersion;
+        public string BaselineTeacherVersion = AtlasFormalRelease.BaselineTeacherVersion;
 
         public DuelMatchRecord(EntityManager manager, Entity match, MatchLaunchConfig config)
         {
@@ -170,7 +172,9 @@ namespace RtsDemo.Presentation
             if (Tick != 0 || Seed != first.Seed || Map != first.Map || Coordinates != first.Coordinates ||
                 SeatsPerTeam != first.SeatsPerTeam || Seats.Length != first.Seats.Length || Scenario != first.Scenario ||
                 Opening != first.Opening || Revision != first.Revision || SupportVersion != first.SupportVersion ||
-                TickRate != first.TickRate) throw new InvalidOperationException("重开改变了地图、规则或开局配置。");
+                TickRate != first.TickRate || RulesetVersion != first.RulesetVersion ||
+                BaselineTeacherVersion != first.BaselineTeacherVersion)
+                throw new InvalidOperationException("重开改变了地图、规则或开局配置。");
             for (int i = 0; i < Seats.Length; i++)
             {
                 var a = first.Seats[i];
