@@ -200,6 +200,10 @@ namespace RtsDemo.Simulation
         public float ProductionProgress;
         public bool HasPendingTarget;
         public float2 PendingTarget;
+        public double CompletedSeconds;
+        public float InvestedMass, InvestedEnergy;
+        public bool Paused;
+        public bool ResumeRequested;
     }
 
     public struct AtlasSubmarineStrategicState : IComponentData
@@ -209,6 +213,14 @@ namespace RtsDemo.Simulation
         public byte LoadedMissiles;
         public bool ProducingMissile;
         public float ProductionProgress;
+        public double RefitCompletedSeconds, CompletedSeconds;
+        public float RefitInvestedMass, RefitInvestedEnergy;
+        public float InvestedMass, InvestedEnergy;
+        public bool RefitPaused, ProductionPaused;
+        public bool ResumeRequested;
+        public bool HasPendingTarget;
+        public float2 PendingTarget;
+        public uint LastStrategicLaunchTick;
     }
 
     // 巨像（122）对外可见的尾舱与装配机械运动状态；严禁包含订单号、型号、进度或队列信息。
@@ -383,6 +395,16 @@ namespace RtsDemo.Simulation
             state = default;
             if (!CanInspect(manager, sub, observerTeam) || !manager.HasComponent<AtlasSubmarineStrategicState>(sub)) return false;
             state = manager.GetComponentData<AtlasSubmarineStrategicState>(sub);
+            return true;
+        }
+
+        public static bool TryInspectMissileDefense(EntityManager manager, Entity defense, byte observerTeam,
+            out AtlasMissileDefenseState state)
+        {
+            state = default;
+            if (!CanInspect(manager, defense, observerTeam) || !manager.HasComponent<AtlasMissileDefenseState>(defense))
+                return false;
+            state = manager.GetComponentData<AtlasMissileDefenseState>(defense);
             return true;
         }
     }

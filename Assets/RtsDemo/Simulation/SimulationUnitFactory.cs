@@ -58,7 +58,10 @@ namespace RtsDemo.Simulation
                     commands.AddBuffer<AtlasCarrierLaunchEntry>(unit);
                 }
                 if (definition.Identity.UnitId is 162 or 163) commands.AddComponent(unit, new AtlasMissileSiloState());
+                if (definition.Identity.UnitId is 164 or 165) commands.AddComponent(unit, new AtlasMissileDefenseState());
                 if (definition.Identity.UnitId == 120) commands.AddComponent(unit, new AtlasSubmarineStrategicState());
+                if (AtlasStrategicRules.HasStrategicAperture(definition.Identity.UnitId))
+                    commands.AddComponent(unit, new AtlasStrategicApertureState());
                 if (definition.Identity.UnitId == 122) commands.AddComponent(unit, new AtlasColossusBayState());
             }
             var kind = definition.Identity.NodeKind;

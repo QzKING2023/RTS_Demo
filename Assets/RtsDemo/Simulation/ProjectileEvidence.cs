@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace RtsDemo.Simulation
 {
     public enum ProjectileEvent : byte { Launch, Hit, Intercepted }
-    public enum ProjectileImpact : byte { None, Body, Shield, Terrain, Expired, OutOfBounds }
+    public enum ProjectileImpact : byte { None, Body, Shield, Terrain, Expired, OutOfBounds, AntiMissile }
 
     // 没有直接伤害的终点单列。撞地时仍可能产生多条同弹号的范围伤害。
     [InternalBufferCapacity(0)]

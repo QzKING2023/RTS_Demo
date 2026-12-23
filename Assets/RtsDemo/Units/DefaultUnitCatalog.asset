@@ -7040,7 +7040,7 @@ MonoBehaviour:
     MassCost: 1200
     EnergyCost: 4320
     BuildTime: 180
-    OpticalRange: 10
+    OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -7066,7 +7066,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 12
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -7115,7 +7115,7 @@ MonoBehaviour:
     MassCost: 15120
     EnergyCost: 50400
     BuildTime: 2100
-    OpticalRange: 10
+    OpticalRange: 22
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -7141,7 +7141,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 60
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -7190,7 +7190,7 @@ MonoBehaviour:
     MassCost: 900
     EnergyCost: 3240
     BuildTime: 135
-    OpticalRange: 10
+    OpticalRange: 18
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -7216,7 +7216,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 12
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0
@@ -7265,7 +7265,7 @@ MonoBehaviour:
     MassCost: 4320
     EnergyCost: 14400
     BuildTime: 900
-    OpticalRange: 10
+    OpticalRange: 22
     RadarRange: 0
     SonarRange: 0
     DetonationDamage: 0
@@ -7291,7 +7291,7 @@ MonoBehaviour:
     EnergyGeneration: 0
     MassStorage: 0
     EnergyStorage: 0
-    EnergyUpkeep: 0
+    EnergyUpkeep: 48
     ShieldRadius: 0
     ShieldHealth: 0
     ShieldRecharge: 0

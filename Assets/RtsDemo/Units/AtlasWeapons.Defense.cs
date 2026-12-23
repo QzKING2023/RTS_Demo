@@ -35,6 +35,16 @@ namespace RtsDemo.Units
                         ? Shot(Surface, 88, 22, 1350, 180, 30, 3, 16, minRange: 24, muzzle: 3, horizontalSpeed: true)
                         : Shot(Surface, 176, 22, 5400, 240, 20, 5, 16, minRange: 36, muzzle: 5, horizontalSpeed: true);
                     break;
+                case 162:
+                case 163:
+                    unit.Combat.OpticalRange = second ? 18 : 22;
+                    unit.Economy.EnergyUpkeep = second ? 12 : 60;
+                    break;
+                case 164:
+                case 165:
+                    unit.Combat.OpticalRange = second ? 18 : 22;
+                    unit.Economy.EnergyUpkeep = second ? 12 : 48;
+                    break;
                 case 166:
                 case 167:
                     unit.Combat.OpticalRange = second ? 18 : 22;

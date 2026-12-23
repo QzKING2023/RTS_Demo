@@ -101,7 +101,7 @@ namespace RtsDemo.Simulation
             var tier = map.Cells[middle.y * map.Size.x + middle.x].Tier;
             bool water = tier <= ElevationTier.Shallows;
             bool floatingOnly = id is >= 151 and <= 153 or >= 157 and <= 159;
-            bool groundOnly = id is 107 or 160 or 161 or 166 or 167;
+            bool groundOnly = id is 107 or >= 160 and <= 167;
             if (water ? groundOnly : floatingOnly)
             {
                 site.Block(PlacementBlock.Terrain, center);

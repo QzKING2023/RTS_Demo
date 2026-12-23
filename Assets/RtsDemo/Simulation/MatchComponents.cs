@@ -86,6 +86,7 @@ namespace RtsDemo.Simulation
         public bool GroundSplashOnly;
         public float DropSeconds, LaunchHeight;
         public RtsDemo.Core.CombatDomainMask TargetDomains;
+        public StrategicMissileTier StrategicTier;
         public bool Waterborne;
         // For the firing team's tracer. Never recover an anonymous target's height from Velocity.
         public bool AnonymousAim;

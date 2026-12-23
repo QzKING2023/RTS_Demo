@@ -62,7 +62,7 @@ namespace RtsDemo.Simulation
         public static bool IsEngineer(ushort id) => id is 106 or 168 or 169;
 
         public static bool CanConstruct(ushort id) => id is 107 or 108 or 109 or 122 or
-            >= 145 and <= 161 or 166 or 167 or >= 170 and <= 175;
+            >= 145 and <= 167 or >= 170 and <= 175;
 
         // 直接建造只有普通基地可指定阶梯。储仓、提取器和母厂从 T1 逐阶升级。
         public static bool QuoteConstruction(ref UnitDefinitionBlob definition, TechTier requested)

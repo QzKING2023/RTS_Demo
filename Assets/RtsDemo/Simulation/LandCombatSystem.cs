@@ -597,8 +597,12 @@ namespace RtsDemo.Simulation
                         ecb.RemoveComponent<AtlasTransportTaskEntry>(b.Entity);
                     if (state.EntityManager.HasComponent<AtlasMissileSiloState>(b.Entity))
                         ecb.RemoveComponent<AtlasMissileSiloState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasMissileDefenseState>(b.Entity))
+                        ecb.RemoveComponent<AtlasMissileDefenseState>(b.Entity);
                     if (state.EntityManager.HasComponent<AtlasSubmarineStrategicState>(b.Entity))
                         ecb.RemoveComponent<AtlasSubmarineStrategicState>(b.Entity);
+                    if (state.EntityManager.HasComponent<AtlasStrategicApertureState>(b.Entity))
+                        ecb.RemoveComponent<AtlasStrategicApertureState>(b.Entity);
                     if (buildings.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasBuilding>(b.Entity);
                     if (shields.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyShield>(b.Entity);
                     if (consumers.HasComponent(b.Entity)) ecb.RemoveComponent<EnergyConsumer>(b.Entity);
