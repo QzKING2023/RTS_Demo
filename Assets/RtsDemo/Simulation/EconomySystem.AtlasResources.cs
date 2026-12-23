@@ -203,7 +203,9 @@ namespace RtsDemo.Simulation
                 demand.Rate += math.select(float2.zero, rate, needs);
                 if (math.all(needs)) demand.HasDualOrders = true;
                 else demand.SingleResource += cost;
-                if (request.OrderIndex >= 0 && frame.Orders[request.OrderIndex].ResumeRequested) demand.Requested |= needs;
+                if (request.StrategicWork && request.ResumeRequested ||
+                    request.OrderIndex >= 0 && frame.Orders[request.OrderIndex].ResumeRequested)
+                    demand.Requested |= needs;
                 else demand.Unselected |= needs;
             }
             return demand;

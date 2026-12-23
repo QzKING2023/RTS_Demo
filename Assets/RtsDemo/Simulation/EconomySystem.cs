@@ -35,7 +35,7 @@ namespace RtsDemo.Simulation
             public UnitDefinitionBlob Definition;
             public float2 Position;
             public float Power, Progress, Mass, Energy;
-            public bool Valid, FirstSite, Landing, CarrierRepair;
+            public bool Valid, FirstSite, Landing, CarrierRepair, StrategicWork, ResumeRequested;
             public readonly bool ClaimsLand => Valid && (Landing || FirstSite && Paid > 0);
             public float Paid;
             public int Producer;
@@ -76,6 +76,9 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<DepositSettlement> Deposits;
             public DynamicBuffer<AtlasTransportCommand> TransportCommands;
             public ComponentLookup<Health> Health;
+            public ComponentLookup<AtlasMissileSiloState> Silos;
+            public ComponentLookup<AtlasSubmarineStrategicState> Submarines;
+            public ComponentLookup<AtlasMissileDefenseState> Defenses;
             public ComponentLookup<AtlasCarrierState> Carriers;
             public ComponentLookup<AtlasCarrierDeckState> Decks;
             public ComponentLookup<FactoryEgress> Egress;
@@ -287,6 +290,9 @@ namespace RtsDemo.Simulation
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
                 TransportCommands = transportCommands, CarrierCommands = carrierCommands,
+                Silos = SystemAPI.GetComponentLookup<AtlasMissileSiloState>(),
+                Submarines = SystemAPI.GetComponentLookup<AtlasSubmarineStrategicState>(),
+                Defenses = SystemAPI.GetComponentLookup<AtlasMissileDefenseState>(),
                 Carriers = SystemAPI.GetComponentLookup<AtlasCarrierState>(true),
                 Decks = SystemAPI.GetComponentLookup<AtlasCarrierDeckState>(),
                 Egress = SystemAPI.GetComponentLookup<FactoryEgress>(true),
@@ -315,6 +321,8 @@ namespace RtsDemo.Simulation
                 SystemAPI.TryGetSingletonBuffer<FactoryRetoolReceipt>(out var receipts);
                 ProcessRetools(ref frame, retools, receipts, ref catalog.Value, ref map);
             }
+            if (SystemAPI.TryGetSingletonBuffer<AtlasStrategicCommand>(out var strategic) && strategic.Length > 0)
+                ProcessStrategicCommands(ref frame, strategic);
             IndexSeatOrders(orders);
             ProcessAtlas(ref frame, ref match, ref catalog.Value, ref map, reclaimedBySeat);
             for (int i = 0; i < economy.Length; i++)
@@ -362,7 +370,7 @@ namespace RtsDemo.Simulation
                 seat.SettledMassStorageCap = seat.MassStorageCap;
                 seat.SettledEnergyStorageCap = seat.EnergyStorageCap;
                 Settle(ref seat, upkeep, mass, orders, health);
-                PublishPower(seat, match.Tick + 1, consumers, shields);
+                PublishPower(seat, match.Tick + 1, consumers, shields, frame.Defenses);
                 FinishOrders(seat.SeatIndex, ref map, orders, commands, seats, i, ref match, gates, ledger, outcomes,
                     deliveryLog, deposits);
                 economy[i] = seat;
@@ -810,7 +818,7 @@ namespace RtsDemo.Simulation
         private static float Throttle(float available, float demand) => demand > 0 ? math.saturate(available / demand) : 1;
 
         private void PublishPower(SeatEconomy seat, uint tick, ComponentLookup<EnergyConsumer> consumers,
-            ComponentLookup<EnergyShield> shields)
+            ComponentLookup<EnergyShield> shields, ComponentLookup<AtlasMissileDefenseState> defenses)
         {
             for (int j = firstMember[seat.SeatIndex]; j >= 0; j = nextMember[j])
             {
@@ -821,6 +829,12 @@ namespace RtsDemo.Simulation
                 consumer.Stalled = running && seat.EnergyStalled;
                 consumer.PoweredSeconds = running ? seat.EnergyPoweredSeconds : 0;
                 consumers[unit.Entity] = consumer;
+                if (consumer.PoweredSeconds > 0 && defenses.TryGetComponent(unit.Entity, out var defense) &&
+                    defense.CooldownRemaining > 0)
+                {
+                    defense.CooldownRemaining = math.max(0, defense.CooldownRemaining - consumer.PoweredSeconds);
+                    defenses[unit.Entity] = defense;
+                }
                 if (!shields.TryGetComponent(unit.Entity, out var shield)) continue;
 
                 bool cooling = tick < shield.CooldownEndTick;

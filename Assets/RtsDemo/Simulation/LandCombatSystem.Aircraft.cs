@@ -146,7 +146,7 @@ namespace RtsDemo.Simulation
             return math.atan2(math.sin(delta), math.cos(delta));
         }
 
-        private static float2 OrderPoint(in LandOrder order, float cellSize) =>
+        internal static float2 OrderPoint(in LandOrder order, float cellSize) =>
             order.HasDestination && math.all((int2)math.floor(order.Destination / cellSize) == order.GoalCell)
                 ? order.Destination : ((float2)order.GoalCell + .5f) * cellSize;
 

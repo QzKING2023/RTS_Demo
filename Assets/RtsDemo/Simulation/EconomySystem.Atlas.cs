@@ -24,6 +24,7 @@ namespace RtsDemo.Simulation
                 if (seat.Faction != Faction.Atlas || seat.LiveCores <= 0) continue;
                 for (int entry = firstOrder[seat.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
                     QuoteAtlasWork(ref frame, seatOrders[entry].x, ref catalog, ref map);
+                QuoteStrategicWork(ref frame, seat.SeatIndex);
                 QuoteAtlasCarrierRepairs(ref frame, seat.SeatIndex, ref catalog);
                 SettleAtlas(ref frame, slot, starts[slot], requests.Length, reclaimed[seat.SeatIndex], false);
             }
@@ -35,7 +36,7 @@ namespace RtsDemo.Simulation
                 var seat = frame.Seats[slot];
                 if (seat.Faction != Faction.Atlas || seat.LiveCores <= 0) continue;
                 SettleAtlas(ref frame, slot, starts[slot], starts[slot + 1], reclaimed[seat.SeatIndex], true);
-                PublishPower(frame.Economies[slot], frame.Tick, frame.Consumers, frame.Shields);
+                PublishPower(frame.Economies[slot], frame.Tick, frame.Consumers, frame.Shields, frame.Defenses);
                 for (int entry = firstOrder[seat.SeatIndex]; entry >= 0; entry = seatOrders[entry].y)
                     frame.Orders.ElementAt(seatOrders[entry].x).ResumeRequested = false;
             }
@@ -49,6 +50,11 @@ namespace RtsDemo.Simulation
             {
                 var request = requests[i];
                 if (!request.Valid) continue;
+                if (request.StrategicWork)
+                {
+                    if (pass == 0) ApplyStrategicWork(ref frame, request);
+                    continue;
+                }
                 if (request.CarrierRepair)
                 {
                     if (pass == 0) ApplyAtlasCarrierRepair(ref frame, request);

@@ -135,6 +135,8 @@ namespace RtsDemo.Simulation
             var bays = SystemAPI.GetComponentLookup<AtlasColossusBayState>();
             var rallies = SystemAPI.GetComponentLookup<FactoryRally>(true);
             var consumers = SystemAPI.GetComponentLookup<EnergyConsumer>(true);
+            var submarines = SystemAPI.GetComponentLookup<AtlasSubmarineStrategicState>();
+            var apertures = SystemAPI.GetComponentLookup<AtlasStrategicApertureState>();
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>();
             var cysts = SystemAPI.GetComponentLookup<SiphonCystState>(true);
             var poses = SystemAPI.GetComponentLookup<UnitPose>(false);
@@ -168,6 +170,17 @@ namespace RtsDemo.Simulation
                     b.Order = instruction.Order;
                     b.Boarding = instruction.Boarding;
                     b.HoldPosition = instruction.Hold;
+                }
+                if (AtlasStrategicRules.IsNuclearSubmarine(b.Def.Identity.UnitId) &&
+                    submarines.TryGetComponent(entity, out var sub))
+                {
+                    if (SubmarineWork.Active(sub) && SubmarineWork.Moving(b.Order, b.Pose.Position, map.CellSize))
+                    {
+                        SubmarineWork.Pause(ref sub);
+                        submarines[entity] = sub;
+                    }
+                    b.HoldPosition |= SubmarineWork.Active(sub);
+                    b.GunStowed |= SubmarineWork.Active(sub) || sub.LastStrategicLaunchTick == match.Tick;
                 }
                 b.StartPosition = b.Pose.Position;
                 b.MovementRequested = b.Order.HasGoal && (math.any(grid.Cell(b.Pose.Position) != b.Order.GoalCell) ||
@@ -409,6 +422,9 @@ namespace RtsDemo.Simulation
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
             if (SystemAPI.TryGetSingletonBuffer<ProjectileEvidence>(out var projectiles)) projectiles.Clear();
             if (SystemAPI.TryGetSingletonBuffer<ProjectileEnd>(out var ends)) ends.Clear();
+            if (SystemAPI.TryGetSingletonBuffer<AtlasStrategicCommand>(out var strategic) && strategic.Length > 0)
+                ProcessStrategicLaunches(ref match, ref map, strategic, shots, projectiles, consumers,
+                    SystemAPI.GetComponentLookup<AtlasMissileSiloState>(), submarines, apertures);
             var shields = SystemAPI.GetComponentLookup<EnergyShield>();
             bool hasEconomy = SystemAPI.TryGetSingletonBuffer<SeatEconomy>(out var economies);
             var lances = SystemAPI.GetSingletonBuffer<LaserLance>();
@@ -474,10 +490,13 @@ namespace RtsDemo.Simulation
                 bodies[i] = b;
             }
             impacts.Clear();
-            shotResults.ResizeUninitialized(shots.Length);
+            shotResults.Clear();
+            shotResults.Resize(shots.Length, NativeArrayOptions.ClearMemory);
             if (shots.Length > 0 && !match.Finished)
             {
                 using var projectileScope = StageDiagnostics.Measure(Stage.Projectile);
+                ProcessMissileDefense(ref map, match.Tick, shots, projectiles, ends, consumers,
+                    SystemAPI.GetComponentLookup<AtlasMissileDefenseState>(), apertures);
                 using var stream=new NativeStream(shots.Length,Allocator.TempJob);
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
                     Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Seed=match.Seed, Results=shotResults.AsArray(),
@@ -1174,15 +1193,15 @@ namespace RtsDemo.Simulation
             [ReadOnly] public NativeArray<Projectile> Shots;
             [ReadOnly] public ComponentLookup<EnergyShield> Shields;
             public uint Tick, Seed;
-            [WriteOnly] public NativeArray<byte> Results;
+            public NativeArray<byte> Results;
             public bool RecordEnds;
             public NativeStream.Writer Hits;
             public void Execute(int i)
             {
                 using var jobScope = StageDiagnostics.ExecuteJob();
                 Hits.BeginForEachIndex(i);
-                Results[i]=(byte)(Fly(ref Map.Value,Shots[i].Team==0?Team1:Team0,Bodies,ShieldBodies,
-                    ref Hits,Shots[i],i,Tick,Seed,Shields,RecordEnds)?1:0);
+                if (Results[i] != 2 && Fly(ref Map.Value,Shots[i].Team==0?Team1:Team0,Bodies,ShieldBodies,
+                    ref Hits,Shots[i],i,Tick,Seed,Shields,RecordEnds)) Results[i] = 1;
                 Hits.EndForEachIndex();
             }
         }
@@ -1263,6 +1282,14 @@ namespace RtsDemo.Simulation
                     terrain = true;
                     hit = waterHit;
                 }
+            }
+
+            // 跨刻浮点舍入可能使上一段止于水面上方、下一段起于水面下方。
+            if (shot.StrategicTier != StrategicMissileTier.None && shot.Gravity > 0 &&
+                shot.AimDuration > 0 && age + dt >= shot.AimDuration)
+            {
+                terrain = true;
+                hit = math.min(hit, math.clamp(shot.AimDuration - age, 0, dt));
             }
 
             int victim = -1;
