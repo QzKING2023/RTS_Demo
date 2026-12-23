@@ -22,7 +22,7 @@ namespace RtsDemo.Tests
         {
             public uint Tick;
             public int Seats;
-            public long Bytes;
+            public long Bytes, AllocEvents;
             public double Ms;
         }
 
@@ -30,7 +30,7 @@ namespace RtsDemo.Tests
         {
             public string Name;
             public int Calls;
-            public long Bytes;
+            public long Bytes, AllocEvents;
             public double TotalMs;
             public TimingSummary Timing;
             [NonSerialized] public List<double> Samples;
@@ -39,6 +39,7 @@ namespace RtsDemo.Tests
         [Serializable] public class Run
         {
             public bool Observer;
+            public string AllocationCounter;
             public double WallSeconds, TicksPerSecond;
             public TimingSummary Ticks;
             public List<Metric> Stages = new();
@@ -47,7 +48,7 @@ namespace RtsDemo.Tests
 
         [Serializable] public class Comparison
         {
-            public string Map, FirstDifference, UnityVersion, Processor;
+            public string Map, FirstDifference, UnityVersion, Processor, AllocationCounter;
             public uint LaunchSeed = Seed;
             public int TickCount, DigestsCompared;
             public bool ZeroDrift;
@@ -127,6 +128,7 @@ namespace RtsDemo.Tests
             if (!result.ZeroDrift) return result;
             result.Enabled = Execute(true, null, true);
             result.Disabled = Execute(false, null, true);
+            result.AllocationCounter = result.Enabled.AllocationCounter;
             result.ThroughputGainPercent = 100 * (result.Disabled.TicksPerSecond / result.Enabled.TicksPerSecond - 1);
             return result;
 
@@ -171,8 +173,14 @@ namespace RtsDemo.Tests
                             metric.Samples.Add(sample.Ms);
                             metric.TotalMs += sample.Ms;
                             metric.Bytes += sample.Bytes;
+                            metric.AllocEvents += sample.AllocEvents;
                             metric.Calls += sample.Calls;
-                            if (stage == ManagedStage.AiUpdate) { step.Ms = sample.Ms; step.Bytes = sample.Bytes; }
+                            if (stage == ManagedStage.AiUpdate)
+                            {
+                                step.Ms = sample.Ms;
+                                step.Bytes = sample.Bytes;
+                                step.AllocEvents = sample.AllocEvents;
+                            }
                             if (stage == ManagedStage.StrategicObservation) step.Seats = sample.Calls;
                         }
                         if (step.Seats > 0 || (step.Tick - 1) % 15 == 0) run.Decisions.Add(step);
@@ -186,6 +194,7 @@ namespace RtsDemo.Tests
                     {
                         StageDiagnostics.Begin();
                         HeadlessDiagnostics.Begin();
+                        run.AllocationCounter = HeadlessDiagnostics.AllocationCounter;
                     }
                     var clock = Stopwatch.StartNew();
                     runner.Advance(ticks);

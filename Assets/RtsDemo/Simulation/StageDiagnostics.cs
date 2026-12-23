@@ -1,4 +1,5 @@
 using System;
+using Unity.Profiling;
 using Unity.Profiling.LowLevel.Unsafe;
 using Unity.Burst;
 using Unity.Collections;
@@ -27,19 +28,66 @@ namespace RtsDemo.Simulation
         public struct Sample
         {
             public int Calls;
-            public long Bytes, Elapsed;
+            public long Bytes, AllocEvents, Elapsed;
             public double Ms => Elapsed * 1000d / System.Diagnostics.Stopwatch.Frequency;
         }
 
         static Sample[] samples;
+        static ProfilerRecorder[] recorders;
+        static int[] depth;
+        public static string AllocationCounter { get; private set; } = "Unavailable";
+
         public static void Begin()
         {
-            if (samples != null || !ManagedAllocationCounter.Available)
-                throw new InvalidOperationException("需要独占采集窗口和可用的主线程分配计数器。");
-            samples = new Sample[(int)ManagedStage.Count];
+            if (samples != null)
+                throw new InvalidOperationException("需要独占采集窗口。");
+            int count = (int)ManagedStage.Count;
+            samples = new Sample[count];
+            depth = new int[count];
+            if (ManagedAllocationCounter.Available)
+            {
+                AllocationCounter = "Bytes";
+                recorders = null;
+                return;
+            }
+            var probe = new ProfilerRecorder("GC.Alloc", 1,
+                ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            bool eventsOk = false;
+            if (probe.Valid)
+            {
+                probe.Start();
+                GC.KeepAlive(new byte[128]);
+                probe.Stop();
+                eventsOk = probe.Count > 0 && probe.GetSample(0).Count > 0;
+                probe.Dispose();
+            }
+            if (eventsOk)
+            {
+                AllocationCounter = "Events";
+                recorders = new ProfilerRecorder[count];
+                for (int i = 0; i < count; i++)
+                    recorders[i] = new ProfilerRecorder("GC.Alloc", 1,
+                        ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            }
+            else
+            {
+                AllocationCounter = "Unavailable";
+                recorders = null;
+            }
         }
 
-        public static void End() => samples = null;
+        public static void End()
+        {
+            if (recorders != null)
+            {
+                for (int i = 0; i < recorders.Length; i++)
+                    if (recorders[i].Valid) recorders[i].Dispose();
+                recorders = null;
+            }
+            depth = null;
+            samples = null;
+        }
+
         public static Sample Consume(ManagedStage stage)
         {
             var sample = samples[(int)stage];
@@ -53,20 +101,40 @@ namespace RtsDemo.Simulation
         {
             readonly ManagedStage stage;
             readonly long start, bytes;
+            readonly bool outer, trackBytes, trackEvents;
 
             internal Scope(ManagedStage stage)
             {
                 this.stage = stage;
-                bytes = GC.GetAllocatedBytesForCurrentThread();
+                int index = (int)stage;
+                outer = depth[index]++ == 0;
+                trackBytes = outer && recorders == null && AllocationCounter == "Bytes";
+                trackEvents = outer && recorders != null && recorders[index].Valid;
+                bytes = trackBytes ? GC.GetAllocatedBytesForCurrentThread() : 0;
+                if (trackEvents)
+                {
+                    recorders[index].Reset();
+                    recorders[index].Start();
+                }
                 start = System.Diagnostics.Stopwatch.GetTimestamp();
             }
 
             public void Dispose()
             {
                 if (start == 0) return;
-                ref var sample = ref samples[(int)stage];
-                sample.Elapsed += System.Diagnostics.Stopwatch.GetTimestamp() - start;
-                sample.Bytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+                int index = (int)stage;
+                ref var sample = ref samples[index];
+                if (trackEvents)
+                {
+                    recorders[index].Stop();
+                    if (recorders[index].Count > 0)
+                        sample.AllocEvents += recorders[index].GetSample(0).Count;
+                }
+                else if (trackBytes)
+                    sample.Bytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
+                depth[index]--;
+                if (outer) sample.Elapsed += elapsed;
                 sample.Calls++;
             }
         }

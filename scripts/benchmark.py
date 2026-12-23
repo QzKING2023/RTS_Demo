@@ -741,8 +741,11 @@ def headless_ledger(raw, preset):
     if not (raw["Map"] == preset and raw["LaunchSeed"] == 17 and n == 9000 and raw["ZeroDrift"]
             and raw["DigestsCompared"] == n + 1 and not raw.get("FirstDifference")):
         raise ValueError(f"无头窗口不完整或逐刻不一致 {raw.get('FirstDifference')}")
+    counter = raw.get("AllocationCounter") or "Bytes"
     result = {k: raw[k] for k in ("Map", "LaunchSeed", "TickCount", "ZeroDrift", "DigestsCompared",
                                   "UnityVersion", "Processor")}
+    result["AllocationCounter"] = counter
+    alloc_key = "AllocEvents" if counter == "Events" else "Bytes"
     for mode in ("Enabled", "Disabled"):
         run = raw[mode]
         stages = {s["Name"]: s for s in run["Stages"]}
@@ -760,9 +763,10 @@ def headless_ledger(raw, preset):
         allocations = [s for s in metrics if s["Name"] in AI_MODULES | {"Observer", "AiUpdate"}]
         result[mode] = dict(TicksPerSecond=run["TicksPerSecond"], Ticks=run["Ticks"],
                             WallSeconds=run["WallSeconds"], ByTime=metrics,
-                            ByBytes=sorted(allocations, key=lambda s: -s["Bytes"]),
+                            ByBytes=sorted(allocations, key=lambda s: -s.get(alloc_key, 0)),
                             DecisionTiming=distribution([s["Ms"] for s in decisions]),
-                            DecisionBytes=sum(s["Bytes"] for s in decisions),
+                            DecisionBytes=sum(s.get("Bytes", 0) for s in decisions),
+                            DecisionAllocEvents=sum(s.get("AllocEvents", 0) for s in decisions),
                             ExtraDecisionTicks=len(run["Decisions"])-len(decisions),
                             ObserverTickPercent=100*stages["Observer"]["TotalMs"]/(n*run["Ticks"]["MeanMs"]))
     result["ThroughputGainPercent"] = 100 * (result["Disabled"]["TicksPerSecond"] /
@@ -837,18 +841,29 @@ def dual_report(out):
             else:
                 lines.append(f"逐刻一致，共 {data['DigestsCompared']} 份摘要。关闭观察器后吞吐变化 "
                              f"{data['ThroughputGainPercent']:+.2f}%。")
+                counter = data.get("AllocationCounter", "Bytes")
                 for mode, label in (("Enabled", "开启"), ("Disabled", "关闭")):
                     run = data[mode]
                     tick = run["Ticks"]
                     decision = run["DecisionTiming"]
+                    if counter == "Events":
+                        dec_alloc = f"累计 GC.Alloc 事件 {run['DecisionAllocEvents']} 次（Mono 编辑器不支持按线程字节计数，改用 ProfilerRecorder GC.Alloc 次数）"
+                        rank_alloc = "主线程 GC.Alloc 事件由高到低为 " + "、".join(
+                            f"{s['Name']} {s.get('AllocEvents', 0)} 次（{s['Calls']} 次调用）" for s in run["ByBytes"]) + "。"
+                    elif counter == "Bytes":
+                        dec_alloc = f"累计分配 {run['DecisionBytes']} 字节"
+                        rank_alloc = "主线程累计分配由高到低为 " + "、".join(
+                            f"{s['Name']} {s['Bytes']} 字节（{s['Calls']} 次）" for s in run["ByBytes"]) + "。"
+                    else:
+                        dec_alloc = "托管分配计数器不可用（仅记录耗时）"
+                        rank_alloc = "主线程托管分配计数器不可用。"
                     lines.extend(["", f"#### 观察器{label}", "",
                                   f"吞吐 {run['TicksPerSecond']:.2f} ticks/s，每刻平均 {tick['MeanMs']:.3f} ms，"
                                   f"P95 {tick['P95Ms']:.3f} ms，P99 {tick['P99Ms']:.3f} ms。"
                                   f"观察器占逐刻耗时 {run['ObserverTickPercent']:.2f}%。",
                                   f"每 15 刻 AI 更新平均 {decision['MeanMs']:.3f} ms，P95 {decision['P95Ms']:.3f} ms，"
-                                  f"累计分配 {run['DecisionBytes']} 字节。另有 {run['ExtraDecisionTicks']} 刻额外决策。",
-                                  "", "主线程累计分配由高到低为 " + "、".join(
-                                      f"{s['Name']} {s['Bytes']} 字节（{s['Calls']} 次）" for s in run["ByBytes"]) + "。"])
+                                  f"{dec_alloc}。另有 {run['ExtraDecisionTicks']} 刻额外决策。",
+                                  "", rank_alloc])
                     top = next(m for m in run["ByTime"] if m["Name"] in {"LandCombat", "Economy", "AiUpdate", "Observer"})
                     lines.append(f"优先检查 {top['Name']}，占墙钟 {top['WallPercent']:.2f}%。")
                     table(run["ByTime"])
