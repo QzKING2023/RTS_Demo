@@ -1,5 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
