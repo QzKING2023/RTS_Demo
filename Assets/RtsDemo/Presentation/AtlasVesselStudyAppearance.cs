@@ -147,7 +147,18 @@ namespace RtsDemo.Presentation
                             drive = missiles.Fire;
                         }
                         break;
-                    // 潜射战略导弹井和航母收容机械臂没有本次对应的战斗事件，保持收拢。
+                    case "ServiceL": case "ServiceR":
+                        drive = motion.CarrierArmLift;
+                        break;
+                    case "ServiceLSlew": case "ServiceRSlew":
+                    case "ServiceLLift": case "ServiceRLift":
+                    case "ServiceLElbow": case "ServiceRElbow":
+                        drive = motion.CarrierArmReach;
+                        break;
+                    case "ServiceLWrist": case "ServiceRWrist":
+                        drive = motion.CarrierArmTool;
+                        break;
+                    // 潜射战略导弹井没有本次对应的战斗事件，保持收拢。
                 }
                 g.Part.SetLocalPositionAndRotation(g.Rest + g.Offset * drive, Quaternion.Euler(rotation * drive));
             }
@@ -169,6 +180,23 @@ namespace RtsDemo.Presentation
             float radius = aircraft.StudyRadius * ParkScale;
             var target = Vector3.Lerp(Stop.position, Launch.position, Mathf.Clamp01(transit));
             float clearance = Mathf.Approximately(transit, 0) ? .022f : .040f;
+            aircraft.transform.localScale = Vector3.one * radius;
+            aircraft.transform.SetPositionAndRotation(target + Vector3.up * (radius + clearance),
+                Quaternion.LookRotation(Launch.position - Approach.position, Vector3.up));
+        }
+
+        public void PositionOnDeck(AtlasAircraftStudyAppearance aircraft, UnitDetail detail, float transit, bool landing = false)
+        {
+            if (aircraft == null || !Stop || !Approach || !Launch || ParkScale <= 0 ||
+                aircraft.UnitId is 129 or 133 or 139)
+                throw new ArgumentException("Aircraft cannot be positioned on this deck.");
+            aircraft.Preview(0, detail, 0);
+            float clamped = Mathf.Clamp01(transit);
+            Vector3 start = landing ? Approach.position : Stop.position;
+            Vector3 end = landing ? Stop.position : Launch.position;
+            var target = Vector3.Lerp(start, end, clamped);
+            float radius = aircraft.StudyRadius * ParkScale;
+            float clearance = Mathf.Approximately(clamped, 0f) && !landing ? .022f : .040f;
             aircraft.transform.localScale = Vector3.one * radius;
             aircraft.transform.SetPositionAndRotation(target + Vector3.up * (radius + clearance),
                 Quaternion.LookRotation(Launch.position - Approach.position, Vector3.up));
