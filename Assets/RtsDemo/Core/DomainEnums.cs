@@ -9,6 +9,19 @@ namespace RtsDemo.Core
     public enum Faction : byte { Atlas, Lattice, Amalgam }
     public enum TacticalRole : byte
     {
-        DirectFrontline, MobileRaid, IndirectArtillery, HeavyBreacher, AAInterceptor, AntiSub, ReconSensor
+        DirectFrontline, MobileRaid, IndirectArtillery, HeavyBreacher, AAInterceptor, AntiSub, ReconSensor,
+        TransportSupport = 7
+    }
+
+    public static class TacticalRoleRules
+    {
+        public const int DirectCombatCount = 7;
+        public static readonly TacticalRole[] DirectCombatRoles =
+        {
+            TacticalRole.DirectFrontline, TacticalRole.MobileRaid, TacticalRole.IndirectArtillery,
+            TacticalRole.HeavyBreacher, TacticalRole.AAInterceptor, TacticalRole.AntiSub, TacticalRole.ReconSensor
+        };
+
+        public static bool IsDirectCombat(this TacticalRole role) => (int)role < DirectCombatCount;
     }
 }

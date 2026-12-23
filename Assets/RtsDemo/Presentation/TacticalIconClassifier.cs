@@ -28,7 +28,7 @@ namespace RtsDemo.Presentation
                 CombatDomain.Land or CombatDomain.SeaSurface => role switch
                 {
                     TacticalRole.DirectFrontline or TacticalRole.MobileRaid or TacticalRole.HeavyBreacher
-                        or TacticalRole.AntiSub => TacticalIconShape.SurfaceHull,
+                        or TacticalRole.AntiSub or TacticalRole.TransportSupport => TacticalIconShape.SurfaceHull,
                     TacticalRole.IndirectArtillery => TacticalIconShape.ArtilleryDiamond,
                     TacticalRole.ReconSensor => TacticalIconShape.ReconCircle,
                     TacticalRole.AAInterceptor => TacticalIconShape.AaCrossbar,

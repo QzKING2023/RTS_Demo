@@ -86,7 +86,7 @@ namespace RtsDemo.AI
         public SeatEconomy Economy;
         internal SeatBudget Budget;
         public readonly List<Contact> Contacts = new();
-        public readonly int[] RoleCounts = new int[7];
+        public readonly int[] RoleCounts = new int[TacticalRoleRules.DirectCombatCount];
         public TechTier FactoryTier;
         public int2 Home, Search;
         public int2? Deposit, Wreck;

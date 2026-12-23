@@ -8,7 +8,7 @@ namespace RtsDemo.AI
     // next producer sees orders placed by earlier producers in the same decision.
     internal sealed class RoleNeeds
     {
-        readonly int[] required = new int[7];
+        readonly int[] required = new int[TacticalRoleRules.DirectCombatCount];
         readonly int[] fielded, pending;
         int confirmed;
 
@@ -18,7 +18,10 @@ namespace RtsDemo.AI
             pending = observation.Budget.PendingRoles;
         }
 
-        internal void Request(TacticalRole role) => required[(int)role]++;
+        internal void Request(TacticalRole role)
+        {
+            if (role.IsDirectCombat()) required[(int)role]++;
+        }
 
         // An idle line can respond immediately. Interrupting paid work requires the
         // same shortfall on consecutive observations, at most half a second apart.
@@ -33,10 +36,11 @@ namespace RtsDemo.AI
         }
 
         internal bool Confirmed(TacticalRole role) =>
-            (confirmed & (1 << (int)role)) != 0 && Missing(role) > 0;
+            role.IsDirectCombat() && (confirmed & (1 << (int)role)) != 0 && Missing(role) > 0;
 
         internal int Missing(TacticalRole role)
         {
+            if (!role.IsDirectCombat()) return 0;
             int i = (int)role;
             return math.max(0, required[i] - fielded[i] - pending[i]);
         }
@@ -53,6 +57,7 @@ namespace RtsDemo.AI
 
         internal int Priority(TacticalRole role, int weight)
         {
+            if (!role.IsDirectCombat()) return 0;
             // A specialist already covering its threat should never win merely because
             // a large general-purpose force has driven all other scores below zero.
             const int scale = 1024, maxRoutine = 8;

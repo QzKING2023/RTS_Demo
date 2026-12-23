@@ -4286,7 +4286,7 @@ MonoBehaviour:
   DisplayName: Light Transport
   Faction: 0
   Domain: 3
-  Role: 0
+  Role: 7
   Tier: 1
   Chassis:
     ChassisRadius: 0.9
@@ -4600,7 +4600,7 @@ MonoBehaviour:
   DisplayName: Transport
   Faction: 0
   Domain: 3
-  Role: 0
+  Role: 7
   Tier: 2
   Chassis:
     ChassisRadius: 1.25
@@ -5085,7 +5085,7 @@ MonoBehaviour:
   DisplayName: Heavy Transport
   Faction: 0
   Domain: 3
-  Role: 0
+  Role: 7
   Tier: 3
   Chassis:
     ChassisRadius: 1.65

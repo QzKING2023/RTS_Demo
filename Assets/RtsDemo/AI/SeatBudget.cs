@@ -31,7 +31,7 @@ namespace RtsDemo.AI
         internal float2 Active => Committed - Paused;
         internal int Producers { get; private set; }
         internal bool Worker, IncomePending, ProducerPending, PowerPending, Shield, Generator;
-        internal readonly int[] PendingRoles = new int[7];
+        internal readonly int[] PendingRoles = new int[TacticalRoleRules.DirectCombatCount];
 
         protected SeatBudget(DoctrineContext context) => c = context;
 
@@ -62,7 +62,8 @@ namespace RtsDemo.AI
             if (IsCombat(def)) PendingRoles[(int)id.Role]++;
         }
 
-        internal static bool IsCombat(UnitDefinitionBlob def) => !def.Identity.IsCommandCore && !def.Identity.IsStructure &&
+        internal static bool IsCombat(UnitDefinitionBlob def) =>
+            def.Identity.Role.IsDirectCombat() && !def.Identity.IsCommandCore && !def.Identity.IsStructure &&
             (def.Weapon.Mode != WeaponMode.None || def.Identity.Role == TacticalRole.ReconSensor);
 
         internal virtual void Prepare()

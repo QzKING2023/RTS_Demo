@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Presentation;
@@ -34,11 +35,13 @@ namespace RtsDemo.Tests
                     if (def.Identity.Faction == Faction.Atlas) atlas.Add(def);
                 }
 
-                var combat = atlas.Where(u => !u.Identity.IsStructure && u.Weapon.Mode != WeaponMode.None).ToArray();
+                var transports = atlas.Where(u => u.Identity.Role == TacticalRole.TransportSupport);
+                Assert.That(transports.Select(u => u.Identity.UnitId), Is.EquivalentTo(new ushort[] { 129, 133, 139 }));
+                var combat = atlas.Where(SeatBudget.IsCombat).ToArray();
                 Assert.That(combat.Select(u => u.Identity.Domain).Distinct(),
                     Is.EquivalentTo(Enum.GetValues(typeof(CombatDomain))));
                 Assert.That(combat.Select(u => u.Identity.Role).Distinct(),
-                    Is.EquivalentTo(Enum.GetValues(typeof(TacticalRole))));
+                    Is.EquivalentTo(TacticalRoleRules.DirectCombatRoles));
                 Assert.That(combat.Select(u => u.Identity.Tier).Distinct(),
                     Is.EquivalentTo(Enum.GetValues(typeof(TechTier))));
                 Assert.That(combat.Any(u => u.Identity.Tier == TechTier.Experimental && !u.Identity.IsCommandCore), Is.True);

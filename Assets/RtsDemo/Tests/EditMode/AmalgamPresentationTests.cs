@@ -45,7 +45,7 @@ namespace RtsDemo.Tests
                 var roster = factory.Definitions.Where(a => a.Faction == Faction.Amalgam).OrderBy(a => a.UnitId).ToArray();
                 Assert.That(roster.Select(a => (a.UnitId, a.DisplayName, a.Domain, a.Role, a.Tier)), Is.EqualTo(expected));
                 Assert.That(roster.Select(a => a.Domain).Distinct(), Is.EquivalentTo(Enum.GetValues(typeof(CombatDomain))));
-                Assert.That(roster.Select(a => a.Role).Distinct(), Is.EquivalentTo(Enum.GetValues(typeof(TacticalRole))));
+                Assert.That(roster.Select(a => a.Role).Distinct(), Is.EquivalentTo(TacticalRoleRules.DirectCombatRoles));
                 Assert.That(roster.Select(a => a.Tier).Distinct(), Is.EquivalentTo(Enum.GetValues(typeof(TechTier))));
                 Assert.That(roster.Single(a => a.UnitId == 312).Chassis.IsCommandCore, Is.False);
 

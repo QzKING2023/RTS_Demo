@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.AI;
@@ -16,6 +17,45 @@ namespace RtsDemo.Tests
     public class AtlasFormalRosterTests
     {
         const string CatalogPath = "Assets/RtsDemo/Units/DefaultUnitCatalog.asset";
+
+        [Test]
+        public void AtlasTransportsDoNotContributeToDirectCombatOrTierThreeCoverage()
+        {
+            using var catalog = UnitCatalogAndVisualTests.BakeCatalog();
+            var plan = new StrategicPlan();
+            foreach (ushort id in new ushort[] { 129, 133, 139 })
+            {
+                Assert.That(catalog.Value.TryGetById(id, out var transport), Is.True);
+                Assert.That(transport.Identity.Role, Is.EqualTo(TacticalRole.TransportSupport));
+                Assert.That(SeatBudget.IsCombat(transport), Is.False);
+                Assert.That(DoctrinePlanning.Utility(plan, transport), Is.EqualTo(int.MinValue));
+            }
+
+            var roles = new HashSet<TacticalRole>();
+            for (int i = 0; i < catalog.Value.Count; i++)
+            {
+                var unit = catalog.Value.GetByIndex(i);
+                if (unit.Identity.Faction == Faction.Atlas && unit.Identity.Tier == TechTier.T3 && SeatBudget.IsCombat(unit))
+                    roles.Add(unit.Identity.Role);
+            }
+            Assert.That(roles, Is.EquivalentTo(TacticalRoleRules.DirectCombatRoles));
+        }
+
+        [Test]
+        public void TransportSupportDoesNotCreateCombatRequests()
+        {
+            const TacticalRole role = TacticalRole.TransportSupport;
+            var context = new DoctrineContext { Observation = new StrategicObservation() };
+            context.Observation.Budget = new AtlasFactionDoctrine.Budget(context);
+            var plan = new StrategicPlan();
+            plan.RequestCounter(role);
+            var needs = new RoleNeeds(context.Observation);
+            needs.Request(role);
+            Assert.That(needs.Missing(role), Is.Zero);
+            Assert.That(needs.Confirmed(role), Is.False);
+            Assert.That(needs.Priority(role, 1), Is.Zero);
+            Assert.That(needs.Any, Is.False);
+        }
 
         [Test]
         public void DefaultCatalogAndFactoryAgreeOnAllAtlasProducts()

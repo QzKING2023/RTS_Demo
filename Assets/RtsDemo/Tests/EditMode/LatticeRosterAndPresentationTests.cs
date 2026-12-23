@@ -67,7 +67,7 @@ namespace RtsDemo.Tests
                     if (!id.IsStructure && def.Weapon.Mode == WeaponMode.Beam) combat.Add(id);
                 }
                 Assert.That(combat.Select(i => i.Domain).Distinct(),Is.EquivalentTo(Enum.GetValues(typeof(CombatDomain))));
-                Assert.That(combat.Select(i => i.Role).Distinct(),Is.EquivalentTo(Enum.GetValues(typeof(TacticalRole))));
+                Assert.That(combat.Select(i => i.Role).Distinct(),Is.EquivalentTo(TacticalRoleRules.DirectCombatRoles));
                 Assert.That(combat.Select(i => i.Tier).Distinct(),Is.EquivalentTo(Enum.GetValues(typeof(TechTier))));
             }
             finally { UnitVisualTestWorld.DestroyCatalog(asset); }

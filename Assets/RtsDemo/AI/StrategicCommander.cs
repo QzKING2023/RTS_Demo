@@ -15,6 +15,7 @@ namespace RtsDemo.AI
 
         internal void RequestCounter(TacticalRole role)
         {
+            if (!role.IsDirectCombat()) return;
             if (Needs != null) Needs.Request(role);
             else RoleWeights[(int)role] += 6;
         }
@@ -102,7 +103,7 @@ namespace RtsDemo.AI
             }
             if (o.Contacts.Count == 0) p.RoleWeights[6] += 4;
             if (p.Needs == null)
-                for (int i=0;i<7;i++) p.RoleWeights[i] -= 2 * o.RoleCounts[i];
+                for (int i=0;i<TacticalRoleRules.DirectCombatCount;i++) p.RoleWeights[i] -= 2 * o.RoleCounts[i];
             return p;
         }
     }
