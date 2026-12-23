@@ -183,6 +183,7 @@ namespace RtsDemo.AI
                 }
             AtlasResponse.Run(c, busy, !shortage && budget.Engineers >= target);
             AtlasTechnology.Run(c, busy, candidate);
+            AtlasElasticTeacher.Run(c, busy, !shortage && budget.Engineers >= target);
             if (!shortage && budget.Engineers >= target)
                 foreach (var line in c.Allies)
                     if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);

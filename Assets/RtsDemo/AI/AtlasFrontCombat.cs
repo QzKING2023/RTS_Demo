@@ -28,11 +28,13 @@ namespace RtsDemo.AI
                 if (site.Seat == c.Seat.SeatIndex && !site.IsSite && (id.IsCommandCore || id.IsUniversalFactory))
                     bases.Add(c.Cell(site.Pose.Position));
             }
+            var reserved = AtlasElasticTeacher.CollectContainerReserved(c);
             foreach (var unit in c.Allies)
             {
                 if (unit.Seat != c.Seat.SeatIndex || unit.IsSite || unit.Definition.Combat.MoveSpeed <= 0 ||
                     unit.Definition.Economy.BuildPower > 0 || !SeatBudget.IsCombat(unit.Definition) ||
-                    c.Manager.HasComponent<FactoryEgress>(unit.Entity)) continue;
+                    c.Manager.HasComponent<FactoryEgress>(unit.Entity) ||
+                    reserved != null && reserved.Contains(unit.Id)) continue;
                 Advance(c, unit, bases, tracing, firstOption);
             }
         }
