@@ -272,8 +272,8 @@ namespace RtsDemo.AI
             int2 opposite = MapSymmetryTransform.Apply(map.Symmetry, map.Size, home);
             bool EnemyHalf(int2 cell) =>
                 math.distancesq((float2)cell, opposite) < math.distancesq((float2)cell, home);
-            bool IsDry(int2 cell) =>
-                MapQuery.TryGetElevationTier(ref map, cell, out var tier) && tier >= ElevationTier.Plains;
+            static bool IsDry(ref MapBlueprintBlob blueprint, int2 cell) =>
+                MapQuery.TryGetElevationTier(ref blueprint, cell, out var tier) && tier >= ElevationTier.Plains;
 
             float bestDistSq = float.PositiveInfinity;
             int2 bestCell = default;
@@ -281,7 +281,7 @@ namespace RtsDemo.AI
             for (int i = 0; i < map.PossibleStarts.Length; i++)
             {
                 var center = (map.PossibleStarts[i].Min + map.PossibleStarts[i].Max) / 2;
-                if (!EnemyHalf(center) || !IsDry(center)) continue;
+                if (!EnemyHalf(center) || !IsDry(ref map, center)) continue;
                 float d = math.distancesq((float2)center, opposite);
                 if (d >= bestDistSq) continue;
                 bestDistSq = d;
@@ -295,7 +295,7 @@ namespace RtsDemo.AI
 
             foreach (var deposit in c.Observation.Deposits)
             {
-                if (!EnemyHalf(deposit) || !IsDry(deposit)) continue;
+                if (!EnemyHalf(deposit) || !IsDry(ref map, deposit)) continue;
                 float d = math.distancesq((float2)deposit, opposite);
                 if (d >= bestDistSq) continue;
                 bestDistSq = d;
@@ -311,7 +311,7 @@ namespace RtsDemo.AI
             for (int x = 0; x < map.Size.x; x++)
             {
                 var cell = new int2(x, y);
-                if (!EnemyHalf(cell) || !IsDry(cell)) continue;
+                if (!EnemyHalf(cell) || !IsDry(ref map, cell)) continue;
                 float d = math.distancesq((float2)cell, opposite);
                 if (d >= bestDistSq) continue;
                 bestDistSq = d;
