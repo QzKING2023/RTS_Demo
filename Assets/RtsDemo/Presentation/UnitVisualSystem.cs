@@ -151,7 +151,7 @@ namespace RtsDemo.Presentation
         private readonly bool prefabBody;
 
         public UnitLayerPose(UnitDefinitionBlob definition, UnitPose pose, UnitTurretYaw turret,
-            UnitVisualState visual, StrategicZoomSingleton zoom, MapBlueprintSingleton map)
+            UnitVisualState visual, StrategicZoomSingleton zoom, MapBlueprintSingleton map, float transportLanding = 0f)
         {
             this.definition = definition;
             this.pose = pose;
@@ -159,7 +159,9 @@ namespace RtsDemo.Presentation
             this.zoom = zoom;
             prefabBody = (visual.Flags & UnitPresentationSpawner.PrefabBody) != 0;
             scale = definition.ChassisRadius * visual.VisualScale;
-            float shift = (definition.Identity.Domain == CombatDomain.Air ? 14f : 3f) * (.06f * scale);
+            float shiftFactor = definition.Identity.Domain == CombatDomain.Air
+                ? math.lerp(14f, 3f, math.saturate(transportLanding)) : 3f;
+            float shift = shiftFactor * (.06f * scale);
             var receiver = pose.Position + new float2(shift, -shift);
             float shadowY = pose.BottomY(definition.Space);
             shadowNormal = math.up();
@@ -276,6 +278,7 @@ namespace RtsDemo.Presentation
             float breathing = 1f + .03f * math.sin(2f * math.PI * 2.4f * elapsed);
             var mothers = SystemAPI.GetComponentLookup<MotherMassState>(true);
             var connections = SystemAPI.GetComponentLookup<LatticeConnection>(true);
+            var transportBays = SystemAPI.GetComponentLookup<AtlasTransportBayState>(true);
             var writer = new LayerWriter
             {
                 Shifts = SystemAPI.GetComponentLookup<IconShift>(true),
@@ -300,7 +303,7 @@ namespace RtsDemo.Presentation
             {
                 sampleMotion = live && SystemAPI.HasSingleton<IntelObserverSingleton>(), tick = match.Tick, time = SystemAPI.Time.ElapsedTime,
                 catalog = catalog, zoom = zoom, team = team, intel = intel, hasMap = hasMap, map = map,
-                mothers = mothers, connections = connections, seatPalette = colors,
+                mothers = mothers, connections = connections, transportBays = transportBays, seatPalette = colors,
                 cleanView = display.CleanView, pulse = pulse, breathing = breathing, writer = writer
             }.ScheduleParallel(state.Dependency);
         }
@@ -339,6 +342,7 @@ namespace RtsDemo.Presentation
             [ReadOnly] public ComponentLookup<TeamIntel> intel;
             [ReadOnly] public ComponentLookup<MotherMassState> mothers;
             [ReadOnly] public ComponentLookup<LatticeConnection> connections;
+            [ReadOnly] public ComponentLookup<AtlasTransportBayState> transportBays;
             public LayerWriter writer;
 
             private void Execute(Entity entity, in UnitIdentity identity, in UnitSeatTeam seat, in UnitPose pose,
@@ -369,7 +373,9 @@ namespace RtsDemo.Presentation
                     localZoom.World25DAlpha = symbol ? 0 : 1;
                     localZoom.TacticalIconAlpha = symbol && !cleanView ? 1 : 0;
                 }
-                var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, localZoom, map) : default;
+                float landing = identified && identity.Domain == CombatDomain.Air &&
+                    transportBays.TryGetComponent(entity, out var bay) ? bay.LandingProgress : 0f;
+                var layerPose = identified ? new UnitLayerPose(definition, body, aim, unitVisual, localZoom, map, landing) : default;
                 var neutral = new float4(1);
                 var color = identified ? new float4(seatPalette[seat.SeatIndex], 1f) : neutral;
                 var layers = links;

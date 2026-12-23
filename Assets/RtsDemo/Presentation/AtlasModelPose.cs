@@ -11,7 +11,8 @@ namespace RtsDemo.Presentation
     internal static class AtlasModelPose
     {
         public static void Align(ref LocalTransform frame, UnitAppearance model, in UnitIdentity identity,
-            in UnitDefinitionBlob definition, in AtlasBuilding building, MapBlueprintSingleton map)
+            in UnitDefinitionBlob definition, in AtlasBuilding building, MapBlueprintSingleton map,
+            float transportLanding = 0)
         {
             float bottom = frame.Position.y - definition.Space.HalfHeight;
             float size = frame.Scale / definition.ChassisRadius;
@@ -24,7 +25,15 @@ namespace RtsDemo.Presentation
                     frame.Position.y = datum - ship.Datum * frame.Scale;
                     break;
                 case AtlasAircraftStudyAppearance plane:
-                    frame.Position.y -= plane.transform.InverseTransformPoint(plane.Center.position).y * frame.Scale;
+                    float airborne = frame.Position.y - plane.transform.InverseTransformPoint(plane.Center.position).y * frame.Scale;
+                    if (transportLanding <= 0) frame.Position.y = airborne;
+                    else
+                    {
+                        float surface = map.Blueprint.IsCreated &&
+                            MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, frame.Position.xz, out float ground)
+                            ? ground : bottom;
+                        frame.Position.y = math.lerp(airborne, surface + frame.Scale, math.saturate(transportLanding));
+                    }
                     break;
                 case AtlasMobileStudyAppearance vehicle:
                     frame.Scale = vehicle.StudyRadius * size;

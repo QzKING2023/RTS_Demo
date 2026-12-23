@@ -70,7 +70,7 @@ namespace RtsDemo.Presentation
             private UnitPose last;
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
-            private uint observedLaunchTick;
+            private uint observedLaunchTick, observedTransferTick;
             private float bayPhase;
             private float health;
             private bool known;
@@ -174,6 +174,29 @@ namespace RtsDemo.Presentation
                     motion.BayTool = assembling && motion.BayDoor == 0
                         ? (.65f - .33f * math.sin(2f * math.PI * bayPhase / 3f)) * motion.BayRoof : 0;
                 }
+                if (Prefab is AtlasAircraftStudyAppearance aircraft && aircraft.Transfers.Length > 0 &&
+                    manager.HasComponent<AtlasTransportBayState>(Unit))
+                {
+                    var bay = manager.GetComponentData<AtlasTransportBayState>(Unit);
+                    if (adjacent && bay.LastTransferTick == tick && tick != 0) observedTransferTick = tick;
+                    bool transferPulse = observedTransferTick != 0 && tick - observedTransferTick <= 8;
+                    float landing = math.saturate(bay.LandingProgress);
+                    bool grounded = landing > .001f;
+                    if (grounded)
+                    {
+                        observedTransferTick = 0;
+                        motion.BayShutter = motion.BayTransfer = motion.BayLower = 0;
+                    }
+                    else
+                    {
+                        bool wantTransfer = bay.Transferring || transferPulse;
+                        bool wantDoors = bay.DoorsOpen || wantTransfer;
+                        motion.BayLower = math.saturate(motion.BayLower + (wantTransfer && previous.BayTransfer >= 1f ? .34f : -.34f));
+                        motion.BayTransfer = math.saturate(motion.BayTransfer + (wantTransfer && previous.BayShutter >= 1f ? .25f : motion.BayLower <= 0f ? -.25f : 0f));
+                        motion.BayShutter = math.saturate(motion.BayShutter + (wantDoors ? .25f : motion.BayTransfer <= 0f && motion.BayLower <= 0f ? -.25f : 0f));
+                    }
+                    motion.TransportLanding = landing;
+                }
                 health = hp;
                 nextFire = weapon.NextFireTick;
                 motion.Battlefield = true;
@@ -216,6 +239,12 @@ namespace RtsDemo.Presentation
                     observedLaunchTick = 0;
                     motion.BayRoof = motion.BayDoor = motion.BayTrolley = motion.BayTool = 0;
                 }
+                if (motion.TransportLanding > .001f && Prefab is AtlasAircraftStudyAppearance groundedAircraft &&
+                    groundedAircraft.Transfers.Length > 0)
+                {
+                    observedTransferTick = 0;
+                    motion.BayShutter = motion.BayTransfer = motion.BayLower = 0;
+                }
                 var frame = motion;
                 frame.TransportPose = transport;
                 var samples = manager.GetComponentData<UnitPoseSamples>(Unit);
@@ -235,6 +264,24 @@ namespace RtsDemo.Presentation
                         frame.BayTrolley = math.lerp(previous.BayTrolley, motion.BayTrolley, t);
                     if (!opening && frame.BayDoor == 0)
                         frame.BayTool = math.lerp(previous.BayTool, motion.BayTool, t);
+                }
+                if (Prefab is AtlasAircraftStudyAppearance aircraft && aircraft.Transfers.Length > 0)
+                {
+                    if (motion.TransportLanding <= .001f)
+                    {
+                        bool openingShutter = previous.BayShutter == 0 && motion.BayShutter > 0;
+                        bool openingTransfer = previous.BayTransfer == 0 && motion.BayTransfer > 0;
+                        bool openingLower = previous.BayLower == 0 && motion.BayLower > 0;
+                        if (!openingShutter) frame.BayShutter = math.lerp(previous.BayShutter, motion.BayShutter, t);
+                        if (!openingTransfer) frame.BayTransfer = math.lerp(previous.BayTransfer, motion.BayTransfer, t);
+                        if (!openingLower) frame.BayLower = math.lerp(previous.BayLower, motion.BayLower, t);
+                        if (frame.BayShutter < 1f) frame.BayTransfer = 0;
+                        if (frame.BayTransfer < 1f) frame.BayLower = 0;
+                    }
+                    bool landingEdge = previous.TransportLanding <= .001f && motion.TransportLanding > .001f ||
+                        previous.TransportLanding > .001f && motion.TransportLanding <= .001f;
+                    if (!landingEdge)
+                        frame.TransportLanding = math.lerp(previous.TransportLanding, motion.TransportLanding, t);
                 }
                 for (int i = 0; i < frame.Additional.Length && i < previous.Additional.Length; ++i)
                 {
@@ -282,6 +329,7 @@ namespace RtsDemo.Presentation
                 health = 0;
                 nextFire = 0;
                 observedLaunchTick = 0;
+                observedTransferTick = 0;
                 bayPhase = 0;
                 motion = previous = default;
                 deathTick = 0;
@@ -536,9 +584,12 @@ namespace RtsDemo.Presentation
                 var building = EntityManager.HasComponent<AtlasBuilding>(binding.Unit)
                     ? EntityManager.GetComponentData<AtlasBuilding>(binding.Unit) : default;
                 var model = binding.EnsureModel(identity, building);
+                float transportLanding = model is AtlasAircraftStudyAppearance plane && plane.Transfers.Length > 0 &&
+                    EntityManager.HasComponent<AtlasTransportBayState>(binding.Unit)
+                    ? EntityManager.GetComponentData<AtlasTransportBayState>(binding.Unit).LandingProgress : 0f;
                 if (identity.Faction == Faction.Atlas && catalog.Catalog.IsCreated)
                     AtlasModelPose.Align(ref pose, model, identity, catalog.Catalog.Value.GetByIndex(identity.CatalogIndex),
-                        building, map);
+                        building, map, transportLanding);
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
                 var detail = EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail;
