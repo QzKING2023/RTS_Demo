@@ -201,9 +201,8 @@ namespace RtsDemo.Simulation
             bool mobile = producer.Definition.Identity.UnitId == AtlasColossusFactory.UnitId;
             if (order.Progress < 1)
             {
-                if (mobile && delta > 0)
+                if (mobile && delta > 0 && frame.ColossusBays.TryGetComponent(producer.Entity, out var bay))
                 {
-                    var bay = frame.ColossusBays[producer.Entity];
                     bay.Assembling = true;
                     frame.ColossusBays[producer.Entity] = bay;
                 }
@@ -248,7 +247,7 @@ namespace RtsDemo.Simulation
                 OrderId = order.Id, ProducerId = producer.Id, Waypoint = waypoint, Rally = rally
             });
             ReserveAtlasPose(product, pose);
-            if (mobile)
+            if (mobile && frame.ColossusBays.HasComponent(producer.Entity))
                 frame.ColossusBays[producer.Entity] = new AtlasColossusBayState
                     { BayOccupied = true, LastLaunchTick = frame.Tick };
             if (frame.DeliveryLog != Entity.Null)
