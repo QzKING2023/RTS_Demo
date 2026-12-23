@@ -237,7 +237,14 @@ namespace RtsDemo.AI
                 if (best.Id == 0) continue;
                 if (c.Manager.GetComponentData<LandOrder>(best.Entity).HasGoal)
                     c.Manager.SetComponentData(best.Entity, default(LandOrder));
-                c.Commands.RequestTransport(transport, AtlasTransportCommandKind.Load, best.Pose.Position, best.Id);
+                float handoverRadius = AtlasContainerRules.HandoverRadiusOf(transport.Definition.Identity.UnitId);
+                float2 toTransport = transport.Pose.Position - best.Pose.Position;
+                float dist = math.length(toTransport);
+                float preferredOffset = math.min(handoverRadius * 0.7f, 2f);
+                float2 loadPoint = dist >= 1.5f && dist <= handoverRadius
+                    ? transport.Pose.Position
+                    : best.Pose.Position + math.normalizesafe(toTransport, new float2(-1f, 0f)) * preferredOffset;
+                c.Commands.RequestTransport(transport, AtlasTransportCommandKind.Load, loadPoint, best.Id);
                 (reservedPassengers ??= new HashSet<uint>()).Add(best.Id);
             }
         }

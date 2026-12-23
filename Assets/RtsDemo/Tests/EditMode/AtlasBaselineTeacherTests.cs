@@ -294,8 +294,9 @@ namespace RtsDemo.Tests
             seat1.StartingMass = 2000;
             seat1.StartingEnergy = 6000;
             var seat4 = CombatTestWorld.Funded(4, 32, 7, 175);
+            var seat5 = CombatTestWorld.Funded(5, 32, 15, 175);
 
-            using var w = new CombatTestWorld(new[] { seat0, seat1, seat4 }, 40, 20,
+            using var w = new CombatTestWorld(new[] { seat0, seat1, seat4, seat5 }, 40, 20,
                 (x, _) => new MapCell(x is >= 14 and < 24 ? ElevationTier.Seabed : ElevationTier.Plains),
                 unit =>
                 {
@@ -323,8 +324,9 @@ namespace RtsDemo.Tests
             w.Place(w.Units[11], 76, 24); // Damaged Fighter 131 right behind Seat 0's carrier
             w.Place(w.Units[12], 28, 64); // Silo 162 (pre-loaded)
 
-            // Seat 4 (Enemy on East Island, within 120m missile range of Seat 0 Silo, in fog of war)
+            // Seat 4 / Seat 5 (Enemy on East Island, within 120m missile range of Seat 0 Silo, in fog of war)
             w.Place(w.Units[13], 126, 30); // Enemy Core 175
+            w.Place(w.Units[14], 126, 62); // Enemy Core 175 (Seat 5)
 
             w.Manager.SetComponentData(w.Units[3], new AtlasMissileSiloState { LoadedMissiles = 1 });
             w.Manager.SetComponentData(w.Units[12], new AtlasMissileSiloState { LoadedMissiles = 1 });
