@@ -91,6 +91,8 @@ namespace RtsDemo.Simulation
             var buffer = manager.AddBuffer<SeatState>(match);
             foreach (var state in states) buffer.Add(state);
             manager.AddBuffer<Projectile>(match);
+            manager.AddBuffer<AtlasHandoverCommand>(match);
+            manager.AddBuffer<AtlasCollateralLoss>(match);
             manager.AddBuffer<LatticeLink>(match);
             manager.AddBuffer<LaserLance>(match);
             manager.AddBuffer<DeploySubCoreCommand>(match);

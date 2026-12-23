@@ -318,7 +318,7 @@ namespace RtsDemo.Presentation
             unrenderedUnits = manager.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<SimId>(), ComponentType.ReadOnly<Health>() },
-                None = new[] { ComponentType.ReadOnly<UnitLayerLinks>() }
+                None = new[] { ComponentType.ReadOnly<UnitLayerLinks>(), ComponentType.ReadOnly<EmbarkedState>() }
             });
             hasRenderQueries = true;
             economyMeshes = new EconomyVisualMeshLibrary(GetUnitMaterial());

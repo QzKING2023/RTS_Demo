@@ -75,6 +75,7 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<DoctrineOutcome> Outcomes;
             public DynamicBuffer<DepositSettlement> Deposits;
             public ComponentLookup<Health> Health;
+            public ComponentLookup<AtlasTransportLandingState> TransportLandings;
             public ComponentLookup<UnitPose> Poses;
             public ComponentLookup<UnitIdentity> Identities;
             public ComponentLookup<AtlasBuilding> Buildings;
@@ -164,7 +165,7 @@ namespace RtsDemo.Simulation
             float buildPower=large?macro.BuildPowerMultiplier:1f;
             placementCellSize = map.CellSize;
             participants.Clear();
-            foreach (var (id, pose, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitPose>>().WithEntityAccess())
+            foreach (var (id, pose, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitPose>>().WithNone<EmbarkedState>().WithEntityAccess())
             {
                 bool alive = health.TryGetComponent(entity, out var hp) && hp.Current > 0;
                 if (!alive && !wrecks.HasComponent(entity)) continue;
@@ -265,6 +266,7 @@ namespace RtsDemo.Simulation
             {
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
                 Poses = SystemAPI.GetComponentLookup<UnitPose>(),
+                TransportLandings = SystemAPI.GetComponentLookup<AtlasTransportLandingState>(true),
                 Health = health, Identities = identities, Buildings = buildings, Factories = factories,
                 Consumers = consumers, Assignments = assignments, Shields = shields,
                 Commands = commands, DeliveryLog = deliveryLog, CellSize = map.CellSize,
