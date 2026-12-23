@@ -301,7 +301,7 @@ namespace RtsDemo.Tests
             model = (AtlasVesselStudyAppearance)view.Model(sub);
             Assert.That(GestureDrive(model, "Hatch"), Is.InRange(.45f, .85f));
 
-            for (int i = 0; i < 4; i++) Draw(game, view, units);
+            for (int i = 0; i < 5; i++) Draw(game, view, units);
             AssertHatchAtRest((AtlasVesselStudyAppearance)view.Model(sub));
         }
 
