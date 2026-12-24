@@ -40,6 +40,7 @@ For gameplay design, balancing, implementation, and handoffs, follow [design col
 - **开工前先看能否按时交付。** 只承诺一个能独立验收的结果。预计做不完就先缩小实施范围，保留原验收缺口并说明。实现到 2 小时 30 分钟停止扩展，3 小时前定稿。定稿后只验证和交接。到点未定稿、没有足够时间完成下一项或收到停止要求，立即停下并交接，禁止再修一轮或等一局打完。
 - **普通规格默认不启动 Unity。** 先看既有证据和最小反例。必要时只做一次直接相关的短测，首次失败且在定稿前修正后才能再试一次，每次最多 5 分钟。不得自动运行整套测试、跨图回归、旧版重演、长局、多种子、双入口、Windows 构建或实机、性能测试、截图录像或大规模归档。专项仅限设计者本次明确指定的内容，验证累计最多 50 分钟，预留 10 分钟交接。AI 排查见[对局说明](docs/agents/ai-verification.md)。
 - **所有耗时验证都从 [spec_budget.py](scripts/spec_budget.py) 启动。** 禁止直接调用 Unity、独立包、其他脚本、旧工作树或外部工具绕过。审查只读差异，修复后只复验受影响项。证据足够立即结束。失败、未决、未测各自列明，不得算通过。旧规格、历史复现命令、技能默认流程及下文验收要求均不得扩大本次执行范围或延长时限。
+- **阶段 2 专项生效范围。** 阶段 2（渲染底座重构与画面升级）的多规格预授权接力、子工作树生命周期与列明专项边界见 [阶段 2 启动交接与正式实施准备规格](docs/phase2-execution.md) 与 [阶段 2 实施授权清单与边界](docs/phase2-authorizations.md)，仅在设计者向独立父工作树 `phase2` 发送总启动提示词后对该父工作树及本阶段子工作树生效，单规格工时硬上限与项目其他阶段规则保持不变。
 
 ### Engineering workflow
 - Use `/grill-with-docs` → `/to-spec` → `/to-tickets` for substantial multi-session engineering work.

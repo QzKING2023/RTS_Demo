@@ -1,8 +1,21 @@
-param([switch]$Development, [switch]$Candidate, [switch]$FjordPair)
+param([switch]$Development, [switch]$Candidate, [switch]$FjordPair, [switch]$Film)
 $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot/require-budget.ps1" 'build'
 $folder = if ($Development) { 'Builds/Diagnostics' } else { 'Builds/Windows' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ($Film) {
+    if ($Development -or $Candidate -or $FjordPair) { throw '录像使用单独的非开发版目录。' }
+    $folder = "Builds/Films/$env:RTS_SPEC_ID/Windows"
+    $capture = Join-Path $root 'Assets/RtsDemo/Presentation/Spectator/AtlasFilm.cs'
+    $source = Join-Path $PSScriptRoot 'film/AtlasFilm.cs'
+    if ((Test-Path -LiteralPath (Join-Path $root $folder)) -or (Test-Path -LiteralPath $capture) -or
+        (Test-Path -LiteralPath "$capture.meta") -or (Test-Path -LiteralPath "$root/Temp/UnityLockfile")) {
+        throw '录像目录、临时脚本或编辑器锁已存在。'
+    }
+    $changes = git -C $root status --porcelain -- Assets Packages ProjectSettings
+    if ($LASTEXITCODE -or $changes) { throw '请先核对游戏源码和资源变动。' }
+    $sourceHash = (Get-FileHash -LiteralPath $source).Hash
+}
 if ($FjordPair) {
     if ($Candidate -or $Development) { throw '峡湾对照使用独立的非开发版输出目录。' }
     $folder = "Builds/AI-checks/$env:RTS_SPEC_ID/Windows"
@@ -25,11 +38,31 @@ $editor = if ($env:UNITY_EDITOR_PATH) { $env:UNITY_EDITOR_PATH } else { 'D:\Unit
 $arguments = '-batchmode -quit -projectPath "{0}" -executeMethod RtsDemo.Editor.WindowsStandaloneBuilder.Build -buildOutput {1}/RTS_Demo.exe -logFile Temp/build-windows.log' -f $root,$folder
 if ($Development) { $arguments += ' -developmentBuild' }
 if ($Candidate) { $arguments += ' -atlasCandidate' }
-$p = Start-Process $editor -WorkingDirectory $root -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+try {
+    # 仅录像包编入取景工具。普通构建和候选包均不含录像入口。
+    if ($Film) {
+        [IO.File]::Copy($source, $capture, $false)
+        $staged = $true
+    }
+    $p = Start-Process $editor -WorkingDirectory $root -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+} finally {
+    if ($Film -and $staged -and (Test-Path -LiteralPath $capture) -and
+        (Get-FileHash -LiteralPath $capture).Hash -ceq $sourceHash) {
+        Remove-Item -LiteralPath $capture
+        if (Test-Path -LiteralPath "$capture.meta") { Remove-Item -LiteralPath "$capture.meta" }
+    }
+}
 if ($p.ExitCode -ne 0 -or !(Test-Path (Join-Path $root "$folder/RTS_Demo.exe"))) { throw 'Build failed. See Temp/build-windows.log' }
 $revision = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify player revision' }
 Set-Content -LiteralPath (Join-Path $root "$folder/RTS_Demo_Data/revision.txt") -Value $revision -Encoding ascii
+if ($Film) {
+    . "$PSScriptRoot/atlas-player-files.ps1"
+    $player = Join-Path $root $folder
+    [ordered]@{ revision = $revision; recorder = $sourceHash; files = Get-AtlasPlayerFileHashes -Folder $player } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path (Split-Path $player) 'film.json') -Encoding utf8
+    Write-Output "录像包位于 $player"
+}
 if ($Candidate) {
     $changes = git -C $root status --porcelain
     if ($LASTEXITCODE -ne 0 -or $changes -or $revision -cne $commit) { throw '构建期间版本或工作区发生变化。' }

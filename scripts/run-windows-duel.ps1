@@ -3,6 +3,8 @@ param(
     [Parameter(Mandatory)][string]$Player,
     [Parameter(Mandatory,ParameterSetName='Normal')][ValidateSet(17,73)][int]$Seed,
     [Parameter(Mandatory,ParameterSetName='Pair')][switch]$FjordPair,
+    [Parameter(Mandatory,ParameterSetName='Film')][switch]$Film,
+    [Parameter(ParameterSetName='Film')][switch]$IncludeTeamMatch,
     [Parameter(ParameterSetName='Normal')][switch]$Single,
     [ValidateRange(1,4)][int]$Scale = 1,
     [Parameter(Mandatory)][string]$Output,
@@ -10,6 +12,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot/require-budget.ps1" 'duel'
+if ($Film) {
+    if ($Scale -ne 1) { throw '录像从天狼星峡湾 1v1 开始。' }
+    & "$PSScriptRoot/film/record.ps1" -Player $Player -Commit $Commit -Output $Output -IncludeTeamMatch:$IncludeTeamMatch
+    return
+}
 if (($FjordPair -or $Single) -and $Scale -ne 1) { throw '峡湾战术对照只支持 1v1。' }
 if ($FjordPair) {
     foreach ($value in 17,73) {

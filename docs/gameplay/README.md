@@ -2,6 +2,8 @@
 
 [返回开发路线图](../../ROADMAP.md) · [首版 PRD](../prd/first-release-ai-spectator.md) · [领域术语表](../../GLOSSARY.md) · [玩法设计协作规范](../agents/gameplay-design.md) · [逐题讨论历史归档（默认免读）](../archive/gameplay-q-history.md)
 
+**2026 年 12 月 23 日 · 阶段 2 新规衔接**。设计者已正式批准阶段 2 全部 47 项设计与交付范围，详见 [架构决策 ADR-0029](../adr/0029-continuous-terrain-geometry-and-phase2-presentation.md)、[阶段 2 地形与战斗规则总册](phase2-terrain-and-combat-rules.md) 与 [阶段 2 路线图](../phase2-roadmap.md)。里程碑一仍沿用阶段 1 冻结规则（`atlas-phase1-rules-v1.0`），阶段 2 新地形与战斗规则自里程碑二新规则版本起生效（本轮仅定稿文档，尚未授权实施），以下历史设计依据全部保留。
+
 **2026 年 12 月 20 日 · 三阵营设计和 [Atlas 实现计划书](../atlas-implementation-plan.md)已确认。** [规格拆分](../atlas-specs/README.md)已确认，[原图开矿与恢复收入](../atlas-specs/first-mine.md)、[第二处矿和连续增援](../atlas-specs/second-mine.md)、[矿区遭遇和换路反攻](../atlas-specs/mine-encounters.md)和[单挑决胜和重开](../atlas-specs/duel.md)均已通过设计者验收。[原型实测](../archive/atlas-baseline-2026-12-18/README.md#experiment)保留作对照。正式规则待实装。
 
 [02A 全局玩法框架](framework.md)八大主题、[02B 阿特拉斯重工（Atlas）12 个专题](atlas/handoff.md)、[02C 晶格网络（Lattice）正式分册](lattice.md)（含[地形遮挡与离厂细则](lattice/micro-physics.md)及 [M5～M7 视觉造型规范](../lattice-visual-design.md)）以及 [02D 融聚母群（Amalgam）正式分册与三阵营横向总复核](amalgam.md)（含[母体生兵与抢残骸细则](amalgam/micro-physics.md)及 [M8～M10 视觉造型规范](../amalgam-visual-design.md)）均已经设计者验收定稿。各项新增机制与首轮参考数值待按优先级拆票在 Unity 中实装并通过受控场景与实战对局验证；对战 AI 线的[第一笔生产订单配对实验方案](../ai/02-first-experiment.md)与 [C0 原型订单验证](../../prototype/ai-02/README.md)已独立跑通。
