@@ -28,6 +28,10 @@ namespace RtsDemo.Presentation
         [SerializeField] private UnitCatalogAsset unitCatalog;
 
         [SerializeField] private bool playAssassination;
+        [SerializeField] private Daylight daylightOverride;
+        private SpectatorDaylight daylight;
+        private SpectatorShadows shadows;
+        public SpectatorDaylight ActiveDaylight => daylight;
         [SerializeField, Range(1,4)] private int seatsPerTeam = 1;
         [SerializeField] private MatchSetup matchSetup;
         private SpectatorMatchRuntime runtime;
@@ -129,13 +133,17 @@ namespace RtsDemo.Presentation
 
             if (playAssassination)
             {
+                // The five-point probe must observe scene load before the very first match.
+                var commandLine = Environment.GetCommandLineArgs();
+                if (Array.IndexOf(commandLine, "-benchmark4v4") >= 0 &&
+                    Array.IndexOf(commandLine, "-memoryCheck") >= 0) return;
                 if (matchSetup?.Seats == null || matchSetup.Seats.Length == 0)
                 {
                     string evidence;
                     MatchLaunchConfig ordinary;
                     try
                     {
-                        ordinary = ParseAtlasDuel(Environment.GetCommandLineArgs(), out evidence) ??
+                        ordinary = ParseAtlasDuel(commandLine, out evidence) ??
                             MatchLaunchConfig.CreateAtlasMatch(seatsPerTeam, seed);
                     }
                     catch (ArgumentException invalid)
@@ -191,6 +199,11 @@ namespace RtsDemo.Presentation
         private void LaunchRuntime(MatchLaunchConfig config, MapBlueprint map, MatchSetup setup,
             UnitAppearance[] appearances = null)
         {
+            if (config != null && config.DaylightOverride == Daylight.MapDefault && daylightOverride != Daylight.MapDefault)
+            {
+                config = config.Clone();
+                config.DaylightOverride = daylightOverride;
+            }
             var runtimeWorld = World.DefaultGameObjectInjectionWorld;
             if (runtimeWorld == null || !runtimeWorld.IsCreated)
                 throw new InvalidOperationException("The default ECS world is unavailable.");
@@ -235,7 +248,9 @@ namespace RtsDemo.Presentation
         {
             var map = runtime.Map;
             battlefield = GetComponent<BattlefieldRenderer>();
-            battlefield.Build(map);
+            bool cast = config != null && RenderSettings.sun && RenderSettings.sun.gameObject.scene == gameObject.scene &&
+                Camera.main && SystemInfo.SupportsTextureFormat(TextureFormat.RFloat);
+            battlefield.Build(map, cast);
             var manager = world.EntityManager;
             manager.AddComponent<IntelObserverSingleton>(runtime.MapEntity);
             manager.AddComponent<SpectatorDisplay>(runtime.MapEntity);
@@ -244,6 +259,12 @@ namespace RtsDemo.Presentation
             meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
             appearanceSystem = world.GetOrCreateSystemManaged<UnitAppearanceSystem>();
             appearanceSystem.Bind(appearances ?? UnitAppearance.LoadDefaults());
+            appearanceSystem.Moonlit = config?.SelectedDaylight == Daylight.Night;
+            if (config != null && RenderSettings.sun && RenderSettings.sun.gameObject.scene == gameObject.scene)
+            {
+                daylight = new SpectatorDaylight(RenderSettings.sun, config.SelectedDaylight);
+                Debug.Log($"观战开局 {config.MapPreset}，种子 {config.Seed}，天光 {config.SelectedDaylight}，开局选择 {config.DaylightOverride}");
+            }
 
             var camera = Camera.main;
             if (camera != null)
@@ -252,6 +273,8 @@ namespace RtsDemo.Presentation
                     zoomController = camera.gameObject.AddComponent<StrategicZoomController>();
                 ConfigureCameraBounds(zoomController, map);
                 zoomController.enabled = true;
+                if (cast) shadows = new SpectatorShadows(map, RenderSettings.sun, camera, zoomController);
+                zoomController.UseDynamicShadows = cast;
                 world.GetExistingSystemManaged<UnitMotionSystem>().Observed += zoomController.RevalidateSelection;
             }
 
@@ -472,6 +495,11 @@ namespace RtsDemo.Presentation
 
         private void ReleasePresentation()
         {
+            shadows?.Dispose();
+            shadows = null;
+            if (zoomController != null) zoomController.UseDynamicShadows = false;
+            daylight?.Dispose();
+            daylight = null;
             if (zoomController != null)
                 zoomController.enabled = false;
             if (world != null && world.IsCreated)

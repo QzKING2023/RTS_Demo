@@ -4,6 +4,13 @@ using RtsDemo.Simulation;
 
 namespace RtsDemo.Presentation
 {
+    [Serializable] public struct RenderQualitySample
+    {
+        public int Frame, QualityLevel;
+        public float RenderScale, BufferScaleX, BufferScaleY;
+        public bool Reduced;
+    }
+
     [Serializable] public struct BenchmarkFrameSample
     {
         public int Frame, TickCount;
@@ -23,6 +30,24 @@ namespace RtsDemo.Presentation
     public partial class BenchmarkReportData
     {
         public List<BenchmarkFrameSample> FrameSamples = new(32768);
+        public List<RenderQualitySample> RenderQualityChanges = new();
+        public string GpuTimingStatus = "Unavailable";
+
+        // Record the starting configuration and transitions only. A missing URP scale is unknown.
+        public void RecordQuality(int frame, int level, float scale, float x, float y)
+        {
+            bool reduced = false;
+            if (RenderQualityChanges.Count > 0)
+            {
+                var last = RenderQualityChanges[^1];
+                if (level == last.QualityLevel && scale == last.RenderScale &&
+                    x == last.BufferScaleX && y == last.BufferScaleY) return;
+                reduced = level < last.QualityLevel || (scale > 0 && scale < last.RenderScale)
+                    || (x > 0 && x < last.BufferScaleX) || (y > 0 && y < last.BufferScaleY);
+            }
+            RenderQualityChanges.Add(new RenderQualitySample { Frame = frame, QualityLevel = level,
+                RenderScale = scale, BufferScaleX = x, BufferScaleY = y, Reduced = reduced });
+        }
         public List<BenchmarkTickSample> TickSamples = new(8192);
         public TimingSummary Ticks = new();
         public double Fps, TicksPerSecond, SimulationSpeed, TargetAttainmentPercent, MsPerThousandMobileUnits;
@@ -63,6 +88,7 @@ namespace RtsDemo.Presentation
         // Sort copies only after the measured interval. Raw samples retain their original order.
         public void SummarizeTiming(double? elapsedSeconds = null)
         {
+            GpuTimingStatus = GpuFrame != null && GpuFrame.Count > 0 ? "Available" : "Unavailable";
             Frames = FrameTimingSummary.From(FrameSamples.ConvertAll(f => f.DurationMs));
             var hud = TimingSummary.From(FrameSamples.ConvertAll(f => f.HudSimEcsMs));
             AvgSimEcsMs = hud.MeanMs;

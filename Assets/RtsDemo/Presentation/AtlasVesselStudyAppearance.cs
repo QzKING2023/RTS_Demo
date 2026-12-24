@@ -72,6 +72,7 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
+            if (UnitId == 114) ApplyCutterLights(motion);
             if (motion.Battlefield)
             {
                 BattlePose(motion);
@@ -80,6 +81,42 @@ namespace RtsDemo.Presentation
             float t = Mathf.Clamp01(motion.Time);
             foreach (var g in Gestures)
                 g.Part.SetLocalPositionAndRotation(g.Rest + g.Offset * t, Quaternion.Euler(g.Rotation * t));
+        }
+
+        private static readonly int CutterState = Shader.PropertyToID("_RtsCutterState");
+        private MaterialPropertyBlock cutterBlock;
+        private string[] cutterParts;
+        private Vector4 lastCutterState;
+
+        private void ApplyCutterLights(UnitMotion motion)
+        {
+            // 舰尾发射管与弹道共用同一个出口。正负号标记舷侧，受击可与发射同时发生。
+            float gun = motion.Mount(Gun).Fire;
+            float aa = motion.Mount(AirDefense).Fire;
+            var tube = motion.Fire > 0 ? Muzzle(0, 0) : null;
+            float launch = tube ? Mathf.Sign(tube.localPosition.x) * motion.Fire : 0;
+            var state = new Vector4(motion.Hit, launch, gun, aa);
+            if (cutterParts != null && lastCutterState == state) return;
+            lastCutterState = state;
+            cutterBlock ??= new MaterialPropertyBlock();
+            cutterParts ??= Array.ConvertAll(SeatRegions, region => region.name);
+            for (int i = 0; i < SeatRegions.Length; ++i)
+            {
+                float flash = cutterParts[i] switch
+                {
+                    "Barrel" => gun,
+                    "Slide" => .6f * gun,
+                    "Main" => .3f * gun,
+                    "AAElev" => aa,
+                    "AA" => .35f * aa,
+                    _ => 0
+                };
+                var part = SeatRegions[i];
+                part.GetPropertyBlock(cutterBlock);
+                bool hull = cutterParts[i] == "Hull";
+                cutterBlock.SetVector(CutterState, new Vector4(1, hull ? motion.Hit : 0, flash, hull ? launch : 0));
+                part.SetPropertyBlock(cutterBlock);
+            }
         }
 
         private void BattlePose(UnitMotion motion)

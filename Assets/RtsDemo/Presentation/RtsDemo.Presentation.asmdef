@@ -1,6 +1,7 @@
 {
   "name": "RtsDemo.Presentation",
   "references": [
+    "Unity.RenderPipelines.Core.Runtime",
     "RtsDemo.Core",
     "RtsDemo.Map",
     "RtsDemo.Units",
@@ -8,6 +9,7 @@
     "RtsDemo.AI",
     "Unity.Entities",
     "Unity.Entities.Graphics",
+    "Unity.RenderPipelines.Universal.Runtime",
     "Unity.Transforms",
     "Unity.Collections",
     "Unity.Mathematics.Extensions",

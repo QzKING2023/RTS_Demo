@@ -5,7 +5,7 @@ using RtsDemo.Simulation;
 
 namespace RtsDemo.Presentation
 {
-    public enum BenchmarkView { Sweep, Close, Full }
+    public enum BenchmarkView { Sweep, Close, Full, Mid }
 
     public partial class BenchmarkReportData
     {
@@ -53,6 +53,9 @@ namespace RtsDemo.Presentation
                 TickSamples.Count(active) >= Math.Max(2, (TickSamples.Count + 9) / 10);
             bool valid = kind switch
             {
+                ScenarioKind.Tank1000 => TickSamples.Count > 0 && TickSamples.TrueForAll(t =>
+                    t.LiveMobileUnits == ScenarioDeployment.TankCount && t.Land == t.LiveMobileUnits &&
+                    t.ShotsFired == 0 && t.MovedUnits == 0),
                 ScenarioKind.Static => TickSamples.TrueForAll(t => t.MovedUnits == 0 && t.ShotsFired == 0),
                 ScenarioKind.March => Sustained(t => t.MovedUnits >= Math.Max(2, SpawnUnits / 20) && t.CellCrossings >= 2),
                 ScenarioKind.Ramp => Sustained(t => t.RampUnits >= 2 && t.NearGoalUnits >= 10 && t.MovedUnits >= 2),
@@ -75,6 +78,7 @@ namespace RtsDemo.Presentation
         public Faction[] Factions;
         public int[] Domains;
         private bool FixedOpening => Scenario is ScenarioKind.Normal4v4 or ScenarioKind.Scale4v4;
+        public bool TankCheck => Scenario == ScenarioKind.Tank1000;
         public bool Direct => AtlasScale == 0 && !FixedOpening && Scenario != ScenarioKind.Growth;
         public bool RequiresCombat => !Direct || Scenario == ScenarioKind.Combat;
 
@@ -104,6 +108,16 @@ namespace RtsDemo.Presentation
 
         void ValidateScenario()
         {
+            if (TankCheck)
+            {
+                if (View != BenchmarkView.Mid || TargetUnits != ScenarioDeployment.TankCount ||
+                    SpawnUnits != TargetUnits || Map != MapPreset.TwinStraits || Seed != 42 ||
+                    Width != 2560 || Height != 1600 || DurationSeconds != 30 || TimeoutSeconds != 90 ||
+                    EqualWork || DiagnosticsEnabled || Factions != null || Domains != null ||
+                    Revision != null || ScreenshotDir != null)
+                    Errors.Add("Tank1000 requires a fixed 30 s mid-view sample with a 90 s timeout");
+                Factions = Enumerable.Repeat(Faction.Atlas, 8).ToArray();
+            }
             if (FixedOpening && Factions != null)
                 Errors.Add("-factions requires Growth or a direct scenario");
             if (FixedOpening && SpawnUnits != 0)

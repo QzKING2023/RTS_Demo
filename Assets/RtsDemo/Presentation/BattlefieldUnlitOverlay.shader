@@ -14,7 +14,10 @@ Shader "RtsDemo/BattlefieldUnlitOverlay"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Coast.hlsl"
+            #include "SpectatorShadows.hlsl"
 
             float _HideMarkers;
 
@@ -54,6 +57,7 @@ Shader "RtsDemo/BattlefieldUnlitOverlay"
                 float ripple = Noise(p * float2(1.6, 13) + float2(.38, .65) * wind);
                 float glint = smoothstep(.79, .96, ripple) * smoothstep(.42, .77, swell);
                 half3 sea = input.color.rgb * (.68 + .43 * swell + .18 * ripple) + .23 * glint;
+                sea *= lerp(.38, 1, SpectatorSunlight(input.world, true));
                 return half4(Atmosphere(sea, input.world), input.color.a);
             }
             ENDHLSL

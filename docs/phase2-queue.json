@@ -1,0 +1,2576 @@
+{
+  "base": "ba64dfa3fdf043e350eb1ecec26b318c79fa7b82",
+  "branch": "QzKING2023/phase2",
+  "roles": {
+    "Astra": "gpt-6.3-astra Medium 统筹、实施与集成",
+    "review": "gemini-4-neon High 独立审阅、纠偏与文档",
+    "support": "gemini-helium Low 静态核对或 Medium 限定修改",
+    "human": "人工盲评与设计者终审"
+  },
+  "parallel": "依赖通过且路径互不冲突时最多两棵实施子树，受管验证全局串行。任务 1-2 和 1-3 可选，不阻塞归档。",
+  "tasks": [
+    {
+      "id": "prepare",
+      "group": "prepare",
+      "title": "实施准备与隔离演练",
+      "needs": [],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": false,
+      "conflicts": [
+        "阶段文档"
+      ]
+    },
+    {
+      "id": "1-1",
+      "group": "1-1",
+      "title": "固定步公开视野快照首处接入（第一份可启动规格）",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-2",
+      "group": "1-2",
+      "title": "当前版本 `Apply` 与帧时间只读诊断（独立支线，不卡归档）",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "战略 AI"
+      ]
+    },
+    {
+      "id": "1-3",
+      "group": "1-3",
+      "title": "战略 AI 等价热点优化（条件支线，可跳过）",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "获准实测证实 `Apply` 确为当前主瓶颈",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "战略 AI"
+      ]
+    },
+    {
+      "id": "1-4a",
+      "group": "1-4a",
+      "title": "观战主方向光、HDR 相机与 AgX 色调映射基础",
+      "needs": [
+        "prepare",
+        "1-1"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-4b",
+      "group": "1-4b",
+      "title": "五档固定天光（含月夜分级灯光）与开局覆盖记录",
+      "needs": [
+        "prepare",
+        "1-4a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-4c",
+      "group": "1-4c",
+      "title": "风格化受光主体着色器（保留分区与烘焙遮蔽）",
+      "needs": [
+        "prepare",
+        "1-4a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-5",
+      "group": "1-5",
+      "title": "静态遮光高度图与近中景紧致动态阴影",
+      "needs": [
+        "prepare",
+        "1-1",
+        "1-4b",
+        "1-4c"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-6",
+      "group": "1-6",
+      "title": "近弱中远强描边与远景识别色增强",
+      "needs": [
+        "prepare",
+        "1-4c",
+        "1-5"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-7a",
+      "group": "1-7a",
+      "title": "T1 轻型坦克（111）中景合批改造",
+      "needs": [
+        "prepare",
+        "1-1",
+        "1-4c"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ],
+      "candidate": "c343d08d1158c042f2a4158741a5c55a0274271d",
+      "evidence": "Builds/AI-checks/20261224-002044-979453-focus/focus.xml",
+      "reason": "原表追加一次受管短测，四项通过。实机开销另验。",
+      "integration": "030b02d"
+    },
+    {
+      "id": "1-7b",
+      "group": "1-7b",
+      "title": "单款千辆合成合批压测（独立授权专项）",
+      "needs": [
+        "prepare",
+        "1-7a",
+        "tank"
+      ],
+      "condition": "",
+      "authorization": "1-7b",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ],
+      "originalResult": {
+        "status": "失败",
+        "candidate": "ecde47f",
+        "reason": "构建前统一色板审计失败，已用一次 build，未运行 benchmark，禁止自动重跑。",
+        "evidence": "Builds/Phase2/local-phase2-1-7b/build-windows.log"
+      },
+      "firstFollowupResult": {
+        "status": "失败",
+        "candidate": "f1473d6",
+        "reason": "诊断重建成功，采样完成但两项关键计数不可用，日志报告 SRP Batcher 不兼容。",
+        "evidence": "Builds/Benchmarks/local-phase2-1-7b-followup-20261224/tank.md",
+        "followup": "followup-20261224"
+      },
+      "previousAttempts": [
+        {
+          "status": "失败",
+          "candidate": "143c8e2dd2d6435cd9a07c0d37b627499e1aef87",
+          "reason": "2411 帧，两项均收到 2413 个样本，超出允许上限，禁止重试。",
+          "evidence": "Builds/Benchmarks/local-phase2-1-7b-recheck-20261224/tank.md",
+          "followup": "recheck-20261224"
+        },
+        {
+          "status": "失败",
+          "candidate": "13fe82e",
+          "reason": "约 3 分钟，2513 帧每帧千辆中景，两个计数器各 2514 个样本，提交耗时有 1 个非正值，批次数全部非正。",
+          "evidence": "Builds/Benchmarks/local-phase2-1-7b-retest-27116e2b011512cf8b6946e9798dc8e092f57142/tank.md",
+          "followup": "retest-27116e2b011512cf8b6946e9798dc8e092f57142"
+        }
+      ],
+      "status": "失败",
+      "followup": "retest-1ce38dce9943037c57c34889d0848130f4cc710a",
+      "candidate": "fd037dd",
+      "conditionalClosure": {
+        "decision": "有条件结案",
+        "owner": "Astra",
+        "authorization": "设计者 C + E",
+        "reviewer": "Neon High",
+        "review": "ctx_daba1f94ab85",
+        "onlyFor": "1-9",
+        "revision": "fd037dd24769d8bac33b4b1d3af597f21f7bb9de",
+        "buildExit": 0,
+        "benchmarkExit": 1,
+        "conclusion": "暂留 Entities Graphics，停止复验。千辆中景的主线程提交耗时可读，未发现已知渲染错误、显隐泄漏或严重回退。持久缓冲归属不能证明实际绘制次数或合批收益。",
+        "beforeRollout": "推广前复核显隐及实例标志。出现真实渲染错误、显隐泄漏或有证据指向合批的严重回退时，停止推广并评估空间分块方案。",
+        "untested": [
+          "实际执行的绘制次数",
+          "整帧总批次数",
+          "合批收益"
+        ]
+      },
+      "evidence": "Builds/Benchmarks/local-phase2-1-7b-retest-1ce38dce9943037c57c34889d0848130f4cc710a/tank.md",
+      "reason": "约 4 分钟，2011 帧每帧千辆中景，停止前全部提交耗时为正，中位数 0.273 毫秒、P95 0.387 毫秒。停止后新增零值已隔离。Batches Count 仅属 UI Toolkit，Render 无全帧总批次。"
+    },
+    {
+      "id": "1-8a",
+      "group": "1-8",
+      "title": "T1 轻型坦克（111）视觉样板",
+      "needs": [
+        "prepare",
+        "1-4b",
+        "1-5",
+        "1-6",
+        "1-7a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-8b",
+      "group": "1-8",
+      "title": "通用母厂（108）视觉样板",
+      "needs": [
+        "prepare",
+        "1-4b",
+        "1-5",
+        "1-6",
+        "1-7a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-8c",
+      "group": "1-8",
+      "title": "T1 轻型驱逐舰（114）视觉样板",
+      "needs": [
+        "prepare",
+        "1-4b",
+        "1-5",
+        "1-6",
+        "1-7a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-8d",
+      "group": "1-8",
+      "title": "实验级巨像（122）视觉样板",
+      "needs": [
+        "prepare",
+        "1-4b",
+        "1-5",
+        "1-6",
+        "1-7a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "1-9",
+      "group": "1-9",
+      "title": "旧规则新视觉对照版归档（构建与录屏为独立授权专项）",
+      "needs": [
+        "prepare",
+        "1-1",
+        "1-4a",
+        "1-4b",
+        "1-4c",
+        "1-5",
+        "1-6",
+        "1-7a",
+        "1-7b",
+        "1-8a",
+        "1-8b",
+        "1-8c",
+        "1-8d",
+        "digest"
+      ],
+      "condition": "",
+      "authorization": "1-9",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "影片与摘要"
+      ],
+      "originalResult": {
+        "status": "失败",
+        "candidate": "3992a7a8248ad0a7026f48d6c7adda7023a5c6d9",
+        "reason": "两场影片日志出现 TankInstances 创建空引用，归档不通过。镜头与模拟一致。",
+        "evidence": "Builds/Films/local-phase2-1-9/Capture"
+      },
+      "followup": "film-recheck",
+      "status": "通过",
+      "candidate": "9a5108ca5b239dc46c48dbedbe16beeb88bc39a7",
+      "evidence": "Builds/Films/local-phase2-1-9-film-recheck/comparison.json"
+    },
+    {
+      "id": "2-1a",
+      "group": "2-1a",
+      "title": "1 米连续三角高度场与对称烘焙底座",
+      "needs": [
+        "1-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-1b",
+      "group": "2-1b",
+      "title": "里程碑二最小连续地形与底盘姿态调试显示",
+      "needs": [
+        "1-9",
+        "2-1a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形",
+        "观战表现"
+      ]
+    },
+    {
+      "id": "2-1c",
+      "group": "2-1c",
+      "title": "新地形双入口逐刻一致核验（独立授权专项）",
+      "needs": [
+        "1-9",
+        "2-1a",
+        "terrain"
+      ],
+      "condition": "",
+      "authorization": "2-1c",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-2",
+      "group": "2-2",
+      "title": "独立垂直断崖与河堤双高度边界",
+      "needs": [
+        "1-9",
+        "2-1a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-3",
+      "group": "2-3",
+      "title": "交火运河大型登陆坡首轮样段",
+      "needs": [
+        "1-9",
+        "2-1a",
+        "2-1b",
+        "2-2"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-4a",
+      "group": "2-4a",
+      "title": "按朝向简化足迹与整段转弯扫掠",
+      "needs": [
+        "1-9",
+        "2-1a",
+        "2-2"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-4b",
+      "group": "2-4b",
+      "title": "有效支撑、离地间隙与托底纵向通过角预检",
+      "needs": [
+        "1-9",
+        "2-4a",
+        "2-1b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-5a",
+      "group": "2-5a",
+      "title": "分方向坡度约束、调速与预计时间寻路",
+      "needs": [
+        "1-9",
+        "2-4b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-5b",
+      "group": "2-5b",
+      "title": "取消两栖与悬浮无条件跨岸核验",
+      "needs": [
+        "1-9",
+        "2-5a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-6a",
+      "group": "2-6a",
+      "title": "实验级巨像（122）体高校准、离线挂点与状态拆分",
+      "needs": [
+        "1-9",
+        "2-1a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-6b",
+      "group": "2-6b",
+      "title": "巨像逐炮塔出水开火、部分出水受击与双车登岸路线核验",
+      "needs": [
+        "1-9",
+        "2-3",
+        "2-5a",
+        "2-6a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-7",
+      "group": "2-7",
+      "title": "潜航自动调深、整艇安全间隙与显式上下潜",
+      "needs": [
+        "1-9",
+        "2-1a",
+        "2-4a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-8a",
+      "group": "2-8a",
+      "title": "三维射界、固定弹道与有限结构瞄准点",
+      "needs": [
+        "1-9",
+        "2-2",
+        "2-6a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-8b",
+      "group": "2-8b",
+      "title": "多有效结构点光学与纯公开信息匿名瞄准",
+      "needs": [
+        "1-9",
+        "2-2",
+        "2-8a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-9",
+      "group": "2-9",
+      "title": "水平建筑整块验地、出口核验与静态自适应地基",
+      "needs": [
+        "1-9",
+        "2-1a",
+        "2-3",
+        "2-5b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-10a",
+      "group": "2-10a",
+      "title": "基准 AI 寻路时间、选址出口与有效射位适配",
+      "needs": [
+        "1-9",
+        "2-5a",
+        "2-8a",
+        "2-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "战略 AI",
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "2-10b",
+      "group": "2-10b",
+      "title": "基准 AI 潜航登陆适配与新版本号升版",
+      "needs": [
+        "1-9",
+        "2-6b",
+        "2-7",
+        "2-10a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "战略 AI",
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "3-1a",
+      "group": "3-1a",
+      "title": "共享顶点分块受光地表",
+      "needs": [
+        "1-9",
+        "1-5",
+        "2-1a",
+        "2-2"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现",
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "3-1b",
+      "group": "3-1b",
+      "title": "天空云层与远景氛围升级",
+      "needs": [
+        "1-9",
+        "1-4b",
+        "3-1a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现",
+        "模拟与地形"
+      ]
+    },
+    {
+      "id": "3-2a",
+      "group": "3-2a",
+      "title": "真实水深衰减水体与己方水下选中轮廓",
+      "needs": [
+        "1-9",
+        "1-4b",
+        "3-1a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-2b",
+      "group": "3-2b",
+      "title": "几何海浪、船型摇摆与航速转向后坐反馈",
+      "needs": [
+        "1-9",
+        "3-2a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-3a",
+      "group": "3-3a",
+      "title": "确定性只读战斗事件旁路",
+      "needs": [
+        "1-9",
+        "1-1",
+        "2-8b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-3b",
+      "group": "3-3b",
+      "title": "分级实例化弹体、曳光与地面受光贴片",
+      "needs": [
+        "1-9",
+        "1-4c",
+        "3-3a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-4",
+      "group": "3-4",
+      "title": "受控分介质战斗粒子与护盾受击波纹",
+      "needs": [
+        "1-9",
+        "3-3a",
+        "3-3b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-5a",
+      "group": "3-5a",
+      "title": "短时舰船尾流与中期履带轮胎足印（可累积）",
+      "needs": [
+        "1-9",
+        "3-1a",
+        "3-2b",
+        "3-3a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-5b",
+      "group": "3-5b",
+      "title": "长期弹坑焦痕与植被损伤（持久留存）",
+      "needs": [
+        "1-9",
+        "3-1a",
+        "3-4"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-6a",
+      "group": "3-6a",
+      "title": "重要单位分层毁灭、有限模块脱落与沉船",
+      "needs": [
+        "1-9",
+        "1-7a",
+        "3-2a",
+        "3-4"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-6b",
+      "group": "3-6b",
+      "title": "近景原姿态冻结残骸与中远景回退",
+      "needs": [
+        "1-9",
+        "3-6a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-7",
+      "group": "3-7",
+      "title": "建筑全息实体化施工与建造光束",
+      "needs": [
+        "1-9",
+        "1-4c",
+        "1-7a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-8a",
+      "group": "3-8a",
+      "title": "固定工厂与核心全息生产预览",
+      "needs": [
+        "1-9",
+        "3-7"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-8b",
+      "group": "3-8b",
+      "title": "巨像车载产线授权全息预览",
+      "needs": [
+        "1-9",
+        "2-6a",
+        "3-8a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "3-9",
+      "group": "3-9",
+      "title": "四档表现预算与动态降级记录器",
+      "needs": [
+        "1-9",
+        "3-2b",
+        "3-3a",
+        "3-3b",
+        "3-4",
+        "3-5a",
+        "3-5b",
+        "3-6a",
+        "3-6b",
+        "3-7",
+        "3-8a",
+        "3-8b"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-1a",
+      "group": "4-1",
+      "title": "陆军 · 71 款阿特拉斯中景合批分批扩面",
+      "needs": [
+        "1-9",
+        "1-7a",
+        "3-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-1b",
+      "group": "4-1",
+      "title": "建筑 · 71 款阿特拉斯中景合批分批扩面",
+      "needs": [
+        "1-9",
+        "1-7a",
+        "3-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-1c",
+      "group": "4-1",
+      "title": "海军 · 71 款阿特拉斯中景合批分批扩面",
+      "needs": [
+        "1-9",
+        "1-7a",
+        "3-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-1d",
+      "group": "4-1",
+      "title": "空军 · 71 款阿特拉斯中景合批分批扩面",
+      "needs": [
+        "1-9",
+        "1-7a",
+        "3-9"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-2a",
+      "group": "4-2",
+      "title": "天狼星峡湾地形与环境升级",
+      "needs": [
+        "1-9",
+        "2-10b",
+        "3-1a",
+        "3-2a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "地图资产",
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-2b",
+      "group": "4-2",
+      "title": "伊西斯火山口湾地形与环境升级",
+      "needs": [
+        "1-9",
+        "2-10b",
+        "3-1a",
+        "3-2a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "地图资产",
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-2c",
+      "group": "4-2",
+      "title": "西顿地峡地形与环境升级",
+      "needs": [
+        "1-9",
+        "2-10b",
+        "3-1a",
+        "3-2a"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "地图资产",
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-3a",
+      "group": "4-3",
+      "title": "陆军 · 71 款底盘足迹、挂点与毁灭分层全覆盖",
+      "needs": [
+        "1-9",
+        "2-6a",
+        "3-6a",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-3b",
+      "group": "4-3",
+      "title": "海军 · 71 款底盘足迹、挂点与毁灭分层全覆盖",
+      "needs": [
+        "1-9",
+        "2-6a",
+        "3-6a",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-3c",
+      "group": "4-3",
+      "title": "空军 · 71 款底盘足迹、挂点与毁灭分层全覆盖",
+      "needs": [
+        "1-9",
+        "2-6a",
+        "3-6a",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-3d",
+      "group": "4-3",
+      "title": "建筑 · 71 款底盘足迹、挂点与毁灭分层全覆盖",
+      "needs": [
+        "1-9",
+        "2-6a",
+        "3-6a",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d"
+      ],
+      "condition": "",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "4-4a",
+      "group": "4-4a",
+      "title": "早期五节点内存分项采样（独立授权专项）",
+      "needs": [
+        "prepare",
+        "memory",
+        "1-9"
+      ],
+      "condition": "取得里程碑一或三候选包（单独获准）",
+      "authorization": "4-4a",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "4-4b",
+      "group": "4-4b",
+      "title": "内存大户定向治理（按 `4-4a` 账单分支执行）",
+      "needs": [
+        "1-9",
+        "4-4a"
+      ],
+      "condition": "按账单治理，只有可读网格副本占比可观才调整点选",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本",
+        "观战表现"
+      ]
+    },
+    {
+      "id": "5-1a",
+      "group": "5-1a",
+      "title": "性能测试框架补齐贴地近景与战机追踪机位",
+      "needs": [
+        "1-9"
+      ],
+      "condition": "可在里程碑三至四并行",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-1b",
+      "group": "5-1b",
+      "title": "性能报告补齐长帧、降级记录与可用图形计时字段",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "清单允许独立补齐报告字段，不执行性能专项或改动规则",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-2",
+      "group": "5-2",
+      "title": "图形通道与整帧耗时专项（独立估时授权）",
+      "needs": [
+        "1-9",
+        "5-1b",
+        "5-1a",
+        "timing",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-2",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-3",
+      "group": "5-3",
+      "title": "最终候选包五节点内存一致性复查（独立估时授权）",
+      "needs": [
+        "1-9",
+        "4-4b",
+        "memory",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-3",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-4",
+      "group": "5-4",
+      "title": "3,000 单位纯基础模拟定位专项（独立估时授权）",
+      "needs": [
+        "1-9",
+        "simulation",
+        "2-10b"
+      ],
+      "condition": "`2-10b` 或最终候选包（单独获准）",
+      "authorization": "5-4",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-5",
+      "group": "5-5",
+      "title": "新规 1v1 与 2v2 对照影片及可比事件核验（独立授权专项）",
+      "needs": [
+        "1-9",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑四完成（单独获准）",
+      "authorization": "5-5",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "影片与摘要"
+      ]
+    },
+    {
+      "id": "5-6a-1",
+      "group": "5-6a",
+      "title": "均衡画质普通 4v4 实战会战",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "battle",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6a-1",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6a-2",
+      "group": "5-6a",
+      "title": "贴地近景特写机位",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "battle",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6a-2",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6a-3",
+      "group": "5-6a",
+      "title": "空中战机追踪机位",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "battle",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6a-3",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6a-4",
+      "group": "5-6a",
+      "title": "全图战略正交俯瞰机位",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "battle",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6a-4",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-1",
+      "group": "5-6b",
+      "title": "标准合成 3,600 单位（1×）",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6b-1",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-2",
+      "group": "5-6b",
+      "title": "标准合成 3,600 单位（4× 等工作量）",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6b-2",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-3",
+      "group": "5-6b",
+      "title": "大规模合成 6,000 单位（1×）",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "synthetic",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6b-3",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-4",
+      "group": "5-6b",
+      "title": "大规模合成 6,000 单位（2× 等工作量）",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6b-4",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-5",
+      "group": "5-6b",
+      "title": "极限合成 10,000 单位（1×）",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6b-5",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6b-6",
+      "group": "5-6b",
+      "title": "可选 3,600 实战 60 帧冲刺",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "5-6a-1",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包，只复用证据",
+      "authorization": "5-6b-6",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": false,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6c-1",
+      "group": "5-6c",
+      "title": "双分辨率无遮挡布局截图核验",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "battle"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6c-1",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6c-2",
+      "group": "5-6c",
+      "title": "同版本至少 1,800 刻确定性与双入口逐刻一致",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "authorization": "5-6c-2",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6c-3",
+      "group": "5-6c",
+      "title": "纯净单色盲评",
+      "needs": [
+        "1-9",
+        "5-1a",
+        "5-1b",
+        "4-1a",
+        "4-1b",
+        "4-1c",
+        "4-1d",
+        "4-2a",
+        "4-2b",
+        "4-2c",
+        "4-3a",
+        "4-3b",
+        "4-3c",
+        "4-3d",
+        "4-4b",
+        "visual"
+      ],
+      "condition": "里程碑一至四汇合，同一最终正式候选包，人工终审",
+      "authorization": "5-6c-3",
+      "owner": "human",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "5-6d",
+      "group": "5-6d",
+      "title": "阶段 2 最终汇总定论（只读核对，不自动跑测试）",
+      "needs": [
+        "1-9"
+      ],
+      "condition": "各项已结案或有明确阻塞记录，仅汇总现有证据，未测和失败不得计为通过",
+      "authorization": "普通",
+      "owner": "review",
+      "status": "待领取",
+      "evidenceFrom": [
+        "5-2",
+        "5-3",
+        "5-4",
+        "5-5",
+        "5-6a-1",
+        "5-6a-2",
+        "5-6a-3",
+        "5-6a-4",
+        "5-6b-1",
+        "5-6b-2",
+        "5-6b-3",
+        "5-6b-4",
+        "5-6b-5",
+        "5-6b-6",
+        "5-6c-1",
+        "5-6c-2",
+        "5-6c-3",
+        "V-1",
+        "V-2",
+        "V-3",
+        "V-4",
+        "V-5",
+        "V-6",
+        "V-7"
+      ],
+      "reviewer": "Astra",
+      "serialVerification": false,
+      "conflicts": [
+        "阶段文档"
+      ]
+    },
+    {
+      "id": "5-7",
+      "group": "5-7",
+      "title": "战略 AI 固定刻错开预案（已获条件批准，无需另审设计，仅实测不足时触发）",
+      "needs": [
+        "1-9",
+        "1-3"
+      ],
+      "condition": "当前候选实测同刻峰值仍为关键瓶颈且 `1-3` 等价优化不足",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "visual",
+      "group": "tools",
+      "title": "受管场景静帧入口",
+      "needs": [
+        "1-1"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "tank",
+      "group": "tools",
+      "title": "单款千辆合成配置",
+      "needs": [
+        "1-1"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "digest",
+      "group": "tools",
+      "title": "旧规则模拟摘要离线对照",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "只读对照工具独立实现，不采集对局，不释放任务 1-9",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "影片与摘要"
+      ]
+    },
+    {
+      "id": "terrain",
+      "group": "tools",
+      "title": "双入口开局高度场摘要",
+      "needs": [
+        "2-1a"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "memory",
+      "group": "tools",
+      "title": "五节点内存采样配置",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "仅补现有观战生命周期的采样入口，不运行专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "simulation",
+      "group": "tools",
+      "title": "无战略 AI 的持续交火配置",
+      "needs": [
+        "1-9"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "battle",
+      "group": "tools",
+      "title": "普通 4v4 实战采样配置及 benchmark、bench4v4 正式候选包选择",
+      "needs": [
+        "1-9"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "V-1",
+      "group": "V-1",
+      "title": "代表单位视觉样板",
+      "needs": [
+        "visual",
+        "1-8a",
+        "1-8b",
+        "1-8c",
+        "1-8d",
+        "visual-samples"
+      ],
+      "condition": "",
+      "authorization": "V-1",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ],
+      "originalResult": {
+        "status": "失败",
+        "candidate": "80ec5b33431d65d3a9fa1cf3039c81be0d94e7b3",
+        "reason": "驱逐舰反潜与受击静帧相同，巨像受击变化过弱，坦克炮管剪影出现透白。已用一次额度。",
+        "evidence": "Builds/VisualChecks/local-phase2-v-1/run.json"
+      },
+      "status": "通过",
+      "followup": "followup-20261224",
+      "candidate": "52173e74c3ff4bd8ada0dbe14d36cda0427e3a82",
+      "evidence": "Builds/VisualChecks/local-phase2-v-1-followup-20261224/run.json"
+    },
+    {
+      "id": "V-2",
+      "group": "V-2",
+      "title": "五档天光与色调映射",
+      "needs": [
+        "visual",
+        "1-4a",
+        "1-4b",
+        "1-4c"
+      ],
+      "condition": "",
+      "authorization": "V-2",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ],
+      "originalResult": {
+        "status": "失败",
+        "candidate": "4d8c36e",
+        "reason": "月夜战斗灯效不够明显。额度已用，不得重跑。",
+        "evidence": "Builds/VisualChecks/local-phase2-v-2/run.json"
+      },
+      "status": "通过",
+      "followup": "followup-20261224",
+      "candidate": "052b43d04b9ac6fe7339048f378c0f8bc76694e7",
+      "evidence": "Builds/VisualChecks/local-phase2-v-2-followup-20261224/run.json"
+    },
+    {
+      "id": "V-3",
+      "group": "V-3",
+      "title": "遮光阴影与近中远描边",
+      "needs": [
+        "visual",
+        "1-5",
+        "1-6",
+        "visual-shadows"
+      ],
+      "condition": "",
+      "authorization": "V-3",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ],
+      "originalResult": {
+        "status": "失败",
+        "candidate": "d8a434f83f52459cdbca9571d9dc04b0cb0a0e59",
+        "reason": "拉近切回模型时尺寸和色彩突变，崖影下车体明暗分层证据不足。专项已用，不得重跑。",
+        "evidence": "Builds/VisualChecks/local-phase2-v-3/run.json"
+      },
+      "status": "通过",
+      "followup": "followup-20261224",
+      "candidate": "fa0c446e49262939dca9c4d963e0e4b29d30f8e2",
+      "evidence": "Builds/VisualChecks/local-phase2-v-3-followup-20261224/run.json"
+    },
+    {
+      "id": "V-4",
+      "group": "V-4",
+      "title": "连续地形与双巨像登陆",
+      "needs": [
+        "visual",
+        "2-1b",
+        "2-3",
+        "2-6b"
+      ],
+      "condition": "",
+      "authorization": "V-4",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "V-5",
+      "group": "V-5",
+      "title": "真实水深与动态海浪水体",
+      "needs": [
+        "visual",
+        "3-2a",
+        "3-2b"
+      ],
+      "condition": "",
+      "authorization": "V-5",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "V-6",
+      "group": "V-6",
+      "title": "战斗弹体、粒子、痕迹与毁灭沉船",
+      "needs": [
+        "visual",
+        "3-3b",
+        "3-4",
+        "3-5a",
+        "3-5b",
+        "3-6a",
+        "3-6b"
+      ],
+      "condition": "",
+      "authorization": "V-6",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "V-7",
+      "group": "V-7",
+      "title": "全息施工与授权生产预览",
+      "needs": [
+        "visual",
+        "3-7",
+        "3-8a",
+        "3-8b"
+      ],
+      "condition": "",
+      "authorization": "V-7",
+      "owner": "Astra",
+      "status": "待领取",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "timing",
+      "group": "tools",
+      "title": "启用正式候选整帧计时并记录图形通道清单",
+      "needs": [
+        "5-1b"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "synthetic",
+      "group": "tools",
+      "title": "补齐 Combat 6000 1× 限时配置",
+      "needs": [
+        "5-1b"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "性能脚本"
+      ]
+    },
+    {
+      "id": "visual-shadows",
+      "group": "tools",
+      "title": "遮光与近中远描边的受管静帧入口",
+      "needs": [
+        "visual",
+        "1-5",
+        "1-6"
+      ],
+      "condition": "只补目视检查 V-3 的入口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "daylight-palette",
+      "group": "tools",
+      "title": "天光颜色来源与项目统一色板一致",
+      "needs": [
+        "1-4b"
+      ],
+      "condition": "只修复色板契约，不含诊断构建或重新采样",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "visual-samples",
+      "group": "tools",
+      "title": "四款代表单位样板的受管取景入口",
+      "needs": [
+        "visual",
+        "1-8a",
+        "1-8b",
+        "1-8c",
+        "1-8d"
+      ],
+      "condition": "不运行正式取景",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ]
+    },
+    {
+      "id": "followup-control",
+      "group": "tools",
+      "title": "12 月 24 日追加授权的受管执行与证据隔离",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "只处理本次千辆重建与三项目视修复复验，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "计时脚本"
+      ]
+    },
+    {
+      "id": "tank-material-contract",
+      "group": "tools",
+      "title": "T1 轻型坦克（111）实例材质属性契约修复",
+      "needs": [
+        "1-7a"
+      ],
+      "condition": "修复播放器报告的 SRP Batcher 不兼容，不重新构建或采样",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "night-response",
+      "group": "tools",
+      "title": "四款样板夜间战斗辨识与高光修正",
+      "needs": [
+        "1-8a",
+        "1-8b",
+        "1-8c",
+        "1-8d",
+        "tank-material-contract"
+      ],
+      "condition": "按 V-1 和 V-2 复验授权修正同一套灯光与席位色，正式取景另行执行",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-silhouette",
+      "group": "tools",
+      "title": "T1 轻型坦克（111）炮管剪影白隙核查与修正",
+      "needs": [
+        "1-8a",
+        "night-response"
+      ],
+      "condition": "仅处理 V-1 所见的剪影缺口，不修改既有证据或重做基础几何",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "zoom-handoff",
+      "group": "tools",
+      "title": "战略图标与三维模型双向缩放衔接修复",
+      "needs": [
+        "1-6",
+        "night-response"
+      ],
+      "condition": "只处理 V-3 拉近突变和远景席位色，不启动正式取景",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "cliff-gate",
+      "group": "tools",
+      "title": "崖影高度分层与门洞遮挡修正",
+      "needs": [
+        "1-5",
+        "zoom-handoff"
+      ],
+      "condition": "按目视检查 V-3 修复授权，仅修正遮光与门洞并定向短测，不取景",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-counter-evidence",
+      "group": "tools",
+      "title": "千辆诊断计数器缺失原因记录",
+      "needs": [
+        "tank",
+        "tank-material-contract"
+      ],
+      "condition": "只补诊断报告与离线判据，不改专项、采样阈值或既有证据，不重跑任务 1-7b",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-recheck-control",
+      "group": "tools",
+      "title": "千辆诊断第二次追加授权的受管入口",
+      "needs": [
+        "tank-counter-evidence",
+        "followup-control"
+      ],
+      "condition": "按设计者12月24日追加授权，仅补原标识下的一次重建与采样控制，不执行专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-frame-window",
+      "group": "tools",
+      "title": "千辆诊断计数器与实际采样帧对齐",
+      "needs": [
+        "tank-counter-evidence"
+      ],
+      "condition": "依据两计数器均多两帧的报告，修正工具采样生命周期，不改判据、不重建或重跑",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-retest-policy",
+      "group": "tools",
+      "title": "按已验收修正版本登记千辆诊断复验",
+      "needs": [
+        "tank-frame-window",
+        "tank-recheck-control"
+      ],
+      "condition": "依据最新自主补测授权，保持原标识及失败记录，限修正后复验，不在工具规格执行专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-recorder-values",
+      "group": "tools",
+      "title": "千辆诊断完整帧读取与整帧批次采集",
+      "needs": [
+        "tank-frame-window",
+        "tank-retest-policy"
+      ],
+      "condition": "两项样本总数已合规，按非正值证据修正读取和采集，禁止丢帧或替换指标",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "tank-brg-batches",
+      "group": "tools",
+      "title": "千辆中景坦克实际批次归属测量",
+      "needs": [
+        "tank-recorder-values"
+      ],
+      "condition": "按任务 1-7b 实测单款合批的实际批次。整帧总批次数仍独立标记，禁止分项相加或改写旧报告。",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "未测",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "cumulative-review",
+      "group": "tools",
+      "title": "阶段二跨规格累计审查规则和依赖判定",
+      "needs": [
+        "prepare"
+      ],
+      "condition": "设计者 C + E，独立方向审阅后仅按授权同步判定，不开展测量或复验",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "film-digest-capture",
+      "group": "tools",
+      "title": "旧版与候选版独立无头逐刻摘要采集",
+      "needs": [
+        "digest",
+        "cumulative-review"
+      ],
+      "condition": "方向审阅 ctx_41132e405e13。按自主补测授权与任务 1-9 硬门槛，独立受管 allies 限 45 分钟，原版和候选版串行，不复录。",
+      "authorization": "普通",
+      "owner": "Astra",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ],
+      "originalResult": {
+        "status": "通过",
+        "candidate": "3992a7a8248ad0a7026f48d6c7adda7023a5c6d9",
+        "evidence": "Builds/Films/local-phase2-film-digest-capture/comparison.json"
+      },
+      "followup": "film-recheck",
+      "status": "通过",
+      "candidate": "9a5108ca5b239dc46c48dbedbe16beeb88bc39a7",
+      "evidence": "Builds/f9/comparison.json"
+    },
+    {
+      "id": "tank-render-fallback",
+      "group": "tools",
+      "title": "录像包中景坦克渲染异常止损与修正",
+      "needs": [
+        "1-7a",
+        "cumulative-review"
+      ],
+      "condition": "任务 1-9 两场新渲染异常触发方向审阅，仅修正实际表现问题，不扩展批次测量，不复跑 1-7b",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ],
+      "candidate": "9a5108ca5b239dc46c48dbedbe16beeb88bc39a7",
+      "evidence": "Builds/AI-checks/20261224-061326-876860-focus/focus.xml"
+    }
+  ],
+  "milestone4": [
+    "4-1a",
+    "4-1b",
+    "4-1c",
+    "4-1d",
+    "4-2a",
+    "4-2b",
+    "4-2c",
+    "4-3a",
+    "4-3b",
+    "4-3c",
+    "4-3d",
+    "4-4b"
+  ]
+}

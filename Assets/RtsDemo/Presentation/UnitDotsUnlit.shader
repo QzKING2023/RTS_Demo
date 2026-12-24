@@ -56,7 +56,6 @@ Shader "RtsDemo/UnitDotsUnlit"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS);
                 output.side = input.uv.y;
                 #ifdef UNITY_DOTS_INSTANCING_ENABLED
                     float4 seat = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _SeatColor);
@@ -65,8 +64,19 @@ Shader "RtsDemo/UnitDotsUnlit"
                     float4 seat = _SeatColor;
                     float4 visual = _VisualParams;
                 #endif
+                // 仅坦克临界图标传入负值。主体最低点为 -.68，-.75 以下的阶位条保持水平。
+                float3 position = input.positionOS;
+                if (visual.y < 0 && position.y > -.75)
+                {
+                    float2 rowY = visual.zw;
+                    position.xy = float2(dot(position.xy, float2(-visual.y, visual.z)), dot(position.xy, rowY));
+                    // 只用外沿到阶位条之间的余量下移整个主体，所有顶点共用相同偏移。
+                    float extent = max(dot(abs(rowY), float2(.8, .48)), dot(abs(rowY), float2(.6, .68)));
+                    position.y -= clamp(.679 - extent, 0, .13);
+                }
+                output.positionCS = TransformObjectToHClip(position);
                 half3 active = lerp(input.color.rgb, seat.rgb, input.uv.x);
-                output.color = half4(lerp(active,seat.rgb,visual.y),input.color.a * visual.x);
+                output.color = half4(lerp(active,seat.rgb,saturate(visual.y)),input.color.a * visual.x);
                 return output;
             }
 

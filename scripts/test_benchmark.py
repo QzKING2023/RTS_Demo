@@ -283,6 +283,15 @@ class ReportTests(unittest.TestCase):
             self.assertFalse(b.summary(path, "smoke", data, old, checks))
 
 class BudgetTests(unittest.TestCase):
+    def test_phase2_combat_6000_uses_one_wall_clock_window(self):
+        case, = b.profile_cases(b.COMBAT_6000)
+        self.assertEqual(case.key, "Combat-42-1600-6000-60s-Sweep-Timing")
+        self.assertEqual(case.spawn, 7200)
+        self.assertNotIn("-speed", case.args())
+        self.assertEqual(case.args()[-2:], ["-duration", "60"])
+        self.assertFalse(b.performance_misses(case, {"FrameP95": 16.67}))
+        self.assertTrue(b.performance_misses(case, {"FrameP95": 16.68}))
+
     def test_profiles(self):
         for name, count in (("smoke", 3), ("regression", 6), ("milestone", 15), ("closeout", 5)):
             cases = b.profile_cases(name)
@@ -386,3 +395,130 @@ class BudgetTests(unittest.TestCase):
                     git.return_value.returncode = 0
                     self.assertEqual(b.main(), 0)
                 launch.assert_called_once()
+
+
+class TankProfileTests(unittest.TestCase):
+    def test_preview_and_limits(self):
+        import phase2_tank as tank
+        with (TemporaryDirectory() as temp, patch.object(tank, "ROOT", Path(temp)),
+              patch.object(tank, "run_until") as launch, patch.object(tank, "diagnostic") as check,
+              patch.object(tank.spec_budget, "require") as gate):
+            out = Path(temp) / "Builds/Benchmarks/tank"
+            player = Path(temp) / "Builds/Diagnostics/tank-test/Windows/RTS_Demo.exe"
+            args = ["benchmark.py", "--profile", "phase2-tank", "--out", str(out), "--player", str(player)]
+            with patch("sys.argv", args + ["--dry-run"]), contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(b.main(), 0)
+            for value in ("-scenario Tank1000", "-view Mid", "-spawnUnits 1000", "-targetUnits 1000",
+                          "-duration 30", "-timeoutSeconds 90", str(out)):
+                self.assertIn(value, log.getvalue())
+            for extra in (["--repeat"], ["--budget-minutes", "21"], ["--seed", "73"]):
+                with (patch("sys.argv", args + extra), contextlib.redirect_stderr(io.StringIO()),
+                      self.assertRaises(SystemExit)):
+                    b.main()
+            gate.assert_not_called()
+            gate.return_value = b.time.time() + 60
+            with (patch("sys.argv", args), contextlib.redirect_stderr(io.StringIO()),
+                  contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit)):
+                b.main()
+            gate.assert_called_once_with("benchmark")
+            launch.assert_not_called()
+            check.assert_not_called()
+            self.assertFalse(out.exists())
+
+    def test_tank_manifest_requires_development_and_intact_files(self):
+        import hashlib
+        import phase2_tank as tank
+        with TemporaryDirectory() as temp:
+            bundle = Path(temp) / "Builds/Diagnostics/tank-test"
+            folder = bundle / "Windows"
+            data = folder / "RTS_Demo_Data"
+            data.mkdir(parents=True)
+            player = folder / "RTS_Demo.exe"
+            player.write_bytes(b"player")
+            info = dict(commit="a" * 40, build="b" * 32, target="StandaloneWindows64", exit=0,
+                        development=True, purpose="phase2-tank", scene="Assets/Scenes/Spectator.unity")
+            (data / "revision.txt").write_text(info["commit"], encoding="ascii")
+            (data / "build-guid.txt").write_text(info["build"], encoding="ascii")
+            info["sha256"] = {f.relative_to(folder).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+                              for f in folder.rglob("*") if f.is_file()}
+            manifest = bundle / "build.json"
+            manifest.write_text(json.dumps(dict(info, development=False)), encoding="utf8")
+            with self.assertRaises(ValueError):
+                tank.diagnostic(player)
+            manifest.write_text(json.dumps(info), encoding="utf8")
+            self.assertEqual(tank.diagnostic(player), info)
+            player.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                tank.diagnostic(player)
+
+    def tank_report(self):
+        info = dict(commit="abc", build="def")
+        raw = dict(Revision="abc", BuildGuid="def", Status="Observed", ExitCode=0, Scenario="Tank1000",
+                   View="Mid", Seed=42, Map="TwinStraits", Mode="TankDiagnostic", ActualWidth=2560, ActualHeight=1600,
+                   MidTankUnitId=111, TankViewSize=22.5, RequestedSeconds=30, WallElapsedSeconds=30.1, MinTankPixels=118,
+                   MaxTankPixels=140, TankFrames=1, FrameSamples=[{}], TargetUnits=1000, SpawnUnits=1000,
+                   FirstTickPopulation=1000, MinLiveMobileUnits=1000, MaxLiveMobileUnits=1000, MinMidTanks=1000,
+                   TickSamples=[dict(LiveMobileUnits=1000, Land=1000, ShotsFired=0, MovedUnits=0)],
+                   MainThreadSubmitMs=[1.25], BatchesPerFrame=[32], UnavailableMetrics=[])
+        return raw, info
+
+    def test_tank_reports_stop_tail_and_missing_total_counter(self):
+        import phase2_tank as tank
+        raw, info = self.tank_report()
+        raw.update(Status="Unavailable", BatchesPerFrame=[], UnavailableMetrics=["Batches Count"],
+                   MainThreadSubmitMsEvidence=dict(Marker="Inl_ScriptableRenderContext.Submit", Unit="TimeNanoseconds",
+                       BeforeStop=1, TotalSamples=2, FirstValue=1250000, LastValue=0, WindowStart=0,
+                       WindowFirst=1250000, WindowLast=1250000, NonPositiveSamples=0),
+                   BatchesPerFrameEvidence=dict(Reason="NoTotalBatchCounter", BeforeStop=-1, TotalSamples=-1,
+                       BatchDescriptors=["Render/Static Batches Count (Count, Counter)"]))
+        summary, missing = tank.summarize(raw, info)
+        self.assertTrue(missing)
+        for text in ("停止前 1 个样本，停止后 2 个样本", "原始首尾值为 1250000、0",
+                     "首尾值为 1250000、1250000", "未测", "Static Batches Count"):
+            self.assertIn(text, summary)
+        raw["MainThreadSubmitMsEvidence"]["BeforeStop"] = 0
+        with self.assertRaises(ValueError):
+            tank.summarize(raw, info)
+
+    def test_tank_rejects_batch_substitutes_and_wrong_units(self):
+        import phase2_tank as tank
+        raw, info = self.tank_report()
+        evidence = dict(Marker="Total Batches Count", Unit="Count", BeforeStop=1, TotalSamples=1,
+                        FirstValue=32, LastValue=32, WindowStart=0, WindowFirst=32, WindowLast=32,
+                        NonPositiveSamples=0)
+        raw["BatchesPerFrameEvidence"] = evidence
+        self.assertFalse(tank.summarize(raw, info)[1])
+        for change in (dict(Marker="Draw Calls Count"), dict(Marker="Dynamic Batches Count"), dict(Unit="Bytes")):
+            raw["BatchesPerFrameEvidence"] = dict(evidence, **change)
+            with self.assertRaises(ValueError):
+                tank.summarize(raw, info)
+
+    def test_rejects_drift_and_keeps_unavailable(self):
+        import phase2_tank as tank
+        raw, info = self.tank_report()
+        self.assertFalse(tank.summarize(raw, info)[1])
+        for change in (dict(Mode="Timing"), dict(View="Close"), dict(MinMidTanks=999), dict(MidTankUnitId=102), dict(MinTankPixels=20),
+                       dict(BatchesPerFrame=[0]), dict(MainThreadSubmitMs=[])):
+            with self.assertRaises(ValueError):
+                tank.summarize(dict(raw, **change), info)
+        raw.update(Status="Unavailable", MainThreadSubmitMs=[], UnavailableMetrics=["Inl_ScriptableRenderContext.Submit"])
+        summary, missing = tank.summarize(raw, info)
+        self.assertTrue(missing)
+        self.assertIn("不能用作正式性能成绩", summary)
+        self.assertIn("主线程提交耗时不可用", summary)
+        self.assertIn("报告未记录具体原因", summary)
+        self.assertIn("32.000", summary)
+
+        raw.update(BatchesPerFrame=[], BatchesPerFrameEvidence=dict(Reason="InvalidRecorder"),
+                   MainThreadSubmitMsEvidence=dict(Reason="OpenFailed", OpenException="ArgumentException"))
+        raw["UnavailableMetrics"].append("Batches Count")
+        summary, missing = tank.summarize(raw, info)
+        self.assertTrue(missing)
+        self.assertIn("主线程提交耗时不可用（Inl_ScriptableRenderContext.Submit）。打开计数器失败（ArgumentException）", summary)
+        self.assertIn("整帧批次数不可用（Batches Count）。读取时计数器无效", summary)
+        raw.update(MainThreadSubmitMsEvidence=dict(Reason="SampleCountMismatch", TotalSamples=0),
+                   BatchesPerFrameEvidence=dict(Reason="NonPositiveSamples", TotalSamples=2, NonPositiveSamples=1))
+        summary, missing = tank.summarize(raw, info)
+        self.assertTrue(missing)
+        self.assertIn("共收到 0 个样本，预期为 1 或 2 个", summary)
+        self.assertIn("共收到 2 个样本，末尾 1 帧中有 1 个样本小于或等于零", summary)

@@ -16,6 +16,80 @@ namespace RtsDemo.Tests.EditMode
         static Study Spawn() => Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/122").GetComponent<Study>());
 
         [Test]
+        public void ColossusSampleRestoresPaintAndLightsOnlyVisibleGuns()
+        {
+            var unit = Spawn();
+            try
+            {
+                unit.Place(Vector3.zero, 35);
+                var ground = unit.Ground.position;
+                var block = new MaterialPropertyBlock();
+                var shot = new UnitMotion { Battlefield = true, Fire = 1, AimDegrees = 35 };
+                foreach (var sky in new[] { Daylight.Dawn, Daylight.Noon, Daylight.Afternoon, Daylight.Dusk, Daylight.Night })
+                for (byte seat = 0; seat < 8; seat++)
+                foreach (bool silhouette in new[] { true, false })
+                {
+                    Phase2ColossusSample.Apply(unit, UnitDetail.Lod0, 240, sky, seat, shot, silhouette);
+                    Assert.That(unit.Ground.position, Is.EqualTo(ground));
+                    foreach (var part in unit.SeatRegions)
+                    {
+                        part.GetPropertyBlock(block);
+                        Assert.That(block.GetVector("_SeatColor"), Is.EqualTo((Vector4)UnitSeatColor.FromSeat(seat).Value));
+                        Assert.That(block.GetFloat("_RtsColossusSilhouette"), Is.EqualTo(silhouette ? 1f : 0f));
+                        Assert.That(block.GetFloat("_RtsLampBoost"), Is.EqualTo(
+                            SpectatorDaylight.LampBoost(!silhouette && sky == Daylight.Night, false, 1)));
+                        Assert.That(part.shadowCastingMode, Is.EqualTo(silhouette ?
+                            UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On));
+                        var ink = silhouette ? Vector2.zero : StrategicZoomController.OutlineFor(UnitDetail.Lod0, 240);
+                        Assert.That(block.GetVector("_VisualParams"), Is.EqualTo(new Vector4(1, 0, ink.x, ink.y)));
+                    }
+                }
+
+                Vector4 State(Transform pivot)
+                {
+                    pivot.GetComponent<Renderer>().GetPropertyBlock(block);
+                    return block.GetVector("_RtsColossusState");
+                }
+                var mounts = new[] { unit.FrontLeft, unit.FrontRight, unit.RearLeft, unit.RearRight, unit.LeftAA, unit.RightAA };
+                for (int i = 0; i < mounts.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        shot = new UnitMotion { Battlefield = true };
+                        for (int j = 1; j < i; j++) shot.Additional.Add(default);
+                        shot.Additional.Add(new MountMotion { Fire = 1, ShotNumber = 2 });
+                        unit.Pose(shot);
+                    }
+                    for (int j = 0; j < mounts.Length; j++)
+                    {
+                        Assert.That(State(mounts[j].Slide).z, Is.EqualTo(i == j && i < 4 ? 1f : 0f));
+                        if (j >= 4) Assert.That(State(mounts[j].OtherSlide).z, Is.EqualTo(i == j ? 1f : 0f));
+                    }
+                    Assert.That(State(unit.Ramp), Is.EqualTo(new Vector4(1, 1, 0, 0)));
+                }
+                shot.TransportPose = true;
+                shot.BayDoor = shot.BayRoof = 1;
+                unit.Pose(shot);
+                Assert.That(State(unit.RightAA.OtherSlide), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                Assert.That(unit.Ramp.localRotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(unit.LeafL.localPosition, Is.EqualTo(unit.LeftClosed));
+                unit.Pose(new UnitMotion { Battlefield = true, BayDoor = 1, BayRoof = 1, Working = true });
+                Assert.That(State(unit.Ramp), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                unit.Pose(new UnitMotion { Battlefield = true, Hit = .5f });
+                Assert.That(State(unit.Ramp), Is.EqualTo(new Vector4(1, .5f, 0, 0)));
+                var hull = unit.SeatRegions.Single(r => r.name == "Hull").transform;
+                var plant = unit.SeatRegions.Single(r => r.name == "Plant").transform;
+                Assert.That(State(hull).w, Is.EqualTo(.5f));
+                Assert.That(State(plant).w, Is.InRange(.01f, .49f));
+                Assert.That(State(unit.FrontLeft.Slide).w, Is.Zero);
+                unit.Pose(new UnitMotion { Battlefield = true, Fire = .5f });
+                Assert.That(State(hull).w, Is.Zero);
+                Assert.That(State(unit.FrontLeft.Slide).z, Is.EqualTo(.5f));
+            }
+            finally { Object.DestroyImmediate(unit.gameObject); }
+        }
+
+        [Test]
         public void MatchAndArtWindowUseTheReviewedColossusAtItsOfficialScale()
         {
             Assert.That(UnitAppearance.LoadStudies().OfType<Study>().Single().UnitId, Is.EqualTo(122));

@@ -45,6 +45,7 @@ namespace RtsDemo.Presentation
             {
                 int teams = Observation.Teams(owner.ValueRO.TeamIndex, intel.ValueRO);
                 samples.ValueRW.Observe(state.Tick, time, team, teams, pose.ValueRO, yaw.ValueRO);
+                samples.ValueRW.Sight = new ObserverSight(state.Tick, team, teams, intel.ValueRO);
             }
             World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(match, team);
             Observed?.Invoke();
@@ -54,10 +55,16 @@ namespace RtsDemo.Presentation
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateAfter(typeof(UnitVisualSystem))]
     [UpdateAfter(typeof(EconomyVisualSystem))]
+    [UpdateBefore(typeof(Unity.Rendering.UpdatePresentationSystemGroup))]
     [UpdateBefore(typeof(ProjectileVisualSystem))]
     [UpdateBefore(typeof(LatticeOverlaySystem))]
     public partial class UnitAppearanceSystem : SystemBase
     {
+        public bool UseObserverSnapshot { get; set; } = true;
+        internal bool Moonlit { get; set; }
+        public bool InstanceMidrangeTanks { get; set; } = true;
+        private Unity.Rendering.RenderMeshArray? tankMeshes;
+
         private sealed class Binding
         {
             public Entity Unit, Chassis;
@@ -66,6 +73,7 @@ namespace RtsDemo.Presentation
             public float MoveSpeed;
             public int SettleTicks;
             public UnitAppearance Prefab, Instance;
+            public TankInstances Tank;
             public AtlasBuildingStudy Structure;
             private UnitPose last;
             private UnitMotion motion, previous;
@@ -408,6 +416,7 @@ namespace RtsDemo.Presentation
                     return false;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
                 byte seat = manager.GetComponentData<UnitSeatTeam>(Unit).SeatIndex;
+                Instance.SetCasting(false);
                 Instance.SetColors(UnitSeatColor.FromSeat(seat, commonColor).Value, new Vector4(1, 0, 0, 0));
                 var center = pose.Center;
                 center.y = Instance.transform.position.y;
@@ -441,6 +450,7 @@ namespace RtsDemo.Presentation
 
             public void Hide()
             {
+                Tank?.Hide();
                 HideDeckAircraft();
                 if (Instance == null) return;
                 using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
@@ -656,6 +666,8 @@ namespace RtsDemo.Presentation
             bool hasObserver = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var intel);
             if (SystemAPI.TryGetSingletonEntity<MatchState>(out var match) && hasObserver)
                 Observe(match, intel.TeamIndex);
+            // Preview worlds can draw directly without installing a fixed-step publisher.
+            bool requireSight = UseObserverSnapshot && World.GetExistingSystemManaged<UnitMotionSystem>() != null;
             // No further Tick will retire a destruction pose after the last assassination.
             bool playDeaths = match != Entity.Null && !EntityManager.GetComponentData<MatchState>(match).Finished &&
                 (!SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f);
@@ -671,6 +683,9 @@ namespace RtsDemo.Presentation
                 var chassis = binding.Chassis;
                 if (!EntityManager.Exists(chassis))
                 {
+                    binding.Tank?.Release();
+                    binding.Tank = null;
+                    if (binding.Instance is LinebackerAppearance retiring) retiring.SetInstanced(false);
                     if (playDeaths && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
                     binding.Release();
                     emitters.Remove(binding.Source);
@@ -685,12 +700,34 @@ namespace RtsDemo.Presentation
                     binding.Hide();
                     continue;
                 }
+                var samples = EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit);
+                if (requireSight && (!hasObserver || match == Entity.Null ||
+                    samples.Sight.At(observedTick, intel.TeamIndex) != ObserverContact.Identified))
+                {
+                    binding.Hide();
+                    continue;
+                }
                 var pose = EntityManager.GetComponentData<LocalTransform>(chassis);
                 var color = EntityManager.GetComponentData<UnitSeatColor>(chassis).Value;
                 var identity = EntityManager.GetComponentData<UnitIdentity>(binding.Unit);
                 var building = EntityManager.HasComponent<AtlasBuilding>(binding.Unit)
                     ? EntityManager.GetComponentData<AtlasBuilding>(binding.Unit) : default;
                 var model = binding.EnsureModel(identity, building);
+                bool identified = hasObserver && samples.Sight.At(observedTick, intel.TeamIndex) == ObserverContact.Identified;
+                bool cast = identified && samples.CastShadow;
+                bool batch = InstanceMidrangeTanks && identified && samples.Detail == UnitDetail.Lod1 &&
+                    model is LinebackerAppearance && identity.UnitId == 111 && model.HasDetails;
+                if (batch && binding.Tank == null)
+                {
+                    // 最后一辆车释放后，缓存的结构体仍在，材质和网格共用的宿主却可能已销毁。
+                    // 读取引用会复制数组，只在新建实例时检查。
+                    if (!tankMeshes.HasValue || tankMeshes.Value.MaterialReferences == null)
+                        tankMeshes = TankInstances.CreateMeshes((LinebackerAppearance)binding.Prefab);
+                    binding.Tank = new TankInstances(EntityManager, tankMeshes.Value, model.Details.Length);
+                }
+                if (model is LinebackerAppearance tank) tank.SetInstanced(batch);
+                if (!batch) binding.Tank?.Hide();
+                model.SetCasting(!batch && cast);
                 float transportLanding = model is AtlasAircraftStudyAppearance plane && plane.Transfers.Length > 0 &&
                     EntityManager.HasComponent<AtlasTransportBayState>(binding.Unit)
                     ? EntityManager.GetComponentData<AtlasTransportBayState>(binding.Unit).LandingProgress : 0f;
@@ -699,9 +736,10 @@ namespace RtsDemo.Presentation
                         building, map, transportLanding);
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
-                var detail = EntityManager.GetComponentData<UnitPoseSamples>(binding.Unit).Detail;
+                var detail = samples.Detail;
+                visual.z = samples.Outline.x;
+                visual.w = samples.Outline.y;
                 model.SetDetail(detail == UnitDetail.Legacy && model is AtlasColossusStudyAppearance ? UnitDetail.Lod0 : detail);
-                model.SetColors(color, visual);
                 if (model is UniversalFactoryAppearance factory)
                 {
                     var state = EntityManager.HasComponent<FactoryAppearanceState>(binding.Unit)
@@ -722,6 +760,10 @@ namespace RtsDemo.Presentation
                     !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
                     pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
                 var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
+                // Only the current visible binding's authorized motion may drive a flash.
+                float boost = SpectatorDaylight.LampBoost(Moonlit,
+                    identity.IsStructure || identity.IsCommandCore, Mathf.Max(motion.Fire, motion.Hit));
+                if (!batch) model.SetColors(color, visual, boost);
                 motion.Offline = !powered;
                 if (!powered && model is AtlasStrategicAppearance) motion.StrategicAperture = 0;
                 motion.RadarPaused = consumer.RadarPaused;
@@ -736,6 +778,8 @@ namespace RtsDemo.Presentation
                 }
                 if (identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air) motion.GroundNormal = Vector3.up;
                 model.Pose(motion);
+                if (batch)
+                    binding.Tank.Draw((LinebackerAppearance)model, color, visual, boost, cast);
                 if (model is AtlasVesselStudyAppearance carrierModel && AtlasContainerRules.IsAircraftCarrier(identity.UnitId))
                 {
                     AtlasAircraftStudyAppearance deckPrefab = null;
@@ -767,7 +811,7 @@ namespace RtsDemo.Presentation
                         var deckDetail = detail is UnitDetail.Lod0 or UnitDetail.Lod1 or UnitDetail.Lod2
                             ? detail : UnitDetail.Lod0;
                         carrierModel.PositionOnDeck(deckModel, deckDetail, motion.CarrierRunwayProgress, landing: false);
-                        deckModel.SetColors(color, visual);
+                        deckModel.SetColors(color, visual, SpectatorDaylight.LampBoost(Moonlit, false, 0));
                     }
                     else binding.HideDeckAircraft();
                 }
@@ -819,7 +863,11 @@ namespace RtsDemo.Presentation
         internal void Clear()
         {
             foreach (var binding in bindings)
+            {
                 binding.Release();
+                binding.Tank?.Release();
+            }
+            tankMeshes = null;
             bindings.Clear();
             departures.Clear();
             structures.Clear();

@@ -185,7 +185,7 @@ namespace RtsDemo.AI
                 EntityManager.SetComponentData(match, focus);
                 using (StageDiagnostics.Measure(Stage.Doctrine))
                 {
-                    using (StageDiagnostics.Measure(Stage.Apply))
+                    using (StageDiagnostics.MeasureApply(seat.SeatIndex))
                         doctrine.Apply(plan,c);
                     observation.Budget?.ResumeWork(plan);
                 }

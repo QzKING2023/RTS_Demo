@@ -14,6 +14,58 @@ namespace RtsDemo.Tests
 {
     public class MapElevationTests
     {
+        [Test]
+        public void CliffHeightReleasesTurretBeforeTracksAndRespectsLightDirection()
+        {
+            var map = CombatTestWorld.Blueprint(4, 4, (x, z) =>
+                new MapCell(x == 0 ? ElevationTier.Plateau : ElevationTier.Plains), null);
+            var right = SpectatorShadows.Bake(map, new Vector3(1, -1, 0), 16);
+            var left = SpectatorShadows.Bake(map, new Vector3(-1, -1, 0), 16);
+            // 崖沿在 x=4，首个平地纹素中心距崖沿半米。
+            Assert.That(right[8 * 16 + 4], Is.EqualTo(5.5f).Within(.001f));
+            Assert.That(right[8 * 16 + 5], Is.EqualTo(4.5f).Within(.001f));
+            Assert.That(right[8 * 16 + 6], Is.EqualTo(4));
+            Assert.That(left[8 * 16 + 4], Is.EqualTo(4));
+
+            // 午后斜射，沿直崖的同一距离应有相同的遮光高度。
+            var ray = Quaternion.Euler(37, 32, 0) * Vector3.forward;
+            var afternoon = SpectatorShadows.Bake(map, ray, 64);
+            float threshold = afternoon[32 * 64 + 19];
+            Assert.That(threshold, Is.EqualTo(6 + .875f * ray.y / ray.x).Within(.001f));
+            Assert.That(afternoon[33 * 64 + 19], Is.EqualTo(threshold).Within(.001f));
+            Assert.That(4.4f, Is.LessThan(threshold - .28f));
+            Assert.That(4.9f, Is.GreaterThan(threshold));
+            Assert.That(SpectatorShadows.Cast(true, false, 40), Is.True);
+            Assert.That(SpectatorShadows.Cast(true, false, 39.99f), Is.False);
+            Assert.That(SpectatorShadows.Cast(true, true, 500), Is.False);
+            Assert.That(SpectatorShadows.Cast(false, false, 500), Is.False);
+        }
+
+        [Test]
+        public void ShadowCasterAndReceiversCompile()
+        {
+            foreach (var asset in new[] { "Linebacker/Atlas", "BattlefieldUnlitOpaque", "BattlefieldUnlitOverlay" })
+            {
+                var source = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(
+                    "Assets/RtsDemo/Presentation/" + asset + ".mat");
+                var material = new Material(source);
+                try
+                {
+                    material.EnableKeyword("_MAIN_LIGHT_SHADOWS_CASCADE");
+                    material.EnableKeyword("_SHADOWS_SOFT");
+                    if (asset == "Linebacker/Atlas")
+                        Assert.That(material.FindPass("ShadowCaster"), Is.GreaterThanOrEqualTo(0));
+                    for (int pass = 0; pass < material.passCount; pass++)
+                    {
+                        UnityEditor.ShaderUtil.CompilePass(material, pass, true);
+                        Assert.That(UnityEditor.ShaderUtil.ShaderHasError(material.shader), Is.False, asset);
+                        Assert.That(UnityEditor.ShaderUtil.IsPassCompiled(material, pass), Is.True, asset);
+                    }
+                }
+                finally { Object.DestroyImmediate(material); }
+            }
+        }
+
         [TestCase(float.NegativeInfinity, 2, 3, 4, 6, "Seabed")]
         [TestCase(0, float.NaN, 3, 4, 6, "Shallows")]
         [TestCase(0, 2, float.PositiveInfinity, 4, 6, "Water")]

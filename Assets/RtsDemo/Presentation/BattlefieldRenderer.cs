@@ -48,7 +48,7 @@ namespace RtsDemo.Presentation
             target.SetPropertyBlock(properties);
         }
 
-        public void Build(MapBlueprint map)
+        public void Build(MapBlueprint map, bool heightShadows = false)
         {
             ReleaseMesh();
             target = GetComponent<MeshRenderer>();
@@ -134,7 +134,7 @@ namespace RtsDemo.Presentation
                     if (!ramp && map[other].Ramp == RampDirection.None)
                     {
                         var lower = map[other].Tier;
-                        if (lower >= ElevationTier.Plains && Vector2.Dot(ShadowSlope, inside) < 0)
+                        if (!heightShadows && lower >= ElevationTier.Plains && Vector2.Dot(ShadowSlope, inside) < 0)
                             ProjectShadow(a, b, ShadowSlope * (gapA / map.CellSize), topA.y);
                         DrawOutcrop(topA, topB, Mathf.Max(map.WaterY, bottomA.y),
                             new Vector3(-inside.x, 0, -inside.y));

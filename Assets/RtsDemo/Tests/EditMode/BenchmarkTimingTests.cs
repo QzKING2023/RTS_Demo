@@ -6,6 +6,48 @@ namespace RtsDemo.Tests
 {
     public class BenchmarkTimingTests
     {
+        [Test]
+        public void MemoryCheckUsesOnlyTheOrdinaryAtlasRematchPath()
+        {
+            var args = BenchmarkArguments.Parse("-benchmark4v4", "-atlasScale", "4", "-memoryCheck",
+                "-seed", "42", "-view", "Close", "-report", "report.json");
+            Assert.That(args.Errors, Is.Empty);
+            Assert.That(args.MemoryCheck, Is.True);
+            Assert.That(args.Direct, Is.False);
+            Assert.That(args.ScreenshotDir, Is.Null);
+            Assert.That(BenchmarkArguments.Parse("-benchmark4v4", "-atlasScale", "3", "-memoryCheck",
+                "-report", "report.json").Errors, Is.Not.Empty);
+            Assert.That(BenchmarkArguments.Parse("-benchmark4v4", "-atlasScale", "4", "-memoryCheck",
+                "-view", "Full", "-report", "report.json").Errors, Is.Not.Empty);
+            Assert.That(BenchmarkArguments.Parse("-benchmark4v4", "-atlasScale", "4",
+                "-report", "report.json").MemoryCheck, Is.False);
+        }
+
+        [Test]
+        public void ReportSeparatesLongFrameTimeQualityChangesAndUnavailableGpu()
+        {
+            var report = new BenchmarkReportData();
+            report.SummarizeTiming();
+            Assert.That(report.Frames.LongFrameTimePercent, Is.EqualTo(-1));
+            report.RecordFrame(1, 100, 0);
+            report.RecordFrame(2, 150, 0);
+            report.RecordFrame(3, 50, 0);
+            report.RecordQuality(1, 2, 1, 1, 1);
+            report.RecordQuality(2, 2, 1, 1, 1);
+            report.RecordQuality(3, 2, .75f, 1, 1);
+            report.SummarizeTiming();
+            Assert.That(report.Frames.LongFrameCount, Is.EqualTo(1));
+            Assert.That(report.Frames.LongFrameMs, Is.EqualTo(150));
+            Assert.That(report.Frames.LongFrameTimePercent, Is.EqualTo(50));
+            Assert.That(report.RenderQualityChanges.Count, Is.EqualTo(2));
+            Assert.That(report.RenderQualityChanges[1].Reduced, Is.True);
+            Assert.That(report.RenderQualityChanges[1].Frame, Is.EqualTo(3));
+            Assert.That(report.GpuTimingStatus, Is.EqualTo("Unavailable"));
+            report.GpuFrame = new TimingSummary { Count = 1, P95Ms = 9, MeanMs = 9 };
+            report.SummarizeTiming();
+            Assert.That(report.GpuTimingStatus, Is.EqualTo("Available"));
+        }
+
         [TestCase("1",60)]
         [TestCase("2",30)]
         [TestCase("4",15)]

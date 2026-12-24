@@ -1,6 +1,8 @@
 {
   "name": "RtsDemo.Tests.EditMode",
   "references": [
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
     "RtsDemo.Tests.Support",
     "RtsDemo.SpaceLab",
     "RtsDemo.Core",

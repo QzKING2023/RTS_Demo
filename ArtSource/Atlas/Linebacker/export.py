@@ -52,6 +52,10 @@ def combine(level,key):
         keep=[]
         for j,face in enumerate(faces):
             v=[vertices[i] for i in face]
+            # 炮管两端嵌在护套和炮口里，面心也可能落在散热环内。保留贯穿中段的侧壁，端盖仍按原规则处理。
+            if key == 'Slide' and labels[j] == 'Spine' and len(face) == 4:
+                keep.append(j)
+                continue
             center=sum(v,Vector())/len(v)
             n=(v[1]-v[0]).cross(v[2]-v[0]).normalized()
             def hidden(p):

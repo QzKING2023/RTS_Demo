@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
@@ -84,7 +85,7 @@ namespace RtsDemo.Editor
                 camera.orthographic = true;
                 camera.clearFlags = CameraClearFlags.Skybox;
                 camera.backgroundColor = Palette.GetColor(PaletteToken.TerrainSeabed);
-                camera.allowHDR = false;
+                ConfigureDaylight(scene, camera);
                 float width = map.Size.x * map.CellSize, depth = map.Size.y * map.CellSize;
                 var rotation = Quaternion.Euler(74, 0, 0);
                 cameraObject.transform.SetPositionAndRotation(
@@ -246,6 +247,40 @@ namespace RtsDemo.Editor
             settings.themeStyleSheet = theme;
             EditorUtility.SetDirty(settings);
             return settings;
+        }
+
+        public static void ConfigureDaylight(Scene scene, Camera camera)
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SpectatorGrade.asset");
+            if (!profile || !profile.TryGet<Tonemapping>(out var tone) || !tone.active ||
+                !tone.mode.overrideState || tone.mode.value != TonemappingMode.AgX)
+                throw new InvalidOperationException("观战场景缺少默认 AgX 色调映射配置。");
+
+            var key = FindOrCreate(scene, "Spectator Sun");
+            if (!key.TryGetComponent<Light>(out var sun)) sun = key.AddComponent<Light>();
+            if (!key.TryGetComponent<UniversalAdditionalLightData>(out _))
+                key.AddComponent<UniversalAdditionalLightData>();
+            sun.type = LightType.Directional;
+            sun.lightmapBakeType = LightmapBakeType.Realtime;
+            sun.color = Color.white;
+            sun.useColorTemperature = true;
+            sun.colorTemperature = 5600;
+            sun.intensity = 1.25f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = .65f;
+            key.transform.rotation = Quaternion.Euler(50, -30, 0);
+            RenderSettings.sun = sun;
+
+            var grade = FindOrCreate(scene, "Spectator Grade");
+            if (!grade.TryGetComponent<Volume>(out var volume)) volume = grade.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.weight = 1;
+            volume.priority = 10;
+            volume.sharedProfile = profile;
+            camera.allowHDR = true;
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            data.volumeLayerMask = 1 << grade.layer;
         }
 
         private static GameObject FindOrCreate(Scene scene, string name)

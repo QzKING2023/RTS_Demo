@@ -52,6 +52,7 @@ namespace RtsDemo.Presentation
             StageDiagnostics.Begin();
             capturingStages = true;
             StageAccounting = "Inclusive main-thread wall ms. Doctrine includes Apply and outcome, Apply nests in StrategicAI. " +
+                "ApplySeat0..7 split Apply by seat per tick. ApplyFrame sums those same intervals per frame. " +
                 "LandCombat includes spatial, path, movement, intelligence and resolution. Schedule and Complete nest in stages. " +
                 "Complete includes helping and waiting. JobOnMain and JobOnWorkers sum simulation Execute wall times per thread, " +
                 "including inline Run, overlapping each other and main. Presentation sums visual systems, bootstrap and HUD callbacks. " +
@@ -70,18 +71,14 @@ namespace RtsDemo.Presentation
                 StageAccounting += " Projectile covers flight and hit collection. AppearanceSync includes spawn, destroy and passages. " +
                     "CpuFrame and GpuFrame summarize delayed timestamps after an eight-frame guard.";
                 mainThread = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 32768);
-                if (FrameTimingManager.IsFeatureEnabled())
-                {
-                    timings = new FrameTiming[1];
-                    gpu = new List<double>(8192);
-                    cpu = new List<double>(8192);
-                }
-                else UnavailableMetrics.Add("GPU/CPU FrameTimingManager disabled or unsupported (enableFrameTimingStats)");
             }
-            else if (!FrameTimingManager.IsFeatureEnabled())
-                UnavailableMetrics.Add("GPU time: Frame Timing Stats disabled or unsupported");
-            else
-                UnavailableMetrics.Add("GPU time: delayed samples cannot be assigned to measured frame IDs");
+            if (FrameTimingManager.IsFeatureEnabled())
+            {
+                timings = new FrameTiming[1];
+                gpu = new List<double>(8192);
+                cpu = new List<double>(8192);
+            }
+            else UnavailableMetrics.Add("GPU/CPU Frame Timing Stats disabled or unsupported (enableFrameTimingStats)");
         }
 
         void CaptureStages(uint tick, int frame, Stage first, Stage end)

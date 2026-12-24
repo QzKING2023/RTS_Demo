@@ -138,10 +138,26 @@ namespace RtsDemo.Presentation
         private static readonly int VisualParams = Shader.PropertyToID("_VisualParams");
         private MaterialPropertyBlock properties;
         private Vector4 lastTint, lastVisual;
+        private static readonly int LampBoost = Shader.PropertyToID("_RtsLampBoost");
+        private float lastLampBoost;
+        private Renderer[] shadowParts;
+        private bool casting;
 
-        public void SetColors(Vector4 tint, Vector4 visual)
+        internal void SetCasting(bool enabled)
         {
-            if (properties != null && lastTint == tint && lastVisual == visual) return;
+            if (casting == enabled && shadowParts != null) return;
+            shadowParts ??= GetComponentsInChildren<MeshRenderer>(true);
+            foreach (var part in shadowParts)
+                if (part && part.sharedMaterial && part.sharedMaterial.shader.name == "RtsDemo/Linebacker")
+                    part.shadowCastingMode = enabled ? UnityEngine.Rendering.ShadowCastingMode.On :
+                        UnityEngine.Rendering.ShadowCastingMode.Off;
+            casting = enabled;
+        }
+
+        public void SetColors(Vector4 tint, Vector4 visual, float lampBoost = 0)
+        {
+            if (properties != null && lastTint == tint && lastVisual == visual && lastLampBoost == lampBoost) return;
+            lastLampBoost = lampBoost;
             lastTint = tint;
             lastVisual = visual;
             properties ??= new MaterialPropertyBlock();
@@ -150,6 +166,7 @@ namespace RtsDemo.Presentation
                 region.GetPropertyBlock(properties);
                 properties.SetVector(SeatColor, tint);
                 properties.SetVector(VisualParams, visual);
+                properties.SetFloat(LampBoost, lampBoost);
                 region.SetPropertyBlock(properties);
             }
         }

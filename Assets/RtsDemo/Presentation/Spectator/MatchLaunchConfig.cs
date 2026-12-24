@@ -80,6 +80,8 @@ namespace RtsDemo.Presentation
         public const string AtlasDuelRevision = "atlas-baseline-v1";
         public int SeatsPerTeam { get; private set; }
         public MapPreset MapPreset { get; set; }
+        public Daylight DaylightOverride { get; set; }
+        public Daylight SelectedDaylight => SpectatorDaylight.Resolve(MapPreset, DaylightOverride);
         public MapElevations Elevations { get; set; } = MapElevations.Default;
         public ScenarioDeployment Scenario { get; set; }
         public string ScenarioName => Scenario?.Name ?? "Ordinary";
@@ -185,6 +187,11 @@ namespace RtsDemo.Presentation
 
         public bool Validate(out string error)
         {
+            if (!Enum.IsDefined(typeof(Daylight), DaylightOverride))
+            {
+                error = "未知天光预设。";
+                return false;
+            }
             if (!AtlasOpening.IsSupported() &&
                 !(Scenario != null && AtlasOpening == AtlasOpeningVersion.Spectator))
             {
@@ -231,6 +238,7 @@ namespace RtsDemo.Presentation
         {
             var clone = new MatchLaunchConfig
             {
+                DaylightOverride = DaylightOverride,
                 AtlasOpening = AtlasOpening, AtlasProfileMode = AtlasProfileMode, SeatProfileOverrides = SeatProfileOverrides,
                 SeatsPerTeam = SeatsPerTeam, MapPreset = MapPreset, Seed = Seed, Scenario = Scenario, Elevations = Elevations
             };

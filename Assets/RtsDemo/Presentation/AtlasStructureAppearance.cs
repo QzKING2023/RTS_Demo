@@ -59,7 +59,9 @@ namespace RtsDemo.Presentation
             foreach (var region in SeatRegions)
             {
                 region.GetPropertyBlock(block);
-                block.SetVector(PassageMin, new Vector4(min.x, min.y, min.z, opening.HasValue ? 1 : 0));
+                // 通用母厂的地基单独承载整条装配台、门槛和坡板，通行框不能切穿车道。
+                bool cut = opening.HasValue && !(this is UniversalFactoryAppearance && region.transform == Foundation);
+                block.SetVector(PassageMin, new Vector4(min.x, min.y, min.z, cut ? 1 : 0));
                 block.SetVector(PassageMax, bounds.max);
                 region.SetPropertyBlock(block);
             }

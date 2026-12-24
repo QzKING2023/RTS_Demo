@@ -111,6 +111,9 @@ namespace RtsDemo.Presentation
             // 用原有战报构造器只核对第零刻配置，不安装逐刻取证回调。
             var opening = new DuelMatchRecord(Manager, game.ActiveMatch, game.CurrentConfig);
             File.WriteAllText(Path.Combine(folder, "opening.json"), JsonUtility.ToJson(opening, true));
+            var config = game.CurrentConfig;
+            File.WriteAllText(Path.Combine(folder, "daylight.txt"),
+                $"Selected={config.SelectedDaylight}\nOverride={config.DaylightOverride}\n");
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;

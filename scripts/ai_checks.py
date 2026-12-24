@@ -217,6 +217,9 @@ def stamp():
 
 
 def run(args):
+    if getattr(args, "film_digests", False):
+        from film.capture import capture
+        return capture(args, environment, read_report)
     folder = (args.out or ROOT / "Builds" / "AI-checks" /
               (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + args.profile)).resolve()
     jobs = stages(args.profile)
@@ -347,6 +350,7 @@ def main():
     parser.add_argument("--out", type=Path, help="新建报告目录，拒绝覆盖")
     parser.add_argument("--editor", default=os.getenv("UNITY_EDITOR_PATH"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--film-digests", action="store_true", help="仅限 allies 采集两版影片的普通对局逐刻摘要")
     parser.add_argument("--case", choices=["basin", "straits", "cliffs", "setons", "fjord"])
     parser.add_argument("--seed", type=int)
     parser.add_argument("--ticks", type=int)

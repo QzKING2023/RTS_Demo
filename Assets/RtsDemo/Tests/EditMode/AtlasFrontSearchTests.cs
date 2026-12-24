@@ -56,6 +56,52 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void ApplyTimingPreservesCommandsAndAccumulatesAcrossTicks()
+        {
+            using var plain = Opening();
+            using var measured = Opening();
+            var report = new RtsDemo.Presentation.BenchmarkReportData { DiagnosticsEnabled = true };
+            static LandOrder[] Commands(CombatTestWorld world, RtsDemo.Presentation.BenchmarkReportData capture)
+            {
+                var commands = new LandOrder[2];
+                for (int i = 0; i < commands.Length; i++)
+                {
+                    if (i != 0) world.Step(15);
+                    world.Manager.SetComponentData(world.Units[2], new TeamIntel
+                    {
+                        Team0 = new IntelEcho { Mask = i == 0 ? IntelMask.Optical : IntelMask.Radar,
+                            Position = ((float2)Sight + .5f) * 4 }
+                    });
+                    world.Ai.Update();
+                    commands[i] = world.Manager.GetComponentData<LandOrder>(world.Units[1]);
+                    capture?.RecordTick(new ClashTickSample { Tick = world.State.Tick + 1 }, 7);
+                }
+                return commands;
+            }
+            var expected = Commands(plain, null);
+            report.StartStageCapture();
+            try
+            {
+                CollectionAssert.AreEqual(expected, Commands(measured, report));
+                report.RecordFrame(7, 16, 0);
+            }
+            finally { report.StopStageCapture(); }
+            CollectionAssert.AreEqual(plain.Events, measured.Events);
+            var total = report.Stages[(int)Stage.Apply].Samples;
+            var frames = report.Stages[(int)Stage.ApplyFrame].Samples;
+            Assert.That(frames.Count, Is.EqualTo(1));
+            var frame = frames[0];
+            Assert.That(frame.Frame, Is.EqualTo(7));
+            Assert.That(frame.Ms, Is.EqualTo(total[0].Ms + total[1].Ms).Within(1e-6));
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.That(total[i].Ms, Is.Positive);
+                Assert.That(report.Stages[(int)Stage.ApplySeat0].Samples[i].Ms, Is.EqualTo(total[i].Ms));
+                Assert.That(report.Stages[(int)Stage.ApplySeat4].Samples[i].Ms, Is.Zero);
+            }
+        }
+
+        [Test]
         public void TracingShowsOnlyKnownTargetsAndLeavesOrdersUnchanged()
         {
             using var plain = Opening();

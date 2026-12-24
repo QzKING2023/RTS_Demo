@@ -7,6 +7,11 @@ namespace RtsDemo.Presentation
 {
     public static class SpectatorMotion
     {
+        public static ObserverContact ContactAt(EntityManager manager, Entity unit, uint tick, int team) =>
+            manager.HasComponent<UnitPoseSamples>(unit)
+                ? manager.GetComponentData<UnitPoseSamples>(unit).Sight.At(tick, team)
+                : ObserverContact.Hidden;
+
         // Retain a target only while this succeeds for the same Entity and
         // continuity value. Neither zoom nor an uninterrupted team switch breaks it.
         public static bool TryGetPose(EntityManager manager, Entity unit, out UnitPose pose, out uint continuity)
@@ -24,6 +29,30 @@ namespace RtsDemo.Presentation
             samples.Interpolate(manager.World.Time.ElapsedTime, ref pose, ref yaw);
             return true;
         }
+    }
+
+    public enum ObserverContact : byte { Hidden, Anonymous, Identified }
+
+    // The published contact contains no hidden pose, owner or identity.
+    internal readonly struct ObserverSight
+    {
+        private readonly uint tick;
+        private readonly int observer;
+        private readonly ObserverContact contact;
+        public readonly bool Published;
+
+        public ObserverSight(uint tick, int observer, int teams, TeamIntel intel)
+        {
+            this.tick = tick;
+            this.observer = observer;
+            Published = true;
+            contact = Observation.Allows(teams, observer) ? ObserverContact.Identified :
+                (intel.ForTeam(observer).Mask & (IntelMask.Radar | IntelMask.Sonar)) != 0
+                    ? ObserverContact.Anonymous : ObserverContact.Hidden;
+        }
+
+        public ObserverContact At(uint now, int team) =>
+            now == tick && team == observer ? contact : ObserverContact.Hidden;
     }
 
     // Each bit identifies a team that could see this sample. Intersect over a
@@ -53,6 +82,10 @@ namespace RtsDemo.Presentation
         private int previousTeams, currentTeams;
         public uint Continuity;
         public UnitDetail Detail;
+        public bool CastShadow;
+        public float2 Outline;
+        public float3 IconPose;
+        public ObserverSight Sight;
 
         public void Observe(uint now, double time, int team, int teams, UnitPose pose, UnitTurretYaw yaw)
         {

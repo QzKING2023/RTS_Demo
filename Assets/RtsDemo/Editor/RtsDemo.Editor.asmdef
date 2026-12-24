@@ -1,6 +1,9 @@
 {
   "name": "RtsDemo.Editor",
   "references": [
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.Mathematics",
     "RtsDemo.Core",
     "RtsDemo.Map",
     "RtsDemo.Units",

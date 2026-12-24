@@ -12,8 +12,10 @@ namespace RtsDemo.Simulation
     {
         StrategicAI, Doctrine, LatticeTopology, Economy, LandCombat, SpatialIndex, PathAndFlow,
         MovementAndConflicts, Intelligence, CombatResolution, JobSchedule, JobComplete, JobOnMain,
-        JobOnWorkers, Apply, Projectile, Presentation, PresentationSchedule, PresentationComplete,
-        AppearanceSync, AppearanceSpawnDestroy, AppearanceOpenPassages, Count
+        JobOnWorkers, Apply, Projectile,
+        ApplySeat0, ApplySeat1, ApplySeat2, ApplySeat3, ApplySeat4, ApplySeat5, ApplySeat6, ApplySeat7,
+        Presentation, PresentationSchedule, PresentationComplete,
+        AppearanceSync, AppearanceSpawnDestroy, AppearanceOpenPassages, ApplyFrame, Count
     }
 
 #if UNITY_EDITOR
@@ -195,6 +197,31 @@ namespace RtsDemo.Simulation
         }
 
         public static Scope Measure(Stage stage) => Enabled ? new Scope((int)stage) : default;
+
+        // One interval, three views. The tick reader must not reset the frame accumulator.
+        public readonly struct ApplyScope : IDisposable
+        {
+            readonly long start;
+            readonly byte seat;
+
+            internal ApplyScope(byte seat)
+            {
+                this.seat = seat;
+                start = ProfilerUnsafeUtility.Timestamp;
+            }
+
+            public void Dispose()
+            {
+                if (start == 0) return;
+                long elapsed = ProfilerUnsafeUtility.Timestamp - start;
+                ref var values = ref counters.Data;
+                values[(int)Stage.Apply] += elapsed;
+                values[(int)Stage.ApplyFrame] += elapsed;
+                if (seat < 8) values[(int)Stage.ApplySeat0 + seat] += elapsed;
+            }
+        }
+
+        public static ApplyScope MeasureApply(byte seat) => Enabled ? new ApplyScope(seat) : default;
 
         internal static Scope ExecuteJob()
         {

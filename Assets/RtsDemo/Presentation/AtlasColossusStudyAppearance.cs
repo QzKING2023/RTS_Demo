@@ -46,6 +46,11 @@ namespace RtsDemo.Presentation
         public Transform[] Sockets;
         public MeshFilter[] Tracks;
         LinkMotion[] belts;
+        static readonly int ColossusState = Shader.PropertyToID("_RtsColossusState");
+        MaterialPropertyBlock lightBlock;
+        string[] partNames;
+        Vector4[] lastLights;
+        bool lightsIdle;
 
         public void Place(Vector3 sole, float heading)
         {
@@ -139,6 +144,7 @@ namespace RtsDemo.Presentation
                 input.RightAA = Turret(5);
             }
             Apply(input, Detail == UnitDetail.Legacy ? UnitDetail.Lod0 : Detail);
+            ApplyLights(input, motion.Battlefield ? motion.Hit : 0);
 
             Aim Turret(int index)
             {
@@ -148,6 +154,52 @@ namespace RtsDemo.Presentation
                 float yaw = !active && index is 2 or 3 ? 180 : state.AimDegrees;
                 bool second = antiAir && (state.ShotNumber & 1) == 0;
                 return new Aim(yaw, active ? antiAir ? 38 : 8 : 0, second ? 0 : state.Fire, second ? state.Fire : 0);
+            }
+        }
+
+        // 只沿用可见的后坐和受击动作。车间、舱门和生产进度都不参与灯光计算。
+        void ApplyLights(PoseInput p, float hit)
+        {
+            if (p.Sealed) p = default;
+            float left = Mathf.Max(p.LeftAA.Recoil, p.LeftAA.OtherRecoil);
+            float right = Mathf.Max(p.RightAA.Recoil, p.RightAA.OtherRecoil);
+            float front = Mathf.Max(p.FL.Recoil, p.FR.Recoil);
+            float rear = Mathf.Max(p.RL.Recoil, p.RR.Recoil);
+            float pulse = Mathf.Max(Mathf.Clamp01(hit), Mathf.Max(Mathf.Max(front, rear), Mathf.Max(left, right)));
+            if (lightsIdle && pulse == 0) return;
+            lightsIdle = pulse == 0;
+            lightBlock ??= new MaterialPropertyBlock();
+            partNames ??= Array.ConvertAll(SeatRegions, part => part.name);
+            lastLights ??= new Vector4[SeatRegions.Length];
+            for (int i = 0; i < SeatRegions.Length; i++)
+            {
+                float flash = partNames[i] switch
+                {
+                    "BoreFL" => p.FL.Recoil,
+                    "BoreFR" => p.FR.Recoil,
+                    "BoreRL" => p.RL.Recoil,
+                    "BoreRR" => p.RR.Recoil,
+                    "RingFL" or "PitchFL" => .35f * p.FL.Recoil,
+                    "RingFR" or "PitchFR" => .35f * p.FR.Recoil,
+                    "RingRL" or "PitchRL" => .35f * p.RL.Recoil,
+                    "RingRR" or "PitchRR" => .35f * p.RR.Recoil,
+                    "AutoL1" => p.LeftAA.Recoil,
+                    "AutoL2" => p.LeftAA.OtherRecoil,
+                    "AutoR1" => p.RightAA.Recoil,
+                    "AutoR2" => p.RightAA.OtherRecoil,
+                    "AAL" or "FlakL" => .35f * left,
+                    "AAR" or "FlakR" => .35f * right,
+                    _ => 0
+                };
+                // 受击只照亮车体与动力舱，炮架保留各自的后坐反光。
+                float impact = partNames[i] switch { "Hull" => hit, "Plant" => .65f * hit, _ => 0 };
+                var state = new Vector4(1, pulse, flash, impact);
+                if (lastLights[i].Equals(state)) continue;
+                var part = SeatRegions[i];
+                part.GetPropertyBlock(lightBlock);
+                lightBlock.SetVector(ColossusState, state);
+                part.SetPropertyBlock(lightBlock);
+                lastLights[i] = state;
             }
         }
 

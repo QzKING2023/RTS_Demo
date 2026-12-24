@@ -10,7 +10,18 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../atlas-player-files.ps1"
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
 $common = git -C $repo rev-parse --path-format=absolute --git-common-dir
-$budget = Get-Content -LiteralPath "$common/rts-specs/$env:RTS_SPEC_ID/state.json" -Raw | ConvertFrom-Json
+$state = "$common/rts-specs/$env:RTS_SPEC_ID"
+$film = "Builds/Films/$env:RTS_SPEC_ID"
+$recheck = $env:RTS_PHASE2_FOLLOWUP -ceq 'film-recheck'
+if ($recheck) {
+    $state += '/film-recheck'
+    $film += '-film-recheck'
+    if (!$IncludeTeamMatch -or $Output -cne "$film/Capture") { throw '复录目录或组队参数不符。' }
+}
+$budget = Get-Content -LiteralPath "$state/state.json" -Raw | ConvertFrom-Json
+if ($recheck -and ($budget.runs[-1].token -cne $env:RTS_SPEC_RUN -or $budget.revision -cne $Commit)) {
+    throw '复录凭据或定稿版本不符。'
+}
 $deadline = $budget.runs[-1].deadline
 function Get-FilmSecondsLeft {
     [math]::Floor($deadline - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000)
@@ -21,7 +32,7 @@ $bundle = Split-Path -Parent $root
 $manifest = Get-Content -LiteralPath "$bundle/film.json" -Raw | ConvertFrom-Json -AsHashtable
 if ($manifest.revision -cne $Commit -or (git -C $repo rev-parse HEAD) -cne $Commit -or
     $manifest.recorder -cne (Get-FileHash "$PSScriptRoot/AtlasFilm.cs").Hash -or
-    $exe -ine (Resolve-Path -LiteralPath "$repo/Builds/Films/$env:RTS_SPEC_ID/Windows/RTS_Demo.exe").Path) {
+    $exe -ine (Resolve-Path -LiteralPath "$repo/$film/Windows/RTS_Demo.exe").Path) {
     throw '录像包、取景工具或版本号不一致。'
 }
 Assert-AtlasCandidateFiles -Expected $manifest.files -Actual (Get-AtlasPlayerFileHashes -Folder $root)
@@ -55,6 +66,10 @@ foreach ($scale in 1,2) {
     $request['Exit'] = $process.ExitCode
     $request | ConvertTo-Json | Set-Content -LiteralPath "$folder/request.json" -Encoding utf8
     if ($process.ExitCode -ne 0) { throw "录像未完成，退出码 $($process.ExitCode)。请查 $folder/player.log。" }
+    if ($recheck -and ((Get-Item -LiteralPath "$folder/player.log").Length -eq 0 -or
+        (Select-String -LiteralPath "$folder/player.log" -Quiet -Pattern '[\w.]*Exception\b|^\s*(Error:|Fatal error|Shader error |Assertion failed|Crash!!!)'))) {
+        throw "录像日志为空或出现异常，停止复录。请查 $folder/player.log。"
+    }
     $result = Get-Content -Raw -LiteralPath "$folder/finish.json" | ConvertFrom-Json
     if ($result.winner -notin 0,1 -or $result.seats -ne $scale -or $result.seed -ne 73 -or $result.tableFrames -lt 150) {
         throw '没有对应的正式结算。'

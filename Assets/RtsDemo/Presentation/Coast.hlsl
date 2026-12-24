@@ -18,12 +18,20 @@ float Noise(float2 p)
                 lerp(Grain(cell + float2(0,1)), Grain(cell + 1), t.x), t.y);
 }
 
+#ifndef RTS_UNIT_MATERIAL
 float3 _CoastHaze;
+#endif
 float _CoastSeconds;
+float4 _RtsDaylight;
+
+half3 DaylightTint(half3 color)
+{
+    return color * lerp(half3(1, 1, 1), _RtsDaylight.rgb, _RtsDaylight.a);
+}
 
 half3 Atmosphere(half3 color, float3 p)
 {
     float fog = smoothstep(12, 120, distance(_WorldSpaceCameraPos, p));
-    return lerp(color, _CoastHaze, fog * .64 * (1 - UNITY_MATRIX_P._m33));
+    return DaylightTint(lerp(color, _CoastHaze.rgb, fog * .64 * (1 - UNITY_MATRIX_P._m33)));
 }
 #endif

@@ -10,7 +10,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
 {
-    public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice, Scale4v4 }
+    public enum ScenarioKind { Normal4v4, Growth, Static, March, Ramp, Dense, Mixed, Combat, Wreckage, Lattice, Scale4v4, Tank1000 }
     internal struct ScriptedOrders : IComponentData { public int Moved, CellCrossings, RampUnits, NearGoalUnits; }
     public sealed class DeploymentException : Exception
     {
@@ -19,6 +19,9 @@ namespace RtsDemo.Simulation
 
     public sealed class ScenarioDeployment
     {
+        public const int TankCount = 1000;
+        public const ushort TankId = 111;
+        public static float2 TankCenter => new(LargeMatchSettings.MapSize.x * 2f, 28f);
         readonly ScenarioKind kind;
         public string Name { get; }
         readonly int count;
@@ -81,6 +84,29 @@ namespace RtsDemo.Simulation
             }
 
             using var commands = new EntityCommandBuffer(Allocator.Temp);
+            if (kind == ScenarioKind.Tank1000)
+            {
+                // 同队四席共用南岸平地，远离双方核心，避免开火或生产改变采样负载。
+                if (count != TankCount || seats.Length != 8 || cores.Length != 8 ||
+                    !catalog.Value.TryGetById(TankId, out var tank) || tank.Identity.Faction != Faction.Atlas ||
+                    tank.Identity.IsStructure || tank.ChassisRadius * 2 >= map.CellSize / 3)
+                    throw new DeploymentException("Invalid tank fixture");
+                for (int i = 0; i < count; i++)
+                {
+                    var seat = seats[i % 4];
+                    var position = TankCenter + new float2(i % 40 - 19.5f, i / 40 - 12) * (map.CellSize / 3);
+                    if (seat.Faction != Faction.Atlas || seat.TeamIndex != 0 ||
+                        surface.Contains((int2)math.floor(position / map.CellSize)) ||
+                        !UnitPlacement.TryPlace(ref map, tank, position, out float y))
+                        throw new DeploymentException($"Invalid tank placement at {position}");
+                    SimulationUnitFactory.Create(commands, tank, new UnitPose { Position = position, Elevation = y },
+                        new UnitSeatTeam { SeatIndex = seat.SeatIndex, TeamIndex = seat.TeamIndex }, ++state.NextSimId);
+                }
+                commands.Playback(manager);
+                manager.SetComponentData(match, state);
+                manager.AddComponent<ScriptedOrders>(match);
+                return true;
+            }
             bool acrossX = map.Symmetry != MapSymmetry.MirrorZ;
             int axis = acrossX ? 0 : 1;
             int half = map.Size[axis] / 2;

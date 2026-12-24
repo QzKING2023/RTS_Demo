@@ -5,6 +5,32 @@ using UnityEngine.Profiling;
 namespace RtsDemo.Presentation
 {
     [Serializable]
+    public struct MemoryCheckpoint
+    {
+        public string Name;
+        public uint Tick;
+        public int MobileUnits;
+        public MemorySample Memory;
+        public long WorkingSetBytes, GraphicsDriverEstimateBytes;
+
+        public static MemoryCheckpoint Read(string name, uint tick, int mobile = -1)
+        {
+            long workingSet = -1;
+            try
+            {
+                using var process = Process.GetCurrentProcess();
+                workingSet = process.WorkingSet64;
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (NotSupportedException) { }
+            long graphics = Profiler.GetAllocatedMemoryForGraphicsDriver();
+            return new MemoryCheckpoint { Name = name, Tick = tick, MobileUnits = mobile,
+                Memory = MemorySample.Read(), WorkingSetBytes = workingSet > 0 ? workingSet : -1,
+                GraphicsDriverEstimateBytes = graphics > 0 ? graphics : -1 };
+        }
+    }
+
+    [Serializable]
     public struct MemorySample
     {
         public long ManagedHeapBytes, UnityAllocatedBytes, UnityReservedBytes;

@@ -36,13 +36,23 @@ namespace RtsDemo.Presentation
     [Serializable] public class FrameTimingSummary : TimingSummary
     {
         public double PercentWithinBudget;
+        public int LongFrameCount;
+        public double LongFrameMs, LongFrameTimePercent = -1;
 
         public new static FrameTimingSummary From(List<double> samples)
         {
             var result = new FrameTimingSummary();
             result.Calculate(samples);
             int within = 0;
-            foreach (double ms in samples) if (ms <= 33.3) within++;
+            foreach (double ms in samples)
+            {
+                if (ms <= 33.3) within++;
+                if (ms <= 100) continue;
+                result.LongFrameCount++;
+                result.LongFrameMs += ms;
+            }
+            if (result.MeanMs > 0)
+                result.LongFrameTimePercent = 100 * result.LongFrameMs / (result.MeanMs * result.Count);
             if (result.Count > 0) result.PercentWithinBudget = 100d * within / result.Count;
             return result;
         }
@@ -62,6 +72,7 @@ namespace RtsDemo.Presentation
         public string PerformanceStatus, Status = "Pending", RunId = Guid.NewGuid().ToString("N"), Revision;
         public string BuildGuid, BuildVersion, UnityVersion, OperatingSystem, GraphicsDeviceVersion;
         public string Scenario = "Normal4v4", Map = "TwinStraits", Mode = "Timing", Level;
+        public string SelectedDaylight, DaylightOverride;
         public bool DiagnosticsEnabled, PanelEnabled, Valid;
         public string FinalPanelText;
         public double RequestedSeconds, WarmupSeconds = 10, WarmupElapsedSeconds, TimeoutSeconds, TargetSpeed = 1;
@@ -70,6 +81,16 @@ namespace RtsDemo.Presentation
         public int RequestedTicks;
         public string VictoryScreenshot;
         public List<string> UnavailableMetrics = new();
+        public List<MemoryCheckpoint> MemoryCheckpoints = new();
+
+        internal void FinishMemoryCheck()
+        {
+            UnavailableMetrics.Add("Dedicated GPU residency unavailable. Driver allocation is an estimate only.");
+            if (FailureReasons.Count != 0) return;
+            if (MemoryCheckpoints.Count != 5)
+                Fail(BenchmarkStatus.LoadNotReached, "Missing close-view combat sample");
+            else SetStatus(BenchmarkStatus.Observed);
+        }
 
         public int Write(string path)
         {

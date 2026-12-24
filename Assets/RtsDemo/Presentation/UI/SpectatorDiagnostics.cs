@@ -84,8 +84,13 @@ namespace RtsDemo.Presentation.UI
             text.AppendLine($"Unity {MiB(memory.Memory.UnityAllocatedBytes)}   Peak {MiB(r.Peak.UnityAllocatedBytes)}");
             text.AppendLine("LATEST ms    |    Inclusive, overlapping");
             foreach (var stage in data.Stages)
+            {
+                // Keep the compact panel at one Apply row. The full breakdown stays in the report.
+                if (stage.Name == nameof(Stage.ApplyFrame) ||
+                    stage.Name.StartsWith("ApplySeat", StringComparison.Ordinal)) continue;
                 if (stage.Samples.Count > 0)
                     text.AppendLine($"{stage.Unit,-5} {stage.Name,-21} {stage.Samples[^1].Ms,7:F3}");
+            }
             text.Append("Complete = help + wait   |   GPU / wait-only N/A");
             return text.ToString();
         }

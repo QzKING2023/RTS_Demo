@@ -10,7 +10,10 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Coast.hlsl"
+            #include "SpectatorShadows.hlsl"
 
             float3 _CoastField;
             float3 _CoastSun;
@@ -69,7 +72,7 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
                     float chips = Grain(floor(p.xz * 2.7));
                     color *= .84 + .24 * blades + .12 * Noise(p.xz * 4) + .14 * step(.967, chips);
                 }
-                color *= input.light * (1 - .16 * cloud);
+                color *= input.light * (1 - .16 * cloud) * lerp(.28, 1, SpectatorSunlight(p, false));
                 color = Atmosphere(color, p);
                 float immersion = smoothstep(-.25, .25, _WaterY - _WorldSpaceCameraPos.y);
                 if (immersion > 0)

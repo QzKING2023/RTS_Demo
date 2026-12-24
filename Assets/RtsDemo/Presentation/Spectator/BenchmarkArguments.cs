@@ -7,7 +7,7 @@ namespace RtsDemo.Presentation
 {
     public sealed partial class BenchmarkArguments
     {
-        public bool Enabled, EqualWork, DiagnosticsEnabled, PanelEnabled;
+        public bool Enabled, EqualWork, DiagnosticsEnabled, PanelEnabled, MemoryCheck;
         public int AtlasScale;
         public int Speed = 1;
         public int Width = 2560, Height = 1600, TargetUnits = 3000;
@@ -27,6 +27,7 @@ namespace RtsDemo.Presentation
                 if (i == 0 && !key.StartsWith("-")) continue; // executable
                 if (!seen.Add(key)) { a.Errors.Add("Duplicate argument " + key); continue; }
                 if (key == "-benchmark4v4") continue;
+                if (key == "-memoryCheck") { a.MemoryCheck = true; continue; }
                 if (key == "-panel") { a.PanelEnabled = true; continue; }
                 if (key == "-diagnostics") { a.DiagnosticsEnabled = true; continue; }
                 if (i + 1 == tokens.Length || tokens[i+1].StartsWith("-"))
@@ -86,8 +87,12 @@ namespace RtsDemo.Presentation
                 a.Map = MapPresetSpec.RecommendedCompetitiveForSeats(a.AtlasScale);
             }
             else a.ValidateScenario();
+            if (a.MemoryCheck && (a.AtlasScale != 4 || a.View != BenchmarkView.Close ||
+                seen.Overlaps(new[] { "-duration", "-revision", "-screenshotDir" })))
+                a.Errors.Add("-memoryCheck requires an ordinary close-view Atlas 4v4 with no capture or revision override");
+            if (a.View == BenchmarkView.Mid && !a.TankCheck) a.Errors.Add("Mid requires Tank1000");
             if (a.ReportPath == null) a.Errors.Add("Missing -report");
-            if (a.AtlasScale == 0 && a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
+            if (a.AtlasScale == 0 && !a.TankCheck && a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
             return a;
         }
 

@@ -83,6 +83,7 @@ namespace RtsDemo.Presentation
                 }
             }
             report.StopStageCapture();
+            report.DisposeTankCounters();
             ReleaseRenderTarget();
             recorder?.Unbind();
             int exit = report.Write(args.ReportPath);
@@ -151,6 +152,13 @@ namespace RtsDemo.Presentation
             finally { group.RateManager = rate; }
         }
 
+        // 从帧末恢复到下一帧渲染前。把等待指令直接交给 Start，让它继续处理异常和画面复制。
+        public static IEnumerable<object> BeforeNextTankRender(Action transition)
+        {
+            yield return null;
+            transition();
+        }
+
         IEnumerator Run()
         {
             QualitySettings.vSyncCount = 0;
@@ -174,6 +182,16 @@ namespace RtsDemo.Presentation
             report.Revision = args.Revision ?? (File.Exists(revisionFile) ? File.ReadAllText(revisionFile).Trim() : "Unknown");
             var config = args.LaunchConfig();
             report.DescribeScenario(args,config);
+            if (args.TankCheck)
+            {
+                report.Mode = "TankDiagnostic";
+                if (!UnityEngine.Debug.isDebugBuild)
+                {
+                    report.Fail(BenchmarkStatus.InvalidArguments, "Tank1000 requires a development player");
+                    yield break;
+                }
+            }
+            if (args.MemoryCheck) report.Mode = "MemoryCheck";
             report.PanelEnabled = args.PanelEnabled;
             if (!report.DiagnosticsEnabled) report.UnavailableMetrics.Add("GPU time: diagnostics disabled");
             if (Screen.width != args.Width || Screen.height != args.Height)
@@ -206,9 +224,14 @@ namespace RtsDemo.Presentation
             report.ActualHeight = renderTarget ? renderTarget.height : Screen.height;
             report.AspectRatio = report.ActualWidth/(double)report.ActualHeight;
             Check(report.ActualWidth == args.Width && report.ActualHeight == args.Height, "Resolution mismatch");
-            if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
+            if (args.MemoryCheck)
+                report.MemoryCheckpoints.Add(MemoryCheckpoint.Read("Loaded", 0));
+            else if (report.DiagnosticsEnabled) report.Resources = new BenchmarkResources();
             try { bootstrap.LaunchMatch(config); }
             catch (DeploymentException e) { report.Fail(BenchmarkStatus.LoadNotReached,e.Message); yield break; }
+            var launched = bootstrap.CurrentConfig;
+            report.SelectedDaylight = launched.SelectedDaylight.ToString();
+            report.DaylightOverride = launched.DaylightOverride.ToString();
             report.Resources?.Initialized();
             hud.LockBenchmarkInput();
             if (args.Direct && args.SpawnUnits < args.TargetUnits)
@@ -219,6 +242,7 @@ namespace RtsDemo.Presentation
             zoom.InputBlocked = true;
             zoom.SetZoom(args.View == BenchmarkView.Full ? StrategicZoomMath.MinZoom : StrategicZoomMath.MaxZoom);
             var world = bootstrap.ActiveWorld;
+            if (args.TankCheck) report.ConfigureTankView(zoom, world.EntityManager);
             group = world.GetExistingSystemManaged<FixedStepSimulationSystemGroup>();
             recorder = world.GetOrCreateSystemManaged<ClashTickRecorderSystem>();
             recorder.Bind(bootstrap.ActiveMatch, Record);
@@ -229,6 +253,45 @@ namespace RtsDemo.Presentation
             var timer = Stopwatch.StartNew();
             var endFrame = new WaitForEndOfFrame();
             yield return endFrame;
+            if (args.MemoryCheck)
+            {
+                var points = report.MemoryCheckpoints;
+                // WindowRate holds tick zero until we manually advance. Match the rematch frame boundary.
+                yield return null;
+                yield return endFrame;
+                points.Add(MemoryCheckpoint.Read("Initialized", State.Tick));
+                // Keep the busiest observed close-view frame during sustained contact.
+                int peak = 0;
+                while (!State.Finished && timer.Elapsed.TotalSeconds < args.TimeoutSeconds)
+                {
+                    if (latest.LiveMobileUnits > peak && alpha > 0 && bravo > 0 && fire > 0 &&
+                        latest.Tick - Math.Min(alpha, Math.Min(bravo, fire)) < 150)
+                    {
+                        peak = latest.LiveMobileUnits;
+                        var sample = MemoryCheckpoint.Read("CloseCombat", latest.Tick, peak);
+                        if (points.Count == 2) points.Add(sample);
+                        else points[2] = sample;
+                    }
+                    Advance(false);
+                    yield return endFrame;
+                }
+                if (!State.Finished) { report.Fail(BenchmarkStatus.Timeout, "No settlement"); yield break; }
+                recorder.Unbind();
+                yield return endFrame;
+                points.Add(MemoryCheckpoint.Read("Settlement", State.Tick));
+                if (!bootstrap.TryRematch(bootstrap.ActiveMatch))
+                    throw new InvalidOperationException("Original match could not be restarted");
+                recorder.Bind(bootstrap.ActiveMatch, Record);
+                zoom.SetZoom(StrategicZoomMath.MaxZoom);
+                // Old presentation assets use deferred Destroy. Allow a complete render after release.
+                yield return null;
+                yield return endFrame;
+                if (State.Tick != points[1].Tick)
+                    throw new InvalidOperationException("Memory checkpoints at different simulation ticks");
+                points.Add(MemoryCheckpoint.Read("Rematch", State.Tick));
+                report.FinishMemoryCheck();
+                yield break;
+            }
             while (!Ready)
             {
                 if (State.Finished) { report.Fail(BenchmarkStatus.LoadNotReached, "Match ended before clash"); yield break; }
@@ -259,6 +322,7 @@ namespace RtsDemo.Presentation
                 yield return endFrame;
             }
             report.WarmupElapsedSeconds = timer.Elapsed.TotalSeconds;
+            if (args.TankCheck) report.FindTankBatchCounter();
             report.WindowStartTick = latest.Tick;
             report.LiveSeatsAtEntry = latest.LiveSeats;
             report.MobileFactionMaskAtEntry = latest.MobileFactionMask;
@@ -280,9 +344,18 @@ namespace RtsDemo.Presentation
             while (!State.Finished && previous < args.TimeoutSeconds &&
                 (args.EqualWork ? report.TickCount < report.RequestedTicks : previous < args.DurationSeconds))
             {
+                // 预热帧已经渲染，等首个正式帧开始后再打开计数器。
+                if (args.TankCheck && report.TankFrames == 0)
+                    foreach (var step in BeforeNextTankRender(report.StartTankCounters)) yield return step;
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
-                if (args.AtlasScale != 0) report.CaptureFrameTiming(report.FrameSamples.Count);
+                if (args.TankCheck && !report.CheckTankFrame(zoom, world.EntityManager)) yield break;
+                report.CaptureFrameTiming(report.FrameSamples.Count);
+                var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline
+                    as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+                report.RecordQuality(Time.frameCount, QualitySettings.GetQualityLevel(),
+                    pipeline != null ? pipeline.renderScale : -1,
+                    ScalableBufferManager.widthScaleFactor, ScalableBufferManager.heightScaleFactor);
                 report.RecordFrame(Time.frameCount, (now-previous)*1000, hud.LatestSnapshot.Performance.SimEcsMs);
                 previous = now;
                 if (report.PanelEnabled && now >= nextPanel)
@@ -311,6 +384,12 @@ namespace RtsDemo.Presentation
             if (args.Direct) report.ValidateScenario(args.Scenario);
             if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during sampling"); yield break; }
 
+            if (args.TankCheck)
+            {
+                // 等末帧样本提交，但不再渲染或复制一帧画面。
+                foreach (var step in BeforeNextTankRender(report.FinishTankCounters)) yield return step;
+                yield break;
+            }
             if (args.AtlasScale != 0) yield break;
 
             // The final measured frame has already been presented. All readbacks and writes follow.
@@ -391,7 +470,7 @@ namespace RtsDemo.Presentation
             renderTarget = null;
         }
 
-        void OnDestroy() { report.StopStageCapture(); ReleaseRenderTarget(); }
+        void OnDestroy() { report.DisposeTankCounters(); report.StopStageCapture(); ReleaseRenderTarget(); }
 
         void Check(bool ok,string reason) { if (!ok) report.Fail(BenchmarkStatus.RuntimeError, reason); }
     }

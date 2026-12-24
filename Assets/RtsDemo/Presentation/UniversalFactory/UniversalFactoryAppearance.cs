@@ -19,6 +19,7 @@ namespace RtsDemo.Presentation
         public Transform AirDeck, Slipway, DockLift, DockSpine;
         public Slide Rail, Trolley, Hoist;
         internal bool Retooling;
+        private bool finishApplied;
 
         public void SetConfiguration(FactoryModuleKind module, TechTier tier)
         {
@@ -34,8 +35,22 @@ namespace RtsDemo.Presentation
             if (part != null && part.gameObject.activeSelf != value) part.gameObject.SetActive(value);
         }
 
-        protected override void Articulate(UnitMotion motion) =>
+        protected override void Articulate(UnitMotion motion)
+        {
+            // 挂件与其他建筑共用材质。首次摆姿时也标记隐藏挂件，以便切换形态时沿用。
+            if (!finishApplied)
+            {
+                var block = new MaterialPropertyBlock();
+                foreach (var region in SeatRegions)
+                {
+                    region.GetPropertyBlock(block);
+                    block.SetFloat("_RtsFactory", 1);
+                    region.SetPropertyBlock(block);
+                }
+                finishApplied = true;
+            }
             PreviewCycle(Retooling ? .5f - .5f * Mathf.Cos(2 * Mathf.PI * motion.Time) : 0);
+        }
 
         internal override void SetPassage(Bounds? opening)
         {

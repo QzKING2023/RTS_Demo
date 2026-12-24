@@ -11,12 +11,155 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace RtsDemo.Tests
 {
     public class StrategicZoomAndTacticalIconTests
     {
+        [Test]
+        public void TankIconFollowsHullAtBothZoomThresholdsAndResetsOnFullMap()
+        {
+            var heading = Quaternion.Euler(0, 145, 0);
+            var camera = Quaternion.Euler(44, 0, 0);
+            Vector3 Icon(float pixels, bool fullMap = false) =>
+                StrategicZoomController.TankIconPose(pixels, fullMap, heading, camera, 28);
+
+            Assert.That(Icon(47, true), Is.EqualTo(Vector3.zero));
+            Assert.That(Icon(24), Is.EqualTo(Vector3.zero));
+            Assert.That(Icon(32).x, Is.InRange(-.99f, -.01f));
+            var outward = Icon(39);
+            var inward = Icon(47);
+            Assert.That(outward.y, Is.Negative);
+            Assert.That(inward.magnitude, Is.GreaterThan(outward.magnitude));
+            Assert.That(Vector3.Distance(outward.normalized, inward.normalized), Is.LessThan(.0001f));
+            var orbit = Quaternion.Euler(0, 60, 0);
+            var rotated = StrategicZoomController.TankIconPose(47, false, orbit * heading, orbit * camera, 28);
+            Assert.That(Vector3.Distance(inward, rotated), Is.LessThan(.0001f));
+            Assert.That(Icon(48), Is.EqualTo(Vector3.zero));
+
+            var first = StrategicZoomController.OutlineFor(UnitDetail.Lod2, 48, true);
+            var last = StrategicZoomController.OutlineFor(UnitDetail.Lod2, 40, true);
+            Assert.That(first.y, Is.GreaterThan(.94f));
+            Assert.That(last.y - first.y, Is.InRange(0f, .06f));
+            Assert.That(StrategicZoomController.OutlineFor(UnitDetail.Lod2, 60, true).y, Is.GreaterThan(.7f));
+            Assert.That(StrategicZoomController.OutlineFor(UnitDetail.Lod2, 48).y, Is.EqualTo(.55f));
+        }
+
+        [Test]
+        public void TankIconStaysInsideHitBoxAndClearsTierWhenTurningSideways()
+        {
+            var corners = TacticalIconMeshLibrary.GetOuterContour(TacticalIconShape.SurfaceHull, Faction.Atlas);
+            foreach (float pitch in new[] { 15f, 44f, 55f, 65f, 85f })
+            foreach (float pixels in new[] { 24.1f, 30f, 35f, 39f, 47f, 47.99f })
+            {
+                var camera = Quaternion.Euler(pitch, 0, 0);
+                Vector3 Pose(float yaw) => StrategicZoomController.TankIconPose(pixels, false,
+                    Quaternion.Euler(0, yaw, 0), camera, 28);
+                foreach (float side in new[] { -90f, 90f })
+                    Assert.That(Vector3.Distance(Pose(side - .01f), Pose(side + .01f)), Is.LessThan(.001f));
+                float maxX = 0, maxY = 0;
+                for (int yaw = 0; yaw < 180; yaw += 5)
+                {
+                    var m = Pose(yaw);
+                    float h = Mathf.Max(.8f * Mathf.Abs(m.y) + .48f * m.z, .6f * Mathf.Abs(m.y) + .68f * m.z);
+                    float drop = Mathf.Clamp(.679f - h, 0, .13f);
+                    foreach (var p in corners)
+                    {
+                        maxX = Mathf.Max(maxX, Mathf.Abs(-m.x * p.x + m.y * p.y));
+                        maxY = Mathf.Max(maxY, Mathf.Abs(m.y * p.x + m.z * p.y - drop));
+                    }
+                }
+                Assert.That(maxX, Is.LessThanOrEqualTo(.8f));
+                Assert.That(maxY, Is.LessThanOrEqualTo(.68f));
+            }
+        }
+
+        [Test]
+        public void OutlineAndSeatTintGrowTowardsOneExclusiveIcon()
+        {
+            var previous = UnitDetail.Lod0;
+            var last = Vector2.zero;
+            foreach (float pixels in new[] { 240f, 160f, 90f, 48f, 46f, 44f, 42f, 40f })
+            {
+                previous = StrategicZoomController.ChooseDetail(previous, pixels);
+                Assert.That(previous, Is.Not.EqualTo(UnitDetail.Symbol));
+                var style = StrategicZoomController.OutlineFor(previous, pixels);
+                Assert.That(style.x, Is.GreaterThan(last.x));
+                Assert.That(style.y, Is.InRange(last.y, 1f));
+                last = style;
+            }
+            previous = StrategicZoomController.ChooseDetail(previous, 39.9f);
+            foreach (float pixels in new[] { 39.9f, 40f, 44f, 47.9f })
+            {
+                previous = StrategicZoomController.ChooseDetail(previous, pixels);
+                Assert.That(previous, Is.EqualTo(UnitDetail.Symbol));
+                Assert.That(StrategicZoomController.OutlineFor(previous, pixels), Is.EqualTo(Vector2.zero));
+            }
+            Assert.That(StrategicZoomController.ChooseDetail(previous, 48f), Is.EqualTo(UnitDetail.Lod2));
+            var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/PC_Renderer.asset");
+            var feature = data.rendererFeatures.OfType<RenderObjects>()
+                .Single(f => f.settings.passTag == "Spectator Outline");
+            Assert.That(feature.isActive, Is.True);
+            CollectionAssert.AreEqual(new[] { "SpectatorOutline" }, feature.settings.filterSettings.PassNames);
+            Assert.That(feature.settings.Event, Is.EqualTo(RenderPassEvent.AfterRenderingOpaques));
+            var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/RtsDemo/Presentation/Linebacker/Atlas.mat");
+            int pass = mat.FindPass("SpectatorOutline");
+            Assert.That(pass, Is.GreaterThanOrEqualTo(0));
+            ShaderUtil.CompilePass(mat, pass, true);
+            Assert.That(ShaderUtil.ShaderHasError(mat.shader), Is.False);
+            Assert.That(ShaderUtil.IsPassCompiled(mat, pass), Is.True);
+        }
+
+        [Test]
+        public void SpectatorSunAndGradeSurviveSetupAndSameCameraComparison()
+        {
+            var previous = SceneManager.GetActiveScene();
+            var scene = SceneManager.GetSceneByPath(SpectatorSceneSetup.ScenePath);
+            bool opened = !scene.isLoaded;
+            if (opened) scene = EditorSceneManager.OpenScene(SpectatorSceneSetup.ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                SceneManager.SetActiveScene(scene);
+                var camera = SceneComponents<Camera>(scene).Single();
+                var key = SceneComponents<Light>(scene).Single();
+                var volume = SceneComponents<Volume>(scene).Single();
+                void Validate()
+                {
+                    Assert.That(GraphicsSettings.currentRenderPipeline, Is.InstanceOf<UniversalRenderPipelineAsset>());
+                    Assert.That(((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).supportsHDR, Is.True);
+                    Assert.That(RenderSettings.sun, Is.SameAs(key));
+                    Assert.That(key.isActiveAndEnabled && key.type == LightType.Directional && key.intensity > 0);
+                    Assert.That(camera.allowHDR && camera.orthographic);
+                    var data = camera.GetComponent<UniversalAdditionalCameraData>();
+                    Assert.That(data.renderPostProcessing && (data.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0);
+                    Assert.That(volume.isActiveAndEnabled && volume.isGlobal && volume.weight == 1);
+                    Assert.That(volume.sharedProfile.TryGet<Tonemapping>(out var tone));
+                    Assert.That(tone.active && tone.mode.overrideState && tone.mode.value == TonemappingMode.AgX);
+                }
+                Validate();
+                SpectatorSceneSetup.ConfigureDaylight(scene, camera);
+                Assert.That(SceneComponents<Volume>(scene).Single(), Is.SameAs(volume));
+                Assert.That(SceneComponents<Light>(scene).Single(), Is.SameAs(key));
+                var view = camera.worldToCameraMatrix;
+                foreach (var mode in new[] { TonemappingMode.ACES, TonemappingMode.Neutral, TonemappingMode.AgX })
+                {
+                    SpectatorGrade.Select(volume, mode);
+                    Assert.That(volume.profile.TryGet<Tonemapping>(out var tone));
+                    Assert.That(tone.mode.value, Is.EqualTo(mode));
+                    Assert.That(camera.worldToCameraMatrix, Is.EqualTo(view));
+                    Validate();
+                }
+            }
+            finally
+            {
+                SceneManager.SetActiveScene(previous);
+                if (opened) EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
         [TestCase(1f, 0f, true)]
         [TestCase(.6201f, 0f, true)]
         [TestCase(.62f, 0f, true)]

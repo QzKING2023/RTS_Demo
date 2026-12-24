@@ -18,6 +18,69 @@ namespace RtsDemo.Tests.EditMode
             Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/" + id).GetComponent<T>());
 
         [Test]
+        public void DestroyerSampleRestoresPaintAndLightsOnlyTheFiringMount()
+        {
+            var ship = Spawn<Vessel>(114);
+            try
+            {
+                ship.Place(Vector3.zero, 35);
+                var keel = ship.Keel.position;
+                var block = new MaterialPropertyBlock();
+                var shot = new UnitMotion { Battlefield = true };
+                shot.Additional.Add(new MountMotion { Fire = 1, AimDegrees = 45 });
+                shot.Additional.Add(default);
+                foreach (var sky in new[] { Daylight.Dawn, Daylight.Noon, Daylight.Afternoon, Daylight.Dusk, Daylight.Night })
+                for (byte seat = 0; seat < 8; ++seat)
+                foreach (bool silhouette in new[] { true, false })
+                {
+                    Phase2DestroyerSample.Apply(ship, UnitDetail.Lod0, 240, sky, seat, shot, silhouette);
+                    Assert.That(ship.Keel.position, Is.EqualTo(keel));
+                    foreach (var part in ship.SeatRegions)
+                    {
+                        part.GetPropertyBlock(block);
+                        Assert.That(block.GetVector("_SeatColor"), Is.EqualTo((Vector4)UnitSeatColor.FromSeat(seat).Value));
+                        Assert.That(block.GetFloat("_RtsCutterSilhouette"), Is.EqualTo(silhouette ? 1f : 0f));
+                        Assert.That(block.GetFloat("_RtsLampBoost"), Is.EqualTo(
+                            SpectatorDaylight.LampBoost(!silhouette && sky == Daylight.Night, false, 0)));
+                        Assert.That(part.shadowCastingMode, Is.EqualTo(silhouette ?
+                            UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On));
+                        if (silhouette) Assert.That(block.GetVector("_VisualParams"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                    }
+                }
+
+                Vector4 State(string name)
+                {
+                    ship.SeatRegions.Single(r => r.name == name).GetPropertyBlock(block);
+                    return block.GetVector("_RtsCutterState");
+                }
+                Assert.That(State("Barrel").z, Is.EqualTo(1f));
+                Assert.That(State("AAElev").z, Is.Zero);
+                Assert.That(State("Hull"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                shot.Additional[0] = default;
+                shot.Additional[1] = new MountMotion { Fire = 1 };
+                ship.Pose(shot);
+                Assert.That(State("Barrel").z, Is.Zero);
+                Assert.That(State("AAElev").z, Is.EqualTo(1f));
+                // 同样强度的反潜与受击连续出现时也要更新缓存。两者同时发生时保留舷侧。
+                for (uint number = 1; number <= 4; number++)
+                {
+                    ship.Pose(new UnitMotion { Battlefield = true, ShotNumber = number, Fire = 1 });
+                    float side = Mathf.Sign(ship.Muzzle(0, 0).localPosition.x);
+                    Assert.That(State("Hull"), Is.EqualTo(new Vector4(1, 0, 0, side)));
+                    Assert.That(State("AAElev"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                    ship.Pose(new UnitMotion { Battlefield = true, ShotNumber = number, Fire = 1, Hit = .5f });
+                    Assert.That(State("Hull"), Is.EqualTo(new Vector4(1, .5f, 0, side)));
+                }
+                ship.Pose(new UnitMotion { Battlefield = true, Hit = 1 });
+                Assert.That(State("Hull"), Is.EqualTo(new Vector4(1, 1, 0, 0)));
+                Assert.That(State("Barrel"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                ship.Pose(new UnitMotion { Battlefield = true });
+                Assert.That(State("Hull"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+            }
+            finally { Object.DestroyImmediate(ship.gameObject); }
+        }
+
+        [Test]
         public void ShipyardAndMatchesShareAllEightVessels()
         {
             ushort[] ids = { 114, 117, 142, 143, 144, 119, 104, 120 };

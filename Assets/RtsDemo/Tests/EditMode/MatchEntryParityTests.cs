@@ -112,6 +112,51 @@ namespace RtsDemo.Tests
     public class MatchEntryParityTests
     {
         [Test]
+        public void DaylightIsFixedAtLaunchAndNeverChangesTheTickDigest()
+        {
+            var draft = MatchLaunchConfig.CreateAtlasMatch(1, 73);
+            Assert.That(draft.SelectedDaylight, Is.EqualTo(Daylight.Dawn));
+            var key = new UnityEngine.GameObject("Daylight test");
+            try
+            {
+                var light = key.AddComponent<UnityEngine.Light>();
+                light.type = UnityEngine.LightType.Directional;
+                float original = light.intensity;
+                var strengths = new HashSet<float>();
+                foreach (var choice in new[] { Daylight.Dawn, Daylight.Noon, Daylight.Afternoon,
+                                               Daylight.Dusk, Daylight.Night })
+                {
+                    using (new SpectatorDaylight(light, choice)) strengths.Add(light.intensity);
+                    Assert.That(light.intensity, Is.EqualTo(original).Within(.001f));
+                }
+                Assert.That(strengths.Count, Is.EqualTo(5));
+                Assert.That(SpectatorDaylight.LampBoost(false, true, 1), Is.Zero);
+                var unit = SpectatorDaylight.LampBoost(true, false, 0);
+                var building = SpectatorDaylight.LampBoost(true, true, 0);
+                Assert.That(building, Is.GreaterThan(unit));
+                Assert.That(SpectatorDaylight.LampBoost(true, false, 1), Is.GreaterThan(building));
+
+                List<TickDigest> Run(Daylight choice)
+                {
+                    draft.DaylightOverride = choice;
+                    using var world = new SpectatorEntryFixture(draft);
+                    draft.DaylightOverride = Daylight.Dusk;
+                    Assert.That(world.CurrentConfig.SelectedDaylight, Is.EqualTo(choice));
+                    using var lighting = new SpectatorDaylight(light, world.CurrentConfig.SelectedDaylight);
+                    var trace = new List<TickDigest>();
+                    for (int i = 0; i < 16; ++i)
+                    {
+                        world.Step();
+                        trace.Add(TickDigest.Capture(world.Manager, world.Match));
+                    }
+                    return trace;
+                }
+                Assert.That(TickDigest.FirstDifference(Run(Daylight.Noon), Run(Daylight.Night)), Is.Null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(key); }
+        }
+
+        [Test]
         public void SettledSpectatorRestartsOriginalAtlasMatchInSameWorld()
         {
             var draft = MatchLaunchConfig.CreateAtlasMatch(1, 17);

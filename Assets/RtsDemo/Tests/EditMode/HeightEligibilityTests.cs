@@ -106,6 +106,71 @@ namespace RtsDemo.Tests
                 Is.EqualTo(game.Manager.GetComponentData<SimId>(game.Units[expected]).Value));
         }
 
+        [Test]
+        public void TankSightFollowsFixedStepsAndPausedSwitchesWithoutChangingSimulation()
+        {
+            using var visuals = new UnitVisualTestWorld();
+            static CombatTestWorld Battle() => new(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 175),
+                CombatTestWorld.Funded(4, 24, 6, 175, 111)
+            }, width: 32, height: 16);
+            using var control = Battle();
+            using var game = Battle();
+            var manager = game.Manager;
+            var tank = game.Units[2];
+            using var query = manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+            var catalog = query.GetSingleton<UnitCatalogSingleton>().Catalog;
+            Assert.That(catalog.Value.TryGetById(111, out var definition));
+            UnitPresentationSpawner.Attach(manager, tank, definition, visuals.MeshLibrary);
+            var links = manager.GetComponentData<UnitLayerLinks>(tank);
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            var layers = manager.World.CreateSystem(typeof(UnitVisualSystem));
+            var playback = new SpectatorPlaybackState();
+            void Check(int team, ObserverContact expected)
+            {
+                uint tick = game.State.Tick;
+                playback.ObserverTeamIndex = team;
+                playback.ApplyObserverIntel(manager);
+                Assert.That(SpectatorMotion.ContactAt(manager, tank, tick, team), Is.EqualTo(expected));
+                Assert.That(SpectatorMotion.ContactAt(manager, tank, tick + 1, team), Is.EqualTo(ObserverContact.Hidden));
+                Assert.That(SpectatorMotion.ContactAt(manager, tank, tick, team == 0 ? 1 : 0),
+                    Is.EqualTo(ObserverContact.Hidden));
+                layers.Update(manager.World.Unmanaged);
+                Assert.That(manager.GetComponentData<UnitVisualParams>(links.ChassisEntity).Value.x > .001f,
+                    Is.EqualTo(expected == ObserverContact.Identified));
+                Assert.That(manager.GetComponentData<UnitVisualParams>(links.RadarSquare).Value.x > .001f,
+                    Is.EqualTo(expected == ObserverContact.Anonymous));
+                Assert.That(game.State.Tick, Is.EqualTo(tick));
+                Assert.That(TickDigest.Capture(manager, game.Match).CsvRow(),
+                    Is.EqualTo(TickDigest.Capture(control.Manager, control.Match).CsvRow()));
+            }
+
+            playback.ObserverTeamIndex = 0;
+            playback.ApplyObserverIntel(manager);
+            foreach (var mask in new[] { IntelMask.Radar, IntelMask.None, IntelMask.Optical })
+            {
+                playback.IsPaused = false;
+                control.Step();
+                game.Step();
+                // Inject identical committed contacts to isolate presentation from sensor ranges.
+                var contacts = new TeamIntel { Team0 = new IntelEcho { Mask = mask, Position = new float2(30, 22) } };
+                control.Manager.SetComponentData(control.Units[2], contacts);
+                manager.SetComponentData(tank, contacts);
+                motion.Update();
+                var expected = mask == IntelMask.Radar ? ObserverContact.Anonymous :
+                    mask == IntelMask.None ? ObserverContact.Hidden : ObserverContact.Identified;
+                Assert.That(SpectatorMotion.ContactAt(manager, tank, game.State.Tick, 0), Is.EqualTo(expected));
+                Check(-1, ObserverContact.Identified);
+                Check(1, ObserverContact.Identified);
+                Check(0, expected);
+                playback.IsPaused = true;
+                Check(-1, ObserverContact.Identified);
+                Check(1, ObserverContact.Identified);
+                Check(0, expected);
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void IdentificationLossAndChangingTheViewDoNotChangeCommittedEvents(bool water)

@@ -24,6 +24,7 @@ namespace RtsDemo.Presentation
             public int ProcessId, Width, Height;
             public uint DraftSeed;
             public List<DuelMatchRecord> Matches = new();
+            public List<string> DaylightSelections = new();
             public List<Observation> Events = new();
         }
 
@@ -296,6 +297,7 @@ namespace RtsDemo.Presentation
         {
             match = new DuelMatchRecord(Manager, game.ActiveMatch, game.CurrentConfig);
             report.Matches.Add(match);
+            report.DaylightSelections.Add($"{game.CurrentConfig.DaylightOverride}/{game.CurrentConfig.SelectedDaylight}");
             lastProgress = Time.realtimeSinceStartupAsDouble;
         }
 

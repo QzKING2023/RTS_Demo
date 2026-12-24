@@ -47,7 +47,7 @@ Shader "RtsDemo/CoastSky"
                 // The skybox cube is centered at the transform, not the virtual eye.
                 // From tactical pitch upward the whole frame looks below the horizon.
                 if (UNITY_MATRIX_P._m33 > 0)
-                    return half4(lerp(_Peak, _Frame, UNITY_MATRIX_P._m33), 1);
+                    return half4(DaylightTint(lerp(_Peak, _Frame, UNITY_MATRIX_P._m33)), 1);
                 float3 ray = normalize(input.ray);
                 float h = ray.y;
                 half3 color = lerp(_Haze, _Sky, smoothstep(.01, .24, h));
@@ -57,7 +57,7 @@ Shader "RtsDemo/CoastSky"
                 float nearRidge = .012 + .095 * Ridge(u, 37) + .029 * Ridge(u, 87);
                 if (h < farRidge) color = lerp(_Peak, _Haze, .42);
                 if (h < nearRidge) color = lerp(_Peak, _Haze, .10 + .13 * step(0, ddx(nearRidge)));
-                return half4(lerp(color, _Peak, saturate(-h * 6)), 1);
+                return half4(DaylightTint(lerp(color, _Peak, saturate(-h * 6))), 1);
             }
             ENDHLSL
         }

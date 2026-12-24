@@ -1,11 +1,13 @@
 using System.Linq;
 using NUnit.Framework;
 using RtsDemo.Core;
+using RtsDemo.Editor;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -58,6 +60,217 @@ namespace RtsDemo.Tests.EditMode
                 economy.Dispose();
                 meshes.Dispose();
                 Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
+        public void FactorySampleRestoresLightingAndHoistAfterOpenGateSilhouette()
+        {
+            var instance = Object.Instantiate(Resources.Load<GameObject>("UnitAppearances/108"));
+            try
+            {
+                var factory = instance.GetComponent<UniversalFactoryAppearance>();
+                var block = new MaterialPropertyBlock();
+                var hit = new UnitMotion { Hit = 1, Battlefield = true };
+                factory.SetConfiguration(FactoryModuleKind.Land, TechTier.T1);
+                Phase2FactorySample.Apply(factory, UnitDetail.Lod0, 240, Daylight.Night, 0, hit,
+                    silhouette: true, openGate: true);
+                Assert.That(factory.Hoist.Part.localPosition.y, Is.GreaterThan(factory.Hoist.Rest.y));
+                foreach (var part in factory.SeatRegions)
+                {
+                    part.GetPropertyBlock(block);
+                    Assert.That(block.GetFloat("_RtsFactorySilhouette"), Is.EqualTo(1f));
+                    Assert.That(block.GetVector("_PassageMin").w,
+                        Is.EqualTo(part.transform == factory.Foundation ? 0f : 1f));
+                    Assert.That(block.GetVector("_VisualParams"), Is.EqualTo(new Vector4(1, 0, 0, 0)));
+                    Assert.That(block.GetFloat("_RtsLampBoost"), Is.Zero);
+                    Assert.That(part.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off));
+                }
+
+                factory.SetConfiguration(FactoryModuleKind.Naval, TechTier.T3);
+                foreach (var sky in new[] { Daylight.Dawn, Daylight.Noon, Daylight.Afternoon, Daylight.Dusk, Daylight.Night })
+                for (byte seat = 0; seat < 8; ++seat)
+                {
+                    Phase2FactorySample.Apply(factory, UnitDetail.Lod0, 240, sky, seat, hit);
+                    Assert.That(factory.Slipway.gameObject.activeSelf && factory.DockSpine.gameObject.activeSelf);
+                    Assert.That(factory.Gantry.gameObject.activeSelf, Is.False);
+                    Assert.That(factory.Hoist.Part.localPosition, Is.EqualTo(factory.Hoist.Rest));
+                    foreach (var part in factory.SeatRegions)
+                    {
+                        part.GetPropertyBlock(block);
+                        Assert.That(block.GetFloat("_RtsFactory"), Is.EqualTo(1f));
+                        Assert.That(block.GetFloat("_RtsFactorySilhouette"), Is.Zero);
+                        Assert.That(block.GetVector("_PassageMin").w, Is.Zero);
+                        Assert.That(block.GetVector("_SeatColor"), Is.EqualTo((Vector4)UnitSeatColor.FromSeat(seat).Value));
+                        Assert.That(block.GetFloat("_RtsLampBoost"),
+                            Is.EqualTo(SpectatorDaylight.LampBoost(sky == Daylight.Night, true, 1)));
+                        Assert.That(part.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(instance); }
+        }
+
+        [Test]
+        public void MidrangeTankUsesFourInstancedPartsAndDropsThemOnLostSight()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 175),
+                CombatTestWorld.Funded(4, 24, 6, 175, 111)
+            }, width: 32, height: 16);
+            using var view = new View(game, 1);
+            var tank = game.Units[2];
+            var manager = game.Manager;
+            view.Attach(tank);
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            motion.Update();
+            using var parts = manager.CreateEntityQuery(typeof(TankLightState), typeof(MaterialMeshInfo));
+            void Draw(float size)
+            {
+                StrategicZoomController.PublishDetail(manager, tank, size, true, false, true);
+                view.Draw();
+            }
+            Draw(128);
+            Assert.That(parts.CalculateEntityCount(), Is.EqualTo(4));
+            var model = view.Model(tank);
+            Assert.That(model.SeatRegions.All(r => r.forceRenderingOff && !r.HasPropertyBlock()), Is.True);
+            using (var entities = parts.ToEntityArray(Unity.Collections.Allocator.Temp))
+            {
+                foreach (var entity in entities)
+                {
+                    var mesh = manager.GetComponentData<MaterialMeshInfo>(entity);
+                    var array = manager.GetSharedComponent<RenderMeshArray>(entity);
+                    Assert.That(model.Details.Any(p => p.Simplified == array.GetMesh(mesh)));
+                    Assert.That(array.GetMaterial(mesh).renderQueue, Is.LessThan(2501));
+                    Assert.That(manager.GetComponentData<UnitSeatColor>(entity).Value, Is.EqualTo(UnitSeatColor.FromSeat(4).Value));
+                    Assert.That(manager.GetComponentData<TankLightState>(entity).Value.z, Is.EqualTo(1));
+                    var filter = manager.GetSharedComponent<Unity.Entities.Graphics.RenderFilterSettings>(entity);
+                    Assert.That(filter.ShadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
+                    Assert.That(filter.ReceiveShadows, Is.True);
+                }
+            }
+            var variant = new Material(model.SeatRegions[0].sharedMaterial);
+            try
+            {
+                variant.EnableKeyword("DOTS_INSTANCING_ON");
+                foreach (var name in new[] { "SpectatorBody", "ShadowCaster", "SpectatorOutline" })
+                {
+                    int pass = variant.FindPass(name);
+                    Assert.That(pass, Is.GreaterThanOrEqualTo(0));
+                    ShaderUtil.CompilePass(variant, pass, true);
+                    Assert.That(ShaderUtil.ShaderHasError(variant.shader), Is.False, name);
+                    Assert.That(ShaderUtil.IsPassCompiled(variant, pass), Is.True, name);
+                }
+            }
+            finally { Object.DestroyImmediate(variant); }
+            Draw(240);
+            Assert.That(parts.CalculateEntityCount(), Is.Zero);
+            Assert.That(model.SeatRegions.All(r => !r.forceRenderingOff));
+            Draw(128);
+            Assert.That(parts.CalculateEntityCount(), Is.EqualTo(4));
+            manager.SetComponentData(tank, new TeamIntel { Team0 = new IntelEcho { Mask = IntelMask.Radar } });
+            new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 0 }.ApplyObserverIntel(manager);
+            Assert.That(parts.CalculateEntityCount(), Is.Zero);
+            view.Draw();
+            Assert.That(view.Model(tank), Is.Null);
+        }
+
+        [Test]
+        public void MidrangeTankRebuildsAfterLastHostReleaseAndHidesOnLostSight()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 175),
+                CombatTestWorld.Funded(4, 24, 6, 175, 111, 111)
+            }, width: 32, height: 16);
+            using var view = new View(game, 1);
+            var manager = game.Manager;
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            using var allParts = manager.CreateEntityQuery(typeof(TankLightState));
+            using var visible = manager.CreateEntityQuery(typeof(TankLightState), typeof(MaterialMeshInfo));
+
+            RenderMeshArray AttachAtMidrange(Entity unit)
+            {
+                view.Attach(unit);
+                motion.Update();
+                StrategicZoomController.PublishDetail(manager, unit, 128, true, false, true);
+                view.Draw();
+                Assert.That(allParts.CalculateEntityCount(), Is.EqualTo(4));
+                Assert.That(visible.CalculateEntityCount(), Is.EqualTo(4));
+                Assert.That(view.Model(unit).SeatRegions.All(r => r.forceRenderingOff), Is.True);
+                using var entities = visible.ToEntityArray(Unity.Collections.Allocator.Temp);
+                return manager.GetSharedComponent<RenderMeshArray>(entities[0]);
+            }
+
+            var first = game.Units[2];
+            var old = AttachAtMidrange(first);
+            Assert.That(old.MaterialReferences, Is.Not.Null);
+            Assert.That(old.MeshReferences, Has.Length.EqualTo(4));
+            UnitPresentationSpawner.DestroyUnit(manager, first);
+            view.Draw();
+            Assert.That(allParts.CalculateEntityCount(), Is.Zero);
+
+            // 测试世界没有运行 Entities Graphics，手动执行它在主线程处理宿主释放的步骤。
+            var release = typeof(RenderMeshArray).GetMethod("ProcessPendingHostReleases",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(release, Is.Not.Null);
+            release.Invoke(null, null);
+            Assert.That(old.MaterialReferences, Is.Null);
+            Assert.That(old.MeshReferences, Is.Null);
+
+            var next = game.Units[3];
+            var rebuilt = AttachAtMidrange(next);
+            Assert.That(rebuilt.MaterialReferences, Is.Not.Empty);
+            Assert.That(rebuilt.MeshReferences, Has.Length.EqualTo(4));
+            manager.SetComponentData(next, new TeamIntel { Team0 = new IntelEcho { Mask = IntelMask.Radar } });
+            new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 0 }.ApplyObserverIntel(manager);
+            Assert.That(visible.CalculateEntityCount(), Is.Zero);
+            view.Draw();
+            Assert.That(visible.CalculateEntityCount(), Is.Zero);
+            Assert.That(view.Model(next), Is.Null);
+        }
+
+        [Test]
+        public void TankModelRequiresCurrentSightOnlyWithAnEnabledPublisher()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 4, 6, 175),
+                CombatTestWorld.Funded(4, 24, 6, 175, 111)
+            }, width: 32, height: 16);
+            using var view = new View(game, 1);
+            var tank = game.Units[2];
+            var manager = game.Manager;
+            view.Attach(tank);
+            view.Draw();
+            var state = game.State;
+            state.Tick++;
+            manager.SetComponentData(game.Match, state);
+            view.Draw();
+            Assert.That(view.Model(tank), Is.Not.Null, "无固定步系统时仍使用现有图层权限");
+
+            var appearance = manager.World.GetExistingSystemManaged<UnitAppearanceSystem>();
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            motion.Update();
+            view.Draw();
+            Assert.That(view.Model(tank), Is.Not.Null);
+            state.Tick++;
+            manager.SetComponentData(game.Match, state);
+            view.Draw();
+            Assert.That(view.Model(tank), Is.Null, "已有发布者但快照过期时应隐藏");
+            appearance.UseObserverSnapshot = false;
+            view.Draw();
+            Assert.That(view.Model(tank), Is.Not.Null);
+
+            appearance.UseObserverSnapshot = true;
+            var playback = new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 0 };
+            foreach (var mask in new[] { IntelMask.Radar, IntelMask.None, IntelMask.Optical })
+            {
+                manager.SetComponentData(tank, new TeamIntel { Team0 = new IntelEcho { Mask = mask } });
+                playback.ApplyObserverIntel(manager);
+                view.Draw();
+                Assert.That(view.Model(tank) != null, Is.EqualTo(mask == IntelMask.Optical));
             }
         }
 
@@ -662,6 +875,8 @@ namespace RtsDemo.Tests.EditMode
             float Passage()
             {
                 model.Foundation.GetComponent<Renderer>().GetPropertyBlock(block);
+                Assert.That(block.GetVector("_PassageMin").w, Is.Zero);
+                model.Upper.GetComponent<Renderer>().GetPropertyBlock(block);
                 return block.GetVector("_PassageMin").w;
             }
         }

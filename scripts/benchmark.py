@@ -85,13 +85,18 @@ class Case:
         return args
 
 
-MINUTES = {"smoke": 3, "regression": 12, "milestone": 30, "targeted": 15, "closeout": 10}
+COMBAT_6000 = "phase2-combat-6000"
+MINUTES = {"smoke": 3, "regression": 12, "milestone": 30, "targeted": 15, "closeout": 10,
+           COMBAT_6000: 15}
 
 
 def profile_cases(profile):
     def direct(scene, n=3600, **options):
         return Case(scene, target=n, duration=30, **options)
 
+    if profile == COMBAT_6000:
+        # Standard 1x wall-clock window. -speed would select equal work instead.
+        return [Case("Combat", target=6000, duration=60)]
     if profile == "smoke":
         return [Case("Normal4v4", duration=5), Case("Combat", target=3600, duration=10),
                 Case("Static", target=3600, duration=5, mode="Panel")]
@@ -210,6 +215,26 @@ def aggregate(case, samples, count):
                 build=first["build"])
 
 
+def frame_context(report):
+    """逐次列示观测值，不把缺失字段或旧版报告当作零次降级。"""
+    frames = report.get("Frames") or {}
+    share = frames.get("LongFrameTimePercent", -1)
+    long_frames = (f"{frames['LongFrameCount']} 次，占时 {share:.2f}%"
+                   if share >= 0 and "LongFrameCount" in frames else "不可用")
+    changes = report.get("RenderQualityChanges") or []
+    quality = "不可用"
+    if changes:
+        first = changes[0]
+        scales = [c["RenderScale"] for c in changes]
+        scale = (f"{min(scales):.3f}～{max(scales):.3f}" if min(scales) > 0 else "不可用")
+        quality = (f"初始档位 {first['QualityLevel']}，内部比例 {scale}，"
+                   f"降低 {sum(bool(c['Reduced']) for c in changes)} 次")
+    gpu = report.get("GpuFrame") or {}
+    timing = (f"P95 {gpu['P95Ms']:.3f} ms（{gpu['Count']} 帧）"
+              if gpu.get("Count", 0) > 0 and gpu.get("P95Ms", 0) > 0 else "不可用")
+    return f"超过 100 ms 的帧 {long_frames}，画质 {quality}，整帧 GPU {timing}"
+
+
 def batch_metrics(case, report, code, meta):
     games = report["Records"]
     if code or len(games) != 3 or [g["LaunchSeed"] for g in games] != list(range(case.seed, case.seed + 3)):
@@ -294,7 +319,7 @@ def read(case, directory, code, meta=None, *, historical=False):
                                "SeatFactions", "DomainWeights")]
         host += [unit, r["WindowStartTick"] if case.speed else None]
         return dict(status="Valid", values=values, revision=r["Revision"], build=r["BuildGuid"], loadSource=source,
-                    host=host, reason=", ".join(r["FailureReasons"]))
+                    host=host, frameContext=frame_context(r), reason=", ".join(r["FailureReasons"]))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as error:
         return dict(status="Invalid", reason=str(error))
 
@@ -359,6 +384,8 @@ def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
         for i, sample in enumerate(samples, 1):
             path = sample.get("path", f"{case.key}/{i}/report.json")
             links.append(f"[{i}]({path})")
+            if sample.get("frameContext"):
+                details.append(f"{i} {sample['frameContext']}")
             if sample["status"] != "Valid" or sample.get("reason"):
                 details.append(f'{i} {sample["status"]} {sample.get("reason", "")}')
         if case.mode != "Timing" and values:
@@ -520,6 +547,10 @@ def run_profile(args, parser):
     import hashlib
     import re
     level = args.profile or "regression"
+    if level == COMBAT_6000 and (args.repeat or args.archive or not args.out):
+        parser.error("阶段 2 的 6,000 单位一倍速交火须指定独立 --out，不支持重复运行或导入旧样本。")
+    if level == COMBAT_6000 and args.out.exists() and not args.report_only:
+        parser.error("输出目录已存在，只能用 --report-only 读取已有证据。")
     minutes = args.budget_minutes if args.budget_minutes is not None else MINUTES[level]
     cap = 15 if level == "closeout" else MINUTES[level]
     if not 0 < minutes <= cap:
@@ -732,6 +763,7 @@ def player_ledger(raw, size, preset):
         if timing and timing["Count"] > 0:
             result[name] = dict(timing, MeanFramePercent=100 * timing["MeanMs"] / (1000 * wall / len(frames)))
     result["CpuFrameSource"] = raw.get("CpuFrameSource")
+    result["FrameContext"] = frame_context(raw)
     result.update(Load=load, ByTime=ranked(metrics, wall))
     return result
 
@@ -819,6 +851,7 @@ def dual_report(out):
             data["Commit"] = receipt["revision"]
             ledger["Player" if size > 2 else "Headless"].append(data)
             if size > 2:
+                lines.append(data["FrameContext"])
                 lines.append(f"第 {data['WindowStartTick']} 至 {data['WindowEndTick']} 刻，"
                              f"实测 {data['SimulationSpeed']:.3f} 倍速，达成率 {data['TargetAttainmentPercent']:.2f}%。"
                              f"持续双向交火{'成立' if data['TwoSidedCombatSustained'] else '未达标'}。")
@@ -944,7 +977,7 @@ def main():
     import re
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level", nargs="?", choices=["smoke", "full"])
-    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation", DUAL))
+    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation", "phase2-memory", "phase2-tank", DUAL))
     parser.add_argument("--player", "-player", type=Path)
     parser.add_argument("--seed", type=int, choices=(17, 42, 73, 123, 2026))
     parser.add_argument("--budget-minutes", type=float)
@@ -960,13 +993,22 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if args.profile in ("phase2-memory", "phase2-tank"):
+        if args.profile == "phase2-tank":
+            import phase2_tank as profile
+        else:
+            import phase2_memory as profile
+        try:
+            return profile.run(args)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
     if args.profile == DUAL:
         try:
             return run_dual(args, parser)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             parser.error(str(exc))
     if args.player or args.seed == 17:
-        parser.error("--player 和种子 17 仅用于双账本。")
+        parser.error("此配置不接受 --player 或种子 17。")
     if args.profile == "canal-validation":
         import canal_validation
         try:

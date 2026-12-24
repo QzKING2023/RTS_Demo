@@ -71,6 +71,14 @@ namespace RtsDemo.Core
 
     public static class Palette
     {
+        // 天光倍率保留浮点精度，午后的红色分量超过 1，不能转成 Color32。
+        public static readonly Color DawnTint = new Color(.94f, .79f, .73f);
+        public static readonly Color NoonTint = Color.white;
+        public static readonly Color AfternoonTint = new Color(1.04f, .91f, .78f);
+        public static readonly Color DuskTint = new Color(.86f, .56f, .54f);
+        public static readonly Color NightTint = new Color(.25f, .38f, .62f);
+        public static readonly Color NightAmbient = new Color(.19f, .26f, .41f);
+
         public static float4 ToFloat4(Color32 c) => new float4(c.r, c.g, c.b, c.a) / 255f;
 
         public static Color32 GetColor(PaletteToken token) => token switch

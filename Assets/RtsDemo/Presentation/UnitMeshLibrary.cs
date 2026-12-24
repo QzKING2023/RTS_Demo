@@ -47,6 +47,7 @@ namespace RtsDemo.Presentation
         public const int MaterialIndex = 0;
 
         private readonly Mesh[] meshes = new Mesh[MeshCount];
+        private bool disposed;
         public RenderMeshArray RenderMeshes { get; }
 
         public UnitMeshLibrary(Material material)
@@ -87,6 +88,8 @@ namespace RtsDemo.Presentation
             meshes[LightVehicleShadow] = BuildTreadShadow(.851f, .92f);
             meshes[StructureShadow] = BuildStructureShadow();
             RenderMeshes = new RenderMeshArray(new[] { material }, meshes);
+            // 所有单位图层销毁后，网格库仍要为后续单位和残骸提供同一份宿主。
+            RenderMeshes.Retain();
         }
 
         public static int GetShadowIndex(Faction faction) => (int)faction;
@@ -142,6 +145,9 @@ namespace RtsDemo.Presentation
 
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
+            RenderMeshes.Release();
             for (int i = 0; i < meshes.Length; i++)
             {
                 if (Application.isPlaying)

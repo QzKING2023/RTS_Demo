@@ -27,6 +27,7 @@ namespace RtsDemo.Presentation
     public sealed partial class StrategicZoomController
     {
         private readonly Dictionary<Entity, SpectatorProjection> projections = new();
+        internal bool UseDynamicShadows { get; set; }
         public IReadOnlyDictionary<Entity, SpectatorProjection> Projections => projections;
 
         private void ProjectUnits()
@@ -42,6 +43,8 @@ namespace RtsDemo.Presentation
             var terrain = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
             var display = displays.GetSingleton<SpectatorDisplay>();
             var appearances = publishedWorld.GetExistingSystemManaged<UnitAppearanceSystem>();
+            var cameraRotation = spectatorCamera.transform.rotation;
+            bool fullMap = CurrentView == SpectatorView.FullMap;
             bool legacyIcons = !display.CleanView && StrategicZoomMath.ComputeWeights(zoomPercent).TacticalIconAlpha > .001f;
             bool aids = !display.CleanView && !display.HideHeight && zoomPercent <= StrategicZoomMath.BlendStartZoom;
             using var query = manager.CreateEntityQuery(typeof(UnitLayerLinks), typeof(SimId), ComponentType.Exclude<EmbarkedState>());
@@ -88,17 +91,17 @@ namespace RtsDemo.Presentation
                     ModelPixels = Mathf.Max(model.width, model.height)
                 };
                 bool icons = legacyIcons;
-                if (prefab != null && prefab.HasDetails)
+                if (prefab != null)
                 {
-                    var samples = manager.GetComponentData<UnitPoseSamples>(unit);
-                    item.Detail = CurrentView == SpectatorView.FullMap ? UnitDetail.Symbol :
-                        ChooseDetail(samples.Detail, item.ModelPixels);
-                    if (samples.Detail != item.Detail)
-                    {
-                        samples.Detail = item.Detail;
-                        manager.SetComponentData(unit, samples);
-                    }
-                    icons = !display.CleanView && item.Detail == UnitDetail.Symbol;
+                    bool detailed = prefab.HasDetails;
+                    bool tank = prefab is LinebackerAppearance;
+                    var hull = detailed && tank
+                        ? TankIconPose(item.ModelPixels, fullMap, frame.Rotation, cameraRotation,
+                            iconHeightPixels) : Vector3.zero;
+                    item.Detail = PublishDetail(manager, unit, item.ModelPixels, detailed,
+                        fullMap, UseDynamicShadows, hull, tank);
+                    if (detailed)
+                        icons = !display.CleanView && item.Detail == UnitDetail.Symbol;
                 }
                 var icon = manager.GetComponentData<RenderBounds>(links.IconEntity).Value;
                 float px = iconHeightPixels / TacticalIconMeshLibrary.NominalHeight;
@@ -122,14 +125,71 @@ namespace RtsDemo.Presentation
             }
         }
 
+        public static UnitDetail PublishDetail(EntityManager manager, Entity unit, float pixels,
+            bool detailed, bool fullMap, bool dynamicShadows, Vector3 hull = default, bool tank = false)
+        {
+            var samples = manager.GetComponentData<UnitPoseSamples>(unit);
+            var detail = !detailed ? UnitDetail.Legacy :
+                fullMap ? UnitDetail.Symbol : ChooseDetail(samples.Detail, pixels);
+            bool cast = dynamicShadows && detail != UnitDetail.Symbol && SpectatorShadows.Cast(true, fullMap, pixels);
+            var outline = OutlineFor(detail, pixels, tank);
+            if (detail != UnitDetail.Symbol || fullMap) hull = default;
+            if (samples.Detail != detail || samples.CastShadow != cast ||
+                !samples.IconPose.Equals((Unity.Mathematics.float3)hull) ||
+                samples.Outline.x != outline.x || samples.Outline.y != outline.y)
+            {
+                samples.IconPose = hull;
+                samples.Outline = outline;
+                samples.CastShadow = cast;
+                samples.Detail = detail;
+                manager.SetComponentData(unit, samples);
+            }
+            return detail;
+        }
+
         // Crossing several thresholds in one frame is legal. The last displayed
         // level owns its overlap band until identification continuity is lost.
-        private static UnitDetail ChooseDetail(UnitDetail previous, float pixels)
+        public static UnitDetail ChooseDetail(UnitDetail previous, float pixels)
         {
             if (pixels >= (previous == UnitDetail.Lod0 ? 180 : 210)) return UnitDetail.Lod0;
             if (pixels >= (previous is UnitDetail.Lod0 or UnitDetail.Lod1 ? 90 : 106)) return UnitDetail.Lod1;
             if (pixels >= (previous == UnitDetail.Symbol ? 48 : 40)) return UnitDetail.Lod2;
             return UnitDetail.Symbol;
+        }
+
+        // 沿车身纵轴伸长八边形。方向外积对前后反向给出同一矩阵，横向行驶时也连续。
+        // 三个分量存对称矩阵的 -xx、xy、yy，首项为负时才启用图标变形。
+        public static Vector3 TankIconPose(float pixels, bool fullMap, Quaternion rotation,
+            Quaternion cameraRotation, float iconHeight)
+        {
+            if (fullMap || pixels <= 24 || pixels >= 48) return default;
+            float weight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(24, 39, pixels));
+            var right = cameraRotation * Vector3.right;
+            float x = Vector3.Dot(right, rotation * Vector3.forward);
+            float y = Vector3.Dot(right, rotation * Vector3.right);
+            float pitch = Mathf.Clamp(Mathf.Abs((cameraRotation * Vector3.forward).y), .55f, .85f);
+            // 原包围盒包含炮管回转空间。临界处车体实际宽度约为投影长边的四成。
+            float scale = Mathf.Clamp(.48f * pixels / iconHeight, .67f, .82f);
+            float xx = scale * (.8f + .47f * x * x);
+            float xy = scale * .47f * x * y * Mathf.Sqrt(pitch);
+            float yy = scale * (.8f + .47f * y * y) * pitch;
+            // 取八边形两组对称角点的最大投影。先整体缩放到原点击框内，再从原形线性过渡。
+            float cross = Mathf.Abs(xy);
+            float width = Mathf.Max(.8f * xx + .48f * cross, .6f * xx + .68f * cross);
+            float height = Mathf.Max(.8f * cross + .48f * yy, .6f * cross + .68f * yy);
+            float fit = Mathf.Min(1, Mathf.Min(.799f / width, .679f / height));
+            return Vector3.Lerp(new Vector3(-1, 0, 1), new Vector3(-xx, xy, yy) * fit, weight);
+        }
+
+        // The last few model pixels converge towards the icon's flat seat paint.
+        // The existing hysteresis still gives either the icon or the mesh sole ownership.
+        public static Vector2 OutlineFor(UnitDetail detail, float pixels, bool tank = false)
+        {
+            if (detail == UnitDetail.Symbol || pixels < 40) return Vector2.zero;
+            float far = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(210, 60, pixels));
+            // 两个方向共用同一条曲线，拉近第一次出现模型时也已接近席位色。
+            float handoff = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(tank ? 84 : 48, 40, pixels));
+            return new Vector2(.25f + .95f * far + .25f * handoff, .55f * far + .45f * handoff);
         }
 
         private Rect ProjectBounds(Bounds bounds, Matrix4x4 transformMatrix)
