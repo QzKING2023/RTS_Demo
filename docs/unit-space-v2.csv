@@ -16,7 +16,7 @@ UnitId,DisplayName,Domain,Band,ChassisRadius,BodyHeight,ClearanceAbove,Clearance
 119,Ironclad,SeaSurface,SeaSurface,2.3,2.8,0,0,None
 120,Undertow,Submerged,Deep,1.1,0.8,0.1,0.2,None
 121,Osprey,Air,HighAir,0.9,0.9,0.1,0.2,None
-122,Colossus,Land,Ground,4,8,0,0,None
+122,Colossus,Land,Ground,4,5.72,0,0,None
 123,Lobber,Land,Ground,0.65,1.3,0,0,None
 124,Skipper,Land,Ground,0.55,1.2,0,0,None
 125,Vanguard,Land,Ground,1.15,2.2,0,0,None

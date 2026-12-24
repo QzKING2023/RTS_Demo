@@ -24,6 +24,17 @@ namespace RtsDemo.AI
             float size = c.Map.Value.CellSize;
             float range = worker.Definition.Economy.WorkRange;
             float clearance = math.max(size, siteRadius + worker.Definition.ChassisRadius);
+            if (c.Map.Value.HeightField.IsCreated)
+            {
+                bool Available(int2 cell)
+                {
+                    var point = c.Center(cell);
+                    float distance = math.distancesq(target, point);
+                    return distance <= range * range && distance >= clearance * clearance &&
+                        c.Free(worker.Definition, point, ignoreActor: worker.Id);
+                }
+                return c.Routes.TryNearest(c, worker, Available, out stance);
+            }
             int radius = (int)math.ceil(range / size);
             float best = float.PositiveInfinity;
             for (int y = -radius; y <= radius; y++)

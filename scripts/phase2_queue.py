@@ -67,10 +67,17 @@ def dependencies_met(i, task, passed, settled, allow_archive):
     return "prepare" in passed and not missing
 
 
-def inspect():
+def inspect(milestone_base=None):
     queue = read(DOCS / "phase2-queue.json")
     ledger = (DOCS / "phase2-progress.md").read_text(encoding="utf8")
-    require(git("branch", "--show-current") == queue["branch"], "请在阶段 2 父分支核对")
+    branch = git("branch", "--show-current")
+    if milestone_base is None:
+        require(branch == queue["branch"], "请在阶段 2 父分支核对")
+    else:
+        require(re.fullmatch(re.escape(queue["branch"]) + r"-m[2-5]", branch)
+                and re.fullmatch("[0-9a-f]{40}", milestone_base)
+                and git("merge-base", "HEAD", "refs/heads/" + queue["branch"]) == milestone_base,
+                "里程碑分支或与阶段父分支的分叉点不符")
     git("merge-base", "--is-ancestor", queue["base"], "HEAD")
     tasks = {t["id"]: t for t in queue["tasks"]}
     require(len(tasks) == len(queue["tasks"]), "任务重复")
@@ -160,7 +167,8 @@ def review(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--milestone-base", help="仅供里程碑负责人核对已验收的完整分叉提交")
     args = parser.parse_args()
-    inspect()
+    inspect(args.milestone_base)
     if args.report:
         review(read(args.report))

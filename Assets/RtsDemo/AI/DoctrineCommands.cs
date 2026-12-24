@@ -46,11 +46,17 @@ namespace RtsDemo.AI
         {
             if (!CanAssign(actor)) return false;
             var previous=c.Manager.GetComponentData<LandOrder>(actor.Entity);
+            bool diver = actor.Definition.Identity.UnitId is 104 or 120 && c.Map.Value.HeightField.IsCreated;
+            var requested = goal;
+            var point = destination ?? c.Center(goal);
+            if (diver && c.Routes.RejectedDive(actor, requested, point)) return false;
             bool route = actor.Definition.Combat.MoveSpeed > 0 && actor.Definition.Identity.Domain != CombatDomain.Air;
             bool reassigned = false;
+            bool update = false;
+            MoveProgress progress = default;
             if (route || !c.Large)
             {
-                c.Movement.TryGetValue(actor.Id,out var progress);
+                c.Movement.TryGetValue(actor.Id,out progress);
                 // An optical confirmation can change scouting to assault at the same cell.
                 reassigned = !c.Large && progress.Objective != objective;
                 if (reassigned) progress.Objective = objective;
@@ -61,9 +67,8 @@ namespace RtsDemo.AI
                     progress.Detour=blocked || progress.Detour && !math.all(c.Cell(actor.Pose.Position)==goal);
                     progress.Position=actor.Pose.Position;
                     progress.Tick=c.Tick;
-                    c.Movement[actor.Id]=progress;
+                    update = true;
                 }
-                else if (reassigned) c.Movement[actor.Id] = progress;
                 if (route && !math.all(goal == c.Cell(actor.Pose.Position)) && (progress.Detour || LeavingFactory(actor, goal) ||
                     c.AtlasOpening.IsSupported() && AtlasBuilding.IsEngineer(actor.Definition.Identity.UnitId) &&
                     objective is AiObjectiveKind.Scout or AiObjectiveKind.Contest))
@@ -71,6 +76,10 @@ namespace RtsDemo.AI
                     var waypoint=DoctrinePlanning.Waypoint(c,actor,goal);
                     if(!math.all(waypoint==goal))
                     {
+                        // 不能用可达的临时点掩盖原目标无路可走。最终落笔前再校验改写后的命令。
+                        if (diver && !c.Routes.CanSail(c, actor,
+                            new LandOrder { HasGoal = true, GoalCell = goal, HasDestination = destination.HasValue,
+                                Destination = destination.GetValueOrDefault() })) return false;
                         goal=waypoint;
                         destination=c.Center(waypoint);
                     }
@@ -79,13 +88,24 @@ namespace RtsDemo.AI
             bool unchanged = previous.HasGoal && math.all(previous.GoalCell == goal) &&
                 previous.HasDestination == destination.HasValue && (!destination.HasValue || math.all(previous.Destination == destination.Value)) &&
                 previous.FocusVisibleCore == visibleCore.HasValue && (!visibleCore.HasValue || math.all(previous.CorePosition == visibleCore.Value));
-            if (unchanged && !reassigned) return false;
-            if (!unchanged) c.Manager.SetComponentData(actor.Entity, new LandOrder
+            if (!unchanged)
             {
-                HasGoal = true, GoalCell = goal, HasDestination = destination.HasValue,
-                Destination = destination.GetValueOrDefault(), FocusVisibleCore = visibleCore.HasValue,
-                CorePosition = visibleCore.GetValueOrDefault()
-            });
+                var order = new LandOrder
+                {
+                    HasGoal = true, GoalCell = goal, HasDestination = destination.HasValue,
+                    Destination = destination.GetValueOrDefault(), FocusVisibleCore = visibleCore.HasValue,
+                    CorePosition = visibleCore.GetValueOrDefault()
+                };
+                if (diver && !c.Routes.CanSail(c, actor, order))
+                {
+                    // 临时绕行点受阻也要跳过本次原目标，否则下一轮会再次展开同一片水域。
+                    c.Routes.RejectDive(actor, requested, point);
+                    return false;
+                }
+                c.Manager.SetComponentData(actor.Entity, order);
+            }
+            if (update || reassigned) c.Movement[actor.Id] = progress;
+            if (unchanged && !reassigned) return false;
             Emit(AiEventKind.ObjectiveAssigned, actor.Id, pos: c.Center(goal), objective: objective);
             return !unchanged;
         }

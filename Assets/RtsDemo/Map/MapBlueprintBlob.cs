@@ -20,6 +20,7 @@ namespace RtsDemo.Map
         public BlobArray<int2> MassDeposits;
 
         public BlobArray<SpawnRegion> PossibleStarts;
+        public TerrainHeightField HeightField;
 
         public static BlobAssetReference<MapBlueprintBlob> Create(MapBlueprint map, Allocator allocator)
         {
@@ -41,6 +42,8 @@ namespace RtsDemo.Map
                 cells[i] = map.Cells[i];
             for (int i = 0; i < deposits.Length; i++)
                 deposits[i] = unique[i];
+            if (map.BakeHeightField)
+                TerrainHeightField.Bake(map, ref root.HeightField, builder);
             return builder.CreateBlobAssetReference<MapBlueprintBlob>(allocator);
         }
     }

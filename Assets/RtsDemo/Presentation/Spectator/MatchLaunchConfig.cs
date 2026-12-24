@@ -18,6 +18,10 @@ namespace RtsDemo.Presentation
 
     public readonly struct MapPresetSpec
     {
+        internal static AtlasReleaseStamp ReleaseFor(MapPreset preset, bool continuous) =>
+            preset == MapPreset.CrossfireCanal && continuous
+                ? AtlasFormalRelease.ContinuousCanal : AtlasFormalRelease.Current;
+
         public readonly int2 Size;
         public readonly MapSymmetry Symmetry;
         public readonly uint SeedSalt;

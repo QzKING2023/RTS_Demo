@@ -20,6 +20,7 @@ namespace RtsDemo.Presentation
         public float Time, Speed, Travel, Turn, AimDegrees, Fire, Hit, Death;
         public Vector3 GroundNormal;
         public bool Battlefield, Tracking, Missile, Working, Offline, RadarPaused, TransportPose, ShieldActive;
+        public bool ColossusMountsIndependent;
         public float Deployment, TurnRadians;
         public float BayRoof, BayDoor, BayTrolley, BayTool;
         public float BayShutter, BayTransfer, BayLower, TransportLanding;

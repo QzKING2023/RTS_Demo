@@ -84,22 +84,29 @@ namespace RtsDemo.Tests
             Assert.That(rounds, Is.EqualTo(3));
         }
 
-        internal static CombatTestWorld ColossusCoast()
+        internal static CombatTestWorld ColossusCoast(float shallows = -3, ushort walker = 122, ushort target = 129,
+            bool radarOnly = false)
         {
             var cells = new MapCell[28 * 24];
             for (int z = 0; z < 24; z++)
             for (int x = 0; x < 28; x++)
                 cells[z * 28 + x] = new MapCell(z >= 8 || x < 13 ? ElevationTier.Plains :
                     x < 18 ? ElevationTier.Shallows : ElevationTier.Seabed);
-            var map = new MapBlueprint(new int2(28, 24), 4, MapElevations.Default, MapSymmetry.MirrorX,
+            var map = new MapBlueprint(new int2(28, 24), 4,
+                new MapElevations(-11, shallows, 3, 4, 6), MapSymmetry.MirrorX,
                 cells, System.Array.Empty<int2>());
             var world = new CombatTestWorld(map, new MatchSetup { Seats = new[]
             {
-                CombatTestWorld.Funded(0, 2, 2, 175, 122),
-                CombatTestWorld.Funded(4, 23, 19, 175, 129)
+                CombatTestWorld.Funded(0, 2, 2, 175, walker),
+                CombatTestWorld.Funded(4, 23, 19, 175, target)
             } }, unit =>
             {
-                if (unit.UnitId == 129) unit.Combat.MoveSpeed = 0;
+                if (unit.UnitId == 129 || radarOnly && unit.UnitId == target) unit.Combat.MoveSpeed = 0;
+                if (radarOnly && unit.UnitId == 122)
+                {
+                    unit.Combat.OpticalRange = 0;
+                    unit.Combat.RadarRange = 32;
+                }
             });
             var seats = world.Manager.AddBuffer<AiControlledSeat>(world.Match);
             seats.Add(new AiControlledSeat { SeatIndex = 0 });
@@ -108,7 +115,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void ColossusStowsAllSixGunsBeforeSubmergingAndFiresAgainOnLand()
+        public void ColossusIsFullySubmergedInSixMetresAndFiresAgainOnLand()
         {
             using var world = ColossusCoast();
             var unit = world.Units[1];
@@ -119,7 +126,11 @@ namespace RtsDemo.Tests
             pose.HeadingRadians = math.PI;
             world.Manager.SetComponentData(unit, pose);
 
-            Check(62, CombatDomain.Land, HeightBand.Ground, false);
+            Assert.That(def.Space.BodyHeight, Is.EqualTo(5.72f));
+            var shallow = UnitPlacement.At(ref world.Map, def, new float2(62, 22));
+            Assert.That(shallow.BottomY, Is.EqualTo(-3).Within(.0001f));
+            Assert.That(shallow.TopY, Is.EqualTo(world.Map.WaterY - .28f).Within(.0001f));
+            Check(62, CombatDomain.Submerged, HeightBand.Shallow, false);
             Check(82, CombatDomain.Submerged, HeightBand.Shallow, false);
             Check(42, CombatDomain.Land, HeightBand.Ground, true);
 
@@ -141,6 +152,194 @@ namespace RtsDemo.Tests
                 foreach (var mount in state.Additional)
                     Assert.That(mount.ShotCount, Is.EqualTo(fires ? 1 : 0));
             }
+        }
+
+        [Test]
+        public void SubmergedColossusAdvancesWithoutLockingOrTurningAnyMount()
+        {
+            using var world = ColossusCoast();
+            var manager = world.Manager;
+            var unit = world.Units[1];
+            // 让巨像自主追击。友方核心提供目视，敌方核心固定在同一片浅滩上方，
+            // 排除岸壁挡弹或无路可走造成的假阳性。
+            manager.GetBuffer<AiControlledSeat>(world.Match).RemoveAt(0);
+            world.Place(world.Units[0], 46, 6);
+            world.Place(unit, 62, 22);
+            world.Place(world.Units[2], 62, 6);
+            world.Place(world.Units[3], 62, 14);
+            manager.SetComponentData(unit, new LandOrder { FocusVisibleCore = true, CorePosition = world.Pose(2).Position });
+            manager.SetComponentData(unit, new UnitTurretYaw { WorldYawRadians = .5f });
+            var initial = new WeaponState { TargetId = 3 };
+            for (int i = 0; i < 5; i++)
+                initial.Additional.Add(new WeaponMount { TargetId = 3, WorldYawRadians = .5f });
+            manager.SetComponentData(unit, initial);
+            world.Step();
+            var contact = manager.GetComponentData<TeamIntel>(world.Units[2]).Team0;
+            Assert.That(contact.Mask & IntelMask.Optical, Is.EqualTo(IntelMask.Optical));
+            Assert.That(world.Pose(1).Position.y, Is.LessThan(22f));
+            var weapons = manager.GetComponentData<WeaponState>(unit);
+            Assert.That(weapons.TargetId, Is.Zero);
+            Assert.That(weapons.ShotCount, Is.Zero);
+            Assert.That(manager.GetComponentData<UnitTurretYaw>(unit).WorldYawRadians, Is.EqualTo(.5f));
+            Assert.That(weapons.Additional.Length, Is.EqualTo(5));
+            foreach (var mount in weapons.Additional)
+            {
+                Assert.That(mount.TargetId, Is.Zero);
+                Assert.That(mount.ShotCount, Is.Zero);
+                Assert.That(mount.WorldYawRadians, Is.EqualTo(.5f));
+            }
+        }
+
+        [Test]
+        public void WadingColossusSkipsLowNearTargetAndFiresAtHigherDistantCore()
+        {
+            using var world = ColossusCoast(-1, target: 106);
+            var unit = world.Units[1];
+            world.Place(unit, 62, 22);
+            world.Place(world.Units[2], 62, 42);
+            world.Place(world.Units[3], 62, 10);
+            // 近处两栖工程兵与远处核心均在视野内。瞄向工程兵时主炮仍没入水中。
+            Assert.That(world.Catalog.TryGetById(122, out var def));
+            var muzzle = ColossusMounts.Get(0);
+            var pose = world.Pose(1);
+            float bottom = pose.BottomY(def.Space);
+            float Pitch(int index) => math.atan2(world.Pose(index).Elevation - bottom - muzzle.RestHeight,
+                math.distance(world.Pose(index).Position, pose.Position));
+            Assert.That(muzzle.ClearsWater(bottom, world.Map.WaterY, math.PI, Pitch(3)), Is.False);
+            Assert.That(muzzle.ClearsWater(bottom, world.Map.WaterY, 0, Pitch(2)), Is.True);
+            world.Step();
+            foreach (int i in new[] { 2, 3 })
+                Assert.That(world.Manager.GetComponentData<TeamIntel>(world.Units[i]).Team0.Mask & IntelMask.Optical,
+                    Is.EqualTo(IntelMask.Optical));
+            var weapons = world.Manager.GetComponentData<WeaponState>(unit);
+            Assert.That(weapons.TargetId, Is.EqualTo(3));
+            Assert.That(weapons.ShotCount, Is.EqualTo(1));
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(weapons.Additional[i].TargetId, Is.EqualTo(3));
+                Assert.That(weapons.Additional[i].ShotCount, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void ColossusRadarAimsAtNominalTankHeightOnDryGround()
+        {
+            CheckColossusRadarTrajectory(111, 0, 4.6f, 6.5f);
+        }
+
+        [Test]
+        public void ColossusRadarAimsAtNominalAirHeightOnDryGround()
+        {
+            CheckColossusRadarTrajectory(131, 4, 9, 5.5f);
+        }
+
+        static void CheckColossusRadarTrajectory(ushort target, int mount, float expectedY, float hiddenY)
+        {
+            var normal = Fire(expectedY);
+            var changed = Fire(hiddenY);
+            Assert.That(changed.Origin, Is.EqualTo(normal.Origin));
+            Assert.That(changed.Velocity, Is.EqualTo(normal.Velocity));
+            Assert.That(changed.AimDuration, Is.EqualTo(normal.AimDuration));
+            var end = normal.PositionAt(normal.AimDuration);
+            Assert.That(math.distance(end.xz, normal.AimPosition), Is.LessThan(.0001f));
+            Assert.That(end.y, Is.EqualTo(expectedY).Within(.0001f));
+
+            Projectile Fire(float elevation)
+            {
+                using var world = ColossusCoast(target: target, radarOnly: true);
+                world.Place(world.Units[1], 42, 22);
+                world.Place(world.Units[3], 42, 46);
+                var pose = world.Pose(3);
+                pose.Elevation = elevation;
+                world.Manager.SetComponentData(world.Units[3], pose);
+                world.Step();
+                Assert.That(world.Manager.GetComponentData<TeamIntel>(world.Units[3]).Team0.Mask, Is.EqualTo(IntelMask.Radar));
+                foreach (var shot in world.Manager.GetBuffer<Projectile>(world.Match))
+                {
+                    if (shot.SourceId != 2 || shot.MountIndex != mount) continue;
+                    Assert.That(shot.AnonymousAim, Is.True);
+                    Assert.That(shot.AimPosition, Is.EqualTo(pose.Position));
+                    return shot;
+                }
+                Assert.Fail("实验级巨像未向雷达回波开火。");
+                return default;
+            }
+        }
+
+        [Test]
+        public void ColossusRadarUsesPublicPitchForBothAirGunsAtWaterline()
+        {
+            // 同一水平回波下改变真实高度。两座防空炮只按公开名义仰角判断出水。
+            foreach (float bed in new[] { -.65f, -1f })
+            foreach (float hiddenY in new[] { 4.5f, 14f })
+            {
+                using var world = ColossusCoast(bed, radarOnly: true);
+                world.Place(world.Units[1], 62, 10);
+                world.Place(world.Units[3], 62, 22);
+                var pose = world.Pose(3);
+                pose.Elevation = hiddenY;
+                world.Manager.SetComponentData(world.Units[3], pose);
+                world.Step();
+                var manager = world.Manager;
+                Assert.That(manager.GetComponentData<TeamIntel>(world.Units[3]).Team0.Mask, Is.EqualTo(IntelMask.Radar));
+                var weapons = manager.GetComponentData<WeaponState>(world.Units[1]);
+                bool fires = bed > -1f;
+                for (int i = 3; i < 5; i++)
+                {
+                    Assert.That(weapons.Additional[i].TargetId, Is.EqualTo(fires ? 4 : 0));
+                    Assert.That(weapons.Additional[i].ShotCount, Is.EqualTo(fires ? 1 : 0));
+                }
+            }
+        }
+
+        [Test]
+        public void ColossusMountsMatchCatalogAndRequirePositiveWaterClearance()
+        {
+            using var world = ColossusCoast();
+            Assert.That(world.Catalog.TryGetById(122, out var def));
+            Assert.That(ColossusMounts.Observation.y, Is.EqualTo(def.Space.BodyHeight));
+            Assert.That(ColossusMounts.HullTarget.y, Is.InRange(0f, def.Space.BodyHeight));
+            for (int i = 0; i < ColossusMounts.Count; i++)
+            {
+                var mount = ColossusMounts.Get(i);
+                var weapon = i == 0 ? def.Weapon : world.Catalog.GetAdditionalWeapon(def, i);
+                Assert.That(mount.RestHeight, Is.EqualTo(weapon.MuzzleHeight));
+                Assert.That(mount.RestHeight, Is.EqualTo(i < 4 ? 3.78f : 3.163221f).Within(.00001f));
+                Assert.That(mount.ClearsWater(0, mount.RestHeight, 0, 0), Is.False);
+                Assert.That(mount.ClearsWater(0, mount.RestHeight, 0, math.radians(1)), Is.True);
+                Assert.That(mount.ClearsWater(-3, 3, math.PI, math.PI / 2), Is.False);
+            }
+        }
+
+        [Test]
+        public void ColossusCanFireWhileItsProductionLineIsUnderWater()
+        {
+            using var world = ColossusCoast(1);
+            world.Place(world.Units[1], 62, 22);
+            world.Place(world.Units[2], 62, 50);
+            world.Place(world.Units[3], 62, 40);
+            Assert.That(world.Catalog.TryGetById(122, out var def));
+            Assert.That(AtlasColossusFactory.IsWading(ref world.Map, def, world.Pose(1)));
+            world.Step();
+            var weapons = world.Manager.GetComponentData<WeaponState>(world.Units[1]);
+            Assert.That(weapons.ShotCount, Is.EqualTo(1));
+            Assert.That(weapons.Additional.Length, Is.EqualTo(5));
+            foreach (var mount in weapons.Additional) Assert.That(mount.ShotCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WadingSiegeMechCannotSettleEvenWithItsTopExposed()
+        {
+            using var world = ColossusCoast(1, 118);
+            var mech = world.Units[1];
+            world.Place(mech, 62, 22);
+            world.Place(world.Units[2], 62, 42);
+            world.Step();
+            Assert.That(world.Manager.GetComponentData<UnitIdentity>(mech).Domain, Is.EqualTo(CombatDomain.Land));
+            Assert.That(world.Manager.GetComponentData<WeaponState>(mech).StillTicks, Is.Zero);
+            world.Place(mech, 42, 22);
+            world.Step(2);
+            Assert.That(world.Manager.GetComponentData<WeaponState>(mech).StillTicks, Is.Positive);
         }
 
         [Test]

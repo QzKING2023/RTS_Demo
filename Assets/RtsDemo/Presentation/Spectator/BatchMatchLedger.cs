@@ -23,6 +23,7 @@ namespace RtsDemo.Presentation
         public BatchSeatRecord[] Seats;
         public BatchResources Resources;
         public string RulesetVersion = AtlasFormalRelease.RulesetVersion;
+        public string MapVersion;
         public string BaselineTeacherVersion = AtlasFormalRelease.BaselineTeacherVersion;
     }
 

@@ -310,6 +310,7 @@ namespace RtsDemo.AI
             c.Commands.Move(worker, c.Cell(worker.Pose.Position), AiObjectiveKind.Defend, worker.Pose.Position);
             var module = def.Identity.IsUniversalFactory
                 ? AtlasFactoryPolicy.SelectInitialModule(c, id, position, c.Budget.Producers) : FactoryModuleKind.Land;
+            if (module == FactoryModuleKind.None) return false;
             c.Commands.Work(worker, WorkKind.Construction, def, position, initialModule: module);
             return c.Assignment(worker).OrderId != 0;
         }
@@ -434,10 +435,21 @@ namespace RtsDemo.AI
                 if(math.max(math.abs(x),math.abs(y))!=ring) continue;
                 var site=origin+new int2(x,y);
                 if(c.Observation.Deposits.Contains(site) || !c.Free(product,c.Center(site))) continue;
+                if (c.Map.Value.HeightField.IsCreated)
+                {
+                    var point = c.Center(site);
+                    ushort id = product.Identity.UnitId;
+                    if (!TrafficScore(c, id, BuildingGrid.At(id, point, c.Map.Value.CellSize), out _, out _) ||
+                        product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, id, point) &&
+                        !AtlasFactoryPolicy.HasAlternativeExit(c, id, point) ||
+                        !PreservesExits(c, product, point)) continue;
+                }
                 for(int d=0;d<4;d++)
                 {
                     var stance=site+new int2(d==0?1:d==1?-1:0,d==2?1:d==3?-1:0);
-                    if(!c.Free(builder.Definition,c.Center(stance),ignoreActor:builder.Id) ||
+                    if(c.Map.Value.HeightField.IsCreated && (math.all(stance == origin) ||
+                        !DepositPlanning.CanWork(c, builder, product, c.Center(site), c.Center(stance))) ||
+                        !c.Free(builder.Definition,c.Center(stance),ignoreActor:builder.Id) ||
                         math.any(ReachableGoal(c,builder,stance)!=stance)) continue;
                     c.Commands.Move(builder,stance,AiObjectiveKind.Contest,c.Center(stance));
                     return true;

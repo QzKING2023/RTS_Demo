@@ -405,7 +405,9 @@ namespace RtsDemo.Presentation
                 // Action onset belongs to the committed event. Smooth only its recovery.
                 if (previous.ShotTick == motion.ShotTick) frame.Fire = math.lerp(previous.Fire, motion.Fire, t);
                 if (previous.HitTick == motion.HitTick) frame.Hit = math.lerp(previous.Hit, motion.Hit, t);
-                frame.GroundNormal = math.rotate(math.inverse(body.Rotation), UnitLayerPose.GroundNormal(map, body.Position.xz));
+                // 连续地形已旋转整个模型，不能再让履带或支架叠加一次坡度。
+                frame.GroundNormal = map.Blueprint.IsCreated && map.Blueprint.Value.HeightField.IsCreated
+                    ? math.up() : math.rotate(math.inverse(body.Rotation), UnitLayerPose.GroundNormal(map, body.Position.xz));
                 return frame;
             }
 
@@ -758,8 +760,13 @@ namespace RtsDemo.Presentation
                 bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
                 bool transport = leaving ||
                     !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
-                    pose.Position.y - pose.Scale < map.Blueprint.Value.WaterY;
+                    pose.Position.y - math.rotate(pose.Rotation, math.up()).y * pose.Scale < map.Blueprint.Value.WaterY;
                 var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
+                // 连续坡面由模拟逐炮清除失效目标。旧图完全没顶、出厂和静态封舱样板仍整车收炮。
+                if (model is AtlasColossusStudyAppearance && transport && !leaving)
+                    motion.ColossusMountsIndependent = map.Blueprint.Value.HeightField.IsCreated ||
+                        (identity.Domain != CombatDomain.Submerged &&
+                         pose.Position.y - pose.Scale + ColossusMounts.BodyHeight > map.Blueprint.Value.WaterY);
                 // Only the current visible binding's authorized motion may drive a flash.
                 float boost = SpectatorDaylight.LampBoost(Moonlit,
                     identity.IsStructure || identity.IsCommandCore, Mathf.Max(motion.Fire, motion.Hit));
@@ -778,6 +785,8 @@ namespace RtsDemo.Presentation
                 }
                 if (identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air) motion.GroundNormal = Vector3.up;
                 model.Pose(motion);
+                if (model is AtlasColossusStudyAppearance colossus && map.Blueprint.IsCreated)
+                    colossus.FitLanding(ref map.Blueprint.Value.HeightField);
                 if (batch)
                     binding.Tank.Draw((LinebackerAppearance)model, color, visual, boost, cast);
                 if (model is AtlasVesselStudyAppearance carrierModel && AtlasContainerRules.IsAircraftCarrier(identity.UnitId))

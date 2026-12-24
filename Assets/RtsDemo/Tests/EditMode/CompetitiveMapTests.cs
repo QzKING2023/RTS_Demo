@@ -91,6 +91,58 @@ namespace RtsDemo.Tests
             }
         }
 
+        [Test]
+        public void CanalLandingKeepsExpansionStorageAndFactoryExitsClear()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3);
+            var map = spec.BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            ref var root = ref blob.Value;
+            foreach (int2 mine in new[] { new int2(34, 28), new int2(89, 61) })
+            {
+                Assert.IsTrue(spec.Deposits.Any(d => d.Zone == MassZoneKind.Expansion && d.Cell.Equals(mine)));
+                CheckSite(ref root, ref catalog.Value, 107, mine * 3 + 1);
+                foreach (int2 step in new[] { new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) })
+                    CheckSite(ref root, ref catalog.Value, 172, mine * 3 + 1 + step);
+            }
+            foreach (var seat in spec.SeatAnchors)
+            for (int team = 0; team < 2; team++)
+            {
+                int2 home = seat.ForTeam(team);
+                int2 forward = new int2(team == 0 ? 1 : -1, 0);
+                int2 factory = home + forward * 2;
+                CheckSite(ref root, ref catalog.Value, 175, home * 3 + 1);
+                CheckSite(ref root, ref catalog.Value, 108, factory * 3 + 1);
+                // 母厂向地图内侧留出一整格出口，左右各留一格。
+                for (int side = -1; side <= 1; side++)
+                {
+                    int2 exit = factory + forward + new int2(0, side);
+                    Assert.IsTrue(MapQuery.CanTraverse(ref root, exit - forward, exit));
+                    Assert.AreEqual(root.Elevations.PlainsY, root.HeightField.Macros[exit.y * root.Size.x + exit.x].MinY);
+                    Assert.AreEqual(root.Elevations.PlainsY, root.HeightField.Macros[exit.y * root.Size.x + exit.x].MaxY);
+                    Assert.IsTrue(BuildingGrid.FitsDeposit(ref root, 108, new BuildingFootprint(exit * 3, 3)));
+                }
+            }
+        }
+
+        private static void CheckSite(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog, ushort id, int2 center)
+        {
+            Assert.IsTrue(catalog.TryGetById(id, out var def));
+            float2 position = new BuildingFootprint(center, 1).Center(map.CellSize);
+            var box = BuildingGrid.At(id, position, map.CellSize);
+            Assert.IsTrue(BuildingGrid.Terrain(ref map, def, position).Allowed);
+            Assert.IsTrue(BuildingGrid.FitsDeposit(ref map, id, box));
+            int2 lo = box.Min / 3, hi = (box.Max - 1) / 3;
+            for (int z = lo.y; z <= hi.y; z++)
+            for (int x = lo.x; x <= hi.x; x++)
+            {
+                var macro = map.HeightField.Macros[z * map.Size.x + x];
+                Assert.AreEqual(map.Elevations.PlainsY, macro.MinY);
+                Assert.AreEqual(map.Elevations.PlainsY, macro.MaxY);
+            }
+        }
+
         [TestCase(CompetitiveMapId.CanisFjord1v1, 1, 16)]
         [TestCase(CompetitiveMapId.IsisCaldera2v2, 2, 32)]
         [TestCase(CompetitiveMapId.CrossfireCanal3v3, 3, 48)]

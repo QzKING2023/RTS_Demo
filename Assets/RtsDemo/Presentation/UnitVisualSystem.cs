@@ -12,6 +12,8 @@ using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine.Rendering;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("RtsDemo.Tests.EditMode")]
+
 namespace RtsDemo.Presentation
 {
     [WriteGroup(typeof(LocalToWorld))]
@@ -70,7 +72,7 @@ namespace RtsDemo.Presentation
             var layers = new UnitLayerLinks();
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
             var map = maps.IsEmptyIgnoreFilter ? default : maps.GetSingleton<MapBlueprintSingleton>();
-            var initial = new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom, map);
+            var initial = identified ? new UnitLayerPose(definition, pose, turret, visual, UnitVisualSystem.DefaultZoom, map) : default;
             CreateLayer(ref layers.ShadowEntity, UnitLayerKind.Shadow, prefab switch
             {
                 LinebackerAppearance or AtlasMobileStudyAppearance or AtlasColossusStudyAppearance
@@ -148,12 +150,30 @@ namespace RtsDemo.Presentation
         private readonly StrategicZoomSingleton zoom;
         private readonly float scale;
         private readonly float3 shadowPosition, shadowNormal;
+        private readonly float3 supportNormal;
         private readonly bool prefabBody;
 
         public UnitLayerPose(UnitDefinitionBlob definition, UnitPose pose, UnitTurretYaw turret,
             UnitVisualState visual, StrategicZoomSingleton zoom, MapBlueprintSingleton map, float transportLanding = 0f)
         {
             this.definition = definition;
+            supportNormal = math.up();
+            var id = definition.Identity;
+            bool continuous = map.Blueprint.IsCreated && map.Blueprint.Value.HeightField.IsCreated;
+            if (continuous && MovementSupport.TryGet(ref map.Blueprint.Value, definition, pose, out var support) &&
+                support.Allowed)
+            {
+                supportNormal = support.Normal;
+                pose.Elevation = support.Height + definition.Space.HalfHeight;
+            }
+            else if (continuous && !id.IsStructure && (id.Domain == CombatDomain.Land || id.WalksOnSeabed) &&
+                TryFace(ref map.Blueprint.Value.HeightField, pose.Position, out float height, out float3 normal))
+            {
+                bool afloat = !id.WalksOnSeabed && (id.Hover || id.IsAmphibious || id.IsUniversalFactory) &&
+                    height < map.Blueprint.Value.WaterY;
+                supportNormal = afloat ? math.up() : normal;
+                pose.Elevation = (afloat ? map.Blueprint.Value.WaterY : height) + definition.Space.HalfHeight;
+            }
             this.pose = pose;
             this.turret = turret;
             this.zoom = zoom;
@@ -165,12 +185,45 @@ namespace RtsDemo.Presentation
             var receiver = pose.Position + new float2(shift, -shift);
             float shadowY = pose.BottomY(definition.Space);
             shadowNormal = math.up();
-            if (map.Blueprint.IsCreated && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, receiver, out float ground))
+            if (continuous)
+            {
+                if (TryFace(ref map.Blueprint.Value.HeightField, receiver, out float y, out float3 up))
+                {
+                    shadowY = math.max(y, map.Blueprint.Value.WaterY);
+                    if (y >= map.Blueprint.Value.WaterY) shadowNormal = up;
+                }
+            }
+            else if (map.Blueprint.IsCreated && MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, receiver, out float ground))
             {
                 shadowY = math.max(ground, map.Blueprint.Value.WaterY);
                 if (ground >= map.Blueprint.Value.WaterY) shadowNormal = GroundNormal(map, receiver);
             }
             shadowPosition = new float3(receiver.x, shadowY + .025f, receiver.y);
+        }
+
+        // 调试预览以中心所在面为准。共边和共角沿用 TryHeight 的最高面，法线也取自该面。
+        // 不跨壁差分，也不以这里的显示姿态判定底盘通行。
+        internal static bool TryFace(ref TerrainHeightField field, float2 p, out float height, out float3 normal)
+        {
+            normal = math.up();
+            height = float.MinValue;
+            if (!field.IsCreated || !math.all(p >= 0 & p <= (float2)field.Size)) return false;
+            int2 last = math.min((int2)p, field.Size - 1);
+            int2 first = math.max(0, (int2)math.ceil(p) - 1);
+            int2 selected = first;
+            for (int z = first.y; z <= last.y; z++)
+            for (int x = first.x; x <= last.x; x++)
+            {
+                int2 cell = new int2(x, z);
+                float y = field.FaceHeight(cell, p);
+                if (y <= height) continue;
+                height = y;
+                selected = cell;
+            }
+            double2 local = (double2)p - (double2)selected;
+            bool upper = local.y > (TerrainHeightField.SouthWestToNorthEast(selected) ? local.x : 1 - local.x);
+            normal = field.Normal(selected, upper);
+            return true;
         }
 
         internal static float3 GroundNormal(MapBlueprintSingleton map, float2 position)
@@ -196,16 +249,19 @@ namespace RtsDemo.Presentation
         {
             if (layer.Alpha <= .001f) return default;
             var matrix = layer.Transform.ToMatrix();
-            if (hullDepth > 0) matrix.c1.y = hullDepth;
+            if (hullDepth > 0) matrix.c1 = new float4(math.rotate(layer.Transform.Rotation, math.up()) * hullDepth, 0);
             return new LocalToWorld { Value = matrix };
         }
 
         public (LocalTransform Transform, float Alpha) Get(UnitLayerKind kind)
         {
             var domain = definition.Identity.Domain;
-            var heading = quaternion.RotateY(pose.HeadingRadians);
+            var heading = MovementSupport.Rotation(pose.HeadingRadians, supportNormal);
+            bool tilted = supportNormal.x != 0 || supportNormal.z != 0;
             bool submerged = domain == CombatDomain.Submerged;
-            float3 chassis = pose.Center + new float3(0, ChassisLift, 0);
+            float3 upright = pose.Center + new float3(0, ChassisLift, 0);
+            float3 chassis = upright;
+            if (tilted) chassis += (supportNormal - math.up()) * (definition.Space.HalfHeight + ChassisLift);
             float bodyAlpha = zoom.World25DAlpha * (submerged ? math.lerp(.58f, 1f, zoom.WaterImmersion) : 1f);
 
             switch (kind)
@@ -213,20 +269,27 @@ namespace RtsDemo.Presentation
                 case UnitLayerKind.Shadow:
                     var slope = quaternion.LookRotationSafe(math.cross(math.right(), shadowNormal), shadowNormal);
                     float shadow = domain == CombatDomain.SeaSurface ? 1 - zoom.WaterImmersion : 1;
-                    return (LocalTransform.FromPositionRotationScale(shadowPosition, math.mul(slope, heading), scale),
+                    return (LocalTransform.FromPositionRotationScale(shadowPosition, math.mul(slope, quaternion.RotateY(pose.HeadingRadians)), scale),
                         submerged ? 0f : shadow * zoom.World25DAlpha);
                 case UnitLayerKind.Chassis:
-                    return (LocalTransform.FromPositionRotationScale(prefabBody ? pose.Center : chassis, heading, scale), bodyAlpha);
+                    float3 center = prefabBody ? pose.Center : chassis;
+                    // 通用预制体的底面位于局部 Y = -1。阿特拉斯由 AtlasModelPose 按实际轴心对齐。
+                    if (tilted && prefabBody && definition.Identity.Faction != Faction.Atlas)
+                        center += (supportNormal - math.up()) * scale;
+                    return (LocalTransform.FromPositionRotationScale(center, heading, scale), bodyAlpha);
                 case UnitLayerKind.Turret:
-                    float3 turretPosition = chassis + math.rotate(heading, definition.TurretOffset * scale);
-                    turretPosition.y = math.max(chassis.y, turretPosition.y) + .035f * scale;
+                    float3 offset = definition.TurretOffset * scale;
+                    offset.y = math.max(0, offset.y);
+                    float3 turretPosition = chassis + math.rotate(heading, offset) + supportNormal * (.035f * scale);
+                    var aim = tilted ? math.mul(heading, quaternion.RotateY(turret.WorldYawRadians - pose.HeadingRadians))
+                        : quaternion.RotateY(turret.WorldYawRadians);
                     return (LocalTransform.FromPositionRotationScale(turretPosition,
-                        quaternion.RotateY(turret.WorldYawRadians), scale), bodyAlpha);
+                        aim, scale), bodyAlpha);
                 default:
                     var billboard = new quaternion(new float3x3(zoom.CameraRight, zoom.CameraUp,
                         math.cross(zoom.CameraRight, zoom.CameraUp)));
                     float iconLift = (definition.Identity.HasTurret ? math.max(0, definition.TurretOffset.y) : 0) * scale;
-                    float3 iconPosition = chassis + new float3(0, iconLift + .16f * scale, 0) - .08f * zoom.CameraForward;
+                    float3 iconPosition = upright + new float3(0, iconLift + .16f * scale, 0) - .08f * zoom.CameraForward;
                     return (LocalTransform.FromPositionRotationScale(iconPosition, billboard, zoom.IconWorldScale),
                         zoom.TacticalIconAlpha);
             }
@@ -400,7 +463,8 @@ namespace RtsDemo.Presentation
                 float surface = 0;
                 if ((radar || sonar) && hasMap)
                 {
-                    RtsDemo.Map.MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value,echo.Position,out surface);
+                    if (!map.Blueprint.Value.HeightField.TryHeight(echo.Position, out surface))
+                        MapQuery.TryGetSurfaceHeight(ref map.Blueprint.Value, echo.Position, out surface);
                     surface = math.max(surface,map.Blueprint.Value.WaterY);
                 }
                 var marker = LocalTransform.FromPositionRotationScale(new float3(echo.Position.x,surface+.15f,echo.Position.y),

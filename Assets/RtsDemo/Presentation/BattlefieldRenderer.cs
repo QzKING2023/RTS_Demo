@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Map;
+using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -50,6 +52,18 @@ namespace RtsDemo.Presentation
 
         public void Build(MapBlueprint map, bool heightShadows = false)
         {
+            // 独立预览没有对局持有的蓝图。正常开局直接复用模拟的只读数据。
+            if (!map.BakeHeightField)
+            {
+                Build(map, heightShadows, default);
+                return;
+            }
+            using var preview = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            Build(map, heightShadows, preview);
+        }
+
+        internal void Build(MapBlueprint map, bool heightShadows, BlobAssetReference<MapBlueprintBlob> blob)
+        {
             ReleaseMesh();
             target = GetComponent<MeshRenderer>();
             properties ??= new MaterialPropertyBlock();
@@ -61,6 +75,8 @@ namespace RtsDemo.Presentation
             properties.SetVector("_CoastField", Geometry.Tint(PaletteToken.CoastField));
             properties.SetVector("_CoastChannel", Geometry.Tint(PaletteToken.CoastChannel));
             properties.SetFloat("_WaterY", map.WaterY);
+            bool continuous = blob.IsCreated && blob.Value.HeightField.IsCreated;
+            properties.SetFloat("_ShowTerrainFaces", continuous ? 1 : 0);
             target.SetPropertyBlock(properties);
             var solid = new Geometry();
             var markings = new Geometry();
@@ -79,8 +95,11 @@ namespace RtsDemo.Presentation
                     ElevationTier.Plains => PaletteToken.CoastGrass,
                     _ => PaletteToken.CoastHighland
                 };
-                solid.Quad(Point(cell, origin), Point(cell, origin + Corners[1]),
-                    Point(cell, origin + Corners[2]), Point(cell, origin + Corners[3]), fill);
+                if (continuous)
+                    solid.Macro(ref blob.Value.HeightField, cell, fill);
+                else
+                    solid.Quad(Point(cell, origin), Point(cell, origin + Corners[1]),
+                        Point(cell, origin + Corners[2]), Point(cell, origin + Corners[3]), fill);
 
                 bool wet = data.Tier <= ElevationTier.Shallows;
                 if (wet)
@@ -88,6 +107,7 @@ namespace RtsDemo.Presentation
                         Water(origin + Corners[3]), data.Tier == ElevationTier.Shallows
                             ? PaletteToken.CoastLagoon : PaletteToken.CoastWater);
 
+                if (continuous) continue;
                 for (int edge = 0; edge < 4; edge++)
                 {
                     Vector2 a = origin + Corners[edge], b = origin + Corners[(edge + 1) % 4];
@@ -145,10 +165,18 @@ namespace RtsDemo.Presentation
                     DrawChevrons(cell, origin, data.Ramp);
             }
 
+            if (continuous)
+            {
+                ref var walls = ref blob.Value.HeightField.Walls;
+                for (int i = 0; i < walls.Length; i++) solid.Wall(walls[i]);
+            }
+
             foreach (var deposit in map.UniqueMassDeposits())
             {
                 var center = new Vector2(deposit.x + .5f, deposit.y + .5f) * map.CellSize;
                 float height = Mathf.Max(map.WaterY, map.Elevations[map[deposit].Tier]) + OverlayLift;
+                if (continuous && blob.Value.HeightField.TryHeight(new float2(center.x, center.y), out float y))
+                    height = Mathf.Max(map.WaterY, y) + OverlayLift;
                 Ring(center, height, .25f * map.CellSize, .19f * map.CellSize);
                 Ring(center, height, .075f * map.CellSize, 0);
             }
@@ -333,7 +361,7 @@ namespace RtsDemo.Presentation
             mesh = null;
         }
 
-        private sealed class Geometry
+        internal sealed class Geometry
         {
             public readonly List<Vector3> Vertices = new();
             public readonly List<Color> Colors = new();
@@ -343,6 +371,67 @@ namespace RtsDemo.Presentation
             {
                 Color tint = Palette.GetColor(token);
                 return QualitySettings.activeColorSpace == ColorSpace.Linear ? tint.linear : tint;
+            }
+
+            // 宏格内共用 5 × 5 个顶点。宏格之间保留各自的壁高与地表颜色。
+            public void Macro(ref TerrainHeightField field, int2 macro, PaletteToken token)
+            {
+                const int side = TerrainHeightField.Side, stride = side + 1;
+                int first = Vertices.Count;
+                int2 origin = macro * side;
+                Color tint = Tint(token);
+                Vector2 style = Style(token);
+                for (int z = 0; z <= side; z++)
+                for (int x = 0; x <= side; x++)
+                {
+                    int2 p = origin + new int2(x, z);
+                    int2 cell = math.min(p, origin + (side - 1));
+                    Vertices.Add(new Vector3(p.x, field.FaceVertex(cell, p), p.y));
+                    Colors.Add(tint);
+                    Styles.Add(style);
+                    if (x == side || z == side) continue;
+                    int sw = first + z * stride + x, nw = sw + stride;
+                    if (TerrainHeightField.SouthWestToNorthEast(p))
+                    {
+                        Face(sw, nw, nw + 1);
+                        Face(sw, nw + 1, sw + 1);
+                    }
+                    else
+                    {
+                        Face(sw, nw, sw + 1);
+                        Face(sw + 1, nw, nw + 1);
+                    }
+                }
+            }
+
+            public void Wall(TerrainWall wall)
+            {
+                float2 a = wall.Heights(0), b = wall.Heights(1);
+                float da = a.x - a.y, db = b.x - b.y;
+                // 两侧斜边交叉时，共用交点。各半段只向较低的一侧露出一个三角面。
+                if (da * db < 0)
+                {
+                    float u = da / (da - db);
+                    float2 cross = new float2(wall.Heights(u).x);
+                    Span(0, a, u, cross, da);
+                    Span(u, cross, 1, b, db);
+                }
+                else Span(0, a, 1, b, da + db);
+
+                void Span(float start, float2 h0, float end, float2 h1, float gap)
+                {
+                    Vector3 lowA = Point(start, math.cmin(h0)), highA = Point(start, math.cmax(h0));
+                    Vector3 lowB = Point(end, math.cmin(h1)), highB = Point(end, math.cmax(h1));
+                    bool reverse = (gap < 0) != wall.AlongZ;
+                    if (lowA.y != highA.y) Side(lowA, lowB, highA);
+                    if (lowB.y != highB.y) Side(highA, lowB, highB);
+
+                    void Side(Vector3 a, Vector3 b, Vector3 c) =>
+                        Triangle(a, reverse ? c : b, reverse ? b : c, PaletteToken.CoastStone);
+                }
+
+                Vector3 Point(float u, float height) => new(wall.Start.x + (wall.AlongZ ? 0 : u),
+                    height, wall.Start.y + (wall.AlongZ ? u : 0));
             }
 
             public void Triangle(Vector3 a, Vector3 b, Vector3 c, PaletteToken token)
@@ -355,8 +444,15 @@ namespace RtsDemo.Presentation
                 Colors.Add(tint);
                 Colors.Add(tint);
                 Colors.Add(tint);
-                // Opaque X selects rock strata, Y is meadow coverage. Overlay X selects ripples and Y marks guides.
-                Vector2 style = token switch
+                Vector2 style = Style(token);
+                Styles.Add(style);
+                Styles.Add(style);
+                Styles.Add(style);
+                Face(first, first + 1, first + 2);
+            }
+
+            // Opaque X selects rock strata, Y is meadow coverage. Overlay X selects ripples and Y marks guides.
+            private static Vector2 Style(PaletteToken token) => token switch
                 {
                     PaletteToken.CoastStone or PaletteToken.CoastWater or PaletteToken.CoastLagoon => Vector2.right,
                     PaletteToken.TerrainGridLine or PaletteToken.RampStripe or PaletteToken.MassDeposit => Vector2.up,
@@ -364,12 +460,12 @@ namespace RtsDemo.Presentation
                     PaletteToken.CoastHighland => new Vector2(0, .19f),
                     _ => Vector2.zero
                 };
-                Styles.Add(style);
-                Styles.Add(style);
-                Styles.Add(style);
-                Indices.Add(first);
-                Indices.Add(first + 1);
-                Indices.Add(first + 2);
+
+            private void Face(int a, int b, int c)
+            {
+                Indices.Add(a);
+                Indices.Add(b);
+                Indices.Add(c);
             }
 
             public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, PaletteToken token)

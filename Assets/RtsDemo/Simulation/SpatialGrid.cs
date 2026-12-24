@@ -18,9 +18,10 @@ namespace RtsDemo.Simulation
         public LandOrder Order;
         public TeamIntel Intel;
         public float2 StartPosition;
+        public float StartHeading;
         public bool MovementRequested;
         public bool Boarding, HoldPosition;
-        public bool GunStowed;
+        public bool SiegeMechWading, SubmarineWeaponsBusy;
         public bool SensorsOffline;
         // 范围伤害命中核心时先结算存亡，后续连锁爆炸不能重复扣减核心计数。
         public bool CoreLossResolved;

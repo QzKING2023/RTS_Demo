@@ -6,6 +6,7 @@ namespace RtsDemo.Core
     public struct AtlasReleaseStamp
     {
         public string RulesetVersion;
+        public string MapVersion;
         public string BaselineTeacherVersion;
         public string FrozenDate;
         public int AtlasRosterUnitCount;
@@ -17,6 +18,19 @@ namespace RtsDemo.Core
         public const string BaselineTeacherVersion = "atlas-phase1-baseline-teacher-v1.0";
         public const string FrozenDate = "2026-12-23";
         public const int AtlasRosterUnitCount = 71;
+
+        public const string ContinuousRulesetVersion = "atlas-phase2-rules-v1.0";
+        public const string CrossfireCanalVersion = "crossfire-canal-phase2-v1.0";
+        public const string ContinuousTeacherVersion = "atlas-phase2-baseline-teacher-v1.0";
+
+        // 阶段 1 的 Current 仍供冻结记录使用。新规则尚未冻结，不继承旧冻结日期。
+        public static AtlasReleaseStamp ContinuousCanal => new AtlasReleaseStamp
+        {
+            RulesetVersion = ContinuousRulesetVersion,
+            MapVersion = CrossfireCanalVersion,
+            BaselineTeacherVersion = ContinuousTeacherVersion,
+            AtlasRosterUnitCount = AtlasRosterUnitCount
+        };
 
         public static AtlasReleaseStamp Current => new AtlasReleaseStamp
         {

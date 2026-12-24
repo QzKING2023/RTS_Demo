@@ -53,6 +53,8 @@ namespace RtsDemo.Units
         public readonly float BottomY(UnitSpace space) => Elevation - space.HalfHeight;
         public readonly float TopY(UnitSpace space) => Elevation + space.HalfHeight;
         public float HeadingRadians;
+        // 仅显式上浮指令置位。不能从随海床改变的几何高度推断识潜权限。
+        public bool Surfaced;
     }
 
     public struct UnitTurretYaw : IComponentData

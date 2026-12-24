@@ -72,6 +72,12 @@ namespace RtsDemo.Simulation
             return group;
         }
 
+        // 普通核心与所有挂件都可造两栖工程兵。内陆允许预装海军挂件，舰艇按实际订单另验。
+        public static bool HasSiteExit(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog,
+            ushort producerType, float2 center) =>
+            !map.HeightField.IsCreated || producerType is not (108 or 175) ||
+            catalog.TryGetById(106, out var engineer) && CanStart(ref map, producerType, center, engineer);
+
         // 空的障碍列表只用于开工和部署复查，不能从报价猜出迷雾里的单位。
         public static bool CanStart(ref MapBlueprintBlob map, ushort producerType, float2 center,
             in UnitDefinitionBlob product)
@@ -101,6 +107,7 @@ namespace RtsDemo.Simulation
             float2 center = factory.Center(map.CellSize);
             int edge = factory.Side / 2;
             bool naval = product.Identity.Domain is CombatDomain.SeaSurface or CombatDomain.Submerged;
+            bool oriented = NeedsHeading(ref map, product);
             // 大型船体可以在紧邻厂边的水面下水，不能越过一条陆地去找另一片水。
             int last = naval ? edge + (int)math.ceil(product.ChassisRadius / scale + .5f) : edge;
             for (int ring = 0; ring <= last; ring++)
@@ -114,25 +121,43 @@ namespace RtsDemo.Simulation
                 {
                     float2 normal = math.normalizesafe(new float2(math.abs(x) > edge ? x : 0, math.abs(z) > edge ? z : 0));
                     float2 shore = start - normal * ((ring - edge - .5f) * scale - .001f);
-                    if (!MapQuery.TryGetSurfaceHeight(ref map, shore, out float bed) || bed >= map.WaterY ||
+                    if (map.HeightField.IsCreated)
+                    {
+                        // 这里只判水域相连。岸边一毫米处水深可能小于一个顶点量化单位。
+                        if (new ShoreSweep(shore, start, 0).Check(ref map, false, false, false, true,
+                            0, out _, out float peak) != PlacementBlock.None || peak >= map.WaterY) continue;
+                    }
+                    else if (!MapQuery.TryGetSurfaceHeight(ref map, shore, out float bed) || bed >= map.WaterY ||
                         !DomainMovement.Clear(ref map, shore, start, 0, CombatDomain.SeaSurface)) continue;
                 }
-                var site = UnitPlacement.At(ref map, product, start);
-                if (!site.Allowed || !Supported(product, site, map.WaterY)) continue;
-                var body = new UnitOccupancy(product, site);
-                if (Blocked(ref map, body, start, obstacles, group, -1)) continue;
-                if (!Route(ref map, factory, product, body.Pose, rally, obstacles, group, -1, out waypoint)) continue;
-                pose = body.Pose;
-                return true;
+                for (int d = 0; d < (oriented ? 4 : 1); d++)
+                {
+                    float heading = d * (math.PI * .5f);
+                    var site = oriented ? DomainMovement.Sweep(ref map, product,
+                        new UnitPose { Position = start, HeadingRadians = heading }, start, heading)
+                        : UnitPlacement.At(ref map, product, start);
+                    if (!site.Allowed || !Supported(product, site, map.WaterY)) continue;
+                    if (oriented) site.HeadingRadians = heading;
+                    var body = new UnitOccupancy(product, site);
+                    if (Blocked(ref map, body, start, obstacles, group, -1)) continue;
+                    if (!Route(ref map, factory, product, body.Pose, rally, obstacles, group, -1, out waypoint)) continue;
+                    pose = body.Pose;
+                    return true;
+                }
             }
             return false;
         }
+
+        static bool NeedsHeading(ref MapBlueprintBlob map, in UnitDefinitionBlob product) =>
+            DomainMovement.UsesFootprint(ref map, product.Identity) &&
+            (MovementFootprint.For(product).Pairs > 0 || MovementSupport.Applies(ref map, product.Identity));
 
         private struct Node
         {
             public int2 Offset;
             public int Depth;
             public float2 First;
+            public float Heading;
             public bool Outside;
         }
 
@@ -156,9 +181,10 @@ namespace RtsDemo.Simulation
             float2 min = (float2)lo * scale - radius;
             float2 max = (float2)hi * scale + radius;
             using var nodes = new NativeList<Node>(32, Allocator.Temp);
-            using var seen = new NativeParallelHashMap<int2, byte>(64, Allocator.Temp);
-            nodes.Add(new Node { Outside = !Touches(factory, obstacles, group, pose.Position, radius, map.CellSize) });
-            seen.TryAdd(default, 0);
+            using var seen = new NativeParallelHashSet<int3>(64, Allocator.Temp);
+            bool oriented = NeedsHeading(ref map, product);
+            nodes.Add(new Node { Heading = pose.HeadingRadians,
+                Outside = !Touches(factory, obstacles, group, pose.Position, radius, map.CellSize) });
             int best = int.MaxValue;
             float nearest = float.PositiveInfinity;
             for (int head = 0; head < nodes.Length; head++)
@@ -169,15 +195,23 @@ namespace RtsDemo.Simulation
                 for (int direction = 0; direction < 4; direction++)
                 {
                     int2 offset = node.Offset + TraversalCell.Direction(direction);
-                    if (seen.ContainsKey(offset)) continue;
+                    // 狭窄岸口同一位置从不同方向抵达，下一段可转过的角度也不同。
+                    var key = new int3(offset, oriented ? direction : 0);
+                    if (math.all(offset == 0) || seen.Contains(key)) continue;
                     var to = pose.Position + (float2)offset * scale;
-                    var site = UnitPlacement.Sweep(ref map, product, from, to);
+                    float heading = math.atan2(to.x - from.x, to.y - from.y);
+                    var source = pose;
+                    source.Position = from;
+                    source.HeadingRadians = node.Heading;
+                    var site = oriented ? DomainMovement.Sweep(ref map, product, source, to, heading)
+                        : UnitPlacement.Sweep(ref map, product, from, to);
                     if (!site.Allowed || !Supported(product, site, map.WaterY)) continue;
+                    if (oriented) site.HeadingRadians = heading;
                     bool outside = !Touches(factory, obstacles, group, to, radius, map.CellSize);
                     if (node.Outside && !outside) continue;
                     var candidate = new UnitOccupancy(product, site);
                     if (Blocked(ref map, candidate, from, obstacles, node.Outside ? 0 : group, self)) continue;
-                    seen.TryAdd(offset, 0);
+                    seen.Add(key);
                     float2 first = node.Depth == 0 ? to : node.First;
                     // 找到厂区外围后还须有一段普通通行空间。静态报价同样会排除孤立泊位。
                     if (outside && node.Outside && math.any(to < min | to > max) &&
@@ -193,7 +227,7 @@ namespace RtsDemo.Simulation
                         }
                     }
                     else nodes.Add(new Node { Offset = offset, Depth = node.Depth + 1,
-                        First = first, Outside = outside });
+                        First = first, Outside = outside, Heading = heading });
                 }
             }
             return best != int.MaxValue;

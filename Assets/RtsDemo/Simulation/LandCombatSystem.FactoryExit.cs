@@ -54,9 +54,12 @@ namespace RtsDemo.Simulation
             ComponentLookup<WorkAssignment> assignments, NativeArray<float2> retreats)
         {
             bool needed = false;
-            for (int i = 0; i < bodies.Length && !needed; i++)
+            for (int i = 0; i < bodies.Length; i++)
             {
                 ref var body = ref bodies.ElementAt(i);
+                // 每刻从目录重建艇型。离厂占位、情报和移动查询之前恢复显式水面状态。
+                if (body.Pose.Surfaced) DivePlacement.Surface(ref body.Def);
+                if (needed) continue;
                 needed = body.LeavingFactory || AtlasBuilding.IsEngineer(body.Def.Identity.UnitId) &&
                     assignments.TryGetComponent(body.Entity, out var job) && job.WreckId == 0 &&
                     (job.OrderId != 0 || !body.Order.HasGoal);
@@ -288,7 +291,10 @@ namespace RtsDemo.Simulation
         {
             float2 goal = mover.Egress.Rally;
             // 默认位置在厂内，或原集结点已被占用时，沿出口继续前行到普通空位。
-            if (!FreeRally(ref map, bodies, mover, goal))
+            if (!FreeRally(ref map, bodies, mover, goal) ||
+                DivePlacement.Applies(ref map, mover.Def.Identity) &&
+                !DiveOrders.Direct(ref map, mover.Def, mover.Pose, goal) &&
+                !DiveOrders.Detour(ref map, mover.Def, mover.Pose, goal, default, out _))
             {
                 float2 direction = new float2(math.sin(mover.Pose.HeadingRadians), math.cos(mover.Pose.HeadingRadians));
                 goal = mover.Pose.Position + direction * map.CellSize;

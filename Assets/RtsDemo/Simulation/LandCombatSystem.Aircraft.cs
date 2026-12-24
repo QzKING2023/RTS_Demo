@@ -25,7 +25,7 @@ namespace RtsDemo.Simulation
                 id.Domain == CombatDomain.Land || id.UnitId is 118 or 122) return false;
             if (SteersIndependently(id.UnitId) && !b.Boarding)
             {
-                PlanVesselOrHover(ref map, index, b, profiles[id.CatalogIndex].Offset, traversal);
+                PlanVesselOrHover(ref map, index, b, profiles[id.CatalogIndex].ForPose(b.Pose), traversal);
                 return true;
             }
             if (id.Domain != CombatDomain.Air) return false;
@@ -34,7 +34,7 @@ namespace RtsDemo.Simulation
         }
 
         // 舰艇可原地转向，矢量推进机可侧移或倒退。它们的朝向与本步实际位移分开提交。
-        internal static bool SteersIndependently(ushort id) =>
+        public static bool SteersIndependently(ushort id) =>
             id is 104 or 114 or 117 or 119 or 120 or 142 or 143 or 144 or 129 or 133 or 135 or 139 or 140;
 
         private void PlanVesselOrHover(ref MapBlueprintBlob map, int index, in Body b, int profile,
@@ -60,7 +60,31 @@ namespace RtsDemo.Simulation
             float turn = math.radians(rate) * ManeuverStep;
             float error = HeadingError(b.Pose.HeadingRadians, facing);
             float angle = b.Pose.HeadingRadians + math.clamp(error, -turn, turn);
-            bodies.ElementAt(index).Pose.HeadingRadians = math.atan2(math.sin(angle), math.cos(angle));
+            float heading = math.atan2(math.sin(angle), math.cos(angle));
+            // 即便本步没有位移，舰艏和舰艉也可能扫到岸边。平移提交时再检查实际转弯轨迹。
+            if (!hover && error != 0 && DomainMovement.UsesFootprint(ref map, b.Def.Identity))
+            {
+                if (DivePlacement.Applies(ref map, b.Def.Identity))
+                {
+                    var site = DivePlacement.Sweep(ref map, b.Def, b.Pose, start, heading, out float peak);
+                    if (!site.Allowed) return;
+                    if (peak != b.Pose.Elevation || site.Center.y != b.Pose.Elevation)
+                    {
+                        var volume = UnitOccupancy.VerticalSweep(b.Def, b.Pose, site.Center.y, peak);
+                        var nearby = grid.Query(start - volume.Radius, start + volume.Radius);
+                        while (nearby.Next(out int j))
+                        {
+                            if (j == index) continue;
+                            ref var other = ref bodies.ElementAt(j);
+                            if (other.Hp > 0 && volume.Conflicts(new UnitOccupancy(other.Def, other.Pose), map.CellSize))
+                                return;
+                        }
+                        bodies.ElementAt(index).Pose.Elevation = site.Center.y;
+                    }
+                }
+                else if (!DomainMovement.Sweep(ref map, b.Def, b.Pose, start, heading).Allowed) return;
+            }
+            bodies.ElementAt(index).Pose.HeadingRadians = heading;
 
             float maximum = b.Def.Combat.MoveSpeed;
             float acceleration = maximum / (id is 119 or 143 or 144 ? 2f : id == 120 ? 1.5f : 1f);
@@ -90,6 +114,14 @@ namespace RtsDemo.Simulation
             NativeArray<TraversalCell> traversal, float2 goal)
         {
             var start = b.Pose.Position;
+            if (DivePlacement.Applies(ref map, b.Def.Identity))
+            {
+                if (DiveOrders.Direct(ref map, b.Def, b.Pose, goal)) return goal;
+                var terrain = traversal.GetSubArray(profile, map.Cells.Length);
+                int offset = Field(ref map, b.Order.GoalCell, profile, terrain);
+                return DiveOrders.Waypoint(ref map, b.Def, b.Pose, goal, terrain,
+                    fields.AsArray().GetSubArray(offset, map.Cells.Length), out var via) ? via : start;
+            }
             if (math.distancesq(start, goal) <= 4 * map.CellSize * map.CellSize &&
                 UnitPlacement.Sweep(ref map, b.Def, start, goal).Allowed) return goal;
             int slot = moves.Length;
@@ -126,7 +158,7 @@ namespace RtsDemo.Simulation
             {
                 ref var other = ref bodies.ElementAt(i);
                 var echo = other.Intel.ForTeam(b.Owner.TeamIndex);
-                if (echo.Mask == IntelMask.None || !Matches(weapon.TargetDomains, other.Def.Identity.Domain)) continue;
+                if (echo.Mask == IntelMask.None || !Matches(weapon.TargetDomains, echo.Domain)) continue;
                 float d = math.distancesq(origin, echo.Position);
                 if (d > nearest || found && d == nearest &&
                     (echo.Position.x > point.x || echo.Position.x == point.x && echo.Position.y >= point.y)) continue;

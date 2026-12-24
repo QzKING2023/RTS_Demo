@@ -47,6 +47,11 @@ namespace RtsDemo.Presentation
                     frame.Position.y = bottom + frame.Scale;
                     break;
             }
+
+            // 先按模型自身的轴心和比例对齐，再绕底部接触点倾斜。
+            if (!identity.IsStructure && (identity.Domain == CombatDomain.Land || identity.WalksOnSeabed) &&
+                map.Blueprint.IsCreated && map.Blueprint.Value.HeightField.IsCreated)
+                frame.Position += (math.rotate(frame.Rotation, math.up()) - math.up()) * (frame.Position.y - bottom);
         }
 
         private static void AlignBuilding(ref LocalTransform frame, AtlasStructureAppearance structure,
@@ -62,6 +67,9 @@ namespace RtsDemo.Presentation
             {
                 frame.Scale = rest;
                 frame.Position.y = groundY;
+                if (map.Blueprint.IsCreated && map.Blueprint.Value.HeightField.IsCreated &&
+                    structure.gameObject.scene.IsValid())
+                    structure.FitSkirt(ref map.Blueprint.Value, frame.Position.xz, identity.UnitId, radius, water);
                 return;
             }
 

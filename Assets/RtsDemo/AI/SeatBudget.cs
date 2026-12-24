@@ -150,6 +150,14 @@ namespace RtsDemo.AI
                 else if (c.AtlasOpening.IsSupported() && order.Kind == WorkKind.Construction &&
                     order.UnitId == 107 && order.SiteId == 0 && !order.HasInvestment && order.ExitBlocked)
                     AtlasGreedyMine.Defer(c, c.Cell(order.Position));
+                else if (c.AtlasOpening.IsSupported() && c.Map.Value.HeightField.IsCreated &&
+                    order.Kind == WorkKind.Construction && order.SiteId == 0 && !order.HasInvestment &&
+                    order.ExitBlocked && BuildingGrid.Side(order.UnitId) > 0)
+                {
+                    // 只使用本席已到场的开工回执，短暂跳过原址，不推断阻挡者的身份。
+                    var area = BuildingGrid.At(order.UnitId, order.Position, c.Map.Value.CellSize);
+                    c.Observation.Influence.RetryBuildingAt[(order.UnitId, area.Min)] = c.Tick + 5 * MatchState.TickRate;
+                }
                 else if (!OccupiedConstructionSite(order)) continue;
                 orders.ElementAt(index).Status = WorkStatus.Canceled;
             }

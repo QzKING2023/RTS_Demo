@@ -11,7 +11,8 @@ namespace RtsDemo.Simulation
     {
         // 关闭舰载雷达或随动护盾不等于切断免费武器的火力。
         private static bool CanOperate(in Body b) =>
-            b.Hp > 0 && !b.Boarding && !b.LeavingFactory && !b.GunStowed && !b.Building.IsSite && b.Building.IsDeployed &&
+            b.Hp > 0 && !b.Boarding && !b.LeavingFactory &&
+            !b.SiegeMechWading && !b.SubmarineWeaponsBusy && !b.Building.IsSite && b.Building.IsDeployed &&
             (!b.SensorsOffline || b.Def.Identity.Faction == Faction.Atlas && !b.Def.Identity.IsStructure);
 
         private static void StepWeaponState(ref Body b, uint tick)
@@ -23,7 +24,8 @@ namespace RtsDemo.Simulation
                 // 炮架转向不打断部署。还要识别在本次移动阶段开始之前发生的推挤或原地转车。
                 bool moved = math.any(b.Pose.Position != b.StartPosition) || state.HasPreviousPose &&
                     (math.any(b.StartPosition != state.PreviousPosition) || b.Pose.HeadingRadians != state.PreviousHeading);
-                state.StillTicks = b.LeavingFactory || moved || b.MovementRequested || b.GunStowed || b.Building.IsSite
+                state.StillTicks = b.LeavingFactory || moved || b.MovementRequested ||
+                    b.SiegeMechWading || b.SubmarineWeaponsBusy || b.Building.IsSite
                     ? 0 : math.min(weapon.SettleTicks, state.StillTicks + 1);
                 state.PreviousPosition = b.Pose.Position;
             }
@@ -103,9 +105,9 @@ namespace RtsDemo.Simulation
                 mount = b.Weapon.Additional[index - 1];
                 var gun = b;
                 gun.Def.Weapon = profile;
-                var aim = SelectAim(ref map, grid, targets, gun, focus, rules, assigned);
+                var aim = SelectAim(ref map, grid, targets, gun, focus, rules, index, assigned);
                 if (spread && !aim.Valid && assigned.Length > 0)
-                    aim = SelectAim(ref map, grid, targets, gun, focus, rules);
+                    aim = SelectAim(ref map, grid, targets, gun, focus, rules, index);
                 if (spread && aim.Target >= 0) assigned.Add(aim.Target);
                 FireRound(ref b, profile, index, ref mount, aim, targets, shots, trace, ref match);
                 b.Weapon.Additional[index - 1] = mount;
@@ -156,7 +158,7 @@ namespace RtsDemo.Simulation
                     Lifetime = Projectile.FlightLifetime(aim.Time + drop, weapon.Gravity),
                     DropSeconds = drop, LaunchHeight = drop > 0 ? b.BottomY : aim.Origin.y,
                     Damage = weapon.Damage, GroundSplashOnly = weapon.GroundSplashOnly,
-                    SplashRadius = weapon.GroundSplashOnly && target.Def.Identity.Domain != CombatDomain.Land
+                    SplashRadius = weapon.GroundSplashOnly && echo.Domain != CombatDomain.Land
                         ? 0 : weapon.SplashRadius
                 };
                 shots.Add(round);

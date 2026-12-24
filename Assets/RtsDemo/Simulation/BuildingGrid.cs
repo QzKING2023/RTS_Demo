@@ -97,6 +97,18 @@ namespace RtsDemo.Simulation
                 site.Block(PlacementBlock.OutsideMap, position);
                 return site;
             }
+            if (map.HeightField.IsCreated)
+            {
+                if (!TryFoundation(ref map, box, id, out float2 support, out var band))
+                    site.Block(PlacementBlock.Terrain, center);
+                else
+                {
+                    map.HeightField.TryHeight(center, out site.TerrainY);
+                    site.Space.Band = band;
+                    site.Center.y = support.y + site.Space.HalfHeight;
+                }
+                return site;
+            }
             var middle = (box.Min + box.Side / 2) / 3;
             var tier = map.Cells[middle.y * map.Size.x + middle.x].Tier;
             bool water = tier <= ElevationTier.Shallows;
@@ -125,6 +137,106 @@ namespace RtsDemo.Simulation
             site.Space.Band = water ? HeightBand.SeaSurface : HeightBand.Ground;
             site.Center.y = (water ? map.WaterY : site.TerrainY) + site.Space.HalfHeight;
             return site;
+        }
+
+        // 工程初值。允许一米高的静态基座，坡度上限与两栖工程兵登岸一致。
+        const float FoundationRise = 1f, FoundationGrade = .60f;
+
+        // 返回水面以上的支撑高度区间。建筑底面取上界，裙边下探至下界。
+        public static bool TryFoundation(ref MapBlueprintBlob map, BuildingFootprint box, ushort id,
+            out float2 support, out HeightBand band)
+        {
+            ref var field = ref map.HeightField;
+            support = new float2(float.MaxValue, float.MinValue);
+            band = HeightBand.Ground;
+            if (!field.IsCreated || box.Side <= 0 || math.any(box.Min < 0 | box.Max > map.Size * 3)) return false;
+            // 用 1/3 米整数坐标裁剪，避免建筑边缘因浮点取整而多吃到隔壁的断崖。
+            int2 min = box.Min * TerrainHeightField.Side, max = box.Max * TerrainHeightField.Side;
+            // 平整宏格的摘要已经覆盖两片三角面，常见的整格厂址和矿区无需重复裁剪。
+            int2 macro = box.Min / 3;
+            var summary = field.Macros[macro.y * map.Size.x + macro.x];
+            if (summary.IsFlat && math.all(macro == (box.Max - 1) / 3))
+                support = new float2(summary.MinY);
+            else if (!MeasureFaces(ref field, min, max, map.WaterY, ref support))
+                return false;
+
+            bool wet = support.x < map.WaterY, dry = support.y > map.WaterY;
+            if (wet && dry && id != 108 || wet && (id is 107 or >= 160 and <= 167) ||
+                dry && (id is >= 151 and <= 153 or >= 157 and <= 159)) return false;
+            support = math.max(support, map.WaterY);
+            if (support.y - support.x > FoundationRise) return false;
+            // 仅母厂能跨普通平原与水面的岸壁。内陆断崖不能用裙边抹平。
+            if (dry && !ClearWalls(ref field, min, max, id == 108, map.WaterY)) return false;
+            if (wet && (!dry || field.TryHeight(box.Center(map.CellSize), out float center) && center < map.WaterY))
+                band = HeightBand.SeaSurface;
+            return true;
+        }
+
+        static bool MeasureFaces(ref TerrainHeightField field, int2 min, int2 max, float water, ref float2 support)
+        {
+            int2 first = min / 3, last = (max - 1) / 3;
+            for (int z = first.y; z <= last.y; z++)
+            for (int x = first.x; x <= last.x; x++)
+            {
+                int2 cell = new int2(x, z);
+                int2 lo = math.max(0, min - cell * 3), hi = math.min(3, max - cell * 3);
+                // 把下降对角线镜像到 y=x。每个面极值只可能来自矩形角点或对角线交点。
+                bool mirror = !TerrainHeightField.SouthWestToNorthEast(cell);
+                if (mirror) (lo.x, hi.x) = (3 - hi.x, 3 - lo.x);
+                float origin = field.FaceVertex(cell, cell + new int2(mirror ? 1 : 0, 0));
+                for (int face = 0; face < 2; face++)
+                {
+                    bool upper = face != 0;
+                    if (upper ? hi.y <= lo.x : lo.y >= hi.x) continue;
+                    float2 slope = field.Gradient(cell, upper);
+                    if (mirror) slope.x = -slope.x;
+                    float2 range = new float2(float.MaxValue, float.MinValue);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int2 p = new int2((i & 1) == 0 ? lo.x : hi.x, i < 2 ? lo.y : hi.y);
+                        if (upper ? p.y >= p.x : p.y <= p.x)
+                            Include(ref range, origin + math.dot(slope, (float2)p) / 3);
+                    }
+                    if (math.cmax(lo) <= math.cmin(hi))
+                    {
+                        Include(ref range, origin + math.csum(slope) * math.cmax(lo) / 3);
+                        Include(ref range, origin + math.csum(slope) * math.cmin(hi) / 3);
+                    }
+                    if (range.y > water && math.lengthsq(slope) > FoundationGrade * FoundationGrade)
+                        return false;
+                    Include(ref support, range.x);
+                    Include(ref support, range.y);
+                }
+            }
+            return true;
+        }
+
+        static void Include(ref float2 range, float height)
+        {
+            range.x = math.min(range.x, height);
+            range.y = math.max(range.y, height);
+        }
+
+        static bool ClearWalls(ref TerrainHeightField field, int2 min, int2 max, bool factory, float water)
+        {
+            int2 first = min / (3 * TerrainHeightField.Side), last = (max - 1) / (3 * TerrainHeightField.Side);
+            for (int z = first.y; z <= last.y; z++)
+            for (int x = first.x; x <= last.x; x++)
+            {
+                var macro = field.Macros[z * (field.Size.x / TerrainHeightField.Side) + x];
+                for (int i = macro.FirstWall; i < macro.FirstWall + macro.WallCount; i++)
+                {
+                    var wall = field.Walls[i];
+                    int a = wall.Axis, b = 1 - a;
+                    int2 p = wall.Start * 3;
+                    if (p[b] <= min[b] || p[b] >= max[b] || p[a] >= max[a] || p[a] + 3 <= min[a]) continue;
+                    float2 low = wall.Heights(math.max(0, min[a] - p[a]) / 3f);
+                    float2 high = wall.Heights(math.min(3, max[a] - p[a]) / 3f);
+                    float2 peaks = math.max(low, high);
+                    if (math.cmax(peaks) > water && !(factory && math.cmin(peaks) <= water)) return false;
+                }
+            }
+            return true;
         }
 
         internal static void SetDomain(ref UnitDefinitionBlob definition, HeightBand band)

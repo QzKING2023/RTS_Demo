@@ -1,4 +1,6 @@
 using System;
+using RtsDemo.Map;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace RtsDemo.Presentation
@@ -46,6 +48,7 @@ namespace RtsDemo.Presentation
         public Transform[] Sockets;
         public MeshFilter[] Tracks;
         LinkMotion[] belts;
+        LandingSuspension suspension;
         static readonly int ColossusState = Shader.PropertyToID("_RtsColossusState");
         MaterialPropertyBlock lightBlock;
         string[] partNames;
@@ -54,6 +57,7 @@ namespace RtsDemo.Presentation
 
         public void Place(Vector3 sole, float heading)
         {
+            ResetLanding();
             transform.localScale = Vector3.one * StudyRadius;
             transform.SetPositionAndRotation(sole + Vector3.up * StudyRadius, Quaternion.Euler(0, heading, 0));
         }
@@ -124,12 +128,15 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
-            var input = new PoseInput { Sealed = motion.TransportPose || motion.Death > 0 };
+            var input = new PoseInput
+            {
+                Sealed = motion.Death > 0 || motion.TransportPose && !motion.ColossusMountsIndependent
+            };
             if (motion.Battlefield)
             {
                 input.Travel = motion.Travel;
                 input.TurnRadians = motion.TurnRadians;
-                if (!input.Sealed)
+                if (!motion.TransportPose && !input.Sealed)
                 {
                     input.Door = motion.BayDoor;
                     input.Roof = motion.BayRoof;
@@ -151,6 +158,7 @@ namespace RtsDemo.Presentation
                 var state = motion.Mount(index);
                 bool antiAir = index >= 4;
                 bool active = state.Tracking || state.Fire > 0;
+                if (!active && motion.TransportPose) return new Aim(index is 2 or 3 ? 180 : 0, 0);
                 float yaw = !active && index is 2 or 3 ? 180 : state.AimDegrees;
                 bool second = antiAir && (state.ShotNumber & 1) == 0;
                 return new Aim(yaw, active ? antiAir ? 38 : 8 : 0, second ? 0 : state.Fire, second ? state.Fire : 0);
@@ -267,8 +275,194 @@ namespace RtsDemo.Presentation
             if (twin) mount.OtherSlide.localPosition = mount.OtherRest + Vector3.back * (stroke * aim.OtherRecoil);
         }
 
-        protected override void BeforeDetailChange() => ReleaseBelts();
-        void OnDestroy() => ReleaseBelts();
+        // 实战和取景均在本帧车身定位、切换细节和履带动画之后调用。只读地形，不改根节点或炮架。
+        public void FitLanding(ref TerrainHeightField field)
+        {
+            if (!field.IsCreated)
+            {
+                ResetLanding();
+                return;
+            }
+            Vector3 sole = Ground.position;
+            Vector3 reach = transform.forward * 6.9f;
+            if (!NearCrest(ref field, sole) && !NearCrest(ref field, sole - reach) && !NearCrest(ref field, sole + reach))
+            {
+                ResetLanding();
+                return;
+            }
+            suspension ??= new LandingSuspension(this);
+            suspension.Fit(ref field, sole);
+        }
+
+        static bool NearCrest(ref TerrainHeightField field, Vector3 point) =>
+            field.TryGetLandingRamp(new float2(point.x, point.z), out var local) && local.x <= 7;
+
+        void ResetLanding()
+        {
+            suspension?.Reset();
+            suspension = null;
+        }
+
+        sealed class LandingSuspension
+        {
+            // 现役模型的舱门接缝离地 1.752 米，固定接缝以免下门抬起时穿过上门。
+            const float FloorCeiling = 1.752f;
+            readonly AtlasColossusStudyAppearance model;
+            readonly Vector3[] rest;
+            readonly Vector3 hinge;
+            readonly float floorPivot;
+            readonly Underside frame, floor;
+
+            public LandingSuspension(AtlasColossusStudyAppearance model)
+            {
+                this.model = model;
+                rest = Array.ConvertAll(model.Tracks, track => track.transform.parent.localPosition);
+                hinge = model.Ramp.localPosition;
+                float radius = model.StudyRadius;
+                floorPivot = (model.Ramp.parent.localPosition.y - model.Ground.localPosition.y) * radius;
+                frame = new Underside(model.Ground.parent, radius, -model.Ground.localPosition.y * radius, 1.53f);
+                floor = new Underside(model.Ramp.parent, radius, floorPivot, FloorCeiling);
+            }
+
+            public void Fit(ref TerrainHeightField field, Vector3 sole)
+            {
+                var body = model.transform;
+                for (int i = 0; i < rest.Length; i++)
+                {
+                    // Drive 同时承载轮子和整条履带。每次由原始轴心反推底面，避免暂停和倒放时漂移。
+                    var drive = model.Tracks[i].transform.parent;
+                    Vector3 center = body.TransformPoint(rest[i]) - body.up * .72f;
+                    Vector3 span = body.forward * (ColossusBelt.Straight * .5f);
+                    Vector3 a = center - span, b = center + span;
+                    if (!field.TryHeight(XZ(a), out a.y) || !field.TryHeight(XZ(b), out b.y))
+                    {
+                        drive.localPosition = rest[i];
+                        drive.localRotation = Quaternion.identity;
+                        continue;
+                    }
+                    Quaternion turn = Quaternion.FromToRotation(body.forward, b - a);
+                    span = turn * span;
+                    // 跨折线时，刚性履带要靠最高接触点支撑，不能让中部陷入坡顶。
+                    float y = float.NegativeInfinity;
+                    for (int j = -8; j <= 8; j++)
+                    {
+                        Vector3 offset = span * (j / 8f);
+                        if (field.TryHeight(XZ(center + offset), out float ground))
+                            y = Mathf.Max(y, ground - offset.y);
+                    }
+                    if (float.IsNegativeInfinity(y)) continue;
+                    center.y = y;
+                    drive.SetPositionAndRotation(center + turn * body.up * .72f, turn * body.rotation);
+                }
+
+                // 车架纵梁和生产舱底板有跨过山脊的长三角形，只检查网格顶点会漏掉中部。
+                // 沿车底每 25 厘米取样，按车身法线量出凸起，留出折线落在两个样点之间的余量。
+                float intrusion = 0;
+                Vector3 forward = body.forward;
+                for (int i = -27; i <= 27; i++)
+                {
+                    Vector3 point = sole + forward * (i * .25f);
+                    if (field.TryHeight(XZ(point), out float ground))
+                        intrusion = Mathf.Max(intrusion, ground - point.y);
+                }
+                float clearance = intrusion * body.up.y + .04f;
+                frame.Fit(clearance);
+                float compression = floor.Fit(clearance);
+                model.Ramp.localPosition = hinge + Vector3.up * ((FloorCeiling - floorPivot) * compression / model.StudyRadius);
+                model.Ramp.localScale = new Vector3(1, 1 - compression, 1);
+            }
+
+            static float2 XZ(Vector3 p) => new(p.x, p.z);
+
+            public void Reset()
+            {
+                for (int i = 0; i < rest.Length; i++)
+                {
+                    var drive = model.Tracks[i].transform.parent;
+                    drive.localPosition = rest[i];
+                    drive.localRotation = Quaternion.identity;
+                }
+                model.Ramp.localPosition = hinge;
+                model.Ramp.localScale = Vector3.one;
+                Release();
+            }
+
+            public void Release()
+            {
+                frame.Release();
+                floor.Release();
+            }
+        }
+
+        // 只压缩下部至各自的固定横梁，保留上甲板、炮座和履带护板上缘。共享网格始终只读。
+        sealed class Underside
+        {
+            readonly MeshFilter filter;
+            readonly float radius, origin, limit;
+            Mesh source, display;
+            Vector3[] rest, vertices;
+            float previous;
+
+            public Underside(Transform part, float radius, float pivotHeight, float ceiling)
+            {
+                filter = part.GetComponent<MeshFilter>();
+                this.radius = radius;
+                origin = pivotHeight;
+                limit = ceiling;
+            }
+
+            public float Fit(float clearance)
+            {
+                if (!source) source = filter.sharedMesh;
+                float bottom = origin + source.bounds.min.y * radius;
+                float amount = Mathf.Clamp01((clearance - bottom) / (limit - bottom));
+                if (amount == previous) return amount;
+                if (amount == 0) filter.sharedMesh = source;
+                else
+                {
+                    if (!display)
+                    {
+                        display = Instantiate(source);
+                        display.hideFlags = HideFlags.HideAndDontSave;
+                        display.MarkDynamic();
+                        rest = source.vertices;
+                        vertices = (Vector3[])rest.Clone();
+                    }
+                    float top = (limit - origin) / radius;
+                    for (int i = 0; i < rest.Length; i++)
+                        vertices[i].y = rest[i].y + Mathf.Max(0, top - rest[i].y) * amount;
+                    display.vertices = vertices;
+                    display.RecalculateBounds();
+                    filter.sharedMesh = display;
+                }
+                previous = amount;
+                return amount;
+            }
+
+            public void Release()
+            {
+                if (display && filter && filter.sharedMesh == display) filter.sharedMesh = source;
+                if (display)
+                {
+                    if (Application.isPlaying) Destroy(display);
+                    else DestroyImmediate(display);
+                }
+                source = display = null;
+                rest = vertices = null;
+                previous = 0;
+            }
+        }
+
+        protected override void BeforeDetailChange()
+        {
+            ResetLanding();
+            ReleaseBelts();
+        }
+        void OnDestroy()
+        {
+            suspension?.Release();
+            ReleaseBelts();
+        }
 
         void ReleaseBelts()
         {
@@ -355,7 +549,8 @@ namespace RtsDemo.Presentation
         static class ColossusBelt
         {
             public const int Count = 44;
-            const float Straight = 4.08f, Radius = .575f;
+            public const float Straight = 4.08f;
+            const float Radius = .575f;
             const float Perimeter = 2 * Straight + 2 * Mathf.PI * Radius;
             public const float Pitch = Perimeter / Count;
 

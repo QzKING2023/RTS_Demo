@@ -21,6 +21,11 @@ namespace RtsDemo.Simulation
             pose.BottomY(def.Space) < map.WaterY ||
             MapQuery.TryGetSurfaceHeight(ref map, pose.Position, out float ground) && ground < map.WaterY;
 
+        // 产品还在出舱时，车体不能从干地驶入水中。与生产、换装共用判定。
+        internal static bool StartsWading(ref MapBlueprintBlob map, in UnitDefinitionBlob def,
+            in UnitPose before, in UnitPose after) =>
+            !IsWading(ref map, def, before) && IsWading(ref map, def, after);
+
         static float2 Backward(in UnitPose pose) =>
             -new float2(math.sin(pose.HeadingRadians), math.cos(pose.HeadingRadians));
 

@@ -50,20 +50,25 @@ namespace RtsDemo.Simulation
         private SpatialGrid grid, gridTeam0, gridTeam1, movedGrid;
         private BlobAssetReference<MapBlueprintBlob> fieldMap;
 
-        static void SetCoastalDomain(ref MapBlueprintBlob map, ref Body unit)
+        internal static void SetCoastalDomain(ref MapBlueprintBlob map, ref Body unit)
         {
             if (unit.Building.IsSite) return;
             if (unit.Def.Identity.WalksOnSeabed)
             {
-                // 沿海床行进。入水先收炮，全身没顶后才成为声呐和鱼雷的目标。
-                unit.GunStowed = unit.BottomY < map.WaterY;
+                // 攻城机甲一涉水就收炮。巨像按炮位判定，两者都在全身没顶后切换受击域。
+                unit.SiegeMechWading = unit.Def.Identity.UnitId == 118 && unit.BottomY < map.WaterY;
                 bool submerged = unit.TopY <= map.WaterY;
                 unit.Def.Identity.Domain = submerged ? CombatDomain.Submerged : CombatDomain.Land;
                 unit.Def.Space.Band = submerged ? HeightBand.Shallow : HeightBand.Ground;
             }
-            else if (AtlasBuilding.IsEngineer(unit.Def.Identity.UnitId) &&
-                MapQuery.TryGetSurfaceHeight(ref map, unit.Pose.Position, out float ground))
-                BuildingGrid.SetDomain(ref unit.Def, ground < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
+            else if (AtlasBuilding.IsEngineer(unit.Def.Identity.UnitId))
+            {
+                float ground;
+                if (map.HeightField.IsCreated
+                    ? map.HeightField.TryHeight(unit.Pose.Position, out ground)
+                    : MapQuery.TryGetSurfaceHeight(ref map, unit.Pose.Position, out ground))
+                    BuildingGrid.SetDomain(ref unit.Def, ground < map.WaterY ? HeightBand.SeaSurface : HeightBand.Ground);
+            }
         }
 
         public void OnCreate(ref SystemState state)
@@ -180,9 +185,10 @@ namespace RtsDemo.Simulation
                         submarines[entity] = sub;
                     }
                     b.HoldPosition |= SubmarineWork.Active(sub);
-                    b.GunStowed |= SubmarineWork.Active(sub) || sub.LastStrategicLaunchTick == match.Tick;
+                    b.SubmarineWeaponsBusy = SubmarineWork.Active(sub) || sub.LastStrategicLaunchTick == match.Tick;
                 }
                 b.StartPosition = b.Pose.Position;
+                b.StartHeading = b.Pose.HeadingRadians;
                 b.MovementRequested = b.Order.HasGoal && (math.any(grid.Cell(b.Pose.Position) != b.Order.GoalCell) ||
                     b.Order.HasDestination && math.distancesq(b.Pose.Position, b.Order.Destination) > 1e-6f);
                 b.SensorsOffline = b.Building.IsSite || !b.Building.IsDeployed ||
@@ -374,10 +380,11 @@ namespace RtsDemo.Simulation
                     else b.Pose = proposal;
                 }
                 if(math.all(b.Pose.Position==previous)) continue;
-                if (hasDepartures && b.Def.Identity.UnitId == AtlasColossusFactory.UnitId && !b.GunStowed &&
-                    b.Pose.BottomY(b.Def.Space) < map.WaterY && HasPassengerLeaving(bodies, b.Id)) continue;
+                if (hasDepartures && b.Def.Identity.UnitId == AtlasColossusFactory.UnitId &&
+                    AtlasColossusFactory.StartsWading(ref map, b.Def, bodies[i].Pose, b.Pose) &&
+                    HasPassengerLeaving(bodies, b.Id)) continue;
                 bool layered = b.Def.Identity.Domain is CombatDomain.Air or CombatDomain.Submerged ||
-                    b.Def.Identity.WalksOnSeabed;
+                    b.Def.Identity.WalksOnSeabed || b.Pose.Surfaced;
                 if (layered)
                 {
                     // Two crossing paths can miss both endpoints. Compare their
@@ -458,8 +465,9 @@ namespace RtsDemo.Simulation
                 if (aim.TurnHull)
                 {
                     // 机甲只能靠双足转身把敌人带入射界，转身也必须重新停稳。
-                    Aligned(b.Def.Weapon, b.Def.Identity, aim, ref b.Pose.HeadingRadians);
-                    b.MovementRequested = true;
+                    float heading = b.Pose.HeadingRadians;
+                    Aligned(b.Def.Weapon, b.Def.Identity, aim, ref heading);
+                    LandMovement.TryTurn(ref map, ref b, heading);
                     aim = Aim.None;
                 }
                 // 在舰位移不算轰炸机自行脱离。离舰下一刻才恢复距离判定。
@@ -477,7 +485,7 @@ namespace RtsDemo.Simulation
                         b.Weapon.LastFireTick = match.Tick;
                         b.Weapon.ShotCount++;
                         bodies[i] = b;
-                        FireBeam(b, aim.Target, aim.Origin, aim.Velocity, seats, economies, shields, lances, ledger,
+                        FireBeam(ref map, opponents, b, aim.Target, aim.Origin, aim.Velocity, seats, economies, shields, lances, ledger,
                             ref match, ref beamKilledAny, ref seatEliminated, resizedMothers);
                         continue;
                     }
@@ -759,7 +767,8 @@ namespace RtsDemo.Simulation
             int slot = c.y*map.Size.x+c.x;
             var edges = terrain[slot];
             bool air = b.Def.Identity.Domain == CombatDomain.Air;
-            bool offCenter = !edges.Allowed && (air || b.Def.Identity.Domain is CombatDomain.Submerged or CombatDomain.SeaSurface);
+            bool offCenter = !edges.Allowed && (air || b.Def.Identity.Domain is CombatDomain.Submerged or CombatDomain.SeaSurface ||
+                map.HeightField.IsCreated && (b.Def.Identity.Hover || b.Def.Identity.IsAmphibious));
             if (offCenter) edges = TraversalCell.Departure(ref map, b.Def, b.Pose.Position);
             if (air)
             {
@@ -832,7 +841,10 @@ namespace RtsDemo.Simulation
             if (current > 0) moves.Add(new MoveIntent { Index = index, Field = field, Cost = current, Terrain = edges });
         }
 
-        int EntryCost(int field, int2 cell, TraversalCell edges, int width)
+        int EntryCost(int field, int2 cell, TraversalCell edges, int width) =>
+            EntryCost(fields, field, cell, edges, width);
+
+        internal static int EntryCost(NativeList<int> fields, int field, int2 cell, TraversalCell edges, int width)
         {
             int best = int.MaxValue;
             for (int d = 0; d < 4; d++)
@@ -840,7 +852,7 @@ namespace RtsDemo.Simulation
                 if (!edges.CanCross(d)) continue;
                 int2 next = cell + TraversalCell.Direction(d);
                 int distance = fields[field + next.y * width + next.x];
-                if (distance >= 0) best = math.min(best, distance + 1);
+                if (distance >= 0) best = math.min(best, distance + edges.Cost(d));
             }
             return best == int.MaxValue ? -1 : best;
         }
@@ -885,7 +897,8 @@ namespace RtsDemo.Simulation
                 {
                     if (!intent.Terrain.CanCross(k)) continue;
                     int2 next = c + TraversalCell.Direction(k);
-                    if (fields[field + next.y * map.Size.x + next.x] != current - 1 + pass) continue;
+                    if (!LandMovement.FollowsField(intent.Terrain, k, current,
+                        fields[field + next.y * map.Size.x + next.x], pass)) continue;
                     float2 target = ((float2)next + .5f) * map.CellSize;
                     if (b.Def.Identity.Domain == CombatDomain.Land)
                     {
@@ -975,11 +988,11 @@ namespace RtsDemo.Simulation
         }
 
         private static int Acquire(ref MapBlueprintBlob map,SpatialGrid grid,NativeArray<Body> bodies,Body b,
-            int focusIndex, ContactTargetingRules rules, FixedList32Bytes<int> assigned,
+            int focusIndex, ContactTargetingRules rules, int mountIndex, FixedList32Bytes<int> assigned,
             out float3 origin,out float3 velocity,out float time,out float2 destination)
         {
             var weapon = b.Def.Weapon;
-            origin = Muzzle(ref map, b.Def, b.Pose);
+            origin = default;
             destination = default;
             velocity = default;
             time = 0;
@@ -1000,7 +1013,7 @@ namespace RtsDemo.Simulation
                         !enemy.Def.Identity.IsCommandCore || enemy.Hp <= 0 || enemy.Owner.TeamIndex == b.Owner.TeamIndex)
                         continue;
                     if (!TryAim(ref map, b, enemy, math.distancesq(b.Pose.Position, enemy.Pose.Position),
-                        origin, out var aimed, out var flight, out var point)) continue;
+                        out origin, mountIndex, out var aimed, out var flight, out var point)) continue;
                     velocity = aimed;
                     time = flight;
                     destination = point;
@@ -1013,8 +1026,9 @@ namespace RtsDemo.Simulation
                 if (enemy.Hp > 0 && enemy.Owner.TeamIndex != b.Owner.TeamIndex &&
                     (b.Def.Identity.Faction != Faction.Atlas ||
                      (enemy.Intel.ForTeam(b.Owner.TeamIndex).Mask & IntelMask.Optical) != 0) &&
-                    TryAim(ref map,b,enemy,math.distancesq(b.Pose.Position,enemy.Pose.Position),origin,
-                        out var focusedVelocity,out var focusedTime,out var focusedPoint))
+                    TryAim(ref map, b, enemy, math.distancesq(b.Pose.Position, map.HeightField.IsCreated
+                        ? enemy.Intel.ForTeam(b.Owner.TeamIndex).Position : enemy.Pose.Position), out origin,
+                        mountIndex, out var focusedVelocity, out var focusedTime, out var focusedPoint))
                 {
                     velocity = focusedVelocity;
                     time = focusedTime;
@@ -1038,12 +1052,15 @@ namespace RtsDemo.Simulation
                         for (int j = grid.Heads[y*grid.Size.x+x]; j >= 0; j = grid.Next[j])
                         {
                             var enemy = bodies[j];
-                            float dist = math.distancesq(b.Pose.Position,enemy.Pose.Position);
+                            float2 position = map.HeightField.IsCreated
+                                ? enemy.Intel.ForTeam(b.Owner.TeamIndex).Position : enemy.Pose.Position;
+                            float dist = math.distancesq(b.Pose.Position, position);
                             if (enemy.Owner.TeamIndex == b.Owner.TeamIndex || enemy.Hp <= 0 || dist > limit ||
                                 AlreadyAssigned(assigned, j) ||
                                 (dist == limit && best >= 0 && !PreferAtEqualRange(b.Owner, enemy, bodies[best], rules))) continue;
-                            if (!TryAim(ref map,b,enemy,dist,origin,out float3 v,out float t,out var point)) continue;
+                            if (!TryAim(ref map,b,enemy,dist,out var muzzle,mountIndex,out float3 v,out float t,out var point)) continue;
                             best = j;
+                            origin = muzzle;
                             limit = dist;
                             velocity = v;
                             time = t;
@@ -1087,11 +1104,34 @@ namespace RtsDemo.Simulation
 
         // 只用目视观测到的位置、高度和静态地形判断能否瞄准。实际选敌、开火与命中仍由仿真结算。
         public static bool CanAimAtVisibleTarget(ref MapBlueprintBlob map, in UnitDefinitionBlob source,
-            in UnitPose pose, in UnitDefinitionBlob target, in UnitPose observed, IntelMask contact) =>
-            (contact & IntelMask.Optical) != 0 &&
-            InsideArc(source.Weapon, pose, observed.Position) &&
-            TryAim(ref map, source, target, math.distancesq(pose.Position, observed.Position), contact,
-                Muzzle(ref map, source, pose), observed.Center, out _, out _);
+            in UnitPose pose, in UnitDefinitionBlob target, in UnitPose observed, IntelMask contact,
+            float2 motion = default)
+        {
+            bool colossus = source.Identity.UnitId == AtlasColossusFactory.UnitId;
+            int first = colossus && source.Weapon.TargetDomains == CombatDomainMask.Air ? 4 : 0;
+            int end = colossus && map.HeightField.IsCreated ? (first == 4 ? 6 : 4) : first + 1;
+            for (int i = first; i < end; i++)
+                if (TryGetVisibleShot(ref map, source, pose, target, observed, contact,
+                    i, out _, out _, out _, motion)) return true;
+            return false;
+        }
+
+        public static bool TryGetVisibleShot(ref MapBlueprintBlob map, in UnitDefinitionBlob source,
+            in UnitPose pose, in UnitDefinitionBlob target, in UnitPose observed, IntelMask contact,
+            int mountIndex, out float3 origin, out float3 velocity, out float time, float2 motion = default)
+        {
+            origin = Muzzle(ref map, source, pose);
+            velocity = default;
+            time = 0;
+            if ((contact & IntelMask.Optical) == 0 || !InsideArc(source.Weapon, pose, observed.Position))
+                return false;
+            float distanceSq = math.distancesq(pose.Position, observed.Position);
+            if (map.HeightField.IsCreated)
+                return AimAtStructure(ref map, source, pose, target, observed, motion, distanceSq,
+                    mountIndex, out origin, out velocity, out time, out _);
+            return TryAim(ref map, source, target, distanceSq, contact, origin, observed.Center, out velocity, out time) &&
+                MuzzleClearsWater(source, pose, mountIndex, map.WaterY, velocity);
+        }
 
         static float3 Muzzle(ref MapBlueprintBlob map, in UnitDefinitionBlob unit, in UnitPose pose)
         {
@@ -1140,11 +1180,31 @@ namespace RtsDemo.Simulation
             return false;
         }
 
-        private void FireBeam(Body shooter,int target,float3 origin,float3 segment,DynamicBuffer<SeatState> seats,
+        private void FireBeam(ref MapBlueprintBlob map, SpatialGrid opponents, Body shooter,int target,float3 origin,float3 segment,DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatEconomy> economies,ComponentLookup<EnergyShield> shields,DynamicBuffer<LaserLance> lances,
             DynamicBuffer<SeatLedger> ledger, ref MatchState match,ref bool killed,ref bool eliminated,NativeList<int> resized)
         {
             float fraction = 1;
+            if (map.HeightField.IsCreated)
+            {
+                target = -1;
+                float2 end = origin.xz + segment.xz;
+                var candidates = opponents.Query(math.min(origin.xz, end), math.max(origin.xz, end));
+                while (candidates.Next(out int index))
+                {
+                    var body = bodies[index];
+                    if (body.Hp <= 0 || body.Owner.TeamIndex == shooter.Owner.TeamIndex ||
+                        !MatchResolution.ReachableBody(body, true, map.WaterY, shooter.Def.Weapon.Waterborne,
+                            shooter.Def.Weapon.TargetDomains,
+                            out float bottom, out float top) ||
+                        !Ballistics.BodyHit(origin, segment, 0, 1, body, bottom, top, out float entry)) continue;
+                    if (entry < fraction || entry == fraction && (target < 0 || index < target))
+                    {
+                        fraction = entry;
+                        target = index;
+                    }
+                }
+            }
             int interceptor = -1;
             foreach (int index in shieldBodies)
             {
@@ -1160,11 +1220,11 @@ namespace RtsDemo.Simulation
                 }
             }
             lances.Add(new LaserLance { ShotId = ++match.NextShotId, Tick = match.Tick, SeatIndex = shooter.Owner.SeatIndex,
-                SourceId = shooter.Id, HitId = bodies[interceptor >= 0 ? interceptor : target].Id,
+                SourceId = shooter.Id, HitId = interceptor >= 0 ? bodies[interceptor].Id : target >= 0 ? bodies[target].Id : 0,
                 Start = origin, End = origin + segment*fraction });
             if (interceptor >= 0)
                 MatchResolution.Absorb(bodies[interceptor],shooter.Def.Weapon.Damage,match.Tick,shields,economies,true,shooter.Owner,ledger);
-            else
+            else if (target >= 0)
             {
                 var victim = bodies[target];
                 MatchResolution.Damage(ref victim, shooter.Def.Weapon.Damage, shooter.Owner, ledger);
@@ -1269,19 +1329,11 @@ namespace RtsDemo.Simulation
             bool terrain = MapQuery.TryGetBallisticTerrainHit(ref map, start, v, shot.Gravity, dt,
                 shot.Waterborne, out float hit);
             if (!terrain) hit = float.PositiveInfinity;
-            // 水面本身是航弹与常规炮弹的落点，不能延长到海床再起爆。
-            if (!shot.Waterborne && start.y > map.WaterY && end.y <= map.WaterY)
+            if (!shot.Waterborne && TryWaterHit(ref map, start, v, shot.Gravity, dt, end.y,
+                out float waterHit) && waterHit < hit)
             {
-                float height = start.y - map.WaterY;
-                float root = math.sqrt(v.y * v.y + 2 * shot.Gravity * height);
-                float waterHit = 2 * height / (root - v.y);
-                if (waterHit <= dt && waterHit < hit &&
-                    MapQuery.TryGetSurfaceHeight(ref map, start.xz + v.xz * waterHit, out float ground) &&
-                    ground < map.WaterY)
-                {
-                    terrain = true;
-                    hit = waterHit;
-                }
+                terrain = true;
+                hit = waterHit;
             }
 
             // 跨刻浮点舍入可能使上一段止于水面上方、下一段起于水面下方。
@@ -1298,8 +1350,9 @@ namespace RtsDemo.Simulation
             {
                 var b = bodies[j];
                 if (b.Owner.TeamIndex == shot.Team || b.Hp <= 0 ||
-                    !Matches(shot.TargetDomains, b.Def.Identity.Domain) ||
-                    !Ballistics.BodyHit(start, v, shot.Gravity, dt, b, out float t)) continue;
+                    !MatchResolution.ReachableBody(b, map.HeightField.IsCreated, map.WaterY, shot.Waterborne,
+                        shot.TargetDomains, out float bottom, out float top) ||
+                    !Ballistics.BodyHit(start, v, shot.Gravity, dt, b, bottom, top, out float t)) continue;
                 if (t < hit || t == hit && victim >= 0 && j < victim) { hit = t; victim = j; }
             }
             ShieldCrossings(bodies, shieldBodies, shields, ref impacts, shot, slot, start, v, dt, offset, hit, victim >= 0);
@@ -1324,7 +1377,8 @@ namespace RtsDemo.Simulation
             {
                 var other = bodies[j];
                 if (j == victim || other.Hp <= 0 || other.Owner.TeamIndex == shot.Team ||
-                    !Matches(shot.TargetDomains, other.Def.Identity.Domain) ||
+                    !MatchResolution.ReachableBody(other, map.HeightField.IsCreated, map.WaterY, shot.Waterborne,
+                        shot.TargetDomains, out _, out _) ||
                     shot.GroundSplashOnly && other.Def.Identity.Domain != CombatDomain.Land) continue;
                 float distanceSq = math.distancesq(point, other.Center);
                 if (distanceSq > shot.SplashRadius * shot.SplashRadius) continue;

@@ -20,10 +20,11 @@ namespace RtsDemo.Editor
         const string SampleSpec = "local-phase2-v-1";
         const string DaylightSpec = "local-phase2-v-2";
         const string ShadowSpec = "local-phase2-v-3";
+        const string CanalSpec = "local-phase2-v-4";
         public static void Capture()
         {
             string spec = Environment.GetEnvironmentVariable("RTS_SPEC_ID");
-            if (!Application.isBatchMode || (spec != SampleSpec && spec != DaylightSpec && spec != ShadowSpec) ||
+            if (!Application.isBatchMode || (spec != SampleSpec && spec != DaylightSpec && spec != ShadowSpec && spec != CanalSpec) ||
                 string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RTS_SPEC_RUN")))
                 throw new InvalidOperationException("请通过受管目视入口取景。");
             const string followup = "followup-20261224";
@@ -42,6 +43,11 @@ namespace RtsDemo.Editor
                 || tone.mode.value != TonemappingMode.AgX)
                 throw new InvalidOperationException("观战场景主光或后处理配置不符。");
             var field = Find<BattlefieldRenderer>();
+            if (spec == CanalSpec)
+            {
+                Phase2CanalCapture.Run(folder, camera, sun, field);
+                return;
+            }
             if (spec == SampleSpec)
             {
                 Phase2SampleCapture.Run(folder, camera, volume, sun, field);
@@ -146,6 +152,9 @@ namespace RtsDemo.Editor
 
         internal static void SaveFrame(string folder, string name, Camera camera, RenderTexture target, Texture2D image)
         {
+            if (Environment.GetEnvironmentVariable("RTS_SPEC_ID") == CanalSpec &&
+                Environment.GetEnvironmentVariable("RTS_PHASE2_FOLLOWUP") == "followup-20261224" &&
+                name.Substring(3, 2) is not ("05" or "06" or "07")) return;
             ReadCell(camera, target, image, 0, 0);
             SaveImage(folder, name, image);
         }

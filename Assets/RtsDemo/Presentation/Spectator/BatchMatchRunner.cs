@@ -254,8 +254,11 @@ namespace RtsDemo.Presentation
             }
 
             var preset = MapPresetSpec.For(config.MapPreset);
+            var release = MapPresetSpec.ReleaseFor(config.MapPreset, mapBlob.Value.HeightField.IsCreated);
             return new BatchMatchRecord
             {
+                RulesetVersion = release.RulesetVersion, MapVersion = release.MapVersion,
+                BaselineTeacherVersion = release.BaselineTeacherVersion,
                 AtlasOpening = manager.HasComponent<AtlasOpeningPolicy>(match)
                     ? manager.GetComponentData<AtlasOpeningPolicy>(match).Version : AtlasOpeningVersion.LegacyC0,
                 Ordinal = Completed, Scenario = config.ScenarioName, SeatsPerTeam = config.SeatsPerTeam,

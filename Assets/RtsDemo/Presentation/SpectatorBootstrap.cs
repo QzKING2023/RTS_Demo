@@ -250,7 +250,7 @@ namespace RtsDemo.Presentation
             battlefield = GetComponent<BattlefieldRenderer>();
             bool cast = config != null && RenderSettings.sun && RenderSettings.sun.gameObject.scene == gameObject.scene &&
                 Camera.main && SystemInfo.SupportsTextureFormat(TextureFormat.RFloat);
-            battlefield.Build(map, cast);
+            battlefield.Build(map, cast, runtime.MapBlob);
             var manager = world.EntityManager;
             manager.AddComponent<IntelObserverSingleton>(runtime.MapEntity);
             manager.AddComponent<SpectatorDisplay>(runtime.MapEntity);

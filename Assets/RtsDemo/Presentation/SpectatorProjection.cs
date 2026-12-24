@@ -52,15 +52,16 @@ namespace RtsDemo.Presentation
             foreach (var unit in units)
             {
                 if (!SpectatorMotion.TryGetPose(manager, unit, out var pose, out uint continuity)) continue;
-                var center = spectatorCamera.WorldToScreenPoint(pose.Center);
-                if (center.z <= spectatorCamera.nearClipPlane || center.z > spectatorCamera.farClipPlane) continue;
                 var links = manager.GetComponentData<UnitLayerLinks>(unit);
                 var identity = manager.GetComponentData<UnitIdentity>(unit);
                 var definition = catalog.Value.GetByIndex(identity.CatalogIndex);
                 var visual = manager.GetComponentData<UnitVisualState>(unit);
                 if (manager.HasComponent<MotherMassState>(unit))
                     visual.VisualScale *= MotherMassRules.Scale(manager.GetComponentData<MotherMassState>(unit).CurrentMass);
-                var body = new UnitLayerPose(definition, pose, default, visual, default, default);
+                definition.Identity = identity;
+                var body = new UnitLayerPose(definition, pose, default, visual, default, terrain);
+                var center = spectatorCamera.WorldToScreenPoint(body.IconAnchor);
+                if (center.z <= spectatorCamera.nearClipPlane || center.z > spectatorCamera.farClipPlane) continue;
                 var frame = body.Get(UnitLayerKind.Chassis).Transform;
                 uint source = manager.GetComponentData<SimId>(unit).Value;
                 var prefab = appearances?.VisibleModel(source) ?? appearances?.Find(identity.UnitId);

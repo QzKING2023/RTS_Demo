@@ -78,6 +78,9 @@ namespace RtsDemo.Map
         public MapElevations Elevations { get; }
         public float WaterY => Elevations.WaterY;
         public MapSymmetry Symmetry { get; }
+        public bool BakeHeightField { get; }
+        public bool BakeCliffs { get; }
+        internal bool CanalLandings { get; set; }
         public ReadOnlySpan<MapCell> Cells => cells;
         public ReadOnlySpan<int2> MassDeposits => deposits;
         public MapCell this[int2 cell] => cells[cell.y * Size.x + cell.x];
@@ -98,8 +101,11 @@ namespace RtsDemo.Map
                 symmetry, cells, deposits) { }
 
         public MapBlueprint(int2 size, float cellSize, MapElevations elevations, MapSymmetry symmetry,
-            MapCell[] cells, int2[] deposits, SpawnRegion[] possibleStarts = null)
+            MapCell[] cells, int2[] deposits, SpawnRegion[] possibleStarts = null, bool bakeHeightField = false,
+            bool bakeCliffs = false)
         {
+            BakeHeightField = bakeHeightField || bakeCliffs;
+            BakeCliffs = bakeCliffs;
             this.possibleStarts = possibleStarts == null ? Array.Empty<SpawnRegion>() : (SpawnRegion[])possibleStarts.Clone();
             Size = size;
             CellSize = cellSize;

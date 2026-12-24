@@ -124,7 +124,8 @@ namespace RtsDemo.Simulation
             return (left + right) * .5;
         }
 
-        internal static bool BodyHit(float3 origin, float3 velocity, float g, float duration, Body body, out float t)
+        internal static bool BodyHit(float3 origin, float3 velocity, float g, float duration, in Body body,
+            float bottom, float top, out float t)
         {
             float2 d = origin.xz - body.Pose.Position;
             float a = math.lengthsq(velocity.xz), b = math.dot(d,velocity.xz);
@@ -140,7 +141,6 @@ namespace RtsDemo.Simulation
             }
             else if (c > 0) return false;
             if (lo > hi) return false;
-            float bottom = body.BottomY, top = body.TopY;
             float y = origin.y + lo*(velocity.y-.5f*g*lo);
             // Adding and then removing a half-height can move a waterline contact by one ULP.
             float tolerance = math.EPSILON * math.max(1f, math.abs(body.Center.y));

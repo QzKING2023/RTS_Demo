@@ -21,6 +21,7 @@ namespace RtsDemo.Tests
         readonly ulong[] hashes = new ulong[(int)Category.Count];
         readonly uint tick;
         readonly bool bulkRead;
+        bool continuous;
 
         TickDigest(uint tick, bool bulkRead)
         {
@@ -33,6 +34,7 @@ namespace RtsDemo.Tests
         {
             tick = source.tick;
             bulkRead = source.bulkRead;
+            continuous = source.continuous;
             source.hashes.CopyTo(hashes, 0);
         }
 
@@ -262,6 +264,8 @@ namespace RtsDemo.Tests
             Append(Category.Space, map.Size);
             Append(Category.Space, map.CellSize);
             Append(Category.Space, map.Elevations);
+            continuous = map.HeightField.IsCreated;
+            if (continuous) Append(Category.Space, map.HeightField.Digest);
             if (bulkRead) history.ReadCells(this, map.Cells.AsSpan());
             else
                 for (int i = 0; i < map.Cells.Length; i++) Append(Category.Space, map.Cells[i]);
@@ -311,22 +315,25 @@ namespace RtsDemo.Tests
         void Append<T>(Category category,T value)
         {
             ref ulong hash = ref hashes[(int)category];
-            hash = Fields<T>.Mix(hash,value);
+            hash = !continuous
+                ? Fields<T>.Legacy(hash, value) : Fields<T>.Mix(hash, value);
         }
 
         // Compile once per type to cover all public fields without boxing every unit every tick.
         static class Fields<T>
         {
-            public static readonly Func<ulong,T,ulong> Mix = Compile();
+            public static readonly Func<ulong,T,ulong> Mix = Compile(true);
+            public static readonly Func<ulong,T,ulong> Legacy =
+                typeof(T) == typeof(TeamIntel) || typeof(T) == typeof(UnitPose) ? Compile(false) : Mix;
 
-            static Func<ulong,T,ulong> Compile()
+            static Func<ulong,T,ulong> Compile(bool continuous)
             {
                 var seed = Expression.Parameter(typeof(ulong));
                 var value = Expression.Parameter(typeof(T));
-                return Expression.Lambda<Func<ulong,T,ulong>>(Visit(seed,value),seed,value).Compile();
+                return Expression.Lambda<Func<ulong,T,ulong>>(Visit(seed,value,continuous),seed,value).Compile();
             }
 
-            static Expression Visit(Expression hash, Expression value)
+            static Expression Visit(Expression hash, Expression value, bool continuous)
             {
                 var type = value.Type;
                 if (type == typeof(float))
@@ -344,13 +351,17 @@ namespace RtsDemo.Tests
                     {
                         var kind = Expression.Field(value, nameof(AiDoctrineEvent.EventKind));
                         hash = Expression.Condition(Expression.Equal(kind, Expression.Constant(AiEventKind.Support)),
-                            Visit(hash, Expression.Property(value, nameof(AiDoctrineEvent.Support))), hash);
+                            Visit(hash, Expression.Property(value, nameof(AiDoctrineEvent.Support)), continuous), hash);
                     }
                     foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
                     {
                         if (type == typeof(UniversalFactoryState) && field.Name == nameof(UniversalFactoryState.RetoolFlashTicks))
                             continue;
-                        hash = Visit(hash,Expression.Field(value,field));
+                        // 旧图连零值也不能多混入一次。两队都保持探测方式、位置、速度的原顺序。
+                        if (!continuous && (type == typeof(IntelEcho) && field.Name == nameof(IntelEcho.Domain) ||
+                            type == typeof(UnitPose) && field.Name == nameof(UnitPose.Surfaced)))
+                            continue;
+                        hash = Visit(hash,Expression.Field(value,field),continuous);
                     }
                     return hash;
                 }

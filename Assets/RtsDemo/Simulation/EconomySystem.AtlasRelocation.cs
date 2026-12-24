@@ -163,6 +163,8 @@ namespace RtsDemo.Simulation
                 BuildingGrid.SetDomain(ref ground, site.Space.Band);
                 var column = new UnitOccupancy(ground, site);
                 unit.LandingClaim = site.Allowed && BuildingGrid.FitsDeposit(ref map, identity.UnitId, area) &&
+                    (unit.Building.CoreForm != AtlasCoreForm.Ordinary ||
+                     AtlasFactoryExit.HasSiteExit(ref map, ref catalog, identity.UnitId, site.Center.xz)) &&
                     AtlasClaimClear(column, area, map.CellSize, unit.Entity);
                 requests.Add(new Request
                 {

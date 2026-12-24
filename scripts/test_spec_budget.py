@@ -410,6 +410,23 @@ class BudgetTest(unittest.TestCase):
         self.folder = self.folder.with_name("local-phase2-v-3")
         self.check_visual_limits(["--allow", "phase2-visual=15", "--reason", "测试临时记录"])
 
+    def test_canal_capture_requires_frozen_revision_and_one_fixed_run(self):
+        self.folder = self.folder.with_name("local-phase2-v-4")
+        with (patch.object(budget, "phase2_ready"), patch.object(budget, "git", return_value="a" * 40) as git,
+              patch.object(budget, "run_until", return_value=0) as run):
+            self.start("--allow", "phase2-visual=15", "--reason", "测试临时记录")
+            self.call("freeze")
+            git.return_value = "b" * 40
+            with self.assertRaises(ValueError):
+                self.call("run", "phase2-visual")
+            git.return_value = "a" * 40
+            with self.assertRaises(ValueError):
+                self.call("run", "phase2-visual", "other")
+            self.call("run", "phase2-visual")
+            with self.assertRaises(ValueError):
+                self.call("run", "phase2-visual")
+            run.assert_called_once()
+
     def check_visual_limits(self, options):
         with self.assertRaises(ValueError):
             self.start(*options, "--allow", "build=1")

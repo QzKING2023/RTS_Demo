@@ -197,7 +197,8 @@ namespace RtsDemo.Simulation
                     if (math.distancesq(request.Position, other.Pose.Position) < radius * radius) return false;
                 }
             }
-            else if (!BuildingGrid.FitsDeposit(ref map, order.UnitId, area)) return false;
+            else if (!BuildingGrid.FitsDeposit(ref map, order.UnitId, area) ||
+                !AtlasFactoryExit.HasSiteExit(ref map, ref catalog, order.UnitId, terrain.Center.xz)) return false;
             // 每席按订单号依次报价。同一占地只计首笔申请，部分重叠仍交给争地裁定。
             for (int i = requests.Length - 1; i >= 0; i--)
             {

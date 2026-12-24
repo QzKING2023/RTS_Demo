@@ -14,23 +14,37 @@ namespace RtsDemo.Simulation
         public readonly bool ReservesLowAir;
         readonly bool walksOnSeabed;
         readonly int buildingSide;
+        readonly ushort unitId;
         readonly UnitSpace space;
         readonly FlightProfile flight;
 
         public UnitOccupancy(in UnitDefinitionBlob def, in UnitSite site)
-            : this(def, new UnitPose { Position = site.Center.xz, Elevation = site.Center.y }) { }
+            : this(def, new UnitPose { Position = site.Center.xz, Elevation = site.Center.y,
+                HeadingRadians = site.HeadingRadians, Surfaced = def.Identity.UnitId is 104 or 120 &&
+                    site.Space.Band == HeightBand.SeaSurface }) { }
 
         public UnitOccupancy(in UnitDefinitionBlob def, UnitPose pose)
         {
             Pose = pose;
             Radius = def.ChassisRadius;
-            Domain = def.Identity.Domain;
+            unitId = def.Identity.UnitId;
+            Domain = pose.Surfaced ? CombatDomain.SeaSurface : def.Identity.Domain;
             walksOnSeabed = def.Identity.WalksOnSeabed;
             ReservesLowAir = def.ReservesLowAir;
             buildingSide = def.Identity.Faction == Faction.Atlas && def.Identity.IsStructure && Domain != CombatDomain.Air
                 ? BuildingGrid.Side(def.Identity.UnitId) : 0;
-            space = def.Space;
+            var dimensions = def.Space;
+            if (pose.Surfaced) dimensions.Band = HeightBand.SeaSurface;
+            space = dimensions;
             flight = def.Flight;
+        }
+
+        internal static UnitOccupancy VerticalSweep(UnitDefinitionBlob def, UnitPose pose, float endY, float peakY)
+        {
+            float low = math.min(pose.Elevation, endY), high = math.max(pose.Elevation, peakY);
+            def.Space.BodyHeight += high - low;
+            pose.Elevation = (low + high) * .5f;
+            return new UnitOccupancy(def, pose);
         }
 
         // Different bands reserve the space outside both bodies. Contact at the
@@ -63,6 +77,25 @@ namespace RtsDemo.Simulation
             return terrain + space.HalfHeight;
         }
 
+        bool AdjustsDepth => Domain == CombatDomain.Submerged && unitId is 104 or 120;
+
+        // 起终点都在深水也可能途中抬升。与水面舰艇或另一潜艇交会时包含整段峰值。
+        float2 HeightRange(ref MapBlueprintBlob map, float2 destination)
+        {
+            float y = Pose.Elevation;
+            if (math.all(destination == Pose.Position)) return new float2(BelowLimit, AboveLimit);
+            float end, high;
+            if (map.HeightField.IsCreated && AdjustsDepth)
+            {
+                var def = new UnitDefinitionBlob { Identity = new UnitIdentity { UnitId = unitId, Domain = Domain },
+                    Space = space, ChassisRadius = Radius };
+                var site = DivePlacement.Sweep(ref map, def, Pose, destination, Pose.HeadingRadians, out high);
+                end = site.Center.y;
+            }
+            else high = end = ElevationAt(ref map, destination);
+            return new float2(BelowLimit + math.min(0, end - y), AboveLimit + math.max(0, high - y));
+        }
+
         float AboveLimit => Pose.TopY(space) + space.ClearanceAbove;
         float BelowLimit => Pose.BottomY(space) - space.ClearanceBelow;
 
@@ -74,14 +107,20 @@ namespace RtsDemo.Simulation
             float2 otherStart, out float2 blockedAt)
         {
             blockedAt = default;
-            bool crossDomain = CheckVerticalOverlap(other);
+            bool adaptive = map.HeightField.IsCreated && (AdjustsDepth || other.AdjustsDepth);
+            bool crossDomain = CheckVerticalOverlap(other) || adaptive;
+            if (adaptive && other.buildingSide == 0)
+            {
+                float2 gap = math.max(math.min(Pose.Position, destination) - math.max(otherStart, other.Pose.Position),
+                    math.min(otherStart, other.Pose.Position) - math.max(Pose.Position, destination));
+                if (math.any(gap >= Radius + other.Radius)) return false;
+            }
             if (!DomainMovement.SharesMovementPlane(Domain, other.Domain) && !crossDomain) return false;
             if (crossDomain && !(other.ReservesLowAir && space.Band == HeightBand.LowAir))
             {
-                float rise = ElevationAt(ref map, destination) - Pose.Elevation;
-                float otherRise = other.ElevationAt(ref map, otherStart) - other.Pose.Elevation;
-                if (other.AboveLimit + math.max(0, otherRise) <= BelowLimit + math.min(0, rise) ||
-                    other.BelowLimit + math.min(0, otherRise) >= AboveLimit + math.max(0, rise)) return false;
+                float2 bounds = HeightRange(ref map, destination);
+                float2 theirs = other.HeightRange(ref map, otherStart);
+                if (theirs.y <= bounds.x || theirs.x >= bounds.y) return false;
             }
             if (other.buildingSide > 0)
             {

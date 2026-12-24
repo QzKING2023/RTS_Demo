@@ -591,7 +591,7 @@ namespace RtsDemo.Tests.EditMode
             view.Attach(unit);
             var links = manager.GetComponentData<UnitLayerLinks>(unit);
             var camera = manager.CreateEntity(typeof(StrategicZoomSingleton));
-            Check(62, true, false, 0);
+            Check(62, true, true, 0);
             Check(82, true, true, 0);
             Check(82, true, true, 1);
             Check(42, false, false, 0);
@@ -610,7 +610,7 @@ namespace RtsDemo.Tests.EditMode
                 manager.SetComponentData(camera, new StrategicZoomSingleton { World25DAlpha = 1, WaterImmersion = immersion });
                 view.Draw();
                 var model = (AtlasColossusStudyAppearance)view.Model(unit);
-                Assert.That(model.Ground.position.y, Is.EqualTo(game.Pose(1).Elevation - 4).Within(.002f));
+                Assert.That(model.Ground.position.y, Is.EqualTo(game.Pose(1).Elevation - ColossusMounts.BodyHeight * .5f).Within(.002f));
                 Assert.That(model.Ramp.localRotation, Is.EqualTo(Quaternion.identity));
                 Assert.That(model.Hatch.localRotation, Is.EqualTo(Quaternion.identity));
                 Assert.That(model.LeafL.localPosition, Is.EqualTo(model.LeftClosed));

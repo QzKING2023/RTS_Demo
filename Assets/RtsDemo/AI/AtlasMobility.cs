@@ -81,7 +81,7 @@ namespace RtsDemo.AI
                 var site = c.Center(origin + radius * direction);
                 if (building.LandingBlocked && math.dot((float2)direction, (float2)route) > 0) continue;
                 if (!c.Free(ground, site, order.Id, line.Id) ||
-                    !AtlasFactoryExit.CanStart(ref c.Map.Value, ground.Identity.UnitId, site, product)) continue;
+                    !AtlasFactoryPolicy.CanLaunchAt(c, ground.Identity.UnitId, site, product, line.Id)) continue;
                 target = site;
                 return true;
             }

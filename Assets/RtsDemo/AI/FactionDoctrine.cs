@@ -108,6 +108,7 @@ namespace RtsDemo.AI
         public UniversalFactoryState Factory(FriendlyUnit u) => Manager.GetComponentData<UniversalFactoryState>(u.Entity);
         public WorkAssignment Assignment(FriendlyUnit u) => Manager.GetComponentData<WorkAssignment>(u.Entity);
         internal readonly List<AtlasFactoryExit.Obstacle> KnownBuildings = new();
+        internal readonly HashSet<uint> UnfinishedBuildings = new();
 
         void RememberBuilding(uint id, byte seat, UnitDefinitionBlob def, UnitPose pose)
         {
@@ -306,6 +307,7 @@ namespace RtsDemo.AI
                 {
                     Structures.Add(Cell(u.Pose.Position));
                     RememberBuilding(u.Id, u.Seat, u.Definition, u.Pose);
+                    if (u.IsSite) UnfinishedBuildings.Add(u.Id);
                 }
                 IndexFootprint(new UnitOccupancy(u.Definition, u.Pose), actor:u.Id, structure:identity.IsStructure);
             }
@@ -379,6 +381,16 @@ namespace RtsDemo.AI
             {
                 var area = BuildingGrid.At(def.Identity.UnitId, site.Center.xz, Map.Value.CellSize);
                 if (!BuildingGrid.FitsDeposit(ref Map.Value, def.Identity.UnitId, area)) return false;
+                if (!structuresOnly && Map.Value.HeightField.IsCreated && Observation.Influence != null)
+                {
+                    var key = (def.Identity.UnitId, area.Min);
+                    var deferred = Observation.Influence.RetryBuildingAt;
+                    if (deferred.TryGetValue(key, out uint retry))
+                    {
+                        if (Tick < retry) return false;
+                        deferred.Remove(key);
+                    }
+                }
             }
             var candidate = new UnitOccupancy(def, site);
             if (!structuresOnly) IndexOrders();
@@ -404,11 +416,13 @@ namespace RtsDemo.AI
                     if (candidate.Conflicts(item.Body, Map.Value.CellSize)) return false;
                 }
             }
-            return true;
+            return !Map.Value.HeightField.IsCreated || def.Identity.Faction != Faction.Atlas ||
+                !def.Identity.IsStructure || AtlasFactoryExit.HasSiteExit(ref Map.Value, ref Catalog.Value,
+                    def.Identity.UnitId, site.Center.xz);
         }
     }
     // Owned by one AI world and invalidated when its blueprint changes.
-    internal sealed class TerrainRoutes
+    internal sealed partial class TerrainRoutes
     {
         readonly BlobAssetReference<MapBlueprintBlob> map;
         readonly Dictionary<int,int[]> profiles=new();
@@ -520,9 +534,9 @@ namespace RtsDemo.AI
             if (!congested) return goal;
             if (!Inside(start)) return start;
 
-            int profile = c.Profiles[id.CatalogIndex].Offset;
+            int profile = c.Profiles[id.CatalogIndex].ForPose(actor.Pose);
             var departure = c.Terrain[profile + Index(start)];
-            if (!departure.Allowed && id.Domain == CombatDomain.Submerged)
+            if (!departure.Allowed && (id.Domain == CombatDomain.Submerged || actor.Pose.Surfaced))
                 departure = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
             visited ??= new int[queue.Length];
             parent ??= new int[queue.Length];
@@ -531,6 +545,13 @@ namespace RtsDemo.AI
             for (int d = 0; d < 4; d++)
                 if ((blockedDirections & (1 << d)) != 0 && Inside(start+TraversalCell.Direction(d)))
                     visited[Index(start+TraversalCell.Direction(d))] = stamp;
+            if (map.Value.HeightField.IsCreated)
+            {
+                bool Open(int2 from, int2 to) => visited[Index(to)] != stamp && !Occupied(to) &&
+                    (id.Domain != CombatDomain.Land || c.CanCross(actor.Definition, from, to));
+                var end = Closest(c, actor, goal, Open);
+                return FirstTurn(Index(start), Index(end));
+            }
             int source = Index(start), nearest = source, tail = 1;
             visited[source] = stamp;
             queue[0] = source;
@@ -554,6 +575,11 @@ namespace RtsDemo.AI
                     if (distance < best) { nearest = index; best = distance; }
                 }
             }
+            return FirstTurn(source, nearest);
+        }
+
+        int2 FirstTurn(int source, int nearest)
+        {
             int turn = nearest;
             for (int cell = nearest; cell != source; cell = parent[cell])
             {
@@ -584,7 +610,9 @@ namespace RtsDemo.AI
                             if(!c.Terrain[profile+index].CanCross(d)) continue;
                             var next=from+TraversalCell.Direction(d);
                             int n=Index(next);
-                            if(components[n]!=0) continue;
+                            // 单向边只能证明从这里能过去，不能合并两侧区域。
+                            if(components[n]!=0 || map.Value.HeightField.IsCreated &&
+                                !c.Terrain[profile+n].CanCross((d+2)%4)) continue;
                             components[n]=root+1;
                             queue[tail++]=n;
                         }
@@ -600,11 +628,16 @@ namespace RtsDemo.AI
             var start = c.Cell(actor.Pose.Position);
             if (!Inside(start) || !Inside(target)) return false;
             var id = actor.Definition.Identity;
-            var regions = Components(c, c.Profiles[id.CatalogIndex].Offset);
+            var traversal = c.Profiles[id.CatalogIndex];
+            int profile = map.Value.HeightField.IsCreated ? traversal.ForPose(actor.Pose) : traversal.Offset;
+            var regions = Components(c, profile);
             int destination = regions[Index(target)];
             if (destination == 0) return false;
             int source = regions[Index(start)];
-            if (source != 0) return source == destination;
+            if (source == destination) return true;
+            if (map.Value.HeightField.IsCreated)
+                return DirectedRegion(c, actor, profile)[Index(target)] != 0;
+            if (source != 0) return false;
             if (id.Domain is not (CombatDomain.Submerged or CombatDomain.Air)) return false;
 
             var departure = TraversalCell.Departure(ref map.Value, actor.Definition, actor.Pose.Position);
@@ -621,6 +654,11 @@ namespace RtsDemo.AI
             if(math.any(start<0) || math.any(start>=map.Value.Size)) return start;
             if(id.Domain==CombatDomain.Air) target = math.clamp(target,int2.zero,map.Value.Size-1);
             int profile=c.Profiles[id.CatalogIndex].Offset;
+            if (map.Value.HeightField.IsCreated)
+            {
+                if (CanReach(c, actor, target)) return target;
+                return Closest(c, actor, target, null);
+            }
             var components = Components(c, profile);
             int source = Index(start);
             if (components[source] != 0) return ResolveFrom(c, profile, components, source, target);
@@ -642,13 +680,15 @@ namespace RtsDemo.AI
             return goal;
         }
 
-        // 每条边耗费一步，附加分非负，超过当前最低分的距离层无需再搜。
+        // 连续地形按通行耗时排序。旧图每条边仍耗费一步，附加分非负。
         internal bool TryNearest(DoctrineContext c, FriendlyUnit actor, System.Func<int2, bool> accept, out int2 goal,
             System.Func<int2, float> penalty = null)
         {
             goal = c.Cell(actor.Pose.Position);
             if (!Inside(goal)) return false;
             int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
+            if (map.Value.HeightField.IsCreated)
+                return Travel(c, actor, (cell, _) => accept(cell), out goal, penalty);
             System.Array.Fill(distances, -1);
             int source = Index(goal);
             distances[source] = 0;
@@ -691,7 +731,10 @@ namespace RtsDemo.AI
             var origin = c.Cell(actor.Pose.Position);
             var start = Resolve(c, actor, origin);
             if (!Inside(start)) return origin;
-            var regions = profiles[c.Profiles[actor.Definition.Identity.CatalogIndex].Offset];
+            int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
+            var regions = map.Value.HeightField.IsCreated
+                ? DirectedRegion(c, actor, c.Profiles[actor.Definition.Identity.CatalogIndex].ForPose(actor.Pose))
+                : profiles[profile];
             int region = regions[Index(start)];
             if (region == 0) return origin;
 
@@ -727,7 +770,9 @@ namespace RtsDemo.AI
             // isolated plateau must not pin the search to the same reachable edge forever.
             if (math.all(goal == target) || math.any(target != c.Observation.Search) || !Inside(goal)) return goal;
             int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].Offset;
-            var regions = profiles[profile];
+            var regions = map.Value.HeightField.IsCreated
+                ? DirectedRegion(c, actor, c.Profiles[actor.Definition.Identity.CatalogIndex].ForPose(actor.Pose))
+                : profiles[profile];
             int region = regions[Index(goal)];
             return region == 0 ? goal : c.Observation.Influence.Search(ref map.Value,
                 c.Observation.Home, c.SearchSeed, regions, region);
@@ -941,9 +986,7 @@ namespace RtsDemo.AI
                 if (rank > bestRank || rank == bestRank && score >= best) continue;
                 if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, product.Identity.UnitId, site))
                 {
-                    if (!AtlasFactoryPolicy.HasAirExit(c, product.Identity.UnitId, site) &&
-                        (c.Budget.Producers == 0 || !AtlasFactoryPolicy.HasNavalExit(c, product.Identity.UnitId, site)))
-                        continue;
+                    if (!AtlasFactoryPolicy.HasAlternativeExit(c, product.Identity.UnitId, site)) continue;
                     rank++;
                 }
                 if (rank > bestRank || rank == bestRank && score >= best || !PreservesExits(c, product, site)) continue;
@@ -981,6 +1024,9 @@ namespace RtsDemo.AI
         internal static bool PreservesExits(DoctrineContext c, UnitDefinitionBlob product, float2 site)
         {
             var placement = UnitPlacement.At(ref c.Map.Value, product, site);
+            if (c.Map.Value.HeightField.IsCreated && (!placement.Allowed ||
+                product.Identity.IsUniversalFactory && (!c.Catalog.Value.TryGetById(106, out var engineer) ||
+                    !AtlasFactoryPolicy.CanLaunchAt(c, product.Identity.UnitId, site, engineer)))) return false;
             var candidate = new AtlasFactoryExit.Obstacle(0, c.Seat.SeatIndex, product,
                 new UnitPose { Position = site, Elevation = placement.Center.y }, c.Map.Value.CellSize);
             using var snapshot = new NativeList<AtlasFactoryExit.Obstacle>(c.KnownBuildings.Count + 1, Allocator.Temp);
@@ -1004,10 +1050,13 @@ namespace RtsDemo.AI
                         land = Exit(representative);
                     }
                 }
-                bool naval = !land && line.Type == 108 && Exit(114);
-                bool air = !land && line.Type == 108 && Exit(105) && Exit(128);
+                bool continuous = c.Map.Value.HeightField.IsCreated && line.Type == 108;
+                bool engineerExit = continuous && Exit(106);
+                bool naval = (!land || continuous) && line.Type == 108 && Exit(114);
+                bool air = (!land || continuous) && line.Type == 108 && Exit(105) && Exit(128);
                 snapshot.Add(candidate);
-                if (land && !Exit(representative) || naval && !Exit(114) || air && (!Exit(105) || !Exit(128)))
+                if (engineerExit && !Exit(106) || land && !Exit(representative) || naval && !Exit(114) ||
+                    air && (!Exit(105) || !Exit(128)))
                     return false;
                 snapshot.RemoveAt(snapshot.Length - 1);
             }

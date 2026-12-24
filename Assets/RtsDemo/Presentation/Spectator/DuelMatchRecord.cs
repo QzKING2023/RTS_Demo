@@ -57,8 +57,7 @@ namespace RtsDemo.Presentation
         public Seat[] Seats;
         public bool Finished;
         public int Winner = -1;
-        public string RulesetVersion = AtlasFormalRelease.RulesetVersion;
-        public string BaselineTeacherVersion = AtlasFormalRelease.BaselineTeacherVersion;
+        public string RulesetVersion, MapVersion, BaselineTeacherVersion;
 
         public DuelMatchRecord(EntityManager manager, Entity match, MatchLaunchConfig config)
         {
@@ -102,6 +101,10 @@ namespace RtsDemo.Presentation
             using var maps = manager.CreateEntityQuery(ComponentType.ReadOnly<MapBlueprintSingleton>());
             ref var map = ref maps.GetSingleton<MapBlueprintSingleton>().Blueprint.Value;
             CheckMap(ref map, original.BuildBlueprint());
+            var release = MapPresetSpec.ReleaseFor(config.MapPreset, map.HeightField.IsCreated);
+            RulesetVersion = release.RulesetVersion;
+            MapVersion = release.MapVersion;
+            BaselineTeacherVersion = release.BaselineTeacherVersion;
             using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<SimId>());
             using var units = query.ToEntityArray(Allocator.Temp);
             if (units.Length != 2 * Seats.Length) throw new InvalidOperationException("开局实体数与参战席位不符。");
@@ -156,6 +159,7 @@ namespace RtsDemo.Presentation
         static void CheckMap(ref MapBlueprintBlob map, MapBlueprint original)
         {
             if (math.any(map.Size != original.Size) || map.CellSize != original.CellSize ||
+                map.HeightField.IsCreated != original.BakeHeightField ||
                 map.Symmetry != original.Symmetry || !map.Elevations.Equals(original.Elevations) ||
                 map.Cells.Length != original.Cells.Length || map.MassDeposits.Length != original.MassDeposits.Length)
                 throw new InvalidOperationException("开局地图与原图不符。");
@@ -173,7 +177,7 @@ namespace RtsDemo.Presentation
                 SeatsPerTeam != first.SeatsPerTeam || Seats.Length != first.Seats.Length || Scenario != first.Scenario ||
                 Opening != first.Opening || Revision != first.Revision || SupportVersion != first.SupportVersion ||
                 TickRate != first.TickRate || RulesetVersion != first.RulesetVersion ||
-                BaselineTeacherVersion != first.BaselineTeacherVersion)
+                MapVersion != first.MapVersion || BaselineTeacherVersion != first.BaselineTeacherVersion)
                 throw new InvalidOperationException("重开改变了地图、规则或开局配置。");
             for (int i = 0; i < Seats.Length; i++)
             {

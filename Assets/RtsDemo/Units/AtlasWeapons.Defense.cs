@@ -74,7 +74,7 @@ namespace RtsDemo.Units
         };
 
         private static WeaponProfile ColossusMain() =>
-            Shot(Surface, 56, 60, 1800, 72, 36, salvo: 3, muzzle: 5);
+            Shot(Surface, 56, 60, 1800, 72, 36, salvo: 3, muzzle: ColossusMounts.Get(0).RestHeight);
 
         private static void DefenseMount(ushort id, TechTier tier, int index, ref WeaponProfile weapon)
         {
@@ -82,7 +82,7 @@ namespace RtsDemo.Units
             if (id == 122)
             {
                 if (index is >= 1 and <= 3) weapon = ColossusMain();
-                else if (index is 4 or 5) weapon = Shot(Air, 40, 96, 240, 12, 180, muzzle: 7);
+                else if (index is 4 or 5) weapon = Shot(Air, 40, 96, 240, 12, 180, muzzle: ColossusMounts.Get(index).RestHeight);
             }
             // 要塞两侧防空炮交替射击，共用一个目标和一次装填。
             if (id == 175 && index == 1)

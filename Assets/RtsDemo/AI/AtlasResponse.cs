@@ -184,7 +184,11 @@ namespace RtsDemo.AI
                     (mask & IntelMask.Optical) != 0 && target.Health <= 0 ||
                     target.Terrain < ElevationTier.Shallows) continue;
                 float d = math.distancesq(site, target.Echo.Position);
-                if (d >= weapon.MinRange * weapon.MinRange && d <= weapon.Range * weapon.Range) return true;
+                if (d < weapon.MinRange * weapon.MinRange || d > weapon.Range * weapon.Range) continue;
+                if (!c.Map.Value.HeightField.IsCreated) return true;
+                var placement = UnitPlacement.At(ref c.Map.Value, def, site);
+                if (placement.Allowed && AtlasFrontCombat.CanShoot(c, def,
+                    new UnitOccupancy(def, placement).Pose, target)) return true;
             }
             return false;
         }

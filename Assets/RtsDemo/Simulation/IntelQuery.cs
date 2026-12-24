@@ -68,6 +68,22 @@ namespace RtsDemo.Simulation
                 _ => Range
             };
 
+            public bool SeesUnit(ref MapBlueprintBlob map, in UnitDefinitionBlob unit, in UnitPose pose)
+            {
+                float range = RangeFor(unit.Identity.Domain, unit.Space.Band);
+                if (!map.HeightField.IsCreated) return OpticalVisible(ref map, Origin, pose.Center, range);
+                if (range <= 0 || math.distancesq(Origin.xz, pose.Position) > range * range) return false;
+
+                // 观测点沿用观测者的逻辑中心。距离只判一次，附件不提供额外视线。
+                var point = pose.Center;
+                for (int i = 0; i < LandCombatSystem.StructurePointCount; i++)
+                {
+                    point.y = LandCombatSystem.StructureHeight(unit, pose, i);
+                    if (!MapQuery.IsBallisticPathBlocked(ref map, Origin, point - Origin, 0, 1)) return true;
+                }
+                return false;
+            }
+
             public bool Sees(ref MapBlueprintBlob map, float2 position)
             {
                 if (Range <= 0 || math.distancesq(Origin.xz, position) > Range * Range ||
@@ -131,7 +147,7 @@ namespace RtsDemo.Simulation
                         {
                             var sight = new SurfaceSight(observer.Def, observer.Center,
                                 observer.Building.IsSite, observer.SensorsOffline);
-                            if (OpticalVisible(ref Map.Value, observer.Center, target.Center, sight.RangeFor(domain, target.Def.Space.Band)))
+                            if (sight.SeesUnit(ref Map.Value, target.Def, target.Pose))
                                 echo.Mask |= IntelMask.Optical;
                         }
                         if (!observer.SensorsOffline && domain != CombatDomain.Submerged && stats.RadarRange > 0 && distance <= stats.RadarRange)
@@ -141,6 +157,7 @@ namespace RtsDemo.Simulation
                             ContinuousWater(ref Map.Value, observer.Pose.Position, target.Pose.Position))
                             echo.Mask |= IntelMask.Sonar;
                         if (echo.Mask == 0) continue;
+                        echo.Domain = domain;
                         echo.Position = target.Pose.Position;
                         echo.Velocity = (echo.Position-target.StartPosition)*MatchState.TickRate;
                         if (team == 0) intel.Team0 = echo; else intel.Team1 = echo;

@@ -204,6 +204,7 @@ namespace RtsDemo.Simulation
                     }
                     building.Apply(ref definition, identity);
                 }
+                else if (alive && pose.ValueRO.Surfaced) DivePlacement.Surface(ref definition);
                 else if (alive && AtlasBuilding.IsEngineer(identity.UnitId))
                     BuildingGrid.SetDomain(ref definition, identity.Domain == CombatDomain.SeaSurface
                         ? HeightBand.SeaSurface : HeightBand.Ground);

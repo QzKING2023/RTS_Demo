@@ -119,6 +119,9 @@ namespace RtsDemo.Tests
             using var game = new SpectatorEntryFixture(config, Catalog);
             DuelMatchRecord Read(MatchLaunchConfig setup) => new(game.Manager, game.Match, setup);
             var record = Read(config);
+            Assert.AreEqual("atlas-phase2-rules-v1.0", record.RulesetVersion);
+            Assert.AreEqual("crossfire-canal-phase2-v1.0", record.MapVersion);
+            Assert.AreEqual("atlas-phase2-baseline-teacher-v1.0", record.BaselineTeacherVersion);
             Assert.That(record.Coordinates, Is.EqualTo(1388308792u));
             Assert.That(record.Seats.Select(s => s.Index), Is.EqualTo(new[] { 0, 1, 2, 4, 5, 6 }));
             Assert.That(record.SupportVersion, Is.EqualTo(MatchLaunchConfig.AtlasBaselineVersion));
@@ -133,6 +136,9 @@ namespace RtsDemo.Tests
             Assert.Throws<System.InvalidOperationException>(() => Read(changed));
             var restart = Read(config.Clone());
             restart.CheckOpening(record);
+            restart.MapVersion = null;
+            Assert.Throws<System.InvalidOperationException>(() => restart.CheckOpening(record));
+            restart.MapVersion = record.MapVersion;
             restart.SupportVersion++;
             Assert.Throws<System.InvalidOperationException>(() => restart.CheckOpening(record));
             restart.SupportVersion--;

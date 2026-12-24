@@ -75,9 +75,12 @@ namespace RtsDemo.AI
 
         static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing, int firstOption)
         {
-            bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell);
+            bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell) &&
+                !c.Routes.RejectedDive(unit, cell, c.Center(cell));
             var origin = c.Cell(unit.Pose.Position);
             var weapon = unit.Definition.Weapon;
+            bool continuous = c.Map.Value.HeightField.IsCreated && weapon.Mode != WeaponMode.None;
+            float2? firingPoint = null;
             bool settleArtillery = weapon.SettleTicks > 0;
             var currentOrder = settleArtillery || tracing ? c.Manager.GetComponentData<LandOrder>(unit.Entity) : default;
             int stillTicks = settleArtillery && c.Manager.HasComponent<WeaponState>(unit.Entity)
@@ -100,19 +103,28 @@ namespace RtsDemo.AI
                 var cell = c.Cell(target.Echo.Position);
                 int priority = !visible ? 3 : NearbyThreat(bases, origin, cell) ? 0 : target.Core ? 1 : 2;
                 float distance = math.distancesq(unit.Pose.Position, target.Echo.Position);
-                bool engage = settleArtillery && CanEngageIndirectFromHere(c, unit, target, distance);
+                bool engage = settleArtillery && (continuous
+                    ? CanBringToBear(c, unit.Definition, unit.Pose, target)
+                    : CanEngageIndirectFromHere(c, unit, target, distance));
                 bool movingTarget = engage && (!visible || !target.Structure) && math.lengthsq(target.Echo.Velocity) > .01f;
                 float inner = weapon.Range * .88f;
                 bool hold = engage && (holdingNow || !movingTarget || distance <= inner * inner || !Reachable(cell));
                 // 能原地开火时，先保住炮位，再按回防、核心和距离排序。
                 if (bestHolds && !hold) continue;
                 if (hold == bestHolds && (priority > best || priority == best && distance >= nearest)) continue;
+                float2? point = null;
                 if (hold) cell = origin;
+                else if (continuous)
+                {
+                    if (!TryFiringPosition(c, unit, target, out cell, out var position)) continue;
+                    point = position;
+                }
                 else if (!engage && visible && weapon.Mode != WeaponMode.None)
                 {
                     if (!Approach(c, unit, target, distance, ref cell)) continue;
                 }
                 else if (!engage && !Reachable(cell)) continue;
+                firingPoint = point;
                 selected = i;
                 bestHolds = hold;
                 best = priority;
@@ -133,8 +145,14 @@ namespace RtsDemo.AI
             bool scout = revisit || selected < 0;
             var objective = scout ? AiObjectiveKind.Scout : best == 0 ? AiObjectiveKind.Defend : AiObjectiveKind.Assault;
             var stop = settleArtillery && anchored ? currentOrder.Destination : unit.Pose.Position;
-            bool written = c.Commands.MoveIfChanged(unit, goal, objective,
-                !scout && math.all(goal == origin) ? stop : null, visibleCore: core);
+            float2? destination = scout ? null : firingPoint ?? (math.all(goal == origin) ? stop : (float2?)null);
+            var waypoint = goal;
+            if (c.Routes.TryLanding(c, unit, goal, out var landing))
+            {
+                waypoint = landing;
+                destination = c.Center(landing);
+            }
+            bool written = c.Commands.MoveIfChanged(unit, waypoint, objective, destination, visibleCore: core);
             if (!tracing) return;
 
             var reason = revisit ? AtlasTacticalReason.LastSeen : scout ? AtlasTacticalReason.Search :
@@ -170,6 +188,130 @@ namespace RtsDemo.AI
                 Seat = choice.Seat, Tick = c.Tick, Actor = unit.Id, Position = unit.Pose.Position,
                 Choice = choice, Previous = previous, Command = command, Written = written
             });
+        }
+
+        internal static bool CanShoot(DoctrineContext c, UnitDefinitionBlob source, UnitPose pose, Contact target)
+        {
+            if (source.Identity.UnitId == 118 && pose.BottomY(source.Space) < c.Map.Value.WaterY) return false;
+            var echo = target.Echo;
+            if ((echo.Mask & IntelMask.Optical) == 0)
+                return LandCombatSystem.CanAimAtEcho(ref c.Map.Value, source, pose, echo);
+            var observed = new UnitPose { Position = echo.Position, Elevation = target.Elevation };
+            return LandCombatSystem.CanAimAtVisibleTarget(ref c.Map.Value, source, pose,
+                target.Optical.Definition(c), observed, echo.Mask, echo.Velocity);
+        }
+
+        // 攻城机甲停下后由仿真转身，舰艇也可在停稳时转艏。固定翼只能沿航向飞越。
+        internal static bool CanBringToBear(DoctrineContext c, UnitDefinitionBlob source, UnitPose pose, Contact target)
+        {
+            if (CanShoot(c, source, pose, target)) return true;
+            var id = source.Identity.UnitId;
+            var delta = target.Echo.Position - pose.Position;
+            if (source.Weapon.HalfArcDegrees <= 0 || math.lengthsq(delta) > source.Weapon.Range * source.Weapon.Range ||
+                id == 118 && pose.BottomY(source.Space) < c.Map.Value.WaterY ||
+                id != 118 && !LandCombatSystem.SteersIndependently(id)) return false;
+            float heading = math.atan2(delta.x, delta.y);
+            var turn = DomainMovement.Sweep(ref c.Map.Value, source, pose, pose.Position, heading);
+            if (!turn.Allowed) return false;
+            pose.HeadingRadians = heading;
+            pose.Elevation = turn.Center.y;
+            return CanShoot(c, source, pose, target);
+        }
+
+        internal static bool TryFiringPosition(DoctrineContext c, FriendlyUnit unit, Contact target,
+            out int2 cell, out float2 position)
+        {
+            var echo = target.Echo;
+            bool visible = (echo.Mask & IntelMask.Optical) != 0;
+            var source = unit.Definition;
+            float range = 0;
+            for (int mount = 1; source.Weapon.Mode != WeaponMode.None; mount++)
+            {
+                if (CanBringToBear(c, source, unit.Pose, target))
+                {
+                    cell = c.Cell(unit.Pose.Position);
+                    position = unit.Pose.Position;
+                    return true;
+                }
+                // 部分出水巨像的有效作战域需要按武器逐一检查，不能按目录陆域排除鱼雷。
+                var domain = visible ? target.Optical.Identity.Domain : echo.Domain;
+                if (source.Weapon.TargetDomains == 0 ||
+                    (source.Weapon.TargetDomains & (CombatDomainMask)(1 << (int)domain)) != 0 ||
+                    visible && target.Optical.Identity.UnitId == AtlasColossusFactory.UnitId)
+                    range = math.max(range, source.Weapon.Range);
+                source.Weapon = c.Catalog.Value.GetAdditionalWeapon(unit.Definition, mount);
+            }
+
+            bool Valid(int2 candidate, int2 previous, int2 prior)
+            {
+                var point = c.Center(candidate);
+                if (math.distancesq(point, echo.Position) > range * range ||
+                    c.Routes.RejectedDive(unit, candidate, point) ||
+                    !c.Free(unit.Definition, point, ignoreActor: unit.Id)) return false;
+                var id = unit.Definition.Identity;
+                bool fixedWing = id.Domain == CombatDomain.Air && !LandCombatSystem.SteersIndependently(id.UnitId);
+                // 地面路线可能绕过断崖，不能从起点直连射位推算车头。固定翼按集结点直飞。
+                bool direct = fixedWing || math.all(previous == c.Cell(unit.Pose.Position));
+                var from = direct ? unit.Pose.Position : c.Center(previous);
+                var delta = point - from;
+                if (math.lengthsq(delta) < 1e-10f) return false;
+                float heading = math.atan2(delta.x, delta.y);
+                var pose = unit.Pose;
+                pose.Position = from;
+                if (!direct)
+                {
+                    var incoming = from - (math.all(prior == c.Cell(unit.Pose.Position))
+                        ? unit.Pose.Position : c.Center(prior));
+                    pose.HeadingRadians = math.atan2(incoming.x, incoming.y);
+                }
+                var site = DomainMovement.Sweep(ref c.Map.Value, unit.Definition, pose, point, heading);
+                if (!site.Allowed) return false;
+                pose.Position = point;
+                pose.HeadingRadians = heading;
+                pose.Elevation = site.Center.y;
+                var gun = unit.Definition;
+                for (int mount = 1; gun.Weapon.Mode != WeaponMode.None; mount++)
+                {
+                    if (CanBringToBear(c, gun, pose, target)) return true;
+                    gun.Weapon = c.Catalog.Value.GetAdditionalWeapon(unit.Definition, mount);
+                }
+                return false;
+            }
+
+            cell = default;
+            position = default;
+            if (range <= 0) return false;
+            if (c.Routes.TryApproach(c, unit, Valid, out cell))
+            {
+                // 陆军进入目标格后默认停在格边。明确写入已经验过射界的格心。
+                position = c.Center(cell);
+                return true;
+            }
+
+            // 近身越过目标或落在最小射程内时，没有一条从当前位置直飞的射击航线。
+            // 只给固定翼下达拉开距离的航点。PlanFixedWing 距航点一格内重新追踪接触，
+            // 实际转弯、避让和投弹后的脱离仍由飞行系统逐刻执行。
+            var plane = unit.Definition;
+            var weapon = plane.Weapon;
+            if (plane.Identity.Domain != CombatDomain.Air || LandCombatSystem.SteersIndependently(plane.Identity.UnitId) ||
+                weapon.HalfArcDegrees <= 0 || math.distancesq(unit.Pose.Position, echo.Position) > range * range)
+                return false;
+            float size = c.Map.Value.CellSize;
+            float2 forward = new(math.sin(unit.Pose.HeadingRadians), math.cos(unit.Pose.HeadingRadians));
+            float spacing = math.min(weapon.Range, weapon.MinRange + size);
+            var rally = echo.Position + forward * (spacing + size);
+            if (math.dot(rally - unit.Pose.Position, forward) <= size ||
+                !c.Free(plane, rally, ignoreActor: unit.Id) ||
+                !UnitPlacement.Sweep(ref c.Map.Value, plane, unit.Pose.Position, rally).Allowed) return false;
+
+            // 校验盘旋后朝向目标的一整段进场航线，不能将当前机头原地反转来通过射界检查。
+            var entry = rally - forward * size;
+            var pass = UnitPlacement.Sweep(ref c.Map.Value, plane, rally, entry);
+            if (!pass.Allowed || !CanShoot(c, plane, new UnitPose { Position = entry,
+                Elevation = pass.Center.y, HeadingRadians = math.atan2(-forward.x, -forward.y) }, target)) return false;
+            cell = c.Cell(rally);
+            position = rally;
+            return true;
         }
 
         // 驱逐舰的舰炮和防空炮是副武器。只有目视目标才可按实际兵种筛选炮位。

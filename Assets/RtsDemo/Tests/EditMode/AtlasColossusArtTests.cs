@@ -4,8 +4,11 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using RtsDemo.Editor;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
+using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Mathematics;
 using Object = UnityEngine.Object;
 using Study = RtsDemo.Presentation.AtlasColossusStudyAppearance;
 
@@ -14,6 +17,115 @@ namespace RtsDemo.Tests.EditMode
     public sealed class AtlasColossusArtTests
     {
         static Study Spawn() => Object.Instantiate(Resources.Load<GameObject>("UnitArtStudies/122").GetComponent<Study>());
+
+        [Test]
+        public void CanalCrestFitsBothEndsOfEveryTrackAndClearsTheBelly()
+        {
+            using var catalog = UnitCatalogAndVisualTests.BakeCatalog();
+            Assert.IsTrue(catalog.Value.TryGetById(122, out var def));
+            var blueprint = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(blueprint, Unity.Collections.Allocator.Persistent);
+            ref var map = ref blob.Value;
+            var unit = Spawn();
+            try
+            {
+                foreach (bool northeast in new[] { false, true })
+                foreach (int lane in new[] { 108, 120 })
+                {
+                    var point = new float2(146, lane);
+                    if (northeast) point = (float2)map.HeightField.Size - point;
+                    var pose = new UnitPose { Position = point, HeadingRadians = (northeast ? 1 : -1) * math.PI * .5f };
+                    Assert.IsTrue(MovementSupport.TryGet(ref map, def, pose, out var support) && support.Allowed);
+                    Assert.That(support.Height, Is.EqualTo(2.85f).Within(.0001f));
+                    Quaternion rotation = MovementSupport.Rotation(pose.HeadingRadians, support.Normal);
+                    Vector3 root = new Vector3(point.x, support.Height, point.y) + rotation * Vector3.up * def.ChassisRadius;
+                    unit.transform.localScale = Vector3.one * def.ChassisRadius;
+                    unit.transform.SetPositionAndRotation(root, rotation);
+                    unit.Apply(new Study.PoseInput { Travel = 38 }, UnitDetail.Lod0);
+                    Vector3 muzzle = unit.FrontLeft.Muzzles[0].position;
+                    unit.FitLanding(ref map.HeightField);
+                    unit.FitLanding(ref map.HeightField);
+                    Assert.That(unit.transform.position, Is.EqualTo(root));
+                    Assert.That(unit.FrontLeft.Muzzles[0].position, Is.EqualTo(muzzle));
+                    foreach (var track in unit.Tracks)
+                    {
+                        CheckContact(track, ref map.HeightField, -1);
+                        CheckContact(track, ref map.HeightField, 1);
+                        CheckContact(track.transform.parent.GetComponent<MeshFilter>(), ref map.HeightField, 0);
+                    }
+
+                    // 两条纵梁和生产舱底板横跨坡顶。整个网格都必须处在过坡顶、平行车底的平面上方。
+                    foreach (var part in new[] { unit.Ground.parent, unit.Ramp.parent })
+                    {
+                        var bounds = part.GetComponent<MeshFilter>().sharedMesh.bounds;
+                        Vector3 bottom = part.TransformPoint(bounds.min);
+                        Assert.That(Vector3.Dot(bottom - new Vector3(point.x, 4, point.y), unit.transform.up),
+                            Is.InRange(0f, .05f), part.name);
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(unit.gameObject); }
+        }
+
+        static void CheckContact(MeshFilter part, ref TerrainHeightField field, int end)
+        {
+            float gap = float.PositiveInfinity;
+            foreach (var vertex in part.sharedMesh.vertices)
+            {
+                if (end != 0 && vertex.z * end < .45f) continue;
+                var world = part.transform.TransformPoint(vertex);
+                if (!field.TryHeight(new float2(world.x, world.z), out float ground))
+                    Assert.Fail(part.name);
+                gap = Mathf.Min(gap, world.y - ground);
+            }
+            if (end == 0) Assert.That(gap, Is.GreaterThanOrEqualTo(0), part.name);
+            else Assert.That(gap, Is.InRange(-.005f, .015f), part.name);
+        }
+
+        [Test]
+        public void CanalSuspensionRestoresSharedMeshesAndJointsOnFlatAndLegacyGround()
+        {
+            var blueprint = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(blueprint, Unity.Collections.Allocator.Persistent);
+            var unit = Spawn();
+            try
+            {
+                var frame = unit.Ground.parent.GetComponent<MeshFilter>();
+                var floor = unit.Ramp.parent.GetComponent<MeshFilter>();
+                var rest = unit.Tracks.Select(track => track.transform.parent.localPosition).ToArray();
+                var hinge = unit.Ramp.localPosition;
+                var oldMap = new MapBlueprint(new int2(1), 4, MapElevations.Default, MapSymmetry.MirrorX,
+                    new[] { new MapCell(RtsDemo.Core.ElevationTier.Plains) }, Array.Empty<int2>());
+                using var legacy = MapBlueprintBlob.Create(oldMap, Unity.Collections.Allocator.Persistent);
+                foreach (var detail in new[] { UnitDetail.Lod0, UnitDetail.Lod1, UnitDetail.Lod2 })
+                {
+                    unit.Apply(default, detail);
+                    var hullMesh = frame.sharedMesh;
+                    var floorMesh = floor.sharedMesh;
+                    unit.Place(new Vector3(146, 2.85f, 108), -90);
+                    unit.transform.RotateAround(unit.Ground.position, Vector3.forward, -14.706f);
+                    unit.FitLanding(ref blob.Value.HeightField);
+                    Assert.That(frame.sharedMesh, Is.Not.SameAs(hullMesh));
+                    Assert.That(floor.sharedMesh, Is.Not.SameAs(floorMesh));
+                    if (detail == UnitDetail.Lod1) unit.FitLanding(ref legacy.Value.HeightField);
+                    else
+                    {
+                        unit.transform.SetPositionAndRotation(new Vector3(138, 8, 108), Quaternion.Euler(0, -90, 0));
+                        unit.FitLanding(ref blob.Value.HeightField);
+                    }
+                    Assert.That(frame.sharedMesh, Is.SameAs(hullMesh));
+                    Assert.That(floor.sharedMesh, Is.SameAs(floorMesh));
+                    Assert.That(unit.Ramp.localPosition, Is.EqualTo(hinge));
+                    Assert.That(unit.Ramp.localScale, Is.EqualTo(Vector3.one));
+                    for (int i = 0; i < rest.Length; i++)
+                    {
+                        Assert.That(unit.Tracks[i].transform.parent.localPosition, Is.EqualTo(rest[i]));
+                        Assert.That(unit.Tracks[i].transform.parent.localRotation, Is.EqualTo(Quaternion.identity));
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(unit.gameObject); }
+        }
 
         [Test]
         public void ColossusSampleRestoresPaintAndLightsOnlyVisibleGuns()
@@ -87,6 +199,28 @@ namespace RtsDemo.Tests.EditMode
                 Assert.That(State(unit.FrontLeft.Slide).z, Is.EqualTo(.5f));
             }
             finally { Object.DestroyImmediate(unit.gameObject); }
+        }
+
+        [Test]
+        public void BakedColossusMountsMatchTheRestingPrefab()
+        {
+            var model = Resources.Load<GameObject>("UnitArtStudies/122").GetComponent<Study>();
+            var mounts = new[] { model.FrontLeft, model.FrontRight, model.RearLeft, model.RearRight, model.LeftAA, model.RightAA };
+            Assert.That(ColossusMounts.BodyHeight, Is.EqualTo(model.Height));
+            Assert.That(ColossusMounts.Count, Is.EqualTo(mounts.Length));
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                var mount = mounts[i];
+                var baked = ColossusMounts.Get(i);
+                Vector3 muzzle = mount.Muzzles.Length == 3 ? mount.Muzzles[1].position :
+                    (mount.Muzzles[0].position + mount.Muzzles[1].position) * .5f;
+                Check(baked.Ring, mount.Ring.position - model.Ground.position);
+                Check(baked.TrunnionOffset, mount.Trunnion.position - mount.Ring.position);
+                Check(baked.MuzzleOffset, muzzle - mount.Trunnion.position);
+            }
+
+            void Check(Vector3 offset, Vector3 delta) =>
+                Assert.That(Vector3.Distance(offset, delta * model.StudyRadius), Is.LessThan(.00001f));
         }
 
         [Test]

@@ -2,6 +2,7 @@ using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace RtsDemo.AI
@@ -80,12 +81,18 @@ namespace RtsDemo.AI
         internal static bool HasNavalExit(DoctrineContext c, ushort factoryId, float2 site) =>
             CanLaunchAt(c, factoryId, site, 114);
 
+        internal static bool HasAlternativeExit(DoctrineContext c, ushort factoryId, float2 site) =>
+            HasAirExit(c, factoryId, site) || c.Budget.Producers > 0 && HasNavalExit(c, factoryId, site);
+
         internal static FactoryModuleKind SelectInitialModule(DoctrineContext c, ushort factoryId, float2 site,
             int existingProducers)
         {
             var profile = c.AtlasProfile;
             bool land = HasLandExit(c, factoryId, site);
             bool air = HasAirExit(c, factoryId, site);
+            if (c.Map.Value.HeightField.IsCreated && !land && existingProducers > 0 && !profile.SeededFactories)
+                return air ? FactoryModuleKind.Air : HasNavalExit(c, factoryId, site)
+                    ? FactoryModuleKind.Naval : FactoryModuleKind.None;
             if (existingProducers == 0)
                 return air && (!land || profile.AirOpening) ? FactoryModuleKind.Air : FactoryModuleKind.Land;
 
@@ -121,7 +128,37 @@ namespace RtsDemo.AI
 
         static bool CanLaunchAt(DoctrineContext c, ushort factoryId, float2 site, ushort productId) =>
             c.Catalog.Value.TryGetById(productId, out var product) &&
-            AtlasFactoryExit.CanStart(ref c.Map.Value, factoryId, site, product);
+            CanLaunchAt(c, factoryId, site, product);
+
+        internal static bool CanLaunchAt(DoctrineContext c, ushort factoryId, float2 site,
+            UnitDefinitionBlob product, uint moving = 0)
+        {
+            if (!AtlasFactoryExit.CanStart(ref c.Map.Value, factoryId, site, product)) return false;
+            return !c.Map.Value.HeightField.IsCreated || KnownExit(c, factoryId, site, product, moving);
+        }
+
+        // 新址和迁址也把母厂本身放进快照，让仿真按同席、正交相连的建筑重算穿行权。
+        // 不从世界补查障碍。移动单位交付时才可能挡住出口，不作为永久封路依据。
+        static bool KnownExit(DoctrineContext c, ushort factoryId, float2 site,
+            UnitDefinitionBlob product, uint moving)
+        {
+            if (!c.Catalog.Value.TryGetById(factoryId, out var factory)) return false;
+            var placement = UnitPlacement.At(ref c.Map.Value, factory, site);
+            if (!placement.Allowed) return false;
+            using var buildings = new NativeList<AtlasFactoryExit.Obstacle>(c.KnownBuildings.Count + 1, Allocator.Temp);
+            foreach (var item in c.KnownBuildings)
+            {
+                if (moving != 0 && item.Id == moving) continue;
+                var obstacle = item;
+                // 只在本次离厂查询中排除未完工建筑的穿行权。选址仍按真实席位保护在建母厂。
+                if (obstacle.Id == 0 || c.UnfinishedBuildings.Contains(obstacle.Id))
+                    obstacle.Seat = byte.MaxValue;
+                buildings.Add(obstacle);
+            }
+            buildings.Add(new AtlasFactoryExit.Obstacle(moving, c.Seat.SeatIndex, factory,
+                new UnitOccupancy(factory, placement).Pose, c.Map.Value.CellSize));
+            return AtlasFactoryExit.HasBuildingExit(ref c.Map.Value, buildings, buildings.Length - 1, product);
+        }
 
         // 每局各席只缓存不可变的地形判定。实体占位、集结点和订单状态每轮重新读取。
         internal static bool CanLaunch(DoctrineContext c, FriendlyUnit line, UnitDefinitionBlob product)
@@ -130,7 +167,8 @@ namespace RtsDemo.AI
             var key = (producer: line.Definition.Identity.UnitId, site: line.Pose.Position, product: product.Identity.UnitId);
             if (!exits.TryGetValue(key, out bool allowed))
                 exits[key] = allowed = AtlasFactoryExit.CanStart(ref c.Map.Value, key.producer, key.site, product);
-            return allowed;
+            return allowed && (!c.Map.Value.HeightField.IsCreated ||
+                KnownExit(c, key.producer, key.site, product, line.Id));
         }
     }
 }

@@ -347,7 +347,15 @@ namespace RtsDemo.AI
                     Pose=row.Pose,Health=row.Health.Current,IsSite=row.Building.IsSite};
                 if (identity.Faction == Faction.Atlas && identity.IsStructure)
                     row.Building.Apply(ref u.Definition, identity);
-                else u.Definition.Identity = identity;
+                else
+                {
+                    u.Definition.Identity = identity;
+                    if (u.Pose.Surfaced)
+                    {
+                        u.Definition.Identity.Domain = CombatDomain.SeaSurface;
+                        u.Definition.Space.Band = HeightBand.SeaSurface;
+                    }
+                }
                 if(row.HasMother)
                     u.Definition.ChassisRadius=MotherMassRules.Radius(u.Health);
                 c.Allies.Add(u);

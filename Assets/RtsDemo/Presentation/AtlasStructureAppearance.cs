@@ -1,4 +1,7 @@
 using System;
+using RtsDemo.Map;
+using RtsDemo.Simulation;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace RtsDemo.Presentation
@@ -25,6 +28,29 @@ namespace RtsDemo.Presentation
         private Bounds? passage;
         private Vector2 damage;
         private MaterialPropertyBlock block;
+
+        // 起降、失视和拆除时外观实例随建筑回收。只在已经授权显示的部署实例上装配一次。
+        private bool fitted;
+
+        internal void FitSkirt(ref MapBlueprintBlob map, float2 position, ushort id, float radius, bool water)
+        {
+            if (fitted || radius <= 0) return;
+            fitted = true;
+            var box = BuildingGrid.At(id, position, map.CellSize);
+            if (!BuildingGrid.TryFoundation(ref map, box, id, out var range, out _) || range.y <= range.x) return;
+            // 局部底面为 -1。向下多埋入两厘米，跨岸浮台还要补偿模型的水线偏移。
+            float depth = (range.y - range.x + .02f) / radius + (water ? AtlasBuildingStudy.WaterOffset(this) : 0);
+            var skirt = new GameObject("Foundation skirt") { layer = gameObject.layer };
+            skirt.transform.SetParent(transform, false);
+            skirt.transform.localScale = new Vector3(1.92f, depth, 1.92f);
+            skirt.transform.localPosition = Vector3.down * (1 + depth * .5f);
+            skirt.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            var renderer = skirt.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = Foundation.GetComponent<Renderer>().sharedMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Array.Resize(ref SeatRegions, SeatRegions.Length + 1);
+            SeatRegions[^1] = renderer;
+        }
 
         protected sealed override void OnMotion(UnitMotion motion)
         {

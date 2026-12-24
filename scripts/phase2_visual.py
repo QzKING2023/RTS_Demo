@@ -15,6 +15,9 @@ DAYLIGHT = ["Dawn", "Noon", "Afternoon", "Dusk", "Night", "Noon-ACES", "Noon-Neu
 SHADOWS = ["Cliff-Low", "Cliff-High", "Gate-Closed", "Gate-Open",
            "Near-240", "Mid-120", "Far-60", "Out-48", "Out-44", "Out-40", "Out-39",
            "In-40", "In-44", "In-47", "In-48"]
+CANAL = [f"{bank}-{frame}" for bank in ("SW", "NE")
+         for frame in [*(f"{step:02}-{view}" for step in range(1, 8)
+                         for view in ("Water", "Bed", "Side")), "08-Roll", "09-Faces", "10-Cliff"]]
 
 
 def main():
@@ -23,14 +26,28 @@ def main():
     if spec not in spec_budget.VISUAL_SPECS:
         raise ValueError("取景规格不符")
     check, _ = spec_budget.VISUAL_SPECS[spec]
-    shots = {"V-1": SAMPLES, "V-2": DAYLIGHT, "V-3": SHADOWS}[check]
+    shots = {"V-1": SAMPLES, "V-2": DAYLIGHT, "V-3": SHADOWS, "V-4": CANAL}[check]
     spec_budget.phase2_ready(spec)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     suffix = "-" + spec_budget.FOLLOWUP if os.getenv("RTS_PHASE2_FOLLOWUP") == spec_budget.FOLLOWUP else ""
+    if check == "V-4" and suffix:
+        shots = [name for name in shots if name[3:5] in ("05", "06", "07")]
     out = ROOT / "Builds/VisualChecks" / (spec + suffix)
     out.mkdir(parents=True, exist_ok=False)
     editor = os.getenv("UNITY_EDITOR_PATH", r"D:\Unity\Engine\6000.7.0f1\Editor\Unity.exe")
     receipt = dict(revision=revision, spec=spec, shots=shots)
+    if check == "V-4":
+        receipt["fixture"] = [
+            "按 shots 顺序查看。先看西南岸 SW，再看东北岸 NE。午后正交取景，1280×800。",
+            "01 至 07 为两辆实验级巨像（122）并排上陆。西南岸 Z 为 108、120 米，X 依次为 184、176、168、160、152、146、138 米。东北岸绕地图中心旋转半周。",
+            "每处先看 Water 正式水面，再看同机位 Bed 水下地形，最后看 Side 低角度侧面。后两张仅隐藏含水面和标记的叠加层。侧面聚焦第一辆车，近裁剪面避开坡外地形。",
+            "08-Roll 是坡中央单车斜向静置的侧倾核对图，09-Faces 是坡面 1 米三角网格近景，10-Cliff 从低侧看本岸断崖。这三张都隐藏叠加层。",
+            "沿 ColossusLandingTests 已验路线逐段扫掠并检查支撑。两岸各 1,630 刻的移动证据见 8b03048 对应的 Builds/AI-checks/20261224-102708-776818-focus/。",
+        ]
+        receipt["unverified"] = [
+            "分段静帧不重演逐刻避让、转向、交战或炮塔出水。侧倾图不属于直行路线。隐藏叠加层仅供核对贴地，不能代表实战水下可见性。",
+            "文件齐全不代表目视通过。发现托底、穿壁或姿态错乱立即停止验收。",
+        ]
     if check == "V-1":
         receipt["fixture"] = [
             "按文件名前缀区分单位。每格 320×320，正交俯角 65°，最高细节，AgX。格序从左到右、从上到下。",
@@ -54,6 +71,9 @@ def main():
             "按坦克包围盒的投影像素切换模型和图标，未测连续缩放和完整观战显示流程。",
             "使用观战场景的管线阴影配置，未测运行时阴影分辨率和级联切换。",
         ]
+    if check == "V-4" and suffix:
+        receipt["fixture"] = [receipt["fixture"][0], "仅复核两岸坡顶及相邻两站 05 至 07，机位不变。",
+                              *receipt["fixture"][1:3], receipt["fixture"][-1]]
     record = out / "run.json"
     record.write_text(json.dumps(receipt, indent=2, ensure_ascii=False), encoding="utf8")
     code = subprocess.run([editor, "-batchmode", "-quit", "-projectPath", str(ROOT), "-executeMethod",

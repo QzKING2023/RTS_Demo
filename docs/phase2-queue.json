@@ -394,12 +394,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "3ea15e19f206044e4d890a2549106997ae1bc290",
+      "evidence": "Builds/AI-checks/20261224-080432-380536-focus/focus.xml"
     },
     {
       "id": "2-1b",
@@ -412,13 +414,15 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形",
         "观战表现"
-      ]
+      ],
+      "candidate": "b3dbede7b905f465a7f3612fb38d369ef2dbeee5",
+      "evidence": "Builds/AI-checks/20261224-085012-996553-focus/focus.xml"
     },
     {
       "id": "2-1c",
@@ -432,12 +436,14 @@
       "condition": "",
       "authorization": "2-1c",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "367092332708206a145f85d4eeb21cabbe39f72d",
+      "evidence": "Builds/AI-checks/20261224-081254-414677-allies/run.json"
     },
     {
       "id": "2-2",
@@ -450,12 +456,18 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "b4b639d6bfe7f17a03c56ee58a9c6781d421939a",
+      "evidence": "Builds/AI-checks/20261224-081817-442029-focus/review.json",
+      "deliveryCheck": {
+        "candidate": "6161008a83379eba3ad109b9015eff3c9b98b5b4",
+        "evidence": "Builds/AI-checks/20261224-123637-800013-focus/focus.xml"
+      }
     },
     {
       "id": "2-3",
@@ -470,12 +482,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "f25d496dfe64f407031c4e581326f697fa93fcc1",
+      "evidence": "Builds/AI-checks/20261224-091234-166395-focus/focus.xml"
     },
     {
       "id": "2-4a",
@@ -489,12 +503,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "1b9e75481bfeba8a02d74fb37a75d8e7a78efd2a",
+      "evidence": "Builds/AI-checks/20261224-090956-401523-focus/focus.xml"
     },
     {
       "id": "2-4b",
@@ -508,12 +524,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "1a7face93ecacb03dbf195bf846d1393cab20bc1",
+      "evidence": "Builds/AI-checks/20261224-093444-320620-focus/focus.xml"
     },
     {
       "id": "2-5a",
@@ -526,12 +544,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "21fbe629dfd00db577e517da90a1b7611994b5af",
+      "evidence": "Builds/AI-checks/20261224-095843-776609-focus/focus.xml"
     },
     {
       "id": "2-5b",
@@ -544,12 +564,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "ac39e391a441d6e0649e5a327cc09c9a4c29abf5",
+      "evidence": "Builds/AI-checks/20261224-102222-971508-focus/focus.xml"
     },
     {
       "id": "2-6a",
@@ -562,12 +584,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "0162a76dc092ea641d9e076fda7aec99987f04f6",
+      "evidence": "Builds/AI-checks/20261224-084631-372512-focus/focus.xml"
     },
     {
       "id": "2-6b",
@@ -582,12 +606,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "8b030483d563ba839227d0efc2041423bed75bee",
+      "evidence": "Builds/AI-checks/20261224-102708-776818-focus/focus.xml"
     },
     {
       "id": "2-7",
@@ -601,12 +627,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "1c3da786a92d0a83e8f756517288c395831e38f2",
+      "evidence": "Builds/AI-checks/20261224-105540-012440-focus/focus.xml"
     },
     {
       "id": "2-8a",
@@ -620,12 +648,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "44cbc4285d90c321ee0f4825a6f6a02dd4bd37f4",
+      "evidence": "Builds/AI-checks/20261224-094116-239773-focus/focus.xml"
     },
     {
       "id": "2-8b",
@@ -639,12 +669,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "8d3144e3ae8c70e32b4086329315f80f94b5a221",
+      "evidence": "Builds/AI-checks/20261224-100436-622888-focus/focus.xml"
     },
     {
       "id": "2-9",
@@ -659,12 +691,14 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "模拟与地形"
-      ]
+      ],
+      "candidate": "eb839a382dca1eb8bf8bf150735ab964e019d76d",
+      "evidence": "Builds/AI-checks/20261224-112218-843959-focus/focus.xml"
     },
     {
       "id": "2-10a",
@@ -679,13 +713,19 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "战略 AI",
         "模拟与地形"
-      ]
+      ],
+      "candidate": "a2ba72c1ddd18469a05a1b5ab63c4a45db86503a",
+      "evidence": "Builds/AI-checks/20261224-115027-467524-focus/review.json",
+      "deliveryCheck": {
+        "candidate": "6161008a83379eba3ad109b9015eff3c9b98b5b4",
+        "evidence": "Builds/AI-checks/20261224-123637-800013-focus/focus.xml"
+      }
     },
     {
       "id": "2-10b",
@@ -700,13 +740,15 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "战略 AI",
         "模拟与地形"
-      ]
+      ],
+      "candidate": "298b3cef0671207d8e12dbe664c46db22bb150f6",
+      "evidence": "Builds/AI-checks/20261224-123413-868456-focus/focus.xml"
     },
     {
       "id": "3-1a",
@@ -1960,12 +2002,14 @@
       "condition": "仅补缺口，不启动专项",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "candidate": "b48834fac481c8d52cacea92b433ada43e3f76e0",
+      "evidence": "Builds/AI-checks/20261224-080432-380536-focus/focus.xml"
     },
     {
       "id": "memory",
@@ -2115,17 +2159,26 @@
         "visual",
         "2-1b",
         "2-3",
-        "2-6b"
+        "2-6b",
+        "visual-canal"
       ],
       "condition": "",
       "authorization": "V-4",
       "owner": "Astra",
-      "status": "待领取",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "场景取景"
-      ]
+      ],
+      "firstAttempt": {
+        "status": "失败",
+        "candidate": "c63869bb23fdfd4e0bf60c08a26d7eee5df23d30",
+        "evidence": "Builds/VisualChecks/local-phase2-v-4/run.json"
+      },
+      "followup": "followup-20261224",
+      "status": "通过",
+      "candidate": "a0d553ea637833034251d81bcd4821e1e8ad197b",
+      "evidence": "Builds/VisualChecks/local-phase2-v-4-followup-20261224/run.json"
     },
     {
       "id": "V-5",
@@ -2222,6 +2275,48 @@
       "conflicts": [
         "性能脚本"
       ]
+    },
+    {
+      "id": "canal-fit",
+      "group": "tools",
+      "title": "双巨像坡顶履带与车腹贴地表现修正",
+      "needs": [
+        "visual-canal",
+        "2-6b"
+      ],
+      "condition": "仅限总协调确认的坡顶表现问题，不改通行、碰撞或地形",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ],
+      "candidate": "d1d34aea7b678460d6aa8d35f68fe425a56169f5",
+      "evidence": "Builds/AI-checks/20261224-111042-998829-focus/focus.xml"
+    },
+    {
+      "id": "visual-canal",
+      "group": "tools",
+      "title": "交火运河双巨像登陆受管取景入口",
+      "needs": [
+        "visual",
+        "2-1b",
+        "2-3",
+        "2-6b"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "场景取景"
+      ],
+      "candidate": "b86f7b84c9779202bf652d58ba04caf56fed1a8c",
+      "evidence": "Builds/AI-checks/20261224-104822-986233-focus/focus.xml"
     },
     {
       "id": "visual-shadows",
@@ -2557,6 +2652,28 @@
       ],
       "candidate": "9a5108ca5b239dc46c48dbedbe16beeb88bc39a7",
       "evidence": "Builds/AI-checks/20261224-061326-876860-focus/focus.xml"
+    },
+    {
+      "id": "m2-acceptance",
+      "group": "tools",
+      "title": "里程碑二交付验收（断崖和固定翼六项反例）",
+      "needs": [
+        "2-2",
+        "2-10a",
+        "2-10b",
+        "V-4"
+      ],
+      "condition": "总协调 msg_46fbf492aac3 仅准最终候选一次核对六个未运行用例",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "受管验收"
+      ],
+      "candidate": "6161008a83379eba3ad109b9015eff3c9b98b5b4",
+      "evidence": "Builds/AI-checks/20261224-123637-800013-focus/focus.xml"
     }
   ],
   "milestone4": [

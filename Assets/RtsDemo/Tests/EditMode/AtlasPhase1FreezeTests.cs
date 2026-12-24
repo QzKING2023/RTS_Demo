@@ -90,6 +90,7 @@ namespace RtsDemo.Tests
             Assert.That(AtlasFormalRelease.AtlasRosterUnitCount, Is.EqualTo(71));
 
             var stamp = AtlasFormalRelease.Current;
+            Assert.IsTrue(string.IsNullOrEmpty(stamp.MapVersion));
             var roundTripped = JsonUtility.FromJson<AtlasReleaseStamp>(JsonUtility.ToJson(stamp));
             Assert.That(roundTripped.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
             Assert.That(roundTripped.BaselineTeacherVersion, Is.EqualTo(AtlasFormalRelease.BaselineTeacherVersion));
@@ -103,12 +104,50 @@ namespace RtsDemo.Tests
             var config = CreateAtlasMatch(1, MapPreset.CanisFjord, 17);
             using var game = new SpectatorEntryFixture(config, catalog);
             var duelRecord = new DuelMatchRecord(game.Manager, game.Match, config);
+            Assert.IsTrue(string.IsNullOrEmpty(duelRecord.MapVersion));
             Assert.That(duelRecord.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
             Assert.That(duelRecord.BaselineTeacherVersion, Is.EqualTo(AtlasFormalRelease.BaselineTeacherVersion));
 
             var batchRecord = new BatchMatchRecord();
             Assert.That(batchRecord.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
             Assert.That(batchRecord.BaselineTeacherVersion, Is.EqualTo(AtlasFormalRelease.BaselineTeacherVersion));
+        }
+
+        [Test]
+        public void ArchivedCanalDoesNotAcquireContinuousVersionsOnLoad()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, "{\"Version\":2,\"Records\":[{\"Scenario\":\"Legacy\",\"MapPreset\":" +
+                    (int)MapPreset.CrossfireCanal + ",\"RulesetVersion\":\"atlas-phase1-rules-v1.0\"," +
+                    "\"BaselineTeacherVersion\":\"atlas-phase1-baseline-teacher-v1.0\"}]}");
+                var record = BatchMatchLedger.Load(path).Records.Single();
+                Assert.IsTrue(string.IsNullOrEmpty(record.MapVersion));
+                Assert.AreEqual(AtlasFormalRelease.RulesetVersion, record.RulesetVersion);
+                Assert.AreEqual(AtlasFormalRelease.BaselineTeacherVersion, record.BaselineTeacherVersion);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Test]
+        public void CanalBatchPersistsThreeContinuousVersions()
+        {
+            var config = CreateAtlasMatch(3, MapPreset.CrossfireCanal, 73);
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var request = new BatchMatchRequest(config, 1, BatchSeedStrategy.Fixed, BatchMapStrategy.Fixed,
+                    maxTicks: 1);
+                using var runner = BatchMatchRunner.Start(request, path, LoadCatalog());
+                runner.Advance(1);
+                Assert.AreEqual(BatchRunStatus.Completed, runner.Status, runner.Error?.ToString());
+                var record = BatchMatchLedger.Load(path).Records.Single();
+                Assert.AreEqual(AtlasFormalRelease.ContinuousRulesetVersion, record.RulesetVersion);
+                Assert.AreEqual(AtlasFormalRelease.CrossfireCanalVersion, record.MapVersion);
+                Assert.AreEqual(AtlasFormalRelease.ContinuousTeacherVersion, record.BaselineTeacherVersion);
+            }
+            finally { File.Delete(path); }
         }
 
         [Test]

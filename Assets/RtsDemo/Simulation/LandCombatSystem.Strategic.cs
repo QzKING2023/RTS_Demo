@@ -45,7 +45,7 @@ namespace RtsDemo.Simulation
                     sub.HasPendingTarget = false;
                     sub.LastStrategicLaunchTick = match.Tick;
                     submarines[b.Entity] = sub;
-                    b.GunStowed = true;
+                    b.SubmarineWeaponsBusy = true;
                     originY = map.WaterY;
                 }
                 else

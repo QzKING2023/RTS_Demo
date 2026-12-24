@@ -40,7 +40,7 @@ namespace RtsDemo.Units
             Product(119, "Ironclad", T3, SeaSurface, HeavyBreacher, 6480, 21600, 3600, 30000, 3, 2.3f, 2.8f, 30),
             Product(120, "Undertow", T3, Deep, MobileRaid, 2700, 9000, 1500, 6600, 7.5f, 1.1f, 0.8f, 24, sonar: 44),
             Product(121, "Osprey", T3, HighAir, ReconSensor, 1080, 3600, 600, 1320, 20, 0.9f, 0.9f, 60, radar: 110),
-            Product(122, "Colossus", Experimental, Ground, HeavyBreacher, 18000, 60000, 7200, 110000, 1.6f, 4, 8, 32),
+            Product(122, "Colossus", Experimental, Ground, HeavyBreacher, 18000, 60000, 7200, 110000, 1.6f, 4, ColossusMounts.BodyHeight, 32),
 
             Product(123, "Lobber", T1, Ground, IndirectArtillery, 150, 500, 25, 140, 4, 0.65f, 1.3f, 14),
             Product(124, "Skipper", T1, Ground, AAInterceptor, 90, 300, 15, 175, 5.5f, 0.55f, 1.2f, 18),

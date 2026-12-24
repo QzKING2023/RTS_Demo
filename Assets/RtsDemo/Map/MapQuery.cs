@@ -61,6 +61,42 @@ namespace RtsDemo.Map
             return true;
         }
 
+        // 仅检查独立壁面。返回首个命中的路径比例和 Walls 索引。
+        // arcRise 是抛物线中点高出起终点连线的米数。直射、机体底部轨迹取零。
+        // maxStep 只供底盘传入，射线保持零。两侧高度差恰好等于能力时允许越过。
+        public static bool TryGetWallHit(ref MapBlueprintBlob map, float3 from, float3 to,
+            out float fraction, out int wallIndex, float maxStep = 0, float arcRise = 0)
+        {
+            fraction = 0;
+            wallIndex = -1;
+            ref var field = ref map.HeightField;
+            if (field.Walls.Length == 0 || !math.all(math.isfinite(from) & math.isfinite(to)) ||
+                !(maxStep >= 0 && arcRise >= 0) || !math.isfinite(maxStep) || !math.isfinite(arcRise))
+                return false;
+
+            // 共边归西侧或南侧。起点恰在宏格线上时也要检查另一侧，含四格共角。
+            float2 lo = math.min(from.xz, to.xz) / TerrainHeightField.Side;
+            float2 hi = math.max(from.xz, to.xz) / TerrainHeightField.Side;
+            int2 first = (int2)math.ceil(math.clamp(lo, 1f, (float2)map.Size + 1)) - 1;
+            int2 last = (int2)math.floor(math.clamp(hi, -1f, (float2)map.Size - 1));
+            double best = double.PositiveInfinity;
+            for (int z = first.y; z <= last.y; z++)
+            for (int x = first.x; x <= last.x; x++)
+            {
+                var macro = field.Macros[z * map.Size.x + x];
+                for (int i = macro.FirstWall; i < macro.FirstWall + macro.WallCount; i++)
+                {
+                    if (!field.Walls[i].TryHit(from, to, maxStep, arcRise, out double t) || t >= best)
+                        continue;
+                    best = t;
+                    wallIndex = i;
+                }
+            }
+            if (wallIndex < 0) return false;
+            fraction = (float)best;
+            return true;
+        }
+
         // Gravity is a nonnegative downward acceleration. The horizontal projection is a line.
         public static bool IsBallisticPathBlocked(ref MapBlueprintBlob map, float3 origin, float3 velocity,
             float gravity, float duration) =>
@@ -73,6 +109,8 @@ namespace RtsDemo.Map
             float gravity, float duration, bool waterborne, out float time)
         {
             time = 0;
+            if (map.HeightField.IsCreated)
+                return TerrainTrajectory.TryHit(ref map, origin, velocity, gravity, duration, out time);
             float2 start = origin.xz / map.CellSize;
             float2 speed = velocity.xz / map.CellSize;
             int2 cell = (int2)math.floor(start);

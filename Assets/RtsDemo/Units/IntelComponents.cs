@@ -1,3 +1,4 @@
+using RtsDemo.Core;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -9,6 +10,7 @@ namespace RtsDemo.Units
     public struct IntelEcho
     {
         public IntelMask Mask;
+        public CombatDomain Domain;
         public float2 Position, Velocity;
     }
 

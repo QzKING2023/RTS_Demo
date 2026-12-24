@@ -52,6 +52,27 @@ namespace RtsDemo.Simulation
 
     internal static class MatchResolution
     {
+        // 只裁剪本次攻击可触及的高度。受击索引始终指向同一具躯体。
+        internal static bool ReachableBody(in Body body, bool continuous, float waterY, bool waterborne,
+            CombatDomainMask domains, out float bottom, out float top)
+        {
+            bottom = body.BottomY;
+            top = body.TopY;
+            var domain = body.Def.Identity.Domain;
+            if (continuous && body.Def.Identity.UnitId == AtlasColossusFactory.UnitId &&
+                !TryColossusDomain(waterY, waterborne, ref bottom, ref top, out domain)) return false;
+            return domains == 0 || ((int)domains & (1 << (int)domain)) != 0;
+        }
+
+        internal static bool TryColossusDomain(float waterY, bool waterborne,
+            ref float bottom, ref float top, out CombatDomain domain)
+        {
+            domain = waterborne ? CombatDomain.Submerged : CombatDomain.Land;
+            if (waterborne) top = math.min(top, waterY);
+            else bottom = math.max(bottom, waterY);
+            return bottom < top;
+        }
+
         public static void Apply(NativeList<Body> bodies,NativeList<Impact> impacts,
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
             ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy,

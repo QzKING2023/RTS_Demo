@@ -25,6 +25,7 @@ namespace RtsDemo.AI
         internal bool HasAtlasProfile;
         internal AtlasSeatProfile AtlasProfile;
         internal AtlasGreedyMine Mining;
+        internal readonly System.Collections.Generic.Dictionary<(ushort type, int2 min), uint> RetryBuildingAt = new();
         internal AtlasFrontSearch FrontSearch;
         internal readonly System.Collections.Generic.Dictionary<(ushort producer, float2 site, ushort product), bool>
             FactoryExits = new();

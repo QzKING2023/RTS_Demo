@@ -19,6 +19,7 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
             float3 _CoastSun;
             float3 _CoastChannel;
             float _WaterY;
+            float _ShowTerrainFaces, _HideMarkers;
 
             struct Attributes
             {
@@ -71,6 +72,15 @@ Shader "RtsDemo/BattlefieldUnlitOpaque"
                     color = lerp(color, _CoastField, field * input.style.y);
                     float chips = Grain(floor(p.xz * 2.7));
                     color *= .84 + .24 * blades + .12 * Noise(p.xz * 4) + .14 * step(.967, chips);
+                }
+                // 一米格的对角线满足 x+z 或 x-z 为偶数。近景显示，纯净视图隐藏。
+                if (_ShowTerrainFaces > .5 && _HideMarkers < .5 && input.style.x < .5)
+                {
+                    float2 grid = abs(frac(p.xz + .5) - .5);
+                    float2 diag = abs(frac(float2(p.x + p.z, p.x - p.z) * .5 + .5) - .5) * 1.414214;
+                    float edge = min(min(grid.x, grid.y), min(diag.x, diag.y));
+                    float pixel = max(.001, length(fwidth(p.xz)));
+                    color *= 1 - .32 * (1 - smoothstep(.06, .16, pixel)) * (1 - smoothstep(0, pixel, edge));
                 }
                 color *= input.light * (1 - .16 * cloud) * lerp(.28, 1, SpectatorSunlight(p, false));
                 color = Atmosphere(color, p);

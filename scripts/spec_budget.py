@@ -29,10 +29,15 @@ POWERSHELL = {"build": "build-windows", "duel": "run-windows-duel",
 SPECIAL = (*AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance", "phase2-visual")
 
 
+CANAL = "local-phase2-v-4"
+CANAL_BASE = "57bb735453d0bd9ec87a8dae8c39c9c7ff6802ff"
+CANAL_HISTORY = "33553d464e582193e65d071716836bc1246b2738c4b4450154aa349823ca5ee1"
+CANAL_REASON = "总协调 msg_576bb1019651 授权坡顶表现修正后同机位复核一次，沿用原截止与剩余额度"
 VISUAL_SPECS = {
     "local-phase2-v-1": ("V-1", ("visual", "1-8a", "1-8b", "1-8c", "1-8d", "visual-samples")),
     "local-phase2-v-2": ("V-2", ("visual", "1-4a", "1-4b", "1-4c")),
     "local-phase2-v-3": ("V-3", ("visual", "1-5", "1-6", "visual-shadows")),
+    CANAL: ("V-4", ("visual", "2-1b", "2-3", "2-6b", "visual-canal")),
 }
 
 FOLLOWUP = "followup-20261224"
@@ -115,7 +120,7 @@ def start(folder, since, limits, reason, *, previous=None, fix=None):
     spec = folder.parent.name if note else folder.name
     if "phase2-visual" in limits and (spec not in VISUAL_SPECS or len(limits) != 1
                                      or limits["phase2-visual"] > 15 * 60):
-        raise ValueError("仅开放 V-1、V-2 和 V-3，各自独立一次，最多 15 分钟。")
+        raise ValueError("仅开放 V-1 至 V-4，各自独立一次，最多 15 分钟。")
     received = datetime.fromisoformat(since.replace("Z", "+00:00"))
     if received.tzinfo is None or not 0 <= time.time() - received.timestamp() < IMPLEMENT:
         raise ValueError("填写带时区的实际接单时间。时间不能在未来或已超过实现期限。")
@@ -159,6 +164,12 @@ def load(folder):
 
 def followup_limits(original):
     spec = original.name
+    if spec == CANAL:
+        if (not (original / "closed").is_file() or (original / "busy").exists()
+                or hashlib.sha256((original / "state.json").read_bytes()).hexdigest() != CANAL_HISTORY):
+            raise ValueError("坡顶取景首轮证据不符。")
+        first = load(original)["runs"][0]
+        return {"phase2-visual": int(900 - (first["end"] - first["start"]))}
     if spec not in ORIGINAL_START or not (original / "closed").is_file():
         raise ValueError("追加授权仅限指定的四份已关闭记录。")
     data = load(original)
@@ -353,6 +364,8 @@ def active_folder(original):
     else:
         return original
     data = load(note)
+    if original.name == CANAL and data["reason"] != CANAL_REASON:
+        raise ValueError("缺少坡顶表现修正复核授权。")
     if data["limits"] != limits or data["start"] < previous_close(note):
         raise ValueError("追加授权时间或额度不符。")
     return latest_retest(note, limits) if note.name == RECHECK else note
@@ -378,9 +391,25 @@ def phase2_ready(spec):
     tasks = {t["id"]: t for t in queue["tasks"]}
     branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=ROOT, text=True).strip()
     task = tasks[check]
-    if (branch != "QzKING2023/phase2" or branch != queue["branch"] or task["status"] != "实施中"
+    parent = "QzKING2023/phase2"
+    expected = "QzKING2023/phase2-m2" if spec == CANAL else parent
+    if (branch != expected or queue["branch"] != parent or task["status"] != "实施中"
             or task["authorization"] != check or sorted(task["needs"]) != sorted(needs)):
-        raise ValueError(f"请在父分支核对 {check} 状态和前置")
+        raise ValueError(f"请在 {expected} 核对 {check} 状态和前置")
+    if spec == CANAL and git("merge-base", "--all", "HEAD", "refs/heads/" + parent) != CANAL_BASE:
+        raise ValueError("里程碑二与父分支的分叉点不符。")
+    if spec == CANAL and (directory(CANAL) / FOLLOWUP).exists():
+        fix = tasks["canal-fit"]
+        if fix["status"] != "通过" or task.get("followup") != FOLLOWUP:
+            raise ValueError("须先集成坡顶表现修正。")
+        old = load(directory(CANAL))["revision"]
+        git("merge-base", "--is-ancestor", old, fix["candidate"])
+        git("merge-base", "--is-ancestor", fix["candidate"], "HEAD")
+        appearance = "Assets/RtsDemo/Presentation/AtlasColossusStudyAppearance.cs"
+        if (not git("diff", "--name-only", old, "HEAD", "--", appearance)
+                or git("diff", "--name-only", fix["candidate"], "HEAD", "--", "Assets/RtsDemo/Presentation")):
+            raise ValueError("不能重拍未修正的坡顶。")
+        needs = (*needs, "canal-fit")
     for item in needs:
         folder = directory("local-phase2-" + item)
         if (tasks[item]["status"] != "通过" or not (folder / "closed").is_file()
@@ -400,6 +429,10 @@ def deadlines(data):
     # 早期检查也扣时，提前定稿不能把剩余实现时间转给验证。
     frozen = data["frozen"] if data["frozen"] is not None else implement
     finish = min(finish, frozen + allowance - early + HANDOFF)
+    if data.get("reason") == CANAL_REASON:
+        old = load(directory(CANAL))
+        implement = min(implement, old["start"] + IMPLEMENT, old["frozen"] + CHECKS)
+        finish = min(finish, old["frozen"] + CHECKS + HANDOFF)
     return implement, finish - HANDOFF, finish
 
 
@@ -453,6 +486,8 @@ def require(kind):
         raise ValueError("验证入口、执行记录或截止时间不符。")
     if folder.name == FILM_NOTE and film_revision(folder.parent) != data["revision"]:
         raise ValueError("复验期间父分支版本发生变化。")
+    if spec == CANAL and git("rev-parse", "HEAD") != data.get("revision"):
+        raise ValueError("交火运河取景须使用定稿版本。")
     return run["deadline"]
 
 
@@ -514,7 +549,11 @@ def execute(folder, kind, args, *, atlas_retry=False):
         elif closed():
             raise ValueError("规格已停止，不可续跑。")
         else:
-            if folder.name == FILM_NOTE:
+            if spec == CANAL:
+                phase2_ready(spec)
+                if kind != "phase2-visual" or args or data["runs"] or git("rev-parse", "HEAD") != data.get("revision"):
+                    raise ValueError("交火运河仅允许定稿版本无参数取景一次。")
+            elif folder.name == FILM_NOTE:
                 if film_revision(folder.parent) != data.get("revision"):
                     raise ValueError("仅可运行定稿时的父提交。")
                 film_args(spec, data, kind, args)
@@ -567,7 +606,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="父规格编号或固定的 local-英文名称")
     actions = parser.add_subparsers(dest="action", required=True)
-    followup = actions.add_parser(FOLLOWUP, help="登记设计者批准的千辆诊断重建或目视修复复验一次")
+    followup = actions.add_parser(FOLLOWUP, help="登记已授权的千辆诊断重建或目视修复复验一次")
     followup.add_argument("--since", required=True, help="本次追加任务实际领取时间，含时区")
     recheck = actions.add_parser(RECHECK, help="登记设计者再次批准的千辆诊断重建和采样")
     recheck.add_argument("--since", required=True, help="本次复测实际领取时间，含时区")
@@ -606,7 +645,8 @@ def main():
               "设计者于 2026 年 12 月 24 日再次授权千辆诊断重建及采样各一次")
     if args.action == FOLLOWUP:
         limits = followup_limits(folder)
-        start(folder / FOLLOWUP, args.since, limits, "设计者于 2026 年 12 月 24 日授权千辆诊断重建及三项目视修复复验")
+        start(folder / FOLLOWUP, args.since, limits, CANAL_REASON if args.spec == CANAL else
+              "设计者于 2026 年 12 月 24 日授权千辆诊断重建及三项目视修复复验")
     if args.action == "start":
         start(folder, args.since, plan(args.allow, args.reason), args.reason)
     folder = active_folder(folder)
@@ -617,10 +657,16 @@ def main():
             if (data["frozen"] is not None or (folder / "closed").exists() or halted(data)
                     or now >= data["start"] + IMPLEMENT):
                 raise ValueError("已定稿、已停止或已到实现期限。不能重新定稿。")
-            if folder.name == FILM_NOTE:
+            if args.spec == CANAL:
+                phase2_ready(args.spec)
+                if time.time() >= deadlines(data)[0]:
+                    raise ValueError("交火运河复核已过原截止。")
+                data["revision"] = git("rev-parse", "HEAD")
+            elif folder.name == FILM_NOTE:
                 data["revision"] = film_revision(folder.parent)
+            if args.spec == CANAL or folder.name == FILM_NOTE:
                 now = time.time()
-                if now >= data["start"] + IMPLEMENT or (folder / "closed").exists():
+                if now >= deadlines(data)[0] or (folder / "closed").exists():
                     raise ValueError("已停止或超过实现期限。")
             if RETEST.fullmatch(folder.name):
                 phase2_ready(args.spec)
