@@ -75,7 +75,7 @@ namespace RtsDemo.Simulation
                 LastFireTick = b.Weapon.LastFireTick, ShotCount = b.Weapon.ShotCount,
                 WorldYawRadians = b.Yaw.WorldYawRadians
             };
-            FireRound(ref b, b.Def.Weapon, 0, ref mount, primary, targets, shots, trace, ref match);
+            FireRound(ref b, b.Def.Weapon, 0, ref mount, primary, targets, shots, trace, ref match, map.HeightField.IsCreated);
             b.Weapon.TargetId = mount.TargetId;
             b.Weapon.NextFireTick = mount.NextFireTick;
             b.Weapon.LastFireTick = mount.LastFireTick;
@@ -109,14 +109,14 @@ namespace RtsDemo.Simulation
                 if (spread && !aim.Valid && assigned.Length > 0)
                     aim = SelectAim(ref map, grid, targets, gun, focus, rules, index);
                 if (spread && aim.Target >= 0) assigned.Add(aim.Target);
-                FireRound(ref b, profile, index, ref mount, aim, targets, shots, trace, ref match);
+                FireRound(ref b, profile, index, ref mount, aim, targets, shots, trace, ref match, map.HeightField.IsCreated);
                 b.Weapon.Additional[index - 1] = mount;
             }
         }
 
         private static void FireRound(ref Body b, WeaponProfile weapon, int index, ref WeaponMount mount,
             in Aim aim, NativeArray<Body> targets, DynamicBuffer<Projectile> shots,
-            DynamicBuffer<ProjectileEvidence> trace, ref MatchState match)
+            DynamicBuffer<ProjectileEvidence> trace, ref MatchState match, bool continuous)
         {
             mount.TargetId = aim.Target < 0 ? 0 : targets[aim.Target].Id;
             if (!aim.Valid || !Aligned(weapon, b.Def.Identity, aim, ref mount.WorldYawRadians) ||
@@ -143,7 +143,7 @@ namespace RtsDemo.Simulation
                 b.Weapon.PassOrigin = aim.Destination;
                 b.Weapon.BreakingAway = true;
             }
-            float drop = DropDuration(b, weapon, aim.Origin);
+            float drop = DropDuration(b.Def, b.Pose, weapon, aim.Origin, continuous, out float launchHeight);
             int rounds = math.max(1, weapon.Salvo);
             for (int barrel = 0; barrel < rounds; barrel++)
             {
@@ -156,7 +156,7 @@ namespace RtsDemo.Simulation
                     AnonymousAim = anonymous, AimPosition = aim.Point ? b.Order.GroundPosition :
                         anonymous ? echo.Position : default,
                     Lifetime = Projectile.FlightLifetime(aim.Time + drop, weapon.Gravity),
-                    DropSeconds = drop, LaunchHeight = drop > 0 ? b.BottomY : aim.Origin.y,
+                    DropSeconds = drop, LaunchHeight = drop > 0 ? launchHeight : aim.Origin.y,
                     Damage = weapon.Damage, GroundSplashOnly = weapon.GroundSplashOnly,
                     SplashRadius = weapon.GroundSplashOnly && echo.Domain != CombatDomain.Land
                         ? 0 : weapon.SplashRadius

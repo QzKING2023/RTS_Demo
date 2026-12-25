@@ -45,7 +45,8 @@ namespace RtsDemo.Presentation
                     _ when key.StartsWith("AA.", StringComparison.Ordinal) ||
                         key.StartsWith("Guard", StringComparison.Ordinal) ||
                         key.StartsWith("Point", StringComparison.Ordinal) => AirDefense,
-                    _ when key.StartsWith("VLS.", StringComparison.Ordinal) => Missile,
+                    _ when key.StartsWith("VLS.", StringComparison.Ordinal) ||
+                        key.StartsWith("Support.", StringComparison.Ordinal) => Missile,
                     _ => -1
                 };
                 if (slot >= 0) (ports[slot] ??= new List<Transform>()).Add(socket);
@@ -72,7 +73,11 @@ namespace RtsDemo.Presentation
 
         protected override void OnMotion(UnitMotion motion)
         {
-            if (UnitId == 114) ApplyCutterLights(motion);
+            if (UnitId == 114)
+            {
+                CutterLights = SampleCutterLights(motion);
+                if (!Instanced) ApplyCutterLights(CutterLights);
+            }
             if (motion.Battlefield)
             {
                 BattlePose(motion);
@@ -88,33 +93,49 @@ namespace RtsDemo.Presentation
         private string[] cutterParts;
         private Vector4 lastCutterState;
 
-        private void ApplyCutterLights(UnitMotion motion)
+        internal Vector4 CutterLights { get; private set; }
+
+        internal void ResetCutterLights()
+        {
+            cutterParts = null;
+            CutterLights = lastCutterState = default;
+        }
+
+        private Vector4 SampleCutterLights(UnitMotion motion)
         {
             // 舰尾发射管与弹道共用同一个出口。正负号标记舷侧，受击可与发射同时发生。
             float gun = motion.Mount(Gun).Fire;
             float aa = motion.Mount(AirDefense).Fire;
             var tube = motion.Fire > 0 ? Muzzle(0, 0) : null;
             float launch = tube ? Mathf.Sign(tube.localPosition.x) * motion.Fire : 0;
-            var state = new Vector4(motion.Hit, launch, gun, aa);
+            return new Vector4(motion.Hit, launch, gun, aa);
+        }
+
+        internal static Vector4 Reflection(string part, Vector4 state)
+        {
+            float flash = part switch
+            {
+                "Barrel" => state.z,
+                "Slide" => .6f * state.z,
+                "Main" => .3f * state.z,
+                "AAElev" => state.w,
+                "AA" => .35f * state.w,
+                _ => 0
+            };
+            return part == "Hull" ? new Vector4(1, state.x, 0, state.y) : new Vector4(1, 0, flash, 0);
+        }
+
+        private void ApplyCutterLights(Vector4 state)
+        {
             if (cutterParts != null && lastCutterState == state) return;
             lastCutterState = state;
             cutterBlock ??= new MaterialPropertyBlock();
             cutterParts ??= Array.ConvertAll(SeatRegions, region => region.name);
             for (int i = 0; i < SeatRegions.Length; ++i)
             {
-                float flash = cutterParts[i] switch
-                {
-                    "Barrel" => gun,
-                    "Slide" => .6f * gun,
-                    "Main" => .3f * gun,
-                    "AAElev" => aa,
-                    "AA" => .35f * aa,
-                    _ => 0
-                };
                 var part = SeatRegions[i];
                 part.GetPropertyBlock(cutterBlock);
-                bool hull = cutterParts[i] == "Hull";
-                cutterBlock.SetVector(CutterState, new Vector4(1, hull ? motion.Hit : 0, flash, hull ? launch : 0));
+                cutterBlock.SetVector(CutterState, Reflection(cutterParts[i], state));
                 part.SetPropertyBlock(cutterBlock);
             }
         }

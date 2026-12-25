@@ -448,15 +448,22 @@ namespace RtsDemo.Presentation
                 writer.Apply(layers.ShadowEntity, identified && !samples.CastShadow ?
                     layerPose.Get(UnitLayerKind.Shadow) : default, color);
                 bool dormant = identified && connections.TryGetComponent(entity,out var connection) && connection.Disconnected;
+                // 仅模型层使用 w 标记选中轮廓。图标、声呐回波和雷达标记不接收它。
+                bool highlight = identified && !cleanView && entity == zoom.SelectedUnit &&
+                    team >= 0 && team == seat.TeamIndex && samples.Continuity == zoom.SelectionContinuity &&
+                    samples.Sight.At(tick, team) == ObserverContact.Identified &&
+                    (identity.Domain == CombatDomain.Submerged || identity.WalksOnSeabed) &&
+                    hasMap && map.Blueprint.IsCreated && map.Blueprint.Value.HeightField.HasCompetitiveEnvironment &&
+                    !body.Surfaced && body.Elevation < map.Blueprint.Value.WaterY;
                 writer.Apply(layers.ChassisEntity, identified ? layerPose.Get(UnitLayerKind.Chassis) : default,
-                    color, dormant, layerPose.HullDepth);
+                    color, dormant, layerPose.HullDepth, parameters: new float3(0, 0, highlight ? 1 : 0));
                 if (layers.TurretEntity != Entity.Null)
                     writer.Apply(layers.TurretEntity, identified ? layerPose.Get(UnitLayerKind.Turret) : default, color,dormant);
                 if (identified && identity.Faction == Faction.Atlas && localZoom.TacticalIconAlpha > .001f)
                     writer.UpdateSymbol(layers.IconEntity, identity);
                 writer.Apply(layers.IconEntity, identified ? layerPose.Get(UnitLayerKind.TacticalIcon) : default,
                     color, billboard: true, anchor: layerPose.IconAnchor,
-                    iconPose: identified && samples.Detail == UnitDetail.Symbol ? samples.IconPose : default);
+                    parameters: identified && samples.Detail == UnitDetail.Symbol ? samples.IconPose : default);
                 bool sonar = !cleanView && !identified && (echo.Mask & IntelMask.Sonar) != 0;
                 bool radar = !cleanView && !identified && !sonar && (echo.Mask & IntelMask.Radar) != 0;
                 var billboard = new quaternion(new float3x3(zoom.CameraRight,zoom.CameraUp,math.cross(zoom.CameraRight,zoom.CameraUp)));
@@ -503,7 +510,7 @@ namespace RtsDemo.Presentation
 
             public void Apply(Entity entity, (LocalTransform Transform, float Alpha) layer, float4 color,
                 bool dormant = false, float hullDepth = 0, bool billboard = false, float3 anchor = default,
-                float3 iconPose = default)
+                float3 parameters = default)
             {
                 Transforms[entity] = layer.Transform;
                 if (billboard && layer.Alpha > .001f)
@@ -536,8 +543,8 @@ namespace RtsDemo.Presentation
                 }
                 if (math.any(Colors[entity].Value != color))
                     Colors[entity] = new UnitSeatColor { Value = color };
-                if (dormant) iconPose.x = 1;
-                VisualParams[entity] = new UnitVisualParams { Value = new float4(layer.Alpha, iconPose) };
+                if (dormant) parameters.x = 1;
+                VisualParams[entity] = new UnitVisualParams { Value = new float4(layer.Alpha, parameters) };
             }
         }
     }

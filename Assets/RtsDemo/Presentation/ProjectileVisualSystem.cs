@@ -11,8 +11,10 @@ using UnityEngine.Rendering;
 namespace RtsDemo.Presentation
 {
     [UpdateInGroup(typeof(PresentationSystemGroup))]
+    [UpdateBefore(typeof(Unity.Rendering.UpdatePresentationSystemGroup))]
     public partial class ProjectileVisualSystem : SystemBase
     {
+        public CanalBudget Budget { get; private set; }
         public const int BodyLimit = 256, FlashLimit = 32;
         const int Flash = 1, FirstSpore = 2, FirstModelSpore = FirstSpore + MatchLaunchConfig.SeatCount;
         const float CellSize = 32;
@@ -27,6 +29,7 @@ namespace RtsDemo.Presentation
         {
             public float3 Center;
             public float Range;
+            public IntelQuery.SurfaceSight Sight;
             public bool Submerged;
             public int Next;
         }
@@ -47,13 +50,26 @@ namespace RtsDemo.Presentation
         {
             Unbind();
             match = owner;
+            if (MapPresetSpec.UsesCompetitiveEnvironment(config.MapPreset))
+            {
+                EntityManager.AddBuffer<CombatSample>(match);
+                events = new CombatEvents();
+                Budget = new CanalBudget();
+                impacts = new ImpactPool();
+                tracks = new TrackPool();
+                scars = new ScarPool();
+                trails = new Batch { Mesh = BuildFade(false), Matrices = new Matrix4x4[CanalBudget.MaxBodies * TrailSegments] };
+                patches = new Batch { Mesh = BuildFade(true), Matrices = new Matrix4x4[CanalBudget.MaxBodies / 8] };
+            }
             camera = view;
             material = new Material(source) { enableInstancing = true };
             commonSpore = BuildMesh(FirstSpore, UnitSeatColor.CommonTint);
             commonModelSpore = BuildSpore(UnitSeatColor.CommonTint);
             foreach (var seat in config.Seats) factions[seat.SeatIndex] = seat.Faction;
+            int bodies = Budget == null ? BodyLimit : CanalBudget.MaxBodies;
+            int flashes = Budget == null ? FlashLimit : CanalBudget.MaxBodies / 8;
             for (int i = 0; i < batches.Length; i++)
-                batches[i] = new Batch { Mesh = BuildMesh(i), Matrices = new Matrix4x4[i == Flash ? FlashLimit : BodyLimit] };
+                batches[i] = new Batch { Mesh = BuildMesh(i), Matrices = new Matrix4x4[i == Flash ? flashes : bodies] };
         }
 
         static Mesh BuildMesh(int index, PaletteToken? common = null)
@@ -150,40 +166,117 @@ namespace RtsDemo.Presentation
             using var stageScope = StageDiagnostics.Measure(Stage.Presentation);
             if (match == Entity.Null) return;
             if (!EntityManager.Exists(match)) { Unbind(); return; }
-            foreach (var batch in batches) batch.Count = 0;
-            if (camera == null || SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) && zoom.World25DAlpha <= 0) return;
-            var shots = EntityManager.GetBuffer<Projectile>(match,true);
+            ResetInstances();
+            scars?.ResetDrawing();
+            bool hidden = camera == null || SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) && zoom.World25DAlpha <= 0;
             uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
             int team = SystemAPI.TryGetSingleton<IntelObserverSingleton>(out var observer) ? observer.TeamIndex : -1;
             var view = World.GetExistingSystemManaged<UnitAppearanceSystem>();
+            if (events != null)
+            {
+                ObserveCombat(match, tick, team);
+                DrawWrecks(hidden);
+                if (hidden)
+                {
+                    events.Frame.Clear();
+                    events.Pending.Clear();
+                    events.LastDraw.Clear();
+                    impacts.Clear();
+                    return;
+                }
+                Budget.Begin(tick, UnityEngine.Time.frameCount, Application.isPlaying ? UnityEngine.Time.unscaledDeltaTime * 1000 : 0);
+                DrawCombat(tick, team, view);
+                impacts.Draw(this, tick, CombatPhase);
+                Budget.End();
+            }
+            else if (hidden) return;
+            else DrawLiveRounds(tick, team, view);
+            var render = new RenderParams(material) { camera = camera, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            if (tracks != null)
+            {
+                var map = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
+                tracks.Draw(this, tick, render, ref map.Value);
+            }
+            if (patches?.Count > 0) Graphics.RenderMeshInstanced(render, patches.Mesh, 0, patches.Matrices, patches.Count);
+            if (trails != null)
+                for (int start = 0; start < trails.Count; start += BodyLimit)
+                    Graphics.RenderMeshInstanced(render, trails.Mesh, 0, trails.Matrices, math.min(BodyLimit, trails.Count - start), start);
+            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            for (int i = 0; i < batches.Length; i++)
+            {
+                var batch = batches[i];
+                if (batch.Count == 0) continue;
+                var mesh = !display.CommonColor || i < FirstSpore ? batch.Mesh :
+                    i >= FirstModelSpore ? commonModelSpore : commonSpore;
+                Graphics.RenderMeshInstanced(render,mesh,0,batch.Matrices,batch.Count);
+            }
+        }
+
+        internal float CombatPhase => math.saturate((float)((World.Time.ElapsedTime - events.CommittedAt) * MatchState.TickRate));
+
+        void IndexSight(uint tick, int team)
+        {
+            indexedTick = tick;
+            indexedTeam = team;
+            heads.Clear();
+            sensors.Clear();
+            maxRange = 0;
+            var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
+            foreach (var (owner,id,pose,hp,entity) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<UnitPose>,RefRO<Health>>().WithNone<EmbarkedState>().WithEntityAccess())
+            {
+                if (owner.ValueRO.TeamIndex != team || hp.ValueRO.Current <= 0) continue;
+                var def = catalog.Value.GetByIndex(id.ValueRO.CatalogIndex);
+                IntelQuery.SurfaceSight sight = default;
+                if (events != null)
+                {
+                    def.Identity = id.ValueRO;
+                    if (pose.ValueRO.Surfaced)
+                    {
+                        def.Identity.Domain = CombatDomain.SeaSurface;
+                        def.Space.Band = HeightBand.SeaSurface;
+                    }
+                    else if (def.Identity.WalksOnSeabed)
+                        def.Space.Band = def.Identity.Domain == CombatDomain.Submerged ? HeightBand.Shallow : HeightBand.Ground;
+                    bool site = false;
+                    bool offline = EntityManager.HasComponent<LatticeConnection>(entity) &&
+                        EntityManager.GetComponentData<LatticeConnection>(entity).Disconnected;
+                    if (EntityManager.HasComponent<AtlasBuilding>(entity))
+                    {
+                        var building = EntityManager.GetComponentData<AtlasBuilding>(entity);
+                        building.Apply(ref def, id.ValueRO);
+                        site = building.IsSite;
+                        offline |= !building.IsDeployed;
+                    }
+                    if (EntityManager.HasComponent<EnergyConsumer>(entity))
+                    {
+                        var power = EntityManager.GetComponentData<EnergyConsumer>(entity);
+                        power.ApplySensors(ref def);
+                        offline |= power.Offline;
+                    }
+                    sight = new IntelQuery.SurfaceSight(def, pose.ValueRO.Center, site, offline);
+                }
+                if (def.Combat.OpticalRange <= 0) continue;
+                var pos = pose.ValueRO;
+                bool submerged = id.ValueRO.Domain == CombatDomain.Submerged;
+                int2 cell = (int2)math.floor(pos.Position / CellSize);
+                int next = heads.TryGetValue(cell,out int previous) ? previous : -1;
+                heads[cell] = sensors.Count;
+                sensors.Add(new Sensor { Center = pos.Center,
+                    Range = def.Combat.OpticalRange, Sight = sight, Submerged = submerged, Next = next });
+                maxRange = math.max(maxRange,def.Combat.OpticalRange);
+            }
+        }
+
+        void DrawLiveRounds(uint tick, int team, UnitAppearanceSystem view)
+        {
+            var shots = EntityManager.GetBuffer<Projectile>(match,true);
             int traces = team >= 0 && view != null ? view.TeamTracers.Count : 0;
             if (shots.Length == 0 && traces == 0) return;
             var map = SystemAPI.GetSingleton<MapBlueprintSingleton>().Blueprint;
-            if (team >= 0 && (indexedTick != tick || indexedTeam != team))
-            {
-                indexedTick = tick;
-                indexedTeam = team;
-                heads.Clear();
-                sensors.Clear();
-                maxRange = 0;
-                var catalog = SystemAPI.GetSingleton<UnitCatalogSingleton>().Catalog;
-                foreach (var (owner,id,pose,hp) in SystemAPI.Query<RefRO<UnitSeatTeam>,RefRO<UnitIdentity>,RefRO<UnitPose>,RefRO<Health>>().WithNone<EmbarkedState>())
-                {
-                    if (owner.ValueRO.TeamIndex != team || hp.ValueRO.Current <= 0) continue;
-                    var def = catalog.Value.GetByIndex(id.ValueRO.CatalogIndex);
-                    if (def.Combat.OpticalRange <= 0) continue;
-                    var pos = pose.ValueRO;
-                    bool submerged = id.ValueRO.Domain == CombatDomain.Submerged;
-                    int2 cell = (int2)math.floor(pos.Position / CellSize);
-                    int next = heads.TryGetValue(cell,out int previous) ? previous : -1;
-                    heads[cell] = sensors.Count;
-                    sensors.Add(new Sensor { Center = pos.Center,
-                        Range = def.Combat.OpticalRange, Submerged = submerged, Next = next });
-                    maxRange = math.max(maxRange,def.Combat.OpticalRange);
-                }
-            }
+            if (team >= 0 && (indexedTick != tick || indexedTeam != team)) IndexSight(tick, team);
             int bodies = 0;
-            for (int i = 0; i < traces + shots.Length; i++)
+            // 非样板图沿用原来的绘制范围，不启用交火运河的事件配额。
+            for (int i = 0; i < traces + shots.Length && bodies < BodyLimit; i++)
             {
                 bool trace = i < traces;
                 var shot = trace ? view.TeamTracers[i].Round : shots[i - traces];
@@ -221,17 +314,7 @@ namespace RtsDemo.Presentation
                 int slot = faction == Faction.Atlas ? 0 : (model ? FirstModelSpore : FirstSpore) + shot.SourceSeat;
                 Add(slot,pos,quaternion.LookRotationSafe(tangent,math.abs(math.normalizesafe(tangent).y) > .99f ?
                     new float3(1,0,0) : new float3(0,1,0)),model);
-                if (++bodies == BodyLimit) break;
-            }
-            var render = new RenderParams(material) { camera = camera, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-            SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
-            for (int i = 0; i < batches.Length; i++)
-            {
-                var batch = batches[i];
-                if (batch.Count == 0) continue;
-                var mesh = !display.CommonColor || i < FirstSpore ? batch.Mesh :
-                    i >= FirstModelSpore ? commonModelSpore : commonSpore;
-                Graphics.RenderMeshInstanced(render,mesh,0,batch.Matrices,batch.Count);
+                bodies++;
             }
         }
 
@@ -241,8 +324,21 @@ namespace RtsDemo.Presentation
             return p.z >= camera.nearClipPlane && p.z <= camera.farClipPlane && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
         }
 
-        bool Visible(ref MapBlueprintBlob map,float3 point)
+        bool Visible(ref MapBlueprintBlob map, float3 point, bool surface = false,
+            HeightBand target = HeightBand.Unspecified, float3? segmentEnd = null, float radius = 0)
         {
+            bool dry = false;
+            if (events != null)
+            {
+                float ground;
+                if (!(map.HeightField.IsCreated ? map.HeightField.TryHeight(point.xz, out ground) :
+                    MapQuery.TryGetSurfaceHeight(ref map, point.xz, out ground))) return false;
+                dry = ground >= map.WaterY;
+                // 只抬高视线终点，不动事件坐标。水下贴底点仍在水下，视线仍查沿途壁面。
+                if (surface && point.y >= map.WaterY) point.y = math.max(ground, map.WaterY) + .5f;
+                else if (surface && !dry && math.abs(point.y - ground) <= .001f)
+                    point.y = ground + math.min(.001f, (map.WaterY - ground) * .5f);
+            }
             int2 min = (int2)math.floor((point.xz-maxRange)/CellSize);
             int2 max = (int2)math.floor((point.xz+maxRange)/CellSize);
             for (int y=min.y; y<=max.y; y++)
@@ -252,7 +348,18 @@ namespace RtsDemo.Presentation
                 while (index >= 0)
                 {
                     var sensor = sensors[index];
-                    if ((point.y >= map.WaterY || sensor.Submerged) && IntelQuery.OpticalVisible(ref map,sensor.Center,point,sensor.Range)) return true;
+                    float range;
+                    if (events == null)
+                        range = point.y >= map.WaterY || sensor.Submerged ? sensor.Range : 0;
+                    else if (sensor.Sight.WaterOnly && dry) range = 0;
+                    else if (target is HeightBand.Shallow or HeightBand.Deep || point.y < map.WaterY)
+                        range = sensor.Sight.RangeFor(CombatDomain.Submerged, target);
+                    else range = sensor.Sight.Range;
+                    float3 eye = events == null ? sensor.Center : sensor.Sight.Observation(ref map);
+                    if (IntelQuery.OpticalVisible(ref map, eye, point, range) &&
+                        (radius == 0 && !segmentEnd.HasValue ||
+                         CoversSegment(ref map, eye, range, point, segmentEnd ?? point, radius)))
+                        return true;
                     index = sensor.Next;
                 }
             }
@@ -271,6 +378,25 @@ namespace RtsDemo.Presentation
 
         public void Unbind()
         {
+            if (events != null)
+            {
+                DisposeWrecks();
+                events.Clear();
+                impacts.Dispose();
+                impacts = null;
+                tracks.Dispose();
+                tracks = null;
+                scars.Dispose();
+                scars = null;
+                events = null;
+                Budget.Flush();
+                Budget = null;
+                Release(trails.Mesh);
+                Release(patches.Mesh);
+                trails = patches = null;
+                if (EntityManager.Exists(match) && EntityManager.HasBuffer<CombatSample>(match))
+                    EntityManager.RemoveComponent<CombatSample>(match);
+            }
             match = Entity.Null;
             indexedTeam = -1;
             for (int i=0; i<batches.Length; i++)

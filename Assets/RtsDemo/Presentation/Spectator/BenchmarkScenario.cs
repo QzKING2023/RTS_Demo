@@ -5,11 +5,15 @@ using RtsDemo.Simulation;
 
 namespace RtsDemo.Presentation
 {
-    public enum BenchmarkView { Sweep, Close, Full, Mid }
+    public enum BenchmarkView { Sweep, Close, Full, Mid, Ground, Fighter }
 
     public partial class BenchmarkReportData
     {
         public string LoadSource, View, SeatFactions;
+        public int CameraVerifiedFrames, FighterUnitId;
+        public float CameraMaxPitch, FighterMaxDisplacement;
+        public bool FighterMoved;
+        public bool StandardCameraView => View is nameof(BenchmarkView.Ground) or nameof(BenchmarkView.Fighter);
         public int SpawnUnits, FirstTickPopulation;
         public int[] DomainWeights;
 

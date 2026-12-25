@@ -72,8 +72,16 @@ namespace RtsDemo.Tests
                 Assert.That(TickDigest.FirstDifference(expected, actual), Is.Null);
 
                 var persisted = BatchMatchLedger.Load(path).Records[0];
-                Assert.That(persisted.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
-                Assert.That(persisted.BaselineTeacherVersion, Is.EqualTo(AtlasFormalRelease.BaselineTeacherVersion));
+                var expectedRelease = config.MapPreset switch
+                {
+                    MapPreset.CanisFjord => AtlasFormalRelease.ContinuousFjord,
+                    MapPreset.IsisCaldera => AtlasFormalRelease.ContinuousIsis,
+                    MapPreset.SetonsIsthmus => AtlasFormalRelease.ContinuousSetons,
+                    _ => AtlasFormalRelease.Current
+                };
+                Assert.AreEqual(expectedRelease.RulesetVersion, persisted.RulesetVersion);
+                Assert.AreEqual(expectedRelease.BaselineTeacherVersion, persisted.BaselineTeacherVersion);
+                Assert.AreEqual(expectedRelease.MapVersion ?? "", persisted.MapVersion ?? "");
             }
             finally
             {
@@ -101,12 +109,11 @@ namespace RtsDemo.Tests
             int atlasCount = catalog.Definitions.Count(definition => definition.Faction == Faction.Atlas);
             Assert.That(atlasCount, Is.EqualTo(71));
 
-            var config = CreateAtlasMatch(1, MapPreset.CanisFjord, 17);
-            using var game = new SpectatorEntryFixture(config, catalog);
-            var duelRecord = new DuelMatchRecord(game.Manager, game.Match, config);
-            Assert.IsTrue(string.IsNullOrEmpty(duelRecord.MapVersion));
-            Assert.That(duelRecord.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
-            Assert.That(duelRecord.BaselineTeacherVersion, Is.EqualTo(AtlasFormalRelease.BaselineTeacherVersion));
+            var legacy = MapPresetSpec.ReleaseFor(MapPreset.CanisFjord, false);
+            Assert.IsTrue(string.IsNullOrEmpty(legacy.MapVersion));
+            Assert.AreEqual(stamp.RulesetVersion, legacy.RulesetVersion);
+            Assert.AreEqual(stamp.BaselineTeacherVersion, legacy.BaselineTeacherVersion);
+            Assert.AreEqual(stamp.FrozenDate, legacy.FrozenDate);
 
             var batchRecord = new BatchMatchRecord();
             Assert.That(batchRecord.RulesetVersion, Is.EqualTo(AtlasFormalRelease.RulesetVersion));
@@ -114,13 +121,93 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void ArchivedCanalDoesNotAcquireContinuousVersionsOnLoad()
+        public void FjordDuelUsesContinuousVersionsAndRejectsLegacyRestart()
+        {
+            var config = CreateAtlasMatch(1, MapPreset.CanisFjord, 17);
+            using var game = new SpectatorEntryFixture(config, LoadCatalog());
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            Assert.AreEqual("canis-fjord-phase2-v1.0", record.MapVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousRulesetVersion, record.RulesetVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousTeacherVersion, record.BaselineTeacherVersion);
+            Assert.IsTrue(string.IsNullOrEmpty(AtlasFormalRelease.ContinuousFjord.FrozenDate));
+            var legacy = new DuelMatchRecord(game.Manager, game.Match, config) { MapVersion = null };
+            Assert.Throws<InvalidOperationException>(() => record.CheckOpening(legacy));
+        }
+
+        [Test]
+        public void SetonsDuelUsesContinuousVersionsAndRejectsLegacyRestart()
+        {
+            var config = CreateAtlasMatch(4, MapPreset.SetonsIsthmus, 17);
+            using var game = new SpectatorEntryFixture(config, LoadCatalog());
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            Assert.AreEqual("setons-isthmus-phase2-v1.0", record.MapVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousRulesetVersion, record.RulesetVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousTeacherVersion, record.BaselineTeacherVersion);
+            Assert.IsTrue(string.IsNullOrEmpty(AtlasFormalRelease.ContinuousSetons.FrozenDate));
+            var legacy = new DuelMatchRecord(game.Manager, game.Match, config) { MapVersion = null };
+            Assert.Throws<InvalidOperationException>(() => record.CheckOpening(legacy));
+        }
+
+        [Test]
+        public void ArchivedSetonsDoesNotAcquireContinuousVersionsOnLoad()
+        {
+            var legacy = MapPresetSpec.ReleaseFor(MapPreset.SetonsIsthmus, false);
+            Assert.IsTrue(string.IsNullOrEmpty(legacy.MapVersion));
+            Assert.AreEqual(AtlasFormalRelease.RulesetVersion, legacy.RulesetVersion);
+            Assert.AreEqual(AtlasFormalRelease.BaselineTeacherVersion, legacy.BaselineTeacherVersion);
+            Assert.AreEqual(AtlasFormalRelease.FrozenDate, legacy.FrozenDate);
+            CheckArchive(MapPreset.SetonsIsthmus);
+        }
+
+        [Test]
+        public void SetonsBatchPersistsThreeContinuousVersions() =>
+            CheckBatch(4, MapPreset.SetonsIsthmus, AtlasFormalRelease.SetonsIsthmusVersion);
+
+        [Test]
+        public void SetonsDualEntryMatchesOpeningAndPersistsContinuousVersions() =>
+            AssertDualEntryIdentical(CreateAtlasMatch(4, MapPreset.SetonsIsthmus, 73), LoadCatalog(), 1);
+
+        [Test]
+        public void IsisDuelUsesContinuousVersionsAndRejectsLegacyRestart()
+        {
+            var config = CreateAtlasMatch(2, MapPreset.IsisCaldera, 17);
+            using var game = new SpectatorEntryFixture(config, LoadCatalog());
+            var record = new DuelMatchRecord(game.Manager, game.Match, config);
+            Assert.AreEqual("isis-caldera-phase2-v1.0", record.MapVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousRulesetVersion, record.RulesetVersion);
+            Assert.AreEqual(AtlasFormalRelease.ContinuousTeacherVersion, record.BaselineTeacherVersion);
+            Assert.IsTrue(string.IsNullOrEmpty(AtlasFormalRelease.ContinuousIsis.FrozenDate));
+            var legacy = new DuelMatchRecord(game.Manager, game.Match, config) { MapVersion = null };
+            Assert.Throws<InvalidOperationException>(() => record.CheckOpening(legacy));
+        }
+
+        [Test]
+        public void ArchivedIsisDoesNotAcquireContinuousVersionsOnLoad()
+        {
+            var legacy = MapPresetSpec.ReleaseFor(MapPreset.IsisCaldera, false);
+            Assert.IsTrue(string.IsNullOrEmpty(legacy.MapVersion));
+            Assert.AreEqual(AtlasFormalRelease.RulesetVersion, legacy.RulesetVersion);
+            Assert.AreEqual(AtlasFormalRelease.BaselineTeacherVersion, legacy.BaselineTeacherVersion);
+            CheckArchive(MapPreset.IsisCaldera);
+        }
+
+        [Test]
+        public void IsisBatchPersistsThreeContinuousVersions() =>
+            CheckBatch(2, MapPreset.IsisCaldera, "isis-caldera-phase2-v1.0");
+
+        [Test]
+        public void ArchivedCanalDoesNotAcquireContinuousVersionsOnLoad() => CheckArchive(MapPreset.CrossfireCanal);
+
+        [Test]
+        public void ArchivedFjordDoesNotAcquireContinuousVersionsOnLoad() => CheckArchive(MapPreset.CanisFjord);
+
+        static void CheckArchive(MapPreset preset)
         {
             string path = Path.GetTempFileName();
             try
             {
                 File.WriteAllText(path, "{\"Version\":2,\"Records\":[{\"Scenario\":\"Legacy\",\"MapPreset\":" +
-                    (int)MapPreset.CrossfireCanal + ",\"RulesetVersion\":\"atlas-phase1-rules-v1.0\"," +
+                    (int)preset + ",\"RulesetVersion\":\"atlas-phase1-rules-v1.0\"," +
                     "\"BaselineTeacherVersion\":\"atlas-phase1-baseline-teacher-v1.0\"}]}");
                 var record = BatchMatchLedger.Load(path).Records.Single();
                 Assert.IsTrue(string.IsNullOrEmpty(record.MapVersion));
@@ -131,9 +218,16 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void CanalBatchPersistsThreeContinuousVersions()
+        public void CanalBatchPersistsThreeContinuousVersions() =>
+            CheckBatch(3, MapPreset.CrossfireCanal, AtlasFormalRelease.CrossfireCanalVersion);
+
+        [Test]
+        public void FjordBatchPersistsThreeContinuousVersions() =>
+            CheckBatch(1, MapPreset.CanisFjord, AtlasFormalRelease.CanisFjordVersion);
+
+        static void CheckBatch(int seats, MapPreset preset, string version)
         {
-            var config = CreateAtlasMatch(3, MapPreset.CrossfireCanal, 73);
+            var config = CreateAtlasMatch(seats, preset, 73);
             string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
             try
             {
@@ -144,7 +238,7 @@ namespace RtsDemo.Tests
                 Assert.AreEqual(BatchRunStatus.Completed, runner.Status, runner.Error?.ToString());
                 var record = BatchMatchLedger.Load(path).Records.Single();
                 Assert.AreEqual(AtlasFormalRelease.ContinuousRulesetVersion, record.RulesetVersion);
-                Assert.AreEqual(AtlasFormalRelease.CrossfireCanalVersion, record.MapVersion);
+                Assert.AreEqual(version, record.MapVersion);
                 Assert.AreEqual(AtlasFormalRelease.ContinuousTeacherVersion, record.BaselineTeacherVersion);
             }
             finally { File.Delete(path); }

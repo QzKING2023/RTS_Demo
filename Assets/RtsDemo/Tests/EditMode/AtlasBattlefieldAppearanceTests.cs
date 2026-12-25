@@ -43,6 +43,12 @@ namespace RtsDemo.Tests.EditMode
                 economy.Attach(manager, unit, id, id.IsUniversalFactory);
             }
 
+            internal void AttachWreck(Entity unit)
+            {
+                using var catalog = game.Manager.CreateEntityQuery(typeof(UnitCatalogSingleton));
+                SpectatorBootstrap.AttachWreck(game.Manager, unit, catalog.GetSingleton<UnitCatalogSingleton>().Catalog, meshes);
+            }
+
             public void Draw()
             {
                 var world = game.Manager.World;
@@ -310,6 +316,9 @@ namespace RtsDemo.Tests.EditMode
                 Assert.That(model is AtlasStructureAppearance, Is.EqualTo(definition.Chassis.IsStructure), definition.name);
                 Assert.That(model.SeatRegions, Is.Not.Empty, definition.name);
                 Assert.That(model.SeatRegions.All(r => r && r.sharedMaterial), Is.True, definition.name);
+                Assert.That(model.SeatRegions.All(r => r.sharedMaterial.HasProperty("_RtsConstruction") &&
+                    r.sharedMaterial.FindPass("SpectatorBody") >= 0 && r.sharedMaterial.FindPass("SpectatorOutline") >= 0 &&
+                    r.sharedMaterial.FindPass("ShadowCaster") >= 0), Is.True, definition.name);
                 Assert.That(model.Details.Any(p => !p.OmitSilhouette), Is.True, definition.name);
                 Assert.That(model.Details.All(p => p.Filter && p.Filter.sharedMesh && p.Simplified &&
                     (p.OmitSilhouette || p.Silhouette)), Is.True, definition.name);
@@ -323,6 +332,326 @@ namespace RtsDemo.Tests.EditMode
                     Assert.That(fromAsset.Value.GetAdditionalWeapon(loaded, i),
                         Is.EqualTo(generated.Value.GetAdditionalWeapon(expected, i)), $"{loaded.DisplayName} 副炮位 {i}");
             }
+        }
+
+        [Test]
+        public void CanalCompletionRestoresEveryPartOnTheSameModel()
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 1, 3, 175, 106), CombatTestWorld.Funded(4, 14, 3)
+            }, configure: unit => { if (unit.UnitId == 106) unit.Economy.BuildPower = 90; });
+            var manager = game.Manager;
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            game.Place(game.Units[1], 18, 14);
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Construction, UnitId = 109, Position = new float2(22, 14)
+            });
+            manager.SetComponentData(game.Units[1], new WorkAssignment { OrderId = 1 });
+            game.StepEconomy();
+            var site = game.Find(game.Orders[0].SiteId);
+            using var view = new View(game, 0);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = new CanalConstruction(null, null);
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            view.Attach(site);
+            publisher.Update();
+            StrategicZoomController.PublishDetail(manager, site, 128, true, false, true);
+            view.Draw();
+            var model = view.Model(site);
+            Assert.IsFalse(model.Instanced);
+            var block = new MaterialPropertyBlock();
+            model.SeatRegions[0].GetPropertyBlock(block);
+            Assert.That(block.GetVector("_RtsConstruction").z, Is.EqualTo(1));
+            game.StepEconomy();
+            publisher.Update();
+            view.Draw();
+            Assert.That(game.Orders[0].Status, Is.EqualTo(WorkStatus.Complete));
+            Assert.That(manager.GetBuffer<ConstructionOutput>(game.Match).Length, Is.Zero);
+            Assert.That(view.Model(site), Is.SameAs(model));
+            Assert.IsTrue(model.Instanced);
+            foreach (var part in model.SeatRegions)
+            {
+                part.GetPropertyBlock(block);
+                Assert.That(block.GetVector("_RtsConstruction"), Is.EqualTo(Vector4.zero));
+            }
+        }
+
+        [TestCase(WorkStatus.Complete)]
+        [TestCase(WorkStatus.Canceled)]
+        public void CanalEngineerStopsWithRetainedConstructionAssignment(WorkStatus finalStatus)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 1, 3, 175, 106), CombatTestWorld.Funded(4, 14, 3)
+            }, configure: unit => { if (unit.UnitId == 106) unit.Economy.BuildPower = 90; });
+            var manager = game.Manager;
+            var engineer = game.Units[1];
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            game.Place(engineer, 18, 14);
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Construction, UnitId = 109, Position = new float2(22, 14)
+            });
+            manager.SetComponentData(engineer, new WorkAssignment { OrderId = 1 });
+            using var view = new View(game, 0);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = new CanalConstruction(null, null);
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            view.Attach(engineer);
+            game.StepEconomy();
+            publisher.Update();
+            view.Draw();
+            Assert.That(view.Model(engineer).Motion.Working, Is.True);
+
+            if (finalStatus == WorkStatus.Canceled) game.Orders.ElementAt(0).Status = WorkStatus.Canceled;
+            game.StepEconomy();
+            publisher.Update();
+            view.Draw();
+            Assert.That(game.Orders[0].Status, Is.EqualTo(finalStatus));
+            Assert.That(manager.GetComponentData<WorkAssignment>(engineer).OrderId, Is.EqualTo(game.Orders[0].Id));
+            Assert.That(view.Model(engineer).Motion.Working, Is.False);
+        }
+
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void CanalSiteUsesPaidPowerAndClearsPrivateChannelsOnSwitch(int observer)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 106), CombatTestWorld.Funded(4, 13, 3)
+            });
+            var manager = game.Manager;
+            var engineer = game.Units[1];
+            game.Place(engineer, 18, 14);
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Construction, UnitId = 108, Position = new float2(24, 14),
+                InitialModule = FactoryModuleKind.Naval
+            });
+            manager.SetComponentData(engineer, new WorkAssignment { OrderId = 1 });
+            game.StepEconomy();
+            var site = game.Find(game.Orders[0].SiteId);
+            uint source = manager.GetComponentData<SimId>(engineer).Value;
+            using var view = new View(game, observer);
+            var construction = new CanalConstruction(null, null);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = construction;
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            view.Attach(engineer);
+            view.Attach(site);
+            var block = new MaterialPropertyBlock();
+
+            Vector4 Draw(int team, IntelMask mask = IntelMask.Optical)
+            {
+                manager.SetComponentData(game.Match, new IntelObserverSingleton { TeamIndex = team });
+                var intel = new TeamIntel { Team1 = new IntelEcho { Mask = mask } };
+                manager.SetComponentData(site, intel);
+                manager.SetComponentData(engineer, intel);
+                publisher.Update();
+                view.Draw();
+                var model = (UniversalFactoryAppearance)view.Model(site);
+                if (model == null) return default;
+                Assert.That(model.Gantry.gameObject.activeSelf || model.Slipway.gameObject.activeSelf ||
+                    model.AirDeck.gameObject.activeSelf, Is.False);
+                model.SeatRegions[0].GetPropertyBlock(block);
+                var plane = block.GetVector("_RtsConstruction");
+                foreach (var part in model.SeatRegions)
+                {
+                    part.GetPropertyBlock(block);
+                    Assert.That(block.GetVector("_RtsConstruction"), Is.EqualTo(plane));
+                }
+                return plane;
+            }
+
+            var first = Draw(observer);
+            Assert.That(first.z, Is.EqualTo(1));
+            Assert.That(construction.TryBeam(source, out _, out var end), Is.True);
+            Assert.That(end.y, Is.EqualTo(first.x));
+            var body = view.Model(site);
+            float bottom = body.transform.TransformPoint(body.VisualBounds.min).y;
+            Assert.That((first.x - bottom) * first.y, Is.EqualTo(game.Orders[0].Progress).Within(.00001f));
+
+            // 切回本队也不能重放过期的光束，或把别队结算的出力借给当前订单。
+            var settled = manager.GetBuffer<ConstructionOutput>(game.Match)[0];
+            var invalid = settled;
+            invalid.Tick--;
+            manager.GetBuffer<ConstructionOutput>(game.Match).ElementAt(0) = invalid;
+            Assert.That(Draw(observer), Is.EqualTo(first));
+            Assert.That(construction.TryBeam(source, out _, out _), Is.False);
+            invalid = settled;
+            invalid.TeamIndex = 1;
+            manager.GetBuffer<ConstructionOutput>(game.Match).ElementAt(0) = invalid;
+            Draw(0);
+            Assert.That(construction.TryBeam(source, out _, out _), Is.False);
+            manager.GetBuffer<ConstructionOutput>(game.Match).ElementAt(0) = settled;
+            Draw(observer);
+            Assert.That(construction.TryBeam(source, out _, out _), Is.True);
+
+            var shell = Draw(1);
+            Assert.That(shell.z, Is.EqualTo(2));
+            Assert.That(construction.TryBeam(source, out _, out _), Is.False);
+            Assert.That(view.Model(engineer).Motion.Working, Is.False);
+            game.StepEconomy();
+            Assert.That(Draw(1), Is.EqualTo(shell));
+            var advanced = Draw(observer);
+            Assert.That(advanced.x, Is.GreaterThan(first.x));
+
+            game.Economy.ElementAt(0).EnergyStored = 0;
+            game.StepEconomy();
+            Assert.That(Draw(observer), Is.EqualTo(advanced));
+            Assert.That(manager.GetBuffer<ConstructionOutput>(game.Match).Length, Is.Zero);
+            Assert.That(construction.TryBeam(source, out _, out _), Is.False);
+            Assert.That(view.Model(engineer).Motion.Working, Is.False);
+            Assert.That(Draw(1), Is.EqualTo(shell));
+            Draw(1, IntelMask.Radar);
+            Assert.That(view.Model(site), Is.Null);
+            Assert.That(construction.TryBeam(source, out _, out _), Is.False);
+        }
+
+        [TestCase(111)]
+        [TestCase(114)]
+        [TestCase(105)]
+        [TestCase(106)]
+        public void CanalProductionUsesOnlyTheOccupiedLineAndClearsOnSwitch(int product)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 108), CombatTestWorld.Funded(4, 13, 3)
+            });
+            var manager = game.Manager;
+            var core = product == 106;
+            var unit = game.Units[core ? 0 : 1];
+            uint producer = manager.GetComponentData<SimId>(unit).Value;
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            // 新指派的待产单不能挤掉已投入资源的暂停订单。
+            game.Orders.Add(new WorkOrder { Id = 1, ProducerId = producer, Kind = WorkKind.Production, UnitId = 106 });
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 2, ProducerId = producer, Kind = WorkKind.Production, UnitId = (ushort)product,
+                Status = WorkStatus.Paused, CompletedWork = 1, InvestedMass = 5, Progress = .375f
+            });
+            manager.SetComponentData(unit, new WorkAssignment { OrderId = 1 });
+            if (!core)
+            {
+                var line = manager.GetComponentData<UniversalFactoryState>(unit);
+                line.ActiveModule = product == 114 ? FactoryModuleKind.Naval :
+                    product == 105 ? FactoryModuleKind.Air : FactoryModuleKind.Land;
+                line.ActiveOrderId = 2;
+                line.RetoolProgress = .375f;
+                manager.SetComponentData(unit, line);
+            }
+            using var view = new View(game, 0);
+            view.Attach(unit);
+            var construction = new CanalConstruction(null, null);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = construction;
+            var preview = construction.Production;
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            var initial = game.State;
+            publisher.Update();
+            StrategicZoomController.PublishDetail(manager, unit, 128, true, false, true);
+            view.Draw();
+            Assert.AreEqual(core, view.Model(unit).Instanced);
+            Assert.That(preview.Count, Is.EqualTo(1));
+            var held = preview.Preview(0);
+            Assert.That(held.Order.Id, Is.EqualTo(2));
+            Assert.That(held.Order.Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(held.Product.UnitId, Is.EqualTo(product));
+            Assert.That(held.Product.Details.Any(p => p.Filter && p.Simplified), Is.True);
+            view.Draw();
+            Assert.That(preview.Preview(0).Order.Progress, Is.EqualTo(.375f));
+            Assert.That(game.State.NextSimId, Is.EqualTo(initial.NextSimId));
+            Assert.That(game.Orders.Length, Is.EqualTo(2));
+            Assert.That(game.Orders[1].DeliveredSimId, Is.Zero);
+
+            manager.SetComponentData(unit, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Optical } });
+            var playback = new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 1 };
+            playback.ApplyObserverIntel(manager);
+            Assert.That(preview.Count, Is.Zero);
+            view.Draw();
+            Assert.That(view.Model(unit), Is.Not.Null);
+            Assert.That(preview.Count, Is.Zero);
+            Assert.That(preview.TryOrder(producer, 0, 2, out _), Is.False);
+            if (!core)
+            {
+                var layers = manager.GetComponentData<UniversalFactoryVisualLinks>(unit);
+                foreach (var layer in new[] { layers.ProgressRing, layers.ProgressFill, layers.BadgeBg,
+                    layers.DigitHundreds, layers.DigitTens, layers.DigitOnes, layers.PercentGlyph })
+                    Assert.That(manager.GetComponentData<UnitVisualParams>(layer).Value.x, Is.Zero);
+            }
+            manager.SetComponentData(unit, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Radar } });
+            publisher.Update();
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            Assert.That(view.Model(unit), Is.Null);
+            playback.ObserverTeamIndex = -1;
+            playback.ApplyObserverIntel(manager);
+            view.Draw();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            var samples = manager.GetComponentData<UnitPoseSamples>(unit);
+            samples.Detail = UnitDetail.Lod2;
+            manager.SetComponentData(unit, samples);
+            view.Draw();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            Assert.That(preview.Preview(0).Product, Is.Null);
+            samples.Sight = new ObserverSight(initial.Tick, 1, 0, default);
+            manager.SetComponentData(unit, samples);
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            publisher.Update();
+            game.Orders.ElementAt(1).SeatIndex = 4;
+            game.Orders.ElementAt(0).Status = WorkStatus.Canceled;
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero, "全知视角也不能把其他席位的订单挂到这条产线上");
+            game.Orders.ElementAt(1).SeatIndex = 0;
+            game.Orders.ElementAt(1).Status = WorkStatus.Canceled;
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+        }
+
+        [Test]
+        public void CanalProductionKeepsPaidUnitUntilActualDelivery()
+        {
+            var shader = Resources.Load<Shader>("CanalProduction");
+            Assert.That(shader, Is.Not.Null);
+            Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
+            Assert.That(shader.passCount, Is.EqualTo(1));
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, 108), CombatTestWorld.Funded(4, 13, 3)
+            });
+            var manager = game.Manager;
+            var unit = game.Units[1];
+            game.Place(unit, 22, 14);
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            manager.SetComponentData(unit, new WorkAssignment { OrderId = 1 });
+            var line = manager.GetComponentData<UniversalFactoryState>(unit);
+            line.ActiveModule = FactoryModuleKind.Land;
+            line.ActiveOrderId = 1;
+            manager.SetComponentData(unit, line);
+            Assert.That(game.Catalog.TryGetById(111, out var tank), Is.True);
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Production, ProducerId = manager.GetComponentData<SimId>(unit).Value,
+                CompletedWork = tank.Combat.BuildTime, InvestedMass = tank.Combat.MassCost, InvestedEnergy = tank.Combat.EnergyCost,
+                UnitId = 111, Progress = 1, ExitBlocked = true, Position = new float2(34, 14)
+            });
+            using var view = new View(game);
+            view.Attach(unit);
+            var construction = new CanalConstruction(null, null);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = construction;
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            publisher.Update();
+            view.Draw();
+            var preview = construction.Production;
+            Assert.That(preview.Count, Is.EqualTo(1));
+            Assert.That(preview.Preview(0).Order.ExitBlocked, Is.True);
+            Assert.That(preview.Preview(0).Order.Progress, Is.EqualTo(1));
+            game.StepEconomy();
+            Assert.That(game.Orders[0].DeliveredSimId, Is.Positive);
+            Assert.That(manager.HasComponent<FactoryEgress>(game.Find(game.Orders[0].DeliveredSimId)), Is.True);
+            publisher.Update();
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
         }
 
         [Test]
@@ -346,10 +675,19 @@ namespace RtsDemo.Tests.EditMode
             original.ActiveOrderId = 77;
             manager.SetComponentData(factory, original);
 
+            StrategicZoomController.PublishDetail(manager, factory, 128, true, false, true);
             Observe(IntelMask.Optical);
             var seen = (UniversalFactoryAppearance)view.Model(factory);
+            Assert.IsFalse(seen.Instanced);
             Assert.That(seen.Gantry.gameObject.activeInHierarchy, Is.True);
             Assert.That(seen.Slipway.gameObject.activeInHierarchy, Is.False);
+            Assert.That(seen.Retooling, Is.True);
+            var hoist = seen.Hoist.Part.localPosition;
+            original.RetoolProgress = .95f;
+            original.RetoolFlashTicks = 1;
+            manager.SetComponentData(factory, original);
+            view.Draw();
+            Assert.That(seen.Hoist.Part.localPosition, Is.EqualTo(hoist));
             Assert.That(Alpha(equipment.ProgressRing), Is.Zero);
             Assert.That(Alpha(equipment.ProgressFill), Is.Zero);
 
@@ -365,6 +703,7 @@ namespace RtsDemo.Tests.EditMode
 
             Observe(IntelMask.Optical);
             var current = (UniversalFactoryAppearance)view.Model(factory);
+            Assert.IsFalse(current.Retooling);
             Assert.That(current.Gantry.gameObject.activeInHierarchy, Is.False);
             Assert.That(current.Slipway.gameObject.activeInHierarchy, Is.True);
             Assert.That(Alpha(equipment.ProgressFill), Is.Zero);

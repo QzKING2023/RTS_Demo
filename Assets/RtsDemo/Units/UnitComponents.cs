@@ -91,6 +91,8 @@ namespace RtsDemo.Units
         public float ZoomPercent;
         public float World25DAlpha;
         public float WaterImmersion;
+        public Entity SelectedUnit;
+        public uint SelectionContinuity;
         public float TacticalIconAlpha;
         public byte DiegeticBadgesVisible;
         public float IconWorldScale;

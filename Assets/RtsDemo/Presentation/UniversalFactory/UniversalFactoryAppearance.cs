@@ -21,6 +21,13 @@ namespace RtsDemo.Presentation
         internal bool Retooling;
         private bool finishApplied;
 
+        internal void ResetFactory()
+        {
+            Retooling = false;
+            finishApplied = false;
+            SetConfiguration(FactoryModuleKind.Land, TechTier.T1);
+        }
+
         public void SetConfiguration(FactoryModuleKind module, TechTier tier)
         {
             Show(Gantry, module == FactoryModuleKind.Land);
@@ -38,7 +45,7 @@ namespace RtsDemo.Presentation
         protected override void Articulate(UnitMotion motion)
         {
             // 挂件与其他建筑共用材质。首次摆姿时也标记隐藏挂件，以便切换形态时沿用。
-            if (!finishApplied)
+            if (!finishApplied && gameObject.activeSelf)
             {
                 var block = new MaterialPropertyBlock();
                 foreach (var region in SeatRegions)

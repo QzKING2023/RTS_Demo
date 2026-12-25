@@ -1,9 +1,66 @@
 using System;
 using System.Diagnostics;
 using UnityEngine.Profiling;
+using Formats = UnityEngine.Experimental.Rendering.GraphicsFormatUtility;
 
 namespace RtsDemo.Presentation
 {
+    // 只在内存专项的两次初始化后读取。各类原生对象分别累计，不与进程总量相加。
+    [Serializable]
+    public struct AssetMemory
+    {
+        public int Count, Measured, Estimated, Errors;
+        public long NativeBytes, EstimatedPayloadBytes;
+
+        public static AssetMemory Read<T>() where T : UnityEngine.Object
+        {
+            var result = new AssetMemory();
+            foreach (var item in UnityEngine.Resources.FindObjectsOfTypeAll<T>())
+            {
+                if (!item) continue;
+                result.Count++;
+                try
+                {
+                    long bytes = Profiler.GetRuntimeMemorySizeLong(item);
+                    if (bytes > 0)
+                    {
+                        result.Measured++;
+                        result.NativeBytes += bytes;
+                    }
+                    // 正式包可能无 Profiler。仅估算单份逻辑数据，不推断驻留量或 CPU 副本。
+                    long payload = 0;
+                    if (item is UnityEngine.Mesh mesh)
+                    {
+                        for (int i = 0; i < mesh.vertexBufferCount; i++)
+                            payload += (long)mesh.vertexCount * mesh.GetVertexBufferStride(i);
+                        int stride = mesh.indexFormat == UnityEngine.Rendering.IndexFormat.UInt16 ? 2 : 4;
+                        for (int i = 0; i < mesh.subMeshCount; i++)
+                            payload += (long)mesh.GetIndexCount(i) * stride;
+                    }
+                    else if (item is UnityEngine.Texture texture &&
+                             (texture is UnityEngine.Texture2D || texture is UnityEngine.RenderTexture) &&
+                             texture.graphicsFormat != UnityEngine.Experimental.Rendering.GraphicsFormat.None &&
+                             texture.dimension == UnityEngine.Rendering.TextureDimension.Tex2D &&
+                             texture.mipmapCount > 0 && !Formats.IsDepthFormat(texture.graphicsFormat) &&
+                             !Formats.IsStencilFormat(texture.graphicsFormat) &&
+                             (!(texture is UnityEngine.RenderTexture rt) || rt.IsCreated()) &&
+                             texture.width > 0 && texture.height > 0)
+                        payload += Formats.ComputeMipChainSize(texture.width, texture.height, texture.graphicsFormat, texture.mipmapCount);
+                    if (payload > 0)
+                    {
+                        result.Estimated++;
+                        result.EstimatedPayloadBytes += payload;
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException or UnityEngine.UnityException or InvalidOperationException)
+                {
+                    result.Errors++;
+                }
+            }
+            return result;
+        }
+    }
+
     [Serializable]
     public struct MemoryCheckpoint
     {
@@ -12,6 +69,7 @@ namespace RtsDemo.Presentation
         public int MobileUnits;
         public MemorySample Memory;
         public long WorkingSetBytes, GraphicsDriverEstimateBytes;
+        public AssetMemory Meshes, Textures2D, RenderTargets, Materials, Shaders, AudioClips;
 
         public static MemoryCheckpoint Read(string name, uint tick, int mobile = -1)
         {
@@ -24,9 +82,20 @@ namespace RtsDemo.Presentation
             catch (System.ComponentModel.Win32Exception) { }
             catch (NotSupportedException) { }
             long graphics = Profiler.GetAllocatedMemoryForGraphicsDriver();
-            return new MemoryCheckpoint { Name = name, Tick = tick, MobileUnits = mobile,
+            var sample = new MemoryCheckpoint { Name = name, Tick = tick, MobileUnits = mobile,
                 Memory = MemorySample.Read(), WorkingSetBytes = workingSet > 0 ? workingSet : -1,
                 GraphicsDriverEstimateBytes = graphics > 0 ? graphics : -1 };
+            if (name == "Initialized" || name == "Rematch")
+            {
+                sample.Meshes = AssetMemory.Read<UnityEngine.Mesh>();
+                sample.Textures2D = AssetMemory.Read<UnityEngine.Texture2D>();
+                sample.RenderTargets = AssetMemory.Read<UnityEngine.RenderTexture>();
+                sample.Materials = AssetMemory.Read<UnityEngine.Material>();
+                sample.Shaders = AssetMemory.Read<UnityEngine.Shader>();
+                sample.AudioClips = AssetMemory.Read<UnityEngine.AudioClip>();
+                UnityEngine.Debug.Log("Memory assets " + UnityEngine.JsonUtility.ToJson(sample));
+            }
+            return sample;
         }
     }
 

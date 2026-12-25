@@ -7,9 +7,6 @@ namespace RtsDemo.Presentation
     public abstract class AtlasVehicleAppearance : UnitAppearance
     {
         public Transform Frame, Hull;
-        private static readonly int Damage = Shader.PropertyToID("_Damage");
-        private MaterialPropertyBlock block;
-        private Vector2 damage;
 
         protected sealed override void OnMotion(UnitMotion motion)
         {
@@ -22,17 +19,6 @@ namespace RtsDemo.Presentation
             Hull.localRotation = Quaternion.Euler((bounce * .4f - motion.Hit * 1.4f) * amount, 0,
                 -motion.Turn * 1.35f * amount - 5 * motion.Death);
             Articulate(motion);
-
-            var next = new Vector2(motion.Hit, motion.Death);
-            if (next == damage) return;
-            damage = next;
-            block ??= new MaterialPropertyBlock();
-            foreach (var region in SeatRegions)
-            {
-                region.GetPropertyBlock(block);
-                block.SetVector(Damage, damage);
-                region.SetPropertyBlock(block);
-            }
         }
 
         protected abstract void Articulate(UnitMotion motion);

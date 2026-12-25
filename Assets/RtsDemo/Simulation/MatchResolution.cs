@@ -14,13 +14,16 @@ namespace RtsDemo.Simulation
         public int Victim, ShotSlot;
         public float3 Point;
         public ProjectileImpact Collision;
-        public bool Splash;
+        // 沿用原本溅射标记的一字节，避免增加无头飞行流每条记录的尺寸。
+        readonly byte flags;
+        public bool Splash => (flags & 1) != 0;
+        public bool Water => (flags & 2) != 0;
         public bool Shield => Collision == ProjectileImpact.Shield;
         public byte SourceSeat, SourceTeam;
         public float DistanceSq;
         public uint Tie;
         public Impact(float time, Projectile shot, int victim, int shotSlot, float3 point,
-            ProjectileImpact collision, bool splash = false, float distanceSq = 0, uint tie = 0)
+            ProjectileImpact collision, bool splash = false, float distanceSq = 0, uint tie = 0, bool water = false)
         {
             Time = time;
             Damage = shot.Damage;
@@ -29,7 +32,7 @@ namespace RtsDemo.Simulation
             ShotSlot = shotSlot;
             Point = point;
             Collision = collision;
-            Splash = splash;
+            flags = (byte)((splash ? 1 : 0) | (water ? 2 : 0));
             DistanceSq = distanceSq;
             Tie = tie;
             SourceSeat = shot.SourceId == 0 ? byte.MaxValue : shot.SourceSeat;
@@ -77,21 +80,24 @@ namespace RtsDemo.Simulation
             DynamicBuffer<SeatState> seats, DynamicBuffer<SeatEconomy> economies,
             ComponentLookup<EnergyShield> shields, NativeList<byte> shotResults, bool hasEconomy,
             DynamicBuffer<SeatLedger> ledger, ref MatchState match,
-            DynamicBuffer<Projectile> shots, DynamicBuffer<ProjectileEvidence> trace, DynamicBuffer<ProjectileEnd> ends)
+            DynamicBuffer<Projectile> shots, DynamicBuffer<ProjectileEvidence> trace, DynamicBuffer<ProjectileEnd> ends, CombatCapture capture)
         {
             ResolveDeaths(bodies, seats, ledger, ref match);
             impacts.AsArray().Sort();
-            for (int i = 0; i < impacts.Length && !match.Finished; i++)
+            int processed = 0;
+            for (; processed < impacts.Length && !match.Finished; processed++)
             {
-                var impact = impacts[i];
+                var impact = impacts[processed];
                 if (shotResults[impact.ShotSlot] == 2) continue;
                 // 只有判定护盾是否真的截获之后，才知道本发炮弹是否飞到了这个终点。
                 if (impact.Victim < 0)
                 {
+                    capture.End(impact);
                     ProjectileEnd.Record(ends, match.Tick, shots[impact.ShotSlot], impact);
                     continue;
                 }
                 var b = bodies[impact.Victim];
+                if (!impact.Shield) capture.End(impact, b);
                 if (b.Hp <= 0)
                 {
                     // 同刻已被先到的炮弹击毁，仍挡住了本发弹体。溅射没有第二个落点。
@@ -108,6 +114,7 @@ namespace RtsDemo.Simulation
                     if (trace.IsCreated)
                         ProjectileEvidence.Record(trace, ProjectileEvent.Intercepted, match.Tick,
                             shots[impact.ShotSlot], b, shield.Current - shields[b.Entity].Current, impact);
+                    capture.End(impact, b);
                     shotResults[impact.ShotSlot] = 2;
                     continue;
                 }
@@ -120,6 +127,8 @@ namespace RtsDemo.Simulation
                 if (b.Hp <= 0 && (b.Def.Combat.DetonationDamage > 0 || b.Def.Identity.IsCommandCore))
                     ResolveDeaths(bodies, seats, ledger, ref match);
             }
+            if (match.Finished && !ends.IsCreated && capture.Samples.IsCreated)
+                capture.TrimAfterFinish(processed > 0, processed > 0 ? impacts[processed - 1] : default);
         }
 
         internal static void Absorb(Body body, float damage, uint tick, ComponentLookup<EnergyShield> shields,

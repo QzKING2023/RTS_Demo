@@ -17,7 +17,7 @@ namespace RtsDemo.Presentation
     public struct UnitMotion
     {
         public uint Tick, ShotTick, HitTick, ShotNumber;
-        public float Time, Speed, Travel, Turn, AimDegrees, Fire, Hit, Death;
+        public float Time, Speed, Acceleration, Travel, Turn, AimDegrees, Fire, Hit, Death;
         public Vector3 GroundNormal;
         public bool Battlefield, Tracking, Missile, Working, Offline, RadarPaused, TransportPose, ShieldActive;
         public bool ColossusMountsIndependent;
@@ -55,6 +55,7 @@ namespace RtsDemo.Presentation
             public Mesh Simplified, Silhouette;
             public bool OmitSilhouette;
             [NonSerialized] internal Mesh Original;
+            [NonSerialized] internal bool HiddenByDetail;
         }
 
         public DetailPart[] Details = Array.Empty<DetailPart>();
@@ -82,7 +83,13 @@ namespace RtsDemo.Presentation
             foreach (var part in Details)
             {
                 part.Original ??= part.Filter.sharedMesh;
-                if (part.OmitSilhouette) part.Filter.GetComponent<Renderer>().enabled = next != UnitDetail.Lod2;
+                if (part.OmitSilhouette)
+                {
+                    var renderer = part.Filter.GetComponent<Renderer>();
+                    // 仅记录这次切换实际隐藏的分件。已关闭的挂件不能因阵亡后拉近镜头而复现。
+                    part.HiddenByDetail = next == UnitDetail.Lod2 && renderer.enabled;
+                    renderer.enabled = next != UnitDetail.Lod2;
+                }
                 part.Filter.sharedMesh = next switch
                 {
                     UnitDetail.Lod1 => part.Simplified,
@@ -101,6 +108,73 @@ namespace RtsDemo.Presentation
         {
             Motion = motion;
             OnMotion(motion);
+            if (!Instanced && this is (LinebackerAppearance or AtlasVehicleAppearance or AtlasMobileStudyAppearance
+                or AtlasAircraftStudyAppearance or AtlasVesselStudyAppearance { UnitId: not 114 }))
+                ApplyDamage(motion);
+        }
+
+        internal bool Instanced { get; private set; }
+
+        internal void SetInstanced(bool value)
+        {
+            if (Instanced == value) return;
+            // 地基裙边按地形生成，不属于预制体网格，始终由原渲染器绘制。
+            var skirt = (this as AtlasStructureAppearance)?.Skirt;
+            foreach (var part in SeatRegions)
+                if (part != skirt) part.forceRenderingOff = value;
+            Instanced = value;
+        }
+
+        private static readonly int Damage = Shader.PropertyToID("_Damage");
+        private static readonly int ArmyFlagsId = Shader.PropertyToID("_RtsArmyFlags");
+        internal Vector4 ArmyLighting => new(UnitId == 111 && this is LinebackerAppearance ? 1 : 0, 1, 0, 0);
+        private Vector4 damage;
+        private bool damageApplied;
+
+        private void ApplyDamage(UnitMotion motion)
+        {
+            var flags = ArmyLighting;
+            var tank = flags.x > 0 ? this as LinebackerAppearance : null;
+            var next = new Vector4(motion.Hit, motion.Death, flags.x, tank ? motion.Fire : 0);
+            if (damageApplied && damage == next) return;
+            damageApplied = true;
+            damage = next;
+            properties ??= new MaterialPropertyBlock();
+            foreach (var region in SeatRegions)
+            {
+                region.GetPropertyBlock(properties);
+                next.w = tank ? tank.Flash(region.transform) : 0;
+                properties.SetVector(ArmyFlagsId, flags);
+                properties.SetVector(Damage, next);
+                region.SetPropertyBlock(properties);
+            }
+        }
+
+        internal void ResetArmyModel()
+        {
+            // 关节按绝对姿态驱动。在失活时复位，避免下次启用前仍指向旧炮口或工作姿势。
+            if (this is AtlasColossusStudyAppearance giant)
+            {
+                giant.Apply(default, UnitDetail.Lod0);
+                giant.ResetLights();
+            }
+            else
+            {
+                if (this is AtlasStructureAppearance structure) structure.ResetStructure();
+                OnMotion(new UnitMotion { Battlefield = true });
+            }
+            if (this is AtlasVesselStudyAppearance vessel) vessel.ResetCutterLights();
+            SetInstanced(false);
+            SetCasting(false);
+            SetDetail(UnitDetail.Legacy);
+            foreach (var region in SeatRegions) region.SetPropertyBlock(null);
+            damageApplied = false;
+            damage = construction = lastTint = lastVisual = default;
+            lastLampBoost = 0;
+            properties = null;
+            Motion = default;
+            transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            transform.localScale = Vector3.one;
         }
 
         // 一次齐射可从同一炮位的不同炮口发出。没有已制作的挂点时使用仿真发射坐标。
@@ -144,12 +218,29 @@ namespace RtsDemo.Presentation
         private Renderer[] shadowParts;
         private bool casting;
 
+        private static readonly int Construction = Shader.PropertyToID("_RtsConstruction");
+        private Vector4 construction;
+
+        internal void SetConstruction(Vector4 plane)
+        {
+            if (construction.Equals(plane)) return;
+            construction = plane;
+            properties ??= new MaterialPropertyBlock();
+            foreach (var part in SeatRegions)
+            {
+                part.GetPropertyBlock(properties);
+                properties.SetVector(Construction, plane);
+                part.SetPropertyBlock(properties);
+            }
+        }
+
         internal void SetCasting(bool enabled)
         {
             if (casting == enabled && shadowParts != null) return;
             shadowParts ??= GetComponentsInChildren<MeshRenderer>(true);
+            var skirt = (this as AtlasStructureAppearance)?.Skirt;
             foreach (var part in shadowParts)
-                if (part && part.sharedMaterial && part.sharedMaterial.shader.name == "RtsDemo/Linebacker")
+                if (part && part != skirt && part.sharedMaterial && part.sharedMaterial.shader.name == "RtsDemo/Linebacker")
                     part.shadowCastingMode = enabled ? UnityEngine.Rendering.ShadowCastingMode.On :
                         UnityEngine.Rendering.ShadowCastingMode.Off;
             casting = enabled;
@@ -168,6 +259,7 @@ namespace RtsDemo.Presentation
                 properties.SetVector(SeatColor, tint);
                 properties.SetVector(VisualParams, visual);
                 properties.SetFloat(LampBoost, lampBoost);
+                if (this is AtlasStructureAppearance) properties.SetVector(ArmyFlagsId, ArmyLighting);
                 region.SetPropertyBlock(properties);
             }
         }

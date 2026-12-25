@@ -39,19 +39,17 @@ namespace RtsDemo.Simulation
                 Reach = .8f * shape.HalfLength;
                 HalfTrack = .5f * shape.Radius;
                 Nose = shape.HalfLength;
-                Clearance = def.Identity.UnitId == 122 ? 1.15f : .32f * shape.Radius;
-                Travel = def.Identity.UnitId == 122 ? .45f : .16f * shape.Radius;
+                var support = UnitGeometryCatalog.TryLand(def.Identity.UnitId, out var geometry)
+                    ? geometry.Support : LandSupport.Tracked(.32f * shape.Radius, .16f * shape.Radius);
+                Clearance = support.Clearance;
+                Travel = support.Travel;
             }
         }
 
         // 工程初值均为高差 / 水平距离。巨像允许沿交火运河主体坡（69/128）直行。
         // 第四项是达到最大上坡坡度时的速度比例。四项共同参与通行缓存分组。
-        internal static float4 Limits(ushort id) => id switch
-        {
-            122 => new float4(.60f, .75f, .44f, .30f),
-            118 => new float4(.65f, .80f, .40f, .45f),
-            _ => new float4(.55f, .70f, .32f, .35f)
-        };
+        internal static float4 Limits(ushort id) => UnitGeometryCatalog.TryLand(id, out var geometry)
+            ? geometry.Support.Limits : LandSupport.Tracked(0, 0).Limits;
 
         internal static float SpeedFactor(float grade, float4 limits)
         {

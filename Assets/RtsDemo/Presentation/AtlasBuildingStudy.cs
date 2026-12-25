@@ -2,6 +2,7 @@ using System;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
+using RtsDemo.Units;
 using UnityEngine;
 
 namespace RtsDemo.Presentation
@@ -13,6 +14,8 @@ namespace RtsDemo.Presentation
         public enum Site { Ground, Water, Flight }
 
         public AtlasStructureAppearance Model { get; }
+        internal AtlasStructureAppearance Prefab { get; }
+        internal int PartCount { get; }
         public Site Location { get; }
         internal CoreForm Form { get; }
         public int Tier { get; }
@@ -25,7 +28,7 @@ namespace RtsDemo.Presentation
 
         internal static float WaterOffset(AtlasStructureAppearance model) =>
             model is AtlasDefenseAppearance tower && tower.Waterline
-                ? -(1 + tower.Waterline.localPosition.y) : .2965f - .087f;
+                ? -(1 + tower.Waterline.localPosition.y) : UnitGeometryCatalog.FloatOffset;
 
         private readonly Transform turntable;
         private readonly float spin;
@@ -68,7 +71,8 @@ namespace RtsDemo.Presentation
             Location = site;
             bool flying = site == Site.Flight;
             work = !flying && form == CoreForm.Base;
-            Model = UnityEngine.Object.Instantiate(prefab.GetComponent<AtlasStructureAppearance>());
+            Prefab = prefab.GetComponent<AtlasStructureAppearance>();
+            Model = UnityEngine.Object.Instantiate(Prefab);
             Transform Fit(string name) => library.Mount(Model, name);
             switch (Model)
             {
@@ -114,12 +118,14 @@ namespace RtsDemo.Presentation
                 Model.Foundation.GetComponent<Renderer>().enabled = false; // Keep its whole child hierarchy.
             if (site == Site.Water && !marine)
                 Fit("Float").localPosition += Vector3.down * .2965f;
+            PartCount = Model.Details.Length;
             var bounds = Model.VisualBounds;
             // The coarse silhouettes can be slightly taller than the bevelled close-up meshes.
             // At rest all authored axes align and the intact instance has unit scale.
             foreach (var part in Model.Details)
             {
                 var filter = part.Filter;
+                part.Original = filter.sharedMesh;
                 if (!filter.gameObject.activeInHierarchy || !filter.GetComponent<Renderer>().enabled) continue;
                 Include(filter.sharedMesh);
                 Include(part.Simplified);

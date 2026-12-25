@@ -21,10 +21,29 @@ namespace RtsDemo.Editor
         const string DaylightSpec = "local-phase2-v-2";
         const string ShadowSpec = "local-phase2-v-3";
         const string CanalSpec = "local-phase2-v-4";
+        const string WaterSpec = "local-phase2-v-5";
+        const string CombatSpec = "local-phase2-v-6";
+        const string ProductionSpec = "local-phase2-v-7";
+        const string ArtSpec = "local-phase2-art-canal";
         public static void Capture()
         {
             string spec = Environment.GetEnvironmentVariable("RTS_SPEC_ID");
-            if (!Application.isBatchMode || (spec != SampleSpec && spec != DaylightSpec && spec != ShadowSpec && spec != CanalSpec) ||
+            try
+            {
+                CaptureSpec(spec);
+            }
+            catch (Exception error) when (Application.isBatchMode && (spec == CombatSpec || spec == ArtSpec || spec == ProductionSpec))
+            {
+                // 跨帧取景不传 -quit，连场景打开或入口校验失败也必须主动退出。
+                try { Debug.LogException(error); }
+                finally { UnityEditor.EditorApplication.Exit(1); }
+            }
+        }
+
+        static void CaptureSpec(string spec)
+        {
+            if (!Application.isBatchMode || (spec != SampleSpec && spec != DaylightSpec && spec != ShadowSpec &&
+                spec != CanalSpec && spec != WaterSpec && spec != CombatSpec && spec != ArtSpec && spec != ProductionSpec) ||
                 string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RTS_SPEC_RUN")))
                 throw new InvalidOperationException("请通过受管目视入口取景。");
             const string followup = "followup-20261224";
@@ -43,6 +62,23 @@ namespace RtsDemo.Editor
                 || tone.mode.value != TonemappingMode.AgX)
                 throw new InvalidOperationException("观战场景主光或后处理配置不符。");
             var field = Find<BattlefieldRenderer>();
+            if ((spec == CombatSpec || spec == ArtSpec))
+            {
+                Phase2CombatCapture.Run(folder, camera, sun, field);
+                return;
+            }
+            if (spec == ProductionSpec)
+            {
+                if (sun.shadows == LightShadows.None || !camera.GetUniversalAdditionalCameraData().renderShadows)
+                    throw new InvalidOperationException("观战相机或主光未启用阴影。");
+                Phase2CombatCapture.RunFrames(new Phase2ProductionCapture().Frames(folder, camera, sun, field));
+                return;
+            }
+            if (spec == WaterSpec)
+            {
+                Phase2WaterCapture.Run(folder, camera, sun, field);
+                return;
+            }
             if (spec == CanalSpec)
             {
                 Phase2CanalCapture.Run(folder, camera, sun, field);

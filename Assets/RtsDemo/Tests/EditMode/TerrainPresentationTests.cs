@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using RtsDemo.Core;
 using RtsDemo.Map;
@@ -43,15 +44,207 @@ namespace RtsDemo.Tests
                 var renderer = go.AddComponent<BattlefieldRenderer>();
                 renderer.Build(map, false, blob);
                 var mesh = go.GetComponent<MeshFilter>().sharedMesh;
-                Assert.AreEqual(triangles * 3, mesh.GetIndexCount(0));
+                Assert.AreEqual(0, mesh.GetIndexCount(0));
                 Assert.Greater(mesh.GetIndexCount(1), 0);
+                Assert.Greater(go.transform.childCount, 1);
+                renderer.SetMatchTime(2);
+                var seams = new Dictionary<Vector3, (Vector3 normal, Color weights)>();
+                var block = new MaterialPropertyBlock();
+                int indices = 0, sharedEdges = 0;
+                Color coverage = default;
+                foreach (Transform child in go.transform)
+                {
+                    var ground = child.GetComponent<MeshFilter>().sharedMesh;
+                    child.GetComponent<MeshRenderer>().GetPropertyBlock(block);
+                    Assert.AreEqual(1, block.GetFloat("_ContinuousGround"));
+                    Assert.AreEqual(2, block.GetFloat("_CoastSeconds"));
+                    indices += (int)ground.GetIndexCount(0);
+                    var bounds = ground.bounds;
+                    var positions = ground.vertices;
+                    var normals = ground.normals;
+                    var weights = ground.colors;
+                    var unique = new HashSet<Vector3>();
+                    for (int i = 0; i < positions.Length; i++)
+                    {
+                        var v = positions[i];
+                        var n = normals[i];
+                        var w = weights[i];
+                        if (Mathf.Abs(n.sqrMagnitude - 1) > .0001f ||
+                            Mathf.Abs(w.r + w.g + w.b + w.a - 1) > .00001f ||
+                            w.r < 0 || w.g < 0 || w.b < 0 || w.a < 0)
+                            Assert.Fail($"地表法线或权重异常 {v} {n} {w}");
+                        coverage += w;
+                        if (n.y == 0)
+                        {
+                            if (w != new Color(0, 0, 1, 0)) Assert.Fail($"断崖材质异常 {v}");
+                            continue;
+                        }
+                        if (!unique.Add(v)) Assert.Fail($"块内重复地表顶点 {v}");
+                        if (v.x != bounds.min.x && v.x != bounds.max.x &&
+                            v.z != bounds.min.z && v.z != bounds.max.z) continue;
+                        if (seams.TryGetValue(v, out var other))
+                        {
+                            if (other.normal != n || other.weights != w) Assert.Fail($"分块接缝异常 {v}");
+                            sharedEdges++;
+                        }
+                        else seams.Add(v, (n, w));
+                    }
+                }
+                Assert.AreEqual(triangles * 3, indices);
+                Assert.Greater(sharedEdges, 0);
+                Assert.Greater(Mathf.Min(coverage.r, coverage.g, coverage.b, coverage.a), 0);
                 renderer.SetMarkersVisible(false);
                 var properties = new MaterialPropertyBlock();
                 go.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
-                Assert.AreEqual(1, properties.GetFloat("_ShowTerrainFaces"));
+                Assert.AreEqual(1, properties.GetFloat("_ContinuousGround"));
                 Assert.AreEqual(1, properties.GetFloat("_HideMarkers"));
             }
             finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void CanalWaterFollowsBedTrianglesAndReleasesMaterialOnMapChange() =>
+            CheckWater(CompetitiveMapId.CrossfireCanal3v3);
+
+        [Test]
+        public void FjordWaterFollowsBedTrianglesAndReleasesMaterialOnMapChange() =>
+            CheckWater(CompetitiveMapId.CanisFjord1v1);
+
+        [Test]
+        public void IsisWaterFollowsBedTrianglesAndReleasesMaterialOnMapChange() =>
+            CheckWater(CompetitiveMapId.IsisCaldera2v2);
+
+        [Test]
+        public void SetonsWaterFollowsBedTrianglesAndReleasesMaterialOnMapChange() =>
+            CheckWater(CompetitiveMapId.SetonsIsthmus4v4);
+
+        static void CheckWater(CompetitiveMapId id)
+        {
+            var map = CompetitiveMaps.Get(id).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            var go = new GameObject();
+            try
+            {
+                var renderer = go.AddComponent<BattlefieldRenderer>();
+                renderer.Build(map, false, blob);
+                var water = go.GetComponent<MeshRenderer>().sharedMaterials[2];
+                Assert.AreEqual("RtsDemo/CanalWater", water.shader.name);
+                Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(water.shader));
+                Assert.That(water.GetFloat("_Extinction"), Is.GreaterThan(0));
+                Assert.That(water.GetFloat("_MaxOpacity"), Is.InRange(.5f, .95f));
+                var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                var vertices = mesh.vertices;
+                var uv = mesh.uv;
+                var indices = mesh.GetTriangles(2);
+                bool shallows = false, channel = false, slope = false;
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                    // 大图远端的 1/3 米坐标会舍入，陡坡会放大取样位置差异。
+                    // 用三个不共线内点，轮流给一个顶点 1/2 权重，其余各 1/4。
+                    var sum = vertices[a] + vertices[b] + vertices[c];
+                    float depths = uv[a].x + uv[b].x + uv[c].x;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        int k = indices[i + j];
+                        var sample = (sum + vertices[k]) * .25f;
+                        var p = new float2(sample.x, sample.z);
+                        float depth = (depths + uv[k].x) * .25f;
+                        if (sample.y != map.WaterY || math.abs(depth - (map.WaterY - field.FaceHeight((int2)p, p))) > .0001f)
+                            Assert.Fail($"水面插值与河床不符 {sample} {depth}");
+                        shallows |= depth == map.WaterY - map.Elevations.ShallowsY;
+                        channel |= depth == map.WaterY - map.Elevations.SeabedY;
+                    }
+                    slope |= uv[a].x != uv[b].x || uv[a].x != uv[c].x;
+                }
+                Assert.IsTrue(shallows && channel && slope);
+                renderer.Build(Ramp());
+                Assert.IsTrue(water == null);
+                Assert.AreEqual(2, go.GetComponent<MeshRenderer>().sharedMaterials.Length);
+                Assert.AreEqual(2, go.GetComponent<MeshFilter>().sharedMesh.subMeshCount);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void SelectedBrightOutlineRequiresFullyOpaqueBody()
+        {
+            foreach (float pixels in new[] { 40f, 120f, 240f })
+            {
+                float width = StrategicZoomController.OutlineFor(UnitDetail.Lod0, pixels).x;
+                foreach (float alpha in new[] { .58f, .99999994f })
+                {
+                    float selected = UnitAppearanceSystem.OutlineWidth(width, alpha, true);
+                    Assert.AreEqual(width + .85f, selected);
+                    Assert.Less(selected, 2.5f);
+                    Assert.AreEqual(width, UnitAppearanceSystem.OutlineWidth(width, alpha, false));
+                }
+                Assert.AreEqual(2.5f, UnitAppearanceSystem.OutlineWidth(width, 1f, true));
+                Assert.AreEqual(width, UnitAppearanceSystem.OutlineWidth(width, 1f, false));
+            }
+        }
+
+        [Test]
+        public void CanalSelectionOnlyHighlightsIdentifiedFriendlySubmergedHull()
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            using var fixture = new UnitVisualTestWorld();
+            var manager = fixture.Manager;
+            var terrain = manager.CreateEntity(typeof(MapBlueprintSingleton));
+            manager.SetComponentData(terrain, new MapBlueprintSingleton { Blueprint = blob });
+            var observer = manager.CreateEntity(typeof(IntelObserverSingleton));
+            var pose = new UnitPose { Position = new float2(176, 114), Elevation = map.WaterY - 4 };
+            var unit = fixture.Spawn(104, 0, pose, 0);
+            var links = manager.GetComponentData<UnitLayerLinks>(unit);
+            using var cameras = manager.CreateEntityQuery(typeof(StrategicZoomSingleton));
+            var zoom = UnitVisualSystem.DefaultZoom;
+            var samples = new UnitPoseSamples { Sight = new ObserverSight(0, 0, 1, default) };
+            manager.SetComponentData(unit, samples);
+            float4 Draw()
+            {
+                manager.SetComponentData(cameras.GetSingletonEntity(), zoom);
+                fixture.Update();
+                return manager.GetComponentData<UnitVisualParams>(links.ChassisEntity).Value;
+            }
+            var normal = Draw();
+            Assert.AreEqual(0, normal.w);
+            zoom.SelectedUnit = unit;
+            var selected = Draw();
+            Assert.AreEqual(1, selected.w);
+            Assert.AreEqual(normal.x, selected.x);
+            manager.SetComponentData(unit, default(UnitPoseSamples));
+            Assert.AreEqual(0, Draw().w);
+            manager.SetComponentData(unit, samples);
+            var display = manager.CreateEntity(typeof(SpectatorDisplay));
+            manager.SetComponentData(display, new SpectatorDisplay { CleanView = true });
+            Assert.AreEqual(0, Draw().w);
+            manager.SetComponentData(display, default(SpectatorDisplay));
+            zoom.SelectionContinuity++;
+            Assert.AreEqual(0, Draw().w);
+            zoom.SelectionContinuity--;
+            pose.Surfaced = true;
+            manager.SetComponentData(unit, pose);
+            Assert.AreEqual(0, Draw().w);
+            pose.Surfaced = false;
+            manager.SetComponentData(unit, pose);
+            manager.SetComponentData(observer, new IntelObserverSingleton { TeamIndex = 1 });
+            var intel = new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Optical, Position = pose.Position } };
+            manager.AddComponentData(unit, intel);
+            samples.Sight = new ObserverSight(0, 1, 3, intel);
+            manager.SetComponentData(unit, samples);
+            var enemy = Draw();
+            Assert.Greater(enemy.x, 0);
+            Assert.AreEqual(0, enemy.w);
+            intel.Team1.Mask = IntelMask.Sonar;
+            manager.SetComponentData(unit, intel);
+            Assert.AreEqual(float4.zero, Draw());
+            Assert.AreEqual(default(float4x4), manager.GetComponentData<LocalToWorld>(links.ChassisEntity).Value);
+            Assert.Greater(manager.GetComponentData<UnitVisualParams>(links.SonarDiamond).Value.x, 0);
+            manager.SetComponentData(unit, default(TeamIntel));
+            Assert.AreEqual(float4.zero, Draw());
+            Assert.AreEqual(0, manager.GetComponentData<UnitVisualParams>(links.SonarDiamond).Value.x);
         }
 
         [Test]
@@ -65,7 +258,8 @@ namespace RtsDemo.Tests
             {
                 var renderer = go.AddComponent<BattlefieldRenderer>();
                 renderer.Build(map, false, blob);
-                var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                Assert.AreEqual(1, go.transform.childCount);
+                var mesh = go.transform.GetChild(0).GetComponent<MeshFilter>().sharedMesh;
                 var vertices = mesh.vertices;
                 var indices = mesh.GetTriangles(0);
                 int faces = 0, walls = 0;
@@ -103,7 +297,9 @@ namespace RtsDemo.Tests
                 renderer.Build(Ramp(false));
                 var properties = new MaterialPropertyBlock();
                 go.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
-                Assert.AreEqual(0, properties.GetFloat("_ShowTerrainFaces"));
+                Assert.AreEqual(0, properties.GetFloat("_ContinuousGround"));
+                Assert.AreEqual(0, go.transform.childCount);
+                Assert.IsTrue(mesh == null);
             }
             finally { Object.DestroyImmediate(go); }
         }
@@ -130,6 +326,7 @@ namespace RtsDemo.Tests
                     Assert.Contains(cross, new[] { a, b, c });
                     var n = Vector3.Cross(b - a, c - a);
                     Assert.AreEqual(i == 0 ? -.25f : .25f, axis == 0 ? n.z : n.x);
+                    for (int k = 0; k < 3; k++) Assert.AreEqual(n.normalized, mesh.Normals[i + k]);
                 }
             }
         }

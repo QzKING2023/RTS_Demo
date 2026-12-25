@@ -1,4 +1,5 @@
 using RtsDemo.Map;
+using RtsDemo.Units;
 using Unity.Mathematics;
 
 namespace RtsDemo.Simulation
@@ -19,7 +20,7 @@ namespace RtsDemo.Simulation
         }
 
         // 工程初值。悬浮高度与浮渡登岸台阶均从两侧较低的有效支撑面量起。
-        const float HoverHeight = .75f, LandingStep = .375f, WadingDepth = .5f;
+        const float HoverHeight = .75f, WadingDepth = .5f;
 
         public PlacementBlock Floating(ref MapBlueprintBlob map, bool hover, out float2 blockedAt) =>
             Check(ref map, hover, !hover, false, false, 0, out blockedAt, out _);
@@ -38,8 +39,8 @@ namespace RtsDemo.Simulation
             }
 
             bool floating = hover || amphibious;
-            float step = hover ? HoverHeight : LandingStep;
-            float grade = hover ? .85f : .60f;
+            float step = hover ? HoverHeight : LandSupport.Floating.Clearance;
+            float grade = hover ? .85f : LandSupport.Floating.Limits.x;
             float water = map.WaterY;
             float limit = water - (vessel ? depth : dry ? 0 : WadingDepth);
             int2 lo = (int2)math.ceil(min / map.CellSize) - 1;

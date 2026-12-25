@@ -6,6 +6,7 @@ using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
 
@@ -62,6 +63,64 @@ namespace RtsDemo.Tests.EditMode
             Assert.That(ChannelAmount(model, AtlasAircraftStudyAppearance.Curve.Shutter), Is.EqualTo(0f).Within(.001f));
             Assert.That(ChannelAmount(model, AtlasAircraftStudyAppearance.Curve.Transfer), Is.EqualTo(0f).Within(.001f));
             Assert.That(ChannelAmount(model, AtlasAircraftStudyAppearance.Curve.Lower), Is.EqualTo(0f).Within(.001f));
+        }
+
+        [TestCase(129)]
+        [TestCase(133)]
+        [TestCase(139)]
+        public void MidrangeTransferHidesPassengerUntilUnloadAndClosesOnLanding(int type)
+        {
+            using var game = new CombatTestWorld(new[]
+            {
+                CombatTestWorld.Funded(0, 2, 3, 175, (ushort)type, 111),
+                CombatTestWorld.Funded(4, 20, 3, 175)
+            }, 24, 10);
+            var manager = game.Manager;
+            var plane = FindUnit(game, (ushort)type);
+            var tank = FindUnit(game, 111);
+            game.Place(plane, 24, 14);
+            if (!manager.HasComponent<AtlasTransportBayState>(plane))
+                manager.AddComponent<AtlasTransportBayState>(plane);
+            using var view = new AtlasBattlefieldAppearanceTests.View(game, 0);
+            view.Attach(plane);
+            view.Attach(tank);
+            var publisher = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            using var visible = manager.CreateEntityQuery(typeof(ArmyFlags), typeof(MaterialMeshInfo));
+            void Frame(AtlasTransportBayState bay)
+            {
+                var state = game.State;
+                state.Tick++;
+                manager.SetComponentData(game.Match, state);
+                manager.SetComponentData(plane, bay);
+                publisher.Update();
+                StrategicZoomController.PublishDetail(manager, plane, 128, true, false, true);
+                if (!manager.HasComponent<EmbarkedState>(tank))
+                    StrategicZoomController.PublishDetail(manager, tank, 128, true, false, true);
+                view.Draw();
+            }
+            Frame(default);
+            var model = (AtlasAircraftStudyAppearance)view.Model(plane);
+            int total = model.Details.Length + view.Model(tank).Details.Length;
+            Assert.AreEqual(total, visible.CalculateEntityCount());
+            manager.AddComponentData(tank, new EmbarkedState
+            {
+                HostEntity = plane, HostKind = EmbarkHostKind.AirTransport,
+                HostSimId = manager.GetComponentData<SimId>(plane).Value
+            });
+            publisher.Update();
+            Assert.AreEqual(model.Details.Length, visible.CalculateEntityCount());
+            for (int i = 0; i < 12; i++)
+                Frame(new AtlasTransportBayState { DoorsOpen = true, Transferring = true });
+            Assert.IsNull(view.Model(tank));
+            Assert.IsTrue(model.Instanced);
+            Assert.AreEqual(model.Details.Length, visible.CalculateEntityCount());
+            Assert.That(ChannelAmount(model, AtlasAircraftStudyAppearance.Curve.Lower), Is.EqualTo(1).Within(.001f));
+            manager.RemoveComponent<EmbarkedState>(tank);
+            Frame(new AtlasTransportBayState { LandingProgress = 1 });
+            AssertClosed(model);
+            Assert.AreEqual(1, model.Landing);
+            Assert.IsTrue(view.Model(tank).Instanced);
+            Assert.AreEqual(total, visible.CalculateEntityCount());
         }
 
         [Test]

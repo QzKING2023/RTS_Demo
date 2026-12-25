@@ -69,6 +69,175 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void FjordPreservesEveryRotatedVertexFaceAndNormal() =>
+            CheckRotatedTerrain(CompetitiveMapId.CanisFjord1v1, new int2(336, 240));
+
+        [Test]
+        public void SetonsPreservesEveryRotatedVertexFaceAndNormal() =>
+            CheckRotatedTerrain(CompetitiveMapId.SetonsIsthmus4v4, new int2(576, 416));
+
+        static void CheckRotatedTerrain(CompetitiveMapId id, int2 size)
+        {
+            var map = CompetitiveMaps.Get(id).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            Assert.AreEqual(MapSymmetry.Rotational180, map.Symmetry);
+            Assert.AreEqual(size, field.Size);
+            Assert.AreEqual((size.x + 1) * (size.y + 1), field.Heights.Length);
+            Assert.IsTrue(field.HasCompetitiveEnvironment);
+            Assert.IsFalse(field.HasCanalLandings);
+            CheckSymmetry(ref field, true, true);
+            // 共点最高值可能掩盖崖底的偏差，逐格检查两侧各自的全部局部顶点。
+            for (int z = 0; z < field.Size.y; z++)
+            for (int x = 0; x < field.Size.x; x++)
+            {
+                int2 cell = new int2(x, z), other = field.Size - 1 - cell;
+                for (int i = 0; i < 4; i++)
+                {
+                    int2 p = cell + new int2(i & 1, i >> 1);
+                    if (field.FaceVertex(cell, p) != field.FaceVertex(other, field.Size - p))
+                        Assert.Fail($"{id} 局部顶点不对称 {cell} {p}");
+                }
+            }
+        }
+
+        [Test]
+        public void IsisMirrorsEveryVertexFaceNormalAndLocalCliffCorner()
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.IsisCaldera2v2).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            Assert.AreEqual(MapSymmetry.MirrorX, map.Symmetry);
+            Assert.AreEqual(new int2(416, 304), field.Size);
+            Assert.AreEqual(417 * 305, field.Heights.Length);
+            Assert.IsTrue(field.HasCompetitiveEnvironment);
+            Assert.IsFalse(field.HasCanalLandings);
+            CheckSymmetry(ref field, true, false);
+            for (int z = 0; z < field.Size.y; z++)
+            for (int x = 0; x < field.Size.x; x++)
+            {
+                int2 cell = new int2(x, z), other = new int2(415 - x, z);
+                for (int i = 0; i < 4; i++)
+                {
+                    int2 p = cell + new int2(i & 1, i >> 1);
+                    if (field.FaceVertex(cell, p) != field.FaceVertex(other, new int2(416 - p.x, p.y)))
+                        Assert.Fail($"火山口湾断崖两侧的局部顶点不对称 {cell} {p}");
+                }
+            }
+        }
+
+        [Test]
+        public void SetonsLandingsFollowOriginalShoreAndKeepAdjacentCliffs()
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.SetonsIsthmus4v4).BuildBlueprint();
+            // 从 35913a7 原始字符图按南到北、每行从西到东计算，包含全部岸线、高台和坡道方向。
+            uint layout = 2166136261u;
+            foreach (var cell in map.Cells)
+            {
+                uint code = (uint)cell.Tier | ((uint)cell.Ramp << 4);
+                layout = unchecked((layout ^ code) * 16777619u);
+            }
+            Assert.AreEqual(0x3085a379u, layout);
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            for (int bank = 0; bank < 2; bank++)
+            {
+                int2 Rotate(int2 point, int2 limit) => bank == 0 ? point : limit - point;
+                for (int row = 34; row <= 38; row++)
+                {
+                    Assert.AreEqual(ElevationTier.Plains, map[Rotate(new int2(45, row), map.Size - 1)].Tier);
+                    Assert.AreEqual(ElevationTier.Shallows, map[Rotate(new int2(46, row), map.Size - 1)].Tier);
+                    Assert.AreEqual(ElevationTier.Seabed, map[Rotate(new int2(53, row), map.Size - 1)].Tier);
+                }
+                for (int z = 138; z <= 154; z++)
+                for (int x = 182; x <= 212; x++)
+                {
+                    var p = Rotate(new int2(x, z), field.Size);
+                    if (!field.TryHeightRange(p, out var range) || range.x != range.y ||
+                        !field.TryGetLandingRamp(p, out var local) || math.any(local != new float2(x - 182, z - 146)) ||
+                        range.x != field.Vertex(new int2(x, 146)) ||
+                        x == 182 && range.x != map.Elevations.PlainsY || x == 184 && range.x != map.WaterY ||
+                        x == 212 && range.x != map.Elevations.SeabedY ||
+                        x > 182 && range.x >= field.Vertex(new int2(x - 1, z)))
+                        Assert.Fail($"西顿地峡登陆坡的方向、标高或坡度错误 {p}");
+                }
+                foreach (int z in new[] { 134, 158 })
+                {
+                    var edge = Rotate(new int2(184, z), field.Size);
+                    Assert.IsFalse(field.TryGetLandingRamp(edge, out _));
+                    Assert.IsTrue(field.TryHeightRange(edge, out var cliff));
+                    Assert.AreEqual(new float2(map.Elevations.ShallowsY, map.Elevations.PlainsY), cliff);
+                }
+            }
+        }
+
+        [Test]
+        public void IsisLandingsFollowOriginalShoreAndKeepAdjacentCliffs()
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.IsisCaldera2v2).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            for (int bank = 0; bank < 2; bank++)
+            {
+                int Mirror(int x) => bank == 0 ? x : 416 - x;
+                for (int row = 24; row <= 27; row++)
+                {
+                    Assert.AreEqual(ElevationTier.Plains, map[new int2(bank == 0 ? 36 : 67, row)].Tier);
+                    Assert.AreEqual(ElevationTier.Shallows, map[new int2(bank == 0 ? 37 : 66, row)].Tier);
+                }
+                for (int z = 98; z <= 106; z++)
+                for (int x = 146; x <= 176; x++)
+                {
+                    var p = new int2(Mirror(x), z);
+                    if (!field.TryHeightRange(p, out var range) || range.x != range.y ||
+                        !field.TryGetLandingRamp(p, out var local) || math.any(local != new float2(x - 146, z - 102)) ||
+                        range.x != field.Vertex(new int2(x, 102)) ||
+                        x == 146 && range.x != map.Elevations.PlainsY || x == 148 && range.x != map.WaterY ||
+                        x == 176 && range.x != map.Elevations.SeabedY ||
+                        x > 146 && range.x >= field.Vertex(new int2(x - 1, z)))
+                        Assert.Fail($"火山口湾登陆坡的方向、标高或坡度错误 {p}");
+                }
+                var edge = new float2(Mirror(148), 110);
+                Assert.IsFalse(field.TryGetLandingRamp(edge, out _));
+                Assert.IsFalse(field.TryGetLandingRamp(new float2(Mirror(148), 202), out _));
+                Assert.IsTrue(field.TryHeightRange(edge, out var cliff));
+                Assert.AreEqual(new float2(map.Elevations.ShallowsY, map.Elevations.PlainsY), cliff);
+            }
+        }
+
+        [Test]
+        public void FjordLandingsJoinBothBanksWithoutFlatteningAdjacentCliffs()
+        {
+            var map = CompetitiveMaps.Get(CompetitiveMapId.CanisFjord1v1).BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            ref var field = ref blob.Value.HeightField;
+            for (int z = 74; z <= 90; z++)
+            for (int x = 162; x <= 200; x++)
+            {
+                var p = new int2(x, z);
+                foreach (var point in new[] { p, field.Size - p })
+                {
+                    if (!field.TryHeightRange(point, out var range) || range.x != range.y ||
+                        !field.TryGetLandingRamp(point, out var local) || math.any(local != new float2(x - 162, z - 82)) ||
+                        range.x != field.Vertex(new int2(x, 82)))
+                        Assert.Fail($"峡湾登陆坡出现台阶、横坡或方向偏差 {point}");
+                    if (x == 162 && range.x != map.Elevations.PlainsY || x == 164 && range.x != map.WaterY ||
+                        x == 200 && range.x != map.Elevations.SeabedY ||
+                        x > 162 && range.x >= field.Vertex(new int2(x - 1, z)))
+                        Assert.Fail($"峡湾登陆坡标高错误 {point}");
+                }
+            }
+            Assert.IsFalse(field.TryGetLandingRamp(new float2(146, 114), out _));
+            // 南起第 25 行（从零计）的平原与浅水分界在第 39 列西缘。
+            var edge = new float2(39 * map.CellSize, 25.5f * map.CellSize);
+            foreach (var point in new[] { edge, (float2)field.Size - edge })
+            {
+                Assert.IsTrue(field.TryHeightRange(point, out var cliff));
+                Assert.AreEqual(new float2(-3, 4), cliff);
+            }
+        }
+
+        [Test]
         public void CanalLandingsJoinDryLandToDeepWaterAcrossFullWidth()
         {
             var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint();
@@ -202,9 +371,24 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void CanalWallsMatchEverySharedEdgeAndItsRotation()
+        public void CanalWallsMatchEverySharedEdgeAndItsRotation() =>
+            CheckWalls(CompetitiveMapId.CrossfireCanal3v3);
+
+        [Test]
+        public void FjordWallsMatchEverySharedEdgeAndItsRotation() =>
+            CheckWalls(CompetitiveMapId.CanisFjord1v1);
+
+        [Test]
+        public void SetonsWallsMatchEverySharedEdgeAndItsRotation() =>
+            CheckWalls(CompetitiveMapId.SetonsIsthmus4v4);
+
+        [Test]
+        public void IsisWallsMatchEverySharedEdgeAndItsMirror() =>
+            CheckWalls(CompetitiveMapId.IsisCaldera2v2, mirrorX: true);
+
+        static void CheckWalls(CompetitiveMapId id, bool mirrorX = false)
         {
-            var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint();
+            var map = CompetitiveMaps.Get(id).BuildBlueprint();
             using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
             ref var field = ref blob.Value.HeightField;
             var edges = new Dictionary<(int2, int), TerrainWall>();
@@ -232,11 +416,16 @@ namespace RtsDemo.Tests
                 float2 end = new float2(field.FaceVertex(p - step, q), field.FaceVertex(p, q));
                 if (start.x == start.y && end.x == end.y) continue;
                 found++;
+                // 左右镜像时，沿 Z 延伸的边只交换两侧，沿 X 延伸的边只交换端点。
+                bool reverse = !mirrorX || axis == 0;
+                bool swapSides = !mirrorX || axis == 1;
+                int2 other = mirrorX ? new int2(field.Size.x - q.x, p.y) : field.Size - q;
                 if (!edges.TryGetValue((p, axis), out var wall) ||
                     math.any(wall.Heights(0) != start) || math.any(wall.Heights(1) != end) ||
-                    !edges.TryGetValue((field.Size - q, axis), out var rotated) ||
-                    math.any(rotated.Heights(1) != start.yx) || math.any(rotated.Heights(0) != end.yx))
-                    Assert.Fail($"壁面与相邻三角面或旋转副本不符 {p} {q}");
+                    !edges.TryGetValue((other, axis), out var counterpart) ||
+                    math.any(counterpart.Heights(reverse ? 1 : 0) != (swapSides ? start.yx : start)) ||
+                    math.any(counterpart.Heights(reverse ? 0 : 1) != (swapSides ? end.yx : end)))
+                    Assert.Fail($"壁面与相邻三角面或对称位置不符 {p} {q}");
                 float2 mid = (float2)p + .5f * (float2)step.yx;
                 if (Sample(ref field, mid) != math.cmax(wall.Heights(.5f)))
                     Assert.Fail($"共边取样错误 {mid}");

@@ -91,6 +91,9 @@ namespace RtsDemo.Presentation
                 seen.Overlaps(new[] { "-duration", "-revision", "-screenshotDir" })))
                 a.Errors.Add("-memoryCheck requires an ordinary close-view Atlas 4v4 with no capture or revision override");
             if (a.View == BenchmarkView.Mid && !a.TankCheck) a.Errors.Add("Mid requires Tank1000");
+            if (a.View is BenchmarkView.Ground or BenchmarkView.Fighter &&
+                (a.AtlasScale != 0 || a.Scenario != Simulation.ScenarioKind.Normal4v4 || a.EqualWork))
+                a.Errors.Add("Ground and Fighter require a Normal4v4 wall-clock window at 1x");
             if (a.ReportPath == null) a.Errors.Add("Missing -report");
             if (a.AtlasScale == 0 && !a.TankCheck && a.ScreenshotDir == null) a.Errors.Add("Missing -screenshotDir");
             return a;

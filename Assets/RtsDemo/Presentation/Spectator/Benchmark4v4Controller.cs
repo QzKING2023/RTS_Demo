@@ -3,9 +3,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using RtsDemo.Core;
+using RtsDemo.Map;
 using RtsDemo.Presentation.UI;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
+using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -24,6 +27,9 @@ namespace RtsDemo.Presentation
         ClashTickSample latest;
         uint alpha, bravo, fire;
         bool measuring;
+        Entity fighter;
+        Vector2 initialFighterFocus, groundAnchor;
+        bool cameraActive;
         Bounds bounds;
         RenderTexture renderTarget, previousCameraTarget, previousPanelTarget;
         Camera renderCamera;
@@ -82,6 +88,7 @@ namespace RtsDemo.Presentation
                     finally { renderCamera.targetTexture = renderTarget; }
                 }
             }
+            ReleaseCamera();
             report.StopStageCapture();
             report.DisposeTankCounters();
             ReleaseRenderTarget();
@@ -310,6 +317,7 @@ namespace RtsDemo.Presentation
             }
             report.LoadReachedTick = latest.Tick;
             Time.timeScale = 1;
+            if (report.StandardCameraView && !BeginCamera(world.EntityManager)) yield break;
             timer.Restart();
             int warmupTicks = (int)(report.WarmupSeconds * MatchState.TickRate);
             window?.Begin(world, warmupTicks);
@@ -320,8 +328,10 @@ namespace RtsDemo.Presentation
                 { report.Fail(BenchmarkStatus.Timeout, "Warmup timed out"); yield break; }
                 if (State.Finished) { report.Fail(BenchmarkStatus.InsufficientWindow, "Match ended during warmup"); yield break; }
                 yield return endFrame;
+                if (cameraActive && !CheckCamera()) yield break;
             }
             report.WarmupElapsedSeconds = timer.Elapsed.TotalSeconds;
+            if (fighter != Entity.Null) initialFighterFocus = zoom.FocusLocation;
             if (args.TankCheck) report.FindTankBatchCounter();
             report.WindowStartTick = latest.Tick;
             report.LiveSeatsAtEntry = latest.LiveSeats;
@@ -349,6 +359,7 @@ namespace RtsDemo.Presentation
                     foreach (var step in BeforeNextTankRender(report.StartTankCounters)) yield return step;
                 yield return endFrame;
                 double now = timer.Elapsed.TotalSeconds;
+                if (cameraActive && !CheckCamera()) yield break;
                 if (args.TankCheck && !report.CheckTankFrame(zoom, world.EntityManager)) yield break;
                 report.CaptureFrameTiming(report.FrameSamples.Count);
                 var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline
@@ -369,6 +380,9 @@ namespace RtsDemo.Presentation
             }
             report.StopStageCapture();
             measuring = false;
+            ReleaseCamera();
+            if (fighter != Entity.Null && !report.FighterMoved)
+            { report.Fail(BenchmarkStatus.InvalidLoad, "Fighter displacement below one metre"); yield break; }
             if (report.DiagnosticsEnabled)
                 world.EntityManager.RemoveComponent<FlowFieldMetrics>(bootstrap.ActiveMatch);
             report.WindowEndTick = latest.Tick;
@@ -426,6 +440,68 @@ namespace RtsDemo.Presentation
             Check(report.VictoryBannerAudit.Passed,"Victory banner");
         }
 
+        bool BeginCamera(EntityManager manager)
+        {
+            // 只在预热前选一次。贴地机位固定在距地图中心最近的可见陆军位置。
+            bool chase = args.View == BenchmarkView.Fighter;
+            using var query = manager.CreateEntityQuery(ComponentType.ReadOnly<UnitIdentity>(),
+                ComponentType.ReadOnly<UnitLayerLinks>(), ComponentType.ReadOnly<Health>());
+            using var units = query.ToEntityArray(Allocator.Temp);
+            Entity subject = Entity.Null;
+            Vector2 point = default;
+            float best = float.PositiveInfinity;
+            foreach (var unit in units)
+            {
+                if (!SpectatorMotion.TryGetPose(manager, unit, out var pose, out _)) continue;
+                var id = manager.GetComponentData<UnitIdentity>(unit);
+                if (id.IsStructure || (chase ? id.Domain != CombatDomain.Air || id.Role != TacticalRole.AAInterceptor
+                                             : id.Domain != CombatDomain.Land)) continue;
+                Vector2 position = pose.Position;
+                float distance = (position - zoom.FocusLocation).sqrMagnitude;
+                if (distance > best || (distance == best && unit.Index >= subject.Index)) continue;
+                best = distance;
+                subject = unit;
+                point = position;
+            }
+            if (subject == Entity.Null)
+            {
+                report.Fail(BenchmarkStatus.InvalidLoad, $"No visible subject for {args.View}");
+                return false;
+            }
+            if (chase)
+            {
+                fighter = subject;
+                report.FighterUnitId = manager.GetComponentData<UnitIdentity>(fighter).UnitId;
+            }
+            else groundAnchor = point;
+            cameraActive = true;
+            zoom.BeginBenchmarkView(fighter, point);
+            return CheckCamera();
+        }
+
+        bool CheckCamera()
+        {
+            string failure = zoom.BenchmarkViewFailure(fighter, groundAnchor, out float pitch);
+            if (failure != null)
+            {
+                report.Fail(BenchmarkStatus.InvalidLoad, $"{args.View} at tick {latest.Tick}: {failure}");
+                return false;
+            }
+            if (measuring)
+            {
+                report.CameraVerifiedFrames++;
+                report.CameraMaxPitch = Mathf.Max(report.CameraMaxPitch, pitch);
+                if (fighter != Entity.Null)
+                {
+                    // 取相对首帧的最大水平位移，避免把逐帧数值抖动累加成航程。
+                    report.FighterMaxDisplacement = Mathf.Max(report.FighterMaxDisplacement,
+                        Vector2.Distance(zoom.FocusLocation, initialFighterFocus));
+                    report.FighterMoved = report.FighterMaxDisplacement >= 1f;
+                }
+            }
+            return true;
+        }
+
         FramingAuditResult Framing(bool full)
         {
             using var query = bootstrap.ActiveWorld.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<StrategicZoomSingleton>());
@@ -470,8 +546,84 @@ namespace RtsDemo.Presentation
             renderTarget = null;
         }
 
-        void OnDestroy() { report.DisposeTankCounters(); report.StopStageCapture(); ReleaseRenderTarget(); }
+        void ReleaseCamera()
+        {
+            if (!cameraActive) return;
+            cameraActive = false;
+            if (zoom) zoom.EndBenchmarkView();
+        }
+
+        void OnDestroy() { ReleaseCamera(); report.DisposeTankCounters(); report.StopStageCapture(); ReleaseRenderTarget(); }
 
         void Check(bool ok,string reason) { if (!ok) report.Fail(BenchmarkStatus.RuntimeError, reason); }
+    }
+
+    // 与观战输入共用选中、追踪、失联释放和 ClearOrbit 避障，不直接写相机变换。
+    public sealed partial class StrategicZoomController
+    {
+        internal void BeginBenchmarkView(Entity fighter, Vector2 point)
+        {
+            ResetBenchmarkOrbit();
+            if (fighter != Entity.Null) Select(fighter, true);
+            else
+            {
+                manualPitch = MinimumPitch;
+                SetView(SpectatorView.Near, point);
+            }
+        }
+
+        void ResetBenchmarkOrbit()
+        {
+            ClearSelection();
+            orbitCenter = null;
+            canOrbitBelow = false;
+            manualPitch = null;
+            yaw = 0;
+        }
+
+        internal void EndBenchmarkView()
+        {
+            ResetBenchmarkOrbit();
+            if (isActiveAndEnabled && publishedWorld != null && publishedWorld.IsCreated) Recenter();
+        }
+
+        internal string BenchmarkViewFailure(Entity fighter, Vector2 groundAnchor, out float pitch)
+        {
+            pitch = Mathf.Asin(-transform.forward.y) * Mathf.Rad2Deg;
+            if (!isActiveAndEnabled || !spectatorCamera.isActiveAndEnabled || spectatorCamera.orthographic ||
+                CurrentView != SpectatorView.Near || !terrainBlob.IsCreated || publishedWorld == null ||
+                !publishedWorld.IsCreated || !(pitch > 0))
+                return "Near perspective unavailable";
+            if (fighter != Entity.Null)
+            {
+                if (FollowedUnit != fighter || SelectedUnit != fighter || !IsChasing || !TryGetSelection(out var pose) ||
+                    focus != (Vector3)pose.Center) return "Fighter follow lost";
+            }
+            // 允许避障抬升到观战近景环绕的默认俯角。
+            else if (FollowedUnit != Entity.Null || SelectedUnit != Entity.Null || orbitCenter.HasValue ||
+                     location != groundAnchor || new Vector2(focus.x, focus.z) != groundAnchor || pitch > 17f)
+                return "Ground view lost";
+
+            // 避障可能抬高镜头。复核最终机位，包含焦点也落在建筑包围盒内的情形。
+            Vector3 eye = transform.position;
+            float margin = spectatorCamera.nearClipPlane + .12f;
+            ref var terrain = ref terrainBlob.Value;
+            var xz = new Unity.Mathematics.float2(eye.x, eye.z);
+            float y;
+            bool onMap = terrain.HeightField.IsCreated ? terrain.HeightField.TryHeight(xz, out y)
+                : MapQuery.TryGetSurfaceHeight(ref terrain, xz, out y);
+            if (!onMap || !(eye.y > y + margin) || MapQuery.IsBallisticPathBlocked(ref terrain, focus, eye - focus, 0, 1))
+                return "Camera outside terrain or clipped by terrain";
+            var segment = new Ray(focus, eye - focus);
+            float distance = Vector3.Distance(focus, eye);
+            foreach (var pair in structures)
+            {
+                if (!SpectatorMotion.TryGetPose(publishedWorld.EntityManager, pair.Key, out var building, out _)) continue;
+                var box = new Bounds(building.Center, Vector3.one * (pair.Value * 2.5f + 2 * margin));
+                if (box.Contains(eye) || (!box.Contains(focus) && box.IntersectRay(segment, out float hit) && hit <= distance))
+                    return "Camera clipped by building";
+            }
+            return null;
+        }
     }
 }

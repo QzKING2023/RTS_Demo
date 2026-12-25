@@ -140,8 +140,6 @@ namespace RtsDemo.Simulation
         }
 
         // 工程初值。允许一米高的静态基座，坡度上限与两栖工程兵登岸一致。
-        const float FoundationRise = 1f, FoundationGrade = .60f;
-
         // 返回水面以上的支撑高度区间。建筑底面取上界，裙边下探至下界。
         public static bool TryFoundation(ref MapBlueprintBlob map, BuildingFootprint box, ushort id,
             out float2 support, out HeightBand band)
@@ -164,7 +162,7 @@ namespace RtsDemo.Simulation
             if (wet && dry && id != 108 || wet && (id is 107 or >= 160 and <= 167) ||
                 dry && (id is >= 151 and <= 153 or >= 157 and <= 159)) return false;
             support = math.max(support, map.WaterY);
-            if (support.y - support.x > FoundationRise) return false;
+            if (support.y - support.x > UnitGeometryCatalog.FoundationRise) return false;
             // 仅母厂能跨普通平原与水面的岸壁。内陆断崖不能用裙边抹平。
             if (dry && !ClearWalls(ref field, min, max, id == 108, map.WaterY)) return false;
             if (wet && (!dry || field.TryHeight(box.Center(map.CellSize), out float center) && center < map.WaterY))
@@ -202,7 +200,8 @@ namespace RtsDemo.Simulation
                         Include(ref range, origin + math.csum(slope) * math.cmax(lo) / 3);
                         Include(ref range, origin + math.csum(slope) * math.cmin(hi) / 3);
                     }
-                    if (range.y > water && math.lengthsq(slope) > FoundationGrade * FoundationGrade)
+                    if (range.y > water && math.lengthsq(slope) >
+                        UnitGeometryCatalog.FoundationGrade * UnitGeometryCatalog.FoundationGrade)
                         return false;
                     Include(ref support, range.x);
                     Include(ref support, range.y);

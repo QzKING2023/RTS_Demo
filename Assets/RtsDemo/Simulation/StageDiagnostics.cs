@@ -14,6 +14,9 @@ namespace RtsDemo.Simulation
         MovementAndConflicts, Intelligence, CombatResolution, JobSchedule, JobComplete, JobOnMain,
         JobOnWorkers, Apply, Projectile,
         ApplySeat0, ApplySeat1, ApplySeat2, ApplySeat3, ApplySeat4, ApplySeat5, ApplySeat6, ApplySeat7,
+#if UNITY_EDITOR
+        Targeting,
+#endif
         Presentation, PresentationSchedule, PresentationComplete,
         AppearanceSync, AppearanceSpawnDestroy, AppearanceOpenPassages, ApplyFrame, Count
     }

@@ -19,23 +19,11 @@ namespace RtsDemo.Simulation
 
         // 标定来源为 ArtSource/Atlas 中的履带、船壳和飞行甲板，不读炮管、天线或动作。
         // 巨像单端履带外缘为 4.20 + 4.08 / 2 + 0.575，向外取整到 6.9 米。
-        public static MovementFootprint For(in UnitDefinitionBlob def) => def.Identity.UnitId switch
-        {
-            102 => new(.85f, 1f),
-            115 => new(.9f, 1.2f),
-            125 => new(1.15f, 1.25f),
-            126 => new(1.25f, 1.75f),
-            122 => new(4f, 6.9f),
-            104 => new(.3f, 1.55f),
-            114 => new(.45f, 1.75f),
-            117 => new(.6f, 2.45f),
-            119 => new(1.1f, 4.75f),
-            120 => new(.45f, 2.45f),
-            142 => new(.8f, 3.2f),
-            143 => new(1.65f, 4.1f),
-            144 => new(2.1f, 5.15f),
-            _ => new(def.ChassisRadius, def.ChassisRadius)
-        };
+        public static MovementFootprint For(in UnitDefinitionBlob def) =>
+            UnitGeometryCatalog.BuildingSide(def.Identity.UnitId) == 0 &&
+            UnitGeometryCatalog.TryGet(def.Identity.UnitId, out var geometry)
+                ? new MovementFootprint(geometry.Radius, geometry.HalfLength)
+                : new MovementFootprint(def.ChassisRadius, def.ChassisRadius);
 
         // 后续支撑查询可以共享底盘局部纵轴，支撑点间距由支撑规格另定。
         public static float2 Axis(float heading) => new(math.sin(heading), math.cos(heading));

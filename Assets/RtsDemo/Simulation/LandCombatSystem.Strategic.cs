@@ -1,6 +1,7 @@
 using System;
 using RtsDemo.Core;
 using RtsDemo.Map;
+using RtsDemo.Units;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -62,6 +63,12 @@ namespace RtsDemo.Simulation
                 aperture.LastLaunchTick = match.Tick;
                 apertures[b.Entity] = aperture;
                 var origin = new float3(b.Pose.Position.x, originY + .1f, b.Pose.Position.y);
+                // 战略弹道从出水后开始，水下行程不参与拦截。保留射程原点、出水高度和飞行时间。
+                if (map.HeightField.IsCreated && AtlasStrategicRules.IsNuclearSubmarine(b.Def.Identity.UnitId))
+                    origin.xz += math.rotate(quaternion.RotateY(b.Pose.HeadingRadians), UnitGeometryCatalog.NuclearHatch).xz;
+                else if (map.HeightField.IsCreated && b.Def.Identity.UnitId is 162 or 163)
+                    origin = b.Pose.Center - math.up() * b.Def.Space.HalfHeight +
+                        math.rotate(quaternion.RotateY(b.Pose.HeadingRadians), UnitGeometryCatalog.StrategicPort(b.Def.Identity.UnitId));
                 var velocity = (new float3(target.x, math.max(ground, map.WaterY), target.y) - origin) / seconds;
                 velocity.y += .5f * gravity * seconds;
                 var shot = new Projectile
@@ -109,7 +116,7 @@ namespace RtsDemo.Simulation
         }
 
         private void ProcessMissileDefense(ref MapBlueprintBlob map, uint tick, DynamicBuffer<Projectile> shots,
-            DynamicBuffer<ProjectileEvidence> trace, DynamicBuffer<ProjectileEnd> ends,
+            DynamicBuffer<ProjectileEvidence> trace, DynamicBuffer<ProjectileEnd> ends, CombatCapture capture,
             ComponentLookup<EnergyConsumer> consumers, ComponentLookup<AtlasMissileDefenseState> defenses,
             ComponentLookup<AtlasStrategicApertureState> apertures)
         {
@@ -169,6 +176,7 @@ namespace RtsDemo.Simulation
                     candidate.Point, ProjectileImpact.AntiMissile);
                 if (trace.IsCreated)
                     ProjectileEvidence.Record(trace, ProjectileEvent.Intercepted, tick, shot, body, impact: impact);
+                capture.End(impact, body);
                 if (ends.IsCreated) ProjectileEnd.Record(ends, tick, shot, impact, body);
             }
         }

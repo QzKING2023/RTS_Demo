@@ -412,6 +412,27 @@ class BudgetTest(unittest.TestCase):
 
     def test_canal_capture_requires_frozen_revision_and_one_fixed_run(self):
         self.folder = self.folder.with_name("local-phase2-v-4")
+        self.check_fixed_capture()
+
+    def test_water_capture_requires_frozen_revision_and_one_fixed_run(self):
+        self.folder = self.folder.with_name("local-phase2-v-5")
+        self.assertEqual(budget.VISUAL_SPECS[self.folder.name],
+                         ("V-5", ("visual", "3-2a", "3-2b", "visual-water")))
+        self.check_fixed_capture()
+
+    def test_combat_capture_requires_frozen_revision_and_one_fixed_run(self):
+        self.folder = self.folder.with_name("local-phase2-v-6")
+        self.assertEqual(budget.VISUAL_SPECS[self.folder.name],
+                         ("V-6", ("visual", "3-3b", "3-4", "3-5a", "3-5b", "3-6a", "3-6b", "visual-combat")))
+        self.check_fixed_capture()
+
+    def test_production_capture_requires_frozen_revision_and_one_fixed_run(self):
+        self.folder = self.folder.with_name("local-phase2-v-7")
+        self.assertEqual(budget.VISUAL_SPECS[self.folder.name],
+                         ("V-7", ("visual", "3-7", "3-8a", "3-8b", "visual-production")))
+        self.check_fixed_capture()
+
+    def check_fixed_capture(self):
         with (patch.object(budget, "phase2_ready"), patch.object(budget, "git", return_value="a" * 40) as git,
               patch.object(budget, "run_until", return_value=0) as run):
             self.start("--allow", "phase2-visual=15", "--reason", "测试临时记录")

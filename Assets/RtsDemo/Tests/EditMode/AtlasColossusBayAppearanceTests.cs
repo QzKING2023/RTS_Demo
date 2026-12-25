@@ -1,8 +1,11 @@
+using System.Linq;
 using NUnit.Framework;
+using RtsDemo.Map;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace RtsDemo.Tests.EditMode
@@ -28,8 +31,8 @@ namespace RtsDemo.Tests.EditMode
         [TearDown]
         public void Dispose()
         {
-            view.Dispose();
-            game.Dispose();
+            view?.Dispose();
+            game?.Dispose();
         }
 
         // 只提交表现层需要的快照，不运行生产系统。静止时钟下跨两刻可直接切换水深。
@@ -48,6 +51,178 @@ namespace RtsDemo.Tests.EditMode
         }
 
         private uint NextTick => game.Manager.GetComponentData<MatchState>(game.Match).Tick + 1;
+
+        // 交火运河西南登陆坡。车头朝东，尾舱向西，干地和深水共用同一条中心线。
+        private CanalProduction OpenCanal(int product)
+        {
+            game = new CombatTestWorld(CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3).BuildBlueprint(),
+                new MatchSetup { Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 15, 73, 175, 122), CombatTestWorld.Funded(4, 108, 16, 175)
+                } });
+            unit = game.Units[1];
+            game.Place(unit, 130, 114);
+            var manager = game.Manager;
+            var pose = game.Pose(1);
+            pose.HeadingRadians = math.PI * .5f;
+            manager.SetComponentData(unit, pose);
+            manager.AddBuffer<ConstructionOutput>(game.Match);
+            manager.SetComponentData(unit, new WorkAssignment { OrderId = 1 });
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 1, Kind = WorkKind.Production, UnitId = (ushort)product,
+                ProducerId = manager.GetComponentData<SimId>(unit).Value
+            });
+            view = new AtlasBattlefieldAppearanceTests.View(game, 0);
+            view.Attach(unit);
+            var construction = new CanalConstruction(null, null);
+            manager.World.GetExistingSystemManaged<UnitAppearanceSystem>().Construction = construction;
+            return construction.Production;
+        }
+
+        private void Publish()
+        {
+            game.Manager.World.GetOrCreateSystemManaged<UnitMotionSystem>().Update();
+            view.Draw();
+        }
+
+        [TestCase(111)]
+        [TestCase(113)]
+        [TestCase(123)]
+        [TestCase(124)]
+        [TestCase(102)]
+        [TestCase(115)]
+        [TestCase(116)]
+        public void CanalMobilePreviewFollowsMovingBay(int product)
+        {
+            var preview = OpenCanal(product);
+            game.Manager.SetComponentData(unit, new LandOrder
+            {
+                HasGoal = true, GoalCell = new int2(32, 28), HasDestination = true, Destination = new float2(131, 114)
+            });
+            Publish();
+            var start = preview.Preview(0).Center;
+            game.StepEconomy();
+            Publish();
+            game.StepEconomy();
+            Assert.That(game.Pose(1).Position.x, Is.GreaterThan(130));
+            Assert.That(game.Orders[0].Progress, Is.Positive);
+            var order = game.Orders[0];
+            var nextId = game.State.NextSimId;
+            Publish();
+            AssertAssembling();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            var item = preview.Preview(0);
+            Assert.That(item.Order, Is.EqualTo(order));
+            Assert.That(item.Product.UnitId, Is.EqualTo(product));
+            Assert.That(item.Product.Details.Any(p => p.Filter && p.Simplified), Is.True);
+            Assert.That(item.Center.x, Is.GreaterThan(start.x));
+            Assert.That(item.Center.y, Is.GreaterThan(Model.LeafL.position.y));
+            Assert.That(item.Center.x, Is.InRange(Model.Exit.position.x, Model.BayOrigin.position.x));
+            Assert.That(Vector3.Dot(item.Rotation * Vector3.forward, Model.transform.forward), Is.LessThan(-.99f));
+            view.Draw();
+            Assert.That(game.State.NextSimId, Is.EqualTo(nextId));
+            Assert.That(game.Orders[0], Is.EqualTo(order));
+        }
+
+        [Test]
+        public void CanalMobilePreviewSealsBeforeInterpolationAndResumesLiveOrder()
+        {
+            var preview = OpenCanal(111);
+            game.StepEconomy();
+            Publish();
+            AssertAssembling();
+            var frozen = preview.Preview(0).Order;
+            // 模拟本刻生产结算后才驶入水中。装配标记和画面位置仍在上一帧，封舱不能迟一刻。
+            game.Place(unit, 184, 114);
+            game.Step();
+            Publish();
+            Assert.That(Model.transform.position.x, Is.LessThan(140));
+            Assert.That(Model.Motion.TransportPose, Is.True);
+            AssertClosed();
+            Assert.That(preview.Count, Is.Zero);
+            game.StepEconomy();
+            Publish();
+            Assert.That(preview.Count, Is.Zero);
+            Assert.That(game.Orders[0], Is.EqualTo(frozen));
+
+            // 在水下暂停，上陆当刻仍按当前订单展示，不能补演入水前的工作。
+            game.Orders.ElementAt(0).Status = WorkStatus.Paused;
+            game.Place(unit, 130, 114);
+            game.StepEconomy();
+            Publish();
+            Assert.That(Model.transform.position.x, Is.GreaterThan(180));
+            Assert.That(Model.Motion.TransportPose, Is.False);
+            Assert.That(preview.Preview(0).Order.Status, Is.EqualTo(WorkStatus.Paused));
+            Assert.That(preview.Preview(0).Order.Progress, Is.EqualTo(frozen.Progress));
+            game.Orders.ElementAt(0).Status = WorkStatus.Active;
+            game.StepEconomy();
+            Publish();
+            Assert.That(preview.Preview(0).Order.Progress, Is.GreaterThan(frozen.Progress));
+            Assert.That(preview.Preview(0).Order, Is.EqualTo(game.Orders[0]));
+        }
+
+        [Test]
+        public void CanalMobilePreviewWithdrawsOnLostSightSwitchCancelAndDelivery()
+        {
+            var preview = OpenCanal(111);
+            var manager = game.Manager;
+            game.StepEconomy();
+            Publish();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            var samples = manager.GetComponentData<UnitPoseSamples>(unit);
+            samples.Detail = UnitDetail.Lod2;
+            manager.SetComponentData(unit, samples);
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            samples.Detail = UnitDetail.Lod0;
+            samples.Sight = new ObserverSight(game.State.Tick, 0, 0, default);
+            manager.SetComponentData(unit, samples);
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            manager.SetComponentData(unit, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Optical } });
+            Publish();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            var playback = new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 1 };
+            playback.ApplyObserverIntel(manager);
+            Assert.That(preview.Count, Is.Zero);
+            view.Draw();
+            Assert.That(Model, Is.Not.Null);
+            Assert.That(preview.Count, Is.Zero);
+            Assert.That(preview.TryOrder(game.Orders[0].ProducerId, 0, 1, out _), Is.False);
+            playback.ObserverTeamIndex = -1;
+            playback.ApplyObserverIntel(manager);
+            view.Draw();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            game.Orders.ElementAt(0).SeatIndex = 4;
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            game.Orders.ElementAt(0).SeatIndex = 0;
+            game.Orders.ElementAt(0).UnitId = 114;
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+            game.Orders.ElementAt(0).UnitId = 111;
+            view.Draw();
+            Assert.That(preview.Count, Is.EqualTo(1));
+            game.Orders.ElementAt(0).Status = WorkStatus.Canceled;
+            view.Draw();
+            Assert.That(preview.Count, Is.Zero);
+
+            Assert.That(game.Catalog.TryGetById(111, out var tank), Is.True);
+            manager.SetComponentData(unit, new WorkAssignment { OrderId = 2 });
+            game.Orders.Add(new WorkOrder
+            {
+                Id = 2, ProducerId = game.Orders[0].ProducerId, Kind = WorkKind.Production, UnitId = 111,
+                Progress = 1, ExitBlocked = true, CompletedWork = tank.Combat.BuildTime,
+                InvestedMass = tank.Combat.MassCost, InvestedEnergy = tank.Combat.EnergyCost
+            });
+            view.Draw();
+            Assert.That(preview.Preview(0).Order.ExitBlocked, Is.True);
+            game.StepEconomy();
+            Publish();
+            Assert.That(game.Orders[1].DeliveredSimId, Is.Positive);
+            Assert.That(preview.Count, Is.Zero);
+        }
 
         [Test]
         public void ColossusBayOpensRoofAndGantryDuringAssemblyAndOpensRampAndHatchOnLaunch()

@@ -20,6 +20,89 @@ namespace RtsDemo.Tests
     public class StrategicZoomAndTacticalIconTests
     {
         [Test]
+        public void CanalSkyTracksKeyLightAndRestoresPreviousAtmosphere() => CheckSky(MapPreset.CrossfireCanal);
+
+        [Test]
+        public void FjordSkyTracksKeyLightAndRestoresPreviousAtmosphere()
+        {
+            Assert.AreEqual(Daylight.Dawn, SpectatorDaylight.Resolve(MapPreset.CanisFjord, Daylight.MapDefault));
+            CheckSky(MapPreset.CanisFjord);
+        }
+
+        [Test]
+        public void IsisSkyTracksKeyLightAndRestoresPreviousAtmosphere()
+        {
+            Assert.IsTrue(MapPresetSpec.UsesCompetitiveEnvironment(MapPreset.IsisCaldera));
+            Assert.AreEqual(Daylight.Afternoon, SpectatorDaylight.Resolve(MapPreset.IsisCaldera, Daylight.MapDefault));
+            CheckSky(MapPreset.IsisCaldera);
+        }
+
+        [Test]
+        public void SetonsDuskSkyTracksKeyLightAndRestoresPreviousAtmosphere()
+        {
+            Assert.IsTrue(MapPresetSpec.UsesCompetitiveEnvironment(MapPreset.SetonsIsthmus));
+            Assert.AreEqual(Daylight.Dusk, SpectatorDaylight.Resolve(MapPreset.SetonsIsthmus, Daylight.MapDefault));
+            CheckSky(MapPreset.SetonsIsthmus);
+        }
+
+        static void CheckSky(MapPreset map)
+        {
+            const string lightKey = "_RtsSkyLight", sourceKey = "_RtsSkySource";
+            var originalLight = Shader.GetGlobalVector(lightKey);
+            var originalSource = Shader.GetGlobalVector(sourceKey);
+            var key = new GameObject("Canal sky");
+            try
+            {
+                var sun = key.AddComponent<Light>();
+                sun.type = LightType.Directional;
+                var fogLimits = new HashSet<float>();
+                var thresholds = new HashSet<float>();
+                foreach (var preset in new[] { Daylight.Dawn, Daylight.Noon, Daylight.Afternoon,
+                                              Daylight.Dusk, Daylight.Night })
+                {
+                    using var sky = new SpectatorDaylight(sun, preset, map);
+                    var light = Shader.GetGlobalVector(lightKey);
+                    var source = Shader.GetGlobalVector(sourceKey);
+                    Assert.That(Vector3.Distance((Vector3)light, -sun.transform.forward), Is.LessThan(.0001f));
+                    Assert.That(light.y, Is.Positive);
+                    Assert.That(light.w, Is.InRange(.01f, .64f));
+                    Assert.That(source.w, Is.InRange(.01f, .76f));
+                    if (preset == Daylight.Night)
+                    {
+                        Assert.That(light.w, Is.LessThan(fogLimits.Min()));
+                        Assert.That(source.z, Is.GreaterThan(source.x));
+                    }
+                    fogLimits.Add(light.w);
+                    thresholds.Add(source.w);
+                    using (new SpectatorDaylight(sun, preset, MapPreset.TwinStraits))
+                        Assert.That(Shader.GetGlobalVector(lightKey), Is.EqualTo(Vector4.zero));
+                    Assert.That(Shader.GetGlobalVector(lightKey), Is.EqualTo(light));
+                    Assert.That(Shader.GetGlobalVector(sourceKey), Is.EqualTo(source));
+                }
+                Assert.That(fogLimits.Count, Is.EqualTo(5));
+                Assert.That(thresholds.Count, Is.EqualTo(5));
+                Assert.That(Shader.GetGlobalVector(lightKey), Is.EqualTo(originalLight));
+                Assert.That(Shader.GetGlobalVector(sourceKey), Is.EqualTo(originalSource));
+            }
+            finally { Object.DestroyImmediate(key); }
+        }
+
+        [Test]
+        public void CanalAtmosphereShadersUseAProjectionThatFadesToFullMap()
+        {
+            foreach (var name in new[] { "CoastSky", "BattlefieldUnlitOpaque", "BattlefieldUnlitOverlay", "Linebacker" })
+            {
+                var shader = Shader.Find("RtsDemo/" + name);
+                Assert.That(shader, Is.Not.Null, name);
+                Assert.That(ShaderUtil.ShaderHasError(shader), Is.False, name);
+            }
+            // Coast.hlsl 从投影矩阵读取正交混合权重，战术视角为零，全图为一。
+            foreach (float blend in new[] { 0f, .25f, .5f, .75f, 1f })
+                Assert.That(StrategicZoomMath.Projection(13, 1.6f, 40, .1f, 500, blend).m33,
+                    Is.EqualTo(blend).Within(.0001f));
+        }
+
+        [Test]
         public void TankIconFollowsHullAtBothZoomThresholdsAndResetsOnFullMap()
         {
             var heading = Quaternion.Euler(0, 145, 0);

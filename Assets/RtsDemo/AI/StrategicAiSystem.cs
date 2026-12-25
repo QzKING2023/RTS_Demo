@@ -386,7 +386,7 @@ namespace RtsDemo.AI
                 if (sight.Range <= 0) continue;
                 surfaceSight.Add(sight);
                 if (c.Large ? !observerCells.Add((new int3(cell, (int)math.ceil(sight.Range)), sight.WaterOnly)) :
-                    !observers.Add((new float4(sight.Origin, sight.Range), sight.WaterOnly))) continue;
+                    !observers.Add((new float4(sight.Observation(ref c.Map.Value), sight.Range), sight.WaterOnly))) continue;
                 int r=(int)math.ceil(sight.Range/o.CellSize);
                 for(int z=math.max(0,cell.y-r);z<=math.min(c.Map.Value.Size.y-1,cell.y+r);z++)
                 for(int x=math.max(0,cell.x-r);x<=math.min(c.Map.Value.Size.x-1,cell.x+r);x++)

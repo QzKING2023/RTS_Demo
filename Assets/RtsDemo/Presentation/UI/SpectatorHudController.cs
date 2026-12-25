@@ -260,6 +260,16 @@ namespace RtsDemo.Presentation.UI
                     ToggleAnalyticsDrawer();
                 if (keyboard != null && !IsMatchmakerOpen)
                 {
+                    if (bootstrap != null && bootstrap.ActiveMatch != Entity.Null &&
+                        MapPresetSpec.UsesCompetitiveEnvironment(bootstrap.CurrentConfig?.MapPreset))
+                    {
+                        CanalQuality? quality = keyboard.f5Key.wasPressedThisFrame ? CanalQuality.Performance :
+                            keyboard.f6Key.wasPressedThisFrame ? CanalQuality.Balanced :
+                            keyboard.f7Key.wasPressedThisFrame ? CanalQuality.High :
+                            keyboard.f8Key.wasPressedThisFrame ? CanalQuality.Showcase : null;
+                        if (quality.HasValue)
+                            bootstrap.ActiveWorld.GetExistingSystemManaged<ProjectileVisualSystem>()?.Budget?.Select(quality.Value);
+                    }
                     if (keyboard.hKey.wasPressedThisFrame) ToggleCleanView();
                     if (keyboard.gKey.wasPressedThisFrame) ToggleCommonColor();
                     if (keyboard.vKey.wasPressedThisFrame)
@@ -356,7 +366,9 @@ namespace RtsDemo.Presentation.UI
 
         private void DrawHeight(MeshGenerationContext context)
         {
-            if (cameraControl == null || activePlayback.CleanView) return;
+            // 首次重绘可能早于相机初始化。没有分组时仍可能有单个单位的高度标记。
+            if (cameraControl == null || (cameraControl.Groups.Count == 0 && cameraControl.Projections.Count == 0)
+                || activePlayback.CleanView) return;
             float scale = Root.contentRect.width / cameraControl.OutputWidth;
             Vector2 Panel(Vector2 p) => new(p.x * scale, Root.contentRect.height - p.y * scale);
             var pen = context.painter2D;

@@ -6,6 +6,35 @@ namespace RtsDemo.Tests
 {
     public class BenchmarkTimingTests
     {
+        [TestCase("Ground")]
+        [TestCase("Fighter")]
+        public void CameraViewsRequireOrdinaryWallClock(string view)
+        {
+            BenchmarkArguments Options(string key, string value) => BenchmarkArguments.Parse(
+                "-benchmark4v4", "-view", view, "-report", "run.json", "-screenshotDir", "imgs", key, value);
+            Assert.That(Options("-scenario", "Normal4v4").Errors, Is.Empty);
+            Assert.That(Options("-scenario", "Scale4v4").Errors, Is.Not.Empty);
+            Assert.That(Options("-atlasScale", "4").Errors, Is.Not.Empty);
+            Assert.That(Options("-speed", "1").Errors, Is.Not.Empty);
+        }
+
+        [TestCase("Ground", 16.67, "Passed")]
+        [TestCase("Fighter", 16.68, "MissedTarget")]
+        [TestCase("Sweep", 16.68, "Passed")]
+        public void CameraBudgetIsInclusiveAndLeavesSweepUnchanged(string view, double p95, string expected)
+        {
+            var run = EqualWorkSample(3000, 1, 100, p95);
+            run.Scenario = "Normal4v4";
+            run.WindowMode = "WallClock";
+            run.View = view;
+            run.TwoSidedCombatSustained = true;
+            run.PeakInFlightProjectiles = 1;
+            run.SummarizeTiming(60);
+            run.EvaluateWindow();
+            Assert.That(run.Status, Is.EqualTo(expected));
+            Assert.That(run.Frames.PercentWithinBudget, Is.EqualTo(expected == "Passed" ? 100 : 0));
+        }
+
         [Test]
         public void MemoryCheckUsesOnlyTheOrdinaryAtlasRematchPath()
         {

@@ -71,6 +71,7 @@ namespace RtsDemo.Simulation
             public DynamicBuffer<SeatState> Seats;
             public DynamicBuffer<SeatEconomy> Economies;
             public DynamicBuffer<WorkOrder> Orders;
+            public DynamicBuffer<ConstructionOutput> Construction;
             public DynamicBuffer<SeatLedger> Ledger;
             public DynamicBuffer<DoctrineOutcome> Outcomes;
             public DynamicBuffer<DepositSettlement> Deposits;
@@ -287,8 +288,10 @@ namespace RtsDemo.Simulation
             }
             SystemAPI.TryGetSingletonBuffer<AtlasTransportCommand>(out var transportCommands);
             SystemAPI.TryGetSingletonBuffer<AtlasCarrierCommand>(out var carrierCommands);
+            if (SystemAPI.TryGetSingletonBuffer<ConstructionOutput>(out var construction)) construction.Clear();
             var frame = new AtlasFrame
             {
+                Construction = construction,
                 Seats = seats, Economies = economy, Orders = orders, Ledger = ledger, Outcomes = outcomes, Deposits = deposits,
                 TransportCommands = transportCommands, CarrierCommands = carrierCommands,
                 Silos = SystemAPI.GetComponentLookup<AtlasMissileSiloState>(),

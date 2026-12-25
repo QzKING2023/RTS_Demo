@@ -99,7 +99,7 @@ namespace RtsDemo.Tests.EditMode
         {
             var shader = Shader.Find("RtsDemo/Linebacker");
             Assert.That(shader, Is.Not.Null);
-            foreach (string name in new[] { "_Damage", "_PassageMin", "_PassageMax" })
+            foreach (string name in new[] { "_Damage", "_PassageMin", "_PassageMax", "_RtsTankState", "_RtsArmyFlags" })
             {
                 int index = shader.FindPropertyIndex(name);
                 Assert.That(index, Is.GreaterThanOrEqualTo(0), name);

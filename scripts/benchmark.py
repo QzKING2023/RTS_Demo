@@ -31,6 +31,13 @@ def change(value, baseline, higher):
 
 
 SCALES = (3600, 6000, 10000)
+CAMERA = "phase2-camera"
+CAMERA_VIEWS = ("Ground", "Fighter")
+CAMERA_P95_MS = 16.67
+CAMERA_NOTE = "贴地近景与战机追踪分别核对 P95 ≤ 16.67 ms，保留普通 4v4 的推进和负载要求，不代表阶段 2 整体验收。"
+BATTLE = "phase2-battle"
+BATTLE_NOTE = ("普通 4v4 实战 OrdinaryOpening，至少 3000 机动单位，一倍速 1×，60 秒，P95 ≤ 16.67 ms。"
+               "保留帧预算和时钟偏差检查，记录实际推进比例、超过 100 ms 的长帧次数和耗时占比。")
 
 
 @dataclass(frozen=True)
@@ -43,6 +50,11 @@ class Case:
     view: str = "Sweep"
     mode: str = "Timing"
     duration: int = 60
+    battle: bool = False
+
+    def __post_init__(self):
+        if self.view in CAMERA_VIEWS and (self.scenario != "Normal4v4" or self.speed):
+            raise ValueError("标准机位仅支持普通 4v4 一倍速墙钟窗口。")
 
     @property
     def key(self):
@@ -87,13 +99,17 @@ class Case:
 
 COMBAT_6000 = "phase2-combat-6000"
 MINUTES = {"smoke": 3, "regression": 12, "milestone": 30, "targeted": 15, "closeout": 10,
-           COMBAT_6000: 15}
+           COMBAT_6000: 15, CAMERA: 15, BATTLE: 30}
 
 
 def profile_cases(profile):
     def direct(scene, n=3600, **options):
         return Case(scene, target=n, duration=30, **options)
 
+    if profile == BATTLE:
+        return [Case("Normal4v4", battle=True)]
+    if profile == CAMERA:
+        return [Case("Normal4v4", view=view) for view in CAMERA_VIEWS]
     if profile == COMBAT_6000:
         # Standard 1x wall-clock window. -speed would select equal work instead.
         return [Case("Combat", target=6000, duration=60)]
@@ -152,10 +168,15 @@ def plan(level):
 def performance_misses(case, values):
     failed = []
     if case.fixed_opening and not case.speed:
-        if values.get("FrameP95", 0) > 33.3:
-            failed.append("P95 >33.3")
-        if values["Budget"] < 95:
-            failed.append("budget <95%")
+        if case.view in CAMERA_VIEWS:
+            if not values["FrameP95"] <= CAMERA_P95_MS:
+                failed.append(f"P95 >{CAMERA_P95_MS}")
+        else:
+            limit = 16.67 if case.battle else 33.3
+            if not values.get("FrameP95", 0) <= limit:
+                failed.append(f"P95 >{limit}")
+            if values["Budget"] < 95:
+                failed.append("budget <95%")
         if values["Drift"] > 1.5:
             failed.append("absolute drift >1.5s")
     elif case.scenario != "Batch":
@@ -215,6 +236,26 @@ def aggregate(case, samples, count):
                 build=first["build"])
 
 
+def camera_context(report):
+    view = report["View"]
+    if view not in CAMERA_VIEWS:
+        return ""
+    verified = report.get("CameraVerifiedFrames")
+    pitch = report.get("CameraMaxPitch")
+    if (type(verified) is not int or verified != len(report["FrameSamples"]) or verified <= 0
+            or type(pitch) not in (int, float) or not 0 < pitch <= (17 if view == "Ground" else 90)):
+        raise ValueError("缺少完整机位检查记录或俯角异常")
+    label = "贴地近景"
+    if view == "Fighter":
+        unit = report.get("FighterUnitId")
+        distance = report.get("FighterMaxDisplacement")
+        if (type(unit) is not int or unit <= 0 or report.get("FighterMoved") is not True or
+                type(distance) not in (int, float) or not math.isfinite(distance) or distance < 1):
+            raise ValueError("缺少战机追踪目标或移动记录")
+        label = f"战机追踪（兵种编号 {unit}，最大水平位移 {distance:.2f} 米）"
+    return f"，{label}核验 {verified} 帧，最大俯角 {pitch:.2f}°"
+
+
 def frame_context(report):
     """逐次列示观测值，不把缺失字段或旧版报告当作零次降级。"""
     frames = report.get("Frames") or {}
@@ -259,7 +300,7 @@ def read(case, directory, code, meta=None, *, historical=False):
         if code != r["ExitCode"] or not r["Valid"] or code not in (0, 1):
             raise ValueError(f'exit {code}: {r.get("Status")} {r.get("FailureReasons")}')
         schema, source = 2, case.load_source
-        if r.get("SchemaVersion") == 1:
+        if r.get("SchemaVersion") == 1 and case.view not in CAMERA_VIEWS and not case.battle:
             if not case.fixed_opening:
                 schema = 1  # Direct and Growth kept their meanings.
             elif historical and case.scenario == "Normal4v4":
@@ -297,6 +338,12 @@ def read(case, directory, code, meta=None, *, historical=False):
         for name in ("Frame", "Tick"):
             for stat in ("Mean", "P50", "P95", "P99", "Max"):
                 values[name + stat] = r[name + "s"][stat + "Ms"]
+        if case.battle:
+            count = r["Frames"]["LongFrameCount"]
+            share = r["Frames"]["LongFrameTimePercent"]
+            if (type(count) is not int or not 0 <= count <= len(r["FrameSamples"])
+                    or type(share) not in (int, float) or not 0 <= share <= 100):
+                raise ValueError("长帧统计不完整")
         if case.mode != "Timing":
             res = r["Resources"]
             if res["ZeroAllocationStatus"] not in ("Passed", "MissedTarget"):
@@ -318,8 +365,8 @@ def read(case, directory, code, meta=None, *, historical=False):
                                "SystemMemorySize", "OperatingSystem", "UnityVersion",
                                "SeatFactions", "DomainWeights")]
         host += [unit, r["WindowStartTick"] if case.speed else None]
-        return dict(status="Valid", values=values, revision=r["Revision"], build=r["BuildGuid"], loadSource=source,
-                    host=host, frameContext=frame_context(r), reason=", ".join(r["FailureReasons"]))
+        return dict(status="Valid", exitCode=code, values=values, revision=r["Revision"], build=r["BuildGuid"], loadSource=source,
+                    host=host, frameContext=frame_context(r) + camera_context(r), reason=", ".join(r["FailureReasons"]))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as error:
         return dict(status="Invalid", reason=str(error))
 
@@ -350,7 +397,7 @@ def comparable_host(before, now, metric):
     return before == now
 
 
-def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
+def summary(out, level, data, baseline, checks, *, cases=None, notes=(), read_only=False):
     count = 3 if level == "full" else 1
     gates = []
     valid = [(c, s) for c, group in data.items() for s in group if s["status"] == "Valid"]
@@ -450,6 +497,9 @@ def summary(out, level, data, baseline, checks, *, cases=None, notes=()):
     md += ["", "10,000 is a challenge. Batch has no rendering. Missing groups establish no limit.", "",
            "|Case|Result|Raw|Live min / avg / max|Frame P95 / P99 ms|Speed %|Notes|",
            "|---|---|---|---|---|---|---|", *lines]
+    if read_only:
+        print("\n".join(md))
+        return bool(gates)
     with (out / "comparison.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow("case status metric median baseline deltaPctOrAbsolute change revision build environment previousRevision evidence reason vsTimingPct".split())
@@ -478,7 +528,7 @@ def archived_samples(root, case, revision, *, historical=False):
     return samples
 
 
-def launch(case, directory, revision, timeout=2700):
+def launch(case, directory, revision, timeout=2700, *, player=PLAYER):
     directory.mkdir(parents=True, exist_ok=True)
     report = directory / "report.json"
     if report.exists():
@@ -492,7 +542,7 @@ def launch(case, directory, revision, timeout=2700):
                    "RtsDemo.Editor.BatchMatchCli.Run", "-batchSpec", spec, "-batchOutput", report]
         meta = dict(revision=revision, build=EDITOR, host=[os.getenv("PROCESSOR_IDENTIFIER"), EDITOR])
     else:
-        command = [PLAYER, *case.args(), "-report", report, "-screenshotDir", directory]
+        command = [player, *case.args(), "-report", report, "-screenshotDir", directory]
     command += ["-logFile", directory / "player.log"]
     try:
         code = subprocess.run(command, cwd=ROOT, timeout=timeout).returncode
@@ -525,6 +575,8 @@ def needs_repeat(case, sample, old):
         return False
     values = sample["values"]
     limits = {}
+    if case.view in CAMERA_VIEWS:
+        return False
     if case.fixed_opening:
         limits = {"FrameP95": 33.3, "Drift": 1.5, "Budget": 95}
     elif case.speed:
@@ -543,14 +595,42 @@ def needs_repeat(case, sample, old):
                for k, v in values.items() if k not in CONTEXT)
 
 
+def formal_candidate(player, *, report_only=False, preview=False):
+    from phase2_memory import candidate
+    info = candidate(player)
+    data = player.parent / "RTS_Demo_Data"
+    if (info.get("purpose")
+            or (data / "revision.txt").read_text(encoding="ascii").strip() != info["commit"]
+            or (data / "build-guid.txt").read_text(encoding="ascii").strip() != info["build"]):
+        raise ValueError("正式候选清单、独立包版本或构建标识与本次要求不符")
+    if not report_only:
+        if info["commit"] != spec_budget.git("rev-parse", "HEAD"):
+            raise ValueError("正式候选包与当前提交不同")
+        if not preview and spec_budget.git("status", "--porcelain", "--untracked-files=all"):
+            raise ValueError("正式候选包执行前须清理工作区，含未跟踪文件")
+    return info
+
+
 def run_profile(args, parser):
     import hashlib
     import re
     level = args.profile or "regression"
+    preview = args.dry_run or args.list
+    phase2 = level.startswith("phase2-") or os.getenv("RTS_SPEC_ID", "").startswith("local-phase2-")
+    if phase2 and not args.player and not preview and not (level == CAMERA and args.report_only):
+        parser.error("阶段 2 须指定正式候选包 --player。")
+    if level == BATTLE:
+        if not args.out or args.repeat or args.archive or args.reuse or args.limit is not None or args.filter != ".":
+            parser.error("普通实战须指定独立 --out，不支持重复、复用、导入或截取样本。")
+        print(BATTLE_NOTE)
+    if level == CAMERA and (not args.out or args.repeat or args.archive or args.reuse):
+        parser.error("标准机位须指定独立 --out，不支持重复运行、复用或导入旧样本。")
     if level == COMBAT_6000 and (args.repeat or args.archive or not args.out):
         parser.error("阶段 2 的 6,000 单位一倍速交火须指定独立 --out，不支持重复运行或导入旧样本。")
-    if level == COMBAT_6000 and args.out.exists() and not args.report_only:
+    if level in (COMBAT_6000, CAMERA, BATTLE) and args.out.exists() and not args.report_only:
         parser.error("输出目录已存在，只能用 --report-only 读取已有证据。")
+    if level in (CAMERA, BATTLE) and args.report_only and not args.out.is_dir():
+        parser.error("只读报告需要已有的采样目录。")
     minutes = args.budget_minutes if args.budget_minutes is not None else MINUTES[level]
     cap = 15 if level == "closeout" else MINUTES[level]
     if not 0 < minutes <= cap:
@@ -569,10 +649,40 @@ def run_profile(args, parser):
     if args.baseline and not baseline:
         parser.error("Empty baseline")
     checks = json.loads(args.checks.read_text(encoding="utf-8-sig")) if args.checks else None
-    player_data = PLAYER.parent / "RTS_Demo_Data"
+    player = args.player.resolve() if args.player else PLAYER
+    info = None
+    if args.player:
+        if (player.parent.parent.parent != (ROOT / "Builds/Candidates").resolve()
+                or player != player.parent.parent / "Windows/RTS_Demo.exe"):
+            parser.error("--player 须指向 Builds/Candidates 下的正式 Windows 候选包。")
+        print(f"候选包 {player}")
+        if not preview or args.report_only or player.parent.parent.exists():
+            try:
+                info = formal_candidate(player, report_only=args.report_only, preview=preview)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+                parser.error(str(exc))
+            print(f"提交 {info['commit']}，构建 {info['build']}")
+    player_data = player.parent / "RTS_Demo_Data"
     stamp = player_data / "revision.txt"
-    preview = args.dry_run or args.list
-    if not stamp.is_file() or not PLAYER.is_file():
+    def check_candidate(case, sample):
+        if phase2 and not info and sample["status"] == "Valid":
+            parser.error("阶段 2 报告须核对正式候选包。")
+        if info and case.scenario != "Batch" and sample["status"] == "Valid":
+            if (sample["revision"], sample["build"]) != (info["commit"], info["build"]):
+                parser.error("报告与所选正式候选包的提交或构建标识不符。")
+
+    if level in (CAMERA, BATTLE) and args.report_only and not preview:
+        data = defaultdict(list)
+        for case in cases:
+            directory = args.out / "runs" / case.key / "1"
+            sample = resume(case, directory)
+            if sample is not None:
+                check_candidate(case, sample)
+                sample["path"] = (directory / "report.json").relative_to(args.out).as_posix()
+                data[case].append(sample)
+        return int(summary(args.out, level, data, baseline, checks, cases=cases,
+                           notes=[BATTLE_NOTE if level == BATTLE else CAMERA_NOTE], read_only=True))
+    if (phase2 and not args.player) or not stamp.is_file() or not player.is_file():
         if preview:
             print("No stamped player. Build separately before execution.")
             revision = "unbuilt"
@@ -589,19 +699,27 @@ def run_profile(args, parser):
                           cwd=ROOT).returncode:
             parser.error("Player inputs changed. Rebuild before running.")
     # Separate builds of one commit may have different player GUIDs.
-    identity = hashlib.sha256((player_data / "globalgamemanagers").read_bytes()).hexdigest()[:12] if revision != "unbuilt" else "preview"
+    identity = info["build"] if info else "preview"
+    if not info and revision != "unbuilt":
+        identity = hashlib.sha256((player_data / "globalgamemanagers").read_bytes()).hexdigest()[:12]
     cache = ROOT / "Builds/matrix/v2" / (revision[:12] + "-" + identity)
     folder = "accepted" if args.archive and level == "closeout" else level
     out = (args.out or cache / folder).resolve()
     runs = out / "runs" if args.out else cache / "runs"
     data = defaultdict(list)
     notes = [f"Player {revision}. Budget {minutes:g} min. Short windows are not 60 s acceptance."]
+    if level == CAMERA:
+        notes.append(CAMERA_NOTE)
+    if level == BATTLE:
+        notes.append(BATTLE_NOTE)
+        print(f"输出目录 {out}")
     selected = [c for c in cases if re.search(args.filter, c.key)]
     if not selected:
         parser.error("No matching cases")
     def record(case, directory, sample):
         if sample.get("revision", revision) != revision:
             parser.error(f"Stale evidence in {directory}")
+        check_candidate(case, sample)
         sample["path"] = Path(os.path.relpath(directory / "report.json", out)).as_posix()
         data[case].append(sample)
 
@@ -646,13 +764,19 @@ def run_profile(args, parser):
               f"~{estimate(case)} s" if case in pending else "deferred")
     if preview:
         return 0
-    out.mkdir(parents=True, exist_ok=True)
+    def failed_candidate(case, sample):
+        return bool(info and (sample["status"] != "Valid" or sample.get("exitCode")
+                              or sample.get("reason") or misses(case, sample["values"])))
+
+    failed_existing = any(failed_candidate(case, sample) for case in cases for sample in data[case])
+    if not args.report_only:
+        out.mkdir(parents=True, exist_ok=level not in (CAMERA, BATTLE))
     start = time.monotonic()
     deadline = start + minutes * 60
     def save():
         elapsed = "Report only" if args.report_only else f"Elapsed {time.monotonic() - start:.1f} s"
         return summary(out, level, data, baseline, checks, cases=historical + cases,
-                       notes=[*notes, elapsed])
+                       notes=[*notes, elapsed], read_only=args.report_only)
     def execute(case):
         remaining = deadline - time.monotonic()
         if not can_start(case, remaining):
@@ -660,17 +784,17 @@ def run_profile(args, parser):
             return False
         directory = runs / case.key / str(len(data[case]) + 1)
         print("Launching", case.key, flush=True)
-        sample = launch(case, directory, revision, timeout=remaining - 1)
+        sample = launch(case, directory, revision, timeout=remaining - 1, player=player)
         record(case, directory, sample)
         print(sample["status"], sample.get("reason", ""), flush=True)
         save()
-        return sample["status"] == "Valid"
+        return sample["status"] == "Valid" and not failed_candidate(case, sample)
 
     if args.report_only:
-        blocked = save()
+        blocked = save() or failed_existing
     else:
         try:
-            completed = all(execute(case) for case in pending)
+            completed = not failed_existing and all(execute(case) for case in pending)
             for case in selected if completed and args.repeat else ():
                 samples = data[case]
                 if not samples or len(samples) == 3 or any(s["status"] != "Valid" for s in samples):
@@ -679,10 +803,14 @@ def run_profile(args, parser):
                     notes.append(f"Pending review, no extra runs: {case.key}")
                     continue
                 if not all(execute(case) for _ in range(3 - len(samples))):
+                    completed = False
                     break
         finally:
             blocked = save()
-    print(out / "summary.md")
+        if info and not completed:
+            blocked = True
+    if not args.report_only:
+        print(out / "summary.md")
     return int(blocked)
 
 
@@ -973,11 +1101,115 @@ def run_dual(args, parser):
     return dual_report(out)
 
 
+SIMULATION_TEST = "RtsDemo.Tests.Phase0HeadlessProfilingTests.RunPhase2SimulationProfile"
+SIMULATION_FACTIONS = ",".join(["Lattice", "Amalgam"] * 4)
+SIMULATION_STAGES = {"LandCombat": "陆战总计", "SpatialIndex": "空间索引", "PathAndFlow": "寻路与流场",
+                     "Intelligence": "情报", "Targeting": "批量索敌", "MovementAndConflicts": "移动与冲突",
+                     "CombatResolution": "战斗结算", "Projectile": "弹体"}
+
+
+def check_simulation_xml(path):
+    import ai_checks
+    ai_checks.read_report(path, [SIMULATION_TEST.removeprefix("RtsDemo.Tests.")])
+
+
+def simulation_summary(raw):
+    def numbers(record, excluded=()):
+        for key, value in record.items():
+            if key in excluded:
+                continue
+            if key.endswith("Ms") or key in ("Damage", "ShieldDamage"):
+                if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+                    continue
+            elif type(value) is int and value >= 0:
+                continue
+            raise ValueError(f"基础模拟报告数值异常 {key}")
+
+    numbers(raw, ("Map", "StrategicAI", "SeatFactions", "StageAccounting", "Alpha", "Bravo", "Stages"))
+    if (raw["StrategicAI"] is not False or raw["Map"] != "TwinStraits" or raw["Seed"] != 42
+            or raw["SeatFactions"] != SIMULATION_FACTIONS
+            or raw["SpawnUnits"] != 3600 or raw["Samples"] != 600
+            or (raw["FirstTick"], raw["LastTick"]) != (301, 900)
+            or not 3000 <= raw["MinMobile"] <= raw["MaxMobile"] <= 3600 or not raw["PeakProjectiles"] > 0):
+        raise ValueError("基础模拟配置、采样窗口或机动单位负载不符。")
+    for side in ("Alpha", "Bravo"):
+        team = raw[side]
+        numbers(team, ("Sustained",))
+        if (team["Sustained"] is not True or not team["Shots"] > 0 or not team["Damage"] > 0
+                or not 0 <= team["MaxSilentTicks"] < 150 or not 0 <= team["MaxNoDamageTicks"] < 150):
+            raise ValueError(f"{side} 未持续开火并造成实际伤害。")
+    stages = {}
+    for row in raw["Stages"]:
+        numbers(row, ("Name", "Timing"))
+        numbers(row["Timing"])
+        stages[row["Name"]] = row["Timing"]
+    if len(raw["Stages"]) != len(SIMULATION_STAGES) or stages.keys() != SIMULATION_STAGES.keys():
+        raise ValueError("基础模拟阶段不完整。")
+    lines = [f"第 301 至 900 刻，存活机动单位 {raw['MinMobile']} 至 {raw['MaxMobile']}，双向持续交火。",
+             "陆战总计包含其余阶段，战斗结算包含开火前索敌与弹体处理，不能相加。",
+             "批量索敌包括移动前和开火前的批量调用，不含单个射手重新选取目标。"]
+    for name, label in SIMULATION_STAGES.items():
+        timing = stages[name]
+        mean, p95 = timing["MeanMs"], timing["P95Ms"]
+        if timing["Count"] != 600 or mean <= 0:
+            raise ValueError(f"{label}缺少有效计时。")
+        lines.append(f"{label}每刻平均 {mean:.4f} 毫秒，P95 为 {p95:.4f} 毫秒。")
+    return lines
+
+
+def run_simulation(args):
+    from process_tree import run_until
+    minutes = 20 if args.budget_minutes is None else args.budget_minutes
+    if (args.level or args.player or args.archive or args.repeat or args.reuse or args.limit is not None
+            or args.filter != "." or args.seed not in (None, 42) or args.baseline or args.checks or args.report_only
+            or not 7 <= minutes <= 20 or not args.out):
+        raise ValueError("基础模拟只接受种子 42、7 至 20 分钟预算和新目录 --out。")
+    root = (ROOT / "Builds/Benchmarks").resolve()
+    out = args.out.resolve()
+    if root not in out.parents or out.exists():
+        raise ValueError("请在 Builds/Benchmarks 下指定未占用的规格目录。")
+    report = out / "report.json"
+    xml = out / "tests.xml"
+    cmd = [EDITOR, "-batchmode", "-nographics", "-projectPath", str(ROOT), "-runTests",
+           "-testPlatform", "EditMode", "-testFilter", SIMULATION_TEST, "-testResults", str(xml),
+           "-logFile", str(out / "runtime.log")]
+    print(f"无头 Combat，TwinStraits，种子 42，关闭战略 AI。部署 3600，每刻至少存活 3000 名机动单位。\n"
+          f"双方各两席晶格网络和两席融聚母群，席位顺序 {SIMULATION_FACTIONS}。\n"
+          f"预热 300 刻，采样 600 刻，每连续 150 刻双方均须开火并造成实际伤害。\n"
+          f"{'、'.join(SIMULATION_STAGES.values())}。预计至少 7 分钟，预算 {minutes:g} 分钟。\n"
+          f"{subprocess.list2cmdline(cmd)}\n输出 {report}")
+    if args.dry_run or args.list:
+        return 0
+    deadline = min(spec_budget.require("benchmark"), time.time() + minutes * 60)
+    if deadline - time.time() < 418 or (ROOT / "Temp/UnityLockfile").exists() or spec_budget.git("status", "--porcelain"):
+        raise ValueError("剩余时间不足、编辑器占用工程或受测工作树有改动。")
+    meta = dict(profile=args.profile, revision=spec_budget.git("rev-parse", "HEAD"), command=cmd,
+                report=str(report), status="incomplete", deadline=deadline)
+    out.mkdir(parents=True, exist_ok=False)
+    receipt = out / "run.json"
+    receipt.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    try:
+        meta["exit"] = run_until(cmd, deadline - 10, lambda: False, cwd=ROOT,
+                                 env=dict(os.environ, RTS_PHASE2_SIMULATION_OUT=str(report)))
+        if meta["exit"] != 0:
+            raise ValueError("无头测试失败，请查看原始报告与日志。")
+        check_simulation_xml(xml)
+        meta["summary"] = simulation_summary(json.loads(report.read_text(encoding="utf-8-sig")))
+        print(*meta["summary"], sep="\n")
+        meta["status"] = "measured"
+        return 0
+    except Exception as exc:
+        meta.update(status="timeout" if isinstance(exc, TimeoutError) else "failed", error=str(exc))
+        raise
+    finally:
+        receipt.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def main():
     import re
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level", nargs="?", choices=["smoke", "full"])
-    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation", "phase2-memory", "phase2-tank", DUAL))
+    parser.add_argument("--profile", choices=(*MINUTES, "canal-validation", "phase2-memory", "phase2-tank", "phase2-simulation", DUAL))
     parser.add_argument("--player", "-player", type=Path)
     parser.add_argument("--seed", type=int, choices=(17, 42, 73, 123, 2026))
     parser.add_argument("--budget-minutes", type=float)
@@ -993,6 +1225,11 @@ def main():
     parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    if args.profile == "phase2-simulation":
+        try:
+            return run_simulation(args)
+        except (OSError, ValueError, KeyError, TypeError, ET.ParseError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
     if args.profile in ("phase2-memory", "phase2-tank"):
         if args.profile == "phase2-tank":
             import phase2_tank as profile
@@ -1007,7 +1244,7 @@ def main():
             return run_dual(args, parser)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             parser.error(str(exc))
-    if args.player or args.seed == 17:
+    if (args.player and (args.level or args.profile == "canal-validation")) or args.seed == 17:
         parser.error("此配置不接受 --player 或种子 17。")
     if args.profile == "canal-validation":
         import canal_validation

@@ -34,13 +34,8 @@ namespace RtsDemo.Simulation
 
     public static class UnitPlacement
     {
-        // 从静水面量到龙骨。浮渡工程兵和水上建筑没有舰艇吃水。
-        public static float Draft(ushort id) => id switch
-        {
-            114 => .4f, 117 => .6f, 142 => .8f,
-            143 => .7f, 144 => 1, 119 => 1.1f,
-            _ => 0
-        };
+        // 舰艇的通行吃水。潜艇上浮以艇身轴线对齐水面，整艇净空由 DivePlacement 核验。
+        public static float Draft(ushort id) => UnitGeometryCatalog.Draft(id);
 
         public static bool TryPlace(ref MapBlueprintBlob map, in UnitDefinitionBlob def, float2 position, out float elevation)
         {

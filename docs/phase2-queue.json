@@ -763,7 +763,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -783,7 +783,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -803,7 +803,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -821,7 +821,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -840,7 +840,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -859,7 +859,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -878,7 +878,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -898,7 +898,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -917,7 +917,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -937,7 +937,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -955,7 +955,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -974,7 +974,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -992,7 +992,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1011,7 +1011,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1039,7 +1039,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1058,7 +1058,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1077,7 +1077,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1096,7 +1096,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1115,7 +1115,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1135,7 +1135,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1156,7 +1156,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1177,7 +1177,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1201,7 +1201,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1224,7 +1224,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1247,7 +1247,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1270,7 +1270,7 @@
       "condition": "",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1289,7 +1289,7 @@
       "condition": "取得里程碑一或三候选包（单独获准）",
       "authorization": "4-4a",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1307,7 +1307,7 @@
       "condition": "按账单治理，只有可读网格副本占比可观才调整点选",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "阻塞",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1325,7 +1325,7 @@
       "condition": "可在里程碑三至四并行",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1369,10 +1369,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-2",
       "owner": "Astra",
       "status": "待领取",
@@ -1408,7 +1407,7 @@
       "condition": "里程碑一至四汇合，同一最终正式候选包",
       "authorization": "5-3",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "阻塞",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1427,7 +1426,7 @@
       "condition": "`2-10b` 或最终候选包（单独获准）",
       "authorization": "5-4",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -1450,18 +1449,19 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑四完成（单独获准）",
+      "condition": "P0，里程碑四功能已集成，锁定同源独立录屏包（单独获准）",
       "authorization": "5-5",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "影片与摘要"
-      ]
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/Films/local-phase2-5-5/Capture/"
     },
     {
       "id": "5-6a-1",
@@ -1482,18 +1482,19 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P1，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6a-1",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/Benchmarks/local-phase2-5-6a-1/"
     },
     {
       "id": "5-6a-2",
@@ -1514,18 +1515,18 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P1，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6a-2",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "未测",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "reason": "切换机位前要求同一普通会战触发条件，该条件已超时。未开表，保留原额度。"
     },
     {
       "id": "5-6a-3",
@@ -1546,18 +1547,18 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P1，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6a-3",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "未测",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "reason": "切换机位前要求同一普通会战触发条件，该条件已超时。未开表，保留原额度。"
     },
     {
       "id": "5-6a-4",
@@ -1578,18 +1579,18 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P1，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6a-4",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "未测",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "reason": "现有正式包入口不能单选全图俯瞰。未开表，保留原额度。"
     },
     {
       "id": "5-6b-1",
@@ -1610,18 +1611,19 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P1，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6b-1",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/Benchmarks/local-phase2-5-6b-1/"
     },
     {
       "id": "5-6b-2",
@@ -1642,10 +1644,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6b-2",
       "owner": "Astra",
       "status": "待领取",
@@ -1675,10 +1676,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6b-3",
       "owner": "Astra",
       "status": "待领取",
@@ -1707,10 +1707,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6b-4",
       "owner": "Astra",
       "status": "待领取",
@@ -1739,10 +1738,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6b-5",
       "owner": "Astra",
       "status": "待领取",
@@ -1771,14 +1769,13 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "5-6a-1",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包，只复用证据",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包，只复用证据",
       "authorization": "5-6b-6",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "阻塞",
       "reviewer": "review",
       "serialVerification": false,
       "conflicts": [
@@ -1804,10 +1801,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "battle"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6c-1",
       "owner": "Astra",
       "status": "待领取",
@@ -1835,18 +1831,19 @@
         "4-3a",
         "4-3b",
         "4-3c",
-        "4-3d",
-        "4-4b"
+        "4-3d"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包",
+      "condition": "P0，里程碑一至四功能汇合，同一最终正式候选包",
       "authorization": "5-6c-2",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "性能脚本"
-      ]
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/AI-checks/20261225-005509-557069-allies/"
     },
     {
       "id": "5-6c-3",
@@ -1867,10 +1864,9 @@
         "4-3b",
         "4-3c",
         "4-3d",
-        "4-4b",
         "visual"
       ],
-      "condition": "里程碑一至四汇合，同一最终正式候选包，人工终审",
+      "condition": "暂缓，里程碑一至四功能汇合，同一最终正式候选包，人工终审",
       "authorization": "5-6c-3",
       "owner": "human",
       "status": "待领取",
@@ -1890,7 +1886,7 @@
       "condition": "各项已结案或有明确阻塞记录，仅汇总现有证据，未测和失败不得计为通过",
       "authorization": "普通",
       "owner": "review",
-      "status": "待领取",
+      "status": "失败",
       "evidenceFrom": [
         "5-2",
         "5-3",
@@ -2038,7 +2034,7 @@
       "condition": "仅补缺口，不启动专项",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -2055,7 +2051,7 @@
       "condition": "仅补缺口，不启动专项",
       "authorization": "普通",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -2181,18 +2177,37 @@
       "evidence": "Builds/VisualChecks/local-phase2-v-4-followup-20261224/run.json"
     },
     {
-      "id": "V-5",
-      "group": "V-5",
-      "title": "真实水深与动态海浪水体",
+      "id": "visual-water",
+      "group": "tools",
+      "title": "交火运河水体与舰姿受管取景入口",
       "needs": [
         "visual",
         "3-2a",
         "3-2b"
       ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": ["场景取景"]
+    },
+    {"id": "water-selection", "candidate": "b7dfc5259913e10000c433a3f3b6ef00f90e001e", "group": "tools", "title": "己方水下选中轮廓修正", "needs": ["visual-water","3-2a"], "condition": "仅总协调指定五张复核", "authorization": "普通", "owner": "Astra", "status": "通过", "reviewer": "review", "serialVerification": true, "conflicts": ["观战表现"]},
+    {
+      "id": "V-5", "followup": "followup-20261224",
+      "group": "V-5",
+      "title": "真实水深与动态海浪水体",
+      "needs": [
+        "visual",
+        "3-2a",
+        "3-2b",
+        "visual-water"
+      ],
       "condition": "",
       "authorization": "V-5",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "失败",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -2200,9 +2215,9 @@
       ]
     },
     {
-      "id": "V-6",
-      "group": "V-6",
-      "title": "战斗弹体、粒子、痕迹与毁灭沉船",
+      "id": "visual-combat",
+      "group": "tools",
+      "title": "交火运河战斗表现受管取景入口",
       "needs": [
         "visual",
         "3-3b",
@@ -2212,15 +2227,149 @@
         "3-6a",
         "3-6b"
       ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": ["场景取景"]
+    },
+    {"id": "wreck-shader", "candidate": "a88e6c02feeb194bf77a47ab868eb92441d759bd", "group": "tools", "title": "交火运河残骸着色器头文件修正", "needs": ["visual-combat"], "condition": "仅总协调指定四张复核", "authorization": "普通", "owner": "Astra", "status": "通过", "reviewer": "review", "serialVerification": true, "conflicts": ["观战表现"]},
+    {
+      "id": "grass-clusters",
+      "group": "tools",
+      "title": "交火运河自然草簇与留白",
+      "needs": [
+        "3-5b",
+        "V-6"
+      ],
+      "condition": "设计者追加美术指导，仅样板图",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "matte-wrecks",
+      "group": "tools",
+      "title": "落定残骸的中性灰黑哑光材质",
+      "needs": [
+        "3-6b",
+        "V-6"
+      ],
+      "condition": "设计者追加美术指导，保留毁灭演出",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "visual-art-list",
+      "group": "tools",
+      "title": "复用战斗机位的美术对照清单",
+      "needs": [
+        "visual-combat",
+        "V-6"
+      ],
+      "condition": "仅复用旧入口，不重开原表",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "art-canal",
+      "group": "tools",
+      "title": "自然草簇和灰黑残骸同机位对照",
+      "needs": [
+        "grass-clusters",
+        "matte-wrecks",
+        "visual-art-list"
+      ],
+      "condition": "设计者追加美术对照，仅沿用战斗取景九张",
+      "authorization": "art-canal",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {"id": "palette-build", "group": "tools", "title": "地形与曳光通过调色板构建检查", "needs": ["3-9"], "condition": "保持原值，不重建正式包", "authorization": "普通", "owner": "Astra", "status": "通过", "reviewer": "review", "serialVerification": true, "conflicts": ["观战表现"]},
+    {"id": "hud-height-start", "group": "tools", "title": "首次重绘时跳过空高度图层", "needs": ["3-9"], "condition": "正式包首次绘制时相机未就绪，只查空图层", "authorization": "普通", "owner": "Astra", "status": "通过", "reviewer": "review", "serialVerification": true, "conflicts": ["观战表现"]},
+    {
+      "id": "isolate-translucent-outline",
+      "group": "tools",
+      "title": "隔离抖动透明主体的选中亮壳",
+      "needs": [
+        "water-selection",
+        "3-9"
+      ],
+      "condition": "总协调指定仅禁用失败表现，不复查目视检查 V-5",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "观战表现"
+      ]
+    },
+    {
+      "id": "V-6", "followup": "followup-20261224",
+      "group": "V-6",
+      "title": "战斗弹体、粒子、痕迹与毁灭沉船",
+      "needs": [
+        "visual",
+        "3-3b",
+        "3-4",
+        "3-5a",
+        "3-5b",
+        "3-6a",
+        "3-6b",
+        "visual-combat"
+      ],
       "condition": "",
       "authorization": "V-6",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
         "场景取景"
       ]
+    },
+    {
+      "id": "visual-production",
+      "group": "tools",
+      "title": "全息施工和获权生产预览受管取景入口",
+      "needs": [
+        "visual",
+        "3-7",
+        "3-8a",
+        "3-8b"
+      ],
+      "condition": "仅补缺口，不启动专项",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": ["场景取景"]
     },
     {
       "id": "V-7",
@@ -2230,12 +2379,13 @@
         "visual",
         "3-7",
         "3-8a",
-        "3-8b"
+        "3-8b",
+        "visual-production"
       ],
       "condition": "",
       "authorization": "V-7",
       "owner": "Astra",
-      "status": "待领取",
+      "status": "通过",
       "reviewer": "review",
       "serialVerification": true,
       "conflicts": [
@@ -2674,6 +2824,76 @@
       ],
       "candidate": "6161008a83379eba3ad109b9015eff3c9b98b5b4",
       "evidence": "Builds/AI-checks/20261224-123637-800013-focus/focus.xml"
+    },
+    {
+      "id": "hij-gates",
+      "group": "tools",
+      "title": "候选集成前置核对",
+      "needs": ["1-9"],
+      "condition": "按设计者 H、I、J 仅整理队列和候选使用顺序",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": ["任务队列"]
+    },
+    {
+      "id": "p0-windows",
+      "group": "P0",
+      "title": "正式 Windows 包启动与单局自然结算",
+      "needs": [
+        "hij-gates"
+      ],
+      "condition": "设计者 H、I、J 及总协调单独批准，受管 build 15 分钟、duel 12 分钟各一次，单局内限 10 分钟。",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "受管验收"
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/Benchmarks/local-phase2-p0-windows/"
+    },
+    {
+      "id": "p0-gameplay",
+      "group": "P0",
+      "title": "核心交火与战争迷雾首轮核验",
+      "needs": [
+        "hij-gates"
+      ],
+      "condition": "锁定版仅三项受管短测一次，保留两项失败。",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "失败",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "受管验收"
+      ],
+      "candidate": "6806b59d764fea15a8d2764fbcf089b9e47beb4e",
+      "evidence": "Builds/AI-checks/20261225-003524-504831-focus/focus.xml"
+    },
+    {
+      "id": "p0-fixtures",
+      "group": "P0",
+      "title": "两项失败反例的隔离夹具复验",
+      "needs": [
+        "hij-gates"
+      ],
+      "condition": "总协调单独批准，仅修改两份测试夹具并复验原失败两例一次，不并入锁定版。",
+      "authorization": "普通",
+      "owner": "Astra",
+      "status": "通过",
+      "reviewer": "review",
+      "serialVerification": true,
+      "conflicts": [
+        "受管验收"
+      ],
+      "candidate": "e18e4bf6ffd2e6b648840db6d8f232ccfd72a66b",
+      "evidence": "../m5-p0-fixtures/Builds/AI-checks/20261225-005040-804535-focus/focus.xml"
     }
   ],
   "milestone4": [

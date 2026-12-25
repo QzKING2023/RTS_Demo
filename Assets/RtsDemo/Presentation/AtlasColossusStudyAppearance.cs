@@ -458,6 +458,14 @@ namespace RtsDemo.Presentation
             ResetLanding();
             ReleaseBelts();
         }
+        internal bool HasDynamicMeshes => belts != null || suspension != null;
+
+        internal void ResetLights()
+        {
+            lastLights = null;
+            lightsIdle = false;
+        }
+
         void OnDestroy()
         {
             suspension?.Release();

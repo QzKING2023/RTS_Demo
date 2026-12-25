@@ -11,7 +11,7 @@ namespace RtsDemo.Tests
 {
     public sealed class AtlasStrategicWeaponsTests
     {
-        static CombatTestWorld Scenario(ushort[] friendly, ushort[] enemy, bool allies = false)
+        static CombatTestWorld Scenario(ushort[] friendly, ushort[] enemy, bool allies = false, bool continuous = false)
         {
             var seats = allies
                 ? new[] { CombatTestWorld.Funded(0, 3, 3, friendly), CombatTestWorld.Funded(1, 3, 9, 175),
@@ -26,7 +26,7 @@ namespace RtsDemo.Tests
             for (int i = 0; i < cells.Length; i++)
                 cells[i] = new MapCell(i / 48 < 12 ? ElevationTier.Plains : ElevationTier.Seabed);
             var map = new MapBlueprint(new int2(48, 24), 4, MapElevations.Default, MapSymmetry.MirrorX,
-                cells, System.Array.Empty<int2>());
+                cells, System.Array.Empty<int2>(), bakeCliffs: continuous);
             var w = new CombatTestWorld(map, new MatchSetup { Seats = seats }, unit =>
             {
                 if (unit.UnitId != 120) unit.Combat.MoveSpeed = 0;
@@ -71,6 +71,38 @@ namespace RtsDemo.Tests
             seat.MassStalled = massStall;
             seat.EnergyStalled = energyStall;
             economy[0] = seat;
+        }
+
+        [Test]
+        public void BothSilosLaunchAtImportedPortsOnlyOnContinuousTerrain()
+        {
+            foreach (bool continuous in new[] { true, false })
+            {
+                using var w = Scenario(new ushort[] { 175, 162, 163 }, new ushort[] { 175 }, continuous: continuous);
+                for (int i = 1; i <= 2; i++)
+                {
+                    w.Place(w.Units[i], 18, 10 + i * 12);
+                    Set(w, i, new AtlasMissileSiloState { LoadedMissiles = 1 });
+                    Command(w, i, LaunchMissile, w.Pose(i).Position + new float2(120, 0));
+                }
+                w.StepEconomy();
+                var shots = Shots(w);
+                Assert.AreEqual(2, shots.Length);
+                foreach (var shot in shots)
+                {
+                    int i = shot.SourceId == Id(w, 1) ? 1 : 2;
+                    Assert.AreEqual(Id(w, i), shot.SourceId);
+                    var pose = w.Pose(i);
+                    ushort id = Read<UnitIdentity>(w, i).UnitId;
+                    Assert.IsTrue(w.Catalog.TryGetById(id, out var def));
+                    var expected = continuous ? pose.BottomY(def.Space) + UnitGeometryCatalog.StrategicPort(id).y
+                        : pose.TopY(def.Space) + .1f;
+                    Assert.AreEqual(expected, shot.Origin.y, .00003f);
+                    Assert.AreEqual(pose.Position, shot.Origin.xz);
+                    Assert.AreEqual(i == 1 ? 6 : 12, shot.AimDuration);
+                    Assert.Less(math.distance(shot.PositionAt(shot.AimDuration).xz, shot.AimPosition), .001f);
+                }
+            }
         }
 
         [Test]
@@ -219,6 +251,7 @@ namespace RtsDemo.Tests
             w.Place(w.Units[9], 102, 22);
             Set(w, 6, new EnergyConsumer { Paused = true });
             float hp = Hp(w, 9), shield = Read<EnergyShield>(w, 7).Current;
+            w.Manager.AddBuffer<CombatSample>(w.Match);
             Incoming(w, 3, StrategicMissileTier.Strategic, 102);
             Incoming(w, 2, StrategicMissileTier.None, 102);
             Incoming(w, 1, StrategicMissileTier.Tactical, 102, vertical: -600);
@@ -231,6 +264,15 @@ namespace RtsDemo.Tests
             Assert.That(end.Impact, Is.EqualTo(ProjectileImpact.AntiMissile));
             Assert.That(end.Target, Is.EqualTo(Id(w, 4)));
             Assert.That(end.Shot, Is.EqualTo(1));
+            int interceptions = 0;
+            foreach (var sample in w.Manager.GetBuffer<CombatSample>(w.Match, true))
+            {
+                if (sample.Round.ShotId != 1) continue;
+                interceptions++;
+                Assert.That(sample.Collision, Is.EqualTo(ProjectileImpact.AntiMissile));
+                Assert.That(sample.Point, Is.EqualTo(end.Point));
+            }
+            Assert.That(interceptions, Is.EqualTo(1));
             Assert.That(Read<AtlasStrategicApertureState>(w, 4).LastInterceptTick, Is.EqualTo(w.State.Tick));
             Set(w, 4, new EnergyConsumer { Paused = true });
             Set(w, 6, new EnergyConsumer());

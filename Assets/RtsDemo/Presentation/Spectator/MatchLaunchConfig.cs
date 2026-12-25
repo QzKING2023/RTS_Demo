@@ -19,8 +19,17 @@ namespace RtsDemo.Presentation
     public readonly struct MapPresetSpec
     {
         internal static AtlasReleaseStamp ReleaseFor(MapPreset preset, bool continuous) =>
-            preset == MapPreset.CrossfireCanal && continuous
-                ? AtlasFormalRelease.ContinuousCanal : AtlasFormalRelease.Current;
+            !continuous ? AtlasFormalRelease.Current : preset switch
+            {
+                MapPreset.CrossfireCanal => AtlasFormalRelease.ContinuousCanal,
+                MapPreset.CanisFjord => AtlasFormalRelease.ContinuousFjord,
+                MapPreset.IsisCaldera => AtlasFormalRelease.ContinuousIsis,
+                MapPreset.SetonsIsthmus => AtlasFormalRelease.ContinuousSetons,
+                _ => AtlasFormalRelease.Current
+            };
+
+        internal static bool UsesCompetitiveEnvironment(MapPreset? preset) =>
+            preset is MapPreset.CrossfireCanal or MapPreset.CanisFjord or MapPreset.IsisCaldera or MapPreset.SetonsIsthmus;
 
         public readonly int2 Size;
         public readonly MapSymmetry Symmetry;

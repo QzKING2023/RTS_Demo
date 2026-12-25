@@ -21,6 +21,40 @@ namespace RtsDemo.Tests
             });
 
         [Test]
+        public void ConstructionOutputOnlyIncludesPaidEngineersWithinRangeThisTick()
+        {
+            using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 1, 3, 175, 106, 168),
+                CombatTestWorld.Funded(4, 14, 3) });
+            w.Manager.AddBuffer<ConstructionOutput>(w.Match);
+            w.Place(w.Units[1], 16, 16);
+            w.Place(w.Units[2], 32, 16);
+            Build(w, 1, 170, new float2(24, 16));
+            Assign(w, 1, 1);
+            Assign(w, 2, 1);
+            w.StepEconomy();
+            var output = w.Manager.GetBuffer<ConstructionOutput>(w.Match);
+            Assert.That(output.Length, Is.EqualTo(2));
+            Assert.That(output[0].Power + output[1].Power, Is.EqualTo(4).Within(.00001));
+            Assert.That(output[0].SiteId, Is.EqualTo(w.Orders[0].SiteId));
+            Assert.That(output[0].Tick, Is.EqualTo(w.State.Tick));
+
+            w.Place(w.Units[2], 32.01f, 16);
+            w.StepEconomy();
+            output = w.Manager.GetBuffer<ConstructionOutput>(w.Match);
+            Assert.That(output.Length, Is.EqualTo(1));
+            Assert.That(output[0].EngineerId, Is.EqualTo(w.Manager.GetComponentData<SimId>(w.Units[1]).Value));
+            Assert.That(output[0].Power, Is.EqualTo(1).Within(.00001));
+            float progress = w.Orders[0].Progress;
+            w.Orders.ElementAt(0).Status = WorkStatus.Paused;
+            w.StepEconomy();
+            Assert.That(w.Manager.GetBuffer<ConstructionOutput>(w.Match).Length, Is.Zero);
+            Assert.That(w.Orders[0].Progress, Is.EqualTo(progress));
+            w.Orders.ElementAt(0).Status = WorkStatus.Canceled;
+            w.StepEconomy();
+            Assert.That(w.Manager.GetBuffer<ConstructionOutput>(w.Match).Length, Is.Zero);
+        }
+
+        [Test]
         public void PaidSiteKeepsDamageWhenTheSeniorEngineerDiesAndCancellationReleasesItsGround()
         {
             using var w = new CombatTestWorld(new[] { CombatTestWorld.Funded(0, 1, 3, 175, 106, 168),

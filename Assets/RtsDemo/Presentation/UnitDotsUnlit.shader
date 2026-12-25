@@ -77,6 +77,13 @@ Shader "RtsDemo/UnitDotsUnlit"
                 output.positionCS = TransformObjectToHClip(position);
                 half3 active = lerp(input.color.rgb, seat.rgb, input.uv.x);
                 output.color = half4(lerp(active,seat.rgb,saturate(visual.y)),input.color.a * visual.x);
+                // 通用艇体自带深色边线。只提亮边线，保留模型淡出，负 y 的图标另用 zw。
+                if (visual.y >= 0 && visual.w > .5)
+                {
+                    half ink = 1 - smoothstep(.08, .16, max(input.color.r, max(input.color.g, input.color.b)));
+                    output.color.rgb = lerp(output.color.rgb, seat.rgb, .55 * ink);
+                    output.color.a *= 1 + .35 * ink * (1 - visual.x);
+                }
                 return output;
             }
 

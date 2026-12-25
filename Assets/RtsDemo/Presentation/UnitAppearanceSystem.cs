@@ -48,6 +48,7 @@ namespace RtsDemo.Presentation
                 samples.ValueRW.Sight = new ObserverSight(state.Tick, team, teams, intel.ValueRO);
             }
             World.GetExistingSystemManaged<UnitAppearanceSystem>()?.Observe(match, team);
+            World.GetExistingSystemManaged<ProjectileVisualSystem>()?.ObserveCombat(match, state.Tick, team);
             Observed?.Invoke();
         }
     }
@@ -61,9 +62,20 @@ namespace RtsDemo.Presentation
     public partial class UnitAppearanceSystem : SystemBase
     {
         public bool UseObserverSnapshot { get; set; } = true;
+        internal CanalConstruction Construction { get; set; }
         internal bool Moonlit { get; set; }
+        internal BattlefieldRenderer Battlefield { get; set; }
         public bool InstanceMidrangeTanks { get; set; } = true;
-        private Unity.Rendering.RenderMeshArray? tankMeshes;
+        private readonly Dictionary<ushort, ArmyBatch> armyBatches = new();
+        private readonly Dictionary<AtlasStructureAppearance, ArmyBatch> structureBatches = new();
+        private readonly ArmyModelPool armyPool = new();
+
+        internal static float OutlineWidth(float width, float alpha, bool highlight)
+        {
+            if (!highlight) return width;
+            // 抖动透明的主体不能遮住完整亮壳。普通线宽最大 1.45，加深后仍低于 2.5 的亮壳标记。
+            return alpha == 1f ? 2.5f : width + .85f;
+        }
 
         private sealed class Binding
         {
@@ -73,16 +85,20 @@ namespace RtsDemo.Presentation
             public float MoveSpeed;
             public int SettleTicks;
             public UnitAppearance Prefab, Instance;
-            public TankInstances Tank;
+            public ArmyBatch Batch;
+            public ArmyModelPool Pool;
+            public TankInstances Parts;
             public AtlasBuildingStudy Structure;
             private UnitPose last;
             private UnitMotion motion, previous;
             private uint nextFire, deathTick;
+            private CanalDestruction destruction;
+            private bool capturedWreck;
             private uint observedLaunchTick, observedTransferTick;
             private uint observedStrategicLaunchTick, observedStrategicInterceptTick;
             private float bayPhase, carrierArmPhase;
             private AtlasAircraftStudyAppearance deckAircraft;
-            private ushort deckAircraftId;
+            private AtlasAircraftStudyAppearance deckPrefab;
             private float health;
             private bool known;
             private int historyTeams;
@@ -91,11 +107,11 @@ namespace RtsDemo.Presentation
 
             public AtlasAircraftStudyAppearance EnsureDeckAircraft(AtlasAircraftStudyAppearance prefab)
             {
-                if (deckAircraft != null && deckAircraftId == prefab.UnitId) return deckAircraft;
+                if (deckAircraft != null && deckPrefab == prefab) return deckAircraft;
                 HideDeckAircraft();
                 using var spawn = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
-                deckAircraft = Object.Instantiate(prefab);
-                deckAircraftId = prefab.UnitId;
+                deckAircraft = (AtlasAircraftStudyAppearance)Pool.Rent(prefab);
+                deckPrefab = prefab;
                 return deckAircraft;
             }
 
@@ -103,21 +119,20 @@ namespace RtsDemo.Presentation
             {
                 if (deckAircraft == null) return;
                 using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
-                deckAircraft.gameObject.SetActive(false);
-                if (Application.isPlaying) Object.Destroy(deckAircraft.gameObject);
-                else Object.DestroyImmediate(deckAircraft.gameObject);
+                Pool.Return(deckPrefab, deckAircraft);
                 deckAircraft = null;
-                deckAircraftId = 0;
+                deckPrefab = null;
             }
 
-            public UnitAppearance EnsureModel(in UnitIdentity identity, in AtlasBuilding building)
+            public UnitAppearance EnsureModel(in UnitIdentity identity, in AtlasBuilding building,
+                Dictionary<AtlasStructureAppearance, ArmyBatch> structures)
             {
                 if (Prefab is not AtlasStructureAppearance source)
                 {
                     if (Instance == null)
                     {
                         using var spawn = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
-                        Instance = Object.Instantiate(Prefab);
+                        Instance = Pool != null ? Pool.Rent(Prefab) : Object.Instantiate(Prefab);
                     }
                     return Instance;
                 }
@@ -135,13 +150,30 @@ namespace RtsDemo.Presentation
                     Structure.Tier == (int)identity.Tier) return Instance;
                 Hide();
                 using var create = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
-                Structure = new AtlasBuildingStudy(identity.UnitId, (int)identity.Tier, FactoryModuleKind.Land,
-                    form, site, source);
+                Structure = Pool.RentStructure(source, (int)identity.Tier, form, site);
+                // 物质储仓和能量储仓按等级更换整套预制体。额外挂件、浮台和飞行形态保留原装配。
+                var actual = Structure.Prefab;
+                ArmyBatch next = null;
+                if (site != AtlasBuildingStudy.Site.Flight && Structure.PartCount == actual.Details.Length &&
+                    !structures.TryGetValue(actual, out next))
+                {
+                    next = ArmyBatch.RegisterStructure(actual);
+                    structures.Add(actual, next);
+                }
+                if (Batch != next)
+                {
+                    Parts?.Release();
+                    Parts = null;
+                    Batch = next;
+                }
                 return Instance = Structure.Model;
             }
 
-            public void Observe(EntityManager manager, uint tick, int team)
+            public void Observe(EntityManager manager, uint tick, int team, bool capture, bool sameObserver)
             {
+                // 暂停切队时，即使敌方仍目视航母，也须在下一次绘制前撤下甲板机。
+                if (deckAircraft && team >= 0 && (!manager.HasComponent<UnitSeatTeam>(Unit) ||
+                    manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team)) HideDeckAircraft();
                 if (manager.HasComponent<EmbarkedState>(Unit))
                 {
                     Release();
@@ -149,15 +181,22 @@ namespace RtsDemo.Presentation
                 }
                 if (!manager.Exists(Chassis))
                 {
-                    if (!manager.HasComponent<Wreckage>(Unit) ||
-                        (team >= 0 && manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team))
+                    // 交火运河本刻稍后才发布 Death。只把同一观察者已目视的实例留给它裁决，
+                    // 不从失去 TeamIntel 的残骸推断新权限，也不为未看见的阵亡补建模型。
+                    if (!manager.HasComponent<Wreckage>(Unit) || (capture
+                        ? !sameObserver || !known || !Observation.Allows(historyTeams, team)
+                        : team >= 0 && manager.GetComponentData<UnitSeatTeam>(Unit).TeamIndex != team))
                         Release();
                     else if (deathTick == 0 && known) deathTick = tick;
                     return;
                 }
                 int teams = Observation.Teams(manager, Unit);
                 if (known && !Observation.Allows(historyTeams & teams, team)) Release();
-                if (!Observation.Allows(teams, team)) return;
+                if (!Observation.Allows(teams, team))
+                {
+                    if (Instance) Hide();
+                    return;
+                }
                 historyTeams = known ? historyTeams & teams : teams;
                 Sample(manager, tick);
             }
@@ -177,6 +216,8 @@ namespace RtsDemo.Presentation
                     float distance = math.distance(last.Position, pose.Position);
                     motion.Travel += distance;
                     motion.Speed = math.saturate(distance * MatchState.TickRate / math.max(.001f, MoveSpeed));
+                    if (Prefab is AtlasVesselStudyAppearance)
+                        motion.Acceleration = math.clamp(previous.Acceleration * .86f + motion.Speed - previous.Speed, -1, 1);
                     float turn = Mathf.DeltaAngle(math.degrees(last.HeadingRadians), math.degrees(pose.HeadingRadians));
                     motion.Turn = math.clamp(motion.Turn * .72f + turn / 90, -1f, 1f);
                     motion.TurnRadians += math.radians(turn);
@@ -338,6 +379,7 @@ namespace RtsDemo.Presentation
                 float t = samples.Phase(time);
                 frame.Time = math.lerp(previous.Time, motion.Time, t);
                 frame.Speed = math.lerp(previous.Speed, motion.Speed, t);
+                frame.Acceleration = math.lerp(previous.Acceleration, motion.Acceleration, t);
                 frame.Travel = math.lerp(previous.Travel, motion.Travel, t);
                 frame.Turn = math.lerp(previous.Turn, motion.Turn, t);
                 frame.TurnRadians = math.lerp(previous.TurnRadians, motion.TurnRadians, t);
@@ -411,11 +453,27 @@ namespace RtsDemo.Presentation
                 return frame;
             }
 
-            public bool PresentDeath(EntityManager manager, uint tick, bool commonColor)
+            public bool PresentDeath(EntityManager manager, uint tick, bool commonColor, ProjectileVisualSystem canal)
             {
                 HideDeckAircraft();
-                if (Instance == null || deathTick == 0 || tick - deathTick >= 6 || !manager.HasComponent<Wreckage>(Unit))
+                if (Instance == null || deathTick == 0 || !manager.HasComponent<Wreckage>(Unit))
                     return false;
+                if (canal != null)
+                {
+                    if (!canal.TryDeath(Unit, out var death) || death.Tick != deathTick) return false;
+                    // 毁灭演出会改变关节、隐藏模块，普通单位也会重设姿态。必须在第一次改动前取样。
+                    if (!capturedWreck)
+                    {
+                        canal.CaptureWreck(Instance, Prefab, death);
+                        capturedWreck = true;
+                    }
+                    if (CanalDestruction.Staged(death.UnitType) || Instance is AtlasVesselStudyAppearance)
+                    {
+                        destruction ??= new CanalDestruction(Instance, death, canal.SinkingHeight(Instance, death));
+                        return destruction.Draw(Instance, tick - death.Tick + canal.CombatPhase);
+                    }
+                }
+                if (tick - deathTick >= CanalDestruction.Brief) return false;
                 var pose = manager.GetComponentData<UnitPose>(Unit);
                 byte seat = manager.GetComponentData<UnitSeatTeam>(Unit).SeatIndex;
                 Instance.SetCasting(false);
@@ -428,7 +486,7 @@ namespace RtsDemo.Presentation
                 motion.Time = tick / (float)MatchState.TickRate;
                 motion.Speed = motion.Fire = motion.Hit = 0;
                 motion.Additional.Clear();
-                motion.Death = (tick - deathTick + 1) / 6f;
+                motion.Death = (tick - deathTick + 1) / (float)CanalDestruction.Brief;
                 Instance.Pose(motion);
                 return true;
             }
@@ -448,18 +506,23 @@ namespace RtsDemo.Presentation
                 motion = previous = default;
                 deathTick = 0;
                 Hide();
+                destruction = null;
+                capturedWreck = false;
             }
 
             public void Hide()
             {
-                Tank?.Hide();
+                Parts?.Hide();
                 HideDeckAircraft();
                 if (Instance == null) return;
                 using var destroy = StageDiagnostics.Measure(Stage.AppearanceSpawnDestroy);
                 // Destroy is deferred. Suppress the whole hierarchy, including shadows, now.
-                Instance.gameObject.SetActive(false);
-                if (Application.isPlaying) Object.Destroy(Instance.gameObject);
-                else Object.DestroyImmediate(Instance.gameObject);
+                if (Pool != null && destruction == null) Pool.Return(Prefab, Instance, Structure);
+                else
+                {
+                    Instance.gameObject.SetActive(false);
+                    ArmyModelPool.Destroy(Instance);
+                }
                 Instance = null;
                 Structure = null;
             }
@@ -468,14 +531,25 @@ namespace RtsDemo.Presentation
         private readonly Dictionary<ushort, UnitAppearance> definitions = new();
         private readonly List<Binding> bindings = new();
         private readonly List<(byte Seat, Bounds Body)> departures = new();
-        private readonly List<(byte Seat, AtlasStructureAppearance Model)> structures = new();
+        private readonly List<(Binding Binding, AtlasStructureAppearance Model, bool Batch,
+            float4 Color, float4 Visual, float Boost, bool Cast)> structures = new();
 
         public void Bind(IEnumerable<UnitAppearance> appearances)
         {
             Clear();
             foreach (var prefab in appearances)
-                if (prefab != null && !definitions.TryAdd(prefab.UnitId, prefab))
+            {
+                if (!prefab) continue;
+                if (!definitions.TryAdd(prefab.UnitId, prefab))
                     throw new ArgumentException($"Duplicate appearance for Unit ID {prefab.UnitId}.");
+                var batch = prefab switch
+                {
+                    AtlasVesselStudyAppearance vessel => ArmyBatch.RegisterVessel(vessel),
+                    AtlasAircraftStudyAppearance plane => ArmyBatch.RegisterAircraft(plane),
+                    _ => ArmyBatch.Register(prefab)
+                };
+                if (batch != null) armyBatches.Add(prefab.UnitId, batch);
+            }
         }
 
         internal UnitAppearance Find(ushort id) => definitions.GetValueOrDefault(id);
@@ -488,8 +562,12 @@ namespace RtsDemo.Presentation
 
         internal void Track(Entity unit, Entity chassis, UnitAppearance prefab, in UnitDefinitionBlob definition)
         {
+            armyBatches.TryGetValue(prefab.UnitId, out var batch);
             var binding = new Binding
             {
+                Batch = batch,
+                Pool = batch != null || prefab is AtlasColossusStudyAppearance or AtlasStructureAppearance
+                    or AtlasVesselStudyAppearance or AtlasAircraftStudyAppearance ? armyPool : null,
                 Unit = unit, Chassis = chassis, Prefab = prefab, MoveSpeed = definition.Combat.MoveSpeed,
                 Seat = EntityManager.GetComponentData<UnitSeatTeam>(unit).SeatIndex,
                 SettleTicks = definition.Weapon.SettleTicks
@@ -514,10 +592,13 @@ namespace RtsDemo.Presentation
 
         private Dictionary<uint, ShotView> allowed = new(), current = new();
         private uint observedTick;
+        private int combatTeam = -2;
         private readonly List<(Projectile Round, bool Model)> teamTracers = new();
         // 暗处命中会移除真实弹体，却不能改变本队曳光的首帧和寿命。
         private readonly Dictionary<uint, uint> tracerFirstVisible = new();
         internal IReadOnlyList<(Projectile Round, bool Model)> TeamTracers => teamTracers;
+
+        internal Entity ShotSource(uint id) => sources.TryGetValue(id, out var entry) ? entry.Unit : Entity.Null;
 
         internal bool CanShowShot(uint id) => allowed.ContainsKey(id);
 
@@ -572,15 +653,26 @@ namespace RtsDemo.Presentation
 
         internal void Observe(Entity match, int team)
         {
+            // 暂停中也可连续切队，下一次绘制前先撤销上个视角的订单与投影。
+            Construction?.Production.Clear();
             uint tick = EntityManager.GetComponentData<MatchState>(match).Tick;
-            foreach (var binding in bindings) binding.Observe(EntityManager, tick, team);
+            bool capture = EntityManager.HasBuffer<CombatSample>(match);
+            foreach (var binding in bindings) binding.Observe(EntityManager, tick, team, capture, combatTeam == team);
 
             // Admit effects only at launch, then require uninterrupted authorization.
             // In particular a visible impact point cannot reveal a hidden source.
             var rounds = EntityManager.GetBuffer<Projectile>(match, true);
             var beams = EntityManager.GetBuffer<LaserLance>(match, true);
             current.Clear();
-            if (rounds.Length > 0 || beams.Length > 0)
+            var samples = capture ? EntityManager.GetBuffer<CombatSample>(match, true) : default;
+            if (capture && combatTeam != team)
+            {
+                allowed.Clear();
+                teamTracers.Clear();
+                tracerFirstVisible.Clear();
+                combatTeam = team;
+            }
+            if (rounds.Length > 0 || beams.Length > 0 || capture && samples.Length > 0)
             {
                 sources.Clear();
                 foreach (var (id, owner, intel, entity) in SystemAPI.Query<RefRO<SimId>, RefRO<UnitSeatTeam>, RefRO<TeamIntel>>().WithNone<EmbarkedState>().WithEntityAccess())
@@ -598,10 +690,18 @@ namespace RtsDemo.Presentation
                     }
                 }
             }
-            foreach (var shot in rounds)
+            // 本刻已经移除的弹也要留下发射许可。本队仍只使用发射时可推算的曳光。
+            if (capture)
             {
-                if (shot.LaunchTick == tick && observedTick != tick)
-                    RememberTeamTracer(shot);
+                foreach (var sample in samples)
+                    if (sample.Tick == tick && !sample.Death && !sample.Beam) ObserveRound(sample.Round);
+            }
+            else foreach (var shot in rounds) ObserveRound(shot);
+
+            void ObserveRound(Projectile shot)
+            {
+                if (shot.LaunchTick == tick && observedTick != tick && (!capture || shot.Team == team))
+                    RememberTeamTracer(shot, capture);
                 Admit(shot.ShotId, shot.LaunchTick, shot.SourceId, (1 << shot.Team) | Teams(shot.SourceId));
             }
             foreach (var shot in beams)
@@ -624,7 +724,7 @@ namespace RtsDemo.Presentation
 
         // Use only information available to the firing team at launch. Even an optical
         // target can disappear in flight, so a hidden impact must not end this trace.
-        private void RememberTeamTracer(in Projectile shot)
+        private void RememberTeamTracer(in Projectile shot, bool capture)
         {
             float3 velocity;
             float duration;
@@ -657,7 +757,10 @@ namespace RtsDemo.Presentation
                 ShotId = shot.ShotId,
                 Team = shot.Team, SourceSeat = shot.SourceSeat, SourceId = shot.SourceId, LaunchTick = shot.LaunchTick,
                 MountIndex = shot.MountIndex, LaunchHeight = shot.LaunchHeight, DropSeconds = shot.DropSeconds,
-                Origin = shot.Origin, Velocity = velocity, Gravity = shot.Gravity, Lifetime = duration
+                Origin = shot.Origin, Velocity = velocity, Gravity = shot.Gravity, Lifetime = duration,
+                StrategicTier = shot.StrategicTier,
+                // 交火运河只用己方发射时已知的武器参数区分次要曳光。
+                Damage = capture ? shot.Damage : 0, SplashRadius = capture ? shot.SplashRadius : 0
             }, emitters.ContainsKey(shot.SourceId)));
         }
 
@@ -673,9 +776,24 @@ namespace RtsDemo.Presentation
             // No further Tick will retire a destruction pose after the last assassination.
             bool playDeaths = match != Entity.Null && !EntityManager.GetComponentData<MatchState>(match).Finished &&
                 (!SystemAPI.TryGetSingleton<StrategicZoomSingleton>(out var zoom) || zoom.World25DAlpha > .001f);
+            ProjectileVisualSystem canal = null;
+            if (match != Entity.Null && EntityManager.HasBuffer<CombatSample>(match))
+            {
+                canal = World.GetExistingSystemManaged<ProjectileVisualSystem>();
+                if (canal == null || !hasObserver || !canal.PrepareDeaths(match, observedTick, intel.TeamIndex))
+                {
+                    playDeaths = false;
+                    canal = null;
+                }
+            }
             SystemAPI.TryGetSingleton<MapBlueprintSingleton>(out var map);
+            bool waves = Battlefield != null && Battlefield.WavesEnabled && map.Blueprint.IsCreated &&
+                map.Blueprint.Value.HeightField.IsCreated && map.Blueprint.Value.HeightField.HasCompetitiveEnvironment;
+            float waveTime = (float)(observedTick / (double)MatchState.TickRate);
             SystemAPI.TryGetSingleton<UnitCatalogSingleton>(out var catalog);
             SystemAPI.TryGetSingleton<SpectatorDisplay>(out var display);
+            Construction?.Begin(EntityManager, hasObserver ? match : Entity.Null, intel.TeamIndex, observedTick);
+            armyPool.Expire(UnityEngine.Time.realtimeSinceStartupAsDouble);
             departures.Clear();
             structures.Clear();
             // Consume only the pose, visibility and palette already authorized for this view.
@@ -685,10 +803,11 @@ namespace RtsDemo.Presentation
                 var chassis = binding.Chassis;
                 if (!EntityManager.Exists(chassis))
                 {
-                    binding.Tank?.Release();
-                    binding.Tank = null;
-                    if (binding.Instance is LinebackerAppearance retiring) retiring.SetInstanced(false);
-                    if (playDeaths && binding.PresentDeath(EntityManager, observedTick, display.CommonColor)) continue;
+                    binding.Parts?.Release();
+                    binding.Parts = null;
+                    if (binding.Instance) binding.Instance.SetInstanced(false);
+                    if (playDeaths && binding.PresentDeath(EntityManager, observedTick, display.CommonColor, canal)) continue;
+                    canal?.RetireDeath(binding.Unit);
                     binding.Release();
                     emitters.Remove(binding.Source);
                     bindings[i] = bindings[^1];
@@ -714,33 +833,51 @@ namespace RtsDemo.Presentation
                 var identity = EntityManager.GetComponentData<UnitIdentity>(binding.Unit);
                 var building = EntityManager.HasComponent<AtlasBuilding>(binding.Unit)
                     ? EntityManager.GetComponentData<AtlasBuilding>(binding.Unit) : default;
-                var model = binding.EnsureModel(identity, building);
                 bool identified = hasObserver && samples.Sight.At(observedTick, intel.TeamIndex) == ObserverContact.Identified;
-                bool cast = identified && samples.CastShadow;
-                bool batch = InstanceMidrangeTanks && identified && samples.Detail == UnitDetail.Lod1 &&
-                    model is LinebackerAppearance && identity.UnitId == 111 && model.HasDetails;
-                if (batch && binding.Tank == null)
+                if (Construction != null && building.IsSite && !identified)
                 {
-                    // 最后一辆车释放后，缓存的结构体仍在，材质和网格共用的宿主却可能已销毁。
-                    // 读取引用会复制数组，只在新建实例时检查。
-                    if (!tankMeshes.HasValue || tankMeshes.Value.MaterialReferences == null)
-                        tankMeshes = TankInstances.CreateMeshes((LinebackerAppearance)binding.Prefab);
-                    binding.Tank = new TankInstances(EntityManager, tankMeshes.Value, model.Details.Length);
+                    binding.Hide();
+                    continue;
                 }
-                if (model is LinebackerAppearance tank) tank.SetInstanced(batch);
-                if (!batch) binding.Tank?.Hide();
-                model.SetCasting(!batch && cast);
+                var model = binding.EnsureModel(identity, building, structureBatches);
+                bool cast = identified && samples.CastShadow;
+                bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
+                bool eligible = InstanceMidrangeTanks && binding.Batch != null && identified &&
+                    identity.Faction == Faction.Atlas && identity.UnitId == model.UnitId &&
+                    !building.IsSite && !leaving && samples.Detail == UnitDetail.Lod1;
+                bool structureBatch = eligible && identity.IsStructure && building.IsDeployed && model is AtlasStructureAppearance;
+                bool batch = eligible && !identity.IsStructure && model is not AtlasStructureAppearance;
+                if (!structureBatch)
+                {
+                    if (batch) binding.Parts ??= binding.Batch.Create(EntityManager);
+                    else binding.Parts?.Hide();
+                    model.SetInstanced(batch);
+                    model.SetCasting(!batch && cast);
+                }
                 float transportLanding = model is AtlasAircraftStudyAppearance plane && plane.Transfers.Length > 0 &&
                     EntityManager.HasComponent<AtlasTransportBayState>(binding.Unit)
                     ? EntityManager.GetComponentData<AtlasTransportBayState>(binding.Unit).LandingProgress : 0f;
                 if (identity.Faction == Faction.Atlas && catalog.Catalog.IsCreated)
                     AtlasModelPose.Align(ref pose, model, identity, catalog.Catalog.Value.GetByIndex(identity.CatalogIndex),
                         building, map, transportLanding);
+                bool mobile = Construction != null && model is AtlasColossusStudyAppearance &&
+                    AtlasColossusFactory.IsMobileFactory(identity, building.IsSite) &&
+                    map.Blueprint.IsCreated && catalog.Catalog.IsCreated;
+                // 尾舱和投影共用生产系统当刻的涉水判定，不能等插值后的车身跟上。
+                bool transport = leaving || (mobile
+                    ? AtlasColossusFactory.IsWading(ref map.Blueprint.Value,
+                        catalog.Catalog.Value.GetByIndex(identity.CatalogIndex), EntityManager.GetComponentData<UnitPose>(binding.Unit))
+                    : !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
+                        pose.Position.y - math.rotate(pose.Rotation, math.up()).y * pose.Scale < map.Blueprint.Value.WaterY);
+                var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
+                if (waves && identified && model is AtlasVesselStudyAppearance vessel)
+                    CanalWaves.Apply(ref pose, identity, vessel.Datum, ref map.Blueprint.Value, waveTime, motion);
                 model.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
                 model.transform.localScale = Vector3.one * pose.Scale;
                 var detail = samples.Detail;
-                visual.z = samples.Outline.x;
-                visual.w = samples.Outline.y;
+                bool highlight = identified && visual.w > .5f && detail != UnitDetail.Symbol;
+                visual.z = OutlineWidth(samples.Outline.x, visual.x, highlight);
+                visual.w = highlight ? math.max(.45f, samples.Outline.y) : samples.Outline.y;
                 model.SetDetail(detail == UnitDetail.Legacy && model is AtlasColossusStudyAppearance ? UnitDetail.Lod0 : detail);
                 if (model is UniversalFactoryAppearance factory)
                 {
@@ -754,14 +891,17 @@ namespace RtsDemo.Presentation
                 // 只有本队和全知视角能看见单独关闭雷达的状态。
                 var consumer = own && EntityManager.HasComponent<EnergyConsumer>(binding.Unit)
                     ? EntityManager.GetComponentData<EnergyConsumer>(binding.Unit) : default;
+                if (Construction != null && building.IsSite)
+                {
+                    // 未竣工的风机、吊臂和雷达都保持静止，模型切队时也不带入受击或作业姿势。
+                    motion = new UnitMotion { Battlefield = true, GroundNormal = motion.GroundNormal };
+                    model.SetConstruction(Construction.Site(model, binding.Source, binding.Seat, building.SiteOrderId, own));
+                }
+                else if (model is AtlasStructureAppearance || Construction != null && model is AtlasColossusStudyAppearance)
+                    model.SetConstruction(default);
                 bool powered = !building.IsSite && building.IsDeployed && !consumer.Offline;
                 if (model is AtlasDefenseAppearance tower) tower.Powered = powered;
                 if (model is AtlasStrategicAppearance battery) battery.Powered = powered;
-                bool leaving = EntityManager.HasComponent<FactoryEgress>(binding.Unit);
-                bool transport = leaving ||
-                    !building.IsSite && identity.WalksOnSeabed && map.Blueprint.IsCreated &&
-                    pose.Position.y - math.rotate(pose.Rotation, math.up()).y * pose.Scale < map.Blueprint.Value.WaterY;
-                var motion = binding.Pose(EntityManager, transport, map, pose, SystemAPI.Time.ElapsedTime);
                 // 连续坡面由模拟逐炮清除失效目标。旧图完全没顶、出厂和静态封舱样板仍整车收炮。
                 if (model is AtlasColossusStudyAppearance && transport && !leaving)
                     motion.ColossusMountsIndependent = map.Blueprint.Value.HeightField.IsCreated ||
@@ -777,18 +917,26 @@ namespace RtsDemo.Presentation
                 motion.ShieldActive = model is AtlasStrategicAppearance &&
                     EntityManager.HasComponent<EnergyShield>(binding.Unit) &&
                     EntityManager.GetComponentData<EnergyShield>(binding.Unit).Mode == ShieldMode.Active;
+                WorkAssignment work = default;
                 if (AtlasBuilding.IsEngineer(identity.UnitId) && !motion.TransportPose &&
                     own && EntityManager.HasComponent<WorkAssignment>(binding.Unit))
                 {
-                    var work = EntityManager.GetComponentData<WorkAssignment>(binding.Unit);
-                    motion.Working = work.OrderId != 0 || work.WreckId != 0;
+                    work = EntityManager.GetComponentData<WorkAssignment>(binding.Unit);
+                    motion.Working = Construction == null ? work.OrderId != 0 || work.WreckId != 0 :
+                        identified && Construction.Working(binding.Source, binding.Seat, work);
                 }
                 if (identity.Domain is CombatDomain.SeaSurface or CombatDomain.Air) motion.GroundNormal = Vector3.up;
                 model.Pose(motion);
+                if (motion.Working && own && identified) Construction?.Tool(binding.Source, model, work);
                 if (model is AtlasColossusStudyAppearance colossus && map.Blueprint.IsCreated)
+                {
                     colossus.FitLanding(ref map.Blueprint.Value.HeightField);
+                    if (mobile && !transport && identified && own && EntityManager.HasComponent<Health>(binding.Unit) &&
+                        EntityManager.GetComponentData<Health>(binding.Unit).Current > 0)
+                        Construction.Production.MobileLine(EntityManager, binding.Unit, binding.Source, colossus, definitions);
+                }
                 if (batch)
-                    binding.Tank.Draw((LinebackerAppearance)model, color, visual, boost, cast);
+                    binding.Parts.Draw(model, color, visual, boost, cast);
                 if (model is AtlasVesselStudyAppearance carrierModel && AtlasContainerRules.IsAircraftCarrier(identity.UnitId))
                 {
                     AtlasAircraftStudyAppearance deckPrefab = null;
@@ -825,12 +973,18 @@ namespace RtsDemo.Presentation
                     else binding.HideDeckAircraft();
                 }
                 binding.Structure?.Aim(motion, powered);
+                if (Construction != null && identified && own && !building.IsSite && building.IsDeployed &&
+                    identity.Faction == Faction.Atlas && identity.UnitId is 108 or 175 && catalog.Catalog.IsCreated &&
+                    EntityManager.HasComponent<Health>(binding.Unit) && EntityManager.GetComponentData<Health>(binding.Unit).Current > 0)
+                    Construction.Production.FixedLine(EntityManager, binding.Unit, binding.Source, identity,
+                        building, model, ref catalog.Catalog.Value, definitions);
                 if (model is AtlasStructureAppearance structure && building.IsDeployed)
-                    structures.Add((binding.Seat, structure));
+                    structures.Add((binding, structure, structureBatch, color, visual, boost, cast));
                 else if (leaving && identity.Faction == Faction.Atlas && VisibleBounds(model) is Bounds box)
                     departures.Add((binding.Seat, box));
             }
             using (StageDiagnostics.Measure(Stage.AppearanceOpenPassages)) OpenPassages();
+            Construction?.Draw(display);
         }
 
         private static Bounds? VisibleBounds(UnitAppearance model)
@@ -849,12 +1003,12 @@ namespace RtsDemo.Presentation
         // 两边都已通过本视角的目视与缩放判定。沿途的相邻建筑也要给同席单位让出通道。
         private void OpenPassages()
         {
-            foreach (var (seat, model) in structures)
+            foreach (var (binding, model, batch, color, visual, boost, cast) in structures)
             {
                 Bounds? passage = null;
                 foreach (var (owner, body) in departures)
                 {
-                    if (seat != owner) continue;
+                    if (binding.Seat != owner) continue;
                     var box = body;
                     box.Expand(.06f);
                     foreach (var part in model.SeatRegions)
@@ -866,23 +1020,40 @@ namespace RtsDemo.Presentation
                     }
                 }
                 model.SetPassage(passage);
+                if (!batch) continue;
+                // 等同席出厂单位全部定位后才决定是否合批，门洞裁剪同时影响主体、描边和阴影。
+                bool instance = !passage.HasValue;
+                model.SetInstanced(instance);
+                model.SetCasting(!instance && cast);
+                if (instance)
+                {
+                    binding.Parts ??= binding.Batch.Create(EntityManager);
+                    binding.Parts.Draw(model, color, visual, boost, cast);
+                }
+                else binding.Parts?.Hide();
             }
         }
 
         internal void Clear()
         {
+            Battlefield = null;
+            Construction?.Production.Dispose();
+            Construction = null;
             foreach (var binding in bindings)
             {
                 binding.Release();
-                binding.Tank?.Release();
+                binding.Parts?.Release();
             }
-            tankMeshes = null;
+            armyBatches.Clear();
+            structureBatches.Clear();
+            armyPool.Clear();
             bindings.Clear();
             departures.Clear();
             structures.Clear();
             definitions.Clear();
             emitters.Clear();
             observedTick = 0;
+            combatTeam = -2;
             teamTracers.Clear();
             tracerFirstVisible.Clear();
             allowed.Clear();

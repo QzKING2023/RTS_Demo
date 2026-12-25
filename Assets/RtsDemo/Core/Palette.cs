@@ -79,6 +79,11 @@ namespace RtsDemo.Core
         public static readonly Color NightTint = new Color(.25f, .38f, .62f);
         public static readonly Color NightAmbient = new Color(.19f, .26f, .41f);
 
+        // 地形着色器将顶点色的四个通道作为材质权重，保留浮点精度。
+        public static Color TerrainWeights(float meadow, float soil, float rock, float submerged) =>
+            new Color(meadow, soil, rock, submerged);
+        public static readonly Color NeutralVertexTint = Color.white;
+
         public static float4 ToFloat4(Color32 c) => new float4(c.r, c.g, c.b, c.a) / 255f;
 
         public static Color32 GetColor(PaletteToken token) => token switch
@@ -178,6 +183,6 @@ namespace RtsDemo.Core
         private static Color32 Rgba(uint rgba) =>
             new((byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8), (byte)rgba);
 
-        private static Color32 WithAlpha(Color32 color, byte alpha) => new(color.r, color.g, color.b, alpha);
+        public static Color32 WithAlpha(Color32 color, byte alpha) => new(color.r, color.g, color.b, alpha);
     }
 }

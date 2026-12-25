@@ -80,7 +80,7 @@ namespace RtsDemo.Map
         public MapSymmetry Symmetry { get; }
         public bool BakeHeightField { get; }
         public bool BakeCliffs { get; }
-        internal bool CanalLandings { get; set; }
+        internal LandingProfile Landings { get; set; }
         public ReadOnlySpan<MapCell> Cells => cells;
         public ReadOnlySpan<int2> MassDeposits => deposits;
         public MapCell this[int2 cell] => cells[cell.y * Size.x + cell.x];

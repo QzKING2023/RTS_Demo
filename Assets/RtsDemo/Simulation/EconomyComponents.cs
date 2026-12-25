@@ -141,6 +141,15 @@ namespace RtsDemo.Simulation
         public int CompareTo(WorkOrder other) => Id.CompareTo(other.Id);
     }
 
+    // 仅观战方按需挂载。记录本刻实际结算的施工出力，暂停和零支付不留旧样本。
+    [InternalBufferCapacity(0)]
+    public struct ConstructionOutput : IBufferElementData
+    {
+        public uint Tick, OrderId, SiteId, EngineerId;
+        public byte SeatIndex, TeamIndex;
+        public float Power;
+    }
+
     public struct WorkAssignment : IComponentData
     {
         public uint OrderId, WreckId;

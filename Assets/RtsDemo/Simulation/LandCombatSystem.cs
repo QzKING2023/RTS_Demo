@@ -429,6 +429,11 @@ namespace RtsDemo.Simulation
             var shots = SystemAPI.GetSingletonBuffer<Projectile>();
             if (SystemAPI.TryGetSingletonBuffer<ProjectileEvidence>(out var projectiles)) projectiles.Clear();
             if (SystemAPI.TryGetSingletonBuffer<ProjectileEnd>(out var ends)) ends.Clear();
+            var matchEntity = SystemAPI.GetSingletonEntity<MatchState>();
+            var samples = state.EntityManager.HasBuffer<CombatSample>(matchEntity)
+                ? state.EntityManager.GetBuffer<CombatSample>(matchEntity) : default;
+            if (samples.IsCreated) samples.Clear();
+            var capture = new CombatCapture { Samples = samples };
             if (SystemAPI.TryGetSingletonBuffer<AtlasStrategicCommand>(out var strategic) && strategic.Length > 0)
                 ProcessStrategicLaunches(ref match, ref map, strategic, shots, projectiles, consumers,
                     SystemAPI.GetComponentLookup<AtlasMissileSiloState>(), submarines, apertures);
@@ -486,7 +491,7 @@ namespace RtsDemo.Simulation
                         b.Weapon.ShotCount++;
                         bodies[i] = b;
                         FireBeam(ref map, opponents, b, aim.Target, aim.Origin, aim.Velocity, seats, economies, shields, lances, ledger,
-                            ref match, ref beamKilledAny, ref seatEliminated, resizedMothers);
+                            ref match, ref beamKilledAny, ref seatEliminated, resizedMothers, samples);
                         continue;
                     }
                 }
@@ -497,30 +502,37 @@ namespace RtsDemo.Simulation
                 }
                 bodies[i] = b;
             }
+            capture.BeginFlight(match.Tick, shots);
             impacts.Clear();
             shotResults.Clear();
             shotResults.Resize(shots.Length, NativeArrayOptions.ClearMemory);
             if (shots.Length > 0 && !match.Finished)
             {
                 using var projectileScope = StageDiagnostics.Measure(Stage.Projectile);
-                ProcessMissileDefense(ref map, match.Tick, shots, projectiles, ends, consumers,
+                ProcessMissileDefense(ref map, match.Tick, shots, projectiles, ends, capture, consumers,
                     SystemAPI.GetComponentLookup<AtlasMissileDefenseState>(), apertures);
                 using var stream=new NativeStream(shots.Length,Allocator.TempJob);
                 var flight=new Flight { Map=blueprint, Team0=gridTeam0, Team1=gridTeam1, Bodies=bodies.AsArray(), ShieldBodies=shieldBodies.AsArray(),
                     Shots=shots.AsNativeArray(), Shields=shields, Tick=match.Tick, Seed=match.Seed, Results=shotResults.AsArray(),
-                    RecordEnds=ends.IsCreated, Hits=stream.AsWriter() };
+                    RecordEnds=ends.IsCreated || samples.IsCreated, Hits=stream.AsWriter() };
                 if (shots.Length<32) flight.Run(shots.Length);
                 else StageDiagnostics.RunParallel(flight, shots.Length,16);
                 var reader=stream.AsReader();
                 for(int i=0;i<shots.Length;i++)
                 {
                     int count=reader.BeginForEachIndex(i);
-                    for(int k=0;k<count;k++) impacts.Add(reader.Read<Impact>());
+                    for(int k=0;k<count;k++)
+                    {
+                        var hit = reader.Read<Impact>();
+                        // 纯表现终点不能进入伤害排序。实际生效的护盾随后覆盖预判落点。
+                        if (hit.Victim < 0 && !ends.IsCreated) capture.End(hit);
+                        else impacts.Add(hit);
+                    }
                     reader.EndForEachIndex();
                 }
             }
             MatchResolution.Apply(bodies,impacts,seats,economies,shields,shotResults,hasEconomy,ledger,ref match,
-                shots, projectiles, ends);
+                shots, projectiles, ends, capture);
             if (match.Finished) shots.Clear();
             else
                 for (int i = shots.Length-1; i >= 0; i--)
@@ -613,6 +625,12 @@ namespace RtsDemo.Simulation
                     if (state.EntityManager.HasBuffer<EmbarkedPassenger>(b.Entity))
                         LosePassengers(ref state, ref ecb, b, ref map, ref catalog.Value, match.Tick, ledger, losses, collateral);
                     if (bays.HasComponent(b.Entity)) ecb.RemoveComponent<AtlasColossusBayState>(b.Entity);
+                    if (samples.IsCreated)
+                    {
+                        var death = new CombatSample { Tick = match.Tick };
+                        death.SetUnit(b);
+                        samples.Add(death);
+                    }
                     MatchResolution.Convert(ref ecb,b,ledger);
                     if (state.EntityManager.HasComponent<AtlasTransportLandingState>(b.Entity))
                         ecb.RemoveComponent<AtlasTransportLandingState>(b.Entity);
@@ -970,6 +988,10 @@ namespace RtsDemo.Simulation
             public ContactTargetingRules Rules;
             public void Evaluate()
             {
+#if UNITY_EDITOR
+                // 只计批量索敌。移动前和开火前的调用累计，后者也计入战斗结算。
+                using var targetingScope = StageDiagnostics.Measure(Stage.Targeting);
+#endif
                 if (Bodies.Length < 64) this.Run(Bodies.Length);
                 else StageDiagnostics.RunParallel(this, Bodies.Length,32);
             }
@@ -1108,7 +1130,7 @@ namespace RtsDemo.Simulation
             float2 motion = default)
         {
             bool colossus = source.Identity.UnitId == AtlasColossusFactory.UnitId;
-            int first = colossus && source.Weapon.TargetDomains == CombatDomainMask.Air ? 4 : 0;
+            int first = FirstMount(source);
             int end = colossus && map.HeightField.IsCreated ? (first == 4 ? 6 : 4) : first + 1;
             for (int i = first; i < end; i++)
                 if (TryGetVisibleShot(ref map, source, pose, target, observed, contact,
@@ -1182,7 +1204,7 @@ namespace RtsDemo.Simulation
 
         private void FireBeam(ref MapBlueprintBlob map, SpatialGrid opponents, Body shooter,int target,float3 origin,float3 segment,DynamicBuffer<SeatState> seats,
             DynamicBuffer<SeatEconomy> economies,ComponentLookup<EnergyShield> shields,DynamicBuffer<LaserLance> lances,
-            DynamicBuffer<SeatLedger> ledger, ref MatchState match,ref bool killed,ref bool eliminated,NativeList<int> resized)
+            DynamicBuffer<SeatLedger> ledger, ref MatchState match,ref bool killed,ref bool eliminated,NativeList<int> resized, DynamicBuffer<CombatSample> samples)
         {
             float fraction = 1;
             if (map.HeightField.IsCreated)
@@ -1222,6 +1244,20 @@ namespace RtsDemo.Simulation
             lances.Add(new LaserLance { ShotId = ++match.NextShotId, Tick = match.Tick, SeatIndex = shooter.Owner.SeatIndex,
                 SourceId = shooter.Id, HitId = interceptor >= 0 ? bodies[interceptor].Id : target >= 0 ? bodies[target].Id : 0,
                 Start = origin, End = origin + segment*fraction });
+            if (samples.IsCreated)
+            {
+                var beam = new CombatSample
+                {
+                    Beam = true, Tick = match.Tick, Point = origin + segment * fraction,
+                    Round = new Projectile { ShotId = match.NextShotId, LaunchTick = match.Tick,
+                        SourceId = shooter.Id, SourceSeat = shooter.Owner.SeatIndex, Team = shooter.Owner.TeamIndex,
+                        Origin = origin, Velocity = segment },
+                    Collision = interceptor >= 0 ? ProjectileImpact.Shield :
+                        target >= 0 ? ProjectileImpact.Body : ProjectileImpact.Terrain
+                };
+                if (interceptor >= 0 || target >= 0) beam.SetUnit(bodies[interceptor >= 0 ? interceptor : target]);
+                samples.Add(beam);
+            }
             if (interceptor >= 0)
                 MatchResolution.Absorb(bodies[interceptor],shooter.Def.Weapon.Damage,match.Tick,shields,economies,true,shooter.Owner,ledger);
             else if (target >= 0)
@@ -1329,19 +1365,25 @@ namespace RtsDemo.Simulation
             bool terrain = MapQuery.TryGetBallisticTerrainHit(ref map, start, v, shot.Gravity, dt,
                 shot.Waterborne, out float hit);
             if (!terrain) hit = float.PositiveInfinity;
+            bool water = false;
+            float waterHit = 0;
             if (!shot.Waterborne && TryWaterHit(ref map, start, v, shot.Gravity, dt, end.y,
-                out float waterHit) && waterHit < hit)
+                out waterHit) && waterHit < hit)
             {
                 terrain = true;
                 hit = waterHit;
+                water = true;
             }
 
             // 跨刻浮点舍入可能使上一段止于水面上方、下一段起于水面下方。
+            bool atStrategicAim = false;
             if (shot.StrategicTier != StrategicMissileTier.None && shot.Gravity > 0 &&
                 shot.AimDuration > 0 && age + dt >= shot.AimDuration)
             {
                 terrain = true;
-                hit = math.min(hit, math.clamp(shot.AimDuration - age, 0, dt));
+                float aimTime = math.clamp(shot.AimDuration - age, 0, dt);
+                hit = math.min(hit, aimTime);
+                atStrategicAim = hit == aimTime;
             }
 
             int victim = -1;
@@ -1367,7 +1409,12 @@ namespace RtsDemo.Simulation
             var point = Ballistics.Position(start, v, shot.Gravity, hit);
             var collision = victim >= 0 ? ProjectileImpact.Body : ProjectileImpact.Terrain;
             float time = offset + hit;
-            if (victim >= 0 || recordEnds) impacts.Write(new Impact(time, shot, victim, slot, point, collision));
+            // 战略弹在预定时刻强制落地。浮点余差可能使弹心略高于水线，只修正表现介质。
+            bool waterEnd = victim < 0 && recordEnds && (water && hit == waterHit ||
+                atStrategicAim && math.abs(point.y - map.WaterY) <= .01f &&
+                CombatHeight(ref map, point.xz, out float bed) && bed < map.WaterY);
+            if (victim >= 0 || recordEnds) impacts.Write(new Impact(time, shot, victim, slot, point, collision,
+                water: waterEnd));
             if (shot.SplashRadius <= 0 || victim < 0 && shot.TargetDomains == CombatDomainMask.Air ||
                 shot.GroundSplashOnly && victim >= 0 && bodies[victim].Def.Identity.Domain != CombatDomain.Land)
                 return true;

@@ -76,6 +76,15 @@ namespace RtsDemo.Simulation
             return leaving;
         }
 
+        private static bool OnSite(in Participant engineer, uint orderId, in Request request)
+        {
+            float range = engineer.Definition.Economy.WorkRange;
+            return engineer.Alive && AtlasBuilding.IsEngineer(engineer.Definition.Identity.UnitId) &&
+                engineer.Assignment.OrderId == orderId && engineer.Assignment.WreckId == 0 &&
+                engineer.Entity != request.Target &&
+                !(math.distancesq(engineer.Pose.Position, request.Position) > range * range);
+        }
+
         private bool PrepareAtlasField(ref AtlasFrame frame, ref WorkOrder order, ref Request request,
             ref UnitCatalogBlob catalog, ref MapBlueprintBlob map)
         {
@@ -165,11 +174,7 @@ namespace RtsDemo.Simulation
             {
                 var engineer = participants[i];
                 var profile = engineer.Definition.Economy;
-                if (!engineer.Alive || !AtlasBuilding.IsEngineer(engineer.Definition.Identity.UnitId) ||
-                    engineer.Assignment.OrderId != order.Id || engineer.Assignment.WreckId != 0 ||
-                    engineer.Entity == request.Target ||
-                    math.distancesq(engineer.Pose.Position, request.Position) > profile.WorkRange * profile.WorkRange)
-                    continue;
+                if (!OnSite(engineer, order.Id, request)) continue;
                 if (request.BuilderId == 0) request.BuilderId = engineer.Id;
                 request.Power += profile.BuildPower;
                 if (profile.BuildPower > 0 && engineer.Definition.Identity.Tier >= required)
@@ -281,7 +286,27 @@ namespace RtsDemo.Simulation
                         building.InitialModule, pendingSupply: true);
                 }
             }
-            if (building.IsSite) return;
+            if (building.IsSite)
+            {
+                if (frame.Construction.IsCreated)
+                {
+                    // 首笔扣费后才有工地编号。与报价共用到场条件，协作按实际支付比例缩放。
+                    float paidPower = delta * stats.BuildTime * MatchState.TickRate;
+                    for (int i = firstMember[order.SeatIndex]; i >= 0; i = nextMember[i])
+                    {
+                        ref readonly var engineer = ref participants.ElementAt(i);
+                        float power = engineer.Definition.Economy.BuildPower;
+                        if (power <= 0 || !OnSite(engineer, order.Id, request)) continue;
+                        frame.Construction.Add(new ConstructionOutput
+                        {
+                            Tick = frame.Tick, OrderId = order.Id, SiteId = order.SiteId, EngineerId = engineer.Id,
+                            SeatIndex = order.SeatIndex, TeamIndex = engineer.Owner.TeamIndex,
+                            Power = paidPower * (power * frame.BuildPower / request.Power)
+                        });
+                    }
+                }
+                return;
+            }
 
             order.Status = WorkStatus.Complete;
             SeatLedger.RecordBuilt(frame.Ledger, order.SeatIndex, request.Definition.Identity);

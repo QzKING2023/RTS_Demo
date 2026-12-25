@@ -114,9 +114,16 @@ namespace RtsDemo.Map
                 }
                 regions.Add(bounds);
             }
+            var landings = Id switch
+            {
+                CompetitiveMapId.CrossfireCanal3v3 => LandingProfile.Canal,
+                CompetitiveMapId.CanisFjord1v1 => LandingProfile.Fjord,
+                CompetitiveMapId.IsisCaldera2v2 => LandingProfile.Isis,
+                CompetitiveMapId.SetonsIsthmus4v4 => LandingProfile.Setons,
+                _ => LandingProfile.None
+            };
             var map = new MapBlueprint(Size, 4f, elevations, Symmetry, cells, massCoords, regions.ToArray(),
-                bakeCliffs: Id == CompetitiveMapId.CrossfireCanal3v3)
-            { CanalLandings = Id == CompetitiveMapId.CrossfireCanal3v3 };
+                bakeCliffs: landings != LandingProfile.None) { Landings = landings };
             var errors = MapValidator.Validate(map);
             if (errors.Count > 0)
                 throw new InvalidOperationException($"{DisplayName} failed validation: {string.Join("; ", errors)}");

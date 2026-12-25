@@ -21,17 +21,32 @@ namespace RtsDemo.Presentation
 
         [SerializeField] private Material opaque;
         [SerializeField] private Material overlay;
+        private Material water;
         private Mesh mesh;
+        private readonly List<MeshRenderer> chunks = new();
         private static readonly int CoastSeconds = Shader.PropertyToID("_CoastSeconds");
         private MeshRenderer target;
         private MaterialPropertyBlock properties;
         private float matchSeconds;
+        private bool wavesEnabled = true;
+
+        public bool WavesEnabled
+        {
+            get => wavesEnabled;
+            set
+            {
+                wavesEnabled = value;
+                if (water != null) CanalWaves.Configure(water, value);
+            }
+        }
 
         public void SetMaterials(Material opaqueMaterial, Material overlayMaterial)
         {
             opaque = opaqueMaterial;
             overlay = overlayMaterial;
-            GetComponent<MeshRenderer>().sharedMaterials = new[] { opaque, overlay };
+            foreach (var chunk in chunks) chunk.sharedMaterial = opaque;
+            GetComponent<MeshRenderer>().sharedMaterials = water == null
+                ? new[] { opaque, overlay } : new[] { opaque, overlay, water };
         }
 
         internal void SetMarkersVisible(bool visible)
@@ -47,6 +62,7 @@ namespace RtsDemo.Presentation
             matchSeconds = seconds;
             target.GetPropertyBlock(properties);
             properties.SetFloat(CoastSeconds, seconds);
+            foreach (var chunk in chunks) chunk.SetPropertyBlock(properties);
             target.SetPropertyBlock(properties);
         }
 
@@ -76,7 +92,19 @@ namespace RtsDemo.Presentation
             properties.SetVector("_CoastChannel", Geometry.Tint(PaletteToken.CoastChannel));
             properties.SetFloat("_WaterY", map.WaterY);
             bool continuous = blob.IsCreated && blob.Value.HeightField.IsCreated;
-            properties.SetFloat("_ShowTerrainFaces", continuous ? 1 : 0);
+            bool canal = continuous && blob.Value.HeightField.HasCompetitiveEnvironment;
+            if (canal)
+            {
+                water = new Material(Resources.Load<Shader>("CanalWater")) { hideFlags = HideFlags.HideAndDontSave };
+                CanalWaves.Configure(water, wavesEnabled);
+                properties.SetVector("_Lagoon", Geometry.Tint(PaletteToken.CoastLagoon));
+                properties.SetVector("_OpenWater", Geometry.Tint(PaletteToken.CoastWater));
+                SetMaterials(opaque, overlay);
+            }
+            properties.SetFloat("_ContinuousGround", continuous ? 1 : 0);
+            properties.SetVector("_Grass", Geometry.Tint(PaletteToken.CoastGrass));
+            properties.SetVector("_Sand", Geometry.Tint(PaletteToken.CoastRamp));
+            properties.SetVector("_Stone", Geometry.Tint(PaletteToken.CoastStone));
             target.SetPropertyBlock(properties);
             var solid = new Geometry();
             var markings = new Geometry();
@@ -95,14 +123,12 @@ namespace RtsDemo.Presentation
                     ElevationTier.Plains => PaletteToken.CoastGrass,
                     _ => PaletteToken.CoastHighland
                 };
-                if (continuous)
-                    solid.Macro(ref blob.Value.HeightField, cell, fill);
-                else
+                if (!continuous)
                     solid.Quad(Point(cell, origin), Point(cell, origin + Corners[1]),
                         Point(cell, origin + Corners[2]), Point(cell, origin + Corners[3]), fill);
 
                 bool wet = data.Tier <= ElevationTier.Shallows;
-                if (wet)
+                if (wet && !canal)
                     markings.Quad(Water(origin), Water(origin + Corners[1]), Water(origin + Corners[2]),
                         Water(origin + Corners[3]), data.Tier == ElevationTier.Shallows
                             ? PaletteToken.CoastLagoon : PaletteToken.CoastWater);
@@ -165,11 +191,9 @@ namespace RtsDemo.Presentation
                     DrawChevrons(cell, origin, data.Ramp);
             }
 
-            if (continuous)
-            {
-                ref var walls = ref blob.Value.HeightField.Walls;
-                for (int i = 0; i < walls.Length; i++) solid.Wall(walls[i]);
-            }
+            // 交火运河的水面单独占用第三个子网格，不随标记隐藏。
+            var surface = canal ? new Geometry() : null;
+            if (continuous) BuildChunks(ref blob.Value.HeightField, map.WaterY, surface);
 
             foreach (var deposit in map.UniqueMassDeposits())
             {
@@ -182,17 +206,25 @@ namespace RtsDemo.Presentation
             }
 
             mesh = new Mesh { name = "Spectator Battlefield", hideFlags = HideFlags.HideAndDontSave,
-                indexFormat = IndexFormat.UInt32, subMeshCount = 2 };
+                indexFormat = IndexFormat.UInt32, subMeshCount = canal ? 3 : 2 };
             int firstOverlayVertex = solid.Vertices.Count;
             solid.Vertices.AddRange(markings.Vertices);
             solid.Colors.AddRange(markings.Colors);
             solid.Styles.AddRange(markings.Styles);
+            int firstWaterVertex = solid.Vertices.Count;
+            if (canal)
+            {
+                solid.Vertices.AddRange(surface.Vertices);
+                solid.Styles.AddRange(surface.Styles);
+                solid.Colors.AddRange(surface.Colors);
+            }
             mesh.SetVertices(solid.Vertices);
             mesh.SetUVs(0, solid.Styles);
             mesh.SetColors(solid.Colors);
             mesh.SetTriangles(solid.Indices, 0, false);
             mesh.SetTriangles(markings.Indices, 1, true, firstOverlayVertex);
-            mesh.RecalculateNormals();
+            if (canal) mesh.SetTriangles(surface.Indices, 2, true, firstWaterVertex);
+            if (mesh.vertexCount != 0) mesh.RecalculateNormals();
             GetComponent<MeshFilter>().sharedMesh = mesh;
 
             Vector3 Water(Vector2 grid) => new(grid.x * map.CellSize, map.WaterY, grid.y * map.CellSize);
@@ -347,23 +379,70 @@ namespace RtsDemo.Presentation
             return result;
         }
 
+        private void BuildChunks(ref TerrainHeightField field, float waterY, Geometry surface)
+        {
+            const int span = 16 * TerrainHeightField.Side;
+            var geometry = new Geometry();
+            var shared = new Dictionary<Vector3, int>();
+            for (int z = 0; z < field.Size.y; z += span)
+            for (int x = 0; x < field.Size.x; x += span)
+            {
+                int2 start = new(x, z), end = math.min(start + span, field.Size);
+                var part = new GameObject($"Ground {x},{z}", typeof(MeshFilter), typeof(MeshRenderer))
+                {
+                    layer = gameObject.layer, hideFlags = HideFlags.HideAndDontSave
+                };
+                part.transform.SetParent(transform, false);
+                var renderer = part.GetComponent<MeshRenderer>();
+                chunks.Add(renderer);
+                renderer.sharedMaterial = opaque;
+                renderer.renderingLayerMask = target.renderingLayerMask;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.SetPropertyBlock(properties);
+                var ground = new Mesh { name = part.name, hideFlags = HideFlags.HideAndDontSave };
+                part.GetComponent<MeshFilter>().sharedMesh = ground;
+                geometry.Chunk(ref field, start, end, waterY, shared, surface);
+                ground.SetVertices(geometry.Vertices);
+                ground.SetColors(geometry.Colors);
+                ground.SetNormals(geometry.Normals);
+                ground.SetTriangles(geometry.Indices, 0);
+            }
+        }
+
         private void OnDisable() => ReleaseMesh();
 
         private void ReleaseMesh()
         {
-            if (mesh == null)
-                return;
+            if (water != null)
+            {
+                Release(water);
+                water = null;
+                GetComponent<MeshRenderer>().sharedMaterials = new[] { opaque, overlay };
+            }
+            foreach (var chunk in chunks)
+            {
+                if (chunk == null) continue;
+                chunk.enabled = false;
+                Release(chunk.GetComponent<MeshFilter>().sharedMesh);
+                Release(chunk.gameObject);
+            }
+            chunks.Clear();
+            if (mesh == null) return;
             GetComponent<MeshFilter>().sharedMesh = null;
-            if (Application.isPlaying)
-                Destroy(mesh);
-            else
-                DestroyImmediate(mesh);
+            Release(mesh);
             mesh = null;
+
+            static void Release(Object item)
+            {
+                if (Application.isPlaying) Destroy(item);
+                else DestroyImmediate(item);
+            }
         }
 
         internal sealed class Geometry
         {
             public readonly List<Vector3> Vertices = new();
+            public readonly List<Vector3> Normals = new();
             public readonly List<Color> Colors = new();
             public readonly List<Vector2> Styles = new();
             public readonly List<int> Indices = new();
@@ -373,35 +452,109 @@ namespace RtsDemo.Presentation
                 return QualitySettings.activeColorSpace == ColorSpace.Linear ? tint.linear : tint;
             }
 
-            // 宏格内共用 5 × 5 个顶点。宏格之间保留各自的壁高与地表颜色。
-            public void Macro(ref TerrainHeightField field, int2 macro, PaletteToken token)
+            // 以完整三维坐标为键，断崖上下沿即使水平坐标相同也不会焊接。
+            public void Chunk(ref TerrainHeightField field, int2 start, int2 end, float waterY,
+                Dictionary<Vector3, int> shared, Geometry surface = null)
             {
-                const int side = TerrainHeightField.Side, stride = side + 1;
-                int first = Vertices.Count;
-                int2 origin = macro * side;
-                Color tint = Tint(token);
-                Vector2 style = Style(token);
-                for (int z = 0; z <= side; z++)
-                for (int x = 0; x <= side; x++)
+                Vertices.Clear();
+                Colors.Clear();
+                Styles.Clear();
+                Indices.Clear();
+                shared.Clear();
+                Normals.Clear();
+                for (int z = start.y; z < end.y; z++)
+                for (int x = start.x; x < end.x; x++)
                 {
-                    int2 p = origin + new int2(x, z);
-                    int2 cell = math.min(p, origin + (side - 1));
-                    Vertices.Add(new Vector3(p.x, field.FaceVertex(cell, p), p.y));
-                    Colors.Add(tint);
-                    Styles.Add(style);
-                    if (x == side || z == side) continue;
-                    int sw = first + z * stride + x, nw = sw + stride;
-                    if (TerrainHeightField.SouthWestToNorthEast(p))
+                    int2 cell = new(x, z);
+                    int sw = Corner(ref field, cell, cell);
+                    int nw = Corner(ref field, cell, cell + new int2(0, 1));
+                    int ne = Corner(ref field, cell, cell + 1);
+                    int se = Corner(ref field, cell, cell + new int2(1, 0));
+                    if (TerrainHeightField.SouthWestToNorthEast(cell))
                     {
-                        Face(sw, nw, nw + 1);
-                        Face(sw, nw + 1, sw + 1);
+                        Face(sw, nw, ne);
+                        Face(sw, ne, se);
                     }
                     else
                     {
-                        Face(sw, nw, sw + 1);
-                        Face(sw + 1, nw, nw + 1);
+                        Face(sw, nw, se);
+                        Face(se, nw, ne);
                     }
                 }
+
+                surface?.AppendWater(this, waterY, shared, ref field);
+
+                // 每段独立壁面只归属一个宏格。保留硬边，壁面法线不参与地表平均。
+                const int side = TerrainHeightField.Side;
+                for (int z = start.y; z < end.y; z += side)
+                for (int x = start.x; x < end.x; x += side)
+                {
+                    var macro = field.Macros[z / side * (field.Size.x / side) + x / side];
+                    for (int i = 0; i < macro.WallCount; i++) Wall(field.Walls[macro.FirstWall + i]);
+                }
+                int Corner(ref TerrainHeightField terrain, int2 cell, int2 p)
+                {
+                    float y = terrain.FaceVertex(cell, p);
+                    Vector3 point = new(p.x, y, p.y);
+                    if (shared.TryGetValue(point, out int index)) return index;
+                    index = Vertices.Count;
+                    shared.Add(point, index);
+                    Vertices.Add(point);
+                    var n = SurfaceNormal(ref terrain, p, y);
+                    Normals.Add(n);
+                    // RGBA 分别是草地、沙土、岩石和河床的覆盖率。
+                    // 先划分比例再相乘，避免从总量扣除已舍入的分量产生微小负权重。
+                    float rock = math.saturate(math.smoothstep(.08f, .38f, 1 - n.y));
+                    float submerged = math.saturate(math.smoothstep(.2f, 4f, waterY - y));
+                    float meadow = math.saturate(math.smoothstep(.15f, 1.25f, y - waterY));
+                    float land = (1 - rock) * (1 - submerged);
+                    Colors.Add(Palette.TerrainWeights(land * meadow, land * (1 - meadow), rock, (1 - rock) * submerged));
+                    return index;
+                }
+            }
+
+            // 沿用地表三角形和断崖分缝。岸边保留有符号深度，插值后再裁掉露出水面的部分。
+            private void AppendWater(Geometry ground, float waterY, Dictionary<Vector3, int> shared,
+                ref TerrainHeightField field)
+            {
+                shared.Clear();
+                for (int i = 0; i < ground.Indices.Count; i += 3)
+                {
+                    var a = ground.Vertices[ground.Indices[i]];
+                    var b = ground.Vertices[ground.Indices[i + 1]];
+                    var c = ground.Vertices[ground.Indices[i + 2]];
+                    if (a.y >= waterY && b.y >= waterY && c.y >= waterY) continue;
+                    Face(Project(a, ref field), Project(b, ref field), Project(c, ref field));
+                }
+
+                int Project(Vector3 bed, ref TerrainHeightField terrain)
+                {
+                    if (shared.TryGetValue(bed, out int index)) return index;
+                    index = Vertices.Count;
+                    shared.Add(bed, index);
+                    Vertices.Add(new Vector3(bed.x, waterY, bed.z));
+                    // 断崖共边两侧取同一最高点抑制浪高，透明度仍取各自的真实河床。
+                    float shore = terrain.Vertex(new int2((int)bed.x, (int)bed.z));
+                    Styles.Add(new Vector2(waterY - bed.y, CanalWaves.Exposure(waterY - shore)));
+                    Colors.Add(Palette.NeutralVertexTint);
+                    return index;
+                }
+            }
+
+            // 块边界也取完整邻域。对角线端点属于两面，其余角只属于所在半面。
+            private static Vector3 SurfaceNormal(ref TerrainHeightField field, int2 p, float y)
+            {
+                float3 sum = default;
+                for (int z = 0; z <= 1; z++)
+                for (int x = 0; x <= 1; x++)
+                {
+                    int2 cell = p - new int2(x, z);
+                    if (math.any(cell < 0 | cell >= field.Size) || field.FaceVertex(cell, p) != y) continue;
+                    bool both = TerrainHeightField.SouthWestToNorthEast(cell) == (x == z);
+                    if (both || z == 1) sum += field.Normal(cell, true);
+                    if (both || z == 0) sum += field.Normal(cell, false);
+                }
+                return math.normalize(sum);
             }
 
             public void Wall(TerrainWall wall)
@@ -426,8 +579,21 @@ namespace RtsDemo.Presentation
                     if (lowA.y != highA.y) Side(lowA, lowB, highA);
                     if (lowB.y != highB.y) Side(highA, lowB, highB);
 
-                    void Side(Vector3 a, Vector3 b, Vector3 c) =>
-                        Triangle(a, reverse ? c : b, reverse ? b : c, PaletteToken.CoastStone);
+                    void Side(Vector3 a, Vector3 b, Vector3 c)
+                    {
+                        if (reverse) (b, c) = (c, b);
+                        int first = Vertices.Count;
+                        Vertices.Add(a);
+                        Vertices.Add(b);
+                        Vertices.Add(c);
+                        var outward = wall.AlongZ ? Vector3.right : Vector3.forward;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            Normals.Add(gap > 0 ? outward : -outward);
+                            Colors.Add(Palette.TerrainWeights(0, 0, 1, 0));
+                        }
+                        Face(first, first + 1, first + 2);
+                    }
                 }
 
                 Vector3 Point(float u, float height) => new(wall.Start.x + (wall.AlongZ ? 0 : u),

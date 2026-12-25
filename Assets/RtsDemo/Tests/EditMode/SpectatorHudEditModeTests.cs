@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using RtsDemo.Core;
 using RtsDemo.Editor;
+using RtsDemo.Presentation;
 using RtsDemo.Presentation.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -14,6 +15,29 @@ namespace RtsDemo.Tests
 {
     public class SpectatorHudEditModeTests
     {
+        [Test]
+        public void EmptyHeightLayerSkipsCameraBeforeFirstEnable()
+        {
+            var host = new UnityEngine.GameObject();
+            host.SetActive(false);
+            try
+            {
+                var zoom = host.AddComponent<StrategicZoomController>();
+                var hud = host.AddComponent<SpectatorHudController>();
+                const System.Reflection.BindingFlags flags =
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                typeof(SpectatorHudController).GetField("cameraControl", flags).SetValue(hud, zoom);
+                typeof(SpectatorHudController).GetField("activePlayback", flags).SetValue(hud, new SpectatorPlaybackState());
+                typeof(SpectatorHudController).GetProperty(nameof(hud.Root)).SetValue(hud, new VisualElement());
+                Assert.IsNull(typeof(StrategicZoomController).GetField("spectatorCamera", flags).GetValue(zoom));
+                Assert.IsEmpty(zoom.Groups);
+                Assert.IsEmpty(zoom.Projections);
+                var draw = typeof(SpectatorHudController).GetMethod("DrawHeight", flags);
+                Assert.DoesNotThrow(() => draw.Invoke(hud, new object[] { null }));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         [Test]
         public void HudStylesheetUsesOnlyPaletteCustomProperties()
         {

@@ -6,7 +6,9 @@ Shader "RtsDemo/Linebacker"
         _Paints ("Palette", 2D) = "white" {}
         _SeatColor ("Seat", Vector) = (1, 1, 1, 1)
         _VisualParams ("Visibility", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RtsArmyFlags ("Light tank, army lighting", Vector) = (0, 0, 0, 0)
         _RtsTankState ("Instance lighting", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RtsConstruction ("Scan height, inverse height and mode", Vector) = (0, 0, 0, 0)
         [HideInInspector] _PassageMin ("Passage minimum and enable flag", Vector) = (0, 0, 0, 0)
         [HideInInspector] _PassageMax ("Passage maximum", Vector) = (0, 0, 0, 0)
         [HideInInspector] _Damage ("Damage, wreckage, tank and muzzle flash", Vector) = (0, 0, 0, 0)
@@ -86,6 +88,7 @@ Shader "RtsDemo/Linebacker"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 if (RTS_VISUAL.x < 1) clip(RTS_VISUAL.x - Grain(i.position.xy));
+                ClipConstruction(i.world);
                 // 只对有实际离厂通行的建筑生效，保留通道外的墙板和装配台。
                 if (_PassageMin.w > 0)
                 {
@@ -155,7 +158,7 @@ Shader "RtsDemo/Linebacker"
                 color = lerp(color, seatPaint * (1.12 + .15 * saturate(n.y)),
                     (1 - lamp) * lerp((RTS_TANK > .5 ? .52 : .36) * graphic, distanceInk, seat));
                 color = lerp(color, _Wreck.rgb * key * ao, RTS_DAMAGE.y);
-                bool sampleUnit = RTS_TANK > .5;
+                bool sampleUnit = RTS_ARMY.y > .5;
                 #ifndef UNITY_DOTS_INSTANCING_ENABLED
                 sampleUnit = sampleUnit || _RtsFactory > .5 || _RtsCutterState.x > .5 || _RtsColossusState.x > .5;
                 #endif
@@ -174,7 +177,7 @@ Shader "RtsDemo/Linebacker"
                 half impact = RTS_DAMAGE.x;
                 half muzzle = 0;
                 half launch = 0;
-                half pulse = 0;
+                half pulse = RTS_ARMY.y * impact;
                 #ifndef UNITY_DOTS_INSTANCING_ENABLED
                 if (lit && _RtsColossusState.x > .5)
                 {
@@ -184,19 +187,21 @@ Shader "RtsDemo/Linebacker"
                     muzzle = _RtsColossusState.z;
                     pulse = _RtsColossusState.y;
                 }
-                if (lit && _RtsCutterState.x > .5)
+                #endif
+                if (lit && RTS_CUTTER.x > .5)
                 {
                     half side = 1 - abs(n.y);
                     shaded += surface * _Edge.rgb * (.025 * edge + side * (.016 + .08 * rim)
                         + metal * (.03 + .13 * glint));
-                    impact = _RtsCutterState.y;
-                    muzzle = _RtsCutterState.z;
+                    impact = RTS_CUTTER.y;
+                    muzzle = RTS_CUTTER.z;
                     // 反潜发射管位于舰尾两舷。用舰身局部坐标约束甲板反光，不随镜头移动。
-                    half tube = _RtsCutterState.w;
+                    half tube = RTS_CUTTER.w;
                     half stern = 1 - smoothstep(.12, .61, abs(i.local.z + 1.12));
                     launch = abs(tube) * stern * smoothstep(-.16, .22, i.local.x * sign(tube));
                     pulse = max(abs(tube), max(impact, muzzle));
                 }
+                #ifndef UNITY_DOTS_INSTANCING_ENABLED
                 if (lit && _RtsFactory > .5)
                 {
                     shaded += surface * _Edge.rgb * (.035 * edge + metal * (.025 + .12 * rim));
@@ -223,10 +228,12 @@ Shader "RtsDemo/Linebacker"
                     {
                         half3 amber = SAMPLE_TEXTURE2D_LOD(_Paints, sampler_Paints, float2(11.5 / 16, .5), 0).rgb;
                         half trim = saturate(edge + .66 * metal + .48 * rim + .25 * (1 - abs(n.y)));
-                        #ifndef UNITY_DOTS_INSTANCING_ENABLED
                         // 舰体和巨像已按分件限制受击范围，俯视时让平坦的顶甲也接到少量反光。
-                        if (_RtsCutterState.x > .5 || _RtsColossusState.x > .5) trim = .17 + .83 * trim;
+                        bool localized = RTS_CUTTER.x > .5;
+                        #ifndef UNITY_DOTS_INSTANCING_ENABLED
+                        localized = localized || _RtsColossusState.x > .5;
                         #endif
+                        if (localized) trim = .17 + .83 * trim;
                         bounce += amber * (.68 * trim * saturate(impact));
                     }
                     // 明面少加光，保留主光方向、原漆和烘焙细节。
@@ -238,6 +245,17 @@ Shader "RtsDemo/Linebacker"
                 half flatPaint = graphic * intact * (1 - lamp) * (1 - saturate(impact));
                 if (RTS_TANK > .5)
                     shaded = lerp(shaded, RTS_SEAT * (.78 + .22 * saturate(n.y)), flatPaint * .82);
+                if (_RtsConstruction.z > 0)
+                {
+                    float height = (i.world.y - _RtsConstruction.x) * _RtsConstruction.y;
+                    half3 grid = lerp(seatPaint, 1.0.xxx, .38) * (.64 + .36 * rim);
+                    if (_RtsConstruction.z > 1) shaded = grid;
+                    else
+                    {
+                        if (height > 0) shaded = grid;
+                        shaded += (1 - smoothstep(.004, .018, abs(height))) * (grid + .55);
+                    }
+                }
                 return half4(shaded, 1);
             }
             ENDHLSL
@@ -281,12 +299,16 @@ Shader "RtsDemo/Linebacker"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 if (RTS_VISUAL.x <= .001 || RTS_VISUAL.z <= 0) discard;
-                if (RTS_VISUAL.x < 1) clip(RTS_VISUAL.x - Grain(i.position.xy));
+                if (RTS_VISUAL.x < 1 && RTS_VISUAL.z != 2.5) clip(RTS_VISUAL.x - Grain(i.position.xy));
+                ClipConstruction(i.world);
                 if (_PassageMin.w > 0)
                 {
                     float3 outside = max(_PassageMin.xyz - i.world, i.world - _PassageMax.xyz);
                     clip(max(outside.x, max(outside.y, outside.z)));
                 }
+                // 与普通墨线共用深度和水体遮挡，不改变艇身着色。
+                if (RTS_VISUAL.z == 2.5)
+                    return half4(lerp(RTS_SEAT, 1.0.xxx, .65), .94 * saturate(1 - RTS_DAMAGE.y));
                 return half4(_Ink.rgb, (.28 + .65 * RTS_VISUAL.w) * saturate(1 - RTS_DAMAGE.y));
             }
             ENDHLSL
@@ -331,6 +353,7 @@ Shader "RtsDemo/Linebacker"
                 #endif
                 if (RTS_VISUAL.x <= .001) discard;
                 if (RTS_VISUAL.x < 1) clip(RTS_VISUAL.x - Grain(i.position.xy));
+                ClipConstruction(i.world);
                 if (_PassageMin.w > 0)
                 {
                     float3 outside = max(_PassageMin.xyz - i.world, i.world - _PassageMax.xyz);

@@ -47,11 +47,16 @@ namespace RtsDemo.Simulation
             public readonly float3 Origin;
             public readonly float Range;
             public readonly bool WaterOnly;
-            readonly float underwaterRange, shallowRange;
+            readonly float underwaterRange, shallowRange, observationOffset;
+
+            public float3 Observation(ref MapBlueprintBlob map) =>
+                map.HeightField.IsCreated ? Origin + new float3(0, observationOffset, 0) : Origin;
 
             public SurfaceSight(in UnitDefinitionBlob unit, float3 origin, bool site, bool offline)
             {
                 Origin = origin;
+                observationOffset = UnitGeometryCatalog.TryGet(unit, out var geometry)
+                    ? geometry.ObservationY - unit.Space.HalfHeight : 0;
                 WaterOnly = unit.Identity.Domain == CombatDomain.Submerged;
                 bool needsPower = !unit.Identity.IsStructure && unit.Identity.Faction != Faction.Atlas;
                 float range = site || offline && needsPower ? 0 : unit.Combat.OpticalRange;
@@ -61,7 +66,7 @@ namespace RtsDemo.Simulation
                 Range = !WaterOnly ? range : unit.Space.Band == HeightBand.Shallow ? range * .5f : 0;
             }
 
-            internal float RangeFor(CombatDomain target, HeightBand band) => target switch
+            public float RangeFor(CombatDomain target, HeightBand band) => target switch
             {
                 CombatDomain.Submerged => band == HeightBand.Shallow ? shallowRange : underwaterRange,
                 CombatDomain.Land when WaterOnly => 0,
@@ -74,12 +79,13 @@ namespace RtsDemo.Simulation
                 if (!map.HeightField.IsCreated) return OpticalVisible(ref map, Origin, pose.Center, range);
                 if (range <= 0 || math.distancesq(Origin.xz, pose.Position) > range * range) return false;
 
-                // 观测点沿用观测者的逻辑中心。距离只判一次，附件不提供额外视线。
+                // 射程仍从中心量起。连续地形使用离线烘焙的观测高度。
+                var eye = Observation(ref map);
                 var point = pose.Center;
                 for (int i = 0; i < LandCombatSystem.StructurePointCount; i++)
                 {
                     point.y = LandCombatSystem.StructureHeight(unit, pose, i);
-                    if (!MapQuery.IsBallisticPathBlocked(ref map, Origin, point - Origin, 0, 1)) return true;
+                    if (!MapQuery.IsBallisticPathBlocked(ref map, eye, point - eye, 0, 1)) return true;
                 }
                 return false;
             }
@@ -90,7 +96,7 @@ namespace RtsDemo.Simulation
                     !MapQuery.TryGetSurfaceHeight(ref map, position, out float height) ||
                     WaterOnly && height >= map.WaterY) return false;
                 var target = new float3(position.x, math.max(height, map.WaterY) + .5f, position.y);
-                return OpticalVisible(ref map, Origin, target, Range);
+                return OpticalVisible(ref map, Observation(ref map), target, Range);
             }
         }
 

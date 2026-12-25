@@ -31,7 +31,7 @@ namespace RtsDemo.Editor
             if (overlay.indexCount == 0) throw new InvalidOperationException("没有水面叠加层。");
             var hidden = overlay;
             hidden.indexCount = 0;
-            using var sky = new SpectatorDaylight(sun, Daylight.Afternoon);
+            using var sky = new SpectatorDaylight(sun, Daylight.Afternoon, MapPreset.CrossfireCanal);
             var roster = UnitRosterFactory.CreateDefaultCatalog();
             var pair = new AtlasColossusStudyAppearance[2];
             var target = RenderTexture.GetTemporary(1280, 800, 24, RenderTextureFormat.ARGB32);

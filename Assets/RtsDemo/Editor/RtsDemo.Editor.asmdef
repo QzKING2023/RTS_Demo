@@ -5,6 +5,8 @@
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.Mathematics",
     "Unity.Entities",
+    "Unity.Entities.Graphics",
+    "Unity.Transforms",
     "Unity.Collections",
     "RtsDemo.Core",
     "RtsDemo.Map",

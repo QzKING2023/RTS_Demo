@@ -29,8 +29,27 @@ namespace RtsDemo.Presentation
         private Vector2 damage;
         private MaterialPropertyBlock block;
 
-        // 起降、失视和拆除时外观实例随建筑回收。只在已经授权显示的部署实例上装配一次。
+        // 同一位置只适配一次，回池后先收起裙边，下次部署再按新地形调整。
         private bool fitted;
+        internal Renderer Skirt { get; private set; }
+        private Renderer[] detailRenderers;
+
+        internal Renderer DetailRenderer(int index)
+        {
+            detailRenderers ??= new Renderer[Details.Length];
+            return detailRenderers[index] ??= Details[index].Filter.GetComponent<MeshRenderer>();
+        }
+
+        internal void ResetStructure()
+        {
+            fitted = false;
+            if (Skirt) Skirt.gameObject.SetActive(false);
+            passage = null;
+            damage = default;
+            if (this is AtlasDefenseAppearance tower) tower.Powered = true;
+            if (this is AtlasStrategicAppearance battery) battery.Powered = true;
+            if (this is UniversalFactoryAppearance factory) factory.ResetFactory();
+        }
 
         internal void FitSkirt(ref MapBlueprintBlob map, float2 position, ushort id, float radius, bool water)
         {
@@ -40,16 +59,20 @@ namespace RtsDemo.Presentation
             if (!BuildingGrid.TryFoundation(ref map, box, id, out var range, out _) || range.y <= range.x) return;
             // 局部底面为 -1。向下多埋入两厘米，跨岸浮台还要补偿模型的水线偏移。
             float depth = (range.y - range.x + .02f) / radius + (water ? AtlasBuildingStudy.WaterOffset(this) : 0);
-            var skirt = new GameObject("Foundation skirt") { layer = gameObject.layer };
-            skirt.transform.SetParent(transform, false);
-            skirt.transform.localScale = new Vector3(1.92f, depth, 1.92f);
-            skirt.transform.localPosition = Vector3.down * (1 + depth * .5f);
-            skirt.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            var renderer = skirt.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = Foundation.GetComponent<Renderer>().sharedMaterial;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Array.Resize(ref SeatRegions, SeatRegions.Length + 1);
-            SeatRegions[^1] = renderer;
+            if (!Skirt)
+            {
+                var skirt = new GameObject("Foundation skirt") { layer = gameObject.layer };
+                skirt.transform.SetParent(transform, false);
+                skirt.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                Skirt = skirt.AddComponent<MeshRenderer>();
+                Skirt.sharedMaterial = Foundation.GetComponent<Renderer>().sharedMaterial;
+                Skirt.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                Array.Resize(ref SeatRegions, SeatRegions.Length + 1);
+                SeatRegions[^1] = Skirt;
+            }
+            Skirt.transform.localScale = new Vector3(1.92f, depth, 1.92f);
+            Skirt.transform.localPosition = Vector3.down * (1 + depth * .5f);
+            Skirt.gameObject.SetActive(true);
         }
 
         protected sealed override void OnMotion(UnitMotion motion)

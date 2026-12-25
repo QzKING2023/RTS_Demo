@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
+using RtsDemo.AI;
 using RtsDemo.Core;
 using RtsDemo.Presentation;
 using RtsDemo.Simulation;
@@ -106,6 +107,132 @@ namespace RtsDemo.Tests
             var result = Compare(size, Window, Path.GetDirectoryName(output));
             File.WriteAllText(output, JsonUtility.ToJson(result, true));
             Assert.That(result.ZeroDrift, Is.True, result.FirstDifference);
+        }
+
+        [Serializable] sealed class SimulationProfile
+        {
+            public int SpawnUnits, MinMobile = int.MaxValue, MaxMobile, Samples, PeakProjectiles;
+            public uint Seed, FirstTick, LastTick;
+            public string Map, SeatFactions, StageAccounting;
+            public bool StrategicAI;
+            public CanalTeamLoad Alpha = new(), Bravo = new();
+            public List<Metric> Stages = new();
+        }
+
+        // 两队各两席晶格网络、两席融聚母群。前排子格宽 2 米，放不下阿特拉斯 T3 攻城机甲。
+        const string SimulationFactions = "Lattice,Amalgam,Lattice,Amalgam,Lattice,Amalgam,Lattice,Amalgam";
+
+        static BenchmarkArguments SimulationArguments(string output)
+        {
+            var args = BenchmarkArguments.Parse("-benchmark4v4", "-report", output, "-screenshotDir",
+                Path.GetDirectoryName(output), "-scenario", "Combat", "-factions", SimulationFactions,
+                "-map", "TwinStraits", "-seed", "42", "-spawnUnits", "3600", "-targetUnits", "3000");
+            Assert.That(args.Errors, Is.Empty);
+            return args;
+        }
+
+        static string PrepareSimulation(SpectatorEntryFixture game)
+        {
+            var manager = game.Manager;
+            Assert.That(manager.HasComponent<StrategicAiSeed>(game.Match), Is.False);
+            Assert.That(manager.HasBuffer<AiControlledSeat>(game.Match), Is.False);
+            manager.World.GetExistingSystemManaged<StrategicAiSystem>().Enabled = false;
+            manager.World.GetExistingSystemManaged<DoctrineOutcomeSystem>().Enabled = false;
+            if (!manager.HasBuffer<ProjectileEvidence>(game.Match)) manager.AddBuffer<ProjectileEvidence>(game.Match);
+            var factions = new string[8];
+            foreach (var seat in manager.GetBuffer<SeatState>(game.Match, true))
+                factions[seat.SeatIndex] = seat.Faction.ToString();
+            string actual = string.Join(",", factions);
+            Assert.That(actual, Is.EqualTo(SimulationFactions));
+            return actual;
+        }
+
+        [Test]
+        public void Phase2SimulationDeploysWithoutStrategicAI()
+        {
+            var args = SimulationArguments(Path.Combine(Path.GetTempPath(), "report.json"));
+            using var game = new SpectatorEntryFixture(args.LaunchConfig());
+            PrepareSimulation(game);
+            using var sampler = new ClashMetricsSampler(game.Manager, game.Match);
+            game.Step();
+            var sample = sampler.Sample();
+            Assert.That(sample.LiveMobileUnits, Is.EqualTo(3600));
+            Assert.That(sample.LiveSeats, Is.EqualTo(8));
+            Assert.That(game.Manager.World.GetExistingSystemManaged<StrategicAiSystem>().Enabled, Is.False);
+            Assert.That(game.Manager.World.GetExistingSystemManaged<DoctrineOutcomeSystem>().Enabled, Is.False);
+        }
+
+        [Test]
+        public void RunPhase2SimulationProfile()
+        {
+            string output = Environment.GetEnvironmentVariable("RTS_PHASE2_SIMULATION_OUT");
+            if (string.IsNullOrEmpty(output)) Assert.Ignore("仅通过基础模拟专项入口运行。");
+            const int warmup = 300, window = 600;
+            var args = SimulationArguments(output);
+            using var game = new SpectatorEntryFixture(args.LaunchConfig());
+            var manager = game.Manager;
+            var result = new SimulationProfile
+            {
+                Seed = args.Seed, Map = args.Map.ToString(), SeatFactions = PrepareSimulation(game),
+                StageAccounting = "陆战总耗时包含其他阶段，战斗结算包含开火前索敌和弹体处理，不能相加。" +
+                    "批量索敌仅含移动前和开火前的批量调用，不含单个射手重新选取目标。"
+            };
+            var ai = manager.World.GetExistingSystemManaged<StrategicAiSystem>();
+            var doctrine = manager.World.GetExistingSystemManaged<DoctrineOutcomeSystem>();
+            var teams = new CanalTeamLoad[8];
+            foreach (var seat in manager.GetBuffer<SeatState>(game.Match, true))
+                teams[seat.SeatIndex] = seat.TeamIndex == 0 ? result.Alpha : result.Bravo;
+            using var sampler = new ClashMetricsSampler(manager, game.Match);
+            var stages = new[] { Stage.LandCombat, Stage.SpatialIndex, Stage.PathAndFlow, Stage.Intelligence,
+                Stage.Targeting, Stage.MovementAndConflicts, Stage.CombatResolution, Stage.Projectile };
+            foreach (var stage in stages)
+                result.Stages.Add(new Metric { Name = stage.ToString(), Samples = new List<double>(window) });
+            Assert.That(StageDiagnostics.Enabled, Is.False);
+            try
+            {
+                for (int i = 1; i <= warmup + window; i++)
+                {
+                    if (i == warmup + 1) StageDiagnostics.Begin();
+                    game.Step();
+                    var sample = sampler.Sample();
+                    if (i == 1) result.SpawnUnits = sample.LiveMobileUnits;
+                    result.StrategicAI |= ai.Enabled || doctrine.Enabled ||
+                        StageDiagnostics.ConsumeMs(Stage.StrategicAI) > 0 || StageDiagnostics.ConsumeMs(Stage.Doctrine) > 0;
+                    if (result.StrategicAI || result.SpawnUnits != args.SpawnUnits ||
+                        sample.LiveMobileUnits < args.TargetUnits || sample.LiveSeats != 8)
+                    {
+                        result.MinMobile = Math.Min(result.MinMobile, sample.LiveMobileUnits);
+                        Assert.Fail($"第 {i} 刻配置或负载不符，存活机动单位 {sample.LiveMobileUnits}，席位 {sample.LiveSeats}。");
+                    }
+                    if (i <= warmup) continue;
+                    if (result.Samples++ == 0) result.FirstTick = sample.Tick;
+                    result.LastTick = sample.Tick;
+                    result.MinMobile = Math.Min(result.MinMobile, sample.LiveMobileUnits);
+                    result.MaxMobile = Math.Max(result.MaxMobile, sample.LiveMobileUnits);
+                    result.PeakProjectiles = Math.Max(result.PeakProjectiles, sample.TickPeakInFlightProjectiles);
+                    for (int j = 0; j < stages.Length; j++)
+                        result.Stages[j].Samples.Add(StageDiagnostics.ConsumeMs(stages[j]));
+                    foreach (var e in manager.GetBuffer<ProjectileEvidence>(game.Match, true))
+                    {
+                        if (e.Tick != sample.Tick) Assert.Fail("弹体记录跨刻。");
+                        teams[e.Seat].Record(result.Samples, e);
+                    }
+                    result.Alpha.EndTick(result.Samples);
+                    result.Bravo.EndTick(result.Samples);
+                    if (result.Samples >= 5 * MatchState.TickRate && !(result.Alpha.Sustained && result.Bravo.Sustained))
+                        Assert.Fail($"第 {i} 刻前五秒内双向开火或实际伤害中断。");
+                }
+            }
+            finally
+            {
+                StageDiagnostics.End();
+                foreach (var metric in result.Stages)
+                {
+                    metric.Timing = TimingSummary.From(metric.Samples);
+                    metric.TotalMs = metric.Timing.MeanMs * metric.Timing.Count;
+                }
+                File.WriteAllText(output, JsonUtility.ToJson(result, true));
+            }
         }
 
         static Comparison Compare(int size, int ticks, string directory)

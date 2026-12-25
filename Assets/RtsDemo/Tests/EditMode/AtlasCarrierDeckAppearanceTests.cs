@@ -7,7 +7,9 @@ using RtsDemo.Simulation;
 using RtsDemo.Units;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace RtsDemo.Tests.EditMode
 {
@@ -280,7 +282,7 @@ namespace RtsDemo.Tests.EditMode
                 AssertLaunchSweep(game, view, tracked, harbormaster, bomber, 138);
                 AssertLaunchSweep(game, view, tracked, harbormaster, interceptor, 105);
 
-                // 返回 Idle 后甲板滑跑机立刻销毁。
+                // 返回 Idle 后立即撤下甲板滑跑机。
                 game.Manager.SetComponentData(mariner, default(AtlasCarrierState));
                 game.Manager.SetComponentData(mariner, default(AtlasCarrierDeckState));
                 game.Manager.SetComponentData(harbormaster, default(AtlasCarrierState));
@@ -367,6 +369,165 @@ namespace RtsDemo.Tests.EditMode
                     Assert.That(Vector3.Dot(deckAir.transform.forward, lane), Is.GreaterThan(.999f));
                 }
             }
+        }
+
+        [Test]
+        public void FlightAndDeckReuseOneAircraftWithoutDuplicatePartsOrStalePreviewPose()
+        {
+            using var game = CreateOceanWorld(175, 144, 138);
+            var manager = game.Manager;
+            var carrier = FindUnit(game, 144);
+            var aircraft = FindUnit(game, 138);
+            game.Place(carrier, 36, 40);
+            using var view = new AtlasBattlefieldAppearanceTests.View(game, 0);
+            view.Attach(carrier);
+            view.Attach(aircraft);
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            using var visible = manager.CreateEntityQuery(typeof(ArmyFlags), typeof(MaterialMeshInfo));
+            motion.Update();
+            StrategicZoomController.PublishDetail(manager, carrier, 128, true, false, true);
+            StrategicZoomController.PublishDetail(manager, aircraft, 128, true, false, true);
+            view.Draw();
+            var flying = view.Model(aircraft);
+            int hull = view.Model(carrier).Details.Length;
+            Assert.AreEqual(hull + flying.Details.Length, visible.CalculateEntityCount());
+
+            EmbarkDirect(manager, carrier, aircraft, 1);
+            manager.SetComponentData(carrier, new AtlasCarrierState
+            {
+                Phase = AtlasCarrierPhase.Launching,
+                ActiveAircraftSimId = manager.GetComponentData<SimId>(aircraft).Value
+            });
+            motion.Update();
+            Assert.AreEqual(hull, visible.CalculateEntityCount());
+            Assert.IsNull(view.Model(aircraft));
+            view.Draw();
+            Assert.AreSame(flying, DeckAircraft(game, carrier));
+            Assert.Zero(flying.MotionAmplitude);
+            Assert.IsTrue(flying.SeatRegions.All(r => !r.forceRenderingOff && r.shadowCastingMode == ShadowCastingMode.Off));
+            Assert.AreEqual(hull, visible.CalculateEntityCount());
+
+            manager.SetComponentData(carrier, default(AtlasCarrierState));
+            view.Draw();
+            Assert.IsNull(DeckAircraft(game, carrier));
+            Assert.IsFalse(flying.gameObject.activeSelf);
+            manager.GetBuffer<EmbarkedPassenger>(carrier).Clear();
+            manager.RemoveComponent<EmbarkedState>(aircraft);
+            motion.Update();
+            StrategicZoomController.PublishDetail(manager, aircraft, 128, true, false, true);
+            view.Draw();
+            Assert.AreSame(flying, view.Model(aircraft));
+            Assert.AreEqual(1, flying.MotionAmplitude);
+            Assert.IsTrue(flying.Motion.Battlefield && flying.Instanced);
+            Assert.IsTrue(flying.SeatRegions.All(r => r.forceRenderingOff && !r.HasPropertyBlock()));
+            Assert.AreEqual(hull + flying.Details.Length, visible.CalculateEntityCount());
+        }
+
+        [TestCase(143, 131)]
+        [TestCase(144, 138)]
+        public void PausedEnemyKeepsOnlyTheOpticallyVisibleCarrierAndLosesItsDeck(int type, int plane)
+        {
+            using var game = CreateOceanWorld(175, (ushort)type, (ushort)plane);
+            var manager = game.Manager;
+            var carrier = FindUnit(game, (ushort)type);
+            var aircraft = FindUnit(game, (ushort)plane);
+            game.Place(carrier, 36, 40);
+            using var view = new AtlasBattlefieldAppearanceTests.View(game, 0);
+            view.Attach(carrier);
+            view.Attach(aircraft);
+            EmbarkDirect(manager, carrier, aircraft, 1);
+            manager.SetComponentData(carrier, new AtlasCarrierState
+            {
+                Phase = AtlasCarrierPhase.Launching,
+                ActiveAircraftSimId = manager.GetComponentData<SimId>(aircraft).Value
+            });
+            manager.SetComponentData(carrier, new AtlasCarrierDeckState
+            {
+                Activity = AtlasCarrierDeckActivity.Launching, RunwayProgress = .5f
+            });
+            manager.SetComponentData(carrier, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Optical } });
+            var motion = manager.World.GetOrCreateSystemManaged<UnitMotionSystem>();
+            motion.Update();
+            StrategicZoomController.PublishDetail(manager, carrier, 128, true, false, true);
+            view.Draw();
+            using var visible = manager.CreateEntityQuery(typeof(ArmyFlags), typeof(MaterialMeshInfo));
+            var hull = view.Model(carrier);
+            Assert.IsTrue(hull.Instanced);
+            Assert.AreEqual(hull.Details.Length, visible.CalculateEntityCount());
+            var deck = DeckAircraft(game, carrier);
+            Assert.AreEqual(plane, deck.UnitId);
+            Assert.IsFalse(deck.Instanced);
+            Assert.IsNull(view.Model(aircraft));
+            new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 1 }.ApplyObserverIntel(manager);
+            Assert.IsNull(DeckAircraft(game, carrier));
+            Assert.IsFalse(deck.gameObject.activeSelf);
+            Assert.AreEqual(hull.Details.Length, visible.CalculateEntityCount());
+            view.Draw();
+            Assert.IsNull(DeckAircraft(game, carrier));
+            Assert.IsNull(view.Model(aircraft));
+            Assert.IsTrue(view.Model(carrier).Instanced);
+            manager.SetComponentData(carrier, default(TeamIntel));
+            motion.Update();
+            Assert.Zero(visible.CalculateEntityCount());
+            Assert.IsNull(view.Model(carrier));
+        }
+
+        [TestCase(104)]
+        [TestCase(120)]
+        public void SonarOnlyObserverImmediatelyLosesSubmarinePartsAndShadows(int type)
+        {
+            // 常规测试海域只有 3 米深。两款潜艇都按正式地图标高部署。
+            var cells = new MapCell[24 * 16];
+            for (int i = 0; i < cells.Length; ++i)
+                cells[i] = new MapCell(i / 24 >= 6 ? ElevationTier.Seabed : ElevationTier.Plains);
+            var ocean = new MapBlueprint(new int2(24, 16), 4, MapElevations.Default, MapSymmetry.MirrorX,
+                cells, System.Array.Empty<int2>());
+            using var game = new CombatTestWorld(ocean, new MatchSetup
+            {
+                Seats = new[]
+                {
+                    CombatTestWorld.Funded(0, 2, 2, 175, (ushort)type),
+                    CombatTestWorld.Funded(4, 20, 2, 175)
+                }
+            });
+            var manager = game.Manager;
+            var sub = FindUnit(game, (ushort)type);
+            game.Place(sub, 36, 40);
+            using var view = new AtlasBattlefieldAppearanceTests.View(game, 0);
+            view.Attach(sub);
+            manager.SetComponentData(sub, new TeamIntel { Team1 = new IntelEcho { Mask = IntelMask.Sonar } });
+            manager.World.GetOrCreateSystemManaged<UnitMotionSystem>().Update();
+            var system = manager.World.GetExistingSystemManaged<UnitAppearanceSystem>();
+            using var visible = manager.CreateEntityQuery(typeof(ArmyFlags), typeof(MaterialMeshInfo));
+            foreach (bool cast in new[] { true, false })
+            {
+                StrategicZoomController.PublishDetail(manager, sub, 128, true, false, cast);
+                view.Draw();
+                var hull = view.Model(sub);
+                Assert.AreEqual(hull.Details.Length, visible.CalculateEntityCount());
+                Assert.IsTrue(hull.SeatRegions.All(r => r.forceRenderingOff &&
+                    r.shadowCastingMode == ShadowCastingMode.Off));
+                using var parts = visible.ToEntityArray(Unity.Collections.Allocator.Temp);
+                foreach (var part in parts)
+                    Assert.AreEqual(cast ? 1 : 0, manager.GetComponentData<TankLightState>(part).Value.z);
+                var shadow = manager.GetComponentData<UnitLayerLinks>(sub).ShadowEntity;
+                if (cast) Assert.Zero(manager.GetComponentData<UnitVisualParams>(shadow).Value.x);
+            }
+            system.InstanceMidrangeTanks = false;
+            view.Draw();
+            Assert.Zero(visible.CalculateEntityCount());
+            Assert.IsTrue(view.Model(sub).SeatRegions.All(r => !r.forceRenderingOff));
+            system.InstanceMidrangeTanks = true;
+            view.Draw();
+            Assert.IsTrue(view.Model(sub).Instanced);
+            new SpectatorPlaybackState { IsPaused = true, ObserverTeamIndex = 1 }.ApplyObserverIntel(manager);
+            Assert.Zero(visible.CalculateEntityCount());
+            Assert.IsNull(view.Model(sub));
+            view.Draw();
+            Assert.Zero(visible.CalculateEntityCount());
+            Assert.IsNull(view.Model(sub));
+            Assert.Zero(manager.GetComponentData<UnitVisualParams>(
+                manager.GetComponentData<UnitLayerLinks>(sub).ShadowEntity).Value.x);
         }
 
         [Test]

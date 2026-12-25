@@ -29,6 +29,7 @@ namespace RtsDemo.Presentation
 
     public partial class BenchmarkReportData
     {
+        const double CameraBudgetMs = 16.67;
         public List<BenchmarkFrameSample> FrameSamples = new(32768);
         public List<RenderQualitySample> RenderQualityChanges = new();
         public string GpuTimingStatus = "Unavailable";
@@ -89,7 +90,7 @@ namespace RtsDemo.Presentation
         public void SummarizeTiming(double? elapsedSeconds = null)
         {
             GpuTimingStatus = GpuFrame != null && GpuFrame.Count > 0 ? "Available" : "Unavailable";
-            Frames = FrameTimingSummary.From(FrameSamples.ConvertAll(f => f.DurationMs));
+            Frames = FrameTimingSummary.From(FrameSamples.ConvertAll(f => f.DurationMs), StandardCameraView ? CameraBudgetMs : 33.3);
             var hud = TimingSummary.From(FrameSamples.ConvertAll(f => f.HudSimEcsMs));
             AvgSimEcsMs = hud.MeanMs;
             P95SimEcsMs = hud.P95Ms;

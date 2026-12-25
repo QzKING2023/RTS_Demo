@@ -77,6 +77,12 @@ namespace RtsDemo.Tests
                     Assert.IsNull(skirt.GetComponent<Collider>());
                     Assert.AreEqual(4 + 2f / 3 - .02f, frame.Position.y +
                         (skirt.localPosition.y - skirt.localScale.y * .5f) * frame.Scale, .00001f);
+                    Assert.IsTrue(skirt.gameObject.activeSelf);
+                    model.SetInstanced(true);
+                    Assert.IsFalse(model.Skirt.forceRenderingOff);
+                    Assert.IsTrue(model.Foundation.GetComponent<Renderer>().forceRenderingOff);
+                    model.ResetArmyModel();
+                    Assert.IsFalse(model.Skirt.gameObject.activeSelf);
                 }
             }
             finally { Object.DestroyImmediate(model.gameObject); }

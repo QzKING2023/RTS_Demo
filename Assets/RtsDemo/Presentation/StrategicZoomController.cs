@@ -364,6 +364,8 @@ namespace RtsDemo.Presentation
                 ZoomPercent = zoomPercent,
                 World25DAlpha = weights.World25DAlpha,
                 WaterImmersion = map == null ? 0 : Mathf.SmoothStep(0, 1, .5f + 2 * (map.WaterY - transform.position.y)),
+                SelectedUnit = SelectedUnit,
+                SelectionContinuity = selectionContinuity,
                 TacticalIconAlpha = weights.TacticalIconAlpha,
                 DiegeticBadgesVisible = weights.DiegeticBadgesVisible ? (byte)1 : (byte)0,
                 IconWorldScale = StrategicZoomMath.ComputeIconWorldScale(size, spectatorCamera.pixelHeight,

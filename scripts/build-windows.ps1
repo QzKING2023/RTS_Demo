@@ -49,6 +49,10 @@ if ($Candidate -or $TankDiagnostic) {
     $started = Get-Date -AsUTC -Format o
     $bundle = if ($TankDiagnostic) { "Builds/Diagnostics/tank-$env:RTS_SPEC_ID" }
               else { "Builds/Candidates/$(Get-Date -AsUTC -Format 'yyyyMMdd-HHmmss')-$($commit.Substring(0, 8))" }
+    if ($Candidate -and $env:RTS_PHASE2_FOLLOWUP -ceq 'memory-recheck') {
+        $bundle = "Builds/Candidates/$env:RTS_SPEC_ID-$env:RTS_PHASE2_FOLLOWUP"
+        $log = "$bundle/build-windows.log"
+    }
     if ($TankDiagnostic -and ($env:RTS_PHASE2_FOLLOWUP -cin @('followup-20261224', 'recheck-20261224') -or
         $env:RTS_PHASE2_FOLLOWUP -cmatch '^retest-[0-9a-f]{40}$')) {
         $bundle += "-$env:RTS_PHASE2_FOLLOWUP"

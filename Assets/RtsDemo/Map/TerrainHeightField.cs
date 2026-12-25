@@ -6,6 +6,9 @@ using Unity.Mathematics;
 
 namespace RtsDemo.Map
 {
+    // 编号写入地形摘要，保留交火运河原值。
+    internal enum LandingProfile : byte { None = 0, Canal = 1, Fjord = 2, Isis = 3, Setons = 4 }
+
     public struct TerrainMacroCell
     {
         public float MinY, MaxY;
@@ -26,24 +29,40 @@ namespace RtsDemo.Map
         public BlobArray<short> LocalHeights;
         public BlobArray<TerrainWall> Walls;
         public ulong Digest;
-        private byte canalLandings;
+        private LandingProfile landings;
 
-        // 仅供定位候选路线。局部 X 从坡顶向海，局部 Y 从中心线向西南岸的北侧
-        // 或东北岸的南侧。通行仍须查实际三角面、壁面和底盘支撑。
+        // 西侧坡顶格心、沿东向长度与半宽。火山口湾沿 X 镜像，其余地图旋转半周。
+        // 峡湾南岸斜穿多排浅滩，坡脚延伸到 X=200，避免落在浅滩与深水的交界。
+        private static (int CrestX, int CenterZ, int Length, int HalfWidth) Ramp(LandingProfile profile) => profile switch
+        {
+            LandingProfile.Canal => (146, 114, 30, 12),
+            LandingProfile.Fjord => (162, 82, 38, 8),
+            // 火山口湾西岸第 24 至 27 行的水线均在 X=148，坡肩止于相邻海湾之前。
+            LandingProfile.Isis => (146, 102, 30, 4),
+            // 西顿地峡南海西岸第 34 至 38 行共用 X=184 的水线，坡脚越过原有水下坡。
+            LandingProfile.Setons => (182, 146, 30, 8),
+            _ => default
+        };
+
+        // 仅供定位候选路线。局部 X 从坡顶向海，局部 Y 按西岸坐标向北。
+        // 通行仍须查实际三角面、壁面和底盘支撑。
         public bool TryGetLandingRamp(float2 xz, out float2 local)
         {
             local = default;
-            if (canalLandings == 0) return false;
-            float2 p = xz.y > Size.y * .5f ? (float2)Size - xz : xz;
-            float2 offset = p - new float2(CrestX, CenterZ);
-            if (!(offset.x >= 0 && offset.x <= Length && math.abs(offset.y) <= HalfWidth)) return false;
+            if (landings == LandingProfile.None) return false;
+            var ramp = Ramp(landings);
+            float2 p = landings == LandingProfile.Isis
+                ? new float2(math.min(xz.x, Size.x - xz.x), xz.y)
+                : xz.y > Size.y * .5f ? (float2)Size - xz : xz;
+            float2 offset = p - new float2(ramp.CrestX, ramp.CenterZ);
+            if (!(offset.x >= 0 && offset.x <= ramp.Length && math.abs(offset.y) <= ramp.HalfWidth)) return false;
             local = offset;
             return true;
         }
 
-        private const int CrestX = 146, CenterZ = 114, Length = 30, HalfWidth = 12;
-
         public bool IsCreated => Heights.Length != 0;
+        public bool HasCanalLandings => landings == LandingProfile.Canal;
+        public bool HasCompetitiveEnvironment => landings != LandingProfile.None;
 
         // 共点默认取最高处。生成三角面必须使用带所属方格的 FaceVertex。
         public float Vertex(int2 p) => Heights[p.y * (Size.x + 1) + p.x] * Quantum;
@@ -130,7 +149,7 @@ namespace RtsDemo.Map
                     throw new ArgumentException($"宏格地形不对称 {p}", nameof(map));
             }
             int2 size = field.Size = map.Size * Side;
-            field.canalLandings = (byte)(map.CanalLandings ? 1 : 0);
+            field.landings = map.Landings;
             int stride = size.x + 1;
             var heights = builder.Allocate(ref field.Heights, checked(stride * (size.y + 1)));
             var macros = builder.Allocate(ref field.Macros, map.Cells.Length);
@@ -155,7 +174,7 @@ namespace RtsDemo.Map
             void Mix(int value) => digest = unchecked((digest ^ (uint)value) * 1099511628211UL);
             Mix(size.x);
             Mix(size.y);
-            if (map.CanalLandings) Mix(field.canalLandings);
+            if (map.Landings != LandingProfile.None) Mix((byte)field.landings);
             Mix((int)(1 / Quantum));
             for (int i = 0; i < heights.Length; i++) Mix(heights[i]);
             for (int i = 0; i < macros.Length; i++)
@@ -257,27 +276,29 @@ namespace RtsDemo.Map
         // 只在连续海床一侧过渡，坡外独立干地面保留原崖顶。
         private static short ShapeVertex(MapBlueprint map, int2 p, double original, bool drySide)
         {
-            if (!map.CanalLandings) return RoundHeight(original);
+            if (map.Landings == LandingProfile.None) return RoundHeight(original);
+            var ramp = Ramp(map.Landings);
             int2 size = map.Size * Side;
-            if (p.y > size.y / 2) p = size - p;
-            int x = p.x - CrestX, lateral = math.abs(p.y - CenterZ);
-            if (x < 0 || x > Length || lateral > HalfWidth + 2) return RoundHeight(original);
+            if (map.Landings == LandingProfile.Isis) p.x = math.min(p.x, size.x - p.x);
+            else if (p.y > size.y / 2) p = size - p;
+            int x = p.x - ramp.CrestX, lateral = math.abs(p.y - ramp.CenterZ);
+            if (x < 0 || x > ramp.Length || lateral > ramp.HalfWidth + 2) return RoundHeight(original);
 
-            if (lateral == HalfWidth + 2 && drySide) return RoundHeight(original);
+            if (lateral == ramp.HalfWidth + 2 && drySide) return RoundHeight(original);
 
             // 默认标高下以 1/128 米为单位，前两米降 60、68，到达水线。
-            // 主体每米降 69，末四米把余下 136 按二次曲线缓出至深海。
+            // 交火运河主体每米降 69，末四米按二次曲线缓出。峡湾按加长后的坡面等比缩小降幅。
             var e = map.Elevations;
             double y;
             if (x <= 2)
                 y = e.PlainsY + ((double)e.WaterY - e.PlainsY) * (x == 1 ? 60d / 128 : x * .5);
             else
             {
-                int remaining = Length - x;
+                int remaining = ramp.Length - x;
                 double rise = remaining < 4 ? 136d * remaining * remaining / 16 : 136 + 69 * (remaining - 4);
-                y = e.SeabedY + ((double)e.WaterY - e.SeabedY) * rise / (136 + 69 * 24);
+                y = e.SeabedY + ((double)e.WaterY - e.SeabedY) * rise / (136 + 69 * (ramp.Length - 6));
             }
-            return RoundHeight(lateral == HalfWidth + 2 ? (original + y) * .5 : y);
+            return RoundHeight(lateral == ramp.HalfWidth + 2 ? (original + y) * .5 : y);
         }
 
         private static short RoundHeight(double height) =>

@@ -39,14 +39,16 @@ namespace RtsDemo.Presentation
         public int LongFrameCount;
         public double LongFrameMs, LongFrameTimePercent = -1;
 
-        public new static FrameTimingSummary From(List<double> samples)
+        public new static FrameTimingSummary From(List<double> samples) => From(samples, 33.3);
+
+        public static FrameTimingSummary From(List<double> samples, double budgetMs)
         {
             var result = new FrameTimingSummary();
             result.Calculate(samples);
             int within = 0;
             foreach (double ms in samples)
             {
-                if (ms <= 33.3) within++;
+                if (ms <= budgetMs) within++;
                 if (ms <= 100) continue;
                 result.LongFrameCount++;
                 result.LongFrameMs += ms;
@@ -136,7 +138,12 @@ namespace RtsDemo.Presentation
                 bool observed = false;
                 if (!equal && fixedOpening)
                 {
-                    if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
+                    if (StandardCameraView)
+                    {
+                        if (!(Frames.P95Ms <= CameraBudgetMs))
+                            Fail(BenchmarkStatus.MissedTarget, "Frame P95 above 16.67 ms");
+                    }
+                    else if (Frames.PercentWithinBudget < 95 || Frames.P95Ms > 33.3)
                         Fail(BenchmarkStatus.MissedTarget, "Frame budget");
                     if (Math.Abs(ClockDriftSeconds) > 1.5)
                         Fail(BenchmarkStatus.MissedTarget, "Clock drift");

@@ -259,10 +259,11 @@ namespace RtsDemo.Presentation
             meshLibrary = new UnitMeshLibrary(GetUnitMaterial());
             appearanceSystem = world.GetOrCreateSystemManaged<UnitAppearanceSystem>();
             appearanceSystem.Bind(appearances ?? UnitAppearance.LoadDefaults());
+            appearanceSystem.Battlefield = battlefield;
             appearanceSystem.Moonlit = config?.SelectedDaylight == Daylight.Night;
             if (config != null && RenderSettings.sun && RenderSettings.sun.gameObject.scene == gameObject.scene)
             {
-                daylight = new SpectatorDaylight(RenderSettings.sun, config.SelectedDaylight);
+                daylight = new SpectatorDaylight(RenderSettings.sun, config.SelectedDaylight, config.MapPreset);
                 Debug.Log($"观战开局 {config.MapPreset}，种子 {config.Seed}，天光 {config.SelectedDaylight}，开局选择 {config.DaylightOverride}");
             }
 
@@ -349,6 +350,11 @@ namespace RtsDemo.Presentation
             world.GetOrCreateSystemManaged<LatticeOverlaySystem>().Bind(match,new LatticeOverlayRenderer { Library = economyMeshes, Camera = camera });
             world.GetOrCreateSystemManaged<AmalgamOverlaySystem>().Bind(match,economyMeshes,camera);
             world.GetOrCreateSystemManaged<ProjectileVisualSystem>().Bind(match, config, camera, GetUnitMaterial());
+            if (MapPresetSpec.UsesCompetitiveEnvironment(config.MapPreset))
+            {
+                manager.AddBuffer<ConstructionOutput>(match);
+                appearanceSystem.Construction = new CanalConstruction(economyMeshes, camera);
+            }
             AttachNewUnits(manager);
         }
 
@@ -395,9 +401,15 @@ namespace RtsDemo.Presentation
             battlefield.SetMatchTime((float)manager.GetComponentData<MatchState>(match).MatchElapsedSeconds);
             AttachNewUnits(manager);
             if (unrenderedWrecks.IsEmptyIgnoreFilter) return;
+            bool canal = manager.HasBuffer<CombatSample>(match);
             using var wrecks = unrenderedWrecks.ToEntityArray(Allocator.Temp);
             foreach (var wreck in wrecks)
+            {
+                // 回收实体已在死亡刻生成。只推迟底盘绘制，避免船体下沉时水面还叠着第二艘船。
+                if (canal && appearanceSystem != null && manager.HasComponent<SimId>(wreck) &&
+                    appearanceSystem.VisibleModel(manager.GetComponentData<SimId>(wreck).Value) != null) continue;
                 AttachWreck(manager, wreck, runtime.CatalogBlob, meshLibrary);
+            }
         }
 
         public static void AttachWreck(EntityManager manager, Entity wreck, BlobAssetReference<UnitCatalogBlob> catalogBlob, UnitMeshLibrary meshLibrary)
@@ -407,6 +419,14 @@ namespace RtsDemo.Presentation
             var def = catalogBlob.Value.GetByIndex(id.CatalogIndex);
             float y = pose.BottomY(def.Space);
             using var maps = manager.CreateEntityQuery(typeof(MapBlueprintSingleton));
+            var effects = manager.World.GetExistingSystemManaged<ProjectileVisualSystem>();
+            bool canal = effects != null && effects.IsCanal;
+            if (canal && !maps.IsEmptyIgnoreFilter && !id.IsStructure &&
+                id.Domain is CombatDomain.SeaSurface or CombatDomain.Submerged)
+            {
+                var map = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
+                if (ProjectileVisualSystem.TryBed(ref map.Value, pose.Position, out float bed)) y = bed;
+            }
             if (id.Domain == CombatDomain.Air && !maps.IsEmptyIgnoreFilter)
             {
                 var map = maps.GetSingleton<MapBlueprintSingleton>().Blueprint;
@@ -418,12 +438,15 @@ namespace RtsDemo.Presentation
             manager.AddComponentData(wreck,transform);
             RenderMeshUtility.AddComponents(wreck,manager,new RenderMeshDescription(UnityEngine.Rendering.ShadowCastingMode.Off),meshLibrary.RenderMeshes,
                 UnitMeshLibrary.GetMaterialMeshInfo(UnitMeshLibrary.GetChassisIndex(id)));
-            var tint = Palette.GetColor(PaletteToken.WreckageNeutral);
-            manager.AddComponentData(wreck,new UnitSeatColor { Value = Palette.ToFloat4(tint) });
+            float grey = ProjectileVisualSystem.WreckReflectance;
+            var tint = canal ? new float4(grey, grey, grey, 1) : Palette.ToFloat4(Palette.GetColor(PaletteToken.WreckageNeutral));
+            manager.AddComponentData(wreck,new UnitSeatColor { Value = tint });
             using var observers = manager.CreateEntityQuery(typeof(IntelObserverSingleton));
             int team = observers.IsEmptyIgnoreFilter ? -1 : observers.GetSingleton<IntelObserverSingleton>().TeamIndex;
             bool visible = team < 0 || team == manager.GetComponentData<UnitSeatTeam>(wreck).TeamIndex;
-            manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(visible ? 1 : 0,0,0,0) });
+            if (effects != null && effects.ReplacesChassis(wreck)) visible = false;
+            // 通用底盘的 y 分量控制纯色覆盖，避免远景重新露出原来的装甲配色。
+            manager.AddComponentData(wreck,new UnitVisualParams { Value = new float4(visible ? 1 : 0, canal ? 1 : 0, 0, 0) });
         }
 
         private void SpawnShowcase(EntityManager manager, MapBlueprint map)

@@ -12,6 +12,55 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import benchmark as b
 
 
+class SimulationProfileTests(unittest.TestCase):
+    def test_preview_is_headless_and_read_only(self):
+        out = b.ROOT / "Builds/Benchmarks/simulation-preview-test"
+        args = ["benchmark.py", "--profile", "phase2-simulation", "--out", str(out), "--dry-run"]
+        with (patch("sys.argv", args), patch("subprocess.Popen") as launch,
+              patch.object(b.spec_budget, "require") as gate, contextlib.redirect_stdout(io.StringIO()) as log):
+            self.assertEqual(b.main(), 0)
+            for value in (b.SIMULATION_TEST, b.SIMULATION_FACTIONS, "-nographics", "3000", "150", str(out)):
+                self.assertIn(value, log.getvalue())
+            self.assertFalse(out.exists())
+            launch.assert_not_called()
+            gate.assert_not_called()
+
+    def test_rejects_underload_interrupted_combat_and_missing_timing(self):
+        team = dict(Sustained=True, Shots=4, Damage=12, MaxSilentTicks=149, MaxNoDamageTicks=149)
+        raw = dict(StrategicAI=False, Map="TwinStraits", SeatFactions=b.SIMULATION_FACTIONS,
+                   Seed=42, SpawnUnits=3600, Samples=600,
+                   FirstTick=301, LastTick=900, MinMobile=3000, MaxMobile=3500, PeakProjectiles=8,
+                   Alpha=team, Bravo=team, Stages=[dict(Name=name, Timing=dict(Count=600, MeanMs=1, P95Ms=2))
+                                                  for name in b.SIMULATION_STAGES])
+        raw["Stages"][-1]["Timing"].update(MeanMs=.001, P95Ms=0)
+        self.assertIn("弹体每刻平均", b.simulation_summary(raw)[-1])
+        for change in (dict(MinMobile=2999), dict(Alpha=dict(team, MaxSilentTicks=150)),
+                       dict(Bravo=dict(team, MaxNoDamageTicks=150)), dict(StrategicAI=True),
+                       dict(SeatFactions="Atlas"), dict(PeakProjectiles=True), dict(Alpha=dict(team, Shots=True)),
+                       dict(Bravo=dict(team, Damage=float("inf"))), dict(Alpha=dict(team, MaxSilentTicks=False)),
+                       dict(Samples=599), dict(Stages=raw["Stages"][:-1])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                b.simulation_summary(dict(raw, **change))
+        for invalid in (True, float("nan"), float("inf")):
+            raw["Stages"][-1]["Timing"]["P95Ms"] = invalid
+            with self.assertRaises(ValueError):
+                b.simulation_summary(raw)
+
+    def test_xml_requires_both_run_and_case_to_pass(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "tests.xml"
+            for root, case in (("Passed", "Passed"), ("Failed", "Passed"), ("Passed", "Failed")):
+                path.write_text(f'<test-run result="{root}" total="1" passed="1" duration="1">'
+                                '<test-suite><properties><property name="platform" value="EditMode"/></properties>'
+                                f'<test-case fullname="{b.SIMULATION_TEST}" result="{case}"/></test-suite></test-run>',
+                                encoding="utf-8")
+                if root == case == "Passed":
+                    b.check_simulation_xml(path)
+                else:
+                    with self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                        b.check_simulation_xml(path)
+
+
 class DualLedgerTests(unittest.TestCase):
     def test_preview_does_not_launch_or_write(self):
         with TemporaryDirectory() as temp, patch("subprocess.Popen") as launch, patch.object(b.spec_budget, "require") as gate:
@@ -95,6 +144,180 @@ class DualLedgerTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_layout_preflight_preserves_both_directories(self):
+        import subprocess
+        source = (b.ROOT / "scripts/benchmark-4v4.ps1").read_text(encoding="utf8")
+        # 仅取纯目录检查函数，绝不调用采集入口。
+        function = source[source.index("function Assert-LayoutOutputEmpty"):source.index('& "$PSScriptRoot/require-budget')]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            check = root / "check.ps1"
+            check.write_text(function + 'Assert-LayoutOutputEmpty $PSScriptRoot\n', encoding="utf8")
+            cmd = ["pwsh", "-NoProfile", "-File", str(check)]
+            subprocess.run(cmd, check=True, capture_output=True)
+            for height in ("1440", "1600"):
+                evidence = root / "Builds/bench" / height / "old.png"
+                evidence.parent.mkdir(parents=True)
+                evidence.write_bytes(b"old")
+                self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+                self.assertEqual(evidence.read_bytes(), b"old")
+                evidence.unlink()
+
+    def test_battle_preview_rejects_invalid_options(self):
+        with TemporaryDirectory() as folder, patch.object(b, "launch") as launch:
+            out = Path(folder) / "new"
+            args = ["benchmark.py", "--profile", b.BATTLE, "--dry-run", "--out", str(out)]
+            for extra in (["--limit", "0"], ["--filter", "Normal"], ["--repeat"], ["--reuse"],
+                          ["--budget-minutes", "31"], ["--player", str(b.PLAYER)], ["--out", folder]):
+                with (patch("sys.argv", args + extra), contextlib.redirect_stderr(io.StringIO()),
+                      contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit)):
+                    b.main()
+            self.assertFalse(out.exists())
+            launch.assert_not_called()
+
+    def test_candidate_stops_after_first_nonzero_exit(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            player = root / "Builds/Candidates/example/Windows/RTS_Demo.exe"
+            data = player.parent / "RTS_Demo_Data"
+            data.mkdir(parents=True)
+            player.touch()
+            (data / "revision.txt").write_text("a" * 40)
+            info = dict(commit="a" * 40, build="b" * 32)
+            sample = dict(status="Valid", exitCode=1, revision=info["commit"], build=info["build"])
+            args = ["benchmark.py", "--profile", "smoke", "--player", str(player), "--out", str(root / "out")]
+            with (patch("sys.argv", args), patch.object(b, "ROOT", root),
+                  patch.object(b.spec_budget, "require", return_value=float("inf")),
+                  patch.object(b, "formal_candidate", return_value=info),
+                  patch.object(b.subprocess, "run") as run, patch.object(b, "summary", return_value=False),
+                  patch.object(b, "launch", return_value=sample) as launch, contextlib.redirect_stdout(io.StringIO())):
+                run.return_value.returncode = 0
+                self.assertEqual(b.main(), 1)
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.kwargs["player"], player)
+
+    def test_battle_ordinary_window_and_limits(self):
+        case, = b.profile_cases("phase2-battle")
+        self.assertEqual(case.args(), b.Case("Normal4v4").args())
+        self.assertEqual((case.load_source, case.target, case.spawn), ("OrdinaryOpening", 3000, 0))
+        self.assertNotIn("-speed", case.args())
+        values = dict(FrameP95=16.67, Budget=95, Drift=1.5)
+        self.assertFalse(b.performance_misses(case, values))
+        for change in (dict(FrameP95=16.68), dict(Budget=94.9), dict(Drift=1.51)):
+            self.assertTrue(b.performance_misses(case, dict(values, **change)))
+        self.assertFalse(b.performance_misses(b.Case("Normal4v4"), dict(values, FrameP95=33.3)))
+
+    def test_formal_candidate_checks_head_stamps_files_and_report(self):
+        import hashlib
+        import phase2_memory
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            bundle = root / "Builds/Candidates/example"
+            player = bundle / "Windows/RTS_Demo.exe"
+            data = player.parent / "RTS_Demo_Data"
+            data.mkdir(parents=True)
+            player.touch()
+            (data / "revision.txt").write_text("a" * 40)
+            (data / "build-guid.txt").write_text("b" * 32)
+            hashes = {p.relative_to(player.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in player.parent.rglob("*") if p.is_file()}
+            info = dict(commit="a" * 40, build="b" * 32, development=False, exit=0, sha256=hashes,
+                        target="StandaloneWindows64", scene="Assets/Scenes/Spectator.unity")
+            manifest = bundle / "build.json"
+            manifest.write_text(json.dumps(info))
+            with (patch.object(phase2_memory, "ROOT", root), patch.object(b, "ROOT", root),
+                  patch.object(b.spec_budget, "git", side_effect=[info["commit"], ""]) as git):
+                self.assertEqual(b.formal_candidate(player), info)
+                git.assert_called_with("status", "--porcelain", "--untracked-files=all")
+                git.side_effect = [info["commit"], "?? untracked.cs"]
+                with self.assertRaisesRegex(ValueError, "未跟踪"):
+                    b.formal_candidate(player)
+                git.side_effect = None
+                git.return_value = "d" * 40
+                self.assertEqual(b.formal_candidate(player, report_only=True), info)
+                args = ["benchmark.py", "--profile", "phase2-battle", "--player", str(player),
+                        "--out", str(root), "--report-only"]
+                wrong = dict(status="Valid", revision=info["commit"], build="c" * 32)
+                with (patch("sys.argv", args), patch.object(b, "resume", return_value=wrong),
+                      contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err,
+                      self.assertRaises(SystemExit)):
+                    b.main()
+                self.assertIn("构建标识", err.getvalue())
+                summary = root / "summary.md"
+                summary.write_text("original")
+                for profile in (b.BATTLE, b.COMBAT_6000):
+                    args[2] = profile
+                    with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(b.main(), 1)  # 缺采样，不能生成或覆盖任何报告
+                    self.assertEqual(set(root.iterdir()), {bundle.parent.parent, summary})
+                    self.assertEqual(summary.read_text(), "original")
+                with self.assertRaises(ValueError):
+                    b.formal_candidate(player)
+                git.return_value = info["commit"]
+                for change in (dict(development=True), dict(build="c" * 32), dict(commit="e" * 40)):
+                    manifest.write_text(json.dumps(dict(info, **change)))
+                    with self.assertRaises(ValueError):
+                        b.formal_candidate(player, report_only=True)
+                manifest.write_text(json.dumps(info))
+                player.write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    b.formal_candidate(player)
+
+    def test_camera_profile_uses_separate_ordinary_windows(self):
+        ground, fighter = b.profile_cases("phase2-camera")
+        self.assertEqual((ground, fighter), (b.Case("Normal4v4", view="Ground"),
+                                            b.Case("Normal4v4", view="Fighter")))
+        for case in (ground, fighter):
+            args = case.args()
+            self.assertEqual(args[args.index("-view") + 1], case.view)
+            self.assertNotIn("-spawnUnits", args)
+            self.assertNotIn("-speed", args)
+        self.assertEqual(b.Case("Normal4v4").view, "Sweep")
+        self.assertTrue({"Full", "Close", "Sweep"} <= {c.view for c in b.plan("full")})
+
+    def test_camera_evidence_rejects_lost_follow_and_incomplete_frames(self):
+        for view in ("Full", "Close", "Sweep"):
+            self.assertEqual(b.camera_context(dict(View=view)), "")
+        ground = dict(View="Ground", FrameSamples=[{}, {}], CameraVerifiedFrames=2, CameraMaxPitch=5)
+        fighter = dict(ground, View="Fighter", FighterUnitId=131, FighterMoved=True,
+                       FighterMaxDisplacement=1, CameraMaxPitch=22)
+        self.assertIn("贴地近景", b.camera_context(ground))
+        self.assertIn("战机追踪", b.camera_context(fighter))
+        for bad in (dict(ground, CameraMaxPitch=55), dict(ground, CameraMaxPitch=float("nan")),
+                    dict(fighter, FighterUnitId=0), dict(fighter, FighterMoved=False),
+                    dict(fighter, FighterMaxDisplacement=.0001), dict(fighter, FighterMaxDisplacement=None),
+                    dict(fighter, CameraVerifiedFrames=1), dict(ground, CameraVerifiedFrames=None)):
+            with self.assertRaises(ValueError):
+                b.camera_context(bad)
+
+    def test_camera_window_and_p95_boundary(self):
+        for case in b.profile_cases(b.CAMERA):
+            for scenario, speed in (("Scale4v4", 0), ("Combat", 0), ("Normal4v4", 1)):
+                with self.assertRaises(ValueError):
+                    b.Case(scenario, view=case.view, speed=speed)
+            values = dict(FrameP95=16.67, Drift=1.5, Budget=100)
+            self.assertFalse(b.performance_misses(case, values))
+            self.assertTrue(b.performance_misses(case, dict(values, FrameP95=16.68)))
+            self.assertTrue(b.performance_misses(case, dict(values, Drift=1.51)))
+        self.assertFalse(b.performance_misses(b.Case("Normal4v4"), dict(values, FrameP95=33.3)))
+
+    def test_camera_output_must_be_new_and_report_is_read_only(self):
+        with TemporaryDirectory() as temp, patch.object(b, "launch") as launch:
+            argv = ["benchmark.py", "--profile", b.CAMERA]
+            out = Path(temp)
+            for extra in ([], ["--out", temp], ["--out", str(out / "new"), "--reuse"]):
+                with (patch("sys.argv", argv + ["--dry-run", *extra]), contextlib.redirect_stderr(io.StringIO()),
+                      self.assertRaises(SystemExit)):
+                    b.main()
+            (out / "summary.md").write_text("original")
+            with (patch("sys.argv", argv + ["--report-only", "--out", temp]),
+                  contextlib.redirect_stdout(io.StringIO()) as log):
+                self.assertEqual(b.main(), 1)
+            self.assertIn("Missing", log.getvalue())
+            self.assertEqual(list(out.iterdir()), [out / "summary.md"])
+            self.assertEqual((out / "summary.md").read_text(), "original")
+            launch.assert_not_called()
+
     def test_openings_require_explicit_matching_sources_even_when_the_case_key_is_unchanged(self):
         import json
         from pathlib import Path
@@ -134,6 +357,15 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(sample(SchemaVersion=3, LoadSource="OrdinaryOpening")["status"], "Incomparable")
             current = sample(SchemaVersion=2, LoadSource="OrdinaryOpening")
             self.assertEqual(current["status"], "Valid")
+            battle, = b.profile_cases("phase2-battle")
+            self.assertEqual(b.read(battle, path, 0)["status"], "Invalid")  # 缺长帧统计
+            stats.update(LongFrameCount=0, LongFrameTimePercent=0)
+            sample(SchemaVersion=2, LoadSource="OrdinaryOpening", Frames=dict(stats, LongFrameTimePercent=False))
+            self.assertEqual(b.read(battle, path, 0)["status"], "Invalid")
+            for change, status in (({}, "Valid"), (dict(MinLiveMobileUnits=2999), "Invalid"),
+                                   (dict(TargetSpeed=2), "Incomparable"), (dict(LoadSource="ScaleOpening"), "Incomparable")):
+                sample(**dict(dict(SchemaVersion=2, LoadSource="OrdinaryOpening"), **change))
+                self.assertEqual(b.read(battle, path, 0)["status"], status)
             self.assertEqual(b.aggregate(case, [current, legacy, current], 3)["status"], "Incomparable")
             self.assertEqual(b.overhead(current, legacy, "FrameP95"), "")
             self.assertFalse(b.summary(path, "smoke", {case: [current]}, {}, None, cases=[case]))

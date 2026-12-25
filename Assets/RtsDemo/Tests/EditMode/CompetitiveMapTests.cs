@@ -92,6 +92,302 @@ namespace RtsDemo.Tests
         }
 
         [Test]
+        public void FjordKeepsOriginalBasesDepositsAndBothLandingRoutes()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.CanisFjord1v1);
+            var map = spec.BuildBlueprint();
+            using var blob = MapBlueprintBlob.Create(map, Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            ref var root = ref blob.Value;
+            Assert.AreEqual(new int2(84, 60), root.Size);
+            Assert.AreEqual(4, root.CellSize);
+            Assert.AreEqual(new int2(13, 27), spec.SeatAnchors.Single().AlphaCell);
+            Assert.AreEqual(new int2(70, 32), spec.SeatAnchors.Single().BravoCell);
+            var half = new[] { new int2(11, 22), new int2(11, 32), new int2(18, 27), new int2(11, 8),
+                new int2(13, 45), new int2(24, 55), new int2(41, 49), new int2(29, 21) };
+            Assert.AreEqual(16, root.MassDeposits.Length);
+            for (int i = 0; i < half.Length; i++)
+            for (int team = 0; team < 2; team++)
+            {
+                var cell = team == 0 ? half[i] : root.Size - 1 - half[i];
+                var zone = i < 3 ? MassZoneKind.Spawn : i < 6 ? MassZoneKind.Expansion : MassZoneKind.Contested;
+                Assert.AreEqual(cell, root.MassDeposits[2 * i + team]);
+                Assert.AreEqual(zone, spec.Deposits[2 * i + team].Zone);
+                CheckSite(ref root, ref catalog.Value, 107, cell * 3 + 1, i == 6 ? ElevationTier.Plateau : ElevationTier.Plains);
+            }
+            foreach (ushort id in new ushort[] { 106, 203, 122 })
+            {
+                Assert.IsTrue(catalog.Value.TryGetById(id, out var unit));
+                for (int bank = 0; bank < 2; bank++)
+                {
+                    float2 sea = new float2(206, 82), land = new float2(154, 82);
+                    if (bank == 1)
+                    {
+                        sea = (float2)root.HeightField.Size - sea;
+                        land = (float2)root.HeightField.Size - land;
+                    }
+                    var arrival = UnitPlacement.Sweep(ref root, unit, sea, land);
+                    Assert.IsTrue(arrival.Allowed, $"{id} {arrival.Reason} {arrival.BlockedAt}");
+                    Assert.IsTrue(UnitPlacement.Sweep(ref root, unit, land, sea).Allowed);
+                }
+            }
+        }
+
+        [Test]
+        public void FjordColossusBuildSitesAndHeavyFactoryExitsReachBothFronts()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.CanisFjord1v1);
+            using var blob = MapBlueprintBlob.Create(spec.BuildBlueprint(), Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            ref var map = ref blob.Value;
+            for (int team = 0; team < 2; team++)
+            {
+                float2 Center(int x, int z)
+                {
+                    var point = new float2(4 * x + 2, 4 * z + 2);
+                    return team == 0 ? point : new float2(336, 240) - point;
+                }
+
+                CheckHeavyRoutes(ref map, ref catalog.Value, (byte)(team * 4), spec.SeatAnchors.Single().ForTeam(team),
+                    Center(15, 24), Center(17, 24), Center(17, 22),
+                    new[] { Center(21, 24), Center(21, 15), Center(42, 15) },
+                    new[] { Center(21, 24), Center(21, 35), Center(10, 35), Center(10, 53),
+                        Center(50, 53), Center(50, 44), Center(41, 44) });
+            }
+        }
+
+        [Test]
+        public void IsisKeepsAllStartingBasesDepositsAndBothLandingRoutes()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.IsisCaldera2v2);
+            using var blob = MapBlueprintBlob.Create(spec.BuildBlueprint(), Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            ref var map = ref blob.Value;
+            Assert.AreEqual(new int2(104, 76), map.Size);
+            Assert.AreEqual(4, map.CellSize);
+            Assert.AreEqual(2, spec.SeatAnchors.Count);
+            Assert.AreEqual(4, map.PossibleStarts.Length);
+            var west = new[] { new int2(11, 52), new int2(11, 62), new int2(20, 57),
+                new int2(11, 14), new int2(11, 24), new int2(20, 19),
+                new int2(14, 71), new int2(31, 65), new int2(27, 46),
+                new int2(18, 6), new int2(28, 25), new int2(32, 26),
+                new int2(44, 71), new int2(49, 58), new int2(46, 46), new int2(37, 40) };
+            Assert.AreEqual(32, map.MassDeposits.Length);
+            for (int team = 0; team < 2; team++)
+            {
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    int z = slot == 0 ? 57 : 19;
+                    var home = new int2(team == 0 ? 14 : 89, z);
+                    Assert.AreEqual(home, spec.SeatAnchors[slot].ForTeam(team));
+                    var region = map.PossibleStarts[2 * slot + team];
+                    Assert.AreEqual(new int2(team == 0 ? 11 : 83, z - 5), region.Min);
+                    Assert.AreEqual(new int2(team == 0 ? 20 : 92, z + 5), region.Max);
+                    CheckSite(ref map, ref catalog.Value, 175, home * 3 + 1);
+                }
+                for (int i = 0; i < west.Length; i++)
+                {
+                    var cell = team == 0 ? west[i] : new int2(103 - west[i].x, west[i].y);
+                    int index = 2 * i + team;
+                    Assert.AreEqual(cell, map.MassDeposits[index]);
+                    var zone = i < 6 ? MassZoneKind.Spawn : i < 12 ? MassZoneKind.Expansion : MassZoneKind.Contested;
+                    Assert.AreEqual(zone, spec.Deposits[index].Zone);
+                    Assert.AreEqual(i < 6 ? 3 + 2 * (i / 3) + team : 0, spec.Deposits[index].Cluster);
+                    CheckSite(ref map, ref catalog.Value, 107, cell * 3 + 1,
+                        i is 7 or 13 ? ElevationTier.Plateau : ElevationTier.Plains);
+                }
+                var sea = new float2(team == 0 ? 182 : 234, 102);
+                var land = new float2(team == 0 ? 138 : 278, 102);
+                foreach (ushort id in new ushort[] { 106, 203, 122 })
+                {
+                    Assert.IsTrue(catalog.Value.TryGetById(id, out var unit));
+                    var arrival = UnitPlacement.Sweep(ref map, unit, sea, land);
+                    Assert.IsTrue(arrival.Allowed, $"{id} {arrival.Reason} {arrival.BlockedAt}");
+                    Assert.IsTrue(UnitPlacement.Sweep(ref map, unit, land, sea).Allowed);
+                }
+            }
+        }
+
+        [Test]
+        public void IsisColossusBuildSitesAndHeavyFactoryExitsReachCentralFront()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.IsisCaldera2v2);
+            using var blob = MapBlueprintBlob.Create(spec.BuildBlueprint(), Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            foreach (var anchor in spec.SeatAnchors)
+            for (int team = 0; team < 2; team++)
+            {
+                float2 Center(int x, int z) => new float2(4 * (team == 0 ? x : 103 - x) + 2, 4 * z + 2);
+                var home = anchor.ForTeam(team);
+                int row = home.y - 3;
+                // 南北两翼在各自一侧的平原汇合，沿火山口湾与中央高台之间的通道越过中线。
+                CheckHeavyRoutes(ref blob.Value, ref catalog.Value, (byte)(2 * team + anchor.SlotIndex), home,
+                    Center(16, row), Center(18, row), Center(18, row - 2),
+                    new[] { Center(23, row), Center(23, 45), Center(52, 45) });
+            }
+        }
+
+        [Test]
+        public void SetonsKeepsEightBasesAllDepositsAndBothLandingRoutes()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.SetonsIsthmus4v4);
+            using var blob = MapBlueprintBlob.Create(spec.BuildBlueprint(), Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            ref var map = ref blob.Value;
+            Assert.AreEqual(new int2(144, 104), map.Size);
+            Assert.AreEqual(4, map.CellSize);
+            Assert.AreEqual(4, spec.SeatAnchors.Count);
+            Assert.AreEqual(8, map.PossibleStarts.Length);
+            Assert.AreEqual(64, map.MassDeposits.Length);
+            var homes = new[] { new int2(29, 68), new int2(45, 48), new int2(21, 44), new int2(27, 23) };
+            var west = new[]
+            {
+                new int2(25, 69), new int2(29, 74), new int2(35, 68),
+                new int2(41, 44), new int2(41, 52), new int2(51, 48),
+                new int2(19, 39), new int2(19, 49), new int2(27, 44),
+                new int2(22, 23), new int2(27, 17), new int2(33, 23),
+                new int2(14, 44), new int2(17, 32), new int2(18, 58), new int2(20, 75),
+                new int2(37, 80), new int2(43, 83), new int2(49, 88), new int2(53, 92),
+                new int2(16, 24), new int2(36, 32), new int2(45, 24), new int2(53, 22),
+                new int2(56, 55), new int2(62, 47), new int2(66, 49), new int2(69, 53),
+                new int2(59, 20), new int2(63, 20), new int2(49, 62), new int2(47, 92)
+            };
+            for (int team = 0; team < 2; team++)
+            {
+                int2 Cell(int2 westCell) => team == 0 ? westCell : new int2(143, 103) - westCell;
+                for (int slot = 0; slot < homes.Length; slot++)
+                {
+                    Assert.AreEqual(slot, spec.SeatAnchors[slot].SlotIndex);
+                    Assert.AreEqual(Cell(homes[slot]), spec.SeatAnchors[slot].ForTeam(team));
+                    CheckSite(ref map, ref catalog.Value, 175, Cell(homes[slot]) * 3 + 1);
+                    var region = map.PossibleStarts[2 * slot + team];
+                    int2 a = Cell(west[3 * slot]), b = Cell(west[3 * slot + 1]), c = Cell(west[3 * slot + 2]);
+                    Assert.AreEqual(math.min(a, math.min(b, c)), region.Min);
+                    Assert.AreEqual(math.max(a, math.max(b, c)), region.Max);
+                }
+                for (int i = 0; i < west.Length; i++)
+                {
+                    int index = 2 * i + team;
+                    Assert.AreEqual(Cell(west[i]), map.MassDeposits[index]);
+                    var zone = i < 12 ? MassZoneKind.Spawn : i < 24 ? MassZoneKind.Expansion : MassZoneKind.Contested;
+                    Assert.AreEqual(zone, spec.Deposits[index].Zone);
+                    Assert.AreEqual(i < 12 ? 13 + 2 * (i / 3) + team : 0, spec.Deposits[index].Cluster);
+                    CheckSite(ref map, ref catalog.Value, 107, Cell(west[i]) * 3 + 1,
+                        i is 12 or 15 or 17 or 20 or 24 ? ElevationTier.Plateau : ElevationTier.Plains);
+                }
+                float2 sea = new float2(218, 146), land = new float2(174, 146);
+                if (team == 1)
+                {
+                    sea = (float2)map.HeightField.Size - sea;
+                    land = (float2)map.HeightField.Size - land;
+                }
+                foreach (ushort id in new ushort[] { 106, 203, 122 })
+                {
+                    Assert.IsTrue(catalog.Value.TryGetById(id, out var unit));
+                    var arrival = UnitPlacement.Sweep(ref map, unit, sea, land);
+                    Assert.IsTrue(arrival.Allowed, $"{id} {arrival.Reason} {arrival.BlockedAt}");
+                    Assert.IsTrue(UnitPlacement.Sweep(ref map, unit, land, sea).Allowed);
+                }
+            }
+        }
+
+        [Test]
+        public void SetonsColossusBuildSitesAndHeavyFactoryExitsReachCentralIsthmus()
+        {
+            var spec = CompetitiveMaps.Get(CompetitiveMapId.SetonsIsthmus4v4);
+            using var blob = MapBlueprintBlob.Create(spec.BuildBlueprint(), Allocator.Persistent);
+            using var catalog = DefaultCatalog();
+            foreach (var anchor in spec.SeatAnchors)
+            for (int team = 0; team < 2; team++)
+            {
+                float2 Center(int x, int z)
+                {
+                    var p = new float2(4 * x + 2, 4 * z + 2);
+                    return team == 0 ? p : new float2(576, 416) - p;
+                }
+                int homeX = anchor.AlphaCell.x;
+                int row = anchor.AlphaCell.y - 3;
+                // 西侧前锋从基地南侧进入地峡，其余三路先沿内陆平原汇合。东侧路线旋转半周。
+                int turn = anchor.SlotIndex == 1 ? 54 : 37;
+                CheckHeavyRoutes(ref blob.Value, ref catalog.Value, (byte)(4 * team + anchor.SlotIndex),
+                    anchor.ForTeam(team), Center(homeX + 2, row), Center(homeX + 4, row), Center(homeX + 4, row - 2),
+                    new[] { Center(turn, row), Center(turn, 51), Center(72, 51) });
+            }
+        }
+
+        private static void CheckHeavyRoutes(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog, byte seat,
+            int2 home, float2 yard, float2 sitePoint, float2 builderPoint, params float2[][] routes)
+        {
+            Assert.IsTrue(catalog.TryGetById(175, out var core));
+            Assert.IsTrue(catalog.TryGetById(108, out var factory));
+            Assert.IsTrue(catalog.TryGetById(169, out var engineer));
+            Assert.IsTrue(catalog.TryGetById(122, out var colossus));
+            Assert.IsTrue(catalog.TryGetById(118, out var heavy));
+            factory.Identity.Tier = TechTier.T3;
+            AtlasBuilding.ApplyTier(ref factory);
+            Assert.IsTrue(factory.Identity.IsUniversalFactory && heavy.Identity.Tier <= factory.Identity.Tier);
+            Assert.IsTrue(UniversalFactoryMath.ModuleMatchesDomain(FactoryModuleKind.Land, heavy.Identity.Domain));
+            var basePoint = ((float2)home + .5f) * map.CellSize;
+            CheckSite(ref map, ref catalog, 175, home * 3 + 1);
+            CheckSite(ref map, ref catalog, 108, (int2)(yard / map.CellSize) * 3 + 1);
+            Assert.IsTrue(AtlasFactoryExit.HasSiteExit(ref map, ref catalog, 175, basePoint));
+            Assert.IsTrue(AtlasFactoryExit.HasSiteExit(ref map, ref catalog, 108, yard));
+            Assert.IsTrue(AtlasFactoryExit.CanStart(ref map, 108, yard, heavy));
+            var coreBody = new UnitOccupancy(core, UnitPlacement.At(ref map, core, basePoint));
+            var factoryBody = new UnitOccupancy(factory, UnitPlacement.At(ref map, factory, yard));
+            Assert.IsFalse(coreBody.Conflicts(factoryBody));
+
+            // 实验级巨像由 T3 两栖工程兵在厂外建造。开工时两者都要能站稳且互不占位。
+            var site = UnitPlacement.At(ref map, colossus, sitePoint);
+            var builder = UnitPlacement.At(ref map, engineer, builderPoint);
+            Assert.IsTrue(site.Allowed && BuildingGrid.FitsColossus(ref map, site));
+            Assert.IsTrue(builder.Allowed && engineer.Identity.Tier == TechTier.T3 && engineer.Economy.BuildPower > 0);
+            Assert.LessOrEqual(math.distance(builder.Center.xz, site.Center.xz), engineer.Economy.WorkRange);
+            var giant = new UnitOccupancy(colossus, site);
+            var worker = new UnitOccupancy(engineer, builder);
+            Assert.IsFalse(worker.Conflicts(giant) || worker.Conflicts(coreBody) || worker.Conflicts(factoryBody));
+            Assert.IsFalse(giant.Conflicts(coreBody) || giant.Conflicts(factoryBody));
+
+            // T3 攻城机甲单独出厂，保留真实厂内起步姿态和首个离厂路点。
+            using var buildings = new NativeList<AtlasFactoryExit.Obstacle>(Allocator.Temp);
+            buildings.Add(new AtlasFactoryExit.Obstacle(1, seat, factory, factoryBody.Pose, map.CellSize));
+            buildings.Add(new AtlasFactoryExit.Obstacle(2, seat, core, coreBody.Pose, map.CellSize));
+            int group = AtlasFactoryExit.Connect(buildings, 0);
+            Assert.IsTrue(AtlasFactoryExit.TryLaunch(ref map, buildings[0].Box, site.Center.xz,
+                heavy, buildings, group, out var start, out var first));
+            var exit = Advance(ref map, heavy, start, first, coreBody, factoryBody, true);
+            exit = Advance(ref map, heavy, exit, site.Center.xz, coreBody, factoryBody, true);
+            Assert.IsFalse(new UnitOccupancy(heavy, exit).Conflicts(factoryBody));
+
+            foreach (var route in routes)
+            {
+                var a = giant.Pose;
+                var b = exit;
+                foreach (var target in route)
+                {
+                    a = Advance(ref map, colossus, a, target, coreBody, factoryBody);
+                    b = Advance(ref map, heavy, b, target, coreBody, factoryBody);
+                }
+            }
+        }
+
+        private static UnitPose Advance(ref MapBlueprintBlob map, UnitDefinitionBlob unit, UnitPose from,
+            float2 to, UnitOccupancy core, UnitOccupancy factory, bool departing = false)
+        {
+            float2 delta = to - from.Position;
+            float heading = math.atan2(delta.x, delta.y);
+            var turn = DomainMovement.Sweep(ref map, unit, from, from.Position, heading);
+            Assert.IsTrue(turn.Allowed, $"无法在 {from.Position} 转向 {to}");
+            from.HeadingRadians = heading;
+            var result = DomainMovement.Sweep(ref map, unit, from, to, heading);
+            Assert.IsTrue(result.Allowed, $"{unit.Identity.UnitId} {from.Position} → {to} {result.Reason} {result.BlockedAt}");
+            var body = new UnitOccupancy(unit, from);
+            Assert.IsFalse(body.Sweep(ref map, to, core, out _));
+            if (!departing) Assert.IsFalse(body.Sweep(ref map, to, factory, out _));
+            return new UnitPose { Position = to, Elevation = result.Center.y, HeadingRadians = heading };
+        }
+
+        [Test]
         public void CanalLandingKeepsExpansionStorageAndFactoryExitsClear()
         {
             var spec = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3);
@@ -126,7 +422,8 @@ namespace RtsDemo.Tests
             }
         }
 
-        private static void CheckSite(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog, ushort id, int2 center)
+        private static void CheckSite(ref MapBlueprintBlob map, ref UnitCatalogBlob catalog, ushort id, int2 center,
+            ElevationTier expected = ElevationTier.Plains)
         {
             Assert.IsTrue(catalog.TryGetById(id, out var def));
             float2 position = new BuildingFootprint(center, 1).Center(map.CellSize);
@@ -138,8 +435,8 @@ namespace RtsDemo.Tests
             for (int x = lo.x; x <= hi.x; x++)
             {
                 var macro = map.HeightField.Macros[z * map.Size.x + x];
-                Assert.AreEqual(map.Elevations.PlainsY, macro.MinY);
-                Assert.AreEqual(map.Elevations.PlainsY, macro.MaxY);
+                Assert.AreEqual(map.Elevations[expected], macro.MinY);
+                Assert.AreEqual(map.Elevations[expected], macro.MaxY);
             }
         }
 

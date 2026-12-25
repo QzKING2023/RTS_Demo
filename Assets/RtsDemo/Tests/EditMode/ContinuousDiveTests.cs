@@ -239,8 +239,8 @@ namespace RtsDemo.Tests
                 var end = new float2(64 - start.x, 14);
                 var site = UnitPlacement.Sweep(ref blob.Value, def, start, end);
                 Assert.AreEqual(PlacementBlock.DiveDepth, site.Reason);
-                // 坡脚 X=24，坡面每米升高 1.75 米。艇艏比中心前伸 2.45 米。
-                float contact = 24 + (6 - 1.1f) / 1.75f - 2.45f;
+                // 坡脚 X=24，坡面每米升高 1.75 米。核潜艇按较长的舰尾向外取整至 3.5 米。
+                float contact = 24 + (6 - 1.1f) / 1.75f - 3.5f;
                 Assert.AreEqual(east ? contact : 64 - contact, site.BlockedAt.x, .001f);
             }
             var pose = new UnitPose { Position = new float2(25, 14) };

@@ -82,6 +82,8 @@ def run(args):
         return 0
     deadline = min(spec_budget.require("benchmark"), time.time() + minutes * 60)
     info = candidate(player)
+    if info["commit"] != spec_budget.git("rev-parse", "HEAD"):
+        raise ValueError("正式候选与采样定稿提交不同")
     remaining = int(deadline - time.time()) - 30
     if remaining < 30:
         raise ValueError("校验后剩余时间不足")

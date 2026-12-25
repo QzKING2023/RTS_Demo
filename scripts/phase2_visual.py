@@ -15,6 +15,19 @@ DAYLIGHT = ["Dawn", "Noon", "Afternoon", "Dusk", "Night", "Noon-ACES", "Noon-Neu
 SHADOWS = ["Cliff-Low", "Cliff-High", "Gate-Closed", "Gate-Open",
            "Near-240", "Mid-120", "Far-60", "Out-48", "Out-44", "Out-40", "Out-39",
            "In-40", "In-44", "In-47", "In-48"]
+WATER = ["Depth-High", "Depth-Low", "Above", "Above-Selected", "Waterline", "Below", "Below-Flat",
+         "Below-Selected", "Below-Fog", "Destroyer-A", "Destroyer-B", "Battleship-A",
+         "Battleship-B", "Destroyer-Accelerate", "Destroyer-Turn", "Destroyer-Recoil"]
+COMBAT = ["Fire-Clear", "Fire-Near", "Fire-Mid", "Fire-Far", "Fire-Fog",
+          "Tracks-Clear", "Tracks-One", "Tracks-Two", "Tracks-Dry", "Tracks-Scar", "Tracks-Dense", "Tracks-Fog",
+          "Colossus-Live", "Colossus-Shock", "Colossus-Parts", "Colossus-Fall", "Colossus-Mid",
+          "Colossus-Far", "Colossus-Wreck", "Colossus-Fog",
+          "Battleship-Live", "Battleship-Shock", "Battleship-Parts", "Battleship-Fall", "Battleship-Wreck", "Battleship-Bed"]
+PRODUCTION = ["Site-Early", "Site-EnemyEarly", "Site-Late", "Site-Stalled", "Site-EnemyLate", "Site-Fog",
+              "Factory-Land", "Factory-Enemy", "Factory-Fog", "Factory-Paused", "Factory-Canceled",
+              "Factory-Blocked", "Factory-Delivered", "Factory-Refit", "Factory-RefitLate",
+              "Factory-Naval", "Factory-Air", "Core-Engineer", "Mobile-Start", "Mobile-Moving",
+              "Mobile-Enemy", "Mobile-Fog", "Mobile-Wading"]
 CANAL = [f"{bank}-{frame}" for bank in ("SW", "NE")
          for frame in [*(f"{step:02}-{view}" for step in range(1, 8)
                          for view in ("Water", "Bed", "Side")), "08-Roll", "09-Faces", "10-Cliff"]]
@@ -26,16 +39,61 @@ def main():
     if spec not in spec_budget.VISUAL_SPECS:
         raise ValueError("取景规格不符")
     check, _ = spec_budget.VISUAL_SPECS[spec]
-    shots = {"V-1": SAMPLES, "V-2": DAYLIGHT, "V-3": SHADOWS, "V-4": CANAL}[check]
+    shots = {"V-1": SAMPLES, "V-2": DAYLIGHT, "V-3": SHADOWS, "V-4": CANAL, "V-5": WATER,
+             "V-6": COMBAT, "V-7": PRODUCTION, "art-canal": ["Fire-Clear", "Fire-Mid", "Fire-Far", "Tracks-Clear",
+                "Tracks-Scar", "Colossus-Mid", "Colossus-Far", "Colossus-Wreck", "Battleship-Bed"]}[check]
     spec_budget.phase2_ready(spec)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     suffix = "-" + spec_budget.FOLLOWUP if os.getenv("RTS_PHASE2_FOLLOWUP") == spec_budget.FOLLOWUP else ""
     if check == "V-4" and suffix:
         shots = [name for name in shots if name[3:5] in ("05", "06", "07")]
+    if check == "V-5" and suffix:
+        shots = ["Above", "Above-Selected", "Below", "Below-Selected", "Below-Fog"]
+    if check == "V-6" and suffix:
+        shots = ["Colossus-Mid", "Colossus-Wreck", "Colossus-Fog", "Battleship-Bed"]
     out = ROOT / "Builds/VisualChecks" / (spec + suffix)
     out.mkdir(parents=True, exist_ok=False)
     editor = os.getenv("UNITY_EDITOR_PATH", r"D:\Unity\Engine\6000.7.0f1\Editor\Unity.exe")
     receipt = dict(revision=revision, spec=spec, shots=shots)
+    if check == "V-7":
+        receipt["fixture"] = [
+            "交火运河西南岸，午后，1280×800。各组固定正交机位。默认第一队，Enemy 和 Refit 为第二队目视，Fog 为第二队仅有雷达接触。切队和失去目视时不推进模拟。",
+            "Site 对照通用母厂（108）四分之一、四分之三进度和停止出力。检查光束与实体边界、影子是否同步，两张敌方图应只有相同外壳，失视后连影子也应消失。",
+            "Factory 先看陆军挂件生产 T1 轻型坦克（111），同刻切队与失视。另看暂停与取消、付清后出口堵塞与交付。两张 Refit 改变改装进度，敌方只能看到原陆军挂件与中性动作。",
+            "Naval 和 Air 分别看 T1 轻型驱逐舰（114）和 T1 轻型战斗机（105）。Core 看普通核心基地（175）生产 T1 两栖工程兵（106）。",
+            "Mobile 对照实验级巨像（122）向东行进前后的尾舱、目视与失视。Wading 把当刻位置移到深水，画面仍插值在岸上，预览应立即收起。",
+        ]
+        receipt["unverified"] = [
+            "隔离世界输入订单、施工出力、挂件、位姿、交付标记和情报快照，固定近景细节与动态投影。使用正式观战相机、地表、观察、经济显示与模型系统。未运行经济结算、实际离厂、通行、传感器、涉水后续扣费或连续动画。",
+            "不提交独立 ECS 图层，数字、徽章和底影只检查组件权限。日志检查相机回调与暂停、取消两图的预览区域像素差，仍须目视逐图核对模型、进度环、光束和阴影。泄露或残留即停。",
+        ]
+    if check == "V-6":
+        receipt["fixture"] = [
+            "交火运河西南岸，午后，1280×800。按 shots 顺序对照，组内沿用同一世界和相机。战列舰采用全知视角，其余从第一队观察，Fog 暂停切至无情报的第二队。",
+            "Fire 对照空地和发射半刻后的同一发炮弹，沿 X 正向每秒 120 米。正交半高 5、10、24 米，近景另看炮口下的受光贴片。",
+            "Tracks 从左到右为 T1 轻型坦克（111）履带、T1 地面侦察车（113）轮迹、T3 攻城机甲（118）足印和 T1 轻型驱逐舰（114）尾流。只输入位置，不画车船。",
+            "Clear、One、Two 对照空地、一次和两次通过。Two 从左到右叠加装甲火花、泥土尘幕、护盾波纹和水柱。Dry 和 Scar 分别等效经过 2 秒和 45 秒，核对尾流、陆地痕迹先后消失，焦痕和受损草簇保留。",
+            "Dense 再走一次并在四类命中上追加同点 200 次泥土命中。对照 Two 和 unity.log 中的粒子数及按包围矩形累计的面积，检查局部限流。",
+            "实验级巨像（122）和 T3 战列舰（119）依次看阵亡前、冲击、模块脱落、倾倒或下沉。第 73 刻阵亡，第 94 刻看模块脱落，第 110 刻看巨像倾倒、第 99 刻看战列舰下沉。第 127 刻用 Colossus-Wreck 对照 Colossus-Live，核对分件冻结。",
+            "巨像 Mid、Far、Wreck 为同刻中景简模、远景中立底盘和原机位近景。Battleship-Wreck 只看舰体是否重返水面，沉底位置看同刻水下机位 Battleship-Bed。三张 Fog 分别对照 Fire-Near、Tracks-Dense 和 Colossus-Wreck。",
+        ]
+        receipt["unverified"] = [
+            "在隔离世界输入受控战斗事件、位姿和阵亡后的组件变化。发射点和巨像附近各有同队侦察车提供视野，主炮朝向预设为偏转约 37 度。未运行战斗结算、完整情报更新、回收、连续动画或确定性对照。炮口和命中点由坐标给定，未核对实际武器挂点或跨崖遮挡。",
+            "使用正式观战场景、地形水面、单位和战斗表现。远景由编辑器读出 ECS 残骸网格、材质、姿态和显隐并提交，不验证 Entities Graphics 合批或性能。面积计费不代表 GPU 实测填充率。",
+            "静帧齐全不代表目视通过。切队残影、泄密粒子或穿帮即停。",
+        ]
+    if check == "V-5":
+        receipt["fixture"] = [
+            "交火运河，午后，1280×800。按 shots 顺序看。Depth 两图从不同俯角看西南岸浅坡到深水。",
+            "其余单位分组在同一点（184，114）取景。Above、Waterline、Below 是透视相机沿竖直方向穿过静水面，俯角不变。",
+            "对比 T2 常规潜艇（104）在水上和水下机位的选中轮廓。Selected 仅选中，Flat 仅关浪，Fog 保留选中请求并切到无情报的另一队。",
+            "T1 轻型驱逐舰（114）和 T3 战列舰（119）共用正交机位，A、B 对应第 72、114 刻，对照升沉、横摇和纵摇。",
+            "末三张对照 Destroyer-A。受控输入分别为一刻内从静止到满速、转向 22.5 度、第二武器通道向前开炮。终点、朝向、浪相相同。",
+        ]
+        receipt["unverified"] = [
+            "使用受控姿态、武器记录、空敌情和选中请求，经正式观察与显示系统绘制。未运行对局、传感器、自由相机操作、HUD、连续动画或摘要比对。",
+            "静帧齐全不代表目视通过。发现迷雾透视、水下跟浪或穿帮立即停止验收。",
+        ]
     if check == "V-4":
         receipt["fixture"] = [
             "按 shots 顺序查看。先看西南岸 SW，再看东北岸 NE。午后正交取景，1280×800。",
@@ -74,9 +132,18 @@ def main():
     if check == "V-4" and suffix:
         receipt["fixture"] = [receipt["fixture"][0], "仅复核两岸坡顶及相邻两站 05 至 07，机位不变。",
                               *receipt["fixture"][1:3], receipt["fixture"][-1]]
+    if check == "V-5" and suffix:
+        receipt["fixture"] = ["仅复核首轮同机位 T2 常规潜艇（104），午后，1280×800。", receipt["fixture"][2]]
+    if check == "V-6" and suffix:
+        receipt["fixture"] = ["仅复核首轮同机位巨像中近景残骸、切队无情报对照和战列舰海床残骸。"]
+    if check == "art-canal":
+        receipt["fixture"] = ["沿用 V-6 机位，按同名文件对照。近中远草地、受损前后、巨像中远近景和战列舰海床残骸。"]
+        receipt["unverified"] = ["受控午后静帧，不验证连续动画、夜景和性能。远景使用原中立底盘提交方式。"]
     record = out / "run.json"
     record.write_text(json.dumps(receipt, indent=2, ensure_ascii=False), encoding="utf8")
-    code = subprocess.run([editor, "-batchmode", "-quit", "-projectPath", str(ROOT), "-executeMethod",
+    # 跨帧取景逐帧提交，由编辑器在最后一帧读回后退出。
+    quit_args = [] if check in ("V-6", "V-7", "art-canal") else ["-quit"]
+    code = subprocess.run([editor, "-batchmode", *quit_args, "-projectPath", str(ROOT), "-executeMethod",
                            "RtsDemo.Editor.Phase2VisualCapture.Capture", "-logFile", str(out / "unity.log")],
                           cwd=ROOT).returncode
     missing = [name for name in shots if not (out / (name + ".png")).is_file()]

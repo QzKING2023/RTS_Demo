@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from graphlib import TopologicalSorter
 from pathlib import Path
 
@@ -58,10 +59,37 @@ def check_archive_needs(needs):
     require(set(needs) == ARCHIVE_NEEDS and len(needs) == len(ARCHIVE_NEEDS), "归档依赖异常")
 
 
-def dependencies_met(i, task, passed, settled, allow_archive):
+def camera_coverage():
+    """只认可原提交的五例，保留原命令失败。父树可读取未移存的里程碑五证据。"""
+    import ai_checks
+    relative = Path("Builds/AI-checks/20261224-223032-013544-focus")
+    folder = ROOT / relative
+    if not folder.exists():
+        folder = ROOT.parent / "phase2-m5" / relative
+    names = [
+        'BenchmarkTimingTests.CameraViewsRequireOrdinaryWallClock("Ground")',
+        'BenchmarkTimingTests.CameraViewsRequireOrdinaryWallClock("Fighter")',
+        'BenchmarkTimingTests.CameraBudgetIsInclusiveAndLeavesSweepUnchanged("Ground",16.67d,"Passed")',
+        'BenchmarkTimingTests.CameraBudgetIsInclusiveAndLeavesSweepUnchanged("Fighter",16.68d,"MissedTarget")',
+        'BenchmarkTimingTests.CameraBudgetIsInclusiveAndLeavesSweepUnchanged("Sweep",16.68d,"Passed")',
+    ]
+    try:
+        run = read(folder / "run.json")
+        return (run["commit"] == "f372cc69d76c8383651a908c554c09df1e60e927"
+                and git("merge-base", "HEAD", run["commit"]) == run["commit"]
+                and run["changes"] == "" and run["passed"] is False and run["profile"] == "focus"
+                and [(s["name"], s["exit"]) for s in run["stages"]] == [("focus", 0)]
+                and ai_checks.read_report(folder / "focus.xml", names)["tests"] == 5)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, ET.ParseError):
+        return False
+
+
+def dependencies_met(i, task, passed, settled, allow_archive, camera_ok=False):
     missing = set(task["needs"]) - passed
     if i == "1-9" and allow_archive:
         missing.discard("1-7b")
+    if camera_ok and (i in ("5-2", "5-3") or i.startswith(("5-6a-", "5-6b-", "5-6c-"))):
+        missing.discard("5-1a")
     if i == "5-6d" and not settled.issuperset(task["evidenceFrom"]):
         return False
     return "prepare" in passed and not missing
@@ -86,7 +114,8 @@ def inspect(milestone_base=None):
     auth = (DOCS / "phase2-authorizations.md").read_text(encoding="utf8")
     ids = re.findall(r"^\| `([V1-5]-[a-z0-9-]+)` ", auth, re.M)
     require(len(ids) == 28 and all(tasks[i]["authorization"] == i for i in ids)
-            and sum(t["authorization"] != "普通" for t in tasks.values()) == 28, "授权标识异常")
+            and tasks["art-canal"]["authorization"] == "art-canal"
+            and sum(t["authorization"] != "普通" for t in tasks.values()) == 29, "授权标识异常")
     check_archive_needs(graph["1-9"])
     folder = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "rts-specs"
     fourth = {i for i in tasks if i.startswith("4-") and i != "4-4a"}
@@ -95,7 +124,10 @@ def inspect(milestone_base=None):
         if i[0] in "2345" and i != "5-1b":
             require("1-9" in needs, f"{i} 缺少对照版归档前置")
         if i in ("5-2", "5-3", "5-5") or i.startswith(("5-6a", "5-6b", "5-6c")):
-            require(fourth.issubset(needs), f"{i} 缺少里程碑四前置")
+            required = fourth if i == "5-3" else fourth - {"4-4b"}
+            require(required.issubset(needs), f"{i} 缺少里程碑四前置")
+            if i != "5-5":
+                require("5-1a" in needs and "5-1b" in needs, f"{i} 缺少采样前置")
     require("2-10b" in graph["5-4"] and "visual" in graph["5-6c-3"]
             and "5-6a-1" in graph["5-6b-6"], "专项前置缺失")
     names = {"local-phase2-" + i.lower() for i in tasks}
@@ -139,8 +171,10 @@ def inspect(milestone_base=None):
             settled.add(i)
     require(any(s[0] == "local-phase2-prepare" for s in existing), "准备计时缺失")
     print("已有记录（标识、起点、是否关闭、运行次数）", existing)
+    camera_ok = "5-1a" in settled and tasks["5-1a"]["status"] == "失败" and camera_coverage()
+    print("原机位五例前置", "有效，原命令仍失败" if camera_ok else "未使用例外")
     for i in pending:
-        if not dependencies_met(i, tasks[i], passed, settled, allow_archive):
+        if not dependencies_met(i, tasks[i], passed, settled, allow_archive, camera_ok):
             continue
         if i != "1-1" and len(existing) == 1:
             continue
