@@ -90,6 +90,8 @@ namespace RtsDemo.AI
 
     public sealed class DoctrineContext
     {
+        internal AtlasProductionBinding Production;
+        internal AtlasScheduleBinding Schedule;
         internal EntityManager Manager;
         internal Entity Match;
         internal Dictionary<uint,MoveProgress> Movement;

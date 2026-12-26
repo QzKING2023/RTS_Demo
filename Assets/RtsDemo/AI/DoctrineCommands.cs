@@ -200,10 +200,10 @@ namespace RtsDemo.AI
             });
         }
 
-        internal void RequestStrategic(FriendlyUnit actor, AtlasStrategicCommandKind kind,
+        internal bool RequestStrategic(FriendlyUnit actor, AtlasStrategicCommandKind kind,
             float2 targetPosition = default)
         {
-            if (!CanAssign(actor) || kind == AtlasStrategicCommandKind.None) return;
+            if (!CanAssign(actor) || kind == AtlasStrategicCommandKind.None) return false;
             var commands = c.Manager.GetBuffer<AtlasStrategicCommand>(c.Match);
             commands.Add(new AtlasStrategicCommand
             {
@@ -213,6 +213,7 @@ namespace RtsDemo.AI
                 TargetPosition = targetPosition,
                 Sequence = commands.Length
             });
+            return true;
         }
 
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)

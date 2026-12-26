@@ -1,0 +1,40 @@
+{
+  "split_version": "atlas-production-v1",
+  "versions": {
+    "rules": "de8587c99dd92711379100aa8d8e8b10b2acae9e",
+    "terrain": "de8587c99dd92711379100aa8d8e8b10b2acae9e",
+    "maps": "6cd5423c16ec02695a641d2506b612ccf0b0bae9",
+    "baseline": "3d9b476d298c05bb4cd735bb6b4b512be6bd129e",
+    "teacher": null,
+    "protocol": null
+  },
+  "splits": {
+    "train": [
+      {"map": "CanisFjord1v1", "opening": "S1", "opponent": "Standard", "seed": 17, "ancestors": []},
+      {"map": "CanisFjord1v1", "opening": "S5", "opponent": "Standard", "seed": 17, "ancestors": []}
+    ],
+    "validation": [
+      {"map": "CanisFjord1v1", "opening": "S1", "opponent": "Defense", "seed": 73, "ancestors": []},
+      {"map": "CanisFjord1v1", "opening": "S5", "opponent": "Defense", "seed": 73, "ancestors": []}
+    ],
+    "test": [
+      {"map": "reserved-new-1v1", "opening": "S1", "opponent": "Aggro", "seed": 101, "ancestors": []},
+      {"map": "reserved-new-1v1", "opening": "S5", "opponent": "Aggro", "seed": 101, "ancestors": []}
+    ]
+  },
+  "evidence": {
+    "formal_rules": null,
+    "legal_observation": null,
+    "baseline_play": null,
+    "natural_finishes": {
+      "CanisFjord1v1/17/original": null,
+      "CanisFjord1v1/17/swapped": null,
+      "CanisFjord1v1/73/original": null,
+      "CanisFjord1v1/73/swapped": null,
+      "IsisCaldera2v2/17/original": null,
+      "IsisCaldera2v2/17/swapped": null,
+      "IsisCaldera2v2/73/original": null,
+      "IsisCaldera2v2/73/swapped": null
+    }
+  }
+}

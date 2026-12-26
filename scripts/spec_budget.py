@@ -13,6 +13,7 @@ import sys
 import time
 import uuid
 
+import phase3_ml
 from process_tree import run_until
 
 
@@ -21,12 +22,14 @@ IMPLEMENT = 180 * 60
 TOTAL = 240 * 60
 HANDOFF = 10 * 60
 CHECKS = TOTAL - IMPLEMENT - HANDOFF
-SHORT = ("focus", "quick")
+AI_SHORT = ("focus", "quick")
+SHORT = (*AI_SHORT, "production-bridge")
 SHORT_LIMIT = 5 * 60
-AI = (*SHORT, "key", "probe", "allies", "diversity", "full", "EditMode", "PlayMode")
+AI = (*AI_SHORT, "key", "probe", "allies", "diversity", "full", "EditMode", "PlayMode")
 POWERSHELL = {"build": "build-windows", "duel": "run-windows-duel",
               "suite": "run-tests", "bench4v4": "benchmark-4v4"}
-SPECIAL = (*AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance", "phase2-visual")
+SPECIAL = (*AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance", "phase2-visual",
+           *phase3_ml.PROGRAMS)
 
 
 CANAL = "local-phase2-v-4"
@@ -123,8 +126,16 @@ def previous_close(folder):
     return (previous / "closed").stat().st_mtime
 
 
+ROUND2 = "phase3-round2-check"
+ROUND2_CASES = {
+    "local-phase3-a06": (1798255967, "AtlasLocalEnvironmentTests"),
+    "local-phase3-a08": (1798255967, "AtlasTeamObservationTests"),
+    "local-phase3-a17": (1798256266, "AtlasProductionScheduleTests"),
+}
+
+
 def is_note(folder):
-    return folder.name in (FOLLOWUP, RECHECK, FILM_NOTE, MEMORY_NOTE) or bool(RETEST.fullmatch(folder.name))
+    return folder.name in (FOLLOWUP, RECHECK, FILM_NOTE, MEMORY_NOTE, ROUND2) or bool(RETEST.fullmatch(folder.name))
 
 
 def start(folder, since, limits, reason, *, previous=None, fix=None):
@@ -392,7 +403,34 @@ def memory_revision():
     return git("rev-parse", "HEAD")
 
 
+def round2_parent(original):
+    if original.name not in ROUND2_CASES or not (original / "closed").is_file() or (original / "busy").exists():
+        raise ValueError("仅限指定三份已关闭的阶段三原表。")
+    parent = load(original)
+    if parent["start"] != ROUND2_CASES[original.name][0] or any("end" not in r for r in parent["runs"]):
+        raise ValueError("原始接单时间或运行记录不符。")
+    return parent
+
+
+def round2_open(original):
+    parent = round2_parent(original)
+    now = time.time()
+    if not previous_close(original / ROUND2) <= now < parent["start"] + IMPLEMENT:
+        raise ValueError("已过原实现期限或关闭时间不符。")
+    note = original / ROUND2
+    note.mkdir()
+    save(note, dict(start=parent["start"], authorized=now, frozen=None, limits={}, runs=[],
+                    reason="设计者批准阶段三第二轮一次追加修复和受管短测，原表保留，验证另限十分钟。"))
+
+
 def active_folder(original):
+    if original.name in ROUND2_CASES and (original / ROUND2).exists():
+        note = original / ROUND2
+        data = load(note)
+        if (data["start"] != round2_parent(original)["start"] or data["limits"]
+                or not previous_close(note) <= data["authorized"] <= time.time()):
+            raise ValueError("阶段三追加记录与原表不符。")
+        return note
     if (original / MEMORY_NOTE).exists():
         note = original / MEMORY_NOTE
         data = load(note)
@@ -571,7 +609,13 @@ def require(kind):
 
 
 def command(kind, args):
+    if kind in phase3_ml.PROGRAMS:
+        return phase3_ml.command(kind, args)
     python = [sys.executable, "-B", "-X", "utf8"]
+    if kind == "production-bridge":
+        if args:
+            raise ValueError("生产记录短测不接受附加参数。")
+        return [*python, "scripts/phase3_production_bridge.py"]
     if kind == "phase2-visual":
         if args:
             raise ValueError("取景方式和输出路径由目视检查标识确定，不接受额外参数。")
@@ -648,14 +692,28 @@ def execute(folder, kind, args, *, atlas_retry=False):
                         (len(runs) == 1 and runs[0]["kind"] == "build" and runs[0].get("exit") == 0
                          and kind == "benchmark" and args == profile)):
                     raise ValueError("仅允许正式构建成功后按预览参数采样一次。")
+            elif folder.name == ROUND2:
+                suite = ROUND2_CASES[spec][1]
+                if (kind != "focus" or not 2 <= len(args) <= 20 or len(args) % 2
+                        or any(flag != "--test" for flag in args[::2])
+                        or any(not re.fullmatch(re.escape(suite) + r"\.[A-Za-z0-9_]+(?:\([A-Za-z0-9,]+\))?", case)
+                               for case in args[1::2])):
+                    raise ValueError("只允许本项指定的 EditMode 测试类中的准确实例。")
+                revision = git("rev-parse", "HEAD")
+                if data["runs"] and revision == data["runs"][-1]["revision"]:
+                    raise ValueError("首次失败后须先提交修正。")
             elif followup:
                 args = followup_args(spec, data["runs"], kind, args, folder.name)
                 phase2_ready(spec)
                 if RETEST.fullmatch(folder.name) and git("rev-parse", "HEAD") != data.get("revision"):
                     raise ValueError("请先定稿，并使用定稿时的父分支版本。")
             run = reserve(data, kind, time.time())
+            if folder.name == ROUND2:
+                run["revision"] = revision
         cmd = command(kind, args)
         run["args"] = args
+        if kind in phase3_ml.PROGRAMS:
+            run["archive"] = kind
         save(folder, data)
         print(f"{kind} 最迟于 {display(run['deadline'])} 停止。", flush=True)
         env = dict(os.environ, RTS_SPEC_ID=spec, RTS_SPEC_RUN=run["token"],
@@ -664,6 +722,9 @@ def execute(folder, kind, args, *, atlas_retry=False):
         try:
             if atlas_retry:
                 (folder / "closed").rename(folder / "closed-review01")
+            if kind in phase3_ml.PROGRAMS:
+                code = phase3_ml.execute(folder, cmd, run, closed, env)
+                return code
             code = run_until(cmd, run["deadline"], closed, cwd=ROOT, env=env)
             return code
         finally:
@@ -708,6 +769,7 @@ def main():
     retry.add_argument("--since", required=True)
     retry.add_argument("--reason", required=True)
     actions.add_parser("atlas-review02", help="仅恢复已获设计者授权的 Atlas 取景一次")
+    actions.add_parser(ROUND2, help="仅为阶段三第二轮指定三份已关闭原表登记一次追加验证")
     begin = actions.add_parser("start")
     begin.add_argument("--since", required=True, help="接到实施任务的时间，含时区")
     begin.add_argument("--allow", action="append", default=[], help="经明确指定的专项入口=分钟数")
@@ -726,6 +788,8 @@ def main():
         require(args.kind)
         return 0
     folder = directory(args.spec)
+    if args.action == ROUND2:
+        round2_open(folder)
     if args.action == MEMORY_NOTE:
         start(folder / MEMORY_NOTE, args.since, memory_limits(folder), "设计者授权早期内存专项重建和采样各一次")
     if args.action == FILM_NOTE:

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RtsDemo.Core;
 using RtsDemo.Simulation;
 using RtsDemo.Units;
@@ -42,18 +43,34 @@ namespace RtsDemo.AI
             new ushort[] { 142, 120, 142, 119, 142, 144 }
         };
 
-        public static bool TryProduce(DoctrineContext c, FriendlyUnit factory, bool needEngineer, ushort forcedEngineerId = 0)
+        internal static bool TryIdleLine(DoctrineContext c, FriendlyUnit factory, bool needEngineer,
+            AtlasProductionBinding binding, out UniversalFactoryState line, out ushort[] cycle)
         {
+            line = default;
+            cycle = null;
             if (!AtlasFactoryPolicy.Deployed(c, factory)) return false;
-            needEngineer |= forcedEngineerId != 0;
-            if (!needEngineer && c.Observation.Influence.PendingFactoryUpgrade == factory.Id) return false;
-            var line = c.Factory(factory);
+            if (!needEngineer && c.Observation.Influence.PendingFactoryUpgrade == factory.Id)
+            {
+                binding?.Record(c.Tick, AtlasProductionStatus.UpgradePending);
+                return false;
+            }
+            line = c.Factory(factory);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match);
             foreach (var pending in commands)
-                if (pending.FactorySimId == factory.Id) return false;
-            if (line.Retooling || line.BaseTier < TechTier.T1 || line.BaseTier > TechTier.T3) return false;
+                if (pending.FactorySimId == factory.Id)
+                {
+                    binding?.Record(c.Tick, pending.UpgradeBaseTier != 0 ? AtlasProductionStatus.UpgradePending
+                        : AtlasProductionStatus.CommandPending);
+                    return false;
+                }
+            if (line.Retooling)
+            {
+                binding?.Record(c.Tick, AtlasProductionStatus.Retooling);
+                return false;
+            }
+            if (line.BaseTier < TechTier.T1 || line.BaseTier > TechTier.T3) return false;
             int tier = (int)line.BaseTier - 1;
-            var cycle = line.ActiveModule switch
+            cycle = line.ActiveModule switch
             {
                 FactoryModuleKind.Land => line.BaseTier switch
                 {
@@ -66,8 +83,6 @@ namespace RtsDemo.AI
                 _ => null
             };
             if (cycle == null) return false;
-            var positions = c.Observation.Influence.FactoryRotation;
-            positions.TryGetValue(factory.Id, out var cursor);
             // 暂时解除指派的订单仍占用产线，尤其是已付清但尚未出厂的成品。
             var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
             c.Orders.Refresh(orders);
@@ -77,13 +92,31 @@ namespace RtsDemo.AI
                 if (order.SeatIndex != factory.Seat || order.ProducerId != factory.Id ||
                     !order.IsAtlasLineWork || order.Status > WorkStatus.Paused) continue;
                 Observe(c, factory, line, cycle, order, default);
+                binding?.Record(c.Tick, AtlasProductionStatus.Occupied);
                 return false;
             }
-            if (line.ActiveOrderId != 0 || DoctrinePlanning.Active(c, factory, out _)) return false;
+            if (line.ActiveOrderId != 0 || DoctrinePlanning.Active(c, factory, out _))
+            {
+                binding?.Record(c.Tick, AtlasProductionStatus.Occupied);
+                return false;
+            }
+            return true;
+        }
+
+        public static bool TryProduce(DoctrineContext c, FriendlyUnit factory, bool needEngineer, ushort forcedEngineerId = 0)
+        {
+            needEngineer |= forcedEngineerId != 0;
+            var binding = !needEngineer && c.Production?.FactoryId == factory.Id ? c.Production : null;
+            if (!TryIdleLine(c, factory, needEngineer, binding, out var line, out var cycle)) return false;
+            if (binding != null && factory.Definition.Identity.UnitId == 108 &&
+                factory.Definition.Identity.Tier == TechTier.T1 && line.BaseTier == TechTier.T1 &&
+                line.ActiveModule == FactoryModuleKind.Land)
+                return ChooseProduction(c, factory, line, binding);
 
             if (!needEngineer && AtlasTechnology.ShouldThrottleProduction(c))
             {
                 if (c.Observation.Economy.MassStored < 80) return false;
+                var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
                 foreach (int index in c.Orders.Active)
                 {
                     var job = orders[index];
@@ -91,11 +124,13 @@ namespace RtsDemo.AI
                         job.Status == WorkStatus.Active && job.ProducerId != factory.Id &&
                         c.Allies.Exists(u => u.Id == job.ProducerId && AtlasFactoryPolicy.Deployed(c, u))) return false;
                 }
-                foreach (var pending in commands)
+                foreach (var pending in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true))
                     if (pending.TargetUnitId != 0 &&
                         c.Allies.Exists(u => u.Id == pending.FactorySimId && AtlasFactoryPolicy.Deployed(c, u))) return false;
             }
 
+            var positions = c.Observation.Influence.FactoryRotation;
+            positions.TryGetValue(factory.Id, out var cursor);
             int start = cursor.cycle == cycle ? cursor.next : 0;
             for (int offset = 0; offset < cycle.Length; offset++)
             {
@@ -120,8 +155,73 @@ namespace RtsDemo.AI
             return false;
         }
 
-        // 仅在观战诊断开启时列出同挂件备选。忙时仅展示后续轮转兵种，始终保留原单。
-        static void Observe(DoctrineContext c, FriendlyUnit factory, UniversalFactoryState line,
+        internal static List<ushort> Products(DoctrineContext c, FriendlyUnit factory,
+            UniversalFactoryState line, bool includeEngineers)
+        {
+            var ids = new List<ushort>();
+            ref var catalog = ref c.Catalog.Value;
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var product = catalog.GetByIndex(i);
+                var id = product.Identity;
+                if (id.Faction == Faction.Atlas && id.Tier == line.BaseTier &&
+                    (AtlasBuilding.IsEngineer(id.UnitId) ? includeEngineers : SeatBudget.IsCombat(product) &&
+                        UniversalFactoryMath.ModuleMatchesDomain(line.ActiveModule, id.Domain)) &&
+                    AtlasFactoryPolicy.CanLaunch(c, factory, product) && !ids.Contains(id.UnitId))
+                    ids.Add(id.UnitId);
+            }
+            ids.Sort();
+            return ids;
+        }
+
+        static bool ChooseProduction(DoctrineContext c, FriendlyUnit factory, UniversalFactoryState line,
+            AtlasProductionBinding binding)
+        {
+            var ids = Products(c, factory, line, false);
+            if (ids.Count == 0)
+            {
+                binding.Record(c.Tick, AtlasProductionStatus.NoCandidates);
+                return false;
+            }
+            var candidates = ids.ToArray();
+            var view = new AtlasProductionView(c.Observation.Economy, line, candidates);
+            var before = c.Budget.Committed;
+            ushort selected = binding.Policy.Choose(in view);
+            uint orderId = 0;
+            var status = selected == 0 ? AtlasProductionStatus.Waiting :
+                !ids.Contains(selected) ? AtlasProductionStatus.Rejected :
+                TryIssueSelected(c, factory, selected, out orderId) ? AtlasProductionStatus.Submitted :
+                AtlasProductionStatus.SubmissionFailed;
+            binding.Record(c.Tick, status, view.Candidates, selected, orderId, c.Budget.Committed - before);
+            if (status != AtlasProductionStatus.Submitted) return false;
+            c.Catalog.Value.TryGetById(selected, out var productChosen);
+            Observe(c, factory, line, candidates, default, productChosen);
+            return true;
+        }
+
+        internal static bool TryIssueSelected(DoctrineContext c, FriendlyUnit factory, ushort productId, out uint orderId)
+        {
+            orderId = 0;
+            if (!c.Catalog.Value.TryGetById(productId, out var product)) return false;
+            return TryIssueSelected(c, factory, product, out orderId);
+        }
+
+        internal static bool TryIssueSelected(DoctrineContext c, FriendlyUnit factory, UnitDefinitionBlob product,
+            out uint orderId)
+        {
+            orderId = 0;
+            if (!DoctrinePlanning.Site(c, factory, product, out var rally)) rally = factory.Pose.Position;
+            int start = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true).Length;
+            c.Commands.Retool(factory, product, rally);
+            var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true);
+            if (commands.Length != start + 1) return false;
+            var added = commands[start];
+            if (added.FactorySimId != factory.Id || added.TargetUnitId != product.Identity.UnitId) return false;
+            orderId = added.NewOrderId;
+            return true;
+        }
+
+        internal static void Observe(DoctrineContext c, FriendlyUnit factory, UniversalFactoryState line,
             ushort[] cycle, WorkOrder current, UnitDefinitionBlob product)
         {
             if (!c.Manager.HasBuffer<AtlasFactoryDecision>(c.Match)) return;

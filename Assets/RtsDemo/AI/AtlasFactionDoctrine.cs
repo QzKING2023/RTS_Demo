@@ -138,12 +138,23 @@ namespace RtsDemo.AI
             bool shortage = budget.NeedsPower;
             var busy = AtlasMobility.Run(c);
             var candidate = AssignBuilders(c, budget, shortage);
-            var e = c.Observation.Economy;
 
             // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
             int target = !budget.HasMiningIncome || shortage ? 1 :
                 budget.FactoryTier == TechTier.T3 || budget.BuildingColossus
                     ? math.clamp(2 + budget.Producers, 3, 5) : math.clamp(1 + budget.Producers, 2, 4);
+            if (c.Schedule == null) TrainEngineers(c, budget, busy, shortage, target);
+            AtlasResponse.Run(c, busy, !shortage && budget.Engineers >= target);
+            AtlasTechnology.Run(c, busy, candidate);
+            AtlasElasticTeacher.Run(c, busy, !shortage && budget.Engineers >= target);
+            if (c.Schedule == null) RotateFactories(c, budget, busy, shortage, target);
+            else if (!c.Schedule.Run(c, busy)) TrainAtCores(c, budget, busy, 1);
+            AtlasFrontCombat.Run(c);
+        }
+
+        static void TrainEngineers(DoctrineContext c, Budget budget, HashSet<uint> busy, bool shortage, int target)
+        {
+            var e = c.Observation.Economy;
             if (!shortage && budget.HasMiningIncome && budget.FactoryTier == TechTier.T3 &&
                 !e.MassStalled && !e.EnergyStalled)
                 foreach (var factory in c.Allies)
@@ -153,14 +164,7 @@ namespace RtsDemo.AI
                         c.Factory(factory).BaseTier == TechTier.T3 && AtlasRotation.TryProduce(c, factory, true, 169))
                         busy.Add(factory.Id);
                 }
-            foreach (var core in c.Allies)
-            {
-                if (budget.Engineers >= target) break;
-                if (core.Seat != c.Seat.SeatIndex || core.IsSite || !core.Definition.Identity.IsCommandCore ||
-                    busy.Contains(core.Id) || Active(c, core, out _) || !CoreAvailable(c, core)) continue;
-                TrainEngineer(c, core);
-                busy.Add(core.Id);
-            }
+            TrainAtCores(c, budget, busy, target);
             // 核心无法补员时先留出产线。其余母厂按敌情、科技、常规轮转的顺序各选一次。
             foreach (var line in c.Allies)
             {
@@ -181,13 +185,40 @@ namespace RtsDemo.AI
                     busy.Add(factory.Id);
                     break;
                 }
-            AtlasResponse.Run(c, busy, !shortage && budget.Engineers >= target);
-            AtlasTechnology.Run(c, busy, candidate);
-            AtlasElasticTeacher.Run(c, busy, !shortage && budget.Engineers >= target);
+        }
+
+        static void TrainAtCores(DoctrineContext c, Budget budget, HashSet<uint> busy, int target)
+        {
+            foreach (var core in c.Allies)
+            {
+                if (budget.Engineers >= target) break;
+                if (core.Seat != c.Seat.SeatIndex || core.IsSite || !core.Definition.Identity.IsCommandCore ||
+                    busy.Contains(core.Id) || Active(c, core, out _) || !CoreAvailable(c, core)) continue;
+                TrainEngineer(c, core);
+                busy.Add(core.Id);
+            }
+        }
+
+        static void RotateFactories(DoctrineContext c, Budget budget, HashSet<uint> busy, bool shortage, int target)
+        {
+            if (c.Production is { } binding)
+            {
+                if (busy.Contains(binding.FactoryId))
+                {
+                    var reason = AtlasProductionStatus.UpstreamBusy;
+                    foreach (var command in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true))
+                        if (command.FactorySimId == binding.FactoryId)
+                            reason = command.UpgradeBaseTier != 0 ? AtlasProductionStatus.UpgradePending
+                                : AtlasProductionStatus.CommandPending;
+                    binding.Record(c.Tick, reason);
+                }
+                else if (shortage || budget.Engineers < target)
+                    binding.Record(c.Tick, shortage ? AtlasProductionStatus.PowerShortage
+                        : AtlasProductionStatus.EngineerShortage);
+            }
             if (!shortage && budget.Engineers >= target)
                 foreach (var line in c.Allies)
                     if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);
-            AtlasFrontCombat.Run(c);
         }
 
         static bool CanExpandProduction(DoctrineContext c, Budget budget)

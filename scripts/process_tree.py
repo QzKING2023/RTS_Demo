@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def windows_job(process):
+def windows_job(process, remaining):
     """在放行子进程前加入独立 Job。父进程退出时系统也会关闭最后一个句柄。"""
     import ctypes as c
     from ctypes import wintypes as w
@@ -37,11 +37,42 @@ def windows_job(process):
         error = c.WinError(c.get_last_error())
         kernel.CloseHandle(job)
         raise error
-    return lambda: kernel.CloseHandle(job)
+    def close():
+        try:
+            if remaining is not None:
+                terminate_and_confirm(kernel, job, remaining)
+        finally:
+            kernel.CloseHandle(job)
+
+    return close
+
+
+def terminate_and_confirm(kernel, job, remaining):
+    """保留作业句柄，直到系统确认该作业没有活动进程。"""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    class Accounting(c.Structure):
+        _fields_ = [("times", c.c_int64 * 4), ("faults", w.DWORD), ("total", w.DWORD),
+                    ("active", w.DWORD), ("terminated", w.DWORD)]
+
+    kernel.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+    kernel.QueryInformationJobObject.argtypes = [w.HANDLE, c.c_int, w.LPVOID, w.DWORD, w.LPVOID]
+    if not kernel.TerminateJobObject(job, 1):
+        raise c.WinError(c.get_last_error())
+    accounting = Accounting()
+    while remaining() > 0:
+        # JobObjectBasicAccountingInformation
+        if not kernel.QueryInformationJobObject(job, 1, c.byref(accounting), c.sizeof(accounting), None):
+            raise c.WinError(c.get_last_error())
+        if not accounting.active:
+            return
+        time.sleep(max(0, min(.01, remaining())))
+    raise TimeoutError("截止前未能确认作业中的全部进程退出。")
 
 
 @contextmanager
-def process_tree(command, **options):
+def process_tree(command, *, remaining=None, **options):
     # 先等父进程确认隔离成功。此时即使隔离失败，也没有 Unity 或玩家进程需要查找。
     gate = ("import subprocess, sys\n"
             "if sys.stdin.buffer.read(1) != b'1': sys.exit(1)\n"
@@ -51,7 +82,9 @@ def process_tree(command, **options):
     close_job = None
     try:
         if os.name == "nt":
-            close_job = windows_job(process)
+            close_job = windows_job(process, remaining)
+        if remaining is not None and remaining() <= EXIT_RESERVE:
+            raise TimeoutError("放行前已没有足够的运行时间。")
         process.stdin.write(b"1")
         process.stdin.close()
         yield process
@@ -66,20 +99,35 @@ def process_tree(command, **options):
         else:
             process.kill()
         process.stdin.close()
-        process.wait(timeout=5)
+        process.wait(timeout=5 if remaining is None else max(0, remaining()))
 
 
-def run_until(command, deadline, cancelled, **options):
+EXIT_RESERVE = 2
+
+
+def run_until(command, deadline, cancelled, *, confirm_exit=False, **options):
     """同时检查系统时间和单调时钟。机器休眠、校时都不能延长运行。"""
     end = time.monotonic() + deadline - time.time()
-    if cancelled() or time.monotonic() >= end:
+    def left():
+        return min(deadline - time.time(), end - time.monotonic())
+
+    if confirm_exit and os.name != "nt":
+        raise ValueError("确认作业全部退出需要 Windows。")
+    reserve = EXIT_RESERVE if confirm_exit else 0
+    if cancelled() or left() <= reserve:
         raise TimeoutError("验证已停止，未启动命令。")
-    with process_tree(command, **options) as process:
+    with process_tree(command, remaining=left if confirm_exit else None, **options) as process:
         while True:
-            remaining = min(deadline - time.time(), end - time.monotonic())
+            remaining = left() - reserve
             if cancelled() or remaining <= 0:
                 raise TimeoutError("到达时限或已要求停止。本次验证中止，结果未确认。")
             try:
-                return process.wait(timeout=min(remaining, 0.5))
+                code = process.wait(timeout=min(remaining, 0.5))
+                if confirm_exit and left() <= reserve:
+                    raise TimeoutError("已进入作业清理时间。")
+                break
             except subprocess.TimeoutExpired:
                 pass
+    if confirm_exit and left() <= 0:
+        raise TimeoutError("作业清理超过了原时限。")
+    return code

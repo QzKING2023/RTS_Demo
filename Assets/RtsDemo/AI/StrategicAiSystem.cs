@@ -42,6 +42,24 @@ namespace RtsDemo.AI
     public partial class StrategicAiSystem : SystemBase
     {
         public FactionDoctrineRegistry Registry { get; } = new();
+        AtlasProductionBinding production;
+        public AtlasProductionResult? LastProductionResult => production?.Result;
+
+        public void SetProductionPolicy(byte seat, uint factoryId, IAtlasProductionPolicy policy) =>
+            production = policy == null ? null : new AtlasProductionBinding(seat, factoryId, policy);
+
+        readonly Dictionary<byte, AtlasScheduleBinding> schedules = new();
+
+        // 同席绑定期间由跨厂策略接管补员和常规排产，传入 null 后恢复原策略。
+        public void SetProductionSchedule(byte seat, AtlasProductionSchedule schedule)
+        {
+            if (schedule == null) schedules.Remove(seat);
+            else schedules[seat] = new AtlasScheduleBinding(schedule);
+        }
+
+        public IReadOnlyList<AtlasProductionResult> LastProductionSchedule(byte seat) =>
+            schedules.TryGetValue(seat, out var schedule) ? schedule.Results : Array.Empty<AtlasProductionResult>();
+
         readonly Dictionary<byte,StrategicInfluenceMap> maps=new();
         readonly (uint tick, int roles)[] previousNeeds = new (uint, int)[8];
         readonly Dictionary<uint,MoveProgress> movement=new();
@@ -78,6 +96,8 @@ namespace RtsDemo.AI
                 EntityManager.GetBuffer<AtlasFactoryOption>(match).Clear();
             }
             var state=EntityManager.GetComponentData<MatchState>(match);
+            foreach (var schedule in schedules.Values) schedule.Results.Clear();
+            production?.Record(state.Tick + 1, AtlasProductionStatus.SeatUnavailable);
             if(state.Finished) return;
             if(match!=lastMatch)
             {
@@ -132,6 +152,8 @@ namespace RtsDemo.AI
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
                 bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
                 if (atlas.IsSupported()) targetingRules.AnonymousTieSeats |= (byte)bit;
+                var binding = production?.Seat == seat.SeatIndex && seat.Faction == Faction.Atlas ? production : null;
+                binding?.Record(state.Tick + 1, due ? AtlasProductionStatus.OutsideScope : AtlasProductionStatus.NotDue);
                 if (!due) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
@@ -141,10 +163,12 @@ namespace RtsDemo.AI
                 var observation=new StrategicObservation {Economy=economy,Influence=influence,CellSize=map.Value.CellSize};
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
+                c.Production = binding;
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
                 if (!large && seat.Faction == Faction.Atlas)
                 {
+                    schedules.TryGetValue(seat.SeatIndex, out c.Schedule);
                     if (!influence.HasAtlasProfile)
                     {
                         influence.AtlasProfile = AtlasSeatProfile.Resolve(seed, seat.SeatIndex, policy.GetMode(seat.SeatIndex));

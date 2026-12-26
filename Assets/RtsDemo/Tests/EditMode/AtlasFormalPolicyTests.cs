@@ -12,6 +12,169 @@ namespace RtsDemo.Tests
 {
     public class AtlasFormalPolicyTests
     {
+        sealed class ProductionChoice : IAtlasProductionPolicy
+        {
+            readonly ushort product;
+            internal int Calls;
+            internal AtlasProductionView Input;
+
+            internal ProductionChoice(ushort product) => this.product = product;
+
+            public ushort Choose(in AtlasProductionView view)
+            {
+                Calls++;
+                Input = view;
+                return product;
+            }
+        }
+
+        [Test]
+        public void ProductionPolicyControlsOnlyEligibleLine()
+        {
+            const uint factory = 2, otherFactory = 6;
+            CombatTestWorld Start(ushort hidden = 111, bool both = false)
+            {
+                var world = new CombatTestWorld(new[]
+                {
+                    CombatTestWorld.Funded(0, 4, 6, 175, 108, 106, 109),
+                    CombatTestWorld.Funded(4, 38, 6, 175, 108, 106, 109, hidden)
+                }, width: 44, height: 16);
+                world.Place(world.Units[1], 30, 14);
+                world.Place(world.Units[5], 146, 14);
+                world.EnableAi(17, both ? new byte[] { 0, 4 } : new byte[] { 0 });
+                world.Manager.AddBuffer<FactoryRetoolReceipt>(world.Match);
+                world.Manager.AddBuffer<AtlasFactoryDecision>(world.Match);
+                world.Manager.AddBuffer<AtlasFactoryOption>(world.Match);
+                return world;
+            }
+
+            FactoryRetoolCommand[] Commands(CombatTestWorld world) =>
+                world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).AsNativeArray().ToArray();
+
+            void CheckOrder(WorkOrder order, AtlasProductionResult result)
+            {
+                Assert.That(order.SeatIndex, Is.EqualTo(result.Seat));
+                Assert.That(order.ProducerId, Is.EqualTo(result.FactoryId));
+                Assert.That(order.Id, Is.EqualTo(result.OrderId));
+                Assert.That(order.Kind, Is.EqualTo(WorkKind.Production));
+                Assert.That(order.UnitId, Is.EqualTo(result.Selected));
+            }
+
+            AtlasProductionView Run(ushort product, AtlasProductionStatus expected, ushort hidden = 111)
+            {
+                using var world = Start(hidden);
+                var policy = new ProductionChoice(product);
+                world.Ai.SetProductionPolicy(0, factory, policy);
+                Assert.That(Commands(world), Is.Empty);
+                world.Ai.Update();
+                var result = world.Ai.LastProductionResult.Value;
+                Assert.That(result.Seat, Is.Zero);
+                Assert.That(result.FactoryId, Is.EqualTo(factory));
+                Assert.That(result.Tick, Is.EqualTo(1));
+                Assert.That(result.Source, Is.EqualTo(typeof(ProductionChoice).FullName));
+                Assert.That(result.HadOpportunity, Is.True);
+                Assert.That(result.Status, Is.EqualTo(expected));
+                Assert.That(policy.Calls, Is.EqualTo(1));
+                Assert.That(result.Selected, Is.EqualTo(product));
+                CollectionAssert.AreEqual(new ushort[] { 111, 113, 123, 124 }, policy.Input.Candidates);
+                CollectionAssert.AreEqual(policy.Input.Candidates, result.Candidates);
+                var submitted = expected == AtlasProductionStatus.Submitted;
+                var commands = Commands(world);
+                Assert.That(commands.Length, Is.EqualTo(submitted ? 1 : 0));
+                var decisions = world.Manager.GetBuffer<AtlasFactoryDecision>(world.Match);
+                Assert.That(decisions.Length, Is.EqualTo(commands.Length));
+                if (submitted)
+                {
+                    Assert.That(result.OrderId, Is.Positive);
+                    Assert.That(commands[0].NewOrderId, Is.EqualTo(result.OrderId));
+                    Assert.That(commands[0].FactorySimId, Is.EqualTo(factory));
+                    Assert.That(commands[0].TargetUnitId, Is.EqualTo(product));
+                    Assert.That(decisions[0].Command, Is.EqualTo(commands[0]));
+                    Assert.That(world.Catalog.TryGetById(product, out var unit), Is.True);
+                    Assert.That(result.Reserved, Is.EqualTo(new float2(unit.Combat.MassCost, unit.Combat.EnergyCost)));
+                }
+                else
+                {
+                    Assert.That(result.OrderId, Is.Zero);
+                    Assert.That(result.Reserved, Is.EqualTo(float2.zero));
+                }
+
+                world.StepEconomy();
+                var receipts = world.Manager.GetBuffer<FactoryRetoolReceipt>(world.Match);
+                Assert.That(receipts.Length, Is.EqualTo(commands.Length));
+                var jobs = world.Orders.AsNativeArray().ToArray().Where(o => o.ProducerId == factory).ToArray();
+                Assert.That(jobs.Length, Is.EqualTo(commands.Length));
+                if (submitted)
+                {
+                    Assert.That(receipts[0].Tick, Is.EqualTo(result.Tick));
+                    Assert.That(receipts[0].Command, Is.EqualTo(commands[0]));
+                    Assert.That(receipts[0].Rejection, Is.EqualTo(FactoryRetoolRejection.None));
+                    CheckOrder(receipts[0].Order, result);
+                    CheckOrder(jobs[0], result);
+                    Assert.That(jobs[0].Status, Is.EqualTo(WorkStatus.Active));
+                    world.StepEconomy(14);
+                    world.Ai.Update();
+                    var busy = world.Ai.LastProductionResult.Value;
+                    Assert.That(busy.Status, Is.EqualTo(AtlasProductionStatus.Occupied));
+                    Assert.That(busy.HadOpportunity, Is.False);
+                    Assert.That(policy.Calls, Is.EqualTo(1));
+                    Assert.That(Commands(world), Is.Empty);
+                    CheckOrder(world.Orders.AsNativeArray().ToArray().Single(o => o.ProducerId == factory), result);
+                }
+                return policy.Input;
+            }
+
+            var tank = Run(111, AtlasProductionStatus.Submitted);
+            var scout = Run(113, AtlasProductionStatus.Submitted);
+            CollectionAssert.AreEqual(tank.Candidates, scout.Candidates);
+            Run(0, AtlasProductionStatus.Waiting);
+            Run(ushort.MaxValue, AtlasProductionStatus.Rejected);
+            var changed = Run(111, AtlasProductionStatus.Submitted, hidden: 113);
+            CollectionAssert.AreEqual(tank.Candidates, changed.Candidates);
+            Assert.That((changed.MassGeneration, changed.EnergyGeneration, changed.MassSpent, changed.EnergySpent,
+                    changed.MassStored, changed.EnergyStored, changed.Tier, changed.Module),
+                Is.EqualTo((tank.MassGeneration, tank.EnergyGeneration, tank.MassSpent, tank.EnergySpent,
+                    tank.MassStored, tank.EnergyStored, tank.Tier, tank.Module)));
+
+            foreach (bool upgrade in new[] { true, false })
+            {
+                using var world = Start();
+                var policy = new ProductionChoice(0);
+                world.Ai.SetProductionPolicy(0, factory, policy);
+                var prior = upgrade
+                    ? new FactoryRetoolCommand { FactorySimId = factory, NewOrderId = 81, UpgradeBaseTier = TechTier.T2 }
+                    : new FactoryRetoolCommand { FactorySimId = otherFactory, NewOrderId = 82,
+                        TargetUnitId = 113, TargetModule = FactoryModuleKind.Land, ExitPosition = new float2(130, 14) };
+                world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Add(prior);
+                world.Ai.Update();
+                var result = world.Ai.LastProductionResult.Value;
+                Assert.That(result.Status, Is.EqualTo(upgrade ? AtlasProductionStatus.UpgradePending : AtlasProductionStatus.Waiting));
+                Assert.That(result.HadOpportunity, Is.EqualTo(!upgrade));
+                Assert.That(policy.Calls, Is.EqualTo(upgrade ? 0 : 1));
+                Assert.That(result.OrderId, Is.Zero);
+                Assert.That(result.Reserved, Is.EqualTo(float2.zero));
+                CollectionAssert.AreEqual(new[] { prior }, Commands(world));
+            }
+
+            using var baseline = Start(both: true);
+            baseline.Ai.Update();
+            var normal = Commands(baseline);
+            using var bound = Start(both: true);
+            var wait = new ProductionChoice(0);
+            bound.Ai.SetProductionPolicy(0, factory, wait);
+            bound.Ai.Update();
+            Assert.That(Commands(bound).Single().TargetUnitId,
+                Is.EqualTo(normal.Single(x => x.FactorySimId == otherFactory).TargetUnitId));
+            Assert.That(Commands(bound).Single().FactorySimId, Is.EqualTo(otherFactory));
+            bound.Ai.SetProductionPolicy(0, factory, null);
+            bound.StepEconomy(15);
+            bound.Ai.Update();
+            Assert.That(wait.Calls, Is.EqualTo(1));
+            Assert.That(bound.Ai.LastProductionResult, Is.Null);
+            Assert.That(Commands(bound).Single(x => x.FactorySimId == factory).TargetUnitId,
+                Is.EqualTo(normal.Single(x => x.FactorySimId == factory).TargetUnitId));
+        }
+
         static void Report(CombatTestWorld world, int index, int x, IntelMask mask = IntelMask.Optical)
         {
             world.Manager.SetComponentData(world.Units[index], new TeamIntel
