@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "name": "Team Gemini",
+  "goal": "",
+  "mode": "auto",
+  "lead": {
+    "agent": "antigravity",
+    "model": "gemini-4-neon",
+    "effort": "high"
+  },
+  "roles": [
+    {
+      "name": "实现者",
+      "agent": "codex",
+      "model": "gpt-6.3-astra",
+      "effort": "medium",
+      "folders": [],
+      "instructions": "负责编码实现、数据分析/汇总等"
+    },
+    {
+      "name": "审查者",
+      "agent": "codex",
+      "model": "gpt-6.3-astra",
+      "effort": "medium",
+      "folders": [],
+      "instructions": "负责审查代码实现"
+    }
+  ],
+  "candidates": [
+    {
+      "agent": "claude",
+      "name": "claude",
+      "notes": ""
+    }
+  ]
+}

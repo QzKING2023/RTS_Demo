@@ -60,7 +60,7 @@ namespace RtsDemo.Tests
             game.Manager.GetBuffer<T>(game.Match, true).AsNativeArray().ToArray();
 
         // 沿用先前两车接敌的站位，补上原图其余四席。只有乙队 S7 参与调度。
-        static CombatTestWorld CanalTeam(int guns = 2)
+        static CombatTestWorld CanalTeam(int guns = 2, bool outsideShield = false)
         {
             var map = CompetitiveMaps.Get(CompetitiveMapId.CrossfireCanal3v3);
             var roster = new ushort[] { 175, 113 }.Concat(Enumerable.Repeat((ushort)102, 16)).ToArray();
@@ -80,8 +80,9 @@ namespace RtsDemo.Tests
             Station(game, 0, new float2(62, 294));
             Station(game, 1, new float2(66, 298));
             Station(game, 2, new float2(62, 302));
-            Station(game, 9, new float2(63.3471832f, 302.087769f));
-            if (guns >= 2) Station(game, 10, new float2(62, 306.9f));
+            // 拦截用例须从盾外发射。盾心在 (66, 298)，半径 12 米，炮口前伸约 1.84 米。
+            Station(game, 9, outsideShield ? new float2(50, 294) : new float2(63.3471832f, 302.087769f));
+            if (guns >= 2) Station(game, 10, outsideShield ? new float2(50, 296) : new float2(62, 306.9f));
             if (guns >= 4)
             {
                 Station(game, 11, new float2(58, 302));
@@ -97,7 +98,7 @@ namespace RtsDemo.Tests
         [Test]
         public void CanalPairHoldsAndFiresAtTheVisibleCoreThroughNormalShieldResolution()
         {
-            using var game = CanalTeam();
+            using var game = CanalTeam(outsideShield: true);
             var orders = Trace<AtlasTacticalDecision>(game).Where(d => d.Actor is 10 or 11).ToArray();
             CollectionAssert.AreEquivalent(new uint[] { 10, 11 }, orders.Select(d => d.Actor));
             foreach (var d in orders)
@@ -113,7 +114,8 @@ namespace RtsDemo.Tests
             var shooters = new System.Collections.Generic.HashSet<uint>();
             uint intercepted = 0, hit = 0;
             // 不固定车位、不停用敌方武器。逐弹确认先发生护盾拦截，再发生核心扣血。
-            while (game.State.Tick < 240 && hit == 0)
+            // 两车按正常射速消耗 2,400 点护盾及其回充，仍在首次命中时停止。
+            while (game.State.Tick < 360 && hit == 0)
             {
                 game.StepAiFull();
                 foreach (var e in Trace<ProjectileEvidence>(game).Where(e => e.Source is 10 or 11))
@@ -121,7 +123,8 @@ namespace RtsDemo.Tests
                     if (e.Kind == ProjectileEvent.Launch && e.Target == Commander)
                     {
                         shots.Add(e.Shot);
-                        shooters.Add(e.Source);
+                        if (shooters.Add(e.Source))
+                            TestContext.WriteLine($"射手 {e.Source} 在第 {e.Tick} 刻首次向核心开火。");
                     }
                     if (!shots.Contains(e.Shot) || e.Damage <= 0) continue;
                     if (e.Kind == ProjectileEvent.Intercepted && e.Target == Generator && intercepted == 0)

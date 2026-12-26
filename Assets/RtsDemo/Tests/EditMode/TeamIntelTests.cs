@@ -89,16 +89,24 @@ namespace RtsDemo.Tests
         [Test]
         public void AlliedSeatSharesRadarOverCliffWhileEnemyIdentityRemainsHidden()
         {
-            var seats = new[]{CombatTestWorld.Seat(4,1,1,troops:0),CombatTestWorld.Seat(5,1,3,troops:0),
-                CombatTestWorld.Seat(0,4,1,201,troops:0),CombatTestWorld.Seat(1,8,4,201,troops:0)};
+            var seats = new[]{CombatTestWorld.Seat(4,1,1,201,troops:0),CombatTestWorld.Seat(5,1,3,201,troops:0),
+                CombatTestWorld.Seat(0,4,1,301,troops:0),CombatTestWorld.Seat(1,8,4,301,troops:0)};
             foreach (int i in new[]{0,1,2,3}) { seats[i].OverrideTeam=true; seats[i].TeamIndex=(byte)(i/2); }
             using var f = new CombatTestWorld(seats,12,6,(x,z)=>new MapCell(x==2 ? ElevationTier.Plateau : ElevationTier.Plains),a =>
             {
                 a.Combat.MoveSpeed=0;
                 a.Combat.OpticalRange=32;
-                a.Weapon.Mode = a.UnitId == 101 ? WeaponMode.Indirect : WeaponMode.None;
-                if (a.UnitId == 101) a.Economy.EnergyUpkeep=1;
+                a.Weapon.Mode = a.UnitId == 201 ? WeaponMode.Indirect : WeaponMode.None;
+                if (a.UnitId == 201) a.Economy.EnergyUpkeep=1;
             });
+            // 生成顺序按席位排序。先确认敌方目标和两座供电雷达的归属。
+            for (int i = 0; i < 4; i++)
+            {
+                var owner = f.Manager.GetComponentData<UnitSeatTeam>(f.Units[i]);
+                Assert.That(owner.SeatIndex, Is.EqualTo(i < 2 ? i : i + 2));
+                Assert.That(owner.TeamIndex, Is.EqualTo(i < 2 ? 1 : 0));
+                Assert.That(f.Manager.GetComponentData<UnitIdentity>(f.Units[i]).UnitId, Is.EqualTo(i < 2 ? 301 : 201));
+            }
             f.Manager.SetComponentData(f.Units[2],new EnergyConsumer { Paused=true });
             f.Step();
             Assert.That(f.Manager.GetComponentData<TeamIntel>(f.Units[0]).Team0.Mask,Is.EqualTo(IntelMask.Radar));
