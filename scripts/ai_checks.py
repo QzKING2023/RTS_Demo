@@ -12,6 +12,10 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+import atlas_checks as atlas
+from budget_policy import BASELINE, BASELINE_TEST, DEMO, DEMO_TEST, FIXED_AI, reject_special_focus
+import production_demo
+from process_tree import EXIT_RESERVE
 import spec_budget
 
 
@@ -159,6 +163,12 @@ def read_report(path, names=(), mode="EditMode"):
 
 
 def stages(profile):
+    if profile in atlas.TESTS:
+        return [(profile, "EditMode", (atlas.TESTS[profile],))]
+    if profile == DEMO:
+        return [(DEMO, "EditMode", (DEMO_TEST,))]
+    if profile == BASELINE:
+        return [(BASELINE, "EditMode", (BASELINE_TEST,))]
     if profile == "allies":
         return [("allies", "EditMode", ALLIES)]
     if profile == "quick":
@@ -189,12 +199,19 @@ def command(mode, names, prefix, editor, timeout=spec_budget.SHORT_LIMIT):
 
 def environment(profile, mode, folder):
     env = os.environ.copy()
+    atlas.clear(env)
     for key in ("RTS_C0_MATCH", "RTS_B1_MATCH", "RTS_ATLAS_REPLAY_DIR", "RTS_ATLAS_106_CAPTURE",
                 "RTS_ATLAS_PROBE", "RTS_ALLIES_OUT", "RTS_ALLIES_SCALE", "RTS_ALLIES_SEED", "RTS_ALLIES_LIMIT",
                 "RTS_CANAL_VALIDATION", "RTS_DIVERSITY_OUT", "RTS_DIVERSITY_SEEDS", "RTS_DIVERSITY_BASELINE_SEEDS",
-                "RTS_DIVERSITY_LIMIT", "RTS_DIVERSITY_SWAP_SEEDS"):
+                "RTS_DIVERSITY_LIMIT", "RTS_DIVERSITY_SWAP_SEEDS",
+                "RTS_ATLAS_BASELINE_CHECK", "RTS_ATLAS_BASELINE_OUT",
+                "RTS_ATLAS_DEMO_CHECK", "RTS_ATLAS_DEMO_OUT"):
         env.pop(key, None)
-    if mode == "PlayMode" and profile != "focus":
+    if profile == DEMO and mode == "EditMode":
+        env.update(RTS_ATLAS_DEMO_CHECK="1", RTS_ATLAS_DEMO_OUT=str(folder / "records"))
+    elif profile == BASELINE and mode == "EditMode":
+        env.update(RTS_ATLAS_BASELINE_CHECK="1", RTS_ATLAS_BASELINE_OUT=str(folder / "records"))
+    elif mode == "PlayMode" and profile != "focus":
         env.update(RTS_C0_MATCH="1", RTS_B1_MATCH="1", RTS_ATLAS_106_CAPTURE=str(folder / "screens"))
     elif profile in ("full", "EditMode"):
         env["RTS_ATLAS_REPLAY_DIR"] = str(folder / "records")
@@ -217,15 +234,27 @@ def stamp():
 
 
 def run(args):
+    if args.profile in FIXED_AI and sys.argv[1:] != [args.profile]:
+        raise ValueError(f"{args.profile} 只允许固定命令，不接受附加选项。")
     if getattr(args, "film_digests", False):
         from film.capture import capture
         return capture(args, environment, read_report)
-    folder = (args.out or ROOT / "Builds" / "AI-checks" /
-              (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + args.profile)).resolve()
+    if args.profile in atlas.TESTS:
+        run_record = spec_budget.require_run(args.profile)
+        folder = atlas.output_folder(ROOT, run_record)
+        deadline = run_record["deadline"] - EXIT_RESERVE
+    elif args.profile == DEMO:
+        run_record = spec_budget.require_run(DEMO)
+        folder = production_demo.output_folder(ROOT, run_record)
+        deadline = run_record["deadline"] - EXIT_RESERVE
+    else:
+        folder = (args.out or ROOT / "Builds" / "AI-checks" /
+                  (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + args.profile)).resolve()
     jobs = stages(args.profile)
     tests = getattr(args, "test", None) or []
     play = getattr(args, "play", False)
     if args.profile == "focus":
+        reject_special_focus(tests)
         if not 1 <= len(tests) <= 10 or any(not test.strip() for test in tests):
             raise ValueError("用 --test 指定 1 至 10 项确切的测试名称。")
         jobs = [("focus", "PlayMode" if play else "EditMode", tuple(tests))]
@@ -259,12 +288,17 @@ def run(args):
         for name, mode, names in jobs:
             print(*command(mode, names, folder / name, args.editor))
         return
-    deadline = spec_budget.require(args.profile)
+    if args.profile != DEMO and args.profile not in atlas.TESTS:
+        deadline = spec_budget.require(args.profile)
     if (ROOT / "Temp/UnityLockfile").exists():
         raise ValueError("工程已被 Unity 占用，请在空闲的工作树运行。")
     meta = dict(started=stamp(), profile=args.profile, commit=git("rev-parse", "HEAD"),
                 changes=git("status", "--porcelain"), stages=[], passed=False)
     folder.mkdir(parents=True, exist_ok=False)
+    if args.profile == DEMO:
+        python = production_demo.preflight(ROOT, spec_budget.git)
+    if args.profile in FIXED_AI:
+        (folder / "records").mkdir()
     print("记录目录", folder, flush=True)
     start = time.monotonic()
     report = folder / "run.json"
@@ -287,6 +321,10 @@ def run(args):
             print("开始", name, flush=True)
             then = time.monotonic()
             env = environment(args.profile, mode, folder)
+            if args.profile in atlas.TESTS:
+                atlas.configure(env, run_record, folder / "records")
+                meta["game"] = run_record.get("game", dict(rules=atlas.RULES, original=atlas.ORIGINAL))
+                save()
             if args.profile == "allies":
                 meta["allies"] = dict(plan, status="running")
                 env.update(RTS_ALLIES_OUT=str(folder / "records"), RTS_ALLIES_SCALE=str(args.scale),
@@ -298,8 +336,9 @@ def run(args):
                 if args.seed is not None:
                     env["RTS_DIVERSITY_SEEDS"] = str(args.seed)
             with prefix.with_suffix(".runner.log").open("wb") as log:
+                options = {"timeout": seconds} if args.profile == DEMO or args.profile in atlas.TESTS else {}
                 rc = subprocess.run(cmd, cwd=ROOT, env=env,
-                                    stdout=log, stderr=subprocess.STDOUT).returncode
+                                    stdout=log, stderr=subprocess.STDOUT, **options).returncode
             stage.update(exit=rc, seconds=round(time.monotonic() - then, 2))
             if args.profile == "allies":
                 records = folder / "records"
@@ -315,6 +354,8 @@ def run(args):
             stage.update(read_report(prefix.with_suffix(".xml"), names, mode))
             if rc:
                 raise ValueError(f"Unity 退出码 {rc}，详见 {prefix}.runner.log")
+            if args.profile == DEMO:
+                production_demo.readback(ROOT, folder, python, deadline)
             if args.profile == "allies":
                 meta["allies"].update(result)
             print(f"{name} 通过 {stage['tests']} 项，用时 {stage['seconds']} 秒。", flush=True)
@@ -335,7 +376,8 @@ def run(args):
                 }
                 for g in result["groups"]
             }
-        meta["passed"] = True
+        if args.profile != DEMO and args.profile not in atlas.TESTS:
+            meta["passed"] = True
     finally:
         meta["ended"] = stamp()
         save()
@@ -358,7 +400,7 @@ def main():
     parser.add_argument("--candidate", help="默认使用当前普通入口")
     try:
         run(parser.parse_args())
-    except (OSError, ValueError, KeyError, ET.ParseError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, ET.ParseError, subprocess.SubprocessError) as exc:
         sys.exit(f"验证未完成。{exc}")
 
 

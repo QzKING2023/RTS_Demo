@@ -1,6 +1,13 @@
-"""只核对首次生产示范清单，不读取文件，也不启动采样。"""
+"""只读核对首训清单与受管原件。"""
 
+from pathlib import Path
 import re
+import subprocess
+import sys
+from xml.etree.ElementTree import ParseError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from standard_evidence import VERSIONS, verify
 
 
 _PLAN = {
@@ -54,7 +61,7 @@ def _record(value) -> dict:
 
 
 def validate_manifest(manifest: dict) -> list[str]:
-    """返回所有阻塞原因。空列表只表示清单齐备。"""
+    """先列出清单缺项，齐备后再打开原件。"""
     errors = _check_splits(_record(manifest.get("splits")))
     if manifest.get("split_version") != "atlas-production-v1":
         errors.append("首次生产示范的数据划分版本未定或不匹配。")
@@ -86,4 +93,12 @@ def validate_manifest(manifest: dict) -> list[str]:
             for position in ("original", "swapped"):
                 case = f"{map_id}/{seed}/{position}"
                 require(finishes.get(case), case, "natural")
+    if versions != VERSIONS:
+        errors.append("生产示范清单与锁定版本不符。")
+    if not errors:
+        import spec_budget
+        try:
+            verify(evidence, spec_budget.git)
+        except (OSError, ValueError, KeyError, TypeError, IndexError, ParseError, subprocess.CalledProcessError) as exc:
+            errors.append(f"首训原件未通过核对。{exc}")
     return errors

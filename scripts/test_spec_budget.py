@@ -26,6 +26,12 @@ class BudgetTest(unittest.TestCase):
               patch.object(budget, "directory", return_value=self.folder),
               patch.object(budget.time, "time", return_value=self.t),
               redirect_stdout(io.StringIO())):
+            if args[0] == "start":
+                # 历史判例直接构造无版本原表，生产入口不再允许新建这种记录。
+                reason = args[args.index("--reason") + 1] if "--reason" in args else ""
+                plan = [args[i + 1] for i, arg in enumerate(args) if arg == "--allow"]
+                budget.start(self.folder, args[2], budget.plan(plan, reason), reason)
+                return budget.status(self.folder)
             return budget.main()
 
     def start(self, *args):

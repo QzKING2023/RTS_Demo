@@ -1,7 +1,7 @@
 """从收到任务到交接共用一份时限。所有工作树按父规格编号读取同一份本地记录。"""
 import argparse
 import hashlib
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 import json
 import math
@@ -13,7 +13,10 @@ import sys
 import time
 import uuid
 
+import atlas_checks as atlas
+import budget_policy as policy
 import phase3_ml
+import production_demo
 from process_tree import run_until
 
 
@@ -23,12 +26,14 @@ TOTAL = 240 * 60
 HANDOFF = 10 * 60
 CHECKS = TOTAL - IMPLEMENT - HANDOFF
 AI_SHORT = ("focus", "quick")
-SHORT = (*AI_SHORT, "production-bridge")
+SHORT = (*AI_SHORT, "production-bridge", "budget-selftest", "process-integration")
 SHORT_LIMIT = 5 * 60
-AI = (*AI_SHORT, "key", "probe", "allies", "diversity", "full", "EditMode", "PlayMode")
+SUPPLEMENT = "local-supplement-"
+LEGACY_AI = (*AI_SHORT, "key", "probe", "allies", "diversity", "full", "EditMode", "PlayMode")
+AI = (*LEGACY_AI, *policy.FIXED_AI)
 POWERSHELL = {"build": "build-windows", "duel": "run-windows-duel",
               "suite": "run-tests", "bench4v4": "benchmark-4v4"}
-SPECIAL = (*AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance", "phase2-visual",
+SPECIAL = (*LEGACY_AI[2:], *POWERSHELL, "benchmark", "art", "prototype", "clearance", "phase2-visual",
            *phase3_ml.PROGRAMS)
 
 
@@ -170,24 +175,44 @@ def start(folder, since, limits, reason, *, previous=None, fix=None):
 
 
 @contextmanager
-def exclusive(folder):
-    lock = folder / "busy"
+def exclusive(folder, name="busy"):
+    lock = folder / name
     lock.touch(exist_ok=False)
     try:
-        yield
+        yield lock
     finally:
         lock.unlink()
+
+
+def approved(folder):
+    return policy.approval(folder, git, SHORT, AI, phase3_ml.PROGRAMS)
+
+
+def register(folder, since):
+    if folder.exists():
+        raise FileExistsError("父规格已有记录，只能查询原表。")
+    data = approved(folder)
+    if policy.timestamp(since) != data["start"] or not data["start"] <= time.time() < policy.finish(data):
+        raise ValueError("派发时间不符或规格已过期。")
+    folder.mkdir(parents=True, exist_ok=False)
+    save(folder, dict(data, frozen=None, limits={}, runs=[]))
 
 
 def load(folder):
     data = json.loads((folder / "state.json").read_text(encoding="utf-8"))
     times = [data["start"]]
     frozen = data["frozen"]
-    if frozen is not None and not data["start"] <= frozen < data["start"] + IMPLEMENT:
+    if "version" in data or "approval" in data:
+        if data["version"] != 2 or data["parent"] != folder.name:
+            raise ValueError("计时版本或父规格不符。")
+    limit = policy.finish(data) if data.get("version") == 2 else data["start"] + IMPLEMENT
+    if frozen is not None and not data["start"] <= frozen < limit:
         raise ValueError("定稿时间无效。")
     for run in data["runs"]:
         times.extend([run["start"], run.get("end", run["start"])])
     now = time.time()
+    if "extension" in data and data["extension"]["at"] > now:
+        raise ValueError("宽限登记时间晚于当前时间。")
     if (times != sorted(times) or not all(math.isfinite(t) and 0 < t <= now for t in times)
             or (frozen is not None and frozen > now)):
         raise ValueError("时间记录无效或系统时间倒退。")
@@ -584,6 +609,9 @@ def phase2_ready(spec):
 
 
 def deadlines(data):
+    if data.get("version") == 2:
+        finish = policy.finish(data)
+        return finish, finish - HANDOFF, finish
     implement = data["start"] + IMPLEMENT
     finish = data["start"] + TOTAL
     allowance = CHECKS if data["limits"] else 2 * SHORT_LIMIT
@@ -605,16 +633,25 @@ def deadlines(data):
 
 def halted(data):
     runs = data["runs"]
+    if data.get("version") == 2:
+        return any(r.get("interrupted") or r.get("end", 0) >= r["deadline"] for r in runs)
     return (any(r.get("interrupted") or r.get("end", 0) >= r["deadline"] for r in runs)
             or (bool(runs) and bool(runs[-1].get("exit"))
                 and (data["frozen"] is not None or len(runs) >= 2)))
 
 
-def reserve(data, kind, now):
+def reserve(data, kind, now, *, ticket=None, args=None, revision=None):
     implement, cutoff, _ = deadlines(data)
     runs = data["runs"]
     if halted(data) or any("end" not in r for r in runs):
         raise ValueError("已有验证失败、超时或中断，保留现有结果并交接。")
+    if data.get("version") == 2:
+        run = policy.request(data, ticket, kind, args, revision, now, SHORT, AI)
+        run["token"] = uuid.uuid4().hex
+        runs.append(run)
+        return run
+    if kind in ("process-integration", *policy.FIXED_AI):
+        raise ValueError("该入口只允许使用新版工单。")
     if data["frozen"] is None:
         cutoff = implement
     if kind in SHORT:
@@ -635,7 +672,73 @@ def reserve(data, kind, now):
     return run
 
 
+def verify_scope(folder, data):
+    if any(data[key] != value for key, value in approved(folder).items()):
+        raise ValueError("登记内容与协调方原始清单不符。")
+
+
+def verify_candidate(folder, data, ticket, attempt, args):
+    revision, expected = policy.candidate(folder, data, ticket, attempt, git)
+    if args != expected:
+        raise ValueError("实际参数与本次批准的参数不符。")
+    return revision
+
+
+def supplement_folder(original, ticket):
+    return original.parent / f"{SUPPLEMENT}{original.name}-{ticket}"
+
+
+def supplement_record(original, ticket, now):
+    data = load(original)
+    if (original.name.startswith(SUPPLEMENT) or data.get("version") != 2
+            or halted(data) or any("end" not in r for r in data["runs"])):
+        raise ValueError("补验只接受没有中断或未决运行的新版原表。")
+    verify_scope(original, data)
+    permit, run = policy.supplement(original, data, ticket, now, git)
+    job = dict(data["jobs"][ticket], attempts=1, minutes=permit["minutes"],
+               args=run["args"], cases=run["cases"])
+    record = dict(version=2, parent=supplement_folder(original, ticket).name,
+                  start=data["start"], until=policy.finish(data), frozen=now,
+                  jobs={ticket: job}, limits={}, runs=[run], supplement=permit,
+                  approval=run["approval"], revision=run["revision"])
+    if "extension" in data:
+        record["extension"] = data["extension"]
+    return record
+
+
+def verify_run(folder, data, run):
+    if "supplement" in data:
+        original = directory(data["supplement"]["parent"])
+        expected = supplement_record(original, run["ticket"], run["start"])
+        expected["runs"][0].update(token=run["token"], command=run["command"], root=run["root"])
+        if data != expected:
+            raise ValueError("补验记录与原表或独立凭据不符。")
+        return
+    verify_scope(folder, data)
+    kind, args = run["kind"], run["args"]
+    revision = verify_candidate(folder, data, run["ticket"], run["attempt"], args)
+    prior = dict(data, runs=data["runs"][:-1])
+    expected = policy.request(prior, run["ticket"], kind, args, revision, run["start"], SHORT, AI)
+    if any(run[key] != value for key, value in expected.items()):
+        raise ValueError("运行记录与授权不符。")
+
+
+def verify_process(folder, data, run):
+    verify_run(folder, data, run)
+    kind, args = run["kind"], run["args"]
+    cmd = command(kind, args)
+    index = 6 if kind in phase3_ml.PROGRAMS else 4
+    if (cmd != run["command"] or Path(sys.argv[0]).resolve() != (ROOT / cmd[index]).resolve()
+            or sys.argv[1:] != cmd[index + 1:] or Path(sys.executable) != Path(cmd[0])
+            or str(ROOT) != run["root"]):
+        raise ValueError("实际进程、工作树或命令行不符。")
+
+
 def require(kind):
+    return require_run(kind)["deadline"]
+
+
+def require_run(kind):
     """实际启动前再核对一次。旧命令、缺失记录和过期环境变量均不得启动。"""
     spec = os.getenv("RTS_SPEC_ID")
     if not spec:
@@ -648,22 +751,43 @@ def require(kind):
     if not runs or (folder / "closed").exists():
         raise ValueError("没有进行中的验证。")
     run = runs[-1]
+    modern = data.get("version") == 2
     if ("end" in run or run["kind"] != kind or run["token"] != os.getenv("RTS_SPEC_RUN")
-            or not 0 < run["deadline"] - time.time() <= CHECKS):
+            or not 0 < run["deadline"] - time.time() <= (run["deadline"] - run["start"] if modern else CHECKS)):
         raise ValueError("验证入口、执行记录或截止时间不符。")
+    check_project_lock()
+    if modern:
+        verify_process(folder, data, run)
+        if ((folder.parent / "validation.busy").read_text(encoding="ascii") != run["token"]
+                or (folder / "closed").exists() or time.time() >= run["deadline"]):
+            raise ValueError("全局验证已经结束或到期。")
+        return run
+    if kind in ("process-integration", *policy.FIXED_AI):
+        raise ValueError("旧表不能启动该入口。")
+    if kind == "budget-selftest" and (run["args"] or len(sys.argv) != 1
+            or Path(sys.argv[0]).resolve() != ROOT / "scripts/test_budget_compat.py"):
+        raise ValueError("计时自测仅允许固定脚本且不得附加参数。")
     if folder.name == FILM_NOTE and film_revision(folder.parent) != data["revision"]:
         raise ValueError("复验期间父分支版本发生变化。")
     if folder.name == MEMORY_NOTE and git("rev-parse", "HEAD") != data["revision"]:
         raise ValueError("内存补测版本发生变化。")
     if spec in (CANAL, WATER, COMBAT, CANAL_ART, PRODUCTION) and git("rev-parse", "HEAD") != data.get("revision"):
         raise ValueError("交火运河取景须使用定稿版本。")
-    return run["deadline"]
+    return run
 
 
 def command(kind, args):
     if kind in phase3_ml.PROGRAMS:
         return phase3_ml.command(kind, args)
     python = [sys.executable, "-B", "-X", "utf8"]
+    if kind == "process-integration":
+        if args:
+            raise ValueError("受管进程集成不接受附加参数。")
+        return [*python, "scripts/test_process_integration.py"]
+    if kind == "budget-selftest":
+        if args:
+            raise ValueError("计时工具自测不接受附加参数。")
+        return [*python, "scripts/test_budget_compat.py"]
     if kind == "production-bridge":
         if args:
             raise ValueError("生产记录短测不接受附加参数。")
@@ -673,6 +797,10 @@ def command(kind, args):
             raise ValueError("取景方式和输出路径由目视检查标识确定，不接受额外参数。")
         return [*python, "scripts/phase2_visual.py"]
     if kind in AI:
+        if kind in policy.FIXED_AI and args:
+            raise ValueError(f"{kind} 不接受参数。")
+        if kind == "focus":
+            policy.reject_special_focus(args)
         return [*python, "scripts/ai_checks.py", kind, *args]
     if kind == "benchmark":
         return [*python, "scripts/benchmark.py", *args]
@@ -711,19 +839,99 @@ def reserve_atlas_retry(folder, data, now):
     return run
 
 
-def execute(folder, kind, args, *, atlas_retry=False):
-    if atlas_retry:
-        kind, args = "art", ["Controlled", "-Folder", "Review02"]
+def check_project_lock():
+    path = ROOT / "Temp/UnityLockfile"
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    raise ValueError(f"发现 Unity 项目锁，请核实占用情况。{path}")
+
+
+@contextmanager
+def preflight(locks, folder, kind, args, ticket):
+    common = folder.parent.parent if is_note(folder) else folder.parent
+    try:
+        # 两把锁交给调用方，直到运行结果落盘才释放。
+        lock = locks.enter_context(exclusive(common, "validation.busy"))
+        locks.enter_context(exclusive(folder))
+        yield lock
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        evidence = common / "preflight-rejections"
+        evidence.mkdir(exist_ok=True)
+        record = dict(time=time.time(), folder=str(folder), root=str(ROOT), ticket=ticket,
+                      kind=kind, args=args, started=False, error=type(exc).__name__, reason=str(exc))
+        with (evidence / f"{uuid.uuid4().hex}.json").open("x", encoding="utf-8") as stream:
+            json.dump(record, stream, ensure_ascii=False)
+        raise
+
+
+def prepare_command(run, args):
+    cmd = command(run["kind"], args)
+    if run["kind"] == atlas.DIAGNOSTIC:
+        atlas.verify_original(git)
+    if run["kind"] == policy.DEMO:
+        production_demo.preflight(ROOT, git)
+    check_project_lock()
+    if time.time() >= run["deadline"]:
+        raise ValueError("登记前验证时间已过。")
+    run["args"] = args
+    return cmd
+
+
+def supplement(original, ticket):
+    with ExitStack() as locks:
+        with preflight(locks, original, "supplement", [], ticket) as lock:
+            folder = supplement_folder(original, ticket)
+            if not re.fullmatch("[a-z0-9][a-z0-9-]*", ticket) or folder.exists():
+                raise ValueError("工单名称无效或已有补验记录，不可重复领取。")
+            data = supplement_record(original, ticket, time.time())
+            run = data["runs"][0]
+            run.update(token=uuid.uuid4().hex, root=str(ROOT))
+            cmd = prepare_command(run, run["args"])
+            folder.mkdir(exist_ok=False)
+        marker = folder / "closed"
+        try:
+            return launch(folder, data, run, cmd, lock, False)
+        finally:
+            if not marker.exists():
+                marker.touch()
+
+
+def prepare(locks, folder, kind, args, atlas_retry, ticket):
     followup = is_note(folder)
     spec = folder.parent.name if followup else folder.name
-    with exclusive(folder):
+    with preflight(locks, folder, kind, args, ticket) as lock:
         data = load(folder)
         closed = (folder / "closed").exists
-        if atlas_retry:
+        modern = data.get("version") == 2
+        if modern:
+            if closed() or atlas_retry or ticket not in data["jobs"]:
+                raise ValueError("已关闭或没有该工单的授权。")
+            if supplement_folder(folder, ticket).exists():
+                raise ValueError("已领取补验，不得再用原工单重跑。")
+            verify_scope(folder, data)
+            prior = [r for r in data["runs"] if r["ticket"] == ticket]
+            attempt = 1 if kind in atlas.SEQUENCES else len(prior) + 1
+            revision = verify_candidate(folder, data, ticket, attempt, args)
+            if prior and kind in SHORT:
+                git("merge-base", "--is-ancestor", prior[0]["revision"], revision)
+                if git("rev-parse", prior[0]["revision"] + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
+                    raise ValueError("复验前须提交实际修正。")
+            run = reserve(data, kind, time.time(), ticket=ticket, args=args, revision=revision)
+            run["root"] = str(ROOT)
+        elif ticket is not None:
+            raise ValueError("旧表不能切换为新工单。")
+        elif atlas_retry:
             run = reserve_atlas_retry(folder, data, time.time())
         elif closed():
             raise ValueError("规格已停止，不可续跑。")
         else:
+            if kind == "budget-selftest" and (followup or data["frozen"] is not None):
+                raise ValueError("计时自测只能在普通规格定稿前运行。")
+            if (kind in SHORT and data["runs"]
+                    and (kind == "budget-selftest") != (data["runs"][0]["kind"] == "budget-selftest")):
+                raise ValueError("计时自测不可与其他检查互换。")
             if spec in (CANAL, WATER, COMBAT, CANAL_ART, PRODUCTION):
                 phase2_ready(spec)
                 if kind != "phase2-visual" or args or data["runs"] or git("rev-parse", "HEAD") != data.get("revision"):
@@ -770,28 +978,75 @@ def execute(folder, kind, args, *, atlas_retry=False):
             run = reserve(data, kind, time.time())
             if folder.name in (ROUND2, ROUND3, ROUND3_FIX):
                 run["revision"] = revision
-        cmd = command(kind, args)
-        run["args"] = args
+        cmd = prepare_command(run, args)
+        if not atlas_retry and closed():
+            raise ValueError("登记前规格已停止。")
+        return lock, data, run, cmd
+
+
+def execute(folder, kind, args, *, atlas_retry=False, ticket=None):
+    if atlas_retry:
+        kind, args = "art", ["Controlled", "-Folder", "Review02"]
+    with ExitStack() as locks:
+        lock, data, run, cmd = prepare(locks, folder, kind, args, atlas_retry, ticket)
+        return launch(folder, data, run, cmd, lock, atlas_retry)
+
+
+def launch(folder, data, run, cmd, lock, atlas_retry):
+    kind = run["kind"]
+    followup = is_note(folder)
+    spec = folder.parent.name if followup else folder.name
+    modern = data.get("version") == 2
+    closed = (folder / "closed").exists
+    if modern:
+        run["command"] = cmd
+    if kind in phase3_ml.PROGRAMS:
+        run["archive"] = kind
+    lock.write_text(run["token"], encoding="ascii")
+    save(folder, data)
+    print(f"{kind} 最迟于 {display(run['deadline'])} 停止。", flush=True)
+    env = dict(os.environ, RTS_SPEC_ID=spec, RTS_SPEC_RUN=run["token"],
+               RTS_PHASE2_FOLLOWUP=folder.name if followup else "")
+    env.pop("RTS_ATLAS_BASELINE_CHECK", None)
+    env.pop("RTS_ATLAS_BASELINE_OUT", None)
+    env.pop("RTS_ATLAS_DEMO_CHECK", None)
+    env.pop("RTS_ATLAS_DEMO_OUT", None)
+    atlas.clear(env)
+    code = None
+    try:
+        if atlas_retry:
+            (folder / "closed").rename(folder / "closed-review01")
         if kind in phase3_ml.PROGRAMS:
-            run["archive"] = kind
-        save(folder, data)
-        print(f"{kind} 最迟于 {display(run['deadline'])} 停止。", flush=True)
-        env = dict(os.environ, RTS_SPEC_ID=spec, RTS_SPEC_RUN=run["token"],
-                   RTS_PHASE2_FOLLOWUP=folder.name if followup else "")
-        code = None
-        try:
-            if atlas_retry:
-                (folder / "closed").rename(folder / "closed-review01")
-            if kind in phase3_ml.PROGRAMS:
-                code = phase3_ml.execute(folder, cmd, run, closed, env)
-                return code
-            code = run_until(cmd, run["deadline"], closed, cwd=ROOT, env=env)
+            code = phase3_ml.execute(folder, cmd, run, closed, env)
             return code
-        finally:
-            if atlas_retry and not closed():
-                (folder / "closed").touch()
-            run.update(end=time.time(), exit=code, interrupted=code is None)
-            save(folder, data)
+        options = {}
+        if kind == policy.DEMO or kind in atlas.TESTS:
+            original_urp = production_demo.urp_path(ROOT).read_bytes()
+            options["confirm_exit"] = True
+        result = run_until(cmd, run["deadline"], closed, cwd=ROOT, env=env, **options)
+        if modern and (closed() or time.time() >= run["deadline"]):
+            raise TimeoutError("验证返回时已停止或过期。")
+        if (kind == policy.DEMO or kind in atlas.TESTS) and result == 0:
+            production_demo.restore_urp(ROOT, run, original_urp)
+            verify_run(folder, data, run)
+            if (load(folder) != data or lock.read_text(encoding="ascii") != run["token"]
+                    or cmd != command(kind, run["args"])):
+                raise ValueError("运行凭据或命令已改变。")
+            if kind == policy.DEMO:
+                production_demo.publish(ROOT, run, closed)
+            else:
+                atlas.publish(ROOT, run, closed)
+        code = result
+        return code
+    finally:
+        if atlas_retry and not closed():
+            (folder / "closed").touch()
+        end = time.time()
+        late = kind == atlas.SERIES and code == 0 and (closed() or not run["start"] <= end < run["deadline"])
+        run.update(end=end, exit=None if late else code, interrupted=late or code is None)
+        save(folder, data)
+        if late:
+            raise TimeoutError("本局交还验证位前已关闭或超时，停止后续对局。")
 
 
 def status(folder):
@@ -808,7 +1063,20 @@ def status(folder):
     label = f"{folder.parent.name}/{folder.name}" if is_note(folder) else folder.name
     print(f"{label} {phase}。接单 {display(data['start'])}，实现截止 {display(implement)}，"
           f"验证最迟停止 {display(cutoff)}，交接最迟结束 {display(finish)}。")
-    print("已启动", [r["kind"] for r in data["runs"]], "专项上限（秒）", data["limits"])
+    if data.get("version") == 2:
+        print("宽限登记", data.get("extension", "未使用"), "授权摘要", data["approval"])
+        for ticket, job in data["jobs"].items():
+            runs = [r for r in data["runs"] if r["ticket"] == ticket]
+            used = len(runs)
+            if job["kind"] in atlas.SEQUENCES:
+                count = len(atlas.standard.GAMES) if job["kind"] == atlas.SERIES else len(job["games"])
+                print("已登记对局", used, "/", count, "末帧", [r.get("final") for r in runs])
+                used = int(bool(runs))
+            print(ticket, job["example"], job["kind"], f"已用 {used}/{job['attempts']} 次",
+                  "退出码", [r.get("exit") for r in runs], "单次分钟", job["minutes"],
+                  "授权截止", display(job["stop"]))
+    else:
+        print("已启动", [r["kind"] for r in data["runs"]], "专项上限（秒）", data["limits"])
     end = (folder / "closed").stat().st_mtime if closed else now
     print(f"已用 {(end - data['start']) / 60:.1f} 分钟。")
     return int(phase in ("已停止", "只交接"))
@@ -834,14 +1102,19 @@ def main():
     actions.add_parser(ROUND3_FIX, help="仅为第三轮母厂集合断言修正后登记一次复验")
     begin = actions.add_parser("start")
     begin.add_argument("--since", required=True, help="接到实施任务的时间，含时区")
-    begin.add_argument("--allow", action="append", default=[], help="经明确指定的专项入口=分钟数")
-    begin.add_argument("--reason", default="")
+    extend = actions.add_parser("extend", help="到期前为剩余收尾工作登记一次宽限")
+    extend.add_argument("--minutes", type=int, required=True)
+    extend.add_argument("--reason", required=True)
+    extend.add_argument("--remaining", required=True)
     for name in ("status", "freeze", "close"):
         actions.add_parser(name)
     check = actions.add_parser("check", help="供 PowerShell 入口核对正在执行的任务")
     check.add_argument("kind", choices=SPECIAL)
+    extra = actions.add_parser("supplement", allow_abbrev=False, help="按独立审阅凭据补验原短测一次")
+    extra.add_argument("--ticket", required=True)
     run = actions.add_parser("run")
-    run.add_argument("kind", choices=(*SHORT, *SPECIAL))
+    run.add_argument("--ticket", help="新版原表中已登记的稳定工单标识")
+    run.add_argument("kind", choices=(*SHORT, *SPECIAL, *policy.FIXED_AI))
     run.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.action == "check":
@@ -850,6 +1123,10 @@ def main():
         require(args.kind)
         return 0
     folder = directory(args.spec)
+    if folder.name.startswith(SUPPLEMENT) and args.action not in ("status", "close"):
+        raise ValueError("补验记录只能查询或停止。")
+    if args.action == "supplement":
+        return supplement(folder, args.ticket)
     if args.action in (ROUND3, ROUND3_FIX):
         round3_open(folder, args.action)
     if args.action == ROUND2:
@@ -871,16 +1148,38 @@ def main():
               WATER_REASON if args.spec == WATER else CANAL_REASON if args.spec == CANAL else
               "设计者于 2026 年 12 月 24 日授权千辆诊断重建及三项目视修复复验")
     if args.action == "start":
-        start(folder, args.since, plan(args.allow, args.reason), args.reason)
+        register(folder, args.since)
     folder = active_folder(folder)
-    if args.action == "freeze":
+    if args.action == "extend":
+        with exclusive(folder):
+            data = load(folder)
+            if data.get("version") != 2 or (folder / "closed").exists() or halted(data):
+                raise ValueError("旧表或已停止的规格不可延长。")
+            verify_scope(folder, data)
+            policy.extend(data, time.time(), args.minutes, args.reason, args.remaining)
+            save(folder, data)
+    elif args.action == "freeze":
         with exclusive(folder):
             data = load(folder)
             now = time.time()
             if (data["frozen"] is not None or (folder / "closed").exists() or halted(data)
-                    or now >= data["start"] + IMPLEMENT):
+                    or now >= deadlines(data)[0]):
                 raise ValueError("已定稿、已停止或已到实现期限。不能重新定稿。")
-            if args.spec in (CANAL, WATER, COMBAT, CANAL_ART, PRODUCTION):
+            if data.get("version") == 2:
+                verify_scope(folder, data)
+                if any(job["kind"] == policy.DEMO for job in data["jobs"].values()):
+                    production_demo.preflight(ROOT, git)
+                if any(job["kind"] == atlas.DIAGNOSTIC for job in data["jobs"].values()):
+                    atlas.verify_original(git)
+                data["revision"] = git("rev-parse", "HEAD")
+                if any(j["kind"] == atlas.SERIES and j["versions"]["tested"] != data["revision"]
+                       for j in data["jobs"].values()):
+                    raise ValueError("只能定稿首训八局清单指定的受测提交。")
+                git("merge-base", "--is-ancestor", data["base"], data["revision"])
+                if git("status", "--porcelain") or (folder / "closed").exists() or time.time() >= deadlines(data)[0]:
+                    raise ValueError("定稿必须在截止前使用干净的工作树。")
+                now = time.time()
+            elif args.spec in (CANAL, WATER, COMBAT, CANAL_ART, PRODUCTION):
                 phase2_ready(args.spec)
                 if time.time() >= deadlines(data)[0]:
                     raise ValueError("交火运河复核已过原截止。")
@@ -913,7 +1212,9 @@ def main():
     elif args.action == "atlas-review02":
         return execute(folder, "art", [], atlas_retry=True)
     elif args.action == "run":
-        return execute(folder, args.kind, args.args)
+        if args.kind in policy.FIXED_AI and sys.argv[2:] != ["run", "--ticket", args.ticket, args.kind]:
+            raise ValueError(f"只接受 run --ticket 工单标识 {args.kind}。")
+        return execute(folder, args.kind, args.args, ticket=args.ticket)
     return status(folder)
 
 

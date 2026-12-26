@@ -8,10 +8,17 @@ namespace RtsDemo.AI
     public sealed class DoctrineCommands
     {
         readonly DoctrineContext c;
-        internal DoctrineCommands(DoctrineContext context) { c=context; }
+        readonly AtlasColossusCommand issuer;
+        internal DoctrineCommands(DoctrineContext context, AtlasColossusCommand issuer = null)
+        {
+            c = context;
+            this.issuer = issuer;
+        }
         uint NextId() => c.Orders.NextId(c);
         bool CanAssign(FriendlyUnit actor) =>
-            actor.Seat == c.Seat.SeatIndex && !c.Manager.HasComponent<FactoryEgress>(actor.Entity);
+            actor.Seat == c.Seat.SeatIndex &&
+            (!c.DirectColossus(actor.Definition.Identity.UnitId) || issuer == c.Colossus.Command) &&
+            !c.Manager.HasComponent<FactoryEgress>(actor.Entity);
         internal void Emit(AiEventKind kind,uint actor=0,uint order=0,UnitDefinitionBlob def=default,
             float2? pos=null,FactoryModuleKind module=0,TechTier tier=0,AiObjectiveKind? objective=null,
             AtlasTacticalOption task = default)
@@ -201,16 +208,21 @@ namespace RtsDemo.AI
         }
 
         internal bool RequestStrategic(FriendlyUnit actor, AtlasStrategicCommandKind kind,
-            float2 targetPosition = default)
+            float2 targetPosition = default, bool resumeRequested = false)
         {
             if (!CanAssign(actor) || kind == AtlasStrategicCommandKind.None) return false;
             var commands = c.Manager.GetBuffer<AtlasStrategicCommand>(c.Match);
+            if (resumeRequested)
+                foreach (var pending in commands)
+                    if (pending.SeatIndex == actor.Seat && pending.ActorSimId == actor.Id &&
+                        pending.Kind != AtlasStrategicCommandKind.None) return false;
             commands.Add(new AtlasStrategicCommand
             {
                 SeatIndex = actor.Seat,
                 ActorSimId = actor.Id,
                 Kind = kind,
                 TargetPosition = targetPosition,
+                ResumeRequested = resumeRequested,
                 Sequence = commands.Length
             });
             return true;
@@ -222,7 +234,7 @@ namespace RtsDemo.AI
         internal void Retool(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier, bool relocated,
             SeatBudget.WorkQuote? replacement)
         {
-            if(actor.Seat!=c.Seat.SeatIndex) return;
+            if(actor.Seat!=c.Seat.SeatIndex || c.DirectColossus(actor.Definition.Identity.UnitId)) return;
             var module = def.Identity.UnitId == 0 ? FactoryModuleKind.None
                 : AtlasBuilding.IsEngineer(def.Identity.UnitId) ? c.Factory(actor).ActiveModule
                 : UniversalFactoryMath.ModuleForDomain(def.Identity.Domain);

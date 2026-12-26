@@ -50,6 +50,28 @@ namespace RtsDemo.AI
 
         readonly Dictionary<byte, AtlasScheduleBinding> schedules = new();
         readonly Dictionary<byte, AtlasEconomyBinding> economyDecisions = new();
+        readonly Dictionary<byte, AtlasBaseBinding> baseDecisions = new();
+        readonly Dictionary<byte, AtlasColossusBinding> colossi = new();
+
+        public void SetColossusPolicy(byte seat, IAtlasColossusPolicy policy)
+        {
+            if (policy == null) colossi.Remove(seat);
+            else if (colossi.TryGetValue(seat, out var binding)) binding.Policy = policy;
+            else colossi.Add(seat, new AtlasColossusBinding { Policy = policy });
+        }
+
+        public AtlasColossusCommandFrame LastColossusCommand(byte seat) =>
+            colossi.TryGetValue(seat, out var binding) ? binding.Frame : null;
+
+        public void SetBaseDecision(byte seat, AtlasBaseDecision decide)
+        {
+            if (decide == null) baseDecisions.Remove(seat);
+            else baseDecisions[seat] = new AtlasBaseBinding(decide);
+        }
+
+        public IReadOnlyList<AtlasBaseResult> LastBaseDecisions(byte seat) =>
+            baseDecisions.TryGetValue(seat, out var binding)
+                ? binding.Read(EntityManager) : Array.Empty<AtlasBaseResult>();
 
         public void SetEconomyDecision(byte seat, AtlasEconomyDecision decide)
         {
@@ -112,16 +134,22 @@ namespace RtsDemo.AI
                 EntityManager.GetBuffer<AtlasFactoryOption>(match).Clear();
             }
             var state=EntityManager.GetComponentData<MatchState>(match);
-            foreach (var schedule in schedules.Values)
+            foreach (var bases in baseDecisions.Values) bases.Observe(EntityManager, match, state.Tick);
+            bool repeatProduction = match == lastMatch && !state.Finished &&
+                production?.Result?.Tick == state.Tick + 1;
+            foreach (var entry in schedules)
             {
-                schedule.Results.Clear();
-                schedule.LineResults.Clear();
+                if (repeatProduction && entry.Key == production.Seat) continue;
+                entry.Value.Results.Clear();
+                entry.Value.LineResults.Clear();
             }
-            foreach (var binding in economyDecisions.Values) binding.Results.Clear();
-            production?.Record(state.Tick + 1, AtlasProductionStatus.SeatUnavailable);
+            foreach (var entry in economyDecisions)
+                if (!repeatProduction || entry.Key != production.Seat) entry.Value.Results.Clear();
+            if (!repeatProduction) production?.Record(state.Tick + 1, AtlasProductionStatus.SeatUnavailable);
             if(state.Finished) return;
             if(match!=lastMatch)
             {
+                foreach (var binding in colossi.Values) binding.Reset();
                 routes=null; maps.Clear(); movement.Clear(); friendlyUnits.Clear(); contacts.Clear(); stalledSeats=0; assaultTick=0; lastMatch=match;
                 Array.Clear(previousNeeds, 0, previousNeeds.Length);
             }
@@ -173,11 +201,13 @@ namespace RtsDemo.AI
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
                 AtlasEconomyBinding economyDecision = null;
                 if (atlas.IsSupported()) economyDecisions.TryGetValue(seat.SeatIndex, out economyDecision);
-                bool due = economyDecision != null ? decisionTick % 15 == 0 :
+                bool productionDue = decisionTick % 15 == 0;
+                bool due = economyDecision != null ? productionDue :
                     enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
                 if (atlas.IsSupported()) targetingRules.AnonymousTieSeats |= (byte)bit;
+                if (repeatProduction && seat.SeatIndex == production.Seat) continue;
                 var binding = production?.Seat == seat.SeatIndex && seat.Faction == Faction.Atlas ? production : null;
-                binding?.Record(state.Tick + 1, due ? AtlasProductionStatus.OutsideScope : AtlasProductionStatus.NotDue);
+                binding?.Record(state.Tick + 1, productionDue && due ? AtlasProductionStatus.OutsideScope : AtlasProductionStatus.NotDue);
                 if (!due) continue;
                 if(!maps.TryGetValue(seat.SeatIndex,out var influence))
                     maps.Add(seat.SeatIndex,influence=new StrategicInfluenceMap(map.Value.Size));
@@ -188,12 +218,15 @@ namespace RtsDemo.AI
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Production = binding;
+                c.ProductionDue = productionDue;
                 c.EconomyDecision = economyDecision;
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
                 if (!large && seat.Faction == Faction.Atlas)
                 {
                     schedules.TryGetValue(seat.SeatIndex, out c.Schedule);
+                    colossi.TryGetValue(seat.SeatIndex, out c.Colossus);
+                    baseDecisions.TryGetValue(seat.SeatIndex, out c.BaseDecision);
                     if (!influence.HasAtlasProfile)
                     {
                         influence.AtlasProfile = AtlasSeatProfile.Resolve(seed, seat.SeatIndex, policy.GetMode(seat.SeatIndex));
@@ -235,7 +268,10 @@ namespace RtsDemo.AI
                 using (StageDiagnostics.Measure(Stage.Doctrine))
                 {
                     using (StageDiagnostics.MeasureApply(seat.SeatIndex))
+                    {
+                        if (productionDue) c.Colossus?.Run(c);
                         doctrine.Apply(plan,c);
+                    }
                     observation.Budget?.ResumeWork(plan);
                 }
             }

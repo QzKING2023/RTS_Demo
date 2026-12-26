@@ -89,6 +89,40 @@ namespace RtsDemo.AI
                     if (!suspend && (e.MassStalled || e.EnergyStalled))
                         orders.ElementAt(index).ResumeRequested = true;
                 }
+                if (e.MassStalled || e.EnergyStalled) ResumeTacticalMissiles();
+            }
+
+            void ResumeTacticalMissiles()
+            {
+                if (!c.AtlasOpening.IsSupported() || c.Production != null || c.Schedule != null ||
+                    c.Colossus != null || c.BaseDecision != null || !c.Manager.HasComponent<AtlasProfilePolicy>(c.Match))
+                    return;
+
+                var mode = c.Manager.GetComponentData<AtlasProfilePolicy>(c.Match).GetMode(c.Seat.SeatIndex);
+                var style = c.AtlasProfile.Archetype;
+                if (mode != AtlasProfileMode.Seeded && mode != style) return;
+                if (style is not (AtlasProfileMode.Standard or AtlasProfileMode.Aggro or
+                    AtlasProfileMode.Defense or AtlasProfileMode.Tech))
+                    return;
+
+                // 随机抽到标准原型也只补传战术导弹。核弹仅在显式标准模式下参与。
+                foreach (var silo in c.Allies)
+                {
+                    if (silo.Seat != c.Seat.SeatIndex || silo.IsSite) continue;
+                    var id = silo.Definition.Identity.UnitId;
+                    if (id != AtlasStrategicRules.TacticalMissileSiloId &&
+                        (id != AtlasStrategicRules.StrategicNuclearSiloId || mode != AtlasProfileMode.Standard)) continue;
+                    if (!c.Manager.GetComponentData<AtlasBuilding>(silo.Entity).IsDeployed ||
+                        !c.Manager.HasComponent<AtlasMissileSiloState>(silo.Entity) ||
+                        !c.Manager.HasComponent<EnergyConsumer>(silo.Entity))
+                        continue;
+                    var state = c.Manager.GetComponentData<AtlasMissileSiloState>(silo.Entity);
+                    var power = c.Manager.GetComponentData<EnergyConsumer>(silo.Entity);
+                    if (!state.ProducingMissile || state.Paused || state.LoadedMissiles != 0 || power.Paused || power.Suspended ||
+                        c.Manager.HasComponent<LatticeConnection>(silo.Entity) &&
+                        c.Manager.GetComponentData<LatticeConnection>(silo.Entity).Disconnected) continue;
+                    c.Commands.RequestStrategic(silo, AtlasStrategicCommandKind.ProduceMissile, resumeRequested: true);
+                }
             }
 
             internal void ChangeOrder(ref WorkOrder order, bool pause, UnitDefinitionBlob product) =>
@@ -97,12 +131,16 @@ namespace RtsDemo.AI
             internal override void Prepare()
             {
                 base.Prepare();
+                var mobile = c.Colossus == null ? null : AtlasColossusCommand.Units(c);
                 // 暂时没有生产者指派的有效订单仍占用补员名额。
                 var orders = c.Manager.GetBuffer<WorkOrder>(c.Match, true);
                 foreach (int index in c.Orders.Active)
                 {
                     var job = orders[index];
                     if (job.SeatIndex != c.Seat.SeatIndex || job.Status > WorkStatus.Paused) continue;
+                    if (mobile != null && job.Kind == WorkKind.Production &&
+                        mobile.TryGetValue(job.ProducerId, out var producer))
+                        IncludeColossusOrder(producer, job);
                     FactoryUpgrading |= job.Kind == WorkKind.FactoryUpgrade && job.Status == WorkStatus.Active;
                     BuildingColossus |= job.Kind == WorkKind.Construction && job.UnitId == 122 && job.Status == WorkStatus.Active;
                     if (job.Kind == WorkKind.Production && AtlasBuilding.IsEngineer(job.UnitId) &&
@@ -119,6 +157,11 @@ namespace RtsDemo.AI
                 }
                 foreach (var queued in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match))
                 {
+                    if (mobile != null && mobile.TryGetValue(queued.FactorySimId, out var colossus))
+                    {
+                        ReserveColossusSwitch(colossus, queued);
+                        continue;
+                    }
                     var actor = builders.Find(u => u.Id == queued.FactorySimId);
                     if (actor.Id != 0) ReserveLine(actor, queued);
                 }
@@ -171,25 +214,36 @@ namespace RtsDemo.AI
             }
             bool shortage = budget.NeedsPower;
             var busy = AtlasMobility.Run(c);
+            if (c.Colossus != null)
+                foreach (var actor in c.Allies)
+                    if (actor.Seat == c.Seat.SeatIndex && c.DirectColossus(actor.Definition.Identity.UnitId))
+                        busy.Add(actor.Id);
+            // 缺电时规则仍能应急。额外响应不开放产线决策，也不能改由普通轮转代选。
+            if (!c.ProductionDue && controlsLines)
+                foreach (var factory in c.Allies)
+                    if (AtlasFactoryPolicy.Deployed(c, factory)) busy.Add(factory.Id);
+            FriendlyUnit candidate = default;
+            if (c.EconomyDecision != null) c.EconomyDecision.AssignBuilders(c);
+            else candidate = AssignBuilders(c, budget, shortage);
+            int target = !budget.HasMiningIncome || shortage ? 1 :
+                budget.FactoryTier == TechTier.T3 || budget.BuildingColossus
+                    ? math.clamp(2 + budget.Producers, 3, 5) : math.clamp(1 + budget.Producers, 2, 4);
             if (c.EconomyDecision != null)
             {
                 // 先预留工程，再交给同席排产。没有候选或选择保持时也不让补员、应急和升级规则代选。
-                c.EconomyDecision.AssignBuilders(c);
                 c.Schedule?.Run(c, busy);
+                if (c.Production != null && c.Schedule?.Choose == null)
+                    RotateFactories(c, budget, busy, shortage, target);
                 AtlasElasticTeacher.Run(c, busy, false);
                 AtlasFrontCombat.Run(c);
                 return;
             }
-            var candidate = AssignBuilders(c, budget, shortage);
 
             // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
-            int target = !budget.HasMiningIncome || shortage ? 1 :
-                budget.FactoryTier == TechTier.T3 || budget.BuildingColossus
-                    ? math.clamp(2 + budget.Producers, 3, 5) : math.clamp(1 + budget.Producers, 2, 4);
-            bool scheduled = controlsLines && c.Schedule.Run(c, busy);
+            bool scheduled = controlsLines && c.ProductionDue && c.Schedule.Run(c, busy);
             bool automatic = c.Schedule?.Choose == null;
             if (automatic) TrainEngineers(c, budget, busy, shortage, target);
-            else if (controlsLines && !scheduled) TrainAtCores(c, budget, busy, 1);
+            else if (controlsLines && c.ProductionDue && !scheduled) TrainAtCores(c, budget, busy, 1);
 
             // 规则仍可安排核心和其他建筑，不能覆盖策略的保留、等待或拒绝。
             var ruleBusy = busy;
@@ -199,11 +253,14 @@ namespace RtsDemo.AI
                 foreach (var factory in c.Allies)
                     if (AtlasFactoryPolicy.Deployed(c, factory)) ruleBusy.Add(factory.Id);
             }
+            // 只在应急规则选择专精时排除核心，保留其他产线响应和后续科技决策。
+            var reservedCores = c.BaseDecision?.ReserveCores(c, ruleBusy);
             AtlasResponse.Run(c, ruleBusy, !shortage && budget.Engineers >= target);
+            if (reservedCores != null) ruleBusy.ExceptWith(reservedCores);
             AtlasTechnology.Run(c, ruleBusy, candidate);
             AtlasElasticTeacher.Run(c, ruleBusy, !shortage && budget.Engineers >= target);
             if (automatic) RotateFactories(c, budget, busy, shortage, target);
-            else if (!controlsLines && !c.Schedule.Run(c, busy)) TrainAtCores(c, budget, busy, 1);
+            else if (!controlsLines && c.ProductionDue && !c.Schedule.Run(c, busy)) TrainAtCores(c, budget, busy, 1);
             AtlasFrontCombat.Run(c);
         }
 
@@ -256,7 +313,7 @@ namespace RtsDemo.AI
 
         static void RotateFactories(DoctrineContext c, Budget budget, HashSet<uint> busy, bool shortage, int target)
         {
-            if (c.Production is { } binding)
+            if (c.ProductionDue && c.Production is { } binding)
             {
                 if (busy.Contains(binding.FactoryId))
                 {
@@ -273,7 +330,8 @@ namespace RtsDemo.AI
             }
             if (!shortage && budget.Engineers >= target)
                 foreach (var line in c.Allies)
-                    if (!busy.Contains(line.Id)) AtlasRotation.TryProduce(c, line, false);
+                    if (!busy.Contains(line.Id) && (c.EconomyDecision == null || line.Id == c.Production.FactoryId))
+                        AtlasRotation.TryProduce(c, line, false);
         }
 
         static bool CanExpandProduction(DoctrineContext c, Budget budget)

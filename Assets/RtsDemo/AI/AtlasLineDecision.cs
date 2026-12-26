@@ -7,9 +7,9 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    public enum AtlasLineAction : byte { Keep, Switch, Upgrade }
+    public enum AtlasLineAction : byte { Keep, Switch, Upgrade, Wait }
 
-    // 空闲母厂保留原安排时，由已绑定的排产策略继续选产品。转产只需指定产品，挂件由产品决定。
+    // Keep 保留在制订单，空闲时继续排产。Wait 让空闲产线本轮停下。
     public delegate (AtlasLineAction Action, ushort Product) AtlasLineDecision(AtlasLineView line);
 
     public readonly struct AtlasLineView
@@ -115,6 +115,8 @@ namespace RtsDemo.AI
             uint order = 0;
             var status = AtlasProductionStatus.Rejected;
             if (action == AtlasLineAction.Keep && selected == 0)
+                status = current.Id == 0 ? AtlasProductionStatus.ContinueRotation : AtlasProductionStatus.Kept;
+            else if (action == AtlasLineAction.Wait && current.Id == 0 && selected == 0)
                 status = AtlasProductionStatus.Waiting;
             else if (action == AtlasLineAction.Switch && current.Id != 0 && selected != current.UnitId &&
                 ids.Contains(selected) && catalog.TryGetById(selected, out var target))
@@ -123,7 +125,7 @@ namespace RtsDemo.AI
                 status = Upgrade(c, factory, input, out order);
 
             LineResults.Add(new AtlasLineResult(input, action, selected, status, order, c.Budget.Committed - before));
-            return status != AtlasProductionStatus.Waiting;
+            return status != AtlasProductionStatus.ContinueRotation;
         }
 
         static AtlasProductionStatus Switch(DoctrineContext c, FriendlyUnit factory, AtlasLineView input,

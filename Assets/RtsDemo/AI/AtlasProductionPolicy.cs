@@ -48,7 +48,8 @@ namespace RtsDemo.AI
     {
         SeatUnavailable, NotDue, OutsideScope, PowerShortage, EngineerShortage, UpstreamBusy,
         UpgradePending, CommandPending, Retooling, Occupied,
-        NoCandidates, Waiting, Rejected, SubmissionFailed, Submitted
+        NoCandidates, Waiting, Rejected, SubmissionFailed, Submitted,
+        Kept, ContinueRotation
     }
 
     // 只记录本次决策。经济系统是否受理仍以 FactoryRetoolReceipt 为准。

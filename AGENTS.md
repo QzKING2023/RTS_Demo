@@ -34,12 +34,12 @@ Single-context layout (`GLOSSARY.md` at the repo root and ADRs in `docs/adr/`). 
 
 For gameplay design, balancing, implementation, and handoffs, follow [design collaboration](docs/agents/gameplay-design.md). The user owns creative direction and acceptance; develop the details independently and present a clear, readable proposal for review.
 
-### 所有规格的硬性时限
+### 规格工时与验证（2026 年 12 月 25 日修订）
 
-- **接到实施任务即计时，最迟 3 小时停止实现，含验证和交接最迟 4 小时停止一切工作。** 对所有系统、阵营、工具、美术、单独修复和验收工作生效。先按[工时与验证规则](docs/agents/spec-budget.md)登记父规格和原始接单时间，恢复工作先查同一份记录。子票、并行任务、工作树、会话和重试共用截止时间。等候、构建、审查、修复、写材料都计时。不得改名、另起计时或留后台任务续做。
-- **开工前先看能否按时交付。** 只承诺一个能独立验收的结果。预计做不完就先缩小实施范围，保留原验收缺口并说明。实现到 2 小时 30 分钟停止扩展，3 小时前定稿。定稿后只验证和交接。到点未定稿、没有足够时间完成下一项或收到停止要求，立即停下并交接，禁止再修一轮或等一局打完。
-- **普通规格默认不启动 Unity。** 先看既有证据和最小反例。必要时只做一次直接相关的短测，首次失败且在定稿前修正后才能再试一次，每次最多 5 分钟。不得自动运行整套测试、跨图回归、旧版重演、长局、多种子、双入口、Windows 构建或实机、性能测试、截图录像或大规模归档。专项仅限设计者本次明确指定的内容，验证累计最多 50 分钟，预留 10 分钟交接。AI 排查见[对局说明](docs/agents/ai-verification.md)。
-- **所有耗时验证都从 [spec_budget.py](scripts/spec_budget.py) 启动。** 禁止直接调用 Unity、独立包、其他脚本、旧工作树或外部工具绕过。审查只读差异，修复后只复验受影响项。证据足够立即结束。失败、未决、未测各自列明，不得算通过。旧规格、历史复现命令、技能默认流程及下文验收要求均不得扩大本次执行范围或延长时限。
+- 轮次以交付结果划分，没有默认的整轮时限。每个独立规格从首次领取或分派的较早时刻登记原表。新增功能编码建议 2～3 小时，测试和修复另计入总历时。含等待、审阅、集成及交接通常不超过 4 小时。确有理由的收尾可在到点前登记一次延长，最多 30 分钟，绝对上限 4 小时 30 分钟。子票、并行、重试和换会话共享原表，不得续开。
+- 10 分钟仅作单张小工单首轮必要测试的排程参考。规格没有固定测试总额。按[项目工时规则](docs/agents/spec-budget.md)安排验证和定稿前修复。所有耗时验证经 [spec_budget.py](scripts/spec_budget.py) 启动，现有脚本未适配时遵守其更早停止条件，禁止绕过。失败、未决、未测分列。
+- 阶段三遵循[四轮交付与授权](docs/phase3-rounds.md)。按批准范围自主补位、聚焦验证和修复，专项不自动扩大。历史授权、已关闭记录及显式截止不追溯变更。AI 排查见[对局说明](docs/agents/ai-verification.md)。
+
 - **阶段 2 专项生效范围。** 阶段 2（渲染底座重构与画面升级）的多规格预授权接力、子工作树生命周期与列明专项边界见 [阶段 2 启动交接与正式实施准备规格](docs/phase2-execution.md) 与 [阶段 2 实施授权清单与边界](docs/phase2-authorizations.md)，仅在设计者向独立父工作树 `phase2` 发送总启动提示词后对该父工作树及本阶段子工作树生效，单规格工时硬上限与项目其他阶段规则保持不变。
 
 ### Engineering workflow

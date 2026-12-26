@@ -1,12 +1,12 @@
 {
   "split_version": "atlas-production-v1",
   "versions": {
-    "rules": "de8587c99dd92711379100aa8d8e8b10b2acae9e",
+    "rules": "5c5418d2cc3d528fa9267581396da50d8d8d8d8c",
     "terrain": "de8587c99dd92711379100aa8d8e8b10b2acae9e",
     "maps": "6cd5423c16ec02695a641d2506b612ccf0b0bae9",
-    "baseline": "3d9b476d298c05bb4cd735bb6b4b512be6bd129e",
-    "teacher": null,
-    "protocol": null
+    "baseline": "82c418959bcb9b3a6e216369ccbd0ee1513a2329",
+    "teacher": "7b654fc7cc2086283fd29baa811dc6467a134086",
+    "protocol": "37979a8cef1ea7f24f0d26c9f99d948542eda3e2"
   },
   "splits": {
     "train": [

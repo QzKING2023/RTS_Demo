@@ -73,11 +73,13 @@ def terminate_and_confirm(kernel, job, remaining):
 
 @contextmanager
 def process_tree(command, *, remaining=None, **options):
-    # 先等父进程确认隔离成功。此时即使隔离失败，也没有 Unity 或玩家进程需要查找。
-    gate = ("import subprocess, sys\n"
-            "if sys.stdin.buffer.read(1) != b'1': sys.exit(1)\n"
+    # Windows 虚拟环境启动器可能在加入作业前就派生解释器。直接启动基础解释器，
+    # 再由等待放行的进程核对自己就是加入作业的 PID。实际命令仍使用原定解释器。
+    python = sys._base_executable if os.name == "nt" else sys.executable
+    gate = ("import os, subprocess, sys\n"
+            "if sys.stdin.buffer.read() != str(os.getpid()).encode(): sys.exit('进程隔离未确认')\n"
             "sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL))")
-    process = subprocess.Popen([sys.executable, "-B", "-c", gate, *command],
+    process = subprocess.Popen([python, "-I", "-S", "-B", "-c", gate, *command],
                                stdin=subprocess.PIPE, start_new_session=os.name != "nt", **options)
     close_job = None
     try:
@@ -85,7 +87,7 @@ def process_tree(command, *, remaining=None, **options):
             close_job = windows_job(process, remaining)
         if remaining is not None and remaining() <= EXIT_RESERVE:
             raise TimeoutError("放行前已没有足够的运行时间。")
-        process.stdin.write(b"1")
+        process.stdin.write(str(process.pid).encode())
         process.stdin.close()
         yield process
     finally:

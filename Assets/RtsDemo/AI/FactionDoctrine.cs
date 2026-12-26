@@ -91,8 +91,12 @@ namespace RtsDemo.AI
     public sealed class DoctrineContext
     {
         internal AtlasProductionBinding Production;
+        internal bool ProductionDue;
         internal AtlasScheduleBinding Schedule;
+        internal AtlasColossusBinding Colossus;
+        internal bool DirectColossus(ushort unitId) => Colossus != null && unitId == AtlasColossusFactory.UnitId;
         internal AtlasEconomyBinding EconomyDecision;
+        internal AtlasBaseBinding BaseDecision;
         internal EntityManager Manager;
         internal Entity Match;
         internal Dictionary<uint,MoveProgress> Movement;

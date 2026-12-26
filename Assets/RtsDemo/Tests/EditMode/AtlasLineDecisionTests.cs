@@ -123,7 +123,7 @@ namespace RtsDemo.Tests
             var result = Decide(world, AtlasLineAction.Keep);
             Assert.That(result.Input.Current, Is.EqualTo(prior));
             Assert.That(result.Input.UpgradeTo, Is.EqualTo(default(TechTier)));
-            Assert.That(result.Status, Is.EqualTo(AtlasProductionStatus.Waiting));
+            Assert.That(result.Status, Is.EqualTo(AtlasProductionStatus.Kept));
             Assert.That(world.Manager.GetBuffer<FactoryRetoolCommand>(world.Match).Length, Is.Zero);
             world.StepEconomy();
             CheckOriginal(world, prior);

@@ -107,11 +107,13 @@ namespace RtsDemo.AI
         {
             needEngineer |= forcedEngineerId != 0;
             var binding = !needEngineer && c.Production?.FactoryId == factory.Id ? c.Production : null;
-            if (!TryIdleLine(c, factory, needEngineer, binding, out var line, out var cycle)) return false;
+            if (!TryIdleLine(c, factory, needEngineer, c.ProductionDue ? binding : null, out var line, out var cycle))
+                return false;
             if (binding != null && factory.Definition.Identity.UnitId == 108 &&
                 factory.Definition.Identity.Tier == TechTier.T1 && line.BaseTier == TechTier.T1 &&
                 line.ActiveModule == FactoryModuleKind.Land)
-                return ChooseProduction(c, factory, line, binding);
+                return c.ProductionDue && ChooseProduction(c, factory, line, binding);
+            if (c.EconomyDecision != null) return false;
 
             if (!needEngineer && AtlasTechnology.ShouldThrottleProduction(c))
             {

@@ -28,6 +28,13 @@ namespace RtsDemo.AI
             foreach (var command in commands)
                 if (command.SeatIndex == c.Seat.SeatIndex) busy.Add(command.BuildingId);
 
+            if (c.BaseDecision != null)
+            {
+                blocked.Clear();
+                c.BaseDecision.Run(c, busy);
+                return busy;
+            }
+
             foreach (var line in c.Allies)
             {
                 var id = line.Definition.Identity;

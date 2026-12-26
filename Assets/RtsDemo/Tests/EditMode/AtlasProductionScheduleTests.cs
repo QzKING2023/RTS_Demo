@@ -225,7 +225,7 @@ namespace RtsDemo.Tests
         }
 
         [Test]
-        public void BusyFactoryKeepsCommandAndInvalidFactoryLeavesOthersWaiting()
+        public void BusyFactoryKeepsCommandAndInvalidFactoryLeavesOthersUndecided()
         {
             using var world = Start();
             var prior = new FactoryRetoolCommand { FactorySimId = 2, NewOrderId = 81,
@@ -250,7 +250,8 @@ namespace RtsDemo.Tests
             Assert.That(results[1].FactoryId, Is.EqualTo(99));
             Assert.That(results[1].Status, Is.EqualTo(AtlasProductionStatus.Rejected));
             Assert.That(results[2].FactoryId, Is.EqualTo(3));
-            Assert.That(results[2].Status, Is.EqualTo(AtlasProductionStatus.Waiting));
+            Assert.That(results[2].Status, Is.EqualTo(AtlasProductionStatus.OutsideScope));
+            Assert.That(results[2].HadOpportunity, Is.False);
             foreach (var result in results) Assert.That(result.Reserved, Is.EqualTo(float2.zero));
             Assert.That(world.Orders.Length, Is.Zero);
         }

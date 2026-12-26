@@ -5,7 +5,7 @@ using Unity.Mathematics;
 
 namespace RtsDemo.AI
 {
-    // 每次从尚未安排的母厂中选一座。产品为零表示该厂等待，工厂为零表示其余全部等待。
+    // 每次从尚未安排的母厂中选一座。产品为零表示该厂等待，两项均为零表示其余全部等待。
     public delegate (uint FactoryId, ushort Product) AtlasProductionSchedule(
         IReadOnlyList<(uint FactoryId, AtlasProductionView Products)> factories, float2 available);
 
@@ -23,6 +23,9 @@ namespace RtsDemo.AI
             var factories = new List<(uint FactoryId, AtlasProductionView Products)>();
             foreach (var factory in c.Allies)
             {
+                // 跨厂排产接管选产品。单厂策略不能把排产的等待或拒绝记成自己的决定。
+                if (Choose != null && c.Production?.FactoryId == factory.Id && AtlasFactoryPolicy.Deployed(c, factory))
+                    c.Production.Record(c.Tick, AtlasProductionStatus.UpstreamBusy);
                 if (busy.Contains(factory.Id))
                 {
                     if (Choose != null && factory.Seat == c.Seat.SeatIndex && factory.Definition.Identity.IsUniversalFactory)
@@ -50,20 +53,21 @@ namespace RtsDemo.AI
             }
 
             if (factories.Count == 0) return false;
-            var remaining = factories.AsReadOnly();
             while (factories.Count != 0)
             {
                 var available = c.Budget.Available;
-                var (id, selected) = Choose(remaining, available);
+                var (id, selected) = Choose(System.Array.AsReadOnly(factories.ToArray()), available);
                 int index = factories.FindIndex(entry => entry.FactoryId == id);
                 if (index < 0)
                 {
-                    if (id != 0)
+                    bool wait = id == 0 && selected == 0;
+                    if (!wait)
                         Results.Add(new AtlasProductionResult(c.Seat.SeatIndex, id, source, c.Tick,
                             AtlasProductionStatus.Rejected, null, selected, 0, default));
                     foreach (var entry in factories)
                         Results.Add(new AtlasProductionResult(c.Seat.SeatIndex, entry.FactoryId, source, c.Tick,
-                            AtlasProductionStatus.Waiting, entry.Products.Candidates, 0, 0, default));
+                            wait ? AtlasProductionStatus.Waiting : AtlasProductionStatus.OutsideScope,
+                            entry.Products.Candidates, 0, 0, default));
                     break;
                 }
 
