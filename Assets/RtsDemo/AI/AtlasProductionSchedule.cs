@@ -9,28 +9,41 @@ namespace RtsDemo.AI
     public delegate (uint FactoryId, ushort Product) AtlasProductionSchedule(
         IReadOnlyList<(uint FactoryId, AtlasProductionView Products)> factories, float2 available);
 
-    internal sealed class AtlasScheduleBinding
+    internal sealed partial class AtlasScheduleBinding
     {
-        readonly AtlasProductionSchedule choose;
+        internal AtlasProductionSchedule Choose;
         internal readonly List<AtlasProductionResult> Results = new();
-
-        internal AtlasScheduleBinding(AtlasProductionSchedule choose) => this.choose = choose;
 
         // 只要有可选母厂，等待和拒绝也算策略已接管本轮补员。
         internal bool Run(DoctrineContext c, HashSet<uint> busy)
         {
-            var source = choose.Method.DeclaringType?.FullName;
+            var source = Choose?.Method.DeclaringType?.FullName;
+            foreach (var command in c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true))
+                busy.Add(command.FactorySimId);
             var factories = new List<(uint FactoryId, AtlasProductionView Products)>();
             foreach (var factory in c.Allies)
             {
                 if (busy.Contains(factory.Id))
                 {
-                    if (factory.Seat == c.Seat.SeatIndex && factory.Definition.Identity.IsUniversalFactory)
+                    if (Choose != null && factory.Seat == c.Seat.SeatIndex && factory.Definition.Identity.IsUniversalFactory)
                         Results.Add(new AtlasProductionResult(factory.Seat, factory.Id, source, c.Tick,
                             AtlasProductionStatus.UpstreamBusy, null, 0, 0, default));
                     continue;
                 }
+                if (Decide != null && AtlasFactoryPolicy.Deployed(c, factory) &&
+                    DoctrinePlanning.Active(c, factory, out var current))
+                {
+                    DecideOccupied(c, factory, current);
+                    busy.Add(factory.Id);
+                    continue;
+                }
                 if (!AtlasRotation.TryIdleLine(c, factory, false, null, out var line, out _)) continue;
+                if (Decide != null && DecideLine(c, factory, line, default))
+                {
+                    busy.Add(factory.Id);
+                    continue;
+                }
+                if (Choose == null) continue;
                 var products = AtlasRotation.Products(c, factory, line, true);
                 if (products.Count != 0)
                     factories.Add((factory.Id, new AtlasProductionView(c.Observation.Economy, line, products.ToArray())));
@@ -41,7 +54,7 @@ namespace RtsDemo.AI
             while (factories.Count != 0)
             {
                 var available = c.Budget.Available;
-                var (id, selected) = choose(remaining, available);
+                var (id, selected) = Choose(remaining, available);
                 int index = factories.FindIndex(entry => entry.FactoryId == id);
                 if (index < 0)
                 {

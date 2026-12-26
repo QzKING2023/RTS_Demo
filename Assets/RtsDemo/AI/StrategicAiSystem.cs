@@ -49,12 +49,28 @@ namespace RtsDemo.AI
             production = policy == null ? null : new AtlasProductionBinding(seat, factoryId, policy);
 
         readonly Dictionary<byte, AtlasScheduleBinding> schedules = new();
+        readonly Dictionary<byte, AtlasEconomyBinding> economyDecisions = new();
 
-        // 同席绑定期间由跨厂策略接管补员和常规排产，传入 null 后恢复原策略。
+        public void SetEconomyDecision(byte seat, AtlasEconomyDecision decide)
+        {
+            if (decide == null) economyDecisions.Remove(seat);
+            else economyDecisions[seat] = new AtlasEconomyBinding(decide);
+        }
+
+        public IReadOnlyList<AtlasEconomyResult> LastEconomyDecisions(byte seat) =>
+            economyDecisions.TryGetValue(seat, out var binding) ? binding.Results : Array.Empty<AtlasEconomyResult>();
+
+        // 两个策略共用本席绑定，各自可以独立撤销。
         public void SetProductionSchedule(byte seat, AtlasProductionSchedule schedule)
         {
-            if (schedule == null) schedules.Remove(seat);
-            else schedules[seat] = new AtlasScheduleBinding(schedule);
+            if (!schedules.TryGetValue(seat, out var binding))
+            {
+                if (schedule == null) return;
+                schedules[seat] = binding = new AtlasScheduleBinding();
+            }
+            binding.Choose = schedule;
+            binding.Results.Clear();
+            if (binding.Empty) schedules.Remove(seat);
         }
 
         public IReadOnlyList<AtlasProductionResult> LastProductionSchedule(byte seat) =>
@@ -96,7 +112,12 @@ namespace RtsDemo.AI
                 EntityManager.GetBuffer<AtlasFactoryOption>(match).Clear();
             }
             var state=EntityManager.GetComponentData<MatchState>(match);
-            foreach (var schedule in schedules.Values) schedule.Results.Clear();
+            foreach (var schedule in schedules.Values)
+            {
+                schedule.Results.Clear();
+                schedule.LineResults.Clear();
+            }
+            foreach (var binding in economyDecisions.Values) binding.Results.Clear();
             production?.Record(state.Tick + 1, AtlasProductionStatus.SeatUnavailable);
             if(state.Finished) return;
             if(match!=lastMatch)
@@ -150,7 +171,10 @@ namespace RtsDemo.AI
                 bool enteringStall=economy.EnergyStalled && (stalledSeats & bit)==0;
                 if(economy.EnergyStalled) stalledSeats |= bit; else stalledSeats &= ~bit;
                 uint decisionTick=large ? state.Tick+4u*seat.SeatIndex : state.Tick;
-                bool due = enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
+                AtlasEconomyBinding economyDecision = null;
+                if (atlas.IsSupported()) economyDecisions.TryGetValue(seat.SeatIndex, out economyDecision);
+                bool due = economyDecision != null ? decisionTick % 15 == 0 :
+                    enteringStall || decisionTick % (large ? 30 : economy.EnergyStalled ? 5 : 15) == 0;
                 if (atlas.IsSupported()) targetingRules.AnonymousTieSeats |= (byte)bit;
                 var binding = production?.Seat == seat.SeatIndex && seat.Faction == Faction.Atlas ? production : null;
                 binding?.Record(state.Tick + 1, due ? AtlasProductionStatus.OutsideScope : AtlasProductionStatus.NotDue);
@@ -164,6 +188,7 @@ namespace RtsDemo.AI
                 var c=new DoctrineContext { Manager=EntityManager,Match=match,Movement=movement,Map=map,Catalog=catalog,Seat=seat,
                     Macro=macro, Large=large, AssaultTick=assaultTick, Tick=state.Tick+1,Seed=seed,Observation=observation };
                 c.Production = binding;
+                c.EconomyDecision = economyDecision;
                 c.Commands=new DoctrineCommands(c);
                 c.AtlasOpening = atlas;
                 if (!large && seat.Faction == Faction.Atlas)

@@ -39,8 +39,10 @@ namespace RtsDemo.AI
 
             internal override bool CanFund(in WorkQuote quote)
             {
+                if (quote.Order.Kind == WorkKind.FactoryUpgrade) return CanSubmit(quote);
                 if (!CanSubmit(quote)) return false;
-                if (!quote.Product.Identity.IsUniversalFactory || Producers == 0) return true;
+                // 额外母厂的库存偏好只约束原规则。绑定后由选择者决定是否承担开工风险。
+                if (c.EconomyDecision != null || !quote.Product.Identity.IsUniversalFactory || Producers == 0) return true;
                 var e = c.Observation.Economy;
                 return !e.MassStalled && !e.EnergyStalled &&
                     (e.MassStored >= 60f || e.MassGeneration > e.MassDemand) &&
@@ -61,6 +63,11 @@ namespace RtsDemo.AI
 
             internal override void ResumeWork(StrategicPlan plan)
             {
+                if (c.EconomyDecision != null)
+                {
+                    c.EconomyDecision.ManageDemand(c, this);
+                    return;
+                }
                 var e = c.Observation.Economy;
                 bool conserve = NeedsPower && Engineers > 0;
                 if (conserve || PausedUpkeep > 0) SetConsumers(conserve);
@@ -83,6 +90,9 @@ namespace RtsDemo.AI
                         orders.ElementAt(index).ResumeRequested = true;
                 }
             }
+
+            internal void ChangeOrder(ref WorkOrder order, bool pause, UnitDefinitionBlob product) =>
+                SetPaused(ref order, pause, Remaining(order, product));
 
             internal override void Prepare()
             {
@@ -117,12 +127,29 @@ namespace RtsDemo.AI
             void ReserveLine(FriendlyUnit actor, FactoryRetoolCommand command)
             {
                 FactoryUpgrading |= command.UpgradeBaseTier != 0;
+                if (c.Schedule != null && command.UpgradeBaseTier != 0)
+                {
+                    var upgrade = Quote(actor, actor.Definition, WorkKind.FactoryUpgrade, upgrade: command.UpgradeBaseTier);
+                    if (CanSubmit(upgrade) && countedOrders.Add(command.NewOrderId)) Reserve(upgrade);
+                    return;
+                }
                 if (!c.Catalog.Value.TryGetById(command.TargetUnitId, out var product)) return;
                 if (AtlasBuilding.IsEngineer(command.TargetUnitId) && product.Identity.Tier > EngineerTier)
                     EngineerTier = product.Identity.Tier;
-                if (work.ContainsKey(actor.Id) || !countedOrders.Add(command.NewOrderId)) return;
-                Reserve(Quote(actor, product));
+                var quote = Quote(actor, product);
+                if (c.Schedule != null && work.TryGetValue(actor.Id, out var prior) &&
+                    prior.Kind == WorkKind.Production && prior.Id == c.Factory(actor).ActiveOrderId && prior.Progress < 1)
+                    quote = QuoteSwitch(actor, product, prior);
+                if (!CanSubmit(quote) || !countedOrders.Add(command.NewOrderId)) return;
+                Reserve(quote);
                 c.ReserveSite(product, command.ExitPosition, command.NewOrderId);
+            }
+
+            internal WorkQuote QuoteSwitch(FriendlyUnit actor, UnitDefinitionBlob target, WorkOrder prior)
+            {
+                var order = Quote(actor, target).Order;
+                order.Progress = UniversalFactoryMath.QuoteRetool(prior, target, c.Observation.Economy.UsesEnergy).Progress;
+                return new WorkQuote(order, target, true);
             }
         }
 
@@ -135,20 +162,48 @@ namespace RtsDemo.AI
             }
 
             var budget = (Budget)c.Budget;
+            bool controlsLines = c.Schedule?.Decide != null;
+            if (controlsLines)
+            {
+                var memory = c.Observation.Influence;
+                memory.PendingFactoryUpgrade = memory.PendingFactoryUpgradeSince = memory.FactorySurplusSince = 0;
+                memory.PendingFactoryUpgradeTier = default;
+            }
             bool shortage = budget.NeedsPower;
             var busy = AtlasMobility.Run(c);
+            if (c.EconomyDecision != null)
+            {
+                // 先预留工程，再交给同席排产。没有候选或选择保持时也不让补员、应急和升级规则代选。
+                c.EconomyDecision.AssignBuilders(c);
+                c.Schedule?.Run(c, busy);
+                AtlasElasticTeacher.Run(c, busy, false);
+                AtlasFrontCombat.Run(c);
+                return;
+            }
             var candidate = AssignBuilders(c, budget, shortage);
 
             // 首矿投产前先保住一名施工者。核心无法接单时再由母厂补员。
             int target = !budget.HasMiningIncome || shortage ? 1 :
                 budget.FactoryTier == TechTier.T3 || budget.BuildingColossus
                     ? math.clamp(2 + budget.Producers, 3, 5) : math.clamp(1 + budget.Producers, 2, 4);
-            if (c.Schedule == null) TrainEngineers(c, budget, busy, shortage, target);
-            AtlasResponse.Run(c, busy, !shortage && budget.Engineers >= target);
-            AtlasTechnology.Run(c, busy, candidate);
-            AtlasElasticTeacher.Run(c, busy, !shortage && budget.Engineers >= target);
-            if (c.Schedule == null) RotateFactories(c, budget, busy, shortage, target);
-            else if (!c.Schedule.Run(c, busy)) TrainAtCores(c, budget, busy, 1);
+            bool scheduled = controlsLines && c.Schedule.Run(c, busy);
+            bool automatic = c.Schedule?.Choose == null;
+            if (automatic) TrainEngineers(c, budget, busy, shortage, target);
+            else if (controlsLines && !scheduled) TrainAtCores(c, budget, busy, 1);
+
+            // 规则仍可安排核心和其他建筑，不能覆盖策略的保留、等待或拒绝。
+            var ruleBusy = busy;
+            if (controlsLines)
+            {
+                ruleBusy = new HashSet<uint>(busy);
+                foreach (var factory in c.Allies)
+                    if (AtlasFactoryPolicy.Deployed(c, factory)) ruleBusy.Add(factory.Id);
+            }
+            AtlasResponse.Run(c, ruleBusy, !shortage && budget.Engineers >= target);
+            AtlasTechnology.Run(c, ruleBusy, candidate);
+            AtlasElasticTeacher.Run(c, ruleBusy, !shortage && budget.Engineers >= target);
+            if (automatic) RotateFactories(c, budget, busy, shortage, target);
+            else if (!controlsLines && !c.Schedule.Run(c, busy)) TrainAtCores(c, budget, busy, 1);
             AtlasFrontCombat.Run(c);
         }
 

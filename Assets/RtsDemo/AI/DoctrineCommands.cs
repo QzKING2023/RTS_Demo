@@ -217,6 +217,10 @@ namespace RtsDemo.AI
         }
 
         public void Retool(FriendlyUnit actor,UnitDefinitionBlob def,float2 pos,TechTier tier=0,bool relocated=false)
+            => Retool(actor, def, pos, tier, relocated, null);
+
+        internal void Retool(FriendlyUnit actor, UnitDefinitionBlob def, float2 pos, TechTier tier, bool relocated,
+            SeatBudget.WorkQuote? replacement)
         {
             if(actor.Seat!=c.Seat.SeatIndex) return;
             var module = def.Identity.UnitId == 0 ? FactoryModuleKind.None
@@ -233,7 +237,7 @@ namespace RtsDemo.AI
                 UpgradeBaseTier=tier,ExitPosition=pos});
             if (!c.Large && def.Identity.UnitId != 0)
             {
-                c.Budget.Reserve(c.Budget.Quote(actor, def));
+                c.Budget.Reserve(replacement ?? c.Budget.Quote(actor, def));
                 c.ReserveSite(def, pos, id);
             }
             Emit(tier!=0?AiEventKind.TierRequested:relocated?AiEventKind.ExitRelocated:

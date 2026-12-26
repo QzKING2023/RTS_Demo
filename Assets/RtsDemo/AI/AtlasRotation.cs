@@ -207,12 +207,12 @@ namespace RtsDemo.AI
         }
 
         internal static bool TryIssueSelected(DoctrineContext c, FriendlyUnit factory, UnitDefinitionBlob product,
-            out uint orderId)
+            out uint orderId, SeatBudget.WorkQuote? replacement = null)
         {
             orderId = 0;
             if (!DoctrinePlanning.Site(c, factory, product, out var rally)) rally = factory.Pose.Position;
             int start = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true).Length;
-            c.Commands.Retool(factory, product, rally);
+            c.Commands.Retool(factory, product, rally, 0, false, replacement);
             var commands = c.Manager.GetBuffer<FactoryRetoolCommand>(c.Match, true);
             if (commands.Length != start + 1) return false;
             var added = commands[start];

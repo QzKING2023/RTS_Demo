@@ -127,6 +127,15 @@ def previous_close(folder):
 
 
 ROUND2 = "phase3-round2-check"
+ROUND3 = "phase3-round3-check"
+ROUND3_FIX = "phase3-round3-assertion"
+ROUND3_BASE = "011af5dc6024947ba8cfb172f170e668b2a22d92"
+ROUND3_CASES = {
+    "local-phase3-a24": (1798259120, "AtlasLineDecisionTests", (
+        "RejectKeepsInvestment", "KeepPreservesOrder", "SwitchChangesProduct", "UpgradeChangesEligibility")),
+    "local-phase3-a18": (1798259212, "AtlasEconomyDecisionTests", (
+        "NoExtraStallDecision", "HoldBlocksFallback", "SelectedWorkReachesSimulation", "UnboundKeepsBaseline")),
+}
 ROUND2_CASES = {
     "local-phase3-a06": (1798255967, "AtlasLocalEnvironmentTests"),
     "local-phase3-a08": (1798255967, "AtlasTeamObservationTests"),
@@ -135,7 +144,7 @@ ROUND2_CASES = {
 
 
 def is_note(folder):
-    return folder.name in (FOLLOWUP, RECHECK, FILM_NOTE, MEMORY_NOTE, ROUND2) or bool(RETEST.fullmatch(folder.name))
+    return folder.name in (FOLLOWUP, RECHECK, FILM_NOTE, MEMORY_NOTE, ROUND2, ROUND3, ROUND3_FIX) or bool(RETEST.fullmatch(folder.name))
 
 
 def start(folder, since, limits, reason, *, previous=None, fix=None):
@@ -423,7 +432,50 @@ def round2_open(original):
                     reason="设计者批准阶段三第二轮一次追加修复和受管短测，原表保留，验证另限十分钟。"))
 
 
+def round3_revision():
+    revision = git("rev-parse", "HEAD")
+    git("merge-base", "--is-ancestor", ROUND3_BASE, revision)
+    changes = git("diff", "--name-only", ROUND3_BASE, revision).splitlines()
+    test = "Assets/RtsDemo/Tests/EditMode/AtlasLineDecisionTests.cs"
+    if (set(changes) - {"scripts/spec_budget.py", "ROADMAP.md", "docs/phase3-progress.md", test}
+            or git("rev-parse", f"{revision}:{test}") != "ad4fa39f8832795681f0602c5ddb7de88eafac94"
+            or git("status", "--porcelain") or (ROOT / "Temp/UnityLockfile").exists()):
+        raise ValueError("第三轮只允许检查原集成代码，须无编辑器锁且工作区干净。")
+    return revision
+
+
+def round3_open(original, action):
+    parent = load(original)
+    now = time.time()
+    note = original / action
+    if (original.name not in ROUND3_CASES or parent["start"] != ROUND3_CASES[original.name][0]
+            or parent["runs"] or parent["limits"] or not parent["frozen"] or (original / "busy").exists()
+            or not parent["frozen"] <= previous_close(note) <= now < parent["start"] + IMPLEMENT):
+        raise ValueError("仅限第三轮指定的两份已定稿、关闭且未运行的原表。")
+    revision = round3_revision()
+    if original.name == "local-phase3-a24":
+        previous = original / ROUND3
+        failed = load(previous)
+        if (action != ROUND3_FIX or not (previous / "closed").is_file() or (previous / "busy").exists()
+                or failed["revision"] != "faa64e40e033b6ae5846a20dd821fda9753782f2"
+                or len(failed["runs"]) != 1 or failed["runs"][0].get("exit") != 1
+                or failed["runs"][0]["interrupted"]):
+            raise ValueError("母厂仅允许在指定编译失败记录关闭后复验一次。")
+    elif action != ROUND3:
+        raise ValueError("经济与工程只使用原有的一次追加机会。")
+    note.mkdir()
+    save(note, dict(start=parent["start"], frozen=now, authorized=now, revision=revision,
+                    limits={}, runs=[], reason="设计者授权自主完成第三轮，修正集合断言后仅运行指定四例一次。"))
+
+
 def active_folder(original):
+    note = original / ROUND3_FIX if (original / ROUND3_FIX).exists() else original / ROUND3
+    if original.name in ROUND3_CASES and note.exists():
+        data = load(note)
+        if (data["start"] != ROUND3_CASES[original.name][0] or data["limits"]
+                or data["frozen"] != data["authorized"] or data["authorized"] < previous_close(note)):
+            raise ValueError("第三轮追加记录与原表不符。")
+        return note
     if original.name in ROUND2_CASES and (original / ROUND2).exists():
         note = original / ROUND2
         data = load(note)
@@ -692,6 +744,14 @@ def execute(folder, kind, args, *, atlas_retry=False):
                         (len(runs) == 1 and runs[0]["kind"] == "build" and runs[0].get("exit") == 0
                          and kind == "benchmark" and args == profile)):
                     raise ValueError("仅允许正式构建成功后按预览参数采样一次。")
+            elif folder.name in (ROUND3, ROUND3_FIX):
+                _, suite, cases = ROUND3_CASES[spec]
+                expected = [arg for case in cases for arg in ("--test", f"{suite}.{case}")]
+                if kind != "focus" or data["runs"] or args != expected:
+                    raise ValueError("仅允许按批准顺序运行四例一次，不得重试。")
+                revision = round3_revision()
+                if revision != data["revision"]:
+                    raise ValueError("追加验证版本已改变。")
             elif folder.name == ROUND2:
                 suite = ROUND2_CASES[spec][1]
                 if (kind != "focus" or not 2 <= len(args) <= 20 or len(args) % 2
@@ -708,7 +768,7 @@ def execute(folder, kind, args, *, atlas_retry=False):
                 if RETEST.fullmatch(folder.name) and git("rev-parse", "HEAD") != data.get("revision"):
                     raise ValueError("请先定稿，并使用定稿时的父分支版本。")
             run = reserve(data, kind, time.time())
-            if folder.name == ROUND2:
+            if folder.name in (ROUND2, ROUND3, ROUND3_FIX):
                 run["revision"] = revision
         cmd = command(kind, args)
         run["args"] = args
@@ -770,6 +830,8 @@ def main():
     retry.add_argument("--reason", required=True)
     actions.add_parser("atlas-review02", help="仅恢复已获设计者授权的 Atlas 取景一次")
     actions.add_parser(ROUND2, help="仅为阶段三第二轮指定三份已关闭原表登记一次追加验证")
+    actions.add_parser(ROUND3, help="仅为第三轮母厂或经济决定登记一次指定四例验证")
+    actions.add_parser(ROUND3_FIX, help="仅为第三轮母厂集合断言修正后登记一次复验")
     begin = actions.add_parser("start")
     begin.add_argument("--since", required=True, help="接到实施任务的时间，含时区")
     begin.add_argument("--allow", action="append", default=[], help="经明确指定的专项入口=分钟数")
@@ -788,6 +850,8 @@ def main():
         require(args.kind)
         return 0
     folder = directory(args.spec)
+    if args.action in (ROUND3, ROUND3_FIX):
+        round3_open(folder, args.action)
     if args.action == ROUND2:
         round2_open(folder)
     if args.action == MEMORY_NOTE:

@@ -92,6 +92,7 @@ namespace RtsDemo.AI
     {
         internal AtlasProductionBinding Production;
         internal AtlasScheduleBinding Schedule;
+        internal AtlasEconomyBinding EconomyDecision;
         internal EntityManager Manager;
         internal Entity Match;
         internal Dictionary<uint,MoveProgress> Movement;
