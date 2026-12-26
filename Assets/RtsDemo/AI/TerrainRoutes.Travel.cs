@@ -10,6 +10,7 @@ namespace RtsDemo.AI
     internal sealed partial class TerrainRoutes
     {
         int[] reachable, slots;
+        long[] travelHeap;
         int lastProfile = -1, lastType, heapCount;
         float2 lastPosition;
 
@@ -203,6 +204,8 @@ namespace RtsDemo.AI
             int type = actor.Definition.Identity.CatalogIndex;
             if (profile == lastProfile && type == lastType && math.all(actor.Pose.Position == lastPosition))
                 return reachable;
+            // 调用次数和耗时仅统计缓存未命中时的可达集计算。
+            using var decision = DecisionProbe.Measure(DecisionModule.DirectedRegion);
             reachable ??= new int[queue.Length];
             Array.Clear(reachable, 0, reachable.Length);
             lastProfile = profile;
@@ -257,6 +260,8 @@ namespace RtsDemo.AI
         bool Travel(DoctrineContext c, FriendlyUnit actor, Func<int2, int2, bool> accept, out int2 goal,
             Func<int2, float> penalty, Func<int2, int2, bool> open = null)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Travel);
+            var stats = decision.counter;
             goal = c.Cell(actor.Pose.Position);
             int profile = c.Profiles[actor.Definition.Identity.CatalogIndex].ForPose(actor.Pose);
             int source = Index(goal);
@@ -265,6 +270,7 @@ namespace RtsDemo.AI
             parent ??= new int[queue.Length];
             parent[source] = source;
             slots ??= new int[queue.Length];
+            travelHeap ??= new long[queue.Length];
             Array.Fill(distances, -1);
             heapCount = 0;
             Relax(source, 0);
@@ -276,20 +282,25 @@ namespace RtsDemo.AI
                 if (cost >= best) break;
                 var cell = Cell(from);
                 var edges = from == source ? departure : c.Terrain[profile + from];
-                if (edges.Allowed && accept(cell, Cell(parent[from])))
+                stats?.Candidate();
+                if (!edges.Allowed) stats?.Reject(DecisionReject.Impassable);
+                else if (accept(cell, Cell(parent[from])))
                 {
                     float score = cost + (penalty?.Invoke(cell) ?? 0) * scale;
                     if (score < best) { best = score; goal = cell; }
+                    else stats?.Reject(DecisionReject.Rank);
                     if (penalty == null) return true;
                 }
+                else stats?.Reject(DecisionReject.GoalFilter);
                 for (int d = 0; d < 4; d++)
                 {
                     if (!edges.CanCross(d)) continue;
-                    var next = cell + TraversalCell.Direction(d);
-                    int index = Index(next);
+                    // 与 Direction 的东、北、西、南顺序一致。只有动态通行判定需要邻格坐标。
+                    int index = from + (d switch { 0 => 1, 1 => width, 2 => -1, _ => -width });
                     int time = cost + edges.Cost(d);
-                    if (distances[index] >= 0 && distances[index] <= time ||
-                        !c.Terrain[profile + index].Allowed || open != null && !open(cell, next)) continue;
+                    int previous = distances[index];
+                    if (previous >= 0 && previous <= time || !c.Terrain[profile + index].Allowed ||
+                        open != null && !open(cell, cell + TraversalCell.Direction(d))) continue;
                     parent[index] = from;
                     Relax(index, time);
                 }
@@ -297,39 +308,42 @@ namespace RtsDemo.AI
             return math.isfinite(best);
         }
 
-        // 原地更新堆键，每格至多一项。耗时相同按行优先索引排序。
-        bool Earlier(int a, int b) => distances[a] < distances[b] || distances[a] == distances[b] && a < b;
-
-        void Put(int slot, int index)
+        // 高 32 位为有符号耗时，低 32 位为非负行优先索引。堆内比较无需再查距离表。
+        void Put(int slot, long key)
         {
-            slots[index] = slot;
-            queue[slot] = index;
+            slots[unchecked((int)key)] = slot;
+            travelHeap[slot] = key;
         }
 
         void Relax(int index, int cost)
         {
             int i = distances[index] < 0 ? heapCount++ : slots[index];
             distances[index] = cost;
+            long key = ((long)cost << 32) | (uint)index;
             while (i > 0)
             {
                 int up = (i - 1) / 2;
-                if (!Earlier(index, queue[up])) break;
-                Put(i, queue[up]);
+                long ancestor = travelHeap[up];
+                if (key >= ancestor) break;
+                Put(i, ancestor);
                 i = up;
             }
-            Put(i, index);
+            Put(i, key);
         }
 
         int Pop()
         {
-            int result = queue[0], last = queue[--heapCount];
+            int result = unchecked((int)travelHeap[0]);
+            long last = travelHeap[--heapCount];
             int i = 0;
             while (2 * i + 1 < heapCount)
             {
                 int child = 2 * i + 1;
-                if (child + 1 < heapCount && Earlier(queue[child + 1], queue[child])) child++;
-                if (!Earlier(queue[child], last)) break;
-                Put(i, queue[child]);
+                long first = travelHeap[child];
+                if (child + 1 < heapCount && travelHeap[child + 1] < first)
+                    first = travelHeap[++child];
+                if (first >= last) break;
+                Put(i, first);
                 i = child;
             }
             Put(i, last);

@@ -20,6 +20,8 @@ namespace RtsDemo.AI
         internal static bool Stance(DoctrineContext c, FriendlyUnit worker, float2 target,
             out int2 stance, float siteRadius = 0)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Stance);
+            var stats = decision.counter;
             stance = default;
             float size = c.Map.Value.CellSize;
             float range = worker.Definition.Economy.WorkRange;
@@ -30,8 +32,11 @@ namespace RtsDemo.AI
                 {
                     var point = c.Center(cell);
                     float distance = math.distancesq(target, point);
-                    return distance <= range * range && distance >= clearance * clearance &&
-                        c.Free(worker.Definition, point, ignoreActor: worker.Id);
+                    stats?.Candidate();
+                    if (!(distance <= range * range)) { stats?.Reject(DecisionReject.Range); return false; }
+                    if (!(distance >= clearance * clearance)) { stats?.Reject(DecisionReject.Clearance); return false; }
+                    if (!c.Free(worker.Definition, point, ignoreActor: worker.Id)) { stats?.Reject(DecisionReject.Blocked); return false; }
+                    return true;
                 }
                 return c.Routes.TryNearest(c, worker, Available, out stance);
             }
@@ -55,6 +60,8 @@ namespace RtsDemo.AI
 
         internal static bool TryAssist(DoctrineContext c, FriendlyUnit worker, Dictionary<uint, int> pendingWalkers)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Assist);
+            var stats = decision.counter;
             var b = (AtlasFactionDoctrine.Budget)c.Budget;
             if (Active(c, worker, out _) || ContinueReclaim(c, worker, b.NeedsPower)) return true;
             var e = c.Observation.Economy;
@@ -66,7 +73,9 @@ namespace RtsDemo.AI
                 foreach (int index in c.Orders.Active)
                 {
                     var order = orders[index];
-                    if (order.SeatIndex != worker.Seat || order.Status != WorkStatus.Active || order.Progress >= 1) continue;
+                    stats?.Candidate();
+                    if (order.SeatIndex != worker.Seat) { stats?.Reject(DecisionReject.WrongSeat); continue; }
+                    if (order.Status != WorkStatus.Active || order.Progress >= 1) { stats?.Reject(DecisionReject.Order); continue; }
                     bool site = order.Kind == WorkKind.Construction && order.SiteId != 0;
                     bool upgrade = order.Kind == WorkKind.FactoryUpgrade;
                     bool eligible = priority switch
@@ -75,13 +84,17 @@ namespace RtsDemo.AI
                         1 => upgrade,
                         _ => site && b.Engineers >= 2 && order.UnitId is 160 or 161 or 166 or 167 or 170 or 171 or 108
                     };
-                    if (!eligible) continue;
+                    if (!eligible) { stats?.Reject(DecisionReject.Priority); continue; }
                     var target = order.Position;
                     float limit = priority == 0 ? 3 : 2;
                     if (upgrade)
                     {
                         var factory = c.Allies.Find(u => u.Id == order.ProducerId);
-                        if (factory.Id == 0 || !AtlasFactoryPolicy.Deployed(c, factory)) continue;
+                        if (factory.Id == 0 || !AtlasFactoryPolicy.Deployed(c, factory))
+                        {
+                            stats?.Reject(DecisionReject.NotDeployed);
+                            continue;
+                        }
                         limit = factory.Definition.Economy.BuildPower;
                         target = factory.Pose.Position;
                     }
@@ -92,7 +105,7 @@ namespace RtsDemo.AI
                         if (ally.Seat == worker.Seat && !ally.IsSite && AtlasBuilding.IsEngineer(ally.Definition.Identity.UnitId) &&
                             c.Assignment(ally).OrderId == order.Id)
                             assigned += upgrade ? ally.Definition.Economy.BuildPower : 1;
-                    if (assigned >= limit) continue;
+                    if (assigned >= limit) { stats?.Reject(DecisionReject.Capacity); continue; }
                     if (InRange(worker, target))
                     {
                         Stop(c, worker);
@@ -100,7 +113,7 @@ namespace RtsDemo.AI
                     }
                     else
                     {
-                        if (!Stance(c, worker, target, out var stance)) continue;
+                        if (!Stance(c, worker, target, out var stance)) { stats?.Reject(DecisionReject.Unreachable); continue; }
                         c.Commands.Move(worker, stance, AiObjectiveKind.Contest, c.Center(stance));
                         pendingWalkers[order.Id] = walking + (upgrade ? (int)worker.Definition.Economy.BuildPower : 1);
                     }
@@ -131,6 +144,8 @@ namespace RtsDemo.AI
 
         internal static bool TryReclaim(DoctrineContext c, FriendlyUnit worker, bool nearbyOnly)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Reclaim);
+            var stats = decision.counter;
             var e = c.Observation.Economy;
             if (nearbyOnly && e.MassStorageCap > 0 && e.MassStored >= e.MassStorageCap * .95f) return false;
             float best = nearbyOnly ? 14 * 14 : 36 * 36;
@@ -140,10 +155,12 @@ namespace RtsDemo.AI
             {
                 var wreck = c.Wrecks[i];
                 float distance = math.distancesq(worker.Pose.Position, wreck.position);
-                if (distance > best || Guarded(c, wreck.position)) continue;
+                stats?.Candidate();
+                if (distance > best) { stats?.Reject(DecisionReject.Range); continue; }
+                if (Guarded(c, wreck.position)) { stats?.Reject(DecisionReject.Guarded); continue; }
                 if (!InRange(worker, wreck.position))
                 {
-                    if (!Stance(c, worker, wreck.position, out var cell)) continue;
+                    if (!Stance(c, worker, wreck.position, out var cell)) { stats?.Reject(DecisionReject.Unreachable); continue; }
                     stance = cell;
                 }
                 selected = i;

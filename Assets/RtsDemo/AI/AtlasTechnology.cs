@@ -28,6 +28,7 @@ namespace RtsDemo.AI
 
         internal static void Run(DoctrineContext c, HashSet<uint> busy, FriendlyUnit candidate)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Technology);
             var memory = c.Observation.Influence;
             var b = (AtlasFactionDoctrine.Budget)c.Budget;
             var e = c.Observation.Economy;
@@ -96,6 +97,8 @@ namespace RtsDemo.AI
 
         static bool PlanFactory(DoctrineContext c, HashSet<uint> busy, float2 spare, uint hold)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.PlanFactory);
+            var stats = decision.counter;
             var memory = c.Observation.Influence;
             var b = (AtlasFactionDoctrine.Budget)c.Budget;
             var e = c.Observation.Economy;
@@ -129,20 +132,29 @@ namespace RtsDemo.AI
                 for (var tier = TechTier.T2; tier >= TechTier.T1 && selected.Id == 0; tier--)
                 foreach (var actor in c.Allies)
                 {
-                    if (!AtlasFactoryPolicy.Deployed(c, actor) || busy.Contains(actor.Id)) continue;
+                    stats?.Candidate();
+                    if (!AtlasFactoryPolicy.Deployed(c, actor)) { stats?.Reject(DecisionReject.NotDeployed); continue; }
+                    if (busy.Contains(actor.Id)) { stats?.Reject(DecisionReject.Busy); continue; }
                     var line = c.Factory(actor);
-                    if (line.BaseTier != tier || line.Retooling) continue;
+                    if (line.BaseTier != tier) { stats?.Reject(DecisionReject.Tier); continue; }
+                    if (line.Retooling) { stats?.Reject(DecisionReject.Retooling); continue; }
                     if (!Active(c, actor, out var job))
                     {
-                        if (line.ActiveOrderId != 0 || !Eligible(actor, float2.zero)) continue;
+                        if (line.ActiveOrderId != 0) { stats?.Reject(DecisionReject.Order); continue; }
+                        if (!Eligible(actor, float2.zero)) { stats?.Reject(DecisionReject.Ineligible); continue; }
                         selected = actor;
                         break;
                     }
                     if (selected.Id != 0 || job.Kind != WorkKind.Production || job.Status != WorkStatus.Active ||
-                        job.Progress >= 1 || !c.Catalog.Value.TryGetById(job.UnitId, out var product)) continue;
+                        job.Progress >= 1 || !c.Catalog.Value.TryGetById(job.UnitId, out var product))
+                    {
+                        stats?.Reject(DecisionReject.Order);
+                        continue;
+                    }
                     var draw = new float2(product.Combat.MassCost, product.Combat.EnergyCost) *
                         (actor.Definition.Economy.BuildPower / product.Combat.BuildTime);
                     if (Eligible(actor, draw)) selected = actor;
+                    else stats?.Reject(DecisionReject.Ineligible);
                 }
                 if (selected.Id == 0)
                 {
@@ -217,6 +229,8 @@ namespace RtsDemo.AI
 
         static bool TryColossus(DoctrineContext c, FriendlyUnit worker)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.ColossusSite);
+            var stats = decision.counter;
             if (!c.Catalog.Value.TryGetById(122, out var giant) ||
                 !c.Budget.CanFund(worker, giant, WorkKind.Construction)) return false;
             var origin = c.Cell(worker.Pose.Position);
@@ -230,9 +244,14 @@ namespace RtsDemo.AI
                 if (math.max(math.abs(x), math.abs(y)) != ring) continue;
                 var site = c.Center(origin + new int2(x, y));
                 bool inRange = math.distancesq(site, worker.Pose.Position) <= range * range;
-                if (!inRange && approach.HasValue) continue;
-                if (!c.Free(giant, site) ||
-                    !BuildingGrid.FitsColossus(ref c.Map.Value, UnitPlacement.At(ref c.Map.Value, giant, site))) continue;
+                stats?.Candidate();
+                if (!inRange && approach.HasValue) { stats?.Reject(DecisionReject.AlreadyFound); continue; }
+                if (!c.Free(giant, site)) { stats?.Reject(DecisionReject.Blocked); continue; }
+                if (!BuildingGrid.FitsColossus(ref c.Map.Value, UnitPlacement.At(ref c.Map.Value, giant, site)))
+                {
+                    stats?.Reject(DecisionReject.Footprint);
+                    continue;
+                }
                 if (!inRange)
                 {
                     if (AtlasEngineering.Stance(c, worker, site, out var stance, giant.ChassisRadius))

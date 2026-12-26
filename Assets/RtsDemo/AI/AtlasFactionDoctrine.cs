@@ -266,6 +266,7 @@ namespace RtsDemo.AI
 
         static void TrainEngineers(DoctrineContext c, Budget budget, HashSet<uint> busy, bool shortage, int target)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.TrainEngineers);
             var e = c.Observation.Economy;
             if (!shortage && budget.HasMiningIncome && budget.FactoryTier == TechTier.T3 &&
                 !e.MassStalled && !e.EnergyStalled)
@@ -313,6 +314,7 @@ namespace RtsDemo.AI
 
         static void RotateFactories(DoctrineContext c, Budget budget, HashSet<uint> busy, bool shortage, int target)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.RotateFactories);
             if (c.ProductionDue && c.Production is { } binding)
             {
                 if (busy.Contains(binding.FactoryId))
@@ -378,6 +380,8 @@ namespace RtsDemo.AI
 
         static FriendlyUnit AssignBuilders(DoctrineContext c, Budget budget, bool shortage)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.AssignBuilders);
+            var stats = decision.counter;
             var pendingWalkers = new Dictionary<uint, int>();
             bool surplus = CanExpandProduction(c, budget);
             FriendlyUnit candidate = default;
@@ -387,11 +391,18 @@ namespace RtsDemo.AI
             for (int pass = 0; pass < (budget.BuildingColossus ? 2 : 1); pass++)
             foreach (var worker in c.Allies)
             {
-                if (budget.BuildingColossus && (worker.Definition.Identity.UnitId == 169) != (pass == 0)) continue;
-                if (worker.Seat != c.Seat.SeatIndex || worker.IsSite ||
-                    !AtlasBuilding.IsEngineer(worker.Definition.Identity.UnitId) ||
-                    Active(c, worker, out _) || c.Manager.HasComponent<FactoryEgress>(worker.Entity)) continue;
-                if (AtlasEngineering.ContinueReclaim(c, worker, shortage)) continue;
+                stats?.Candidate();
+                if (budget.BuildingColossus && (worker.Definition.Identity.UnitId == 169) != (pass == 0))
+                {
+                    stats?.Reject(DecisionReject.WrongPass);
+                    continue;
+                }
+                if (worker.Seat != c.Seat.SeatIndex) { stats?.Reject(DecisionReject.WrongSeat); continue; }
+                if (worker.IsSite) { stats?.Reject(DecisionReject.Site); continue; }
+                if (!AtlasBuilding.IsEngineer(worker.Definition.Identity.UnitId)) { stats?.Reject(DecisionReject.NotEngineer); continue; }
+                if (Active(c, worker, out _)) { stats?.Reject(DecisionReject.Active); continue; }
+                if (c.Manager.HasComponent<FactoryEgress>(worker.Entity)) { stats?.Reject(DecisionReject.Egress); continue; }
+                if (AtlasEngineering.ContinueReclaim(c, worker, shortage)) { stats?.Reject(DecisionReject.Reclaim); continue; }
                 if (!budget.PowerPending && (shortage || !budget.Generator && budget.HasMiningIncome))
                     Construct(c, worker, SelectGeneratorId(c, worker, true));
                 else if (!shortage && budget.Generator && budget.HasMiningIncome && !budget.ProducerPending &&
@@ -409,6 +420,7 @@ namespace RtsDemo.AI
 
         static void Expand(DoctrineContext c, Budget budget, FriendlyUnit worker, bool surplus, Dictionary<uint, int> pendingWalkers)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Expand);
             if (!budget.NeedsPower && WantsPower(c, budget) &&
                 Construct(c, worker, SelectGeneratorId(c, worker, false))) return;
             if (AtlasEngineering.TryAssist(c, worker, pendingWalkers)) return;
@@ -422,6 +434,7 @@ namespace RtsDemo.AI
 
         static bool TryBuildExtraFactory(DoctrineContext c, Budget budget, FriendlyUnit worker)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.ExtraFactory);
             if (!c.Catalog.Value.TryGetById(108, out var factory) ||
                 !budget.CanFund(worker, factory, WorkKind.Construction)) return false;
             if (!AtlasFactoryPolicy.WantsNavalModule(c, budget.Producers) ||
@@ -443,6 +456,7 @@ namespace RtsDemo.AI
 
         static bool Construct(DoctrineContext c, FriendlyUnit worker, ushort id)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Construct);
             if (!c.Catalog.Value.TryGetById(id, out var def)) return false;
             if (!Site(c, worker, def, out var position))
             {
@@ -571,6 +585,8 @@ namespace RtsDemo.AI
         // Walk to a legal work stance when all sites within the builder's current reach are full.
         static bool ApproachConstructionSite(DoctrineContext c,FriendlyUnit builder,UnitDefinitionBlob product)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.ApproachConstruction);
+            var stats = decision.counter;
             var origin=c.Cell(builder.Pose.Position);
             for(int ring=1;ring<=LargeMatchSettings.ConstructionSearchRadius;ring++)
             for(int y=-ring;y<=ring;y++)
@@ -578,15 +594,21 @@ namespace RtsDemo.AI
             {
                 if(math.max(math.abs(x),math.abs(y))!=ring) continue;
                 var site=origin+new int2(x,y);
-                if(c.Observation.Deposits.Contains(site) || !c.Free(product,c.Center(site))) continue;
+                stats?.Candidate();
+                if (c.Observation.Deposits.Contains(site)) { stats?.Reject(DecisionReject.Deposit); continue; }
+                if (!c.Free(product,c.Center(site))) { stats?.Reject(DecisionReject.Blocked); continue; }
                 if (c.Map.Value.HeightField.IsCreated)
                 {
                     var point = c.Center(site);
                     ushort id = product.Identity.UnitId;
-                    if (!TrafficScore(c, id, BuildingGrid.At(id, point, c.Map.Value.CellSize), out _, out _) ||
-                        product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, id, point) &&
+                    if (!TrafficScore(c, id, BuildingGrid.At(id, point, c.Map.Value.CellSize), out _, out _))
+                    {
+                        stats?.Reject(DecisionReject.Traffic);
+                        continue;
+                    }
+                    if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, id, point) &&
                         !AtlasFactoryPolicy.HasAlternativeExit(c, id, point) ||
-                        !PreservesExits(c, product, point)) continue;
+                        !PreservesExits(c, product, point)) { stats?.Reject(DecisionReject.Exit); continue; }
                 }
                 for(int d=0;d<4;d++)
                 {

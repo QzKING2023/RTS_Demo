@@ -268,8 +268,11 @@ namespace RtsDemo.AI
                 using (StageDiagnostics.Measure(Stage.Doctrine))
                 {
                     using (StageDiagnostics.MeasureApply(seat.SeatIndex))
+                    using (DecisionProbe.Apply(seat.SeatIndex))
                     {
-                        if (productionDue) c.Colossus?.Run(c);
+                        if (productionDue && c.Colossus != null)
+                            using (DecisionProbe.Measure(DecisionModule.ColossusControl))
+                                c.Colossus.Run(c);
                         doctrine.Apply(plan,c);
                     }
                     observation.Budget?.ResumeWork(plan);

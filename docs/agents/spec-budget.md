@@ -181,6 +181,66 @@ python -B -X utf8 scripts/spec_budget.py $record close
 
 `seats` 含四个对象，席位 `seat` 分别为 0、1、4、5，队伍 `team` 等于席位号整除 4。每席的 `population` 和 `resources` 为对象，`cores`、`factories`、`engineers`、`forces`、`orders`、`decisions`、`receipts`、`contacts`、`targets`、`movement`、`paths` 为对象数组。没有符合条件的记录时允许空数组，未观察到的情况须在证据中说明。
 
+### 阿特拉斯仿真性能对照
+
+先按[性能预算](../benchmark.md#阿特拉斯仿真对照)只读预览。开发入口的父表不能拿来跑性能对照。两个阶段各用一份第 2 版独立清单，每份 `scope.json` 沿用上文的 `parent`、`since`、`source` 和可选的 `until`。`base` 填本阶段受测提交的完整 40 位小写哈希，登记后只能在该提交定稿和运行。
+
+| 阶段 | 父规格 | 唯一工单的 kind | 工单的 reference |
+|---|---|---|---|
+| 归因 | `local-phase3-sim-perf-baseline` | `atlas-perf-baseline` | 省略 |
+| 优化 | `local-phase3-sim-perf-optimized` | `atlas-perf-optimized` | 已验收归因提交的完整哈希，须为优化提交的祖先 |
+
+例如归因清单的 `jobs` 数组只有下列对象。优化阶段替换入口和反例说明，并补上表中的 `reference`。每阶段最多 45 分钟，工单可给更短的正整数分钟数或更早的 `until`。
+
+```json
+{"ticket":"compare","kind":"atlas-perf-baseline","example":"区分仿真和证据采集耗时","args":[],"attempts":1,"minutes":45}
+```
+
+协调方在同一授权目录提供 `compare-1.json`，其中 `approval` 为原始清单的 SHA-256，`ticket` 为 `compare`，`attempt` 为整数 1，`revision` 与 `base` 相同，`args` 为 `[]`。按上文 `start --since` 和 `freeze` 流程登记、定稿后，仅执行当前获准阶段对应的一条命令。
+
+```powershell
+python -B scripts/spec_budget.py local-phase3-sim-perf-baseline run --ticket compare atlas-perf-baseline
+python -B scripts/spec_budget.py local-phase3-sim-perf-optimized run --ticket compare atlas-perf-optimized
+```
+
+全局锁内先核对版本、凭据、剩余时间和目录。登记运行即用掉唯一机会。旧表、普通 `focus`、跨票、额外参数和已存在的输出目录均不能启动。输出固定在 Git 共用目录的 `rts-specs/<父规格>/evidence/attempt`。子进程新建空的 `records`，通过 `RTS_ATLAS_PERF_` 前缀传入 `CHECK=1`、`OUT`（该目录绝对路径）、`PHASE`（baseline 或 optimized）、`UNTIL`（保护截止的 Unix 整秒）、`REVISION`（完整 HEAD）和 `REFERENCE`（归因时为空，优化时为归因 records 绝对路径）。
+
+只有指定用例唯一通过、进程退出且凭据复核成功，才验收 `records` 下的五份 JSON。对 `verified.json` 只核对四个字段。`phase` 和 `revision` 须与本阶段一致，`ticks` 为整数 18000，`modes` 依次为 full、light、minimal、probe。
+
+对 `full.json`、`light.json`、`minimal.json` 和 `probe.json` 分别核对档位、阶段、受测提交、地图和规则版本、基准策略版本、种子、出生位置、开局、刻频及首档标记。每份原件的 `referenceRevision` 在归因阶段为 `null` 或空字符串，优化阶段须为已批准的归因提交。核对第零刻摘要和每 1800 刻一段的十段记录，逐段比较 11 类状态摘要、交火摘要和关键事件。优化结果还须与已验收的归因记录一致。
+
+父表和 `run.json` 保存五份文件的 SHA-256。归因正常关闭后仍可复核，请保留原始授权清单、父表、报告和原件。优化阶段在预览、登记、定稿及执行时复核归因授权、时限、受测版本、报告中的工作树状态和原件摘要。归因记录仍被占用或复核不符时停止。归档期间关闭或超时，报告保留未通过状态，父表记为中断，不能重试。
+
+### 方案 C 决策专项
+
+先按[性能预算](../benchmark.md#阿特拉斯决策归因与条件终局)预览当前阶段。入口开发表 `local-phase3-decision-entry` 只供协调方执行已授权的计时工具自检。旧性能表和首训八局表只读。每个阶段用独立的第 2 版清单，`base` 为当前受测提交的完整哈希，`jobs` 中仅一张 `compare` 工单。参考提交由上阶段已验收的父表确定，工单如写 `reference` 必须与其完整哈希一致。
+
+| 父规格 | 唯一入口 | 含启退上限 | 版本要求 |
+|---|---|---|---|
+| `local-phase3-decision-baseline` | `atlas-decision-baseline` | 45 分钟 | 以旧性能优化版 `3dc8265` 为参考，受测提交须在其后 |
+| `local-phase3-decision-optimized` | `atlas-decision-optimized` | 45 分钟 | 在本轮归因提交之后，逐段对照归因原件 |
+| `local-phase3-decision-finish` | `atlas-decision-finish` | 工单固定填 60 分钟 | 必须与本轮优化提交相同，循环和 Apply 耗时均下降 |
+
+归因工单示例如下。后两阶段按表替换入口、时长和反例说明。
+
+```json
+{"ticket":"compare","kind":"atlas-decision-baseline","example":"核对乙队第二席的 Apply 分项与原有行为","args":[],"attempts":1,"minutes":45}
+```
+
+按上文 `start --since`、`freeze` 的顺序登记和定稿。协调方在授权目录签发 `compare-1.json`，`approval` 填清单原文的 SHA-256，`revision` 填 `base`，`ticket`、`attempt`、`args` 分别填 `"compare"`、`1`、`[]`。在干净工作树只执行已预览且已批准的那一行。
+
+```powershell
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-baseline run --ticket compare atlas-decision-baseline
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-optimized run --ticket compare atlas-decision-optimized
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-finish run --ticket compare atlas-decision-finish
+```
+
+每次运行的原件固定在 Git 共用目录的 `rts-specs/<父规格>/evidence/attempt/records`。环境变量统一加 `RTS_ATLAS_DECISION_` 前缀。传入 `CHECK=1`、`PHASE`（baseline、optimized 或 finish）、`OUT`（本次 records 绝对路径）、`REVISION`（完整 HEAD）、`UNTIL`（硬截止前 45 秒的 Unix 整秒）、`REFERENCE`（上阶段 records 绝对路径）及 `REFERENCE_REVISION`（参考提交）。预览、登记、定稿和运行时沿版本链复核授权、报告、时限、原件和摘要。登记运行后即用掉本阶段机会。
+
+归因和优化保留 `full.json`、`probe.json` 和 `verified.json`，前两份须写本阶段 `phase` 与 `referenceRevision`。验收沿用仿真性能对照的摘要和事件字段，`verified.json` 的 `modes` 只含依次排列的 full、probe。探针每段的 `breakdown` 记录席位 `seat`、模块 `module`、调用次数 `calls`、耗时 `ms`、候选数 `candidates`、拒绝数 `rejected`、原因 `reason` 和范围 `scope`（rule 或 shared），须有乙队第二席的 Apply 行。汇总行的 `reason` 填 `Total`，拒绝明细行填具体的英文原因，均不得留空。
+
+终局只保留 `progress.log`、`timings.json` 和完整末帧 `final.json`，无需 `verified.json`。耗时文件只含受测提交 `revision` 和分段数组 `segments`，每 1800 刻及末刻各记一次。每行只含 `tick`、`wallMs`、`units`，耗时须为非负有限数。末帧的 `tested`、`token`、`rules`、`maps`、`baseline` 都用受测提交，`segment=1`、`ticks=90000`、`seconds=3600`，`until` 为保护截止的 Unix 毫秒。保留首训的自然胜负、逐席活动和两队行为判据。截断仍须写末帧，记未决，不通过也不重试。
+
 ### 今后另行授权的分局专项
 
 本次没有分局执行授权。该入口固定使用 `AtlasSegmentTests.CaptureOne` 的普通观战仿真，不接收测试名、外部命令或命令行参数。仅限单张 `atlas-segments` 工单，`args` 为 `[]`，`attempts` 为 `1`，`minutes` 是整张工单的总额。协调者须在开工清单的这张工单中明确写入有序数组 `games`，每项只含以下四个整数。

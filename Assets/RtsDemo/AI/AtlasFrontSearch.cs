@@ -87,6 +87,8 @@ namespace RtsDemo.AI
 
         internal static bool TryGoal(DoctrineContext c, FriendlyUnit unit, Func<int2, bool> reachable, out int2 goal)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.FrontSearch);
+            var stats = decision.counter;
             var seen = c.Observation.Influence;
             var search = seen.FrontSearch;
             if (Pick(search.starts, out goal) || Pick(search.deposits, out goal)) return true;
@@ -97,7 +99,9 @@ namespace RtsDemo.AI
                 candidates.Clear();
                 foreach (var cell in tier)
                 {
-                    if (seen.Explored(cell) || !reachable(cell)) continue;
+                    stats?.Candidate();
+                    if (seen.Explored(cell)) { stats?.Reject(DecisionReject.Explored); continue; }
+                    if (!reachable(cell)) { stats?.Reject(DecisionReject.Unreachable); continue; }
                     candidates.Add(cell);
                     if (search.seed == 0 || c.AtlasProfile.LaneSplitRatio <= 0f) break;
                 }
@@ -131,9 +135,12 @@ namespace RtsDemo.AI
             {
                 var cell = new int2(x, y);
                 uint tick = seen.LastSeen(cell);
-                if (tick >= c.Tick || tick > oldest || math.all(cell == here)) continue;
+                stats?.Candidate();
+                if (tick >= c.Tick || tick > oldest) { stats?.Reject(DecisionReject.Recent); continue; }
+                if (math.all(cell == here)) { stats?.Reject(DecisionReject.Stationary); continue; }
                 float distance = math.distancesq((float2)cell, search.opposite);
-                if (tick == oldest && distance >= bestDistance || !reachable(cell)) continue;
+                if (tick == oldest && distance >= bestDistance) { stats?.Reject(DecisionReject.Rank); continue; }
+                if (!reachable(cell)) { stats?.Reject(DecisionReject.Unreachable); continue; }
                 oldest = tick;
                 bestDistance = distance;
                 goal = cell;

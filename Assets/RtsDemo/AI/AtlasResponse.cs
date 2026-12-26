@@ -12,6 +12,7 @@ namespace RtsDemo.AI
     {
         public static void Run(DoctrineContext c, HashSet<uint> busy, bool canRespond)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Response);
 #if UNITY_EDITOR
             using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasResponse);
 #endif
@@ -195,6 +196,7 @@ namespace RtsDemo.AI
 
         public static bool TryDefend(DoctrineContext c, FriendlyUnit worker)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Defend);
 #if UNITY_EDITOR
             using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasResponse);
 #endif
@@ -391,6 +393,8 @@ namespace RtsDemo.AI
         static bool EdgeSite(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob def,
             System.Func<float2, bool> covers, out float2 site)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.DefenseSite);
+            var stats = decision.counter;
             float size = c.Map.Value.CellSize;
             float range = worker.Definition.Economy.WorkRange;
             var origin = BuildingGrid.At(def.Identity.UnitId, worker.Pose.Position, size);
@@ -400,9 +404,13 @@ namespace RtsDemo.AI
             {
                 var area = new BuildingFootprint(origin.Min + new int2(x, y), origin.Side);
                 site = area.Center(size);
-                if (math.distancesq(site, worker.Pose.Position) <= range * range && covers(site) &&
-                    c.Free(def, site) && TrafficScore(c, def.Identity.UnitId, area, out _, out _) &&
-                    PreservesExits(c, def, site)) return true;
+                stats?.Candidate();
+                if (!(math.distancesq(site, worker.Pose.Position) <= range * range)) { stats?.Reject(DecisionReject.Range); continue; }
+                if (!covers(site)) { stats?.Reject(DecisionReject.NoCoverage); continue; }
+                if (!c.Free(def, site)) { stats?.Reject(DecisionReject.Blocked); continue; }
+                if (!TrafficScore(c, def.Identity.UnitId, area, out _, out _)) { stats?.Reject(DecisionReject.Traffic); continue; }
+                if (!PreservesExits(c, def, site)) { stats?.Reject(DecisionReject.Exit); continue; }
+                return true;
             }
             site = default;
             return false;

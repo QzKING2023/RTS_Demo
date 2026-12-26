@@ -79,6 +79,8 @@ namespace RtsDemo.AI
 
         internal bool Select(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob mine, out int2 cell, out int2? approach)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Mine);
+            var stats = decision.counter;
             cell = default;
             approach = null;
             float size = c.Map.Value.CellSize;
@@ -87,9 +89,11 @@ namespace RtsDemo.AI
             stances.Clear();
             foreach (var deposit in c.Observation.Deposits)
             {
-                if (retryAt.TryGetValue(deposit, out uint retry) && retry > c.Tick) continue;
+                stats?.Candidate();
+                if (retryAt.TryGetValue(deposit, out uint retry) && retry > c.Tick) { stats?.Reject(DecisionReject.Retry); continue; }
                 var site = c.Center(deposit);
-                if (!c.Free(mine, site, ignoreActor: worker.Id) || Guarded(c, site)) continue;
+                if (!c.Free(mine, site, ignoreActor: worker.Id)) { stats?.Reject(DecisionReject.Blocked); continue; }
+                if (Guarded(c, site)) { stats?.Reject(DecisionReject.Guarded); continue; }
                 if (DepositPlanning.CanWork(c, worker, mine, site, worker.Pose.Position))
                 {
                     cell = deposit;

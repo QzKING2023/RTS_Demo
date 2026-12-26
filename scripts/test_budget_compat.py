@@ -20,6 +20,7 @@ import spec_budget as budget
 from test_budget_preflight import PreflightCases
 from test_atlas_checks import AtlasCases
 from test_atlas_standard_series import SeriesCases
+from test_atlas_perf import PerfCases
 
 
 START = 100000
@@ -41,7 +42,7 @@ def focus(ticket, example, args):
     return dict(ticket=ticket, example=example, kind="focus", args=args, minutes=5, attempts=2)
 
 
-class Compatibility(AtlasCases, SeriesCases, PreflightCases, unittest.TestCase):
+class Compatibility(AtlasCases, SeriesCases, PerfCases, PreflightCases, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -11,6 +11,7 @@ namespace RtsDemo.AI
     {
         internal static void Run(DoctrineContext c)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.FrontCombat);
             AtlasFrontSearch.Observe(c);
             bool tracing = c.Manager.HasBuffer<AtlasTacticalDecision>(c.Match);
             int firstOption = 0;
@@ -75,6 +76,8 @@ namespace RtsDemo.AI
 
         static void Advance(DoctrineContext c, FriendlyUnit unit, List<int2> bases, bool tracing, int firstOption)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Advance);
+            var stats = decision.counter;
             bool Reachable(int2 cell) => c.Routes.CanReach(c, unit, cell) &&
                 !c.Routes.RejectedDive(unit, cell, c.Center(cell));
             var origin = c.Cell(unit.Pose.Position);
@@ -99,7 +102,8 @@ namespace RtsDemo.AI
             {
                 var target = contacts[i];
                 bool visible = (target.Echo.Mask & IntelMask.Optical) != 0;
-                if (visible && target.Health <= 0) continue;
+                stats?.Candidate();
+                if (visible && target.Health <= 0) { stats?.Reject(DecisionReject.Dead); continue; }
                 var cell = c.Cell(target.Echo.Position);
                 int priority = !visible ? 3 : NearbyThreat(bases, origin, cell) ? 0 : target.Core ? 1 : 2;
                 float distance = math.distancesq(unit.Pose.Position, target.Echo.Position);
@@ -110,20 +114,28 @@ namespace RtsDemo.AI
                 float inner = weapon.Range * .88f;
                 bool hold = engage && (holdingNow || !movingTarget || distance <= inner * inner || !Reachable(cell));
                 // 能原地开火时，先保住炮位，再按回防、核心和距离排序。
-                if (bestHolds && !hold) continue;
-                if (hold == bestHolds && (priority > best || priority == best && distance >= nearest)) continue;
+                if (bestHolds && !hold) { stats?.Reject(DecisionReject.Hold); continue; }
+                if (hold == bestHolds && (priority > best || priority == best && distance >= nearest))
+                {
+                    stats?.Reject(DecisionReject.Priority);
+                    continue;
+                }
                 float2? point = null;
                 if (hold) cell = origin;
                 else if (continuous)
                 {
-                    if (!TryFiringPosition(c, unit, target, out cell, out var position)) continue;
+                    if (!TryFiringPosition(c, unit, target, out cell, out var position))
+                    {
+                        stats?.Reject(DecisionReject.NoPosition);
+                        continue;
+                    }
                     point = position;
                 }
                 else if (!engage && visible && weapon.Mode != WeaponMode.None)
                 {
-                    if (!Approach(c, unit, target, distance, ref cell)) continue;
+                    if (!Approach(c, unit, target, distance, ref cell)) { stats?.Reject(DecisionReject.NoPosition); continue; }
                 }
-                else if (!engage && !Reachable(cell)) continue;
+                else if (!engage && !Reachable(cell)) { stats?.Reject(DecisionReject.Unreachable); continue; }
                 firingPoint = point;
                 selected = i;
                 bestHolds = hold;
@@ -221,6 +233,8 @@ namespace RtsDemo.AI
         internal static bool TryFiringPosition(DoctrineContext c, FriendlyUnit unit, Contact target,
             out int2 cell, out float2 position)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.FiringPosition);
+            var stats = decision.counter;
             var echo = target.Echo;
             bool visible = (echo.Mask & IntelMask.Optical) != 0;
             var source = unit.Definition;
@@ -245,16 +259,17 @@ namespace RtsDemo.AI
             bool Valid(int2 candidate, int2 previous, int2 prior)
             {
                 var point = c.Center(candidate);
-                if (math.distancesq(point, echo.Position) > range * range ||
-                    c.Routes.RejectedDive(unit, candidate, point) ||
-                    !c.Free(unit.Definition, point, ignoreActor: unit.Id)) return false;
+                stats?.Candidate();
+                if (math.distancesq(point, echo.Position) > range * range) { stats?.Reject(DecisionReject.Range); return false; }
+                if (c.Routes.RejectedDive(unit, candidate, point)) { stats?.Reject(DecisionReject.Dive); return false; }
+                if (!c.Free(unit.Definition, point, ignoreActor: unit.Id)) { stats?.Reject(DecisionReject.Blocked); return false; }
                 var id = unit.Definition.Identity;
                 bool fixedWing = id.Domain == CombatDomain.Air && !LandCombatSystem.SteersIndependently(id.UnitId);
                 // 地面路线可能绕过断崖，不能从起点直连射位推算车头。固定翼按集结点直飞。
                 bool direct = fixedWing || math.all(previous == c.Cell(unit.Pose.Position));
                 var from = direct ? unit.Pose.Position : c.Center(previous);
                 var delta = point - from;
-                if (math.lengthsq(delta) < 1e-10f) return false;
+                if (math.lengthsq(delta) < 1e-10f) { stats?.Reject(DecisionReject.Stationary); return false; }
                 float heading = math.atan2(delta.x, delta.y);
                 var pose = unit.Pose;
                 pose.Position = from;
@@ -265,7 +280,7 @@ namespace RtsDemo.AI
                     pose.HeadingRadians = math.atan2(incoming.x, incoming.y);
                 }
                 var site = DomainMovement.Sweep(ref c.Map.Value, unit.Definition, pose, point, heading);
-                if (!site.Allowed) return false;
+                if (!site.Allowed) { stats?.Reject(DecisionReject.Sweep); return false; }
                 pose.Position = point;
                 pose.HeadingRadians = heading;
                 pose.Elevation = site.Center.y;
@@ -275,6 +290,7 @@ namespace RtsDemo.AI
                     if (CanBringToBear(c, gun, pose, target)) return true;
                     gun.Weapon = c.Catalog.Value.GetAdditionalWeapon(unit.Definition, mount);
                 }
+                stats?.Reject(DecisionReject.Aim);
                 return false;
             }
 

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using RtsDemo.Core;
 using RtsDemo.Map;
 using RtsDemo.Simulation;
@@ -120,7 +122,75 @@ namespace RtsDemo.AI
         void RememberBuilding(uint id, byte seat, UnitDefinitionBlob def, UnitPose pose)
         {
             var item = new AtlasFactoryExit.Obstacle(id, seat, def, pose, Map.Value.CellSize);
-            if (item.Box.Side != 0) KnownBuildings.Add(item);
+            if (item.Box.Side == 0) return;
+            KnownBuildings.Add(item);
+            existingExits?.Clear();
+        }
+
+        // 每个席位每次决策都有独立的上下文，只记放置候选建筑前的出口。
+        Dictionary<(int line, ushort product), bool> existingExits;
+        byte[] exitSnapshot;
+
+        void CheckExitSnapshot(NativeList<AtlasFactoryExit.Obstacle> buildings)
+        {
+            // KnownBuildings 也允许直接改写元素。首次查询前比较完整内容，包括占地和碰撞体。
+            // HasBuildingExit 会重置并改写临时列表的 Group，因此只在第一次查询前取快照。
+            var bytes = MemoryMarshal.AsBytes(buildings.AsArray().AsReadOnlySpan());
+            existingExits ??= new();
+            if (existingExits.Count != 0 && bytes.SequenceEqual(exitSnapshot)) return;
+            existingExits.Clear();
+            exitSnapshot = bytes.ToArray();
+        }
+
+        internal bool PreservesFactoryExits(AtlasFactoryExit.Obstacle candidate)
+        {
+            using var snapshot = new NativeList<AtlasFactoryExit.Obstacle>(KnownBuildings.Count + 1, Allocator.Temp);
+            foreach (var item in KnownBuildings) snapshot.Add(item);
+            bool checkedSnapshot = false;
+            for (int i = 0; i < KnownBuildings.Count; i++)
+            {
+                var line = KnownBuildings[i];
+                if (line.Seat != Seat.SeatIndex || line.Type is not (108 or 175) ||
+                    DoctrinePlanning.Gap(candidate.Box, line.Box) > 15) continue;
+                if (!checkedSnapshot)
+                {
+                    CheckExitSnapshot(snapshot);
+                    checkedSnapshot = true;
+                }
+                bool Exit(ushort id) => Catalog.Value.TryGetById(id, out var unit) &&
+                    AtlasFactoryExit.HasBuildingExit(ref Map.Value, snapshot, i, unit);
+                bool Before(ushort id)
+                {
+                    if (!existingExits.TryGetValue((i, id), out bool open))
+                    {
+                        open = Exit(id);
+                        existingExits.Add((i, id), open);
+                    }
+                    return open;
+                }
+                ushort representative = (ushort)(line.Type == 175 ? 106 : 118);
+                bool land = Before(representative);
+                if (!land && line.Type == 108)
+                {
+                    representative = 102;
+                    land = Before(representative);
+                    if (!land)
+                    {
+                        representative = 111;
+                        land = Before(representative);
+                    }
+                }
+                bool continuous = Map.Value.HeightField.IsCreated && line.Type == 108;
+                bool engineerExit = continuous && Before(106);
+                bool naval = (!land || continuous) && line.Type == 108 && Before(114);
+                bool air = (!land || continuous) && line.Type == 108 && Before(105) && Before(128);
+                snapshot.Add(candidate);
+                if (engineerExit && !Exit(106) || land && !Exit(representative) || naval && !Exit(114) ||
+                    air && (!Exit(105) || !Exit(128)))
+                    return false;
+                snapshot.RemoveAt(snapshot.Length - 1);
+            }
+            return true;
         }
 
         internal bool CanCross(UnitDefinitionBlob product, int2 cell, int2 next)
@@ -931,6 +1001,8 @@ namespace RtsDemo.AI
         internal static bool Site(DoctrineContext c,FriendlyUnit actor,UnitDefinitionBlob product,out float2 position,
             bool preferShallows=false, bool terrainOnly=false)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Site);
+            var stats = decision.counter;
             if (c.AtlasOpening.IsSupported() && product.Identity.IsStructure)
                 return BuildingSite(c, actor, product, preferShallows, out position);
             position=default;
@@ -941,12 +1013,17 @@ namespace RtsDemo.AI
             for(int x=-radius;x<=radius;x++)
             {
                 var cell=c.Cell(actor.Pose.Position)+new int2(x,y);
+                stats?.Candidate();
                 if (!c.Large && product.Identity.IsStructure && product.Economy.ExtractionRate == 0 &&
-                    c.Observation.Deposits.Contains(cell)) continue;
+                    c.Observation.Deposits.Contains(cell)) { stats?.Reject(DecisionReject.Deposit); continue; }
                 var pos=c.Center(cell);
                 float d=math.distance(pos,actor.Pose.Position);
-                if(d>range) continue;
-                if(terrainOnly ? !UnitPlacement.At(ref c.Map.Value,product,pos).Allowed : !c.Free(product,pos)) continue;
+                if (d > range) { stats?.Reject(DecisionReject.Range); continue; }
+                if (terrainOnly ? !UnitPlacement.At(ref c.Map.Value,product,pos).Allowed : !c.Free(product,pos))
+                {
+                    stats?.Reject(DecisionReject.Blocked);
+                    continue;
+                }
                 // An exit can admit a delivery yet leave it trapped by buildings and cliffs.
                 // Prefer any open exit. Keep a legal, temporarily enclosed one as a fallback.
                 if (c.AtlasOpening.IsSupported() && actor.Definition.Identity.IsUniversalFactory &&
@@ -956,7 +1033,7 @@ namespace RtsDemo.AI
                 }
                 if(preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value,cell,out var terrain)
                     && terrain<=ElevationTier.Shallows) d-=range;
-                if(d>=best) continue;
+                if (d >= best) { stats?.Reject(DecisionReject.Rank); continue; }
                 best=d; position=pos;
             }
             return best<float.MaxValue;
@@ -965,6 +1042,8 @@ namespace RtsDemo.AI
         static bool BuildingSite(DoctrineContext c, FriendlyUnit worker, UnitDefinitionBlob product,
             bool preferShallows, out float2 position)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.BuildingSite);
+            var stats = decision.counter;
             position = default;
             float size = c.Map.Value.CellSize;
             float range = worker.Definition.Economy.WorkRange;
@@ -981,22 +1060,32 @@ namespace RtsDemo.AI
                 var area = new BuildingFootprint(origin.Min + new int2(x, y), origin.Side);
                 float2 site = area.Center(size);
                 float score = math.distance(site, worker.Pose.Position);
-                if (score > range) continue;
+                stats?.Candidate();
+                if (score > range) { stats?.Reject(DecisionReject.Range); continue; }
                 if (preferShallows && MapQuery.TryGetElevationTier(ref c.Map.Value, c.Cell(site), out var tier) &&
                     tier <= ElevationTier.Shallows) score -= range;
-                if (!c.Free(product, site) ||
-                    !TrafficScore(c, product.Identity.UnitId, area, out bool narrow, out float bonus)) continue;
+                if (!c.Free(product, site)) { stats?.Reject(DecisionReject.Blocked); continue; }
+                if (!TrafficScore(c, product.Identity.UnitId, area, out bool narrow, out float bonus))
+                {
+                    stats?.Reject(DecisionReject.Traffic);
+                    continue;
+                }
                 // Prefer a wide site even over a narrow land-capable one. Within
                 // each class keep the existing preference for a land exit.
                 score -= bonus;
                 int rank = narrow ? 2 : 0;
-                if (rank > bestRank || rank == bestRank && score >= best) continue;
+                if (rank > bestRank || rank == bestRank && score >= best) { stats?.Reject(DecisionReject.Rank); continue; }
                 if (product.Identity.IsUniversalFactory && !AtlasFactoryPolicy.HasLandExit(c, product.Identity.UnitId, site))
                 {
-                    if (!AtlasFactoryPolicy.HasAlternativeExit(c, product.Identity.UnitId, site)) continue;
+                    if (!AtlasFactoryPolicy.HasAlternativeExit(c, product.Identity.UnitId, site))
+                    {
+                        stats?.Reject(DecisionReject.Exit);
+                        continue;
+                    }
                     rank++;
                 }
-                if (rank > bestRank || rank == bestRank && score >= best || !PreservesExits(c, product, site)) continue;
+                if (rank > bestRank || rank == bestRank && score >= best) { stats?.Reject(DecisionReject.Rank); continue; }
+                if (!PreservesExits(c, product, site)) { stats?.Reject(DecisionReject.Exit); continue; }
                 bestRank = rank;
                 best = score;
                 position = site;
@@ -1004,7 +1093,7 @@ namespace RtsDemo.AI
             return math.isfinite(best);
         }
 
-        static int Gap(BuildingFootprint a, BuildingFootprint b) =>
+        internal static int Gap(BuildingFootprint a, BuildingFootprint b) =>
             math.cmax(math.max(a.Min - b.Max, b.Min - a.Max));
 
         static bool Neighbours(ushort a, ushort b) =>
@@ -1030,44 +1119,14 @@ namespace RtsDemo.AI
 
         internal static bool PreservesExits(DoctrineContext c, UnitDefinitionBlob product, float2 site)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.PreservesExits);
             var placement = UnitPlacement.At(ref c.Map.Value, product, site);
             if (c.Map.Value.HeightField.IsCreated && (!placement.Allowed ||
                 product.Identity.IsUniversalFactory && (!c.Catalog.Value.TryGetById(106, out var engineer) ||
                     !AtlasFactoryPolicy.CanLaunchAt(c, product.Identity.UnitId, site, engineer)))) return false;
             var candidate = new AtlasFactoryExit.Obstacle(0, c.Seat.SeatIndex, product,
                 new UnitPose { Position = site, Elevation = placement.Center.y }, c.Map.Value.CellSize);
-            using var snapshot = new NativeList<AtlasFactoryExit.Obstacle>(c.KnownBuildings.Count + 1, Allocator.Temp);
-            foreach (var item in c.KnownBuildings) snapshot.Add(item);
-            for (int i = 0; i < c.KnownBuildings.Count; i++)
-            {
-                var line = c.KnownBuildings[i];
-                if (line.Seat != c.Seat.SeatIndex || line.Type is not (108 or 175) ||
-                    Gap(candidate.Box, line.Box) > 15) continue;
-                bool Exit(ushort id) => c.Catalog.Value.TryGetById(id, out var unit) &&
-                    AtlasFactoryExit.HasBuildingExit(ref c.Map.Value, snapshot, i, unit);
-                ushort representative = (ushort)(line.Type == 175 ? 106 : 118);
-                bool land = Exit(representative);
-                if (!land && line.Type == 108)
-                {
-                    representative = 102;
-                    land = Exit(representative);
-                    if (!land)
-                    {
-                        representative = 111;
-                        land = Exit(representative);
-                    }
-                }
-                bool continuous = c.Map.Value.HeightField.IsCreated && line.Type == 108;
-                bool engineerExit = continuous && Exit(106);
-                bool naval = (!land || continuous) && line.Type == 108 && Exit(114);
-                bool air = (!land || continuous) && line.Type == 108 && Exit(105) && Exit(128);
-                snapshot.Add(candidate);
-                if (engineerExit && !Exit(106) || land && !Exit(representative) || naval && !Exit(114) ||
-                    air && (!Exit(105) || !Exit(128)))
-                    return false;
-                snapshot.RemoveAt(snapshot.Length - 1);
-            }
-            return true;
+            return c.PreservesFactoryExits(candidate);
         }
 
         static bool OpenExit(DoctrineContext c, UnitDefinitionBlob product, int2 cell)

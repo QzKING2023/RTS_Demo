@@ -202,7 +202,14 @@ namespace RtsDemo.Tests
                 Is.EqualTo((id.ToString(), index % 4 < 2 ? 17u : 73u, index % 2 == 0 ? "original" : "swapped", 90000u, 900)));
             Assert.That(frame.until - Now, Is.InRange(1L, 855000L));
             File.Move(claim, Path.Combine(folder, "claimed.json"));
+            RunMatch(root, frame);
+            Assert.That(frame.finished, Is.True, frame.stop);
+        }
 
+        internal static void RunMatch(string root, Frame frame, AtlasSimPerfTests.Measurement perf = null)
+        {
+            bool fjord = frame.map == CompetitiveMapId.CanisFjord1v1.ToString();
+            var id = fjord ? CompetitiveMapId.CanisFjord1v1 : CompetitiveMapId.IsisCaldera2v2;
             var catalog = AssetDatabase.LoadAssetAtPath<UnitCatalogAsset>("Assets/RtsDemo/Units/DefaultUnitCatalog.asset");
             Assert.That(catalog.Definitions.Count(d => d.Faction == Faction.Atlas), Is.EqualTo(71));
             using var definitions = UnitCatalogBlob.Create(catalog, Allocator.Persistent);
@@ -211,6 +218,7 @@ namespace RtsDemo.Tests
             Assert.That((mass, energy, work / factory.Economy.BuildPower), Is.EqualTo((800f, 2880f, 40f)));
 
             var config = MatchLaunchConfig.CreateAtlasMatch(fjord ? 1 : 2, frame.seed);
+            if (perf != null) config.AtlasOpening = AtlasOpeningVersion.Encounters;
             config.AtlasProfileMode = AtlasProfileMode.Standard;
             Assert.That(config.MapPreset, Is.EqualTo(fjord ? MapPreset.CanisFjord : MapPreset.IsisCaldera));
             Assert.That(config.Scenario, Is.Null);
@@ -292,41 +300,61 @@ namespace RtsDemo.Tests
             var economy = world.CreateSystem(typeof(EconomySystem));
             var combat = world.CreateSystem(typeof(LandCombatSystem));
             var outcomes = world.GetOrCreateSystemManaged<DoctrineOutcomeSystem>();
-            var recorder = new Recorder(seats, cores, definitions);
-            var home = new Dictionary<(int seat, uint sim), (uint tick, float2 pos)>();
+            bool full = perf == null || perf.Full;
+            bool probe = perf?.Probe == true;
+            var recorder = full ? new Recorder(seats, cores, definitions) : null;
+            var home = full ? new Dictionary<(int seat, uint sim), (uint tick, float2 pos)>() : null;
             int emitted = 0;
-            using var log = new StreamWriter(Path.Combine(root, "progress.log"));
-            log.WriteLine(JsonUtility.ToJson(frame));
-            log.Flush();
+            using var log = full ? new StreamWriter(Path.Combine(root, "progress.log")) : null;
+            log?.WriteLine(JsonUtility.ToJson(frame));
+            log?.Flush();
+            perf?.Start(frame, manager, match);
             while ((frame.stop = Stop(state, frame.ticks, frame.until)) == null)
             {
                 uint tick = state.Tick + 1;
+                perf?.BeginStep();
                 world.SetTime(new TimeData(tick / (double)MatchState.TickRate, 1f / MatchState.TickRate));
                 topology.Update(world.Unmanaged);
-                ai.Update();
+                using (probe ? HeadlessDiagnostics.Measure(ManagedStage.AiUpdate) : default)
+                    ai.Update();
                 economy.Update(world.Unmanaged);
-                recorder.BeforeCombat(manager);
+                if (full)
+                {
+                    perf?.BeginEvidence();
+                    recorder.BeforeCombat(manager);
+                    perf?.EndEvidence(beforeCombat: true);
+                }
                 combat.Update(world.Unmanaged);
+                perf?.BeginOutcomes();
                 outcomes.Update();
+                perf?.EndStep();
                 state = manager.GetComponentData<MatchState>(match);
                 if (state.Tick != tick) Assert.Fail($"第 {tick} 刻未按单步推进。");
-                bool loss = recorder.Combat(manager, match, tick);
-                if (tick % MatchState.TickRate != 0 && !loss && Stop(state, frame.ticks, frame.until) == null)
-                    continue;
-                recorder.Observe(manager, match, tick, ref emitted);
-                if (tick % (5 * MatchState.TickRate) == 0 || state.Finished)
-                    Front(manager, units, seats, home, tick);
-                if (loss || tick % (60 * MatchState.TickRate) == 0)
+                if (full)
                 {
-                    foreach (var s in frame.seats)
-                        log.WriteLine($"seat={s.seat} decisions={s.decisions.Count} tasks={s.tasks.Count} " +
-                            $"lost={s.lost} economy={JsonUtility.ToJson(s.economy.Last())}");
-                    log.Flush();
+                    perf?.BeginEvidence();
+                    bool loss = recorder.Combat(manager, match, tick);
+                    if (tick % MatchState.TickRate == 0 || loss || Stop(state, frame.ticks, frame.until) != null)
+                    {
+                        recorder.Observe(manager, match, tick, ref emitted);
+                        if (tick % (5 * MatchState.TickRate) == 0 || state.Finished)
+                            Front(manager, units, seats, home, tick);
+                        if (loss || tick % (60 * MatchState.TickRate) == 0)
+                        {
+                            foreach (var s in frame.seats)
+                                log.WriteLine($"seat={s.seat} decisions={s.decisions.Count} tasks={s.tasks.Count} " +
+                                    $"lost={s.lost} economy={JsonUtility.ToJson(s.economy.Last())}");
+                            log.Flush();
+                        }
+                    }
+                    perf?.EndEvidence();
                 }
+                perf?.Sample(manager, match, units, tick);
             }
             frame.tick = state.Tick;
             frame.winner = state.WinningTeam;
             frame.finished = state.Finished;
+            if (!full) return;
             foreach (var row in manager.GetBuffer<SeatState>(match, true))
             {
                 var seat = seats[row.SeatIndex];
@@ -334,8 +362,8 @@ namespace RtsDemo.Tests
             }
             foreach (var ledger in manager.GetBuffer<SeatLedger>(match, true))
                 seats[ledger.SeatIndex].damageDealt = ledger.TotalDamageDealt;
+            perf?.SaveTiming(units, frame.tick);
             WriteFinal(root, frame);
-            Assert.That(frame.finished, Is.True, frame.stop);
         }
 
         internal static void WriteFinal(string root, Frame frame)

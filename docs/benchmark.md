@@ -4,7 +4,7 @@
 
 **先遵守[全项目时限](agents/spec-budget.md)。** 普通规格不跑性能测试。只有设计者本次明确指定的性能专项才安排一次限时运行，不自动补测。旧文中的独立包参数只供识别历史样本，不得直接运行程序。构建、导入、测试和整理结果共用父规格预算。
 
-1. 写清要回答的性能问题，选择足够回答它的最小 [Windows V2 配置](#v2-default-workflow)或[交火运河编辑器专项](#交火运河-3v3-的编辑器专项)。笼统的“完整验证”不包含性能测试。
+1. 写清要回答的性能问题，选择足够回答它的最小 [Windows V2 配置](#v2-default-workflow)、[交火运河编辑器专项](#交火运河-3v3-的编辑器专项)或[阿特拉斯仿真对照](#阿特拉斯仿真对照)。笼统的“完整验证”不包含性能测试。
 2. **Preview the exact selection.** Keep the intended profile, filters, archive, output path and budget in the preview. For a report update, use `--report-only`. For a plan review, stop after `--dry-run`.
 
    ```powershell
@@ -13,9 +13,42 @@
    ```
 
 3. 给出可复用的结果、待测场景、预计串行耗时和截止时间。包含启动、构建和收尾时间。无法容纳时不启动，保留未测项。
-4. 只有已登记 `benchmark` 专项并定稿后，才能用 `python -B scripts/spec_budget.py $spec run benchmark` 加预览过的参数执行，去掉 `--dry-run`。到时停止，不重新计时。缺项和无法判定的结果保留原状态。
+4. Windows 报告只有已登记 `benchmark` 专项并定稿后，才能用 `python -B scripts/spec_budget.py $spec run benchmark` 加预览过的参数执行，去掉 `--dry-run`。编辑器专项按各自入口执行。到时停止，不重新计时。缺项和无法判定的结果保留原状态。
 
 For the cost of skipping this check, see the [Spec A retrospective](performance-evidence.md#spec-a-retro).
+
+## 阿特拉斯仿真对照
+
+归因阶段比较同一版本下仿真和证据采集各占多少时间。优化阶段只复核已定位的热点，并与归因阶段的原件逐段核对。两阶段分别预览，每次只选当前阶段。以下命令只读，不开表、不占验证位、不建输出目录，也不启动 Unity。
+
+```powershell
+python -B scripts/spec_budget.py local-phase3-sim-perf-baseline perf --dry-run
+python -B scripts/spec_budget.py local-phase3-sim-perf-optimized perf --dry-run
+```
+
+归因阶段验收成功后才能预览优化阶段。即使还没有优化清单，当前 HEAD 也必须是归因提交的后续版本。清单尚未签发时，预览显示当前完整 HEAD、固定路径、筛选条件和 45 分钟上限，工单标识、授权摘要与绝对截止为空。已有父表却缺少清单时拒绝预览。
+
+清单签发后，预览列出实际工单标识、授权摘要、受测版本、分钟数和最迟结束时间（Unix 秒）。授权尚未开始，或剩余时间不足以完成验证、清理和交接时，预览会说明原因并停止。预览不授予执行权。实跑须按[性能对照工单](agents/spec-budget.md#阿特拉斯仿真性能对照)另行登记和定稿。
+
+每阶段只在一个 EditMode 进程内运行一次 `RtsDemo.Tests.AtlasSimPerfTests.Compare()`。固定伊西斯火山口湾 2v2、种子 17、原位、全席阿特拉斯标准基准和 Encounters 开局，沿用正式系统顺序及 `DoctrineOutcomeSystem`。按 full、light、minimal、probe 顺序各从第 0 刻推进至第 18000 刻，每 1800 刻核对 11 类 TickDigest 和关键事件，首次差异即停。前三档只计时，probe 在 minimal 上增加模块探针。冷启动和垃圾回收单列，嵌套计时不能相加。到观察上限不计作自然完赛。
+
+四档合计每阶段最多 45 分钟，含启动和退出。仿真保护截止比本次硬截止提前 45 秒。排队、清理和交接也占父规格时间。时间不足不启动，任一阶段失败、超时或中断后不重试。保留失败、未决和未测的区别。
+
+## 阿特拉斯决策归因与条件终局
+
+方案 C 复用 `3dc8265` 的仿真性能优化原件。要回答两个问题。伊西斯火山口湾 2v2 在第 14400 至 16200 刻，乙队第二席（内部索引 5）的 Apply 时间花在哪里？局部优化后，完整仿真循环和 Apply 是否都更快，且每段行为仍然一致？
+
+三个阶段分别在实际受测提交上预览。只执行当前阶段对应的一行。预览只读，不登记运行，不启动 Unity。清单签发后再次核对清单摘要、用例、参考提交、输出目录、时长和最迟结束时间。缺少已通过的上阶段原件就停止。
+
+```powershell
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-baseline perf --dry-run
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-optimized perf --dry-run
+python -B -X utf8 scripts/spec_budget.py local-phase3-decision-finish perf --dry-run
+```
+
+三个阶段都只运行 EditMode 的 `RtsDemo.Tests.AtlasDecisionTests.Compare()`，固定种子 17、原位、全席阿特拉斯 Standard、Encounters 开局。归因与优化各一次，每次含启退最多 45 分钟。先跑完整证据档 full，再跑探针档 probe，各自从第 0 刻推进到第 18000 刻。每 1800 刻核对状态摘要、交火散列和关键事件，首次出现差异立即停止。分项统计区分规则专属和模型共享开销，嵌套耗时不可相加。
+
+优化阶段的 `full.stepLoopMs` 和 `probe.segments` 各段 `inclusiveModules` 中 Apply 的 `ms` 总和，必须分别小于本轮归因结果。两项都下降且行为核对通过后，才可在原优化提交上做一次自然终局核验。只采集完整证据，前 18000 刻逐段对照优化版 full。最多 90000 刻或 60 分钟含启退，先到即停。三个阶段串行最多 150 分钟，各自预留 45 秒写末帧和退出，不能调剂、重试或续跑。截断记未决，其他七局未测。详见[工单与原件要求](agents/spec-budget.md#方案-c-决策专项)。
 
 ## 交火运河 3v3 的编辑器专项
 

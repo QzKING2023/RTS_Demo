@@ -22,6 +22,8 @@ namespace RtsDemo.AI
         internal static bool TryFindCoastalFactorySite(DoctrineContext c, FriendlyUnit worker,
             UnitDefinitionBlob factoryDef, out float2 site, out int2 stance)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.CoastalSite);
+            var stats = decision.counter;
             var origin = c.Cell(worker.Pose.Position);
             float size = c.Map.Value.CellSize;
             ushort id = factoryDef.Identity.UnitId;
@@ -34,18 +36,25 @@ namespace RtsDemo.AI
             {
                 if (math.max(math.abs(x), math.abs(y)) != ring) continue;
                 var cell = origin + new int2(x, y);
-                if (math.any(cell < 0 | cell >= c.Map.Value.Size)) continue;
+                stats?.Candidate();
+                if (math.any(cell < 0 | cell >= c.Map.Value.Size)) { stats?.Reject(DecisionReject.Outside); continue; }
                 // 舰艇只能从厂区内或紧贴厂边的水面下水，内陆格无需逐个试算出口。
                 bool water = MapQuery.TryGetElevationTier(ref c.Map.Value, cell, out var tier) &&
                     tier <= ElevationTier.Shallows;
                 for (int d = 0; d < 4 && !water; d++)
                     water = MapQuery.TryGetElevationTier(ref c.Map.Value, cell + TraversalCell.Direction(d), out tier) &&
                         tier <= ElevationTier.Shallows;
-                if (!water) continue;
+                if (!water) { stats?.Reject(DecisionReject.NoWater); continue; }
                 var center = BuildingGrid.At(id, c.Center(cell), size).Center(size);
-                if (!c.Free(factoryDef, center) || !HasNavalExit(c, id, center) ||
-                    !DoctrinePlanning.TrafficScore(c, id, BuildingGrid.At(id, center, size), out bool narrow, out _) ||
-                    narrow && fallback || !DoctrinePlanning.PreservesExits(c, factoryDef, center)) continue;
+                if (!c.Free(factoryDef, center)) { stats?.Reject(DecisionReject.Blocked); continue; }
+                if (!HasNavalExit(c, id, center)) { stats?.Reject(DecisionReject.Exit); continue; }
+                if (!DoctrinePlanning.TrafficScore(c, id, BuildingGrid.At(id, center, size), out bool narrow, out _))
+                {
+                    stats?.Reject(DecisionReject.Traffic);
+                    continue;
+                }
+                if (narrow && fallback) { stats?.Reject(DecisionReject.Rank); continue; }
+                if (!DoctrinePlanning.PreservesExits(c, factoryDef, center)) { stats?.Reject(DecisionReject.Exit); continue; }
                 if (DepositPlanning.CanWork(c, worker, factoryDef, center, worker.Pose.Position))
                 {
                     site = center;
@@ -142,6 +151,7 @@ namespace RtsDemo.AI
         static bool KnownExit(DoctrineContext c, ushort factoryId, float2 site,
             UnitDefinitionBlob product, uint moving)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.KnownExit);
             if (!c.Catalog.Value.TryGetById(factoryId, out var factory)) return false;
             var placement = UnitPlacement.At(ref c.Map.Value, factory, site);
             if (!placement.Allowed) return false;
@@ -163,6 +173,7 @@ namespace RtsDemo.AI
         // 每局各席只缓存不可变的地形判定。实体占位、集结点和订单状态每轮重新读取。
         internal static bool CanLaunch(DoctrineContext c, FriendlyUnit line, UnitDefinitionBlob product)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.CanLaunch);
             var exits = c.Observation.Influence.FactoryExits;
             var key = (producer: line.Definition.Identity.UnitId, site: line.Pose.Position, product: product.Identity.UnitId);
             if (!exits.TryGetValue(key, out bool allowed))

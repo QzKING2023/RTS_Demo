@@ -14,6 +14,7 @@ import time
 import uuid
 
 import atlas_checks as atlas
+import atlas_perf as perf
 import budget_policy as policy
 import phase3_ml
 import production_demo
@@ -192,6 +193,8 @@ def register(folder, since):
     if folder.exists():
         raise FileExistsError("父规格已有记录，只能查询原表。")
     data = approved(folder)
+    if folder.name in perf.PARENTS.values():
+        perf.check_reference(next(iter(data["jobs"].values()))["game"])
     if policy.timestamp(since) != data["start"] or not data["start"] <= time.time() < policy.finish(data):
         raise ValueError("派发时间不符或规格已过期。")
     folder.mkdir(parents=True, exist_ok=False)
@@ -721,6 +724,8 @@ def verify_run(folder, data, run):
     expected = policy.request(prior, run["ticket"], kind, args, revision, run["start"], SHORT, AI)
     if any(run[key] != value for key, value in expected.items()):
         raise ValueError("运行记录与授权不符。")
+    if kind in perf.PARENTS:
+        perf.check_reference(run["game"])
 
 
 def verify_process(folder, data, run):
@@ -868,6 +873,8 @@ def preflight(locks, folder, kind, args, ticket):
 
 def prepare_command(run, args):
     cmd = command(run["kind"], args)
+    if run["kind"] in perf.PARENTS:
+        perf.preflight(run["game"])
     if run["kind"] == atlas.DIAGNOSTIC:
         atlas.verify_original(git)
     if run["kind"] == policy.DEMO:
@@ -1035,18 +1042,23 @@ def launch(folder, data, run, cmd, lock, atlas_retry):
             if kind == policy.DEMO:
                 production_demo.publish(ROOT, run, closed)
             else:
-                atlas.publish(ROOT, run, closed)
+                original_report = atlas.publish(ROOT, run, closed)
         code = result
         return code
     finally:
         if atlas_retry and not closed():
             (folder / "closed").touch()
         end = time.time()
-        late = kind == atlas.SERIES and code == 0 and (closed() or not run["start"] <= end < run["deadline"])
+        late = kind in (atlas.SERIES, *perf.PARENTS) and code == 0 and (
+            closed() or not run["start"] <= end < run["deadline"])
         run.update(end=end, exit=None if late else code, interrupted=late or code is None)
+        if late:
+            run.pop("final")
+            run.pop("records")
         save(folder, data)
         if late:
-            raise TimeoutError("本局交还验证位前已关闭或超时，停止后续对局。")
+            atlas.write_report(atlas.output_folder(ROOT, run), original_report)
+            raise TimeoutError("交还验证位前已关闭或超时，本次结果不通过。")
 
 
 def status(folder):
@@ -1082,6 +1094,48 @@ def status(folder):
     return int(phase in ("已停止", "只交接"))
 
 
+def preview_perf(folder):
+    from ai_checks import select
+
+    kinds = {parent: kind for kind, parent in perf.PARENTS.items()}
+    if folder.name not in kinds:
+        raise ValueError("仅支持性能对照和决策专项的固定父规格。")
+    kind = kinds[folder.name]
+    head = git("rev-parse", "HEAD")
+    scope = folder.parent.parent / "rts-approvals" / folder.name / "scope.json"
+    minutes, cutoff, approval = policy.FIXED_AI[kind], None, None
+    ticket = "compare" if kind in perf.DECISIONS else None
+    if scope.exists():
+        data = approved(folder)
+        job, = data["jobs"].values()
+        if folder.exists():
+            data = load(folder)
+            verify_scope(folder, data)
+            if data["runs"] or (folder / "closed").exists():
+                raise ValueError("性能阶段已登记运行或关闭。")
+        game, minutes, approval = job["game"], job["minutes"], data["approval"]
+        ticket = job["ticket"]
+        if head != game["revision"]:
+            raise ValueError("当前版本与性能清单不符。")
+        cutoff = min(policy.finish(data) - HANDOFF, job["stop"]) - policy.CLEANUP
+    else:
+        if folder.exists():
+            raise ValueError("性能父规格已有记录，但缺少授权清单。")
+        reference = perf.reference_revision(folder, kind, head, git)
+        game = perf.plan(folder, kind, head, reference)
+    perf.preflight(game)
+    if cutoff is not None and not data["start"] <= time.time() <= cutoff - minutes * 60:
+        raise ValueError("尚未到授权时间或不足以完成性能对照、清理和交接。")
+    stop = "含启动退出。分段摘要或关键事件不符、超时、关闭、失败即停，不重试。"
+    if kind == perf.FINISH:
+        stop += "仅核验同一优化提交的自然终局，截断保留末帧并记未决。"
+    print(json.dumps(dict(parent=folder.name, kind=kind, ticket=ticket, args=[], attempts=1, approval=approval,
+                          mode="EditMode", testFilter=select([atlas.TESTS[kind]]), game=game,
+                          minutes=minutes, latestEndUnix=cutoff, reserveSeconds=atlas.RESERVE, stop=stop),
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("spec", help="父规格编号或固定的 local-英文名称")
@@ -1101,6 +1155,8 @@ def main():
     actions.add_parser(ROUND3, help="仅为第三轮母厂或经济决定登记一次指定四例验证")
     actions.add_parser(ROUND3_FIX, help="仅为第三轮母厂集合断言修正后登记一次复验")
     begin = actions.add_parser("start")
+    preview = actions.add_parser("perf", allow_abbrev=False, help="只读预览性能对照")
+    preview.add_argument("--dry-run", required=True, action="store_true")
     begin.add_argument("--since", required=True, help="接到实施任务的时间，含时区")
     extend = actions.add_parser("extend", help="到期前为剩余收尾工作登记一次宽限")
     extend.add_argument("--minutes", type=int, required=True)
@@ -1123,6 +1179,8 @@ def main():
         require(args.kind)
         return 0
     folder = directory(args.spec)
+    if args.action == "perf":
+        return preview_perf(folder)
     if folder.name.startswith(SUPPLEMENT) and args.action not in ("status", "close"):
         raise ValueError("补验记录只能查询或停止。")
     if args.action == "supplement":
@@ -1172,6 +1230,10 @@ def main():
                 if any(job["kind"] == atlas.DIAGNOSTIC for job in data["jobs"].values()):
                     atlas.verify_original(git)
                 data["revision"] = git("rev-parse", "HEAD")
+                if folder.name in perf.PARENTS.values() and data["revision"] != data["base"]:
+                    raise ValueError("性能对照只能定稿清单指定的受测提交。")
+                if folder.name in perf.PARENTS.values():
+                    perf.check_reference(next(iter(data["jobs"].values()))["game"])
                 if any(j["kind"] == atlas.SERIES and j["versions"]["tested"] != data["revision"]
                        for j in data["jobs"].values()):
                     raise ValueError("只能定稿首训八局清单指定的受测提交。")

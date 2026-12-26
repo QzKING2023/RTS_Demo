@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 import atlas_checks as atlas
+import atlas_perf as perf
 
 TOTAL = 240 * 60
 HANDOFF = 10 * 60
@@ -52,7 +53,7 @@ BASELINE_TEST = "AtlasTrainingBaselineTests.MissingNaturalFinishes"
 DEMO = "atlas-production-demo"
 DEMO_TEST = "AtlasProductionDemoTests.CollectApprovedOpenings"
 FIXED_AI = {BASELINE: 35, DEMO: 15, atlas.DIAGNOSTIC: 10, atlas.SEGMENTS: TOTAL // 60,
-            atlas.SERIES: 75}
+            atlas.SERIES: 75, **dict.fromkeys(perf.PARENTS, perf.MINUTES), perf.FINISH: 60}
 
 
 def reject_special_focus(names):
@@ -119,6 +120,10 @@ def approval(folder, git, short, ai, programs):
                 or kind not in (*short, *ai, *programs, "benchmark")):
             raise ValueError("工单、反例重复或验证入口不受支持。")
         names = cases(kind, args, short, ai)
+        if kind in perf.PARENTS:
+            item = dict(item, game=perf.approved_plan(folder, scope, item, git))
+        elif folder.name in perf.PARENTS.values():
+            raise ValueError("性能父规格只接受对应阶段的专用入口。")
         minutes, attempts = item["minutes"], item["attempts"]
         stop = min(until, timestamp(item["until"])) if "until" in item else until
         if (type(minutes) is not int or minutes <= 0 or stop <= start
@@ -242,6 +247,10 @@ def request(data, ticket, kind, args, revision, now, short, ai):
     elif args != job["args"] or data["frozen"] is None or revision != data["revision"]:
         raise ValueError("专项只允许定稿版本和已登记参数。")
     details, seconds = {}, job["minutes"] * 60
+    if kind in perf.PARENTS:
+        if data["runs"] or revision != data["base"]:
+            raise ValueError("性能对照只允许清单指定的提交运行一次。")
+        details["game"] = job["game"]
     if kind == atlas.SERIES and revision != job["versions"]["tested"]:
         raise ValueError("本局须使用首训八局固定受测提交。")
     if kind in atlas.SEQUENCES:

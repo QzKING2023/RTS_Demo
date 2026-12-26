@@ -19,6 +19,7 @@ namespace RtsDemo.AI
 
         internal static HashSet<uint> Run(DoctrineContext c)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.Mobility);
 #if UNITY_EDITOR
             using var profileScope = HeadlessDiagnostics.Measure(ManagedStage.AtlasMobility);
 #endif

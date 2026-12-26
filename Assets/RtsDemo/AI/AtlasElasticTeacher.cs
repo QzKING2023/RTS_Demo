@@ -14,6 +14,7 @@ namespace RtsDemo.AI
 
         internal static void Run(DoctrineContext c, HashSet<uint> busy, bool canProduce)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.ElasticTeacher);
             RunColossusProduction(c, busy, canProduce);
             RunAirTransports(c);
             RunAircraftCarriers(c);

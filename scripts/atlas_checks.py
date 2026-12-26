@@ -2,6 +2,7 @@
 import json
 import re
 import time
+import atlas_perf as perf
 import atlas_standard_series as standard
 
 DIAGNOSTIC = "atlas-isis-diagnostic"
@@ -9,6 +10,8 @@ SEGMENTS = "atlas-segments"
 SERIES = "atlas-standard-series"
 SEQUENCES = (SEGMENTS, SERIES)
 TESTS = {DIAGNOSTIC: "AtlasIsisDiagnosticTests.CaptureOriginal",
+         **dict.fromkeys(perf.PARENTS, perf.TEST),
+         **dict.fromkeys(perf.DECISIONS, perf.DECISION_TEST),
          SERIES: "AtlasStandardSeriesTests.CaptureOne",
          SEGMENTS: "AtlasSegmentTests.CaptureOne"}
 RULES = "210eaf8af1bfe588b8920cb89dc3cc2808c2d78d"
@@ -20,6 +23,8 @@ OBJECTS = ("population", "resources")
 
 
 def output_folder(root, run):
+    if run["kind"] in perf.PARENTS:
+        return perf.output(run["game"])
     folder = root / "Builds/AI-checks" / run["token"]
     if folder.resolve() != folder:
         raise ValueError("对局输出目录不能重定向。")
@@ -89,7 +94,7 @@ def next_game(job, prior):
 def clear(env):
     for key in list(env):
         if (key.startswith(("RTS_ATLAS_DIAGNOSTIC_", "RTS_ATLAS_SEGMENT_"))
-                or key.upper().startswith("RTS_ATLAS_SERIES_")):
+                or key.upper().startswith(("RTS_ATLAS_SERIES_", "RTS_ATLAS_PERF_", "RTS_ATLAS_DECISION_"))):
             del env[key]
 
 
@@ -103,6 +108,9 @@ def configure(env, run, records):
     else:
         if not records.is_absolute() or not records.is_dir() or any(records.iterdir()):
             raise ValueError("分局输出须为已建空目录的绝对路径。")
+        if run["kind"] in perf.PARENTS:
+            perf.configure(env, run["game"], records, until // 1000)
+            return
         if run["kind"] == SERIES:
             standard.configure(env, run, records, until)
             return
@@ -154,7 +162,38 @@ def diagnostic(path, checkpoint=None):
     return frame
 
 
+def decision_finish(run, records):
+    for name in ("final.json", "progress.log", "timings.json"):
+        perf.require_file(records / name)
+    game = run["game"]
+    frame = read_frame(records / "final.json", game["ticks"])
+    revision = run["revision"]
+    claim = {key: game[key] for key in ("map", "seed", "position", "ticks", "seconds")}
+    claim["until"] = int(run["deadline"] - RESERVE) * 1000
+    versions = dict.fromkeys(("tested", "rules", "maps", "baseline"), revision)
+    match = dict(game=claim, versions=versions, revision=revision, token=revision, segment=1)
+    final = standard.evidence(match, records, frame)
+    timings = json.loads((records / "timings.json").read_bytes())
+    perf.check_fields(timings, dict(revision=revision), "timings.json")
+    if timings.keys() != {"revision", "segments"} or not isinstance(timings["segments"], list):
+        raise ValueError("终局耗时文件只接受受测版本和分段数组。")
+    ticks = [*range(game["segmentTicks"], frame["tick"], game["segmentTicks"]), frame["tick"]]
+    segments = []
+    for row, tick in zip(timings["segments"], ticks, strict=True):
+        if not isinstance(row, dict) or row.keys() != {"tick", "wallMs", "units"}:
+            raise ValueError("终局分段只接受刻数、耗时和单位数量。")
+        perf.check_fields(row, dict(tick=tick), "终局分段")
+        if type(row["units"]) is not int or row["units"] < 0:
+            raise ValueError("终局分段的单位数量无效。")
+        segments.append(dict(tick=tick, wallMs=perf.milliseconds(row["wallMs"]), units=row["units"]))
+    return dict(final, timings=segments)
+
+
 def evidence(run, records):
+    if run["kind"] == perf.FINISH:
+        return decision_finish(run, records)
+    if run["kind"] in perf.PARENTS:
+        return perf.evidence(run["game"])
     path = records / "final.json"
     if run["kind"] == SERIES:
         return standard.evidence(run, records, read_frame(path, run["game"]["ticks"]))
@@ -178,6 +217,17 @@ def evidence(run, records):
     return {key: frame[key] for key in ("tick", "finished", "winner", "stop")}
 
 
+def write_report(folder, meta, run=None, closed=None):
+    payload = json.dumps(meta, ensure_ascii=False, indent=2, allow_nan=False)
+    pending = folder / "run.pending"
+    with pending.open("x", encoding="utf8") as stream:
+        stream.write(payload)
+    if run is not None and (closed() or not run["start"] <= time.time() < run["deadline"]):
+        pending.unlink()
+        raise TimeoutError("对局归档前已停止或时间无效。")
+    pending.replace(folder / "run.json")
+
+
 def publish(root, run, closed):
     """只有父进程确认清理、工作树和凭据后，才验收本局。"""
     folder = output_folder(root, run)
@@ -185,14 +235,10 @@ def publish(root, run, closed):
     final = evidence(run, records)
     report = folder / "run.json"
     meta = json.loads(report.read_bytes())
-    if run["kind"] == SERIES and (meta["game"] != run["game"] or meta["changes"]):
-        raise ValueError("八局专项报告与对局配置或干净工作树不符。")
+    if run["kind"] in (SERIES, *perf.PARENTS) and (meta["game"] != run["game"] or meta["changes"]):
+        raise ValueError("专项报告与对局配置或干净工作树不符。")
     if meta["profile"] != run["kind"] or meta["commit"] != run["revision"] or meta["passed"] is not False:
         raise ValueError("对局报告与本次运行不符。")
-    pending = folder / "run.pending"
-    with pending.open("x", encoding="utf8") as stream:
-        json.dump(dict(meta, passed=True, final=final), stream, ensure_ascii=False, indent=2)
-    if closed() or not run["start"] <= time.time() < run["deadline"]:
-        raise TimeoutError("对局归档前已停止或时间无效。")
-    pending.replace(report)
+    write_report(folder, dict(meta, passed=True, final=final), run, closed)
     run.update(final=final, records=str(records))
+    return meta

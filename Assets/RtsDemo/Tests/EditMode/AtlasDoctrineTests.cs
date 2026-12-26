@@ -102,7 +102,7 @@ namespace RtsDemo.Tests
         [Test]
         public void UniversalFactoryConstructionPrefersReachableShallows()
         {
-            var seat=CombatTestWorld.Funded(0,4,4,101,106,109);
+            var seat=CombatTestWorld.Funded(0,4,4,175,106,109);
             using var w=new CombatTestWorld(new[]{seat,CombatTestWorld.Funded(4,25,4)},width:32,
                 terrain:(x,y)=>new MapCell(y>=6?ElevationTier.Shallows:ElevationTier.Plains));
             w.Place(w.Units[0],18,18);

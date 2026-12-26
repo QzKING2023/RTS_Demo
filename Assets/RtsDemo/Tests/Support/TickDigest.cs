@@ -64,6 +64,48 @@ namespace RtsDemo.Tests
 
         public static string CsvHeader { get; } = "Tick," + string.Join(",", Enum.GetNames(typeof(Category)), 0, (int)Category.Count);
 
+        // 段末的状态摘要包含累计观战事件，但命中和损失只保留一刻。沿用逐字段散列，避开实体句柄。
+        public sealed class CombatWindow
+        {
+            readonly TickDigest digest = new TickDigest(0, true) { continuous = true };
+            public int Launches { get; private set; }
+            public int Hits { get; private set; }
+            public int BeamHits { get; private set; }
+            public int Losses { get; private set; }
+            public uint FirstHit { get; private set; }
+            public uint FirstLoss { get; private set; }
+            public string Hash => digest.hashes[(int)Category.Combat].ToString("X16");
+
+            public void Record(EntityManager manager, Entity match, uint tick)
+            {
+                const Category c = Category.Combat;
+                digest.Append(c, tick);
+                var shots = manager.GetBuffer<ProjectileEvidence>(match, true);
+                digest.Append(c, shots.Length);
+                foreach (var shot in shots)
+                {
+                    digest.Append(c, shot);
+                    if (shot.Kind == ProjectileEvent.Launch) Launches++;
+                    if (shot.Kind == ProjectileEvent.Hit) Hits++;
+                }
+                var losses = manager.GetBuffer<BattlefieldLoss>(match, true);
+                digest.Append(c, losses.Length);
+                Losses += losses.Length;
+                foreach (var loss in losses) digest.Append(c, loss);
+                foreach (var sample in manager.GetBuffer<CombatSample>(match, true))
+                {
+                    if (!sample.Beam || sample.Collision != ProjectileImpact.Body) continue;
+                    digest.Append(c, sample.Round);
+                    digest.Append(c, sample.Unit);
+                    digest.Append(c, sample.Point);
+                    BeamHits++;
+                }
+                digest.Append(c, BeamHits);
+                if (FirstHit == 0 && Hits + BeamHits > 0) FirstHit = tick;
+                if (FirstLoss == 0 && Losses > 0) FirstLoss = tick;
+            }
+        }
+
         public string CsvRow()
         {
             var text = new StringBuilder(200);

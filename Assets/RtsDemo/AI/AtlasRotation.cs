@@ -105,6 +105,8 @@ namespace RtsDemo.AI
 
         public static bool TryProduce(DoctrineContext c, FriendlyUnit factory, bool needEngineer, ushort forcedEngineerId = 0)
         {
+            using var decision = DecisionProbe.Measure(DecisionModule.RotationProduct);
+            var stats = decision.counter;
             needEngineer |= forcedEngineerId != 0;
             var binding = !needEngineer && c.Production?.FactoryId == factory.Id ? c.Production : null;
             if (!TryIdleLine(c, factory, needEngineer, c.ProductionDue ? binding : null, out var line, out var cycle))
@@ -139,8 +141,11 @@ namespace RtsDemo.AI
                 int index = (start + offset) % cycle.Length;
                 ushort id = forcedEngineerId != 0 ? forcedEngineerId : !needEngineer ? cycle[index] :
                     (ushort)(line.BaseTier == TechTier.T3 ? 169 : line.BaseTier == TechTier.T2 ? 168 : 106);
-                if (!c.Catalog.Value.TryGetById(id, out var product) || !AtlasFactoryPolicy.CanLaunch(c, factory, product))
+                stats?.Candidate();
+                bool found = c.Catalog.Value.TryGetById(id, out var product);
+                if (!found || !AtlasFactoryPolicy.CanLaunch(c, factory, product))
                 {
+                    stats?.Reject(found ? DecisionReject.CannotLaunch : DecisionReject.MissingProduct);
                     if (needEngineer) return false;
                     continue;
                 }
